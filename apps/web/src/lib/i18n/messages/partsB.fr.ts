@@ -64,11 +64,6 @@ export const partsB: Record<keyof typeof english, string> = {
   "partsB.memberProfile.noRun":
     "Aucune exécution de dossier lancée par cette personne.", // lang: fr-ok
   "partsB.memberProfile.col.run": "Exécution", // lang: fr-ok
-  "partsB.memberProfile.col.workItem": "Dossier", // lang: fr-ok
-  "partsB.memberProfile.col.stage": "Étape", // lang: fr-ok
-  "partsB.memberProfile.col.status": "Statut", // lang: fr-ok
-  "partsB.memberProfile.col.started": "Démarrée", // lang: fr-ok
-  "partsB.memberProfile.col.cost": "Coût", // lang: fr-ok
   "partsB.memberProfile.auditLog": "Journal d'audit", // lang: fr-ok
   "partsB.memberProfile.auditCount": "Événements récents : {n}", // lang: fr-ok
   "partsB.memberProfile.apiTokensCount": "Jetons d'API : {n}", // lang: fr-ok
@@ -141,9 +136,17 @@ export const partsB: Record<keyof typeof english, string> = {
     "Inviter des membres de {project} revient à ses responsables de projet et aux administrateurs de l'organisation.", // lang: fr-ok
   "partsB.memberProfile.remove": "Retirer de l'organisation", // lang: fr-ok
   "partsB.memberProfile.removeQuestion":
-    "Retirer {email} de {org} ? Son rôle dans l'organisation disparaît ; ses rôles de projet restent jusqu'à ce qu'ils soient retirés projet par projet.", // lang: fr-ok
+    "Retirer {email} de {org} ? Cette personne perd immédiatement :", // lang: fr-ok
+  "partsB.memberProfile.removeAlso":
+    "Ses agents passent à un autre responsable s'il y en a un, ses partages sont retirés et les dossiers qu'elle tient sont libérés.", // lang: fr-ok
+  "partsB.memberProfile.endSessions": "Fermer toutes ses sessions", // lang: fr-ok
+  "partsB.memberProfile.endSessionsQuestion":
+    "Fermer les sessions ouvertes de {email} ({n}) ? Cette personne est déconnectée de tous ses appareils et peut se reconnecter.", // lang: fr-ok
+  "partsB.memberProfile.endSessionsReason": "Motif, conservé dans le journal d'audit", // lang: fr-ok
+  "partsB.memberProfile.sessionsEnded": "Sessions fermées : {n}", // lang: fr-ok
+  "partsB.memberProfile.fullAudit": "Ouvrir son journal d'audit complet", // lang: fr-ok
   "partsB.memberProfile.removeSelfQuestion":
-    "Vous retirer de {org} ? Vous perdez immédiatement votre rôle dans l'organisation.", // lang: fr-ok
+    "Vous retirer de {org} ? Vous perdez immédiatement :", // lang: fr-ok
   "partsB.memberProfile.providerRole":
     "Fixé par le fournisseur d'identité à chaque connexion : {role}", // lang: fr-ok
   "partsB.memberProfile.providerSetsRole":

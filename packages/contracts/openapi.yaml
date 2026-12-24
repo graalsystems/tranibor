@@ -5097,14 +5097,18 @@ paths:
       operationId: removeMember
       description: >-
         Remove a person's membership of the organisation — or of the single project named by
-        `project`. The organisation's last administrator cannot be removed (409).
+        `project`. With `everywhere`, a person leaves: their role in the organisation and in each of its
+        projects goes, and every browser session they have is ended, in one transaction (its `org_admin`
+        only). The organisation's last administrator cannot be removed (409).
       parameters:
         - { name: project, in: query, required: false, schema: { type: string } }
+        - { name: everywhere, in: query, required: false, schema: { type: boolean, default: false }, description: "every membership of the organisation and its projects, and the sessions; not with `project` (422)" }
       responses:
         "204": { description: Removed }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
   /orgs/{org}/members/{user_id}/tracker-identities:
     parameters:
       - { $ref: "#/components/parameters/Org" }
@@ -10220,6 +10224,7 @@ paths:
       operationId: listAudit
       parameters:
         - { name: actor, in: query, schema: { type: string } }
+        - { name: person, in: query, schema: { type: string }, description: "A person's id: the entries where they are the actor or the target." }
         - { name: target_type, in: query, schema: { type: string } }
         - { name: action, in: query, schema: { type: string }, description: "An action or a family: `org.connector` matches `org.connector` and `org.connector.*`." }
         - { name: since, in: query, schema: { type: string, format: date-time } }

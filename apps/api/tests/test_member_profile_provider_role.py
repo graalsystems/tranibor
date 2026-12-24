@@ -11,6 +11,7 @@ from typing import Any
 import pytest
 from httpx import AsyncClient
 from sqlalchemy import select
+from tranibor_contracts import wire
 
 from .kits.idp_sign_in import EMAIL, idp, memberships, seed, sign_in
 
@@ -99,3 +100,61 @@ async def test_the_provider_that_signs_the_person_in_decides_what_a_group_gives(
     expected: str | None,
 ) -> None:
     assert await _role(subject, groups, default_org) == expected
+
+
+@pytest.mark.parametrize(
+    ("groups", "expected"),
+    [
+        *(
+            ([f"{prefix}northwind:{group}"], role)
+            for prefix in wire.GROUP_PREFIXES
+            for group, role in (
+                ("org-admins", "org_admin"),
+                ("product-owners", "project_owner"),
+                ("approvers", "approver"),
+                ("contributors", "contributor"),
+                ("viewers", "viewer"),
+            )
+        ),
+        (["approvers"], "approver"),  # bare: the instance's default organisation, here northwind
+        (
+            ["tranibor:northwind:viewers", "contributors", f"{wire.GROUP_PREFIXES[-1]}northwind:approvers"],
+            "approver",
+        ),
+        (["tranibor:northwind-before:approvers"], "approver"),  # a former slug, still sent (ADR 0090)
+        (["tranibor:northwind-before:viewers", "tranibor:northwind:contributors"], "contributor"),
+        (["tranibor:northwind:contributors", "tranibor:northwind-before:org-admins"], "org_admin"),
+        (["tranibor:northwind:Approvers"], None),
+        (["tranibor:northwind"], None),
+        (["tranibor::approvers"], None),
+        (["vendor:northwind:org-admins"], None),
+        (["org-admins:tranibor"], None),
+        (["tranibor:other:org-admins"], None),
+        ([], None),
+    ],
+)
+async def test_the_sign_in_gives_and_the_profile_announces_the_same_role(
+    client: AsyncClient,
+    org: str,
+    idp: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+    groups: list[str],
+    expected: str | None,
+) -> None:
+    """What each shape of group gives, pinned at both readers of `group_roles`: the role a real sign-in
+    writes, and the one the person's profile announces for the next."""
+    from tranibor_api.config import reset_settings_cache
+    from tranibor_api.db.models import Organization, OrgSlugAlias
+    from tranibor_api.db.session import session_scope
+
+    monkeypatch.setenv("TRANIBOR_OIDC_DEFAULT_ORG", "northwind")
+    reset_settings_cache()
+    async with session_scope(orgs="*") as session:
+        northwind = (
+            await session.execute(select(Organization).where(Organization.slug == "northwind"))
+        ).scalar_one()
+        session.add(OrgSlugAlias(org_id=northwind.id, alias="northwind-before"))
+    await sign_in(client, idp, groups)
+    given = {role for slug, role in await memberships(client) if slug == "northwind"}
+    assert given == ({expected} if expected else set())
+    assert await _role("u-1", groups) == expected

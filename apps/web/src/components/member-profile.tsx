@@ -12,6 +12,7 @@ import { Confirmation } from "@/components/confirmed-gesture";
 import { SourceBadge } from "@/components/groups/source-badge";
 import { MemberRoleEditor } from "@/components/member-role-editor";
 import { neutralRole, roleLabel } from "@/components/members";
+import { LearnMore } from "@/components/docs-link";
 import { Menu } from "@/components/menu";
 import {
   Badge,
@@ -20,6 +21,7 @@ import {
   Disclosure,
   Empty,
   ErrorNote,
+  Heading,
   ReadState,
   StateBadge,
   Table,
@@ -74,7 +76,7 @@ const WAITING_SHOWN = 10;
  *
  * One column, read top to bottom (OR-1222-member-page): who the person is, what they may do, what they are
  * doing. What is long or seldom used is folded or opened on demand: a long list of sign-in groups, the form
- * that declares an account, the audit log; the removal is in the header's menu.
+ * that declares an account, the audit log; ending their sessions and removing them are in the header's menu.
  */
 export function MemberProfileView({
   org,
@@ -94,22 +96,30 @@ export function MemberProfileView({
     queryFn: () => api.memberProfile(org, userId),
   });
 
-  if (profile.error instanceof ApiError && profile.error.status === 404) {
+  if (!profile.data) {
+    const status =
+      profile.error instanceof ApiError ? profile.error.status : null;
     return (
-      <Empty title={t("partsB.memberProfile.noSuchMember")}>
-        {t("partsB.memberProfile.notAMember", { org })}
-      </Empty>
+      <div className="space-y-4">
+        {/* The administration leaves this page its title: the person's name, once read. */}
+        <Heading as="h1" size="xl">
+          {t("shell.nav.profile")}
+        </Heading>
+        {status === 404 ? (
+          <Empty title={t("partsB.memberProfile.noSuchMember")}>
+            {t("partsB.memberProfile.notAMember", { org })}
+          </Empty>
+        ) : status === 403 ? (
+          <ErrorNote>{t("partsB.memberProfile.forbidden", { org })}</ErrorNote>
+        ) : (
+          <ReadState
+            lecture={profile}
+            quoi={t("partsB.memberProfile.readWhat")}
+          />
+        )}
+      </div>
     );
   }
-  if (profile.error instanceof ApiError && profile.error.status === 403) {
-    return (
-      <ErrorNote>{t("partsB.memberProfile.forbidden", { org })}</ErrorNote>
-    );
-  }
-  if (!profile.data)
-    return (
-      <ReadState lecture={profile} quoi={t("partsB.memberProfile.readWhat")} />
-    );
   const p = profile.data;
 
   const manages = canManage && p.status === "active";
@@ -118,7 +128,7 @@ export function MemberProfileView({
     <div className="space-y-4" data-testid="member-profile">
       <ProfileHeader
         profile={p}
-        canRemove={manages && p.org_role != null}
+        canManage={manages}
         isSelf={isSelf}
       />
       <AccessCard profile={p} canManage={manages} isSelf={isSelf} />
@@ -132,12 +142,12 @@ export function MemberProfileView({
 
 function ProfileHeader({
   profile: p,
-  canRemove,
+  canManage,
   isSelf,
 }: {
   profile: MemberProfile;
-  /** An administrator, on an active member: the menu holds the removal from the organisation. */
-  canRemove: boolean;
+  /** An administrator, on an active member: the menu ends their sessions and removes them. */
+  canManage: boolean;
   isSelf: boolean;
 }) {
   const { t } = useMessages();
@@ -146,14 +156,23 @@ function ProfileHeader({
   const name = fullName(p);
   const role = [p.job_title, p.department].filter(Boolean).join(" · ");
   const menu = useRef<HTMLDivElement>(null);
-  const [removing, setRemoving] = useState(false);
+  const [asking, setAsking] = useState<"sessions" | "remove" | null>(null);
+  const [ended, setEnded] = useState<number | null>(null);
   // Cancelling gives the focus back to the menu's button.
   const restoreFocus = useRef(false);
   useEffect(() => {
-    if (removing || !restoreFocus.current) return;
+    if (asking || !restoreFocus.current) return;
     restoreFocus.current = false;
     menu.current?.querySelector("button")?.focus();
-  }, [removing]);
+  }, [asking]);
+  const close = () => {
+    restoreFocus.current = true;
+    setAsking(null);
+  };
+  const ask = (what: "sessions" | "remove") => {
+    setEnded(null);
+    setAsking(what);
+  };
 
   return (
     <header className="space-y-3" data-testid="profile-header">
@@ -161,12 +180,14 @@ function ProfileHeader({
         <Avatar name={name} url={p.avatar_url} size="lg" />
         <div className="min-w-0 flex-1 space-y-0.5">
           <div className="flex flex-wrap items-center gap-2">
-            <h2
-              className="min-w-0 text-xl font-semibold tracking-tight break-words text-ink"
+            <Heading
+              as="h1"
+              size="xl"
+              className="min-w-0 break-words"
               data-verbatim
             >
               {name}
-            </h2>
+            </Heading>
             <StatusBadge profile={p} />
           </div>
           {name !== p.display_name && p.display_name && (
@@ -197,56 +218,135 @@ function ProfileHeader({
           </p>
           {p.view === "full" && <AccountFacts profile={p} />}
         </div>
-        {canRemove && (
+        {/* On a phone the name needs the width. */}
+        <div className="hidden shrink-0 sm:block">
+          <LearnMore />
+        </div>
+        {canManage && (
           <div ref={menu} className="shrink-0">
             <Menu
               label={t("partsB.memberProfile.moreActions", { name })}
               icon={Ellipsis}
               items={[
+                // One's own sessions are ended from My account, which keeps the current one.
+                ...(!isSelf && p.sessions?.open
+                  ? [
+                      {
+                        key: "sessions",
+                        label: t("partsB.memberProfile.endSessions"),
+                        onSelect: () => ask("sessions"),
+                      },
+                    ]
+                  : []),
                 {
                   key: "remove",
                   label: t("partsB.memberProfile.remove"),
                   danger: true,
-                  onSelect: () => setRemoving(true),
+                  onSelect: () => ask("remove"),
                 },
               ]}
             />
           </div>
         )}
       </div>
-      {removing && (
+      {ended !== null && (
+        <p role="status" className="text-sm text-ink-muted">
+          {t("partsB.memberProfile.sessionsEnded", { n: ended })}
+        </p>
+      )}
+      {asking === "sessions" && (
         <Confirmation
-          question={
-            <>
-              {isSelf
-                ? t("partsB.memberProfile.removeSelfQuestion", { org: p.org })
-                : t("partsB.memberProfile.removeQuestion", {
-                    email: p.email,
-                    org: p.org,
-                  })}
-              {p.provider_role && (
-                <span className="mt-1 block text-ink-muted">
-                  {t("partsB.memberProfile.providerBringsBack", {
-                    org: p.org,
-                    role: roleLabel(p.provider_role, t),
-                  })}
-                </span>
-              )}
-            </>
-          }
+          question={t("partsB.memberProfile.endSessionsQuestion", {
+            email: p.email,
+            n: p.sessions?.open ?? 0,
+          })}
+          reason={{
+            label: t("partsB.memberProfile.endSessionsReason"),
+            required: true,
+            maxLength: 500,
+            accepts: (text) => text.length >= 3,
+          }}
+          confirmer={t("partsB.memberProfile.endSessions")}
+          action={async (reason) => {
+            const done = await api.revokeMemberSessions(p.org, p.email, reason);
+            await client.invalidateQueries({
+              queryKey: ["member-profile", p.org, p.user_id],
+            });
+            setEnded(done.ended);
+          }}
+          onDone={close}
+          onAnnuler={close}
+        />
+      )}
+      {asking === "remove" && (
+        <Confirmation
+          question={<WhatLeaves profile={p} isSelf={isSelf} />}
           confirmer={t("partsB.memberProfile.remove")}
           action={async () => {
-            await api.removeMember(p.org, p.user_id, null);
+            await api.removeMemberEverywhere(p.org, p.user_id);
             await client.invalidateQueries({ queryKey: ["members", p.org] });
             router.push("/admin/members");
           }}
-          onAnnuler={() => {
-            restoreFocus.current = true;
-            setRemoving(false);
-          }}
+          onAnnuler={close}
         />
       )}
     </header>
+  );
+}
+
+/** What removing the person takes away, named before it happens: their roles, their sessions, what they hold. */
+function WhatLeaves({
+  profile: p,
+  isSelf,
+}: {
+  profile: MemberProfile;
+  isSelf: boolean;
+}) {
+  const { t } = useMessages();
+  return (
+    <div className="space-y-1.5">
+      <p>
+        {isSelf
+          ? t("partsB.memberProfile.removeSelfQuestion", { org: p.org })
+          : t("partsB.memberProfile.removeQuestion", {
+              email: p.email,
+              org: p.org,
+            })}
+      </p>
+      <ul className="list-disc space-y-0.5 pl-5" data-testid="profile-leaves">
+        {p.org_role && (
+          <li>
+            {t("partsB.memberProfile.orgRole")} — {roleLabel(p.org_role, t)}
+          </li>
+        )}
+        {p.project_roles.length > 0 && (
+          <li>
+            {t("partsB.memberProfile.projectRoles")} —{" "}
+            <span data-verbatim>
+              {p.project_roles
+                .map((r) => r.project_name || r.project_slug)
+                .join(", ")}
+            </span>
+          </li>
+        )}
+        {p.sessions && p.sessions.open > 0 && (
+          <li>
+            {t("partsB.memberProfile.openSessionsCount", {
+              n: p.sessions.open,
+            })}
+          </li>
+        )}
+      </ul>
+      <p className="text-ink-muted">{t("partsB.memberProfile.removeAlso")}</p>
+      {p.provider_role && (
+        <p className="font-medium text-warn">
+          {t("partsB.memberProfile.providerBringsBack", {
+            org: p.org,
+            role: roleLabel(p.provider_role, t),
+          })}
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -556,24 +656,6 @@ function ActivityCard({ work }: { work: NonNullable<MemberProfile["work"]> }) {
   );
 }
 
-function Section({
-  title,
-  className,
-  children,
-}: {
-  title: string;
-  className?: string;
-  children: ReactNode;
-}) {
-  return (
-    <section className={cn("min-w-0 space-y-2", className)}>
-      {/* The text font: a theme's title font is drawn for large sizes, and is not legible at this one. */}
-      <h3 className="font-sans text-xs font-medium text-ink-muted">{title}</h3>
-      {children}
-    </section>
-  );
-}
-
 /** When a waiting request is due, and that it is late; when it was asked if it has no due date. */
 function AskedOrDue({
   request: r,
@@ -598,59 +680,108 @@ function AskedOrDue({
   );
 }
 
+/** One list of the activity: its title, one line per entry, or a sentence when there is none. */
+function WorkList({
+  title,
+  label = title,
+  empty,
+  className,
+  lines,
+  children,
+}: {
+  title: string;
+  label?: string;
+  empty: string;
+  className?: string;
+  lines: ReactNode[];
+  children?: ReactNode;
+}) {
+  return (
+    <section className={cn("min-w-0 space-y-2", className)}>
+      {/* The text font: a theme's title font is drawn for large sizes, and is not legible at this one. */}
+      <h3 className="font-sans text-xs font-medium text-ink-muted">{title}</h3>
+      {lines.length === 0 ? (
+        <p className="text-sm text-ink-muted">{empty}</p>
+      ) : (
+        <ul aria-label={label} className="divide-y divide-line text-sm">
+          {lines}
+        </ul>
+      )}
+      {children}
+    </section>
+  );
+}
+
+/** One line of the activity: the work item and what is said of it, then where it stands. */
+function WorkLine({
+  entry,
+  what,
+  children,
+  ...props
+}: {
+  entry: { project_slug: string; work_item_id: string; work_item_key: string };
+  what: ReactNode;
+  children: ReactNode;
+  "data-testid": string;
+}) {
+  return (
+    <li
+      className="flex flex-wrap items-center justify-between gap-2 py-2"
+      {...props}
+    >
+      <span className="min-w-0">
+        <Link
+          href={`/p/${entry.project_slug}/items/${entry.work_item_id}`}
+          className="font-medium"
+          data-verbatim
+        >
+          {entry.work_item_key}
+        </Link>{" "}
+        {what}
+      </span>
+      <span className="flex items-center gap-2 text-xs text-ink-muted">
+        {children}
+      </span>
+    </li>
+  );
+}
+
 function WorkSections({ work }: { work: NonNullable<MemberProfile["work"]> }) {
   const { t } = useMessages();
   const [allWaiting, setAllWaiting] = useState(false);
   const waiting = allWaiting
     ? work.pending_requests
     : work.pending_requests.slice(0, WAITING_SHOWN);
+  const titled = (title: string) => (
+    <span className="text-ink-muted" data-verbatim>
+      {title}
+    </span>
+  );
   return (
     <div className="grid gap-x-8 gap-y-6 lg:grid-cols-2">
-      <Section title={t("partsB.memberProfile.waitingOnThem")}>
-        {work.pending_requests.length === 0 ? (
-          <p className="text-sm text-ink-muted">
-            {t("partsB.memberProfile.nothingWaits")}
-          </p>
-        ) : (
-          <ul
-            aria-label={t("partsB.memberProfile.requestsWaiting")}
-            className="divide-y divide-line text-sm"
+      <WorkList
+        title={t("partsB.memberProfile.waitingOnThem")}
+        label={t("partsB.memberProfile.requestsWaiting")}
+        empty={t("partsB.memberProfile.nothingWaits")}
+        lines={waiting.map((r) => (
+          <WorkLine
+            key={r.id}
+            entry={r}
+            what={titled(r.work_item_title)}
+            data-testid="profile-pending"
           >
-            {waiting.map((r) => (
-              <li
-                key={r.id}
-                className="flex flex-wrap items-center justify-between gap-2 py-2"
-                data-testid="profile-pending"
-              >
-                <span className="min-w-0">
-                  <Link
-                    href={`/p/${r.project_slug}/items/${r.work_item_id}`}
-                    className="font-medium"
-                    data-verbatim
-                  >
-                    {r.work_item_key}
-                  </Link>{" "}
-                  <span className="text-ink-muted" data-verbatim>
-                    {r.work_item_title}
-                  </span>
-                </span>
-                <span className="flex items-center gap-2 text-xs text-ink-muted">
-                  {r.via === "person" ? (
-                    <Badge tone="accent">
-                      {t("partsB.memberProfile.toThem")}
-                    </Badge>
-                  ) : (
-                    <Badge tone="info">
-                      {t("partsB.memberProfile.via")}{" "}
-                      <span data-verbatim>{r.group}</span>
-                    </Badge>
-                  )}
-                  <AskedOrDue request={r} />
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
+            {r.via === "person" ? (
+              <Badge tone="accent">{t("partsB.memberProfile.toThem")}</Badge>
+            ) : (
+              <Badge tone="info">
+                {t("partsB.memberProfile.via")}{" "}
+                <span data-verbatim>{r.group}</span>
+              </Badge>
+            )}
+            <AskedOrDue request={r} />
+          </WorkLine>
+        ))}
+      >
         {waiting.length < work.pending_requests.length && (
           <Button size="sm" onClick={() => setAllWaiting(true)}>
             {t("partsB.memberProfile.showAllWaiting", {
@@ -658,114 +789,64 @@ function WorkSections({ work }: { work: NonNullable<MemberProfile["work"]> }) {
             })}
           </Button>
         )}
-      </Section>
-      <Section title={t("partsB.memberProfile.recentDecisions")}>
-        {work.decisions.length === 0 ? (
-          <p className="text-sm text-ink-muted">
-            {t("partsB.memberProfile.noDecision")}
-          </p>
-        ) : (
-          <ul
-            aria-label={t("partsB.memberProfile.recentDecisions")}
-            className="divide-y divide-line text-sm"
+      </WorkList>
+      <WorkList
+        title={t("partsB.memberProfile.recentDecisions")}
+        empty={t("partsB.memberProfile.noDecision")}
+        lines={work.decisions.map((d) => (
+          <WorkLine
+            key={d.request_id}
+            entry={d}
+            what={titled(d.work_item_title)}
+            data-testid="profile-decision"
           >
-            {work.decisions.map((d) => (
-              <li
-                key={d.request_id}
-                className="flex flex-wrap items-center justify-between gap-2 py-2"
-                data-testid="profile-decision"
-              >
-                <span className="min-w-0">
-                  <Link
-                    href={`/p/${d.project_slug}/items/${d.work_item_id}`}
-                    className="font-medium"
-                    data-verbatim
-                  >
-                    {d.work_item_key}
-                  </Link>{" "}
-                  <span className="text-ink-muted" data-verbatim>
-                    {d.work_item_title}
-                  </span>
-                </span>
-                <span className="flex items-center gap-2 text-xs text-ink-muted">
-                  {d.approved === true ? (
-                    <Badge tone="ok">
-                      {t("partsB.memberProfile.approved")}
-                    </Badge>
-                  ) : d.approved === false ? (
-                    <Badge tone="danger">
-                      {t("partsB.memberProfile.rejected")}
-                    </Badge>
-                  ) : (
-                    <Badge tone="neutral">
-                      {t("partsB.memberProfile.answered")}
-                    </Badge>
-                  )}
-                  <span title={shortDate(d.decided_at)}>
-                    {relative(d.decided_at)}
-                  </span>
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Section>
-      <Section
+            {d.approved === true ? (
+              <Badge tone="ok">{t("partsB.memberProfile.approved")}</Badge>
+            ) : d.approved === false ? (
+              <Badge tone="danger">{t("partsB.memberProfile.rejected")}</Badge>
+            ) : (
+              <Badge tone="neutral">{t("partsB.memberProfile.answered")}</Badge>
+            )}
+            <span title={shortDate(d.decided_at)}>
+              {relative(d.decided_at)}
+            </span>
+          </WorkLine>
+        ))}
+      />
+      <WorkList
         title={t("partsB.memberProfile.runsStarted")}
+        empty={t("partsB.memberProfile.noRun")}
         className="lg:col-span-2"
-      >
-        {work.runs.length === 0 ? (
-          <p className="text-sm text-ink-muted">
-            {t("partsB.memberProfile.noRun")}
-          </p>
-        ) : (
-          <Table aria-label={t("partsB.memberProfile.runsStarted")}>
-            <THead>
-              <TR>
-                <TH>{t("partsB.memberProfile.col.run")}</TH>
-                <TH>{t("partsB.memberProfile.col.workItem")}</TH>
-                <TH>{t("partsB.memberProfile.col.stage")}</TH>
-                <TH>{t("partsB.memberProfile.col.status")}</TH>
-                <TH>{t("partsB.memberProfile.col.started")}</TH>
-                <TH className="text-right">
-                  {t("partsB.memberProfile.col.cost")}
-                </TH>
-              </TR>
-            </THead>
-            <TBody>
-              {work.runs.map((run) => (
-                <TR key={run.id} data-testid="profile-run">
-                  <TD>
-                    <Link
-                      href={`/p/${run.project_slug}/runs/${run.id}`}
-                      className="font-mono text-xs"
-                      data-verbatim
-                    >
-                      {run.id.slice(0, 8)}
-                    </Link>
-                  </TD>
-                  <TD>
-                    <Link
-                      href={`/p/${run.project_slug}/items/${run.work_item_id}`}
-                      data-verbatim
-                    >
-                      {run.work_item_key}
-                    </Link>
-                  </TD>
-                  <TD className="font-mono text-xs" data-verbatim>
-                    {run.stage_role}
-                  </TD>
-                  <TD>
-                    <StateBadge state={run.status} />
-                  </TD>
-                  <TD className="text-ink-muted">{relative(run.started_at)}</TD>
-                  <TD className="text-right">{usd(run.cost_usd)}</TD>
-                </TR>
-              ))}
-            </TBody>
-          </Table>
-        )}
-      </Section>
+        lines={work.runs.map((run) => (
+          <WorkLine
+            key={run.id}
+            entry={run}
+            what={
+              <>
+                <Link href={`/p/${run.project_slug}/runs/${run.id}`}>
+                  {t("partsB.memberProfile.col.run")}{" "}
+                  <span className="font-mono text-xs" data-verbatim>
+                    {run.id.slice(0, 8)}
+                  </span>
+                </Link>{" "}
+                <span
+                  className="font-mono text-xs text-ink-muted"
+                  data-verbatim
+                >
+                  {run.stage_role}
+                </span>
+              </>
+            }
+            data-testid="profile-run"
+          >
+            <StateBadge state={run.status} />
+            <span title={shortDate(run.started_at)}>
+              {relative(run.started_at)}
+            </span>
+            <span>{usd(run.cost_usd)}</span>
+          </WorkLine>
+        ))}
+      />
     </div>
   );
 }
@@ -839,6 +920,11 @@ function AuditLog({
             </TBody>
           </Table>
         )}
+        <p className="mt-3 text-sm">
+          <Link href={`/admin/audit?person=${encodeURIComponent(userId)}`}>
+            {t("partsB.memberProfile.fullAudit")}
+          </Link>
+        </p>
       </Disclosure>
     </div>
   );

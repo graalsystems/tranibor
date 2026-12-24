@@ -17,7 +17,8 @@ vi.mock("@/lib/api", async (importOriginal) => {
       ...real.api,
       memberProfile: vi.fn(),
       addMember: vi.fn(),
-      removeMember: vi.fn(),
+      removeMemberEverywhere: vi.fn(),
+      revokeMemberSessions: vi.fn(),
       memberLinkedAccounts: vi.fn().mockResolvedValue({ items: [], meta: { has_more: false, next_cursor: null } }),
     },
   };
@@ -171,7 +172,7 @@ describe("a member's profile", () => {
     expect(pending[1]!.textContent).toContain("Via release-captains");
     expect(within(pending[0]!).getByRole("link", { name: "BILL-42" }).getAttribute("href")).toBe("/p/billing-api/items/w1");
     expect(within(screen.getByTestId("profile-decision")).getByText("Rejected")).toBeTruthy();
-    expect(within(screen.getByTestId("profile-run")).getByRole("link", { name: "r3" }).getAttribute("href")).toBe("/p/billing-api/runs/r3");
+    expect(within(screen.getByTestId("profile-run")).getByRole("link", { name: /^Run / }).getAttribute("href")).toBe("/p/billing-api/runs/r3");
     expect(screen.getByTestId("profile-spend").textContent).toContain("US$12.40");
 
     const administration = screen.getByTestId("profile-administration");
@@ -319,7 +320,7 @@ describe("what moved from the members' list to the member's page (OR-1204-15)", 
 
   it("an administrator removes the member from the organisation, then goes back to the list", async () => {
     vi.mocked(api.memberProfile).mockResolvedValue(FULL);
-    vi.mocked(api.removeMember).mockResolvedValue(undefined);
+    vi.mocked(api.removeMemberEverywhere).mockResolvedValue(undefined);
     wrap({ canManage: true });
     const header = await screen.findByTestId("profile-header");
     const more = within(header).getByRole("button", { name: "More actions for Léa Martin" });
@@ -329,12 +330,58 @@ describe("what moved from the members' list to the member's page (OR-1204-15)", 
     fireEvent.click(screen.getByRole("menuitem", { name: "Remove from the organisation" }));
     fireEvent.click(within(header).getByRole("button", { name: "Cancel" }));
     expect(document.activeElement).toBe(more);
-    expect(api.removeMember).not.toHaveBeenCalled();
+    expect(api.removeMemberEverywhere).not.toHaveBeenCalled();
     fireEvent.click(more);
     fireEvent.click(screen.getByRole("menuitem", { name: "Remove from the organisation" }));
+    // What goes is named before it goes: the roles, the projects, the sessions.
+    expect(within(screen.getByTestId("profile-leaves")).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
+      "Organisation role — Contributor",
+      "Project roles — Billing API",
+      "Open sessions: 2",
+    ]);
     fireEvent.click(within(header).getByRole("button", { name: "Remove from the organisation" }));
-    await waitFor(() => expect(api.removeMember).toHaveBeenCalledWith("acme", "u2", null));
+    await waitFor(() => expect(api.removeMemberEverywhere).toHaveBeenCalledWith("acme", "u2"));
     await waitFor(() => expect(push).toHaveBeenCalledWith("/admin/members"));
+  });
+
+  it("removes a person who holds project roles only", async () => {
+    vi.mocked(api.memberProfile).mockResolvedValue({ ...FULL, org_role: null, sessions: { open: 0, last_activity_at: null } });
+    wrap({ canManage: true });
+    fireEvent.click(await screen.findByRole("button", { name: "More actions for Léa Martin" }));
+    expect(screen.queryByRole("menuitem", { name: "End all their sessions" })).toBeNull(); // none is open
+    fireEvent.click(screen.getByRole("menuitem", { name: "Remove from the organisation" }));
+    expect(screen.getByTestId("profile-leaves").textContent).toBe("Project roles — Billing API");
+  });
+
+  it("an administrator ends the member's sessions, with a reason, and the member stays", async () => {
+    vi.mocked(api.memberProfile).mockResolvedValue(FULL);
+    vi.mocked(api.revokeMemberSessions).mockResolvedValue({ revoked: "lea@acme.dev", ended: 2 });
+    vi.mocked(api.removeMemberEverywhere).mockClear();
+    wrap({ canManage: true });
+    const header = await screen.findByTestId("profile-header");
+    fireEvent.click(within(header).getByRole("button", { name: "More actions for Léa Martin" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "End all their sessions" }));
+    const confirm = within(header).getByRole("button", { name: "End all their sessions" }) as HTMLButtonElement;
+    expect(confirm.disabled).toBe(true);
+    fireEvent.change(within(header).getByRole("textbox"), { target: { value: "lost laptop" } });
+    fireEvent.click(confirm);
+    await waitFor(() => expect(api.revokeMemberSessions).toHaveBeenCalledWith("acme", "lea@acme.dev", "lost laptop"));
+    expect((await within(header).findByRole("status")).textContent).toBe("Sessions ended: 2");
+    expect(api.removeMemberEverywhere).not.toHaveBeenCalled();
+  });
+
+  it("does not offer to end one's own sessions here", async () => {
+    vi.mocked(api.memberProfile).mockResolvedValue(FULL);
+    wrap({ canManage: true, isSelf: true });
+    fireEvent.click(await screen.findByRole("button", { name: "More actions for Léa Martin" }));
+    expect(screen.queryByRole("menuitem", { name: "End all their sessions" })).toBeNull();
+  });
+
+  it("the page's title is the person's name", async () => {
+    vi.mocked(api.memberProfile).mockResolvedValue(BASIC);
+    wrap();
+    expect(await screen.findByRole("heading", { level: 1, name: "Léa Martin" })).toBeTruthy();
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
   });
 
   it("anyone else reads the role, with nothing to change", async () => {

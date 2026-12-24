@@ -7,7 +7,7 @@ of another organisation's trace is not revealed."""
 
 from __future__ import annotations
 
-from sqlalchemy import ColumnElement, func, or_, select
+from sqlalchemy import ColumnElement, and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..audit_chain import entry_integrity
@@ -43,6 +43,13 @@ async def readable_scope(session: AsyncSession, principal: Principal) -> ColumnE
     ids = select(Organization.id).where(Organization.slug.in_(readable))
     scope = AuditLog.org_id.in_(ids)
     return or_(scope, AuditLog.org_id.is_(None)) if whole_instance else scope
+
+
+def names_the_person(user_id: str) -> ColumnElement[bool]:
+    """The rows where the person is the actor or the target: one rule for the member's page and the log it
+    links to, so that the second holds what the first shows."""
+    target = and_(AuditLog.target_type == "user", AuditLog.target_id == user_id)
+    return or_(AuditLog.actor_id == user_id, target)
 
 
 def entry_of(row: AuditLog, org: str | None, email: str | None, name: str | None) -> AuditEntry:

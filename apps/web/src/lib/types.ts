@@ -79,6 +79,7 @@ export type {
   NoticeConnectorTest,
   Avatar,
   MemberProfile,
+  SessionsRevoked,
   MemberGroup,
   MemberPendingRequest,
   MemberDecision,
