@@ -3402,7 +3402,6 @@ export const api = {
         body: JSON.stringify(payload),
       },
     ),
-  /** One page of a ticket's timeline, oldest first (ADR 0206): a list that scrolls, "More" passes `cursor`. */
   /**
    * A person's comment, posted through the work item's tracker, open or ended (S63-83, `item:control`).
    * The same `key` with the same text posts once (S63-83c).
@@ -3413,6 +3412,7 @@ export const api = {
       headers: { "Idempotency-Key": key },
       body: JSON.stringify({ markdown }),
     }),
+  /** One page of a ticket's timeline, oldest first (ADR 0206): a list that scrolls, "More" passes `cursor`. */
   timeline: (id: string, params: { cursor?: string; limit?: number } = {}) =>
     request<TimelinePage>(`/work-items/${id}/timeline${pageQuery(params)}`),
   /**
