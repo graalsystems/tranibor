@@ -2590,7 +2590,8 @@ global:
 - **What it exposes.** `/v1/messages`, `/v1/messages/count_tokens`, `/v1/chat/completions` and `/v1/models`,
   each matched exactly, in a route named `tranibor-model-door` of the same kind, class and gateway as the
   API's (`tranibor-api.ingress`: `httproute` or `ingress`). A path beside those (`/v1/messages/batches`, a
-  model by its id) is not routed either.
+  model by its id) is not routed either. The gateway's guard answers 403 to a token count when the key's
+  requests are masked, since LiteLLM would send the text to the provider unmasked; the CLI then estimates.
 - **What it refuses.** The gateway's administration: `/key`, `/team`, `/spend`, `/model`, `/ui` and every other
   path are not routed under these hostnames, so a key opened for a session can spend and cannot manage.
   A hostname that is also the console's, the API's, a run door's, the outposts' door's or a custom host's

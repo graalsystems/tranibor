@@ -707,3 +707,22 @@ def test_gemini_s_own_route_is_refused_where_zero_retention_cannot_be_asked(gate
     body = {"contents": [{"role": "user", "parts": [{"text": "hi"}]}]}
     route = f"/v1beta/models/{ZERO_RETENTION}:generateContent"
     assert _asked(gateway, gateway.key({}), route, body) == (403, [])
+
+
+@pytest.mark.parametrize("model", [MODEL, ANTHROPIC, GEMINI])
+async def test_a_token_count_is_refused_to_a_masked_key(gateway: Gateway, model: str) -> None:
+    """LiteLLM sends the text to the provider to count it, and calls no guard."""
+    said = f"the key is {SECRET}"
+    messages = {"model": model, "messages": [{"role": "user", "content": said}]}
+    contents = {"contents": [{"role": "user", "parts": [{"text": said}]}]}
+    counts: list[tuple[str, dict[str, Any]]] = [
+        ("/v1/messages/count_tokens?beta=true", messages),
+        (f"/v1beta/models/{model}:countTokens", contents),
+        (f"/v1beta/models/{model.replace('/', '%2F')}%3AcountTokens", contents),
+        ("/v1/responses/input_tokens", {"model": model, "input": said}),
+        ("/responses/input_tokens", {"model": model, "input": said}),
+    ]
+    masked = await _platform_key(gateway, **{GUARD_METADATA_KEY: GUARD_REDACT})
+    assert [_asked(gateway, masked, route, body) for route, body in counts] == [(403, [])] * len(counts)
+    plain = await _platform_key(gateway)
+    assert [_asked(gateway, plain, route, body)[0] for route, body in counts] == [200] * len(counts)

@@ -47,6 +47,9 @@ this guard, which the chart refuses to render without for the zero-retention rou
 Nor is the provider itself, for any model: the fields that would choose it, its key, its account or its
 headers are removed from every request, and LiteLLM's direct routes to a provider are refused.
 
+LiteLLM's token counts send the text to the model's provider without calling any guard: they are refused to a
+key whose requests this one masks (`refuse_unguarded_counts`).
+
 Stdlib only: LiteLLM's image has no Tranibor package. When LiteLLM is importable the class is a
 `CustomGuardrail`; otherwise a plain class the tests drive the same way.
 """
@@ -250,6 +253,8 @@ DEPLOYMENT_FIELDS_KEPT: frozenset[str] = frozenset({"vector_store_id"})
 #: LiteLLM's direct routes to a provider (`/anthropic/…`, `/openai/…`): they use the gateway's own key, check
 #: the model only when the request names one, and their answers skip the guard. The platform uses none.
 DIRECT_CALL_TYPES: frozenset[str] = frozenset({"pass_through_endpoint", "allm_passthrough_route"})
+#: The ends of LiteLLM's token-count routes, in Anthropic's, Gemini's and OpenAI's form.
+TOKEN_COUNT_ENDINGS: tuple[str, ...] = ("/count_tokens", ":countTokens", "/input_tokens")
 #: LiteLLM's own field for the headers it scopes to a provider. It carries the version and the betas an engine
 #: asks of Anthropic, which stay; any other header in it is removed.
 SCOPED_HEADER_FIELD = "provider_specific_header"
@@ -1154,6 +1159,36 @@ def _forbidden(reason: str) -> Exception:
     return refusal
 
 
+def refuse_unguarded_counts() -> None:
+    """Refuse a token count to a key this guard masks for: LiteLLM (1.108.12) calls no hook on those routes.
+
+    Its setting for this, `admin_only_routes`, needs a licence, and a key's `allowed_routes` cannot leave
+    out a path under one it allows. So the check every key's route goes through is wrapped, once, when the
+    gateway loads this file; an upgrade that moves it stops the gateway at its start."""
+    if _Base is object:
+        return
+    checks: Any = importlib.import_module("litellm.proxy.auth.route_checks").RouteChecks
+    allowed = checks.should_call_route
+    if getattr(allowed, "refuses_counts", False):
+        return
+
+    def should_call_route(route: str, valid_token: Any, request: Any = None) -> Any:
+        if route.rstrip("/").endswith(TOKEN_COUNT_ENDINGS):
+            metadata = getattr(valid_token, "metadata", None)
+            if is_on(metadata) or pii_setting(metadata) is not None:
+                raise _forbidden(
+                    "request stopped: a token count would leave for the provider unmasked, and this key's "
+                    "requests are masked; estimate the count"
+                )
+        return allowed(route=route, valid_token=valid_token, request=request)
+
+    should_call_route.refuses_counts = True  # type: ignore[attr-defined]
+    checks.should_call_route = staticmethod(should_call_route)
+
+
+refuse_unguarded_counts()
+
+
 class ChoregosGuardrail(_Base):  # type: ignore[misc]
     """LiteLLM's guardrail (`mode: [pre_call, post_call]`), `choregos_guardrail.ChoregosGuardrail`.
 
@@ -1267,6 +1302,7 @@ __all__ = [
     "ROUTING_SUFFIXES",
     "SERVER_WEB_TOOL_KEYS",
     "SERVER_WEB_TOOL_TYPES",
+    "TOKEN_COUNT_ENDINGS",
     "UPSTREAM_FIELDS",
     "WEB_TOOLS_DENY",
     "WEB_TOOLS_METADATA_KEY",
@@ -1282,6 +1318,7 @@ __all__ = [
     "mask_pii",
     "pii_setting",
     "pin_provider_routing",
+    "refuse_unguarded_counts",
     "server_web_tool",
     "web_tools_denied",
     "web_tools_metadata",

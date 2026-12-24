@@ -200,3 +200,53 @@ async def test_the_version_and_betas_an_engine_asks_of_anthropic_stay() -> None:
 @pytest.mark.parametrize("given", ["text", 3, None, {}, [], [None], {"extra_headers": "text"}])
 async def test_a_malformed_scoped_header_is_removed(given: Any) -> None:
     assert await hook(body(MODELS[0], provider_specific_header=given)) == body(MODELS[0])
+
+
+def _routes(monkeypatch: pytest.MonkeyPatch) -> Any:
+    """LiteLLM's route check, stood in for: it allows everything and says what it was asked."""
+
+    class RouteChecks:
+        @staticmethod
+        def should_call_route(route: str, valid_token: Any, request: Any = None) -> str:
+            return route
+
+    monkeypatch.setattr(llm_guardrail, "_Base", type("Base", (), {}))
+    monkeypatch.setitem(
+        sys.modules, "litellm.proxy.auth.route_checks", SimpleNamespace(RouteChecks=RouteChecks)
+    )
+    http = type("HTTPException", (Exception,), {"__init__": lambda self, **said: self.__dict__.update(said)})
+    monkeypatch.setitem(sys.modules, "fastapi", SimpleNamespace(HTTPException=http))
+    llm_guardrail.refuse_unguarded_counts()
+    wrapped = RouteChecks.should_call_route
+    llm_guardrail.refuse_unguarded_counts()
+    assert RouteChecks.should_call_route is wrapped, "a reloaded configuration wraps it once"
+    return RouteChecks
+
+
+COUNTS = [
+    "/v1/messages/count_tokens",
+    "/v1beta/models/platform/standard:countTokens",
+    "/v1/responses/input_tokens",
+    "/responses/input_tokens/",
+]
+
+
+@pytest.mark.parametrize("metadata", [MARKED, {PII_METADATA_KEY: "mask:email"}])
+@pytest.mark.parametrize("route", COUNTS)
+def test_a_token_count_is_refused_to_a_key_that_is_masked(
+    monkeypatch: pytest.MonkeyPatch, route: str, metadata: dict[str, Any]
+) -> None:
+    checks = _routes(monkeypatch)
+    with pytest.raises(Exception) as refused:
+        checks.should_call_route(route=route, valid_token=_Key(metadata), request=None)
+    assert vars(refused.value)["status_code"] == 403
+
+
+@pytest.mark.parametrize("route", [*COUNTS, "/v1/messages", "/v1/responses"])
+def test_the_other_routes_and_keys_are_litellm_s_to_decide(
+    monkeypatch: pytest.MonkeyPatch, route: str
+) -> None:
+    checks = _routes(monkeypatch)
+    assert checks.should_call_route(route, _Key(None)) == route
+    if route not in COUNTS:
+        assert checks.should_call_route(route, _Key(MARKED)) == route
