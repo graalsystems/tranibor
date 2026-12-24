@@ -2590,7 +2590,8 @@ global:
 - **What it exposes.** `/v1/messages`, `/v1/messages/count_tokens`, `/v1/chat/completions` and `/v1/models`,
   each matched exactly, in a route named `tranibor-model-door` of the same kind, class and gateway as the
   API's (`tranibor-api.ingress`: `httproute` or `ingress`). A path beside those (`/v1/messages/batches`, a
-  model by its id) is not routed either.
+  model by its id) is not routed either. The gateway's guard answers 403 to a token count when the key's
+  requests are masked, since LiteLLM would send the text to the provider unmasked; the CLI then estimates.
 - **What it refuses.** The gateway's administration: `/key`, `/team`, `/spend`, `/model`, `/ui` and every other
   path are not routed under these hostnames, so a key opened for a session can spend and cannot manage.
   A hostname that is also the console's, the API's, a run door's, the outposts' door's or a custom host's
@@ -5921,6 +5922,10 @@ guardrails:
 Without it, a key the platform marked `choregos_llm_guard: redact` reaches the provider unmasked,
 and nothing fails to say so. `GET /guardrails/list` with the master key shows `choregos-secrets`
 when the guard is loaded. LiteLLM reads its config only at start: restart it after the change.
+
+The keys the platform mints carry LiteLLM's `allowed_routes`: the inference routes, the realtime ones
+for a voice session and `/v1/systemone` for a decision step. LiteLLM takes that field only from a proxy admin, so `TRANIBOR_GATEWAY_MASTER_KEY` must
+be the gateway's master key or a proxy admin's; with another key, minting answers 403 and says so.
 
 Turn LiteLLM's budget reservation off in the same config, as the embedded gateway does
 (`tranibor-litellm.budgetReservation: false`, #2181):

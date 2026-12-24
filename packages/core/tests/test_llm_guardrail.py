@@ -41,7 +41,7 @@ class _Key:
 
 async def _hook(data: dict[str, Any], metadata: dict[str, Any] | None) -> dict[str, Any]:
     guard = ChoregosGuardrail(guardrail_name="choregos-secrets", event_hook="pre_call", default_on=True)
-    result: dict[str, Any] = await guard.async_pre_call_hook(_Key(metadata), None, data, "completion")
+    result: dict[str, Any] = await guard.async_pre_call_hook(_Key(metadata), None, data, "acompletion")
     return result
 
 
@@ -624,13 +624,13 @@ def test_a_key_guarded_for_personal_data_masks_it_in_the_request() -> None:
     guard = llm_guardrail.ChoregosGuardrail()
     key = SimpleNamespace(metadata={llm_guardrail.PII_METADATA_KEY: "mask:email"})
     data = {"messages": [{"role": "user", "content": "write to jane@example.com or 06 12 34 56 78"}]}
-    out = asyncio.run(guard.async_pre_call_hook(key, None, data, "completion"))
+    out = asyncio.run(guard.async_pre_call_hook(key, None, data, "acompletion"))
     assert (
         "[PII:email]" in out["messages"][0]["content"] and "06 12 34 56 78" in out["messages"][0]["content"]
     )
     plain = {"messages": [{"role": "user", "content": "jane@example.com"}]}
     unguarded = SimpleNamespace(metadata={})
-    assert asyncio.run(guard.async_pre_call_hook(unguarded, None, plain, "completion")) == plain
+    assert asyncio.run(guard.async_pre_call_hook(unguarded, None, plain, "acompletion")) == plain
 
 
 def test_a_key_set_to_block_stops_a_request_holding_personal_data() -> None:
@@ -689,3 +689,60 @@ async def test_a_denied_key_keeps_its_own_tools_and_the_request_cannot_lift_the_
     lifted = {**data, "metadata": {llm_guardrail.WEB_TOOLS_METADATA_KEY: "allow"}, "web_search_options": {}}
     with pytest.raises(ValueError, match="web_search_options"):
         await _hook(lifted, denied)
+
+
+@pytest.mark.asyncio
+async def test_a_streamed_legacy_completion_is_masked_across_its_chunks() -> None:
+    """`/completions`: the text, and the reasoning LiteLLM adds, are on the choice itself."""
+
+    def chunk(finish: str | None = None, **fields: Any) -> SimpleNamespace:
+        return SimpleNamespace(choices=[SimpleNamespace(index=0, finish_reason=finish, **fields)])
+
+    def stream() -> list[Any]:
+        chunks = [chunk(text=None, reasoning_content=piece) for piece in _pieces(_ANSWER, 5)]
+        chunks += [chunk(text=piece, reasoning_content=None) for piece in _pieces(_ANSWER, 5)]
+        return [*chunks, chunk(finish="stop", text="")]
+
+    def read(chunks: list[Any], field: str) -> str:
+        return "".join(getattr(c.choices[0], field, None) or "" for c in chunks)
+
+    masked = await _streamed(stream(), {GUARD_METADATA_KEY: GUARD_REDACT})
+    assert len(masked) == len(stream())
+    assert read(masked, "text") == read(masked, "reasoning_content") == _MASKED_ANSWER
+    assert read(await _streamed(stream(), None), "text") == _ANSWER
+
+
+def _gemini(*parts: dict[str, Any], finish: str | None = None) -> dict[str, Any]:
+    end = {"finishReason": finish} if finish else {}
+    return {"candidates": [{"index": 0, "content": {"role": "model", "parts": list(parts)}, **end}]}
+
+
+@pytest.mark.asyncio
+async def test_a_gemini_request_is_masked_but_for_its_media_and_signatures() -> None:
+    blob = {"inlineData": {"mimeType": "image/png", "data": _AWS}, "thoughtSignature": _AWS}
+    parts = [{"text": _ANSWER}, blob, {"functionCall": {"name": "f", "args": {"inlineData": _AWS}}}]
+    request = {"contents": [{"role": "user", "parts": parts}], "systemInstruction": {"parts": parts[:1]}}
+    sent = await _hook(request, {GUARD_METADATA_KEY: GUARD_REDACT})
+    text, media, call = sent["contents"][0]["parts"]
+    assert text == {"text": _MASKED_ANSWER} == sent["systemInstruction"]["parts"][0]
+    assert media == blob
+    assert call["functionCall"]["args"] == {"inlineData": REDACTED}
+
+
+@pytest.mark.asyncio
+async def test_a_streamed_gemini_answer_is_masked_across_its_chunks() -> None:
+    def stream() -> list[bytes]:
+        chunks = [_gemini({"text": piece, "thought": True}) for piece in _pieces(_ANSWER, 5)]
+        chunks += [_gemini({"text": piece}) for piece in _pieces(_ANSWER, 5)]
+        chunks.append(_gemini({"functionCall": {"name": "f", "args": {"content": _AWS}}}, finish="STOP"))
+        return [f"data: {json.dumps(chunk)}\n\n".encode() for chunk in chunks]
+
+    def read(chunks: list[bytes]) -> tuple[str, str, Any]:
+        parts = [json.loads(c[5:])["candidates"][0]["content"]["parts"][0] for c in chunks]
+        thought = "".join(p["text"] for p in parts if p.get("thought"))
+        text = "".join(p["text"] for p in parts if "text" in p and not p.get("thought"))
+        return thought, text, parts[-1]["functionCall"]["args"]["content"]
+
+    masked = await _streamed(stream(), {GUARD_METADATA_KEY: GUARD_REDACT})
+    assert read(masked) == (_MASKED_ANSWER, _MASKED_ANSWER, REDACTED)
+    assert await _streamed(stream(), None) == stream()

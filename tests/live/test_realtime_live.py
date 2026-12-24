@@ -20,6 +20,7 @@ from typing import Any
 from uuid import uuid4
 
 import pytest
+from tranibor_adapters.base import REALTIME_METADATA_KEY
 from tranibor_adapters.gateway.litellm import LiteLlmGateway
 from tranibor_adapters.realtime_ws import WebsocketsConnector
 from tranibor_api.services.agent_realtime import realtime_url
@@ -61,7 +62,10 @@ async def test_a_real_realtime_response_is_priced_by_the_relay(gateway: LiteLlmG
     assert prices is not None, f"the gateway gives `{name}` no audio price: a voice session would not open"
 
     key = await gateway.mint_key(
-        {"session_id": f"live-{RUN}", "agent": "live-voice"}, budget_usd=0.25, ttl_s=600, models=[name]
+        {"session_id": f"live-{RUN}", "agent": "live-voice", REALTIME_METADATA_KEY: "allow"},
+        budget_usd=0.25,
+        ttl_s=600,
+        models=[name],
     )
     link = await WebsocketsConnector().connect(
         realtime_url(env["TRANIBOR_LIVE_LITELLM_URL"], name), {"Authorization": f"Bearer {key.key}"}

@@ -13,8 +13,9 @@ import json
 import pytest
 import respx
 from httpx import Response
+from tranibor_adapters.base import DECISION_METADATA_KEY, REALTIME_METADATA_KEY
 from tranibor_adapters.errors import UpstreamError
-from tranibor_adapters.gateway.litellm import LiteLlmGateway
+from tranibor_adapters.gateway.litellm import KEY_ROUTES, LiteLlmGateway
 from tranibor_adapters.notify.slack import SlackNotifier
 from tranibor_core.domain import Message
 
@@ -34,8 +35,23 @@ async def test_litellm_mint_key_sends_the_cap_and_the_run_alias() -> None:
     assert body["max_budget"] == 2.5, "the HARD cap goes to LiteLLM: it cuts off, not us"
     assert body["duration"] == "15m" and body["models"] == ["platform/standard"]
     assert body["key_alias"] == "run-r-1" and "tags" not in body, "tags are Enterprise: never by default"
+    assert body["allowed_routes"] == list(KEY_ROUTES)
     assert route.calls[0].request.headers["Authorization"] == "Bearer sk-master"
     assert key.key == "sk-run" and key.key_id == "tok-1" and key.budget_usd == 2.5
+
+
+@respx.mock
+async def test_litellm_the_realtime_and_decision_routes_are_for_the_keys_marked_so() -> None:
+    route = respx.post(f"{LITELLM}/key/generate").mock(return_value=Response(200, json={"key": "sk-1"}))
+    gateway = LiteLlmGateway(LITELLM, "sk")
+    await gateway.mint_key({"run_id": "r-1"}, 1.0, 60, ["m"])
+    await gateway.mint_key({"session_id": "s-1", REALTIME_METADATA_KEY: "allow"}, 1.0, 60, ["m"])
+    await gateway.mint_key({"run_id": "r-2", DECISION_METADATA_KEY: "allow"}, 1.0, 60, ["m"])
+    run, voice, decision = (json.loads(call.request.content)["allowed_routes"] for call in route.calls)
+    assert not [path for path in run if "realtime" in path or path in ("/", "/v1", "/v1/files")]
+    assert not [path for path in run if "systemone" in path]
+    assert set(voice) - set(run) == {"/v1/realtime", "/realtime"}
+    assert set(decision) - set(run) == {"/v1/systemone", "/systemone"}
 
 
 @respx.mock
@@ -49,7 +65,8 @@ async def test_litellm_a_taken_alias_does_not_block_a_run_being_resumed() -> Non
     )
     key = await LiteLlmGateway(LITELLM, "sk").mint_key({"run_id": "r-1"}, 1.0, 60, ["m"])
     assert key.key == "sk-2"
-    assert "key_alias" not in json.loads(route.calls[1].request.content)
+    again = json.loads(route.calls[1].request.content)
+    assert "key_alias" not in again and again["allowed_routes"] == list(KEY_ROUTES)
 
 
 @respx.mock
