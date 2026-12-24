@@ -9940,6 +9940,46 @@ export type RunContext = {
   }>;
 };
 
+export type AdoptionPeriod = {
+  /** A day, or the Monday of a week (UTC). */
+  start: string;
+  /** How many people, never who; null is withheld. */
+  active?: number | null;
+};
+
+export type AdoptionMonth = {
+  /** `2026-12` (UTC). */
+  month: string;
+  active?: number | null;
+  rated_up?: number | null;
+  rated_down?: number | null;
+  artifacts_made?: number | null;
+  artifacts_revised?: number | null;
+  artifacts_read_by_others?: number | null;
+  agents_used_by_others?: number | null;
+  decisions?: number | null;
+};
+
+export type AdoptionCohort = {
+  /** The Monday of the week the people joined. */
+  week: string;
+  arrived?: number | null;
+  /** How many came back 1 to 4 weeks later; the weeks that have begun only. */
+  returned?: Array<number | null>;
+};
+
+export type Adoption = {
+  /** A figure about fewer people than this, and more than none, is null. */
+  minimum_people: number;
+  members: number;
+  /** Members active at least once in the months shown. */
+  activated?: number | null;
+  days?: Array<AdoptionPeriod>;
+  weeks?: Array<AdoptionPeriod>;
+  months?: Array<AdoptionMonth>;
+  cohorts?: Array<AdoptionCohort>;
+};
+
 export type CostReport = {
   group_by: string;
   /** the organisation's display currency (ISO 4217); `cost_display` is in it */
@@ -12048,6 +12088,7 @@ export interface Operations {
   getMyWriteBatch: { method: "GET"; path: "/me/write-batches/{batch_id}"; body: never; response: WriteBatch };
   getNamedWorkflow: { method: "GET"; path: "/projects/{id}/workflows/{name}"; body: never; response: WorkflowDef };
   getNetworkActivity: { method: "GET"; path: "/orgs/{org}/network-activity"; body: never; response: NetworkActivity };
+  getOrgAdoption: { method: "GET"; path: "/orgs/{org}/adoption"; body: never; response: Adoption };
   getOrgAssistantUsage: { method: "GET"; path: "/orgs/{org}/assistant-usage"; body: never; response: AssistantUsage };
   getOrgConnector: { method: "GET"; path: "/orgs/{org}/connectors/{name}"; body: never; response: OrgConnector };
   getOrgCosts: { method: "GET"; path: "/orgs/{org}/costs"; body: never; response: CostReport };

@@ -125,6 +125,8 @@ NO_CLIENT_YET: dict[str, str] = {
     "API-only in the core; the enterprise edition's console section writes it today",
     "/orgs/{org}/saml": "the organisation's SAML provider (ADR 0170, D5) is API-only in the core; the "
     "enterprise edition's console section writes it today",
+    "/orgs/{org}/adoption": "the organisation's usage as totals is API-only: the console's JavaScript "
+    "budget left no room for its page",
     # S89-08: a person's own runner (ADR 0262 §2), served by S89-15; `tranibor local` (S89-29) calls the
     # listing, the enrolment and the approval, the rest waits for My runner (S89-54).
     "/me/runners/{org}/pause": "My runner (S89-54) pauses it; S89-15 serves it",
