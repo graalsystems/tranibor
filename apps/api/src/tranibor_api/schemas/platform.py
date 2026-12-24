@@ -238,6 +238,8 @@ class ProjectOccupancy(Dto):
     agents_running: int = 0
     jobs_running: int = 0
     queued: int = 0
+    #: Of `queued`, the runs held back by their organisation's limit of agents at work (ADR 0379).
+    queued_by_organisation_limit: int = 0
     #: When its longest-waiting run was queued: the wait the console shows.
     oldest_queued_at: datetime | None = None
 
@@ -252,6 +254,8 @@ class PlatformCapacity(Dto):
     agents_running: int = 0
     jobs_running: int = 0
     queued: int = 0
+    #: Of `queued`, the runs held back by their organisation's limit of agents at work (ADR 0379).
+    queued_by_organisation_limit: int = 0
     oldest_queued_at: datetime | None = None
     projects: list[ProjectOccupancy] = Field(default_factory=list)
     executors: list[ExecutorCapacity] = Field(default_factory=list)

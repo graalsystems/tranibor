@@ -1827,6 +1827,7 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.capacity.waiting": "En attente", // lang: fr-ok
   "admin.capacity.wait": "Attente", // lang: fr-ok
   "admin.capacity.atShare": "à sa part", // lang: fr-ok
+  "admin.capacity.byOrganisationLimit": "{count} à la limite de l'organisation", // lang: fr-ok
   "admin.capacity.noReport": "Aucun exécuteur n'a encore relevé ses réglages : le worker de l'exécuteur les relève à son démarrage puis toutes les cinq minutes.", // lang: fr-ok
   "admin.capacity.reported": "relevé {when}", // lang: fr-ok
   "admin.capacity.stale": "périmé", // lang: fr-ok

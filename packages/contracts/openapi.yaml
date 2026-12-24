@@ -21906,6 +21906,7 @@ components:
         agents_running: { type: integer, default: 0 }
         jobs_running: { type: integer, default: 0 }
         queued: { type: integer, default: 0 }
+        queued_by_organisation_limit: { type: integer, default: 0, description: "Of `queued`, the runs that wait because their organisation is at its limit of agents at work (ADR 0379)." }
         oldest_queued_at: { type: [string, "null"], format: date-time }
     UsageDoors:
       type: object
@@ -21998,6 +21999,7 @@ components:
         agents_running: { type: integer, default: 0 }
         jobs_running: { type: integer, default: 0 }
         queued: { type: integer, default: 0 }
+        queued_by_organisation_limit: { type: integer, default: 0, description: "Of `queued`, the runs that wait because their organisation is at its limit of agents at work (ADR 0379)." }
         oldest_queued_at: { type: [string, "null"], format: date-time }
         projects: { type: array, items: { $ref: "#/components/schemas/ProjectOccupancy" } }
         executors: { type: array, items: { $ref: "#/components/schemas/ExecutorCapacity" } }
