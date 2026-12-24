@@ -100,6 +100,7 @@ from ..db.models import (
     ArtifactHead,
     ArtifactRead,
     ArtifactRecord,
+    ArtifactSchedule,
     AssistantInstallation,
     Membership,
     Organization,
@@ -1420,6 +1421,19 @@ async def _discussions_that_exist(session: AsyncSession, heads: list[ArtifactHea
         )
     )
     return {(row.id, row.user_id) for row in rows}
+
+
+async def scheduled_discussions(session: AsyncSession, discussion_ids: Sequence[str]) -> set[str]:
+    """Those of these discussions with an artifact made again on an enabled schedule, which retention keeps:
+    ids in, ids out. A schedule its owner removed, or one that stopped, keeps nothing."""
+    if not discussion_ids:
+        return set()
+    found = await session.execute(
+        select(ArtifactHead.origin)
+        .join(ArtifactSchedule, ArtifactSchedule.artifact_id == ArtifactHead.id)
+        .where(ArtifactSchedule.enabled.is_(True), ArtifactHead.origin.in_(list(discussion_ids)))
+    )
+    return set(found.scalars())
 
 
 async def shown(session: AsyncSession, head: ArtifactHead) -> Listed:

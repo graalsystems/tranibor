@@ -254,6 +254,31 @@ async def test_a_schedule_stops_and_says_why_once_its_owner_lost_a_right(
     assert len(await _makes()) == 1
 
 
+async def test_a_discussion_that_carries_an_enabled_schedule_is_not_erased(
+    client: AsyncClient, org: str, plugins: Path, upstream: Upstream, checker: FakeRenderChecker
+) -> None:
+    from tranibor_api.db.models import AgentSessionRecord
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services.assistant_retention import purge_conversations
+    from tranibor_core.domain import aware
+
+    conversation, _, artifact = await _made_once(client)
+    assert (await client.put(f"{API}/artifacts/{artifact}/schedule", json={"cron": DAILY})).status_code == 200
+    later = datetime.now(UTC) + timedelta(days=400)
+
+    async with session_scope(orgs="*") as session:
+        await purge_conversations(session, later)
+    async with session_scope(orgs="*") as session:
+        kept = await session.get(AgentSessionRecord, conversation)
+        assert kept is not None and aware(kept.retention_until) > later
+
+    assert (await client.delete(f"{API}/artifacts/{artifact}/schedule")).status_code == 204
+    async with session_scope(orgs="*") as session:
+        assert await purge_conversations(session, later + timedelta(days=400)) >= 1
+    async with session_scope(orgs="*") as session:
+        assert await session.get(AgentSessionRecord, conversation) is None
+
+
 # ───────────────────────── its readers (ADR 0295 §9) ─────────────────────────
 
 

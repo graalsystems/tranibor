@@ -54,7 +54,9 @@ refuses the rows to any session that names neither the owner nor a reader, and e
 function (`artifact_access.readable`). A person holds at most 50 artifacts per discussion and a revision at
 most 10 MiB. Deleting the discussion, by hand, by retention or by an erasure, erases the artifacts
 nobody kept and their bytes; when the object store refuses, nothing is erased and the discussion
-stays.
+stays. Retention does not erase a discussion with an artifact made again on an enabled schedule: its
+date starts again for as long as the schedule is enabled, since each run reads the discussion and its
+files. Removing the schedule, or a schedule that stopped, ends that.
 
 A person **keeps** an artifact (ADR 0295 §6): `PUT /artifacts/{id}/keep` sets `kept_at`, once, and
 `DELETE /artifacts/{id}/keep` clears it; each real change leaves one audit row (`artifact.keep`,
