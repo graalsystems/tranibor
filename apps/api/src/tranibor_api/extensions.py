@@ -21,6 +21,7 @@ in 0.24.0 (S45-49); `docs/deployment.md` ("Upgrading to 0.24") lists their repla
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -77,6 +78,7 @@ def reset() -> None:
     _READINESS_ITEMS.clear()
     _INBOUND_HOOKS.clear()
     _AUDIT_DESTINATIONS.clear()
+    _NOTICE_KINDS.clear()
     reset_gesture_checks()
 
 
@@ -594,3 +596,50 @@ def declare_audit_destinations(provider: Any) -> None:
 
 def audit_destinations_provider() -> Any | None:
     return _AUDIT_DESTINATIONS[0] if _AUDIT_DESTINATIONS else None
+
+
+# ───────────────────────────── notices to administrators ─────────────────────────────
+#
+# An extension declares a kind of personal notice once, with its words, and tells the administrators of an
+# organisation or of the platform through `services.administrator_notices` (ADR 0364). The words are fixed
+# at declaration: the act passes a reference and a console path, never a text, so no message can carry a
+# secret, a host or what a receiver answered.
+
+#: What the core offers an extension that has something to tell, so that it is detected without a version.
+NOTICE_FEATURES: frozenset[str] = frozenset({"administrators"})
+
+_KIND_NAME = re.compile(r"^[a-z][a-z0-9_]{2,31}$")
+_TITLE_MAX, _LINE_MAX = 120, 300
+
+
+@dataclass(frozen=True)
+class NoticeKind:
+    """A kind of notice an extension tells: its stored name, and the title and line every channel carries."""
+
+    name: str
+    title: str
+    line: str
+
+
+_NOTICE_KINDS: dict[str, NoticeKind] = {}
+
+
+def declare_notice_kind(kind: NoticeKind) -> None:
+    """Called by an extension when it loads. The same declaration twice is once; a name of the core's, or
+    another kind under a declared name, stops the start."""
+    from .services.personal_notices import KINDS, SEVERAL
+
+    if not isinstance(kind, NoticeKind):
+        raise TypeError(f"a NoticeKind is expected, not {type(kind).__name__}")
+    if not _KIND_NAME.match(kind.name) or kind.name in {*KINDS, SEVERAL, "test"}:
+        raise ValueError(f"`{kind.name}` cannot name a notice kind of an extension")
+    for words, limit in ((kind.title, _TITLE_MAX), (kind.line, _LINE_MAX)):
+        if not words.strip() or len(words) > limit or not words.isprintable() or "://" in words:
+            raise ValueError(f"notice kind `{kind.name}`: one line of plain words, without a URL")
+    if _NOTICE_KINDS.setdefault(kind.name, kind) != kind:
+        raise RuntimeError(f"another notice kind is already declared as `{kind.name}`")
+
+
+def declared_notice_kind(name: str) -> NoticeKind | None:
+    """The extension's kind of this name, or `None`."""
+    return _NOTICE_KINDS.get(name)

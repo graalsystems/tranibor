@@ -57,13 +57,15 @@ from ..db.models import (
 )
 from ..db.models.notices import MOOT, QUEUED, SENT, UNDELIVERED
 from ..db.session import in_platform_scope, release_connection, session_scope
+from ..extensions import declared_notice_kind
 from ..logging import get_logger
 from ..tenant_host import org_base_url
 from .human_assignee import StepAssignee, assignee_of_the_request
 
 log = get_logger("tranibor.personal_notices")
 
-#: The kinds this build queues and delivers. ADR 0246 §1 lists six; each of the others joins with the story
+#: The kinds this build queues and delivers; an extension declares its own beside them (ADR 0364).
+#: ADR 0246 §1 lists six; each of the others joins with the story
 #: that queues it (proposals S89-67, event notices S89-66, offers S89-76 on, waiting runs S89-55), with its
 #: title and its line here.
 HUMAN_STEP: Final = "human_step"
@@ -262,7 +264,7 @@ async def queue(
     """Queue one notice; `True` when a row was written or a `moot` one reopened. A second call with the same
     person, kind and reference writes nothing (the unique constraint is the guard). It never raises: a failure
     is logged and the caller's act goes on."""
-    if kind not in KINDS:
+    if kind not in KINDS and declared_notice_kind(kind) is None:
         log.warning("notice.queue_failed", kind=kind, error="unknown kind")
         return False
     try:
