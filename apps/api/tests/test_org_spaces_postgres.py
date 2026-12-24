@@ -79,7 +79,7 @@ async def test_an_administrator_who_owns_neither_space_sees_their_spend(pg_app: 
         assert by_project.json()["total"]["cost_usd"] == 7.5
 
         by_person = (await client.get("/api/v1/orgs/a/costs", params={"group_by": "person"})).json()
-        assert sorted(r["cost_usd"] for r in by_person["rows"]) == [1.5, 2.0, 4.0]
+        assert {r["key"]: r["cost_usd"] for r in by_person["rows"]} == {"—": 4.0, "Personal use": 3.5}
 
         csv = (await client.get("/api/v1/orgs/a/costs.csv", params={"group_by": "project"})).text
         assert "Spaces;3.500000" in csv
@@ -89,8 +89,8 @@ async def test_an_administrator_who_owns_neither_space_sees_their_spend(pg_app: 
         rows = listed.json()["items"]
         # The administrator has their own space since S105-03 (made at sign-in), with nothing spent in it.
         assert [(r["user"]["email"], r["month_spent_usd"], r["state"]) for r in rows] == [
-            (ADA, 1.5, "active"),
+            (ADA, None, "active"),
             ("admin@a.test", 0.0, "active"),
-            (BOB, 2.0, "active"),
+            (BOB, None, "active"),
         ]
         assert "Secret" not in listed.text and "Secret" not in by_project.text

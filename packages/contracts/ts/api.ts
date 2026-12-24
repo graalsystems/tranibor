@@ -591,7 +591,7 @@ export type MemberWork = {
   pending_requests: Array<MemberPendingRequest>;
   decisions: Array<MemberDecision>;
   runs: Array<MemberRun>;
-  /** what the person's assistant conversations and tasks cost in this organisation since the first of the month (the ledger lines that name them) */
+  /** what the ledger lines naming the person cost in this organisation since the first of the month: all of them to the person (their discussions, tasks and code sessions); to anyone else, their team projects' only, never their personal use (ADR 0344 §9) */
   spend_month_usd?: number | null;
 };
 
@@ -10118,11 +10118,12 @@ export type SpaceOwner = {
   email: string;
 };
 
-/** A member's space as an administrator sees it (ADR 0348 §7): amounts and counts, never a title or a content. */
+/** A member's space as an administrator sees it (ADR 0348 §7): counts, never a title or a content; what it spent is named to its person alone (ADR 0344 §9). */
 export type OrgSpace = {
   user: SpaceOwner;
   state: SpaceState;
-  month_spent_usd: number;
+  /** what the space spent since the first of the month (UTC), on the reader's own row; null on anyone else's: personal use is in the cost report's totals only (ADR 0344 §9) */
+  month_spent_usd: number | null;
   /** the cap that applies to this person; null for none */
   month_cap_usd: number | null;
   automations_active: number;

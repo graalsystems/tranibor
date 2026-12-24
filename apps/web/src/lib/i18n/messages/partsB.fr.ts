@@ -47,6 +47,7 @@ export const partsB: Record<keyof typeof english, string> = {
     "Rien en attente, aucune décision, aucune exécution.", // lang: fr-ok
   "partsB.memberProfile.waitingOnThem": "En attente de cette personne", // lang: fr-ok
   "partsB.memberProfile.spendThisMonth": "Dépense d'assistant ce mois-ci", // lang: fr-ok
+  "partsB.memberProfile.spendInTeams": "Dépense dans les projets d'équipe ce mois-ci", // lang: fr-ok
   "partsB.memberProfile.nothingWaits": "Rien n'attend cette personne.", // lang: fr-ok
   "partsB.memberProfile.requestsWaiting":
     "Demandes en attente de cette personne", // lang: fr-ok

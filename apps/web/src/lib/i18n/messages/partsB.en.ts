@@ -40,6 +40,7 @@ export const partsB = {
   "partsB.memberProfile.noActivity": "Nothing waiting, no decision, no run.",
   "partsB.memberProfile.waitingOnThem": "Waiting on them",
   "partsB.memberProfile.spendThisMonth": "Assistant spend this month",
+  "partsB.memberProfile.spendInTeams": "Spend in team projects this month",
   "partsB.memberProfile.nothingWaits": "Nothing waits on them.",
   "partsB.memberProfile.requestsWaiting": "Requests waiting on them",
   "partsB.memberProfile.due": "Due {when}",

@@ -95,11 +95,13 @@ most; it must be a feature of its own, not a side effect of the features that st
    organisation's connector replaces selecting the hidden project in `org_connector_projects`). Each space's policy
    row is derived from it; only a personal installation's owner (ADR 0242) edits their own.
 
-7. **An administrator sees amounts, never content.** Per member: the month's spend and its cap, the number of active
-   automations, the last activity, the state of the space. The organisation's cost report and its CSV include every
-   space's spend as one *Spaces* line broken down by person. The Prometheus gauges sum spaces under `personal`. The
-   audit log is unchanged (it already records the gestures with the organisation's id). No administrator reads a
-   space's discussions, runs, files or outputs.
+7. **An administrator sees amounts, never content.** Per member: the cap, the number of active automations, the
+   last activity, the state of the space. The organisation's cost report and its CSV include every space's spend,
+   as totals. **Amended on 2026-12-24**
+   ([ADR 0344](0344-a-code-session-opens-a-person-s-coding-cli-on-a-project-under-a-key-of-its-own-and-hands-a-work-item-back.md) §9):
+   no per-member amount and no per-person breakdown of the spaces; a person's amount is named to them alone. The
+   Prometheus gauges sum spaces under `personal`. The audit log is unchanged (it already records the gestures with
+   the organisation's id). No administrator reads a space's discussions, runs, files or outputs.
 
 8. **Everything that runs in a person's name is one list.** `GET /orgs/{org}/me/space/automations` returns, as one
    kind of row, the person's scheduled recipes (0334), assistant task subscriptions (0137) and event rules (0273):
