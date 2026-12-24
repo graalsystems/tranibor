@@ -1253,20 +1253,27 @@ def _titled(title: Any, needle: str) -> Any:
 
 
 async def search_heads(
-    session: AsyncSession, principal: Principal, organisation: Organization, needle: str, limit: int
+    session: AsyncSession,
+    principal: Principal,
+    organisation: Organization,
+    needle: str,
+    limit: int,
+    *,
+    kept: bool | None = True,
 ) -> list[Found]:
     """The heads of `organisation` whose title holds `needle` (S95-16, ADR 0266), the latest first: at most
     `limit`. Found only where the console's Artifacts page lists them: the caller's own that they KEPT, by
     the title they have now, dated by their last write; and those shared with them, by the title they were
     PUBLISHED under, dated by their publication. A title written since is compared with nothing a reader
-    typed, so that finding nothing says nothing of it.
+    typed, so that finding nothing says nothing of it. `kept=None` finds every one of their own, kept or not:
+    what `@` may name (ADR 0362).
 
     Each is asked of `artifact_access.readable`, like a head read by its id. Finding is not reading: no read
     is noted. A fixed number of queries, whatever is found; at most `SEARCH_SCAN` shared heads that match are
     read to find those the caller reads."""
     matching = ArtifactHead.org_id == organisation.id
     own = await session.execute(
-        _own_heads(principal, kept=True)
+        _own_heads(principal, kept=kept)
         .where(matching, _titled(ArtifactHead.title, needle))
         .order_by(ArtifactHead.updated_at.desc(), ArtifactHead.id.desc())
         .limit(limit)

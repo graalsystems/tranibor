@@ -252,8 +252,21 @@ USES: dict[str, dict[str, frozenset[str]]] = {
                 "shown",
             }
         ),
-        # S63-170: the title of an artifact a message mentions, read without noting a read
-        "services/discussion_mentions.py": frozenset({"published_title", "read_again"}),
+        # S109-07: what `open_object` reads of an artifact named with `@`; `search_heads` asks who may read,
+        # and `copied_from` is asked of a head a door returned
+        "services/named_objects/artifact.py": frozenset(
+            {
+                "LAYOUTS",
+                "Opened",
+                "copied_from",
+                "published_title",
+                "read_again",
+                "readable_head",
+                "revision_for",
+                "search_heads",
+                "shown",
+            }
+        ),
         "routers/person_artifacts.py": frozenset(
             {
                 "LAYOUTS",

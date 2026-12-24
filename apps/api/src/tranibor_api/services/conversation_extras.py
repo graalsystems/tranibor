@@ -50,6 +50,8 @@ class ConversationExtras:
     #: discussion's messages name.
     skills: dict[str, LoopTool] = field(default_factory=dict)
     named_skills: frozenset[str] = frozenset()
+    #: `open_object` (S109-07, ADR 0362 §10): the house assistant opens what a message names with `@`.
+    named: dict[str, LoopTool] = field(default_factory=dict)
 
     @property
     def loop_tools(self) -> list[LoopTool]:
@@ -67,6 +69,7 @@ class ConversationExtras:
             + list(self.artifacts.values())
             + list(self.traces.values())
             + list(self.skills.values())
+            + list(self.named.values())
         )
 
     def serves(self, name: str) -> bool:
@@ -84,6 +87,7 @@ class ConversationExtras:
             or name in self.artifacts
             or name in self.traces
             or name in self.skills
+            or name in self.named
         )
 
     async def call(self, session: AsyncSession, name: str, arguments: dict[str, Any]) -> str:
@@ -111,6 +115,10 @@ class ConversationExtras:
             from .conversation_skills import call as use_skill
 
             return await use_skill(session, self.record, name, arguments, self.named_skills)
+        if name in self.named:
+            from .conversation_open_object import call as open_object
+
+            return await open_object(session, self.record, arguments, self.knowledge)
         if name in self.tasks:
             from .conversation_tasks import call as run_task
 
@@ -186,6 +194,9 @@ async def conversation_extras(
     from .conversation_skills import offered as offered_skills
 
     extras.skills, extras.named_skills = await offered_skills(session, record, messages, mentions)
+    from .conversation_open_object import offered as offered_named
+
+    extras.named = await offered_named(session, record)
     from .conversation_origin import bound_project_id, writes_allowed
 
     if not writes_allowed(record) or bound_project_id(record) is not None:

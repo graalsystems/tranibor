@@ -12,7 +12,7 @@ from ..conversation_scope import resolve_scope
 from ..global_search import readable_projects
 from ..spaces import listed
 from .base import DESCRIBED_MAX, Asker, Named, Query
-from .matching import holds, ordered
+from .matching import contains, ordered
 
 
 def _named(project: Project) -> Named:
@@ -37,7 +37,7 @@ class _Projects:
         first = Project.id == who.project.id if who.project else None
         wanted = readable_projects(who.principal, who.organisation)
         if query.words:
-            wanted = wanted.where(holds(query.words, *names))
+            wanted = wanted.where(contains(query.words, *names))
         order = ordered(query.words, names, first, Project.updated_at.desc(), Project.slug)
         rows = await who.session.execute(wanted.order_by(*order).limit(query.limit + 1))
         found = [_named(row) for row in rows.scalars()]

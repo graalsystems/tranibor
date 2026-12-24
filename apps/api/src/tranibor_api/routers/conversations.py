@@ -306,7 +306,7 @@ async def send_my_conversation_message(
     # The audience is read again at every turn (S63-15): leaving the group cuts the next one.
     await require_audience(session, principal, record)
     attached = await own_ready_ids(session, conversation_id, body.files or [])
-    note_caller(record, principal)  # S109-05: a message sent through an embed uses no skill
+    note_caller(record, principal)  # S109: a message sent through an embed uses no skill and opens no object
     # S63-170: what the message names, read as the person; refused before anything is written.
     mentions = await turn_mentions(session, principal, record, body)
     said = body.input
