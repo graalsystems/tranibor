@@ -53,6 +53,7 @@ from ..db.models import (
     User,
 )
 from ..errors import ApiError, conflict, not_found, unprocessable
+from ..knowledge import originals
 from ..knowledge.access import OWNER, PERSONAL
 from ..knowledge.conversion import (
     FAILED,
@@ -296,10 +297,10 @@ async def add_file(
         mime=accepted.mime,
         size_bytes=len(image.data) if image else len(data),
         digest=digest,
-        content=image.data if image else data,
         status=READY if image else "converting",
         created_by=principal.email,
     )
+    await originals.keep(session, document, image.data if image else data)
     session.add(document)
     await session.flush()
     if image is None:
@@ -342,11 +343,13 @@ async def _reprocess(
     await session.execute(delete(KnowledgeChunk).where(KnowledgeChunk.document_id == document.id))
     document.error, document.markdown, document.warnings = None, None, []
     if image is not None:
-        document.content, document.mime, document.status = image.data, image.mime, READY
+        document.mime, document.status = image.mime, READY
+        await originals.keep(session, document, image.data)
         document.converted_at = utcnow()
         await session.flush()
         return
-    document.content, document.status = data, "converting"
+    document.status = "converting"
+    await originals.keep(session, document, data)
     await session.flush()
     await _convert(session, document, data, accepted.extension)
 
@@ -450,14 +453,18 @@ async def image_of(session: AsyncSession, conversation_id: str, file_id: str) ->
     """One image of the discussion, as kept (S63-93); a document, or another discussion's file, is a 404."""
     row = (
         await session.execute(
-            select(KnowledgeDocument.mime, KnowledgeDocument.content)
+            select(KnowledgeDocument.mime, *originals.columns())
             .join(ConversationSource, ConversationSource.document_id == KnowledgeDocument.id)
             .where(ConversationSource.conversation_id == conversation_id, KnowledgeDocument.id == file_id)
         )
     ).first()
-    if row is None or not discussion_images.is_image_mime(row[0]) or not row[1]:
+    if row is None or not discussion_images.is_image_mime(row[0]):
         raise not_found("Image", file_id)
-    return ServedImage(mime=str(row[0]), data=bytes(row[1]))
+    mime, *stored = row
+    data = await originals.read(*stored)
+    if not data:
+        raise not_found("Image", file_id)
+    return ServedImage(mime=str(mime), data=data)
 
 
 @dataclass(frozen=True)
@@ -487,11 +494,12 @@ async def kept_documents(
         raise unprocessable(f"not ready documents of this discussion: {', '.join(missing)}")
     kept: list[KeptFile] = []
     for file_id in wanted:
-        data = (
-            await session.execute(select(KnowledgeDocument.content).where(KnowledgeDocument.id == file_id))
-        ).scalar_one_or_none()
+        row = (
+            await session.execute(select(*originals.columns()).where(KnowledgeDocument.id == file_id))
+        ).first()
+        data = await originals.read(*row) if row is not None else None
         if data:
-            kept.append(KeptFile(id=file_id, filename=ready[file_id].filename, data=bytes(data)))
+            kept.append(KeptFile(id=file_id, filename=ready[file_id].filename, data=data))
     return kept
 
 
@@ -525,7 +533,7 @@ async def documents_now(
         row = (
             (
                 await session.execute(
-                    select(KnowledgeDocument.knowledge_base_id, KnowledgeDocument.content).where(
+                    select(KnowledgeDocument.knowledge_base_id, *originals.columns()).where(
                         KnowledgeDocument.id == found.id
                     )
                 )
@@ -533,9 +541,9 @@ async def documents_now(
             if found is not None
             else None
         )
-        if found is None or row is None or not row[1]:
+        if found is None or row is None or (row[2] is None and row[3] is None):
             raise InputGoneError(filename)
-        base_id, data = str(row[0]), bytes(row[1])
+        base_id = str(row[0])
         base = await session.get(KnowledgeBase, base_id)
         grants = (
             (await session.execute(select(KnowledgeGrant).where(KnowledgeGrant.knowledge_base_id == base_id)))
@@ -544,6 +552,9 @@ async def documents_now(
         )
         if base is None or organisation is None or not visible_to(principal, organisation.slug, base, grants):
             raise InputUnreadableError(filename)
+        data = await originals.read(*row[1:])  # after the rights: nothing is fetched for who may not read
+        if not data:
+            raise InputGoneError(filename)
         kept.append(KeptFile(id=found.id, filename=found.filename, data=data))
     return kept
 

@@ -39,6 +39,7 @@ from tranibor_core.prompt_cache import append_to_system, content_text
 
 from ..db.models import AgentSessionRecord, ConversationSource, KnowledgeDocument, ModelCatalogueRow
 from ..errors import ApiError
+from ..knowledge import originals
 
 #: The extensions an image may have, and the format each one names.
 IMAGE_EXTENSIONS: Final = {".png": "PNG", ".jpg": "JPEG", ".jpeg": "JPEG", ".webp": "WEBP", ".gif": "GIF"}
@@ -317,15 +318,21 @@ async def data_urls(session: AsyncSession, conversation_id: str, ids: list[str])
     if not ids:
         return {}
     rows = await session.execute(
-        select(KnowledgeDocument.id, KnowledgeDocument.mime, KnowledgeDocument.content)
+        select(KnowledgeDocument.id, KnowledgeDocument.mime, *originals.columns())
         .join(ConversationSource, ConversationSource.document_id == KnowledgeDocument.id)
         .where(ConversationSource.conversation_id == conversation_id, KnowledgeDocument.id.in_(ids))
     )
-    return {
-        str(i): f"data:{mime};base64,{base64.b64encode(content).decode('ascii')}"
-        for i, mime, content in rows.all()
-        if is_image_mime(mime) and content
-    }
+    urls: dict[str, str] = {}
+    for i, mime, *stored in rows.all():
+        if not is_image_mime(mime):
+            continue
+        try:
+            content = await originals.read(*stored)
+        except originals.OriginalUnavailableError:
+            continue  # logged by `read`: the turn goes on without this picture
+        if content:
+            urls[str(i)] = f"data:{mime};base64,{base64.b64encode(content).decode('ascii')}"
+    return urls
 
 
 def with_image_parts(body: dict[str, Any], urls: Mapping[str, str], *, vision: bool) -> dict[str, Any]:

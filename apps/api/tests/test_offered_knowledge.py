@@ -17,6 +17,8 @@ import pytest
 import yaml
 from httpx import AsyncClient
 from sqlalchemy import select
+from tranibor_api.config import reset_settings_cache
+from tranibor_api.knowledge import originals
 
 from .agent_scopes_kit import add_member, as_user
 from .kits.assistant_install import FIXTURE, OWNERS, _install, _member, _plugin
@@ -69,7 +71,13 @@ async def _docs() -> dict[str, tuple[str, str]]:
                 .where(KnowledgeBase.slug == BASE)
             )
         ).scalars()
-        return {d.filename: (d.origin, (d.content or b"").decode()) for d in rows}
+        return {
+            d.filename: (
+                d.origin,
+                (await originals.read(d.org_id, d.content, d.object_key, d.content_sha256) or b"").decode(),
+            )
+            for d in rows
+        }
 
 
 async def _chunks(filename: str) -> str:
@@ -168,9 +176,14 @@ async def _scenario(client: AsyncClient, offline: Path, upstream: str) -> dict[s
     return await _docs()
 
 
+@pytest.mark.parametrize("stored", ["column", "object store"])
 async def test_follow_updates_what_nobody_changed_and_proposes_the_rest(
-    client: AsyncClient, org: str, offline: Path
+    client: AsyncClient, org: str, offline: Path, monkeypatch: pytest.MonkeyPatch, stored: str
 ) -> None:
+    """The diffs read the local copy wherever it is kept (ADR 0365)."""
+    if stored == "object store":
+        monkeypatch.setenv("TRANIBOR_KNOWLEDGE_ORIGINALS_IN_OBJECT_STORE", "true")
+        reset_settings_cache()
     docs = await _scenario(client, offline, "follow")
     assert docs["unchanged.md"] == ("seed@0.1.0", V1["unchanged.md"])
     assert docs["upedit.md"] == ("seed@0.2.0", V2["upedit.md"])  # unchanged locally, changed upstream

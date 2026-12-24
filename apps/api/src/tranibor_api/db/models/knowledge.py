@@ -22,6 +22,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column
 
 from ..base import Base, Json, PkMixin, TimestampMixin
+from . import object_deletions  # noqa: F401 - the ledger of objects and its triggers go with the documents
 
 
 class KnowledgeBase(Base, PkMixin, TimestampMixin):
@@ -137,6 +138,10 @@ class KnowledgeDocument(Base, PkMixin, TimestampMixin):
     digest: Mapped[str] = mapped_column(String(80))
     #: the uploaded bytes, never loaded with a listing
     content: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True, deferred=True)
+    #: where those bytes are when they are in the object store (ADR 0365), and their plain SHA-256;
+    #: `content`, when it holds something, is read first. Set and read by `knowledge.originals` alone.
+    object_key: Mapped[str | None] = mapped_column(String(200), nullable=True, index=True)
+    content_sha256: Mapped[str | None] = mapped_column(String(64), nullable=True)
     markdown: Mapped[str | None] = mapped_column(Text, nullable=True, deferred=True)
     status: Mapped[str] = mapped_column(String(16), default="pending", index=True)
     error: Mapped[str | None] = mapped_column(Text, nullable=True)

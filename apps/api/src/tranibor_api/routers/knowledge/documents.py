@@ -22,7 +22,7 @@ from ...db.models import (
 from ...deps import Db, Me, Pagination
 from ...errors import ApiError, conflict, not_found, unprocessable
 from ...keyset import keyset_page
-from ...knowledge import okf
+from ...knowledge import okf, originals
 from ...knowledge.access import (
     KnowledgeAction,
 )
@@ -103,12 +103,8 @@ async def upload_knowledge_document(
             )
         ).scalar_one_or_none()
         if edited is not None:
-            edited.mime, edited.size_bytes, edited.digest, edited.content = (
-                accepted.mime,
-                len(data),
-                digest,
-                data,
-            )
+            edited.mime, edited.size_bytes, edited.digest = accepted.mime, len(data), digest
+            await originals.keep(session, edited, data)
             edited.status, edited.error, edited.markdown = PENDING, None, None
             edited.origin = "local"
             await session.flush()
@@ -135,10 +131,10 @@ async def upload_knowledge_document(
         mime=accepted.mime,
         size_bytes=len(data),
         digest=digest,
-        content=data,
         status=PENDING,
         created_by=principal.email,
     )
+    await originals.keep(session, document, data)
     session.add(document)
     await session.flush()
     await record(

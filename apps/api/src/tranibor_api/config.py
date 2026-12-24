@@ -544,6 +544,12 @@ class Settings(BaseSettings):
     osv_max_age_hours: float = 72.0
 
     # Knowledge bases (ADR 0051)
+    #: The originals of knowledge documents and of discussions' files go to the object store instead of
+    #: PostgreSQL (ADR 0365). Off by default: on, the store holds what a database dump no longer has. Turn it
+    #: on once every replica runs a version that knows it; `tranibor-admin originals move` moves the others.
+    knowledge_originals_in_object_store: bool = False
+    #: Seconds between two passes that delete the objects no document names any more.
+    knowledge_originals_sweep_interval_s: float = 60.0
     #: The largest file an upload accepts; a bigger one is refused before it is read in full.
     knowledge_max_upload_mib: int = 20
     #: How many documents one built-in knowledge base holds (S93-04). Past it an upload or a sync is refused,

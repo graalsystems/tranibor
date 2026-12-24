@@ -10536,6 +10536,20 @@
     "server_default": null
    },
    {
+    "name": "object_key",
+    "type": "String(length=200)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "content_sha256",
+    "type": "String(length=64)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
     "name": "markdown",
     "type": "Text()",
     "nullable": true,
@@ -10708,6 +10722,13 @@
     "ix_knowledge_documents_knowledge_base_id",
     [
      "knowledge_documents.knowledge_base_id"
+    ],
+    false
+   ],
+   [
+    "ix_knowledge_documents_object_key",
+    [
+     "knowledge_documents.object_key"
     ],
     false
    ],
@@ -13681,6 +13702,57 @@
     ]
    ]
   ]
+ },
+ "object_deletions": {
+  "columns": [
+   {
+    "name": "id",
+    "type": "Integer()",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "key",
+    "type": "String(length=200)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "not_before",
+    "type": "DateTime(timezone=True)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "attempts",
+    "type": "Integer()",
+    "nullable": false,
+    "default": "0",
+    "server_default": "'0'"
+   },
+   {
+    "name": "created_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": false,
+    "default": null,
+    "server_default": "<sqlalchemy.sql.functions.now; now>"
+   }
+  ],
+  "primary_key": [
+   "id"
+  ],
+  "foreign_keys": [],
+  "uniques": [],
+  "checks": [
+   [
+    "ck_object_deletions_knowledge_key",
+    "key LIKE 'knowledge/%'"
+   ]
+  ],
+  "indexes": []
  },
  "org_connector_projects": {
   "checks": [],

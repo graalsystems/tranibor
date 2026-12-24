@@ -48,6 +48,7 @@ from ..services.platform_network import (
     host_of,
     user_agent,
 )
+from . import originals
 from .ceilings import BEYOND, too_large, too_many_documents
 from .conflicts import resolve_gone
 from .conversion import PENDING, convert_document
@@ -566,7 +567,8 @@ async def _store(
     document.source = source.kind
     document.origin = "local"  # a sync that rewrites a seed document makes it the owners' (S63-06)
     document.filename, document.title, document.mime = accepted.filename, accepted.filename, accepted.mime
-    document.size_bytes, document.digest, document.content = len(data), read.digest, data
+    document.size_bytes, document.digest = len(data), read.digest
+    await originals.keep(session, document, data)
     document.source_version, document.source_url = item.version, item.url
     document.status, document.error, document.markdown = PENDING, None, None
     session.add(document)

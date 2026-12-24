@@ -48,6 +48,7 @@ from ..db.models import (
 )
 from ..db.session import after_commit
 from ..errors import conflict, unprocessable
+from ..knowledge import originals
 from ..knowledge.conversion import title_of
 from ..rbac import Principal
 from ..schemas.assistant_knowledge import UpdateDecision
@@ -95,7 +96,7 @@ def _text(data: bytes) -> str:
     return data.decode("utf-8", errors="replace")
 
 
-def _fill(document: KnowledgeDocument, path: str, data: bytes) -> None:
+async def _fill(session: AsyncSession, document: KnowledgeDocument, path: str, data: bytes) -> None:
     """The document holds `data` (markdown), converted and ready."""
     text = _text(data)
     document.filename = path
@@ -103,10 +104,17 @@ def _fill(document: KnowledgeDocument, path: str, data: bytes) -> None:
     document.mime = "text/markdown"
     document.size_bytes = len(data)
     document.digest = _digest(data)
-    document.content = data
+    await originals.keep(session, document, data)
     document.markdown = text
     document.status, document.error, document.warnings = "ready", None, []
     document.converted_at = utcnow()
+
+
+async def _original(document: KnowledgeDocument) -> bytes:
+    held = await originals.read(
+        document.org_id, document.content, document.object_key, document.content_sha256
+    )
+    return held or b""
 
 
 def _reindex(session: AsyncSession, org: str, document_id: str) -> None:
@@ -151,14 +159,14 @@ async def _add(
         seed_digest=seed_digest,
         created_by=who,
     )
-    _fill(document, path, data)
+    await _fill(session, document, path, data)
     session.add(document)
     await session.flush()
     _reindex(session, org, document.id)
     return document
 
 
-def _replace(
+async def _replace(
     session: AsyncSession,
     org: str,
     document: KnowledgeDocument,
@@ -166,7 +174,7 @@ def _replace(
     origin: str,
     seed_digest: str | None,
 ) -> None:
-    _fill(document, document.filename, data)
+    await _fill(session, document, document.filename, data)
     document.origin, document.seed_digest = origin, seed_digest
     _reindex(session, org, document.id)
 
@@ -424,10 +432,10 @@ async def _reconcile(
         if untouched and upstream == "frozen":
             continue
         if untouched and upstream == "follow":
-            _replace(session, org, copy, data, seed_origin(version), new)
+            await _replace(session, org, copy, data, seed_origin(version), new)
             out.append(("updated", where))
             continue
-        diff = _diff(_text(copy.content or b""), _text(data), path, version)
+        diff = _diff(_text(await _original(copy)), _text(data), path, version)
         if kind := await _propose(session, row, base, path, "update", diff, data, version):
             out.append((kind, where))
     for path, copy in sorted(local.items()):
@@ -435,7 +443,7 @@ async def _reconcile(
             continue  # still shipped, or written by the owners
         if copy.origin != LOCAL and upstream == "frozen":
             continue
-        diff = _diff(_text(copy.content or b""), "", path, version)
+        diff = _diff(_text(await _original(copy)), "", path, version)
         if kind := await _propose(session, row, base, path, "remove", diff, None, version):
             out.append((kind, f"{base.slug}/{path}"))
     return out
@@ -616,7 +624,7 @@ async def decide(
                 session, org, base, proposal.path, data, new_origin, proposal.seed_digest, principal.email
             )
         else:
-            _replace(session, org, copy, data, new_origin, proposal.seed_digest)
+            await _replace(session, org, copy, data, new_origin, proposal.seed_digest)
         proposal.status = MERGED if merged else ACCEPTED
     proposal.decided_by, proposal.decided_at = principal.email, utcnow()
     await session.flush()
