@@ -203,6 +203,14 @@ GATEWAY_REQUEST_FIELDS: frozenset[str] = frozenset(
 #: `router_settings` still apply; those saved on one key or team arrive in the request and are removed too.
 #: No platform code sends or saves them.
 FALLBACK_FIELDS: tuple[str, ...] = ("fallbacks", "context_window_fallbacks", "content_policy_fallbacks")
+#: The key and the headers of the provider's request are the gateway's configuration too: these fields are
+#: removed from every request, whatever the model and the key's metadata. No engine and no platform code sends
+#: them.
+UPSTREAM_FIELDS: tuple[str, ...] = ("api_key", "extra_headers", "headers")
+#: LiteLLM's own field for the headers it scopes to a provider. It carries the version and the betas an engine
+#: asks of Anthropic, which stay; any other header in it is removed.
+SCOPED_HEADER_FIELD = "provider_specific_header"
+SCOPED_HEADERS_KEPT: frozenset[str] = frozenset({"anthropic-version", "anthropic-beta"})
 #: Suffixes of a model name that make the aggregator route differently (`:online` adds web search,
 #: `:nitro` and
 #: `:floor` sort providers by speed or price). `:free`, `:thinking` and `:extended` are real models and stay.
@@ -881,6 +889,30 @@ def drop_fallbacks(data: dict[str, Any]) -> bool:
     return bool(found)
 
 
+def drop_upstream_fields(data: dict[str, Any]) -> bool:
+    """Remove from the request, in place, the fields that set the key or the headers of the provider's
+    request, but for `SCOPED_HEADERS_KEPT`; returns whether there were any."""
+    found = [data.pop(field) for field in UPSTREAM_FIELDS if field in data]
+    if SCOPED_HEADER_FIELD in data:
+        given = data.pop(SCOPED_HEADER_FIELD)
+        entries = given if isinstance(given, list) else [given]
+        kept = [entry for entry in map(_kept_headers, entries) if entry is not None]
+        if kept:
+            data[SCOPED_HEADER_FIELD] = kept if isinstance(given, list) else kept[0]
+        if kept != entries:
+            found.append(given)
+    return bool(found)
+
+
+def _kept_headers(entry: Any) -> dict[str, Any] | None:
+    """One provider's scoped headers cut down to those that stay; `None` when nothing does."""
+    headers = entry.get("extra_headers") if isinstance(entry, dict) else None
+    if not isinstance(headers, dict):
+        return None
+    kept = {n: v for n, v in headers.items() if isinstance(n, str) and n.lower() in SCOPED_HEADERS_KEPT}
+    return {"custom_llm_provider": entry.get("custom_llm_provider"), "extra_headers": kept} if kept else None
+
+
 def pin_provider_routing(data: dict[str, Any]) -> str | None:
     """Decide how the aggregator is reached, in place (S106-21): the caller names the model, nothing else.
 
@@ -984,6 +1016,8 @@ class ChoregosGuardrail(_Base):  # type: ignore[misc]
         # Routing is the platform's, whatever the key's metadata says: before every other decision.
         if drop_fallbacks(data):
             _logger.info("llm guard removed the fallback lists of a request")
+        if drop_upstream_fields(data):
+            _logger.info("llm guard removed the provider key or headers of a request")
         if (routed := pin_provider_routing(data)) is not None:
             _logger.info("llm guard %s the provider routing of a request", routed)
         metadata = getattr(user_api_key_dict, "metadata", None)
@@ -1067,6 +1101,7 @@ __all__ = [
     "ROUTING_SUFFIXES",
     "SERVER_WEB_TOOL_KEYS",
     "SERVER_WEB_TOOL_TYPES",
+    "UPSTREAM_FIELDS",
     "WEB_TOOLS_DENY",
     "WEB_TOOLS_METADATA_KEY",
     "ZERO_RETENTION_ROUTING",

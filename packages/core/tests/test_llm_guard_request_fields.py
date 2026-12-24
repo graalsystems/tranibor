@@ -93,3 +93,43 @@ async def test_an_unmarked_keys_extra_body_is_untouched() -> None:
     extra = {"messages": [{"role": "user", "content": f"key {SECRET}"}]}
     out = await hook(body(MODELS[0], extra_body=copy.deepcopy(extra)))
     assert out["extra_body"] == extra
+
+
+SCOPED = {
+    "custom_llm_provider": "anthropic",
+    "extra_headers": {"anthropic-beta": "b", "anthropic-version": "v"},
+}
+
+
+@pytest.mark.parametrize("metadata", [None, MARKED])
+@pytest.mark.parametrize("model", MODELS)
+@pytest.mark.parametrize("field", ["extra_headers", "headers", "provider_specific_header"])
+@pytest.mark.parametrize("name", ["authorization", "X-Api-Key", "x-other"])
+async def test_a_request_sets_no_header_of_the_providers_request(
+    name: str, field: str, model: str, metadata: dict[str, Any] | None
+) -> None:
+    value: dict[str, Any] = {name: "v"}
+    if field == "provider_specific_header":
+        value = {"custom_llm_provider": "openai,anthropic", "extra_headers": value}
+    plain = await hook(body(model), metadata)
+    assert await hook(body(model, **{field: value}), metadata) == plain
+
+
+@pytest.mark.parametrize("metadata", [None, MARKED])
+@pytest.mark.parametrize("model", MODELS)
+async def test_a_request_sets_no_key_of_the_provider(model: str, metadata: dict[str, Any] | None) -> None:
+    assert await hook(body(model, api_key="v"), metadata) == await hook(body(model), metadata)
+
+
+async def test_the_version_and_betas_an_engine_asks_of_anthropic_stay() -> None:
+    assert (await hook(body(MODELS[0], provider_specific_header=copy.deepcopy(SCOPED)))) == body(
+        MODELS[0], provider_specific_header=SCOPED
+    )
+    mixed = {**SCOPED, "extra_headers": {**SCOPED["extra_headers"], "Authorization": "x"}}  # type: ignore[dict-item]
+    out = await hook(body(MODELS[0], provider_specific_header=[mixed, {"extra_headers": {"x-api-key": "x"}}]))
+    assert out["provider_specific_header"] == [SCOPED]
+
+
+@pytest.mark.parametrize("given", ["text", 3, None, {}, [], [None], {"extra_headers": "text"}])
+async def test_a_malformed_scoped_header_is_removed(given: Any) -> None:
+    assert await hook(body(MODELS[0], provider_specific_header=given)) == body(MODELS[0])
