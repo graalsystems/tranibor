@@ -6,7 +6,9 @@ every replica; the work is idempotent, so no lock). `retention_loop` is one more
 
 - the conversations past `retention_until` (set at each turn from the installation's policy) with their
   transcript events, through the same `delete_conversation` a person's deletion uses (the ledger lines stay);
-  one whose artifacts the object store will not delete is kept whole for the next pass (S95-02);
+  one whose artifacts the object store will not delete is kept whole for the next pass (S95-02); one with an
+  artifact made again on an enabled schedule is not erased, its date moves forward instead: the recipe
+  reads the discussion and its files at every run;
 - the memory facts of a `user`, `user_subject` or `installation` store older than the store's
   `retention_days`, pinned ones excepted as in `assistant_memory._expire`;
 - the old versions of a profile past the newest ten (the live ones stay), `purge_profile_versions`;
@@ -34,7 +36,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_core import utcnow
 from tranibor_core.domain import aware
 
-from ..db.models import AgentSessionRecord, AssistantInstallation, MemoryFact, MemoryProfile, MemoryStore
+from ..db.models import (
+    AgentSessionRecord,
+    AssistantInstallation,
+    MemoryFact,
+    MemoryProfile,
+    MemoryStore,
+)
 from ..db.session import ALL_ORGS, session_scope
 from ..logging import get_logger
 from . import person_artifacts
@@ -83,8 +91,14 @@ async def purge_conversations(session: AsyncSession, now: datetime, *, batch: in
     for row in unclocked:
         if row.created_at is not None and retention_until(row, aware(row.created_at) or now) <= now:
             rows.append(row)
+    scheduled = await person_artifacts.scheduled_discussions(session, [row.id for row in rows])
     deleted = 0
     for row in rows:
+        if row.id in scheduled:
+            # Its date starts again, so that it is also what its owner is shown, and a schedule that
+            # stops leaves them as long as any turn would to set it again.
+            row.retention_until = retention_until(row, now)
+            continue
         try:
             async with session.begin_nested():
                 await delete_conversation(session, row)

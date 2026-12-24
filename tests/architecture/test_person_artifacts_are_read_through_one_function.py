@@ -190,6 +190,8 @@ INTERNAL: dict[str, dict[str, str]] = {
         "purge_kept": "the retention's: what people kept, past the time an extension says; a count",
         "copies_held_for_their_owner": "ids of the copies of whoever leaves the organisation, held; no head",
         "owner_left": "writes a date by ids at the platform scope, when a membership ends",
+        "scheduled_discussions": "the retention's: discussion ids in, ids out, of those with an enabled "
+        "schedule; no head and no content leaves it",
         "hand_over_artifacts": "re-points a person's heads, grants and marks to the account that replaces "
         "theirs (ADR 0325), at the platform scope; counts",
         # S97-04: the render check opens the revision the platform just wrote, in a pod that speaks as that id
@@ -297,7 +299,13 @@ USES: dict[str, dict[str, frozenset[str]]] = {
         # S97-09b: an artifact's records sit behind the reader's door; the owner's manifest is the latest one
         "services/artifact_records.py": frozenset({"Opened", "latest_of", "readable_head"}),
         "services/assistant_retention.py": frozenset(
-            {"BytesNotErasedError", "purge_kept", "purge_left_copies", "purge_orphans"}
+            {
+                "BytesNotErasedError",
+                "purge_kept",
+                "purge_left_copies",
+                "purge_orphans",
+                "scheduled_discussions",
+            }
         ),
         # S105-09: the erasure of a frozen space (ADR 0348 §10)
         "services/space_erasure.py": frozenset({"erase_of_space"}),
