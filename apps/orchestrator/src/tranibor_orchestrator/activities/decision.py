@@ -30,7 +30,7 @@ from typing import Any
 import structlog
 from temporalio import activity
 from temporalio.exceptions import ApplicationError
-from tranibor_adapters.base import decision_route_refusal
+from tranibor_adapters.base import DECISION_METADATA_KEY, decision_route_refusal
 from tranibor_adapters.decisions import (
     DecisionCall,
     DecisionReply,
@@ -220,6 +220,7 @@ async def _ask_through_the_gateway(
                 "role": run.stage_role,
                 "attempt": run.attempt,
                 "backend": DECISION_BACKEND,
+                DECISION_METADATA_KEY: "allow",
             },
             budget_usd=budget,
             ttl_s=DECISION_KEY_TTL_S,

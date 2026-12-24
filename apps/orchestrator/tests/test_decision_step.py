@@ -174,6 +174,23 @@ async def test_the_key_is_the_project_s_for_the_step_s_model_and_is_revoked(read
     assert row.revoked and row.run_id == decided["run_id"] and 0 < row.budget_usd <= 0.05
 
 
+async def test_the_key_is_marked_for_the_decision_route(ready: Fixture, monkeypatch: Any) -> None:
+    """Without the mark the gateway refuses the step's own call (`DECISION_ROUTES`)."""
+    from tranibor_adapters.base import DECISION_METADATA_KEY
+    from tranibor_orchestrator.activities.decision import decide
+
+    minted: list[dict[str, Any]] = []
+    mint = ready.adapters.gateway.mint_key
+
+    async def recorded(metadata: dict[str, Any], **kwargs: Any) -> Any:
+        minted.append(metadata)
+        return await mint(metadata, **kwargs)
+
+    monkeypatch.setattr(ready.adapters.gateway, "mint_key", recorded)
+    await decide(_payload(ready))
+    assert [metadata[DECISION_METADATA_KEY] for metadata in minted] == ["allow"]
+
+
 async def test_the_key_is_revoked_when_the_model_does_not_answer(ready: Fixture) -> None:
     from tranibor_orchestrator.activities.decision import decide
 
