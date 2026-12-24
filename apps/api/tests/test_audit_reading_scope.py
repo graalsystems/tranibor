@@ -291,7 +291,13 @@ async def test_the_export_is_audited_in_each_chain_without_what_was_typed(
     await _write(None, "seal.d", payload={"name": "secretive"})
     answer = await client.get(
         "/api/v1/audit/export",
-        params={"q": "secretive", "action": "seal", "actor": "typed@nowhere.dev", "format": "ndjson"},
+        params={
+            "q": "secretive",
+            "action": "seal",
+            "actor": "typed@nowhere.dev",
+            "person": "typed@nowhere.dev",
+            "format": "ndjson",
+        },
     )
     assert answer.status_code == 200 and answer.text == ""
     nothing = {slug: row.payload for row, slug in await _rows("audit.export")}
@@ -299,6 +305,7 @@ async def test_the_export_is_audited_in_each_chain_without_what_was_typed(
     # A filter that matched nothing may hold anything a person typed: only that it was set is kept.
     for payload in nothing.values():
         assert payload["action_filter"] is True and payload["actor_filter"] is True
+        assert payload["person_filter"] is True
         assert payload["searched"] is True and payload["rows"] == 0
         assert "secretive" not in json.dumps(payload) and "typed@" not in json.dumps(payload)
 

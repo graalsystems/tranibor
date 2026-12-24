@@ -100,9 +100,18 @@ async def audit_access(session: AsyncSession, principal: Principal) -> AuditAcce
     return AuditAccess(org_ids=tuple(ids), platform_admin=platform_admin, reader=principal.user_id)
 
 
+def names_the_person(user_id: str) -> ColumnElement[bool]:
+    """The rows where the person is the actor or the target: one rule for the member's page and the log it
+    links to, so that the second holds what the first shows. Both take `attributable_to` with it."""
+    target = and_(AuditLog.target_type == "user", AuditLog.target_id == user_id)
+    return or_(AuditLog.actor_id == user_id, target)
+
+
 @dataclass(frozen=True)
 class AuditFilters:
     actor: str | None = None
+    #: A person's id: the rows where they are the actor or the target.
+    person: str | None = None
     target_type: str | None = None
     action: str | None = None
     since: datetime | None = None
@@ -116,6 +125,7 @@ class AuditFilters:
         cls,
         *,
         actor: str | None,
+        person: str | None,
         target_type: str | None,
         action: str | None,
         since: datetime | None,
@@ -123,17 +133,20 @@ class AuditFilters:
         q: str | None,
     ) -> AuditFilters:
         search_since = (until or utcnow()) - SEARCH_WINDOW if q and since is None else None
-        return cls(actor, target_type, action, since or search_since, until, q, search_since)
+        return cls(actor, person, target_type, action, since or search_since, until, q, search_since)
 
     def clauses(self, reader: str) -> list[ColumnElement[bool]]:
-        """`reader` (`AuditAccess.reader`): a filter by actor passes over the rows whose actor they may not
-        learn, or the answer itself would say who it was."""
+        """`reader` (`AuditAccess.reader`): a filter by actor or by person passes over the rows whose
+        actor they may not learn, or the answer itself would say who it was."""
         found: list[ColumnElement[bool]] = []
         if self.actor:
             # An id, or an e-mail: the column holds the user's id, which nobody types. The RLS of `users`
             # still bounds which people an e-mail can resolve to.
             by_email = select(User.id).where(func.lower(User.email) == self.actor.lower())
             found.append(or_(AuditLog.actor_id == self.actor, AuditLog.actor_id.in_(by_email)))
+            found.append(attributable_to(reader))
+        if self.person:
+            found.append(names_the_person(self.person))
             found.append(attributable_to(reader))
         if self.target_type:
             found.append(AuditLog.target_type == self.target_type)

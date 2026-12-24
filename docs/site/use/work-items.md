@@ -19,7 +19,7 @@ This page shows how to start one, follow it, read what each step produced, and s
 ## Before you start
 
 - To read work items: any role on the project.
-- To file, pause, stop or replay: **Developer** or above.
+- To file, pause, stop, replay or comment: **Developer** or above.
 
 ## Start a work item
 
@@ -126,7 +126,7 @@ Open a work item. From top to bottom:
 | **About this ticket** | Its size, its risk, and the facts its workflow chose to show |
 | **Journey** | The workflow as a path. Each step says what it is doing: in progress, waiting for a person, sent back, done, failed |
 | **Cost per stage** | What each stage cost, from the cost ledger |
-| **Timeline** | Every event, in order |
+| **Timeline** | Every event, in order, and a field to add your **Comment** |
 | **Artifacts** | What the steps produced: a specification, a plan, a test report, a deck |
 | **Hand-offs** | What one step passed to the next |
 
@@ -135,6 +135,12 @@ download. An output written in Markdown (a specification, a plan, a report) can 
 to **Word**, **PowerPoint** or **Excel**: the file is laid out from the revision in view when you ask for it,
 and it is not kept on the platform. An Excel workbook holds tables only, so the text needs at least one. Anyone
 who reads the output can export it; nobody else can.
+
+**Comment**, under the **Timeline**, adds a remark to the work item, open or ended, of up to 10 000 characters.
+With GitHub, GitLab, Jira or another tracker outside Tranibor, it is posted on the issue, under the platform's
+account and signed with your address: everyone who reads the issue reads it. With Tranibor as the tracker, the
+timeline holds it. A comment is refused when the work item carries restricted content and its tracker is
+outside, or when a line of it starts with a `/command`.
 
 On the **Journey**, click a step to open its panel: one tab per attempt, the gates, what the agent read
 and wrote, and its log, live while it runs. **Replay this ticket** plays the work item's life back,

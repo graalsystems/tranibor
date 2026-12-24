@@ -2,6 +2,7 @@
 "use client";
 
 import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { OutcomeBadge } from "@/components/admin/audit/outcome-badge";
 import { CopyButton } from "@/components/ask/message-actions";
@@ -30,9 +31,10 @@ const endOfDay = (day: string) => (day ? new Date(`${day}T23:59:59.999`).toISOSt
  * actor (by id or e-mail), the action family, the kind of target, the dates and the searched words filter on the
  * server, and Next on the last loaded page asks it for the following one. The export is the server's file of
  * the same filters (ADR 0357). It is a log: no tick, no gesture, no Create. The API returns only what one
- * REALLY may read.
+ * REALLY may read. `person` narrows it, and its export, to what one person did or had done to them: the
+ * member's page links here with it, since it shows the last entries only.
  */
-export function AuditLog() {
+export function AuditLog({ person = "" }: { person?: string }) {
   const { t } = useMessages();
   const empty = { actor: "", target_type: "", action: "", since: "", until: "" };
   const [form, setForm] = useState(empty);
@@ -44,9 +46,9 @@ export function AuditLog() {
     const timer = setTimeout(() => setQ(typed.trim().length < 2 ? "" : typed.trim()), 300);
     return () => clearTimeout(timer);
   }, [typed]);
-  const asked = { ...filters, since: startOfDay(filters.since), until: endOfDay(filters.until), q };
+  const asked = { ...filters, since: startOfDay(filters.since), until: endOfDay(filters.until), q, ...(person && { person }) };
   const pages = useInfiniteQuery({
-    queryKey: ["audit", filters, q],
+    queryKey: ["audit", filters, q, person],
     queryFn: ({ pageParam }) => api.audit({ ...asked, cursor: pageParam, limit: 50 }),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (lastPage) =>
@@ -139,6 +141,13 @@ export function AuditLog() {
   return (
     <Card title={t("admin.audit.title")}>
       <div className="space-y-3">
+        {person && (
+          <p className="flex flex-wrap gap-x-3 text-sm" data-testid="audit-person">
+            <span>{t("admin.audit.onePerson")}</span>
+            <Link href={`/admin/members/${encodeURIComponent(person)}`}>{t("admin.audit.theirPage")}</Link>
+            <Link href="/admin/audit">{t("admin.audit.everyone")}</Link>
+          </p>
+        )}
         <form
           className="flex flex-wrap items-end gap-2 text-sm"
           aria-label={t("admin.audit.filters")}

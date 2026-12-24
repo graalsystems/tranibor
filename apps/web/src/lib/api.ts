@@ -233,6 +233,7 @@ import type {
   NoticeConnectorTest,
   Avatar,
   MemberProfile,
+  SessionsRevoked,
   Org,
   OrgCreate,
   OrgUpdate,
@@ -366,6 +367,7 @@ import type {
   WorkflowAdopt,
   WorkflowCatalogueEntry,
   WorkflowShare,
+  WorkItemComment,
   WorkItemDto,
   WorkItemJourney,
   WorkItemPage,
@@ -893,6 +895,8 @@ async function everyRow<T>(
 
 export type AuditQuery = {
   actor?: string;
+  /** A person's id: the entries where they are the actor or the target. */
+  person?: string;
   target_type?: string;
   /** An action or a family: `org.connector` is `org.connector` and `org.connector.*`. */
   action?: string;
@@ -1209,6 +1213,18 @@ export const api = {
       {
         method: "DELETE",
       },
+    ),
+  /** A person leaves: every role in the organisation and its projects, and their open sessions, at once. */
+  removeMemberEverywhere: (org: string, userId: string) =>
+    request<void>(
+      `/orgs/${org}/members/${encodeURIComponent(userId)}?everywhere=true`,
+      { method: "DELETE" },
+    ),
+  /** Ends every browser session of a member, who may sign in again (ADR 0170). */
+  revokeMemberSessions: (org: string, email: string, reason: string) =>
+    request<SessionsRevoked>(
+      `/orgs/${org}/members/${encodeURIComponent(email)}/sessions/revocation`,
+      { method: "POST", body: JSON.stringify({ reason }) },
     ),
   /** A member's accounts on code forges (ADR 0161): verified by the member, or declared by an administrator. */
   memberLinkedAccounts: (
@@ -3420,6 +3436,16 @@ export const api = {
         body: JSON.stringify(payload),
       },
     ),
+  /**
+   * A person's comment, posted through the work item's tracker, open or ended (S63-83, `item:control`).
+   * The same `key` with the same text posts once (S63-83c).
+   */
+  createWorkItemComment: (id: string, markdown: string, key: string) =>
+    request<WorkItemComment>(`/work-items/${id}/comments`, {
+      method: "POST",
+      headers: { "Idempotency-Key": key },
+      body: JSON.stringify({ markdown }),
+    }),
   /** One page of a ticket's timeline, oldest first (ADR 0206): a list that scrolls, "More" passes `cursor`. */
   timeline: (id: string, params: { cursor?: string; limit?: number } = {}) =>
     request<TimelinePage>(`/work-items/${id}/timeline${pageQuery(params)}`),

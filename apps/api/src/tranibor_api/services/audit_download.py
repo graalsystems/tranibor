@@ -100,6 +100,8 @@ async def _filters_to_record(session: AsyncSession, filters: AuditFilters, rows:
             )
         ).scalar_one_or_none()
         kept["actor_filter"] = person or True
+    if filters.person:
+        kept["person_filter"] = filters.person if rows else True
     if filters.since:
         kept["since"] = filters.since.isoformat()
     if filters.until:

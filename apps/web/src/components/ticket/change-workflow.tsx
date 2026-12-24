@@ -8,7 +8,7 @@ import { Select } from "@/components/ui";
 import { withNodes } from "@/components/workflows/decision-calibration";
 import { api } from "@/lib/api";
 import { useMessages } from "@/lib/i18n";
-import { canControlItems } from "@/lib/memberships";
+import { useMayControlItems } from "@/components/ticket/may-control";
 
 /**
  * "Change workflow" on a ticket (ADR 0123, S52-12): a person who sees a request land in the wrong
@@ -35,18 +35,7 @@ export function ChangeWorkflow({
 }) {
   const { t } = useMessages();
   const id = useId();
-  // The same reads as the session and the workflows page: one request each, shared through the cache.
-  const me = useQuery({
-    queryKey: ["me"],
-    queryFn: () => api.me(),
-    retry: false,
-    enabled: !ended,
-  });
-  const project = useQuery({
-    queryKey: ["project", slug],
-    queryFn: () => api.project(slug),
-    enabled: !ended,
-  });
+  const mayControl = useMayControlItems(slug, !ended);
   const workflows = useQuery({
     queryKey: ["workflows", slug],
     queryFn: () => api.workflows(slug),
@@ -54,15 +43,7 @@ export function ChangeWorkflow({
   });
   const [chosen, setChosen] = useState<string | null>(null);
 
-  if (ended || !me.data || !project.data || !workflows.data) return null;
-  if (
-    !canControlItems(
-      me.data.memberships ?? [],
-      project.data.org,
-      project.data.slug,
-    )
-  )
-    return null;
+  if (ended || !mayControl || !workflows.data) return null;
   const others = workflows.data
     .map((workflow) => workflow.name)
     .filter((name) => name !== current);

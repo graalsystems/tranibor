@@ -4633,6 +4633,9 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
   if (method === "GET" && profileRoute) {
     return mockMemberProfile(decodeURIComponent(profileRoute[1] ?? ""), decodeURIComponent(profileRoute[2] ?? "")) as T;
   }
+  if (method === "POST" && /^\/orgs\/[^/]+\/members\/[^/]+\/sessions\/revocation$/.test(bare)) {
+    return { revoked: decodeURIComponent(bare.split("/")[4] ?? ""), ended: 1 } as T;
+  }
   if (bare === "/me/avatar") {
     // The demo stores no file: a drawn photo stands in for the one uploaded (a `data:` image, allowed by the CSP).
     me.avatar_url = method === "PUT" ? MOCK_AVATAR : null;
@@ -5254,6 +5257,9 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
   }
   if (method === "GET" && /^\/projects\/[^/]+\/workflow-routing\/calibration$/.test(chemin ?? ""))
     return routingCalibrationDemo() as T;
+  // A person's comment on a work item (S63-83): the demo keeps it nowhere and posts it nowhere.
+  if (method === "POST" && /^\/work-items\/[^/]+\/comments$/.test(chemin ?? ""))
+    return { ref: "demo", tracker: "internal", posted_to_tracker: false, url: null } as T;
   // A ticket changes workflow (ADR 0123): the API's refusals, played in the same order.
   const rerouted = /^\/work-items\/([^/]+)\/actions$/.exec(chemin ?? "");
   if (method === "POST" && rerouted && (body as { action?: string } | undefined)?.action === "reroute") {

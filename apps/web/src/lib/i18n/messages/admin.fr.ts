@@ -914,6 +914,9 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.audit.actorPlaceholder": "Acteur (e-mail, agent)", // lang: fr-ok
   "admin.audit.targetType": "Type de cible", // lang: fr-ok
   "admin.audit.targetPlaceholder": "Type de cible (work_item, user…)", // lang: fr-ok
+  "admin.audit.onePerson": "Ce qu'un membre a fait, et ce qui a été fait à son sujet.", // lang: fr-ok
+  "admin.audit.theirPage": "Sa page", // lang: fr-ok
+  "admin.audit.everyone": "Afficher tout le journal", // lang: fr-ok
   "admin.audit.none": "Aucune entrée d'audit", // lang: fr-ok
   "admin.audit.entries": "Entrées d'audit", // lang: fr-ok
   "admin.audit.action": "Action", // lang: fr-ok

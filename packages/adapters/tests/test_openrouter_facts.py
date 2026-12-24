@@ -3,7 +3,8 @@
 
 The model list is a real answer of the public `/models`, cut to six entries (no key is needed to read
 it): a free model, a paid one with a cache price, one that makes images, a dynamic router (`-1`, left
-out), a `~` alias (left out) and a model with an expiry date. The `/key` answer is written by hand from
+out), a `~` alias (left out), a model with an expiry date, three music models billed per request and the
+free router (`openrouter/free`, left out). The `/key` answer is written by hand from
 its real shape, with invented values."""
 
 from __future__ import annotations
@@ -57,6 +58,9 @@ async def test_a_router_and_an_alias_are_not_models() -> None:
     assert sorted(models) == [
         "openrouter/google/gemini-3.7-flash",
         "openrouter/google/gemini-nano-banana-3",
+        "openrouter/google/lyria-3-clip-preview",
+        "openrouter/google/lyria-3-pro-preview",
+        "openrouter/google/lyria-4",
         "openrouter/prime-intellect/intellect-4",
         "openrouter/prime-intellect/intellect-4:free",
     ]
@@ -83,6 +87,36 @@ async def test_a_missing_price_is_not_a_free_model() -> None:
     )
     (model,) = await gateway(wire).list_models()
     assert model.free is False
+
+
+@pytest.mark.parametrize("ident", ["lyria-4", "lyria-3-pro-preview", "lyria-3-clip-preview"])
+async def test_a_model_billed_per_request_is_neither_free_nor_priced_per_token(ident: str) -> None:
+    model = (await listed())[f"openrouter/google/{ident}"]
+    assert model.free is False
+    assert (model.input_cost_per_1k, model.output_cost_per_1k, model.cached_input_cost_per_1k) == (
+        None,
+        None,
+        None,
+    )
+
+
+@pytest.mark.parametrize(
+    ("more", "free"),
+    [
+        ({"request": "0", "discount": 0.5}, True),
+        ({"overrides": [{"min_prompt_tokens": 1000, "prompt": "0", "utc_start": "0100"}]}, True),
+        ({"overrides": [{"min_prompt_tokens": 1000, "prompt": "0.000001"}]}, False),
+        ({"image": "0.02"}, False),
+        ({"some_new_price": "0.1"}, False),
+        ({"request": None}, False),
+    ],
+)
+async def test_free_means_every_stated_price_is_zero(more: dict[str, Any], free: bool) -> None:
+    pricing = {"prompt": "0", "completion": "0", **more}
+    wire = Wire({("GET", "/api/v1/models/user"): (200, {"data": [{"id": "a/b", "pricing": pricing}]})})
+    (model,) = await gateway(wire).list_models()
+    assert model.free is free
+    assert model.input_cost_per_1k == (0.0 if free else None)
 
 
 async def test_the_facts_of_a_text_model() -> None:
@@ -114,7 +148,7 @@ async def test_an_aggregator_guarantees_nothing_about_data() -> None:
 @pytest.mark.parametrize("status", [401, 403, 404])
 async def test_the_public_list_is_the_fallback_of_the_users_list(status: int) -> None:
     wire = Wire({("GET", "/api/v1/models/user"): (status, "no"), ("GET", "/api/v1/models"): (200, LIST)})
-    assert len(await gateway(wire).list_models()) == 4
+    assert len(await gateway(wire).list_models()) == 7
     assert wire.sent() == [
         ("GET", "/api/v1/models/user"),
         ("GET", "/api/v1/models"),
@@ -124,7 +158,7 @@ async def test_the_public_list_is_the_fallback_of_the_users_list(status: int) ->
 
 async def test_the_users_list_is_preferred() -> None:
     wire = Wire({("GET", "/api/v1/models/user"): (200, LIST), ("GET", "/api/v1/models"): (500, "x")})
-    assert len(await gateway(wire).list_models()) == 4
+    assert len(await gateway(wire).list_models()) == 7
     assert wire.sent() == [("GET", "/api/v1/models/user"), ("GET", "/api/v1/endpoints/zdr")]
 
 

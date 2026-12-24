@@ -55,11 +55,6 @@ export const partsB = {
   "partsB.memberProfile.runsStarted": "Runs they started",
   "partsB.memberProfile.noRun": "No run of a work item they started.",
   "partsB.memberProfile.col.run": "Run",
-  "partsB.memberProfile.col.workItem": "Work item",
-  "partsB.memberProfile.col.stage": "Stage",
-  "partsB.memberProfile.col.status": "Status",
-  "partsB.memberProfile.col.started": "Started",
-  "partsB.memberProfile.col.cost": "Cost",
   "partsB.memberProfile.auditLog": "Audit log",
   "partsB.memberProfile.auditCount": "Recent events: {n}",
   "partsB.memberProfile.apiTokensCount": "API tokens: {n}",
@@ -130,9 +125,17 @@ export const partsB = {
     "Inviting members of {project} is for its project owners and the organisation's administrators.",
   "partsB.memberProfile.remove": "Remove from the organisation",
   "partsB.memberProfile.removeQuestion":
-    "Remove {email} from {org}? Their organisation role goes; their project roles stay until they are removed on each project.",
+    "Remove {email} from {org}? They lose at once:",
+  "partsB.memberProfile.removeAlso":
+    "Their agents pass to another responsible person if there is one, what they shared is no longer shared, and the work items they hold are released.",
+  "partsB.memberProfile.endSessions": "End all their sessions",
+  "partsB.memberProfile.endSessionsQuestion":
+    "End the open sessions of {email} ({n})? They are signed out on every device, and can sign in again.",
+  "partsB.memberProfile.endSessionsReason": "Reason, kept in the audit log",
+  "partsB.memberProfile.sessionsEnded": "Sessions ended: {n}",
+  "partsB.memberProfile.fullAudit": "Open their full audit log",
   "partsB.memberProfile.removeSelfQuestion":
-    "Remove yourself from {org}? You lose your organisation role at once.",
+    "Remove yourself from {org}? You lose at once:",
   "partsB.memberProfile.providerRole":
     "Set by the identity provider at each sign-in: {role}",
   "partsB.memberProfile.providerSetsRole":

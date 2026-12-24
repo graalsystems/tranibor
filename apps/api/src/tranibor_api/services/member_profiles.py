@@ -24,7 +24,7 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Any, Final
 
-from sqlalchemy import ColumnElement, Select, and_, func, or_, select
+from sqlalchemy import Select, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_contracts import Role, wire
 from tranibor_core import utcnow
@@ -64,6 +64,7 @@ from ..schemas.member_profiles import (
 )
 from ..schemas.platform import AuditEntry
 from .audit_personal import attributable_to
+from .audit_reading import names_the_person
 from .avatars import avatar_url
 from .budgets import start_of_month
 from .human_assignee import StepAssignee, assignees_of_requests, sla_passed
@@ -167,19 +168,13 @@ async def member_profile(
     return profile
 
 
-def _names_the_person(user_id: str) -> ColumnElement[bool]:
-    """An audit row where the person is the actor or the target."""
-    target = and_(AuditLog.target_type == "user", AuditLog.target_id == user_id)
-    return or_(AuditLog.actor_id == user_id, target)
-
-
 async def _known_to_the_audit(session: AsyncSession, org_id: str, user_id: str) -> bool:
     """Whether the organisation's audit log names the person, as actor or as target: they were here."""
     found = await session.execute(
         select(AuditLog.id)
         .where(
             AuditLog.org_id == org_id,
-            _names_the_person(user_id),
+            names_the_person(user_id),
         )
         .limit(1)
     )
@@ -451,7 +446,7 @@ async def _administration(
                 select(AuditLog)
                 .where(
                     AuditLog.org_id == org_id,
-                    _names_the_person(user_id),
+                    names_the_person(user_id),
                     # This page is about one person: their personal gestures are theirs alone (ADR 0359).
                     attributable_to(reader),
                 )

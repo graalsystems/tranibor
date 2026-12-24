@@ -2,7 +2,13 @@
 "use client";
 
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { Button, ErrorNote, Input, EngineSentence } from "@/components/ui";
+import {
+  Button,
+  ErrorNote,
+  Input,
+  Textarea,
+  EngineSentence,
+} from "@/components/ui";
 import { useMessages } from "@/lib/i18n";
 
 type Ton = "default" | "primary" | "accent" | "danger";
@@ -21,6 +27,8 @@ export interface ProprietesDeConfirmation {
     /** What the field accepts, when it is not free text (an amount): the gesture waits for a valid entry. */
     accepts?: (text: string) => boolean;
     inputMode?: "text" | "decimal";
+    /** Several lines of text (a comment): Enter starts a new line and does not run the gesture. */
+    multiline?: boolean;
   };
   /** The gesture itself. An error stays displayed here, and the confirmation stays open. */
   action: (reason: string) => Promise<unknown>;
@@ -51,7 +59,7 @@ export function Confirmation({
   const [erreur, setErreur] = useState<string | null>(null);
 
   useEffect(() => {
-    zone.current?.querySelector<HTMLElement>("input, button")?.focus();
+    zone.current?.querySelector<HTMLElement>("input, textarea, button")?.focus();
   }, []);
 
   // Escape cancels, as long as the focus is in the confirmation (and nothing is in flight).
@@ -94,6 +102,7 @@ export function Confirmation({
     tooLong ||
     refusedEntry ||
     Boolean(reason?.required && !texte.trim());
+  const Field = (reason?.multiline ? Textarea : Input) as typeof Input;
   return (
     <div
       ref={zone}
@@ -109,13 +118,14 @@ export function Confirmation({
             {reason.label}
             {reason.required ? ` (${t("partsA.confirmation.required")})` : ""}
           </span>
-          <Input
+          <Field
             value={texte}
             maxLength={reason.maxLength}
             inputMode={reason.inputMode}
             onChange={(event) => setTexte(event.target.value)}
             onKeyDown={(event) => {
-              if (event.key === "Enter" && !blocked) void run();
+              if (event.key === "Enter" && !blocked && !reason.multiline)
+                void run();
             }}
             className="w-full min-w-0"
           />

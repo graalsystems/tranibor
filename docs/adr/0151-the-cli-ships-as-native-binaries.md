@@ -45,3 +45,5 @@ the API, the orchestrator and the runner — none of which the CLI emits.
 - Until the certificates exist (BLOCKERS, owner: the Varga Foundation), Windows SmartScreen warns and
   a macOS browser download is quarantined.
 - The release's images wait for the five binaries: a target that does not build stops the release.
+  *(Amended by [ADR 0377](0377-the-release-s-binaries-may-be-built-before-the-tag-and-only-the-api-image-waits-for-them.md): only the API image waits, and the
+  binaries may be built before the tag. The build moved to `release-binaries.yml`.)*

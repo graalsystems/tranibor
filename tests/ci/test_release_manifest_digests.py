@@ -4,6 +4,7 @@ Release 0.33.5 failed at `manifest and signature` for `api`, `web` and `orchestr
 `digest-<image>-*`, which also takes `digest-api-local-*` once the `-local` images joined the build matrix
 (#3219), and `docker buildx imagetools create` then looked for `tranibor-api-local`'s digests in
 `tranibor-api`: `not found`. The job now downloads each architecture's artifact by its exact name.
+The API's image has a build and a manifest job of its own since ADR 0377, with the same steps.
 """
 
 from __future__ import annotations
@@ -23,11 +24,11 @@ def _jobs() -> dict[str, Any]:
 
 
 def _build_matrix() -> dict[str, Any]:
-    for job in _jobs().values():
-        matrix = (job.get("strategy") or {}).get("matrix") or {}
-        if "image" in matrix and "platform" in matrix and "include" in matrix:
-            return dict(matrix)
-    raise AssertionError("the release workflow has an image build matrix")
+    """The images of the two build jobs together, on the platforms they share."""
+    jobs = _jobs()
+    others, api = (jobs[name]["strategy"]["matrix"] for name in ("images", "api-image"))
+    assert others["platform"] == api["platform"] and api["image"] == ["api"]
+    return {"image": [*api["image"], *others["image"]], "platform": others["platform"]}
 
 
 def _uploaded(image: str, platform: str) -> str:
@@ -35,7 +36,9 @@ def _uploaded(image: str, platform: str) -> str:
 
 
 def _downloads() -> list[dict[str, Any]]:
-    steps = _jobs()["manifest"]["steps"]
+    jobs = _jobs()
+    steps = jobs["manifest"]["steps"]
+    assert jobs["api-manifest"]["steps"] == steps
     return [
         dict(step.get("with") or {}) for step in steps if "download-artifact" in str(step.get("uses", ""))
     ]

@@ -44,6 +44,10 @@ OPENROUTER_CAPABILITIES: frozenset[str] = frozenset(
 )
 #: What a management key that cannot mint keys still does (the `openai-compatible` behaviour).
 _DISCOVERY_ONLY: frozenset[str] = frozenset({"list_models", "pricing"})
+#: Keys of a `pricing` object that are not prices: a rebate, and the conditions of an override.
+_NOT_PRICES: frozenset[str] = frozenset({"discount", "min_prompt_tokens", "utc_days", "utc_end", "utc_start"})
+#: The first segment of the provider's own ids: its routers (`openrouter/auto`, `openrouter/free`).
+_ROUTERS_VENDOR = "openrouter"
 
 
 class OpenRouterGateway:
@@ -132,8 +136,9 @@ class OpenRouterGateway:
     async def list_models(self) -> list[GatewayModel]:
         """The models this account may call (`/models/user`: its privacy settings applied), else the
         public list. Each is named `openrouter/<id>`, the name the deployment's gateway routes (ADR 0350).
-        Dynamic routers (a price of `-1`), `~` aliases and ids with a routing suffix (`:online`) are not
-        models and are left out.
+        Routers (a price of `-1`, or an id under `openrouter/`), `~` aliases and ids with a routing suffix
+        (`:online`) are not models and are left out. A model is free only when every price stated for it is
+        zero; one with zero token prices and another charge has no token price (unknown, not free).
 
         Each model that has an endpoint keeping nothing (`/endpoints/zdr`, the provider's public list) is
         listed a second time as `openrouter-zdr/<id>`: same facts, zero-retention `data_handling` (S106-21).
@@ -148,12 +153,15 @@ class OpenRouterGateway:
         for item in (data or {}).get("data", []):
             ident = str(item.get("id") or "")
             pricing = item.get("pricing") or {}
-            if not ident or ident.startswith("~") or _is_router(pricing) or _routes_elsewhere(ident):
+            if not ident or ident.startswith("~") or _is_router(ident, pricing) or _routes_elsewhere(ident):
                 continue
             params = item.get("supported_parameters")
             arch = item.get("architecture") or {}
             top = item.get("top_provider") or {}
             vendor = ident.split("/", 1)[0]
+            free = _is_free(pricing)
+            # Zero per token and billed some other way (per request): the token price is unknown.
+            unknown = not free and _zero_per_token(pricing)
             name = f"{ROUTE_PREFIX}/{ident}"
             models.append(
                 GatewayModel(
@@ -167,10 +175,10 @@ class OpenRouterGateway:
                     output_modalities=_strings(arch.get("output_modalities")),
                     max_output_tokens=_int(top.get("max_completion_tokens")),
                     expires_at=_when(item.get("expiration_date")),
-                    free=_is_free(pricing),
-                    input_cost_per_1k=_per_1k(pricing.get("prompt")),
-                    output_cost_per_1k=_per_1k(pricing.get("completion")),
-                    cached_input_cost_per_1k=_per_1k(pricing.get("input_cache_read")),
+                    free=free,
+                    input_cost_per_1k=None if unknown else _per_1k(pricing.get("prompt")),
+                    output_cost_per_1k=None if unknown else _per_1k(pricing.get("completion")),
+                    cached_input_cost_per_1k=None if unknown else _per_1k(pricing.get("input_cache_read")),
                     max_input_tokens=_int(item.get("context_length")),
                     supports_tool_calling="tools" in params if isinstance(params, list) else True,
                     supports_vision="image" in (arch.get("input_modalities") or []),
@@ -214,6 +222,9 @@ class OpenRouterGateway:
             cached = _highest(
                 model.cached_input_cost_per_1k, [_per_1k(p.get("input_cache_read")) for p in prices]
             )
+            free = model.free and all(_is_free(p) for p in prices)
+            if not free and not inputs and not outputs:  # as for a plain entry: unknown, not zero
+                inputs = outputs = cached = None
             twins.append(
                 model.model_copy(
                     update={
@@ -222,7 +233,7 @@ class OpenRouterGateway:
                         "input_cost_per_1k": inputs,
                         "output_cost_per_1k": outputs,
                         "cached_input_cost_per_1k": cached,
-                        "free": inputs == 0.0 and outputs == 0.0,
+                        "free": free,
                         "data_handling": ModelDataHandling(
                             retention_days=0,
                             training_use=False,
@@ -299,13 +310,27 @@ def _price(value: Any) -> float | None:
         return None
 
 
-def _is_router(pricing: dict[str, Any]) -> bool:
-    """A dynamic router bills what it routes to: its price is `-1`, not a price."""
-    return any((p := _price(pricing.get(key))) is not None and p < 0 for key in ("prompt", "completion"))
+def _is_router(ident: str, pricing: dict[str, Any]) -> bool:
+    """A router picks a model per call: the provider's own ids, and any whose price is `-1`."""
+    return ident.partition("/")[0] == _ROUTERS_VENDOR or any(
+        (p := _price(pricing.get(key))) is not None and p < 0 for key in ("prompt", "completion")
+    )
+
+
+def _zero_per_token(pricing: dict[str, Any]) -> bool:
+    return _price(pricing.get("prompt")) == 0.0 and _price(pricing.get("completion")) == 0.0
+
+
+def _charges(pricing: dict[str, Any]) -> list[Any]:
+    """Every price a `pricing` object states, its conditional `overrides` included."""
+    overrides = pricing.get("overrides")
+    tiers = [t for t in overrides if isinstance(t, dict)] if isinstance(overrides, list) else []
+    return [v for part in (pricing, *tiers) for k, v in part.items() if k not in {*_NOT_PRICES, "overrides"}]
 
 
 def _is_free(pricing: dict[str, Any]) -> bool:
-    return _price(pricing.get("prompt")) == 0.0 and _price(pricing.get("completion")) == 0.0
+    """Both token prices stated as zero, and no other price above it: an unreadable one is not zero."""
+    return _zero_per_token(pricing) and all(_price(v) == 0.0 for v in _charges(pricing))
 
 
 def _strings(value: Any) -> list[str]:

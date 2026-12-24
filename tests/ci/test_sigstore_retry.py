@@ -78,7 +78,8 @@ def test_every_cosign_signature_of_the_release_goes_through_the_script() -> None
                 stripped = line.strip()
                 if stripped.startswith(("cosign sign", WRAPPED)) and "verify" not in stripped:
                     signing.append((name, stripped))
-    assert len(signing) == 8, signing
+    # The API's manifest is signed in a job of its own (ADR 0377), by the steps of the others'.
+    assert len(signing) == 9, signing
     unwrapped = [(name, line) for name, line in signing if not line.startswith(WRAPPED)]
     assert unwrapped == [], f"a signature cosign gives up on after two attempts: {unwrapped}"
     assert os.access(SCRIPT, os.X_OK), "the script must be executable on the runner"

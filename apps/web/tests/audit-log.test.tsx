@@ -28,20 +28,30 @@ const entry = (id: string, actor: string, action: string, extra: Partial<Entry> 
   }) as Entry;
 const meta = (next: string | null) => ({ has_more: next !== null, next_cursor: next });
 
-function show() {
+function show(person?: string) {
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <AuditLog />
+      <AuditLog person={person} />
     </QueryClientProvider>,
   );
 }
-
 
 /** The audit log is a list (OR-1204A-admin-audit, ADR 0265): server filters and pages, a search, no gesture. */
 describe("the audit log", () => {
   beforeEach(() => {
     vi.mocked(api.audit).mockReset();
     push.mockReset();
+  });
+
+  it("keeps what names one person when a member's page links it, and says how to see the rest", async () => {
+    vi.mocked(api.audit).mockResolvedValue({ items: [entry("1", "u2", "member.invite")], meta: meta(null) });
+    show("u2");
+    const note = await screen.findByTestId("audit-person");
+    expect(within(note).getByRole("link", { name: "Their page" })).toHaveAttribute("href", "/admin/members/u2");
+    expect(within(note).getByRole("link", { name: "Show the whole log" })).toHaveAttribute("href", "/admin/audit");
+    await waitFor(() => expect(api.audit).toHaveBeenCalledWith(expect.objectContaining({ person: "u2" })));
+    // The file is what the list shows: narrowed to the same person.
+    expect(screen.getByRole("link", { name: /export/i }).getAttribute("href")).toContain("person=u2");
   });
 
   it("pages through the server's entries, and has no tick nor Create", async () => {

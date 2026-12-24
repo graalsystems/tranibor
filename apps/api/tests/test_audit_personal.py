@@ -110,6 +110,8 @@ async def test_only_its_person_learns_who_made_a_personal_gesture(
     for actor in (MEMBER, member):
         assert theirs not in await listed(actor=actor), "the filter would otherwise say who it was"
     assert mine in await listed(actor=ADMIN)
+    assert theirs not in await listed(person=member), "nor does what a member's page links to"
+    assert mine in await listed(person=await _user_id(ADMIN))
 
     profile = await client.get(f"{ORG}/members/{member}/profile")
     assert profile.status_code == 200, profile.text
@@ -149,6 +151,9 @@ async def test_neither_the_search_nor_the_file_says_who_made_a_personal_gesture(
         assert member not in file.text and MEMBER not in file.text
         by_person = await client.get("/api/v1/audit/export", params={"format": kind, "actor": MEMBER})
         assert theirs not in by_person.text
+        about = await client.get("/api/v1/audit/export", params={"format": kind, "person": member})
+        assert about.status_code == 200 and theirs not in about.text
+        assert "member." in about.text, "what was done to them is still there"
 
 
 async def test_the_mcp_door_masks_like_the_console(
