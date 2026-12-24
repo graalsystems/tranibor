@@ -401,7 +401,7 @@
 6	docs/runbooks/keycloak-mcp.md
 4	docs/runbooks/live-eval-matrix.md
 1	docs/runbooks/mcp-gateway-down.md
-4	docs/runbooks/node-loss.md
+2	docs/runbooks/node-loss.md
 19	docs/runbooks/postgres-restore.md
 3	docs/runbooks/purge-runs.md
 2	docs/runbooks/rename-tenant-names.md

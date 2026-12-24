@@ -48,16 +48,19 @@ one lost node does not take a whole component down.
    launched a second time — which is what `test_start_rejoue_ne_double_pas_l_execution`
    checks for ACA, and its Kubernetes counterpart for `k8s_job`.
 
+## The agents' runs (`agent_sandbox`)
+
+Each run records the uid of the pod it was pushed to. When that pod is gone, replaced by the
+operator's new one, or being evicted (`DisruptionTarget`), for three polls in a row (about three
+minutes), the run ends as a **platform error**: the step's attempt is given back and it runs again
+(at most three times for one step). Kubernetes evicts the pods of an unreachable node after their
+toleration (five minutes by default): the detection starts then. A run pushed by an earlier
+release holds no pod uid and ends at its budget, as before; stop it from its page to end it sooner.
+
 ## If a run stays stuck
 
-A run whose pod vanished without Temporal noticing unblocks by relaunching the activity:
-
-```bash
-# Identify the run
-kubectl -n choregos-system exec deploy/tranibor-api -- tranibor runs list --state running
-# Relaunch it (idempotent — no double execution, no double billing)
-kubectl -n choregos-system exec deploy/tranibor-api -- tranibor runs resume <run-id>
-```
+Stop the run from its page (or `POST /runs/{id}/cancel`): the work item goes to a person, who
+replays the stage.
 
 ## What this does not cover
 

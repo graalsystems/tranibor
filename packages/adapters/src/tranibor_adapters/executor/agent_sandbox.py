@@ -85,6 +85,7 @@ from tranibor_core.admission_order import Slot
 from tranibor_core.agent_isolation import SEPARATE_AGENT
 from tranibor_core.domain import (
     LENT_SUBSCRIPTION_ENV,
+    NODE_LOST,
     RUN_GATEWAY_KEY_ENV,
     RUN_PROVIDER_ENV,
     RUN_REMOTE_TOKEN_ENV,
@@ -127,6 +128,13 @@ SANDBOX_API = "/apis/agents.x-k8s.io/v1beta1"
 EXTENSIONS_API = "/apis/extensions.agents.x-k8s.io/v1beta1"
 #: Set on the claim once its run has been pushed to the sandbox: the push happens once.
 ASSIGNED = wire.label("assigned-at", domain=False)
+#: Set on the claim with it: the uid of the pod the run was pushed to. Another uid, later, is another pod,
+#: which holds nothing of the run.
+ASSIGNED_POD = wire.label("assigned-pod-uid", domain=False)
+#: The `DisruptionTarget` reasons that take a pod away from its run through no doing of the agent's.
+DISRUPTIONS = frozenset(
+    {"DeletionByTaintManager", "EvictionByEvictionAPI", "PreemptionByScheduler", "DeletionByPodGC"}
+)
 #: On the run's Secret while the run waits for a slot (`queue`), before any claim exists.
 QUEUED = wire.label("queued", domain=False)
 #: The run's identifier, on its Secret and its claim, and the key the queue lists them by.
@@ -518,6 +526,12 @@ class AgentSandboxExecutor:
         assigned_at = _annotations(claim).get(ASSIGNED)
         ready = _condition(sandbox, "Ready")
         reason = str(ready.get("reason") or "")
+        if assigned_at and reason not in ("PodSucceeded", "SandboxSuspended", "SandboxExpired"):
+            lost = await self._pod_lost(namespace, claim, sandbox)
+            if lost:
+                return ExecStatus(
+                    state="unknown", reason=NODE_LOST, message=lost, started_at=_parse_time(assigned_at)
+                )
         if reason == "PodSucceeded":
             return ExecStatus(
                 state="succeeded", exit_code=0, started_at=_parse_time(assigned_at), ended_at=utcnow()
@@ -543,6 +557,32 @@ class AgentSandboxExecutor:
                 return ExecStatus(state="pending")
         return ExecStatus(state="running", started_at=_parse_time(assigned_at))
 
+    async def _pod_lost(self, namespace: str, claim: dict[str, Any], sandbox: dict[str, Any]) -> str:
+        """Why the pod the run was pushed to is lost, or `""` while it is not. The operator makes a new pod
+        under the same name, which waits for an assignment: only the uid tells them apart. A run pushed
+        before the uid was recorded, or a pod that cannot be read, concludes nothing."""
+        pushed_to = _annotations(claim).get(ASSIGNED_POD)
+        if not pushed_to:
+            return ""
+        name = _annotations(sandbox).get(POD_NAME_ANNOTATION) or (sandbox.get("metadata") or {}).get("name")
+        try:
+            pod = await self.client.request("GET", f"{CORE_API}/namespaces/{namespace}/pods/{name}")
+        except UpstreamError:
+            return ""
+        if pod is None:
+            return "the run's pod is gone"
+        if (pod.get("metadata") or {}).get("uid") != pushed_to:
+            return "the run's pod was replaced by another"
+        disrupted = _condition(pod, "DisruptionTarget")
+        if disrupted.get("status") == "True" and disrupted.get("reason") in DISRUPTIONS:
+            return f"the run's pod is being removed from its node ({disrupted.get('reason')})"
+        return ""
+
+    async def _pod_uid(self, namespace: str, name: str) -> str | None:
+        pod = await self.client.request("GET", f"{CORE_API}/namespaces/{namespace}/pods/{name}")
+        uid = ((pod or {}).get("metadata") or {}).get("uid")
+        return str(uid) if uid else None
+
     async def _assign(self, ref: ExecRef, claim: dict[str, Any], sandbox: dict[str, Any]) -> str | None:
         """Pushes the run to the pod of the sandbox bound to ITS claim; marks the claim.
 
@@ -559,6 +599,8 @@ class AgentSandboxExecutor:
         if not ips:
             return None
         pod = _annotations(sandbox).get(POD_NAME_ANNOTATION) or sandbox.get("metadata", {}).get("name")
+        # Read before the key: a pod replaced in between is then told from the one recorded.
+        pod_uid = await self._pod_uid(namespace, str(pod))
         log = await self.client.request(
             "GET", f"{CORE_API}/namespaces/{namespace}/pods/{pod}/log", params=RUNNER_LOG
         )
@@ -616,7 +658,11 @@ class AgentSandboxExecutor:
         await self.client.request(
             "PATCH",
             f"{self._claims(namespace)}/{ref.name}",
-            json={"metadata": {"annotations": {ASSIGNED: stamp, STALE_KEYS["assigned-at"]: None}}},
+            json={
+                "metadata": {
+                    "annotations": {ASSIGNED: stamp, ASSIGNED_POD: pod_uid, STALE_KEYS["assigned-at"]: None}
+                }
+            },
             headers={"Content-Type": "application/merge-patch+json"},
         )
         return stamp
@@ -764,7 +810,9 @@ class AgentSandboxExecutor:
             namespace,
             ref.name,
             {
-                "metadata": {"annotations": {ASSIGNED: None, STALE_KEYS["assigned-at"]: None}},
+                "metadata": {
+                    "annotations": {ASSIGNED: None, ASSIGNED_POD: None, STALE_KEYS["assigned-at"]: None}
+                },
                 "spec": {
                     "lifecycle": {
                         "shutdownTime": _rfc3339(until),
