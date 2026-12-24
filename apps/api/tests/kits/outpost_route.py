@@ -86,8 +86,13 @@ async def serving(
     client: AsyncClient, daemon: Daemon, fake: FakeOutpost, *, every: float = 0.02
 ) -> AsyncIterator[None]:
     """An instance of the outpost, alive for the length of the block. While the fake is offline it
-    does not poll; a call whose lease the fake loses is taken and never answered."""
+    does not poll; a call whose lease the fake loses is taken and never answered.
+
+    An instance that stops on an error (a poll that does not answer 200, an answer refused) fails
+    the block at once with that error: without it, the block would wait for an outpost that no
+    longer polls and fail 30 s later on `outpost_offline`, the real cause only chained (#3647)."""
     stop = asyncio.Event()
+    block = asyncio.current_task()
 
     async def one_round() -> None:
         if fake.offline:
@@ -112,10 +117,17 @@ async def serving(
     # first, however slowly the task that keeps it polling gets its turn.
     await one_round()
     task = asyncio.create_task(instance())
+
+    def stopped(done: asyncio.Task[None]) -> None:
+        if not stop.is_set() and not done.cancelled() and done.exception() is not None and block is not None:
+            block.cancel()
+
+    task.add_done_callback(stopped)
     try:
         yield
     finally:
         stop.set()
+        # The instance's own error, not the cancellation it caused, is what the test reports.
         await task
 
 
