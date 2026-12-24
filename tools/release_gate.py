@@ -22,6 +22,7 @@ A run that is cancelled, still in progress or absent does not count, whatever it
     Release-Without-Full-CI: <why this cannot wait for the CI>
 
 is released whatever the CI says, and the release page carries that line and the state of the CI.
+That page is public: the reason of a security fix stays neutral (docs/releasing.md).
 
 Standard library only: it runs before the workspace is installed.
 """
