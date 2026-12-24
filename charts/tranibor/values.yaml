@@ -940,6 +940,14 @@ global:
 # since 0.34.0 (ADR 0226): a values file that still sets one refuses to render.
 api:
   enabled: true
+  # Web Push (ADR 0194): the browsers a person enabled notifications in are told what waits for them. Off
+  # while `existingSecret` is empty. The Secret is yours (the chart draws none): one entry holds the VAPID
+  # private key, a PEM P-256 key; a new key orphans every device already enrolled. `subject` is the RFC 8292
+  # contact, a `mailto:` or `https:` address; empty: the public URL.
+  webPush:
+    existingSecret: ""
+    privateKeyKey: vapid-private-key
+    subject: ""
   # Ex. : [{ip: "172.16.3.2", hostnames: ["sso.example.com"]}]
   hostAliases: []
   replicaCount: 2
