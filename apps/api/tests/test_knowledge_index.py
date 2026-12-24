@@ -449,7 +449,8 @@ async def test_a_search_whose_embedding_never_answers_ranks_by_words_at_the_dead
 
     monkeypatch.setattr(index, "get_embedder", lambda *a, **k: Never())
     monkeypatch.setattr(index, "QUERY_DEADLINE", 0.2)
-    async with asyncio.timeout(5):
+    # Only has to stay far below the 3600 s the fake sleeps: a loaded runner takes more than 5 s to answer.
+    async with asyncio.timeout(60):
         found = await client.post(f"{BASE}/framework/search", json={"query": "Which TLS version in transit?"})
     assert found.status_code == 200, found.text
     assert found.json()["hits"][0]["filename"] == "encryption.docx"
