@@ -5,7 +5,8 @@ Two sources, read apart:
 
 - the occupation, from the `runs` table: a run not ended is `running` (it holds a slot: an agent's, or a
   `job` step's own, ADR 0332) or `queued` (it waits for one, since its `started_at`, the run's `queued_at`
-  in ADR 0326). The database is the one place that knows every executor's runs: no cluster right is needed;
+  in ADR 0326), or for a place under its organisation's limit of agents at work (`place_asked_at`,
+  ADR 0379). The database is the one place that knows every executor's runs: no cluster right is needed;
 - the settings, from `runner_capacity_reports`: what the executor last said it runs with (its caps, its
   runs' pod, its warm pool), written by the worker that runs it. Only the platform's administrator reads
   them; an organisation's administrator sees the occupation and the wait of their own organisations'
@@ -45,6 +46,7 @@ async def occupancy(session: AsyncSession, orgs: set[str] | None) -> list[Projec
             Run.backend,
             func.count(Run.id),
             func.min(Run.started_at),
+            func.count(Run.place_asked_at),
         )
         .join(Project, Project.id == Run.project_id)
         .join(Organization, Organization.id == Project.org_id)
@@ -54,10 +56,11 @@ async def occupancy(session: AsyncSession, orgs: set[str] | None) -> list[Projec
     if orgs is not None:
         query = query.where(Organization.slug.in_(sorted(orgs)))
     rows: dict[tuple[str, str], ProjectOccupancy] = {}
-    for org, project, status, backend, count, oldest in (await session.execute(query)).all():
+    for org, project, status, backend, count, oldest, by_limit in (await session.execute(query)).all():
         line = rows.setdefault((str(org), str(project)), ProjectOccupancy(org=str(org), project=str(project)))
         if status == QUEUED:
             line.queued += int(count)
+            line.queued_by_organisation_limit += int(by_limit)
             if oldest is not None and (line.oldest_queued_at is None or oldest < line.oldest_queued_at):
                 line.oldest_queued_at = oldest
         elif backend == JOB_BACKEND:
@@ -113,6 +116,7 @@ async def platform_capacity(session: AsyncSession, *, orgs: set[str] | None) -> 
         agents_running=sum(p.agents_running for p in projects),
         jobs_running=sum(p.jobs_running for p in projects),
         queued=sum(p.queued for p in projects),
+        queued_by_organisation_limit=sum(p.queued_by_organisation_limit for p in projects),
         oldest_queued_at=min(waits) if waits else None,
         projects=projects,
         executors=executors,

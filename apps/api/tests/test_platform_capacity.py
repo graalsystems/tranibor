@@ -126,6 +126,35 @@ async def test_an_organisation_s_administrator_reads_their_projects_and_nothing_
     assert body["executors"] == []
 
 
+async def test_the_runs_held_back_by_their_organisation_s_limit_are_counted_among_the_waiting(
+    client: AsyncClient, project: dict[str, Any]
+) -> None:
+    """ADR 0379: a run waiting for a place under its organisation's limit is queued, and counted apart too."""
+    from tranibor_api.capacity_metrics import capacity_series
+    from tranibor_api.db.models import Run
+    from tranibor_api.db.session import session_scope
+    from tranibor_core import utcnow
+
+    await _runs(
+        project["id"],
+        ("running", "claude-code", 30, False),
+        ("queued", "claude-code", 12, False),
+        ("queued", "claude-code", 3, False),
+    )
+    async with session_scope(orgs="*") as session:
+        held_back = await session.get(Run, f"{project['id']}-run-1")
+        assert held_back is not None
+        held_back.place_asked_at = held_back.started_at
+    body = (await client.get(ROUTE)).json()
+    assert (body["agents_running"], body["queued"], body["queued_by_organisation_limit"]) == (1, 2, 1)
+    (line,) = body["projects"]
+    assert (line["queued"], line["queued_by_organisation_limit"]) == (2, 1)
+    async with session_scope(orgs="*") as session:
+        series = await capacity_series(session, utcnow(), set())
+    assert series.waiting == {"billing-api": 2.0}
+    assert series.oldest_wait["billing-api"] >= 12 * 60, "and the wait for its place is in the longest wait"
+
+
 async def test_the_longest_wait_comes_first(client: AsyncClient, project: dict[str, Any]) -> None:
     from sqlalchemy import select
     from tranibor_api.db.models import Organization, Project

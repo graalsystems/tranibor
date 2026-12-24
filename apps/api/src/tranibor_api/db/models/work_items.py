@@ -242,6 +242,10 @@ class Run(Base, PkMixin, TimestampMixin):
     #: the orchestrator keeps its latest message while the run waits and clears it when the run starts or
     #: ends (finding #3299). Null for a run that is not waiting.
     queued_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    #: The run waits for a place under its organisation's limit of agents at work (ADR 0379), and this is when
+    #: it last asked for one: nothing of it is prepared, reserved or minted yet. Null for every other run, the
+    #: ones that hold a place included. A run that stopped asking (its interpreter died) lets the others pass.
+    place_asked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     #: When the run was created, before any executor admitted it: its `queued_at` (ADR 0326), under the name
     #: it has always had, which every duration read so far (`duration_s`, a remote agent's declared cost)
     #: keeps.
