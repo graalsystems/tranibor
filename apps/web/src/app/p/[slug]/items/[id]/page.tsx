@@ -31,7 +31,7 @@ import {
 } from "@/components/ui";
 import { api } from "@/lib/api";
 import { factsOf, groupArtifacts } from "@/lib/artifacts";
-import { libelleDeCode, relative, shortDate, tokens, usd } from "@/lib/format";
+import { relative, shortDate, tokens, usd } from "@/lib/format";
 import { RISK_LEVELS, SIZE_LEVELS } from "@/lib/levels";
 import type { DecisionDraft, WorkItemJourney } from "@/lib/types";
 import { ConfirmedGesture } from "@/components/confirmed-gesture";
@@ -68,6 +68,7 @@ import { useWorkflowDefinition } from "@/components/workflows/use-workflow";
 import { useMessages } from "@/lib/i18n";
 import { nextStep } from "@/lib/next-step";
 import { changeRequestOf, changeRequestsOf } from "@/lib/neutral-names";
+import { interpreterStatusWord } from "@/lib/statuses";
 
 /** While an agent runs or a person is awaited, the journey is re-read: the map follows. */
 function enMouvement(journey: WorkItemJourney | undefined): boolean {
@@ -305,7 +306,7 @@ export default function WorkItemPage({
           <strong>{t("project.item.deadTitle")}</strong>{" "}
           {t("project.item.deadBody", {
             status: data.workflow_status
-              ? ` (${libelleDeCode(data.workflow_status)})`
+              ? ` (${interpreterStatusWord(data.workflow_status, t)})`
               : "",
             activity: data.failure?.activity
               ? t("project.item.deadIn", { activity: data.failure.activity })

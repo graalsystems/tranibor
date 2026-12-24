@@ -9,6 +9,7 @@ import {
   shortDigest,
   type RemoteTask,
 } from "@/lib/remote-run";
+import { runStatusWord } from "@/lib/statuses";
 
 /**
  * The remote agent's side of a run (ADR 0062): where the step went, the task it created, the states
@@ -66,7 +67,7 @@ export function RemoteTaskCard({ task }: { task: RemoteTask }) {
                 </span>
               )}
               <span className="rounded border border-line px-2 py-0.5">
-                {step.state}
+                {runStatusWord(step.state, t)}
                 <span className="ml-1 text-ink-subtle">
                   {shortDate(step.ts)}
                 </span>

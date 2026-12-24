@@ -16,7 +16,7 @@ import {
   Card,
   ReadState,
   Select,
-  StateBadge,
+  RunBadge,
   buttonClasses,
 } from "@/components/ui";
 import { api } from "@/lib/api";
@@ -25,6 +25,7 @@ import { duration, relative, shortDate, usd } from "@/lib/format";
 import { useMessages, type MessageKey } from "@/lib/i18n";
 import { nextCursor } from "@/lib/paging";
 import type { ProjectRun } from "@/lib/types";
+import { runStatusWord } from "@/lib/statuses";
 
 /** The statuses the API narrows the list to (`RunSummary.status`). */
 const STATUSES: { value: string; label: MessageKey }[] = [
@@ -173,7 +174,7 @@ export default function ProjectRunsPage({
       header: t("project.runs.status"),
       cell: (run) => (
         <span className="flex flex-col items-start gap-1">
-          <StateBadge state={run.status} />
+          <RunBadge status={run.status} />
           <QueuedReason status={run.status} reason={run.queued_reason} />
         </span>
       ),
@@ -245,6 +246,7 @@ export default function ProjectRunsPage({
                 run.stage_role,
                 run.agent_slug ?? "",
                 run.status,
+                runStatusWord(run.status, t),
                 run.model ?? "",
               ].join(" ")
             }
