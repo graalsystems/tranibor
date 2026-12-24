@@ -28,6 +28,8 @@ text, and a changed one is refused when the agent sends it back. A thinking bloc
 masked is no longer the block the provider signed: it goes out **without its signature**, streamed
 or not, rather than with one that no longer matches (ADR 0084 §6). Sent back as it is, the provider
 refuses it for the missing signature, which is visible, where the secret would not have been.
+For an Anthropic model on `/v1/responses`, LiteLLM writes those blocks as plain JSON in
+`encrypted_content`: that field is read, and removed when it shows a secret.
 
 A streamed answer is held line by line where a secret can straddle chunks: a choice's content,
 reasoning and refusal, a tool call's arguments (a legacy `function_call`'s too), an Anthropic
@@ -41,6 +43,9 @@ nothing, or refuses), on `openrouter/…` it is removed. On both, the caller cho
 fallback models, presets, plugins and routing preferences are removed, and both the top level of the request
 and `extra_body` are cut to an allowlist. The prefix alone guarantees nothing: the route is only as good as
 this guard, which the chart refuses to render without for the zero-retention route.
+
+Nor is the provider itself, for any model: the fields that would choose it, its key, its account or its
+headers are removed from every request, and LiteLLM's direct routes to a provider are refused.
 
 Stdlib only: LiteLLM's image has no Tranibor package. When LiteLLM is importable the class is a
 `CustomGuardrail`; otherwise a plain class the tests drive the same way.
@@ -203,10 +208,23 @@ GATEWAY_REQUEST_FIELDS: frozenset[str] = frozenset(
 #: `router_settings` still apply; those saved on one key or team arrive in the request and are removed too.
 #: No platform code sends or saves them.
 FALLBACK_FIELDS: tuple[str, ...] = ("fallbacks", "context_window_fallbacks", "content_policy_fallbacks")
-#: The key and the headers of the provider's request are the gateway's configuration too: these fields are
-#: removed from every request, whatever the model and the key's metadata. No engine and no platform code sends
-#: them.
-UPSTREAM_FIELDS: tuple[str, ...] = ("api_key", "extra_headers", "headers")
+#: Which provider is called, with which key, account and headers, is the gateway's configuration too: these
+#: fields are removed from every request, whatever the model and the key's metadata. LiteLLM merges a request
+#: over the deployment's own parameters, so inside the gateway its whole list of them is added
+#: (`_deployment_fields`). No engine and no platform code sends them.
+UPSTREAM_FIELDS: tuple[str, ...] = (
+    "api_key",
+    "custom_llm_provider",
+    "extra_headers",
+    "headers",
+    "organization",
+    "use_litellm_proxy",
+)
+#: A deployment parameter that is also a field of the request: what a vector store search names.
+DEPLOYMENT_FIELDS_KEPT: frozenset[str] = frozenset({"vector_store_id"})
+#: LiteLLM's direct routes to a provider (`/anthropic/…`, `/openai/…`): they use the gateway's own key, check
+#: the model only when the request names one, and their answers skip the guard. The platform uses none.
+DIRECT_CALL_TYPES: frozenset[str] = frozenset({"pass_through_endpoint", "allm_passthrough_route"})
 #: LiteLLM's own field for the headers it scopes to a provider. It carries the version and the betas an engine
 #: asks of Anthropic, which stay; any other header in it is removed.
 SCOPED_HEADER_FIELD = "provider_specific_header"
@@ -529,6 +547,9 @@ def _walk_dict(value: dict[Any, Any]) -> tuple[Any, int]:
         total += count
     if kind == "thinking" and total:
         out.pop("signature", None)  # masked: no longer the block the provider signed
+    if kind == "reasoning" and (count := _secrets_in_the_clear(out.get("encrypted_content"))):
+        del out["encrypted_content"]
+        total += count
     return out, total
 
 
@@ -551,7 +572,23 @@ def _walk_object(value: Any) -> tuple[Any, int]:
             total += count
     if kind == "thinking" and total and getattr(value, "signature", None) is not None:
         value.signature = None  # masked: no longer the block the provider signed
+    if kind == "reasoning" and (count := _secrets_in_the_clear(fields.get("encrypted_content"))):
+        value.encrypted_content = None
+        total += count
     return value, total
+
+
+def _secrets_in_the_clear(content: Any) -> int:
+    """How many secrets a reasoning item's `encrypted_content` shows. A provider's own is opaque; the one
+    LiteLLM writes for an Anthropic model on `/v1/responses` is the thinking blocks as plain JSON, whose
+    signature no longer holds once masked: the caller removes the field."""
+    if not isinstance(content, str) or not content.lstrip().startswith(("[", "{")):
+        return 0
+    try:
+        blocks = json.loads(content)
+    except ValueError:
+        return mask(content)[1]
+    return int(_walk(blocks)[1])
 
 
 def guard_request(data: dict[str, Any]) -> int:
@@ -890,9 +927,9 @@ def drop_fallbacks(data: dict[str, Any]) -> bool:
 
 
 def drop_upstream_fields(data: dict[str, Any]) -> bool:
-    """Remove from the request, in place, the fields that set the key or the headers of the provider's
-    request, but for `SCOPED_HEADERS_KEPT`; returns whether there were any."""
-    found = [data.pop(field) for field in UPSTREAM_FIELDS if field in data]
+    """Remove from the request, in place, the fields that choose the provider, its key, its account or the
+    headers it receives, but for `SCOPED_HEADERS_KEPT`; returns whether there were any."""
+    found = [data.pop(field) for field in (*UPSTREAM_FIELDS, *_DEPLOYMENT_FIELDS) if field in data]
     if SCOPED_HEADER_FIELD in data:
         given = data.pop(SCOPED_HEADER_FIELD)
         entries = given if isinstance(given, list) else [given]
@@ -999,6 +1036,24 @@ def _base() -> type:
 _Base: Any = _base()
 
 
+def _deployment_fields() -> frozenset[str]:
+    """The parameters LiteLLM reads from a deployment, but for those a request carries of right. Read from the
+    version that runs, so a parameter added by an upgrade is closed with it; an upgrade that moves the class
+    stops the gateway at its start."""
+    if _Base is object:
+        return frozenset()
+    params = importlib.import_module("litellm.types.router").LiteLLM_Params
+    return (
+        frozenset(params.model_fields)
+        - PROVIDER_REQUEST_FIELDS
+        - GATEWAY_REQUEST_FIELDS
+        - DEPLOYMENT_FIELDS_KEPT
+    )
+
+
+_DEPLOYMENT_FIELDS: frozenset[str] = _deployment_fields()
+
+
 class ChoregosGuardrail(_Base):  # type: ignore[misc]
     """LiteLLM's guardrail (`mode: [pre_call, post_call]`), `choregos_guardrail.ChoregosGuardrail`.
 
@@ -1013,11 +1068,16 @@ class ChoregosGuardrail(_Base):  # type: ignore[misc]
     async def async_pre_call_hook(
         self, user_api_key_dict: Any, cache: Any, data: dict[str, Any], call_type: Any
     ) -> Any:
+        if _kind(call_type) in DIRECT_CALL_TYPES:
+            raise ValueError(
+                "request stopped: the gateway's direct routes to a provider are not served; ask for a "
+                "model by its name on /v1/chat/completions, /v1/responses or /v1/messages"
+            )
         # Routing is the platform's, whatever the key's metadata says: before every other decision.
         if drop_fallbacks(data):
             _logger.info("llm guard removed the fallback lists of a request")
         if drop_upstream_fields(data):
-            _logger.info("llm guard removed the provider key or headers of a request")
+            _logger.info("llm guard removed the provider, key or headers a request chose")
         if (routed := pin_provider_routing(data)) is not None:
             _logger.info("llm guard %s the provider routing of a request", routed)
         metadata = getattr(user_api_key_dict, "metadata", None)
@@ -1085,6 +1145,8 @@ class ChoregosGuardrail(_Base):  # type: ignore[misc]
 
 
 __all__ = [
+    "DEPLOYMENT_FIELDS_KEPT",
+    "DIRECT_CALL_TYPES",
     "EXTRA_BODY_ALLOWED",
     "FALLBACK_FIELDS",
     "GATEWAY_REQUEST_FIELDS",

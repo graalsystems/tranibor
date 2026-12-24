@@ -7,16 +7,22 @@ every model and every key. `extra_body` becomes part of the provider's request, 
 from __future__ import annotations
 
 import copy
+import json
+import sys
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
 from tranibor_core import llm_guardrail
 from tranibor_core.llm_guardrail import (
+    DIRECT_CALL_TYPES,
     FALLBACK_FIELDS,
     GUARD_METADATA_KEY,
     GUARD_REDACT,
     PII_METADATA_KEY,
     REDACTED,
+    UPSTREAM_FIELDS,
+    guard_response,
 )
 
 # The guard's class carries the former product name (ADR 0226): found by its suffix, not written again.
@@ -25,6 +31,8 @@ Guard: Any = next(
 )
 # Assembled at run time: gitleaks reads every branch.
 SECRET = "AKIA" + "Q" * 16
+THINKING = {"type": "thinking", "thinking": SECRET, "signature": "s"}
+PLAIN = {"type": "thinking", "thinking": "plain"}
 MODELS = ["platform/standard", "openrouter/acme/fast", "openrouter-zdr/acme/fast"]
 MARKED = {GUARD_METADATA_KEY: GUARD_REDACT}
 
@@ -119,6 +127,65 @@ async def test_a_request_sets_no_header_of_the_providers_request(
 @pytest.mark.parametrize("model", MODELS)
 async def test_a_request_sets_no_key_of_the_provider(model: str, metadata: dict[str, Any] | None) -> None:
     assert await hook(body(model, api_key="v"), metadata) == await hook(body(model), metadata)
+
+
+@pytest.mark.parametrize("metadata", [None, MARKED])
+@pytest.mark.parametrize("model", MODELS)
+@pytest.mark.parametrize("field", UPSTREAM_FIELDS)
+async def test_a_request_does_not_choose_the_provider_nor_its_account(
+    field: str, model: str, metadata: dict[str, Any] | None
+) -> None:
+    assert await hook(body(model, **{field: "other"}), metadata) == await hook(body(model), metadata)
+
+
+async def test_every_parameter_of_a_deployment_is_removed_from_a_request(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """LiteLLM is not installed here: the class is stood in for, and the live suite reads the real one."""
+    fields = dict.fromkeys(["model", "timeout", "vector_store_id", "region_name", "a_new_parameter"])
+    module = SimpleNamespace(LiteLLM_Params=SimpleNamespace(model_fields=fields))
+    with monkeypatch.context() as inside:
+        inside.setattr(llm_guardrail, "_Base", type("Base", (), {}))
+        inside.setitem(sys.modules, "litellm.types.router", module)
+        found = llm_guardrail._deployment_fields()
+    assert found == {"region_name", "a_new_parameter"}
+    monkeypatch.setattr(llm_guardrail, "_DEPLOYMENT_FIELDS", found)
+    out = await hook(body(MODELS[0], region_name="x", a_new_parameter=1, timeout=3))
+    assert out == body(MODELS[0], timeout=3)
+
+
+@pytest.mark.parametrize("metadata", [None, MARKED])
+@pytest.mark.parametrize("call_type", sorted(DIRECT_CALL_TYPES))
+async def test_a_direct_route_to_a_provider_is_refused(
+    call_type: str, metadata: dict[str, Any] | None
+) -> None:
+    guard = Guard(guardrail_name="secrets", event_hook="pre_call", default_on=True)
+    with pytest.raises(ValueError, match="direct routes"):
+        await guard.async_pre_call_hook(_Key(metadata), None, body(MODELS[0]), call_type)
+
+
+def _reasoning(content: str) -> dict[str, Any]:
+    return {"type": "reasoning", "id": "rs_1", "encrypted_content": content}
+
+
+@pytest.mark.parametrize("shape", ["dict", "object"])
+@pytest.mark.parametrize(
+    "content",
+    [json.dumps([THINKING]), f"[not json {SECRET}"],
+)
+def test_encrypted_content_that_shows_a_secret_in_the_clear_is_removed(content: str, shape: str) -> None:
+    """What LiteLLM writes there for an Anthropic model on `/v1/responses` is plain JSON."""
+    item: Any = _reasoning(content)
+    answer: Any = {"output": [item]} if shape == "dict" else SimpleNamespace(output=[SimpleNamespace(**item)])
+    assert guard_response(answer) == 1
+    assert SECRET not in str(answer)
+
+
+@pytest.mark.parametrize("content", ["gAAAA" + SECRET, json.dumps([PLAIN])])
+def test_encrypted_content_stays_when_it_is_opaque_or_shows_no_secret(content: str) -> None:
+    answer = {"output": [_reasoning(content)]}
+    assert guard_response(answer) == 0
+    assert answer == {"output": [_reasoning(content)]}
 
 
 async def test_the_version_and_betas_an_engine_asks_of_anthropic_stay() -> None:

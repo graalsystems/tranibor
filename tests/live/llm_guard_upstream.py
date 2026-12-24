@@ -1,7 +1,7 @@
 """A fake provider for `test_llm_guard_live.py`, run in a container next to LiteLLM.
 
-Stdlib only. It records every request body (`GET /_seen`, `DELETE /_seen` clears) and answers with
-secrets: in the text, in the model's reasoning, and in a tool call's arguments, on
+Stdlib only. It records every request, headers included (`GET /_seen`, `DELETE /_seen` clears) and answers
+with secrets: in the text, in the model's reasoning, and in a tool call's arguments, on
 `/chat/completions` and `/responses` (what LiteLLM calls for an OpenAI model, whatever route the
 client used), and on Anthropic's own `/v1/messages` (S40-21d: what LiteLLM calls for an
 `anthropic/` model), streamed or not, a signed thinking block included. Streams are cut every few
@@ -67,7 +67,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:
         body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
-        SEEN.append({"path": self.path, "body": body})
+        SEEN.append({"path": self.path, "body": body, "headers": list(self.headers.items())})
         model = body.get("model", "gpt-5.5")
         if self.path.endswith("/v1/messages"):
             self._anthropic(model, bool(body.get("stream")))

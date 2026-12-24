@@ -220,6 +220,9 @@ def _stack(files: pathlib.Path, image: str) -> Iterator[Gateway]:
             "-p", f"127.0.0.1:{gateway_port}:4000", "-v", f"{files}:/etc/litellm:ro",
             "-e", f"LITELLM_MASTER_KEY={MASTER}", "-e", "UPSTREAM_API_KEY=upstream",
             "-e", f"DATABASE_URL=postgresql://postgres:pw@{name}-pg:5432/litellm",
+            # What LiteLLM's direct routes read: without them a refusal would prove nothing.
+            "-e", "ANTHROPIC_API_KEY=direct", "-e", "ANTHROPIC_API_BASE=http://upstream:8080",
+            "-e", "OPENAI_API_KEY=direct", "-e", "OPENAI_API_BASE=http://upstream:8080",
             image, "--config", "/etc/litellm/config.yaml", "--port", "4000",
         )  # fmt: skip
         url = f"http://127.0.0.1:{gateway_port}"
@@ -298,7 +301,13 @@ def _read_whole(answer: dict[str, Any]) -> Read:
         words = [
             part.get("text", "") for item in items if item["type"] == "message" for part in item["content"]
         ]
-        summary = [part["text"] for item in items if item["type"] == "reasoning" for part in item["summary"]]
+        # An Anthropic model's thinking comes as the item's `content`, with no summary.
+        summary = [
+            part["text"]
+            for item in items
+            if item["type"] == "reasoning"
+            for part in item.get("summary") or item.get("content") or []
+        ]
         return Read("".join(words), str(call["arguments"]), "".join(summary))
     blocks = answer["content"]
     (tool,) = [block for block in blocks if block["type"] == "tool_use"]
@@ -383,12 +392,15 @@ def test_a_marked_key_s_request_reaches_the_provider_masked(gateway: Gateway) ->
 
 
 #: The routes an `anthropic/` model answers on: Anthropic's own `/v1/messages`, and the chat route
-#: LiteLLM translates it to (`reasoning_content`, `thinking_blocks` with their signature).
+#: LiteLLM translates it to (`reasoning_content`, `thinking_blocks` with their signature), and the
+#: Responses route, where LiteLLM writes the signed blocks as plain JSON in `encrypted_content`.
 NATIVE = [
     ("/v1/messages", False),
     ("/v1/messages", True),
     ("/v1/chat/completions", False),
     ("/v1/chat/completions", True),
+    ("/v1/responses", False),
+    ("/v1/responses", True),
 ]
 
 
@@ -404,6 +416,10 @@ def test_a_native_anthropic_answer_is_masked_and_its_masked_thinking_unsigned(
     assert not _leaks(answer), "a secret, put back together from the stream's pieces"
     assert REDACTED in read.words and REDACTED in read.reasoning
     assert json.loads(read.arguments) == {"path": "k.txt", "content": REDACTED}
+    if (route, stream) == ("/v1/responses", True):
+        # LiteLLM's last event keeps the last piece of the thinking: a block with no text, and its signature.
+        assert answer.count(SIGNATURE) == 1 and '"thinking":"","signature"' in answer
+        return
     assert SIGNATURE not in answer, "the signature of a thinking block the guard masked reached the agent"
 
 
@@ -418,3 +434,63 @@ def test_a_native_anthropic_answer_reaches_an_unmarked_key_signed(
     assert SECRET in read.words and SECRET in read.reasoning
     assert _leaks(answer), "the check the masked answer passes would find a secret"
     assert SIGNATURE in answer
+
+
+#: What a request could say to be sent elsewhere, or as somebody else.
+CHOICES: list[dict[str, Any]] = [
+    {"custom_llm_provider": "anthropic"},
+    {"custom_llm_provider": "openai"},
+    {"use_litellm_proxy": True},
+    {"organization": "org-other"},
+    {"api_key": "other"},
+    {"extra_headers": {"authorization": "Bearer other", "x-api-key": "other"}},
+    {"headers": {"authorization": "Bearer other", "x-api-key": "other"}},
+    {
+        "provider_specific_header": {
+            "custom_llm_provider": "openai,anthropic",
+            "extra_headers": {"authorization": "Bearer other", "x-api-key": "other"},
+        }
+    },
+]
+_IDENTITY = {"authorization", "x-api-key", "openai-organization"}
+
+
+def _asked(gateway: Gateway, key: str, route: str, body: dict[str, Any]) -> tuple[int, list[Any]]:
+    """The status, and what the provider received: where, as whom, and the body."""
+    httpx.delete(f"{gateway.upstream}/_seen", timeout=10)
+    answer = httpx.post(
+        f"{gateway.url}{route}", headers={"Authorization": f"Bearer {key}"}, json=body, timeout=60
+    )
+    return answer.status_code, [
+        (
+            seen["path"],
+            sorted(h for h in map(tuple, seen["headers"]) if h[0].lower() in _IDENTITY),
+            seen["body"],
+        )
+        for seen in gateway.seen()
+    ]
+
+
+@pytest.mark.parametrize("choice", CHOICES, ids=lambda c: "-".join(map(str, c)))
+@pytest.mark.parametrize(
+    ("route", "model"),
+    [("/v1/chat/completions", MODEL), ("/v1/messages", ANTHROPIC), ("/v1/responses", MODEL)],
+)
+def test_a_request_chooses_neither_the_provider_nor_its_account(
+    gateway: Gateway, route: str, model: str, choice: dict[str, Any]
+) -> None:
+    body: dict[str, Any] = {"model": model, "max_tokens": 50, "messages": [{"role": "user", "content": "hi"}]}
+    if route == "/v1/responses":
+        body = {"model": model, "input": "hi"}
+    key = gateway.key({})
+    plain = _asked(gateway, key, route, body)
+    assert plain[0] == 200 and len(plain[1]) == 1
+    assert _asked(gateway, key, route, {**body, **choice}) == plain
+
+
+@pytest.mark.parametrize("route", ["/anthropic/v1/messages", "/openai/v1/chat/completions"])
+@pytest.mark.parametrize("model", [ANTHROPIC, None])
+def test_a_direct_route_reaches_no_provider(gateway: Gateway, route: str, model: str | None) -> None:
+    body: dict[str, Any] = {"max_tokens": 50, "messages": [{"role": "user", "content": "hi"}]}
+    status, asked = _asked(gateway, gateway.key({}), route, {**body, **({"model": model} if model else {})})
+    assert status >= 400 and asked == []
