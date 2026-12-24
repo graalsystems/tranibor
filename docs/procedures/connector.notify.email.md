@@ -51,7 +51,7 @@ subject starts with `[Tranibor]`.
 
 | Field | What to put in it |
 | :-- | :-- |
-| `from_address` | the sending address, for example choregos@example.com |
+| `from_address` | the sending address, for example tranibor@example.com |
 | `host` | the SMTP server's host name, for example smtp.example.com |
 | `password` | the SMTP account's password |
 | `port` | the SMTP port: 587 (STARTTLS) or 465 (implicit TLS) |

@@ -1937,7 +1937,7 @@ export type ProjectProfile = string | {
   max_turns_factor?: number;
 };
 
-/** A Choregos project's configuration (the `projects.config` column). */
+/** A Tranibor project's configuration (the `projects.config` column). */
 export type Project = {
   slug: string;
   org: string;
@@ -3521,7 +3521,7 @@ export type WorkflowDecisionQuestion = {
   levels: Array<string>;
 };
 
-/** Choregos workflow DSL: a declarative state machine per project (docs/plan/01 §1.4). */
+/** Tranibor workflow DSL: a declarative state machine per project (docs/plan/01 §1.4). */
 export type Workflow = {
   /** `tranibor/v1`; the former `choregos/v1` is refused since 0.34.0 (ADR 0226) */
   apiVersion: "tranibor/v1";

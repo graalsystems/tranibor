@@ -13,7 +13,6 @@
 1	NOTICE
 1	apps/android/app/src/main/java/systems/graal/tranibor/voice/RealtimeCodec.kt
 1	apps/android/app/src/test/java/systems/graal/tranibor/voice/RealtimeCodecTest.kt
-1	apps/api/pyproject.toml
 1	apps/api/src/tranibor_api/a2a/door.py
 1	apps/api/src/tranibor_api/a2a/push.py
 1	apps/api/src/tranibor_api/a2a/v1.py
@@ -49,7 +48,6 @@
 1	apps/api/src/tranibor_api/mcp/__init__.py
 3	apps/api/src/tranibor_api/mcp/caller.py
 3	apps/api/src/tranibor_api/mcp/docs.py
-1	apps/api/src/tranibor_api/mcp/transport.py
 3	apps/api/src/tranibor_api/metrics.py
 1	apps/api/src/tranibor_api/migrate.py
 1	apps/api/src/tranibor_api/migrations/env.py
@@ -191,7 +189,6 @@
 1	apps/api/tests/test_mcp_connector_client_credentials.py
 2	apps/api/tests/test_mcp_docs.py
 1	apps/api/tests/test_mcp_door.py
-1	apps/api/tests/test_mcp_door_in_english.py
 1	apps/api/tests/test_mcp_gateway_routing.py
 6	apps/api/tests/test_mcp_oauth.py
 1	apps/api/tests/test_member_profile_claims.py
@@ -300,8 +297,8 @@
 1	apps/web/e2e-embed/fake-servers.mjs
 1	apps/web/e2e/procedures.spec.ts
 3	apps/web/src/lib/outpost-install.json
-2	apps/web/src/lib/publishing.json
-87	apps/web/src/mocks/procedures.json
+1	apps/web/src/lib/publishing.json
+85	apps/web/src/mocks/procedures.json
 1	apps/web/src/mocks/procedures.ts
 1	apps/web/tests/draft-storage-key.test.ts
 1	apps/web/tests/embedded-assistant.test.tsx
@@ -395,15 +392,13 @@
 1	docs/outposts.md
 5	docs/plugins.md
 2	docs/positioning.md
-1	docs/procedures/agent.remote.a2a.atlassian-rovo.md
 2	docs/procedures/connector.ci.tekton.md
-1	docs/procedures/connector.notify.email.md
 3	docs/procedures/connector.runtime.local_docker.md
 3	docs/procedures/connector.scm.gitlab.md
 4	docs/runbooks/aca-live.md
 9	docs/runbooks/api-5xx.md
 6	docs/runbooks/ecphoria-quorum.md
-7	docs/runbooks/keycloak-mcp.md
+6	docs/runbooks/keycloak-mcp.md
 4	docs/runbooks/live-eval-matrix.md
 1	docs/runbooks/mcp-gateway-down.md
 4	docs/runbooks/node-loss.md
@@ -535,7 +530,6 @@
 6	packages/agent-sdk/tests/test_run_directory.py
 2	packages/agent-sdk/tests/test_sdk_protocol.py
 1	packages/agent-sdk/tests/test_site_code_agent.py
-1	packages/cli/pyproject.toml
 1	packages/cli/src/tranibor_cli/client.py
 1	packages/cli/src/tranibor_cli/knowledge.py
 1	packages/cli/src/tranibor_cli/main.py
@@ -569,9 +563,9 @@
 2	packages/contracts/schemas/plugin-index.schema.json
 1	packages/contracts/schemas/plugin.schema.json
 2	packages/contracts/schemas/policy.schema.json
-3	packages/contracts/schemas/project.schema.json
+2	packages/contracts/schemas/project.schema.json
 1	packages/contracts/schemas/template.schema.json
-2	packages/contracts/schemas/workflow.schema.json
+1	packages/contracts/schemas/workflow.schema.json
 2	packages/contracts/src/tranibor_contracts/__init__.py
 1	packages/contracts/src/tranibor_contracts/delivery.py
 1	packages/contracts/src/tranibor_contracts/demo_history.py
@@ -592,7 +586,7 @@
 10	packages/contracts/tests/test_run_directory_names.py
 40	packages/contracts/tests/test_wire_names.py
 3	packages/contracts/ts/api.ts
-11	packages/contracts/ts/schemas.ts
+9	packages/contracts/ts/schemas.ts
 2	packages/core/src/tranibor_core/__init__.py
 4	packages/core/src/tranibor_core/agent_catalogue/__init__.py
 1	packages/core/src/tranibor_core/agent_catalogue/evals.py
@@ -609,12 +603,10 @@
 1	packages/core/src/tranibor_core/presets/solo.yaml
 1	packages/core/src/tranibor_core/presets/team.yaml
 4	packages/core/src/tranibor_core/procedures/__init__.py
-1	packages/core/src/tranibor_core/procedures/agent.remote.a2a.atlassian-rovo.md
 2	packages/core/src/tranibor_core/procedures/connector.ci.tekton.md
-1	packages/core/src/tranibor_core/procedures/connector.notify.email.md
 3	packages/core/src/tranibor_core/procedures/connector.runtime.local_docker.md
 3	packages/core/src/tranibor_core/procedures/connector.scm.gitlab.md
-2	packages/core/src/tranibor_core/publishing.json
+1	packages/core/src/tranibor_core/publishing.json
 1	packages/core/src/tranibor_core/publishing.py
 3	packages/core/src/tranibor_core/repository_dir.py
 1	packages/core/src/tranibor_core/skill_catalogue/schema.json
@@ -726,12 +718,10 @@
 1	plugins/procurement/src/tranibor_procurement/job.py
 5	plugins/procurement/tests/test_run_directory.py
 1	plugins/software-delivery/src/tranibor_software_delivery/connectors/__init__.py
-1	plugins/software-delivery/src/tranibor_software_delivery/connectors/cd/argocd.py
 4	plugins/software-delivery/src/tranibor_software_delivery/connectors/ci/jenkins.py
 1	plugins/software-delivery/src/tranibor_software_delivery/connectors/ci/tekton.py
-1	plugins/software-delivery/src/tranibor_software_delivery/connectors/scm/github.py
 1	plugins/software-delivery/src/tranibor_software_delivery/connectors/scm/gitlab.py
-2	plugins/software-delivery/src/tranibor_software_delivery/connectors/specs.py
+1	plugins/software-delivery/src/tranibor_software_delivery/connectors/specs.py
 2	plugins/software-delivery/src/tranibor_software_delivery/demo.py
 2	plugins/software-delivery/src/tranibor_software_delivery/provisioning.py
 1	plugins/software-delivery/tests/api/test_delivery_routers.py
@@ -756,7 +746,6 @@
 1	plugins/software-delivery/tests/orchestrator/test_run_without_changes.py
 13	plugins/software-delivery/tests/orchestrator/test_software_delivery_template.py
 1	plugins/software-delivery/tests/orchestrator/test_written_effects.py
-1	plugins/software-delivery/tests/test_argocd.py
 5	plugins/software-delivery/tests/test_azure_pipelines_ci.py
 3	plugins/software-delivery/tests/test_azure_repos_registration.py
 8	plugins/software-delivery/tests/test_azure_repos_scm.py

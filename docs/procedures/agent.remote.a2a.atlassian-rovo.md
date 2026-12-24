@@ -7,7 +7,7 @@ For an organisation administrator. Procedure `agent.remote.a2a.atlassian-rovo`, 
 ## Before you start
 
 - An Atlassian site with **Rovo**, and an Atlassian organisation administrator.
-- A **dedicated Atlassian account** (for example `choregos-bot@your-domain`) licensed for Rovo, whose Jira
+- A **dedicated Atlassian account** (for example `tranibor-bot@your-domain`) licensed for Rovo, whose Jira
   and Confluence permissions are exactly what Rovo may do for Tranibor. Rovo acts **as that user**. There
   are no service accounts for A2A.
 - This calls the Rovo **agent**. To give your own agents Rovo's **tools** (search, Jira, Confluence) use

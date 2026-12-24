@@ -13,7 +13,7 @@ fields:
   host: "the SMTP server's host name, for example smtp.example.com"
   port: "the SMTP port: 587 (STARTTLS) or 465 (implicit TLS)"
   username: "the SMTP account name, empty for a relay that needs no login"
-  from_address: "the sending address, for example choregos@example.com"
+  from_address: "the sending address, for example tranibor@example.com"
   to: "default recipients, used when the project sets no e-mail addresses"
   starttls: "upgrade the connection with STARTTLS (port 587)"
   use_ssl: "use implicit TLS from the first byte (port 465)"

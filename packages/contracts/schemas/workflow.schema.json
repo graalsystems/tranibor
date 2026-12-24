@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://tranibor.dev/schemas/workflow.schema.json",
   "title": "Workflow",
-  "description": "Choregos workflow DSL: a declarative state machine per project (docs/plan/01 §1.4).",
+  "description": "Tranibor workflow DSL: a declarative state machine per project (docs/plan/01 §1.4).",
   "type": "object",
   "required": [
     "apiVersion",
