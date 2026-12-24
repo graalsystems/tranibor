@@ -658,6 +658,10 @@ class Settings(BaseSettings):
     #: Days without a confirmation after which a subscription is stale: sent nothing, then deleted
     #: (`TRANIBOR_WEB_PUSH_CONFIRM_DAYS`, ADR 0194 §6).
     web_push_confirm_days: int = Field(default=30, ge=1)
+    #: A step its group may answer tells each member who may decide it, up to this many of them
+    #: (`TRANIBOR_NOTICE_GROUP_LIMIT`, ADR 0246's amendment): above it nobody of the group is told one by
+    #: one, the project's channels carry it. 0 tells no group member.
+    notice_group_limit: int = Field(default=50, ge=0)
     #: Public keys announced beside the one that signs, for a rotation (ADR 0148 §13), as a JSON list
     #: (`TRANIBOR_OUTPOSTS_DOOR_ANNOUNCED_KEYS`): the next key before the door signs with it, the former
     #: one after. Each is the unpadded base64url of 32 raw bytes; three at most, since a policy file
