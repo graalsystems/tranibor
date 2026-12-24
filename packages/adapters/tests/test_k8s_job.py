@@ -613,3 +613,50 @@ async def test_a_suspended_job_is_not_admitted_and_its_start_time_is_its_admissi
     status = await executor.status(queued)
     assert status.state == "running"
     assert status.admitted_at is not None and status.admitted_at.isoformat() == "2026-12-17T10:12:00+00:00"
+
+
+def _waiting(name: str, reason: str) -> dict[str, Any]:
+    return {"name": name, "state": {"waiting": {"reason": reason}}}
+
+
+_GATE = {"name": "gate", "state": {"terminated": {"exitCode": 0}}}
+
+
+@pytest.mark.parametrize(
+    ("status", "expected"),
+    [
+        ({"containerStatuses": [_waiting("runner", "ContainerCreating")]}, "ContainerCreating"),
+        ({"containerStatuses": [_waiting("runner", "ImagePullBackOff")]}, "ImagePullBackOff"),
+        # The egress gate's image is the runner's: with a gate, it is the one that waits.
+        (
+            {
+                "initContainerStatuses": [_waiting("gate", "PodInitializing")],
+                "containerStatuses": [_waiting("runner", "PodInitializing")],
+            },
+            "PodInitializing",
+        ),
+        (
+            {"initContainerStatuses": [_GATE], "containerStatuses": [_waiting("runner", "PodInitializing")]},
+            "PodInitializing",
+        ),
+        # A gate that is running holds the runner back: no image is waited for.
+        (
+            {
+                "initContainerStatuses": [{"name": "gate", "state": {"running": {}}, "started": True}],
+                "containerStatuses": [_waiting("runner", "PodInitializing")],
+            },
+            None,
+        ),
+        ({"containerStatuses": [_waiting("runner", "CreateContainerConfigError")]}, None),
+        ({"containerStatuses": [{"name": "runner", "state": {"running": {}}, "started": True}]}, None),
+        ({}, None),  # on no node yet
+    ],
+)
+async def test_a_pod_stuck_on_its_image_says_so(status: dict[str, Any], expected: str | None) -> None:
+    class _Pods(_RecordingClient):
+        async def request(self, method: str, path: str, **kwargs: Any) -> Any:
+            return {"items": [{"spec": {"initContainers": [{"name": "gate"}]}, "status": status}]}
+
+    executor = KubernetesJobExecutor(client=_Pods())  # type: ignore[arg-type]
+    ref = ExecRef(kind=ExecutorKind.K8S_JOB, name="run-r-1", namespace="tranibor", run_id="r-1")
+    assert await executor.image_wait(ref) == expected

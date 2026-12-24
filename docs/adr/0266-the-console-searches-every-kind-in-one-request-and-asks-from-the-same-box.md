@@ -49,6 +49,8 @@ the per-project kinds unsearchable for an organisation with many projects.
    shortcut puts the cursor in the page's own box, as S63-90 decided; the top bar's field opens the search
    there too. The side panel and its host are removed; "Your discussions about this" opens a discussion on
    its Ask page.
+   Amended 2026-12-23 (S63-168, ADR 0361): the shortcuts open the search on the Ask pages too; none puts
+   the cursor in the box any more.
 
 ## Consequences
 

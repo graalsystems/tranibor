@@ -295,6 +295,9 @@ class ProfileReport:
 
     unbound: dict[str, str] = field(default_factory=dict)
     left_out: dict[str, list[str]] = field(default_factory=dict)
+    #: The operations the selection names and nothing else closes, whose changed definition awaits a person's
+    #: review (ADR 0254 §3): `<instance>__<operation>` to the connector's type and the operation's name.
+    held: dict[str, tuple[str, str]] = field(default_factory=dict)
 
 
 def profile_entries_of_spec(spec: dict[str, Any] | None) -> list[ProfileEntry]:
@@ -376,7 +379,16 @@ async def tools_of_selection(  # noqa: PLR0913 - one selection: what, where, who
     undeclared tool and a drifted definition still do (`connectors.held_back`). `for_an_interface` (ADR 0353)
     keeps the tools the server reserves to its own interface, which no model is ever offered."""
     tools = await _tools_of_connectors(
-        session, selection, project, None, bound, left_out, person, service_decides, for_an_interface
+        session,
+        selection,
+        project,
+        None,
+        bound,
+        left_out,
+        person,
+        service_decides,
+        for_an_interface,
+        report,
     )
     for entry in profiles:
         for name, tool in (await _profile_tools(session, entry, project, report, person)).items():
@@ -414,7 +426,12 @@ async def _profile_tools(
         note.unbound[entry.profile] = "no connector of the organisation implements it"
         return {}
     found = await _tools_of_connectors(
-        session, {name: list(entry.grants) for name in instances}, project, set(profile), person=person
+        session,
+        {name: list(entry.grants) for name in instances},
+        project,
+        set(profile),
+        person=person,
+        report=note,
     )
     if not found:
         note.unbound[entry.profile] = "no instance is usable by this project with the tools the entry lists"
@@ -439,10 +456,12 @@ async def _tools_of_connectors(  # noqa: PLR0913 - one selection, as `tools_of_s
     person: frozenset[str] | None = None,
     service_decides: bool = False,
     for_an_interface: bool = False,
+    report: ProfileReport | None = None,
 ) -> dict[str, BrokerTool]:
     """The tools of named connectors; `only` keeps the operations of that set (a profile's tools); a
     connector of `bound` is reached whatever its availability (`tools_of_selection`). `left_out` collects
-    why each operation of a named connector is not offered."""
+    why each operation of a named connector is not offered; `report.held`, those a changed definition alone
+    keeps from a selection that names them."""
     if not selection:
         return {}
     skipped = left_out if left_out is not None else {}
@@ -499,6 +518,8 @@ async def _tools_of_connectors(  # noqa: PLR0913 - one selection, as `tools_of_s
             )
         if effective == "forbidden":
             skipped[name] = _why_forbidden(operation, tightened.get(operation.id))
+            grants = selection[connector.name]
+            _note_a_held_one(report, name, connector, operation, tightened.get(operation.id), groups, grants)
             continue
         if not service_decides and operation.groups and not groups & set(operation.groups):
             skipped[name] = f"reserved to the project groups {', '.join(sorted(operation.groups))}"
@@ -557,6 +578,27 @@ def _named_but_absent(selection: Selection, rows: Sequence[Any], left_out: dict[
                 if connector_name not in present
                 else f"`{connector_name}` has no such operation: {NOT_DECLARED}"
             )
+
+
+def _note_a_held_one(
+    report: ProfileReport | None,
+    name: str,
+    connector: OrgConnector,
+    operation: ConnectorOperation,
+    project_policy: str | None,
+    groups: set[str],
+    grants: list[Any],
+) -> None:
+    """Note in `report.held` a closed operation that would be offered but for its changed definition: the
+    selection names it, and neither the project's rule nor the operation's groups close it."""
+    if (
+        report is not None
+        and held_back(connector, operation) == "drift"
+        and project_policy != "forbidden"
+        and (not operation.groups or bool(groups & set(operation.groups)))
+        and any(fnmatchcase(operation.name, _pattern(grant)) for grant in grants)
+    ):
+        report.held[name] = (connector.type, operation.name)
 
 
 def _why_forbidden(operation: ConnectorOperation, project_policy: str | None) -> str:

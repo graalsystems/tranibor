@@ -321,6 +321,7 @@ function PolicyEditor({ org, policy }: { org: string; policy: DataPolicy }) {
       <section className="space-y-2" aria-label={t("partsB.dataClasses.report.title")}>
         <h2 className="text-sm font-semibold">{t("partsB.dataClasses.report.title")}</h2>
         <ReadState lecture={report} quoi={t("partsB.dataClasses.report.reading")} />
+        {report.data?.truncated && <p role="status">{t("partsB.dataClasses.report.cut")}</p>}
         {report.data && <DataPolicyReport rows={report.data.rows} />}
       </section>
     </div>

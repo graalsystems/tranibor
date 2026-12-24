@@ -354,7 +354,7 @@ describe("the Ask layout (S63-90)", () => {
     expect(nav.push).not.toHaveBeenCalled();
   });
 
-  it("Ctrl+K on the home puts the cursor in its box, as on a discussion", () => {
+  it("Ctrl+K on the Ask home leaves the cursor to the search, not the box (S63-168)", () => {
     wrap(
       <GlobalSearchProvider>
         <AskPage />
@@ -363,7 +363,8 @@ describe("the Ask layout (S63-90)", () => {
     const box = screen.getByLabelText("Message");
     act(() => box.blur());
     fireEvent.keyDown(window, { key: "k", ctrlKey: true });
-    expect(box).toHaveFocus();
+    expect(box).not.toHaveFocus();
+    expect(screen.getByRole("dialog", { name: "Search" })).toBeInTheDocument();
   });
 
   it("opens the list as a drawer on a small screen, and a choice closes it", async () => {

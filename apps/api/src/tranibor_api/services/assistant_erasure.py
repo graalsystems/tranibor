@@ -279,6 +279,7 @@ async def _conversations_of(
 def redact_message(message: dict[str, Any]) -> dict[str, Any]:
     """The message with what was said replaced: its content and the arguments of its tool calls."""
     out = dict(message)
+    out.pop("mentions", None)  # their titles are words about the subject too
     if out.get("content"):
         out["content"] = REDACTED
     if isinstance(out.get("tool_calls"), list):

@@ -38,9 +38,9 @@ Routing is not the caller's (ADR 0350, S106-21). Whatever the key's metadata say
 under the aggregator's route prefixes has its `provider` routing object decided here: on `openrouter-zdr/…` it
 is forced to `{"zdr": true, "data_collection": "deny"}` (the aggregator then reaches only endpoints that keep
 nothing, or refuses), on `openrouter/…` it is removed. On both, the caller chooses the model by its name only:
-fallback models, presets, plugins and routing preferences are removed, and `extra_body` is cut to an
-allowlist. The prefix alone guarantees nothing: the route is only as good as this guard,
-which the chart refuses to render without for the zero-retention route.
+fallback models, presets, plugins and routing preferences are removed, and both the top level of the request
+and `extra_body` are cut to an allowlist. The prefix alone guarantees nothing: the route is only as good as
+this guard, which the chart refuses to render without for the zero-retention route.
 
 Stdlib only: LiteLLM's image has no Tranibor package. When LiteLLM is importable the class is a
 `CustomGuardrail`; otherwise a plain class the tests drive the same way.
@@ -76,7 +76,12 @@ ZERO_RETENTION_ROUTING: dict[str, Any] = {"zdr": True, "data_collection": "deny"
 #: and plugins), `plugins` (web search, file parsing: the prompt leaves for a third party), `transforms`
 #: (legacy prompt rewriting), `service_tier` (picks endpoints and their price), `debug` (echoes the upstream
 #: body), `trace` (metadata forwarded to the account's broadcast destinations), `deferred_tools` and
-#: `stop_server_tools_when` (the aggregator's server-tool loop). Fields that only shape the answer stay.
+#: `stop_server_tools_when` (the aggregator's server-tool loop). From its public request schema (read
+#: 2026-12-23): `fallbacks` (fallback models on `/messages`), `mcp_servers` (tools run by the aggregator),
+#: `speed` (a dearer endpoint), `session_id` (a routing key that pins a provider), `image_config`
+#: (provider-specific options), `background`, `access_programs` and `safeguards`. All of them are removed
+#: because `PROVIDER_REQUEST_FIELDS` does not hold them; this list records that the omission is decided,
+#: which the nightly check reads (`tools/check_provider_request_schema.py`).
 ROUTING_FIELDS: tuple[str, ...] = (
     "models",
     "route",
@@ -89,6 +94,109 @@ ROUTING_FIELDS: tuple[str, ...] = (
     "trace",
     "deferred_tools",
     "stop_server_tools_when",
+    "fallbacks",
+    "mcp_servers",
+    "speed",
+    "session_id",
+    "image_config",
+    "background",
+    "access_programs",
+    "safeguards",
+)
+#: AN ALLOWLIST, NOT A DENYLIST: the only top-level fields of a caller's request that survive on a provider
+#: route. Anything else is removed: a field added tomorrow, at the aggregator or at the gateway, is decided
+#: here before it is forwarded. Read from what codex, goose and opencode send through the gateway (recorded
+#: 2026-12-23), from the platform's own calls, and from the fields of the public schema that only shape the
+#: answer. A field missing here costs a caller that option.
+PROVIDER_REQUEST_FIELDS: frozenset[str] = frozenset(
+    {
+        # what is asked
+        "model",
+        "messages",
+        "system",
+        "input",
+        "instructions",
+        "prompt",  # a text; a stored prompt template (an object) is removed below
+        # how the answer is shaped
+        "cache_control",
+        "compaction",
+        "context_management",
+        "dimensions",
+        "encoding_format",
+        "frequency_penalty",
+        "include",
+        "input_type",
+        "logit_bias",
+        "logprobs",
+        "max_completion_tokens",
+        "max_output_tokens",
+        "max_tokens",
+        "max_tool_calls",
+        "min_p",
+        "modalities",
+        "output_config",
+        "parallel_tool_calls",
+        "prediction",
+        "presence_penalty",
+        "previous_response_id",  # the provider refuses it, which the caller should hear
+        "prompt_cache_key",
+        "prompt_cache_options",
+        "reasoning",
+        "reasoning_effort",
+        "repetition_penalty",
+        "response_format",
+        "seed",
+        "stop",
+        "stop_sequences",
+        "store",
+        "stream",
+        "stream_options",
+        "temperature",
+        "text",
+        "thinking",
+        "tool_choice",
+        "tools",
+        "top_a",
+        "top_k",
+        "top_logprobs",
+        "top_p",
+        "truncation",
+        "verbosity",
+        # who asks
+        "client_metadata",  # codex
+        "metadata",
+        "safety_identifier",
+        "user",
+        # cut down on its own (`EXTRA_BODY_ALLOWED`)
+        "extra_body",
+    }
+)
+#: What LiteLLM itself puts in the request it hands to the hook (1.108.12, `add_litellm_data_to_request`):
+#: its logging object, the caller's headers, the key's metadata, timeouts and retries read from headers.
+#: Removing one breaks the call or its record, so they stay.
+GATEWAY_REQUEST_FIELDS: frozenset[str] = frozenset(
+    {
+        "allowed_model_region",
+        "api_version",
+        "client_side_timeout",
+        "drop_params",
+        "guardrails",
+        "keepalive_seconds",
+        "litellm_call_id",
+        "litellm_logging_obj",
+        "litellm_metadata",
+        "litellm_session_id",
+        "litellm_trace_id",
+        "num_retries",
+        "policies",
+        "proxy_server_request",
+        "request_timeout",
+        "secret_fields",
+        "standard_logging_guardrail_information",
+        "stream_timeout",
+        "tags",
+        "timeout",
+    }
 )
 #: Which model answers when a call fails is the gateway's configuration, not the request's: these fields are
 #: removed from every request, whatever the model and the key's metadata. The lists of the gateway's own
@@ -776,10 +884,10 @@ def drop_fallbacks(data: dict[str, Any]) -> bool:
 def pin_provider_routing(data: dict[str, Any]) -> str | None:
     """Decide how the aggregator is reached, in place (S106-21): the caller names the model, nothing else.
 
-    For a model under a provider-route prefix (`openrouter/…`, `openrouter-zdr/…`): the request
-    fields by which the aggregator lets a caller change which model or route answers, or send the prompt
-    elsewhere (`ROUTING_FIELDS`, and a server tool such as `openrouter:web_search`) are removed at the top
-    level and the client's `extra_body` is cut down to `EXTRA_BODY_ALLOWED`. On `openrouter-zdr/…` the demand
+    For a model under a provider-route prefix (`openrouter/…`, `openrouter-zdr/…`): every top-level field
+    outside `PROVIDER_REQUEST_FIELDS` and `GATEWAY_REQUEST_FIELDS` is removed, its name logged (so is a
+    server tool such as `openrouter:web_search`), and the client's `extra_body` is cut down to
+    `EXTRA_BODY_ALLOWED`. On `openrouter-zdr/…` the demand
     `ZERO_RETENTION_ROUTING` is then written into `extra_body["provider"]` (the spike showed that is where it
     wins). A model name with a routing suffix (`:online`, `:nitro`, `:floor`) is refused. Any other model is
     untouched. Returns `"forced"`, `"removed"` or `None`."""
@@ -795,8 +903,17 @@ def pin_provider_routing(data: dict[str, Any]) -> str | None:
             f"request stopped: the model name `{model.strip()}` carries a routing suffix the platform "
             "does not serve (web search, speed or price routing); ask for the model by its plain name"
         )
-    for field in ROUTING_FIELDS:
-        data.pop(field, None)
+    dropped = [f for f in data if f not in PROVIDER_REQUEST_FIELDS and f not in GATEWAY_REQUEST_FIELDS]
+    if isinstance(data.get("prompt"), dict):
+        dropped.append("prompt")  # a stored template at the provider, which may name a model
+    for field in dropped:
+        del data[field]
+    if dropped:
+        # Names only, never values; a name is the caller's text too, so only a plain one is written.
+        _logger.info(
+            "llm guard removed from a provider-route request: %s",
+            ", ".join(sorted(_field_name(f) for f in dropped)),
+        )
     tools = data.get("tools")
     if isinstance(tools, list) and any(_server_tool(tool) for tool in tools):
         kept = [tool for tool in tools if not _server_tool(tool)]
@@ -816,6 +933,11 @@ def pin_provider_routing(data: dict[str, Any]) -> str | None:
     else:
         data.pop("extra_body", None)
     return "removed"
+
+
+def _field_name(name: str) -> str:
+    """A removed field's name as a log may hold it: an identifier that is no secret's shape."""
+    return name if re.fullmatch(r"[A-Za-z_]\w{0,39}", name, re.ASCII) and not mask(name)[1] else "<unnamed>"
 
 
 def _server_tool(tool: Any) -> bool:
@@ -931,11 +1053,13 @@ class ChoregosGuardrail(_Base):  # type: ignore[misc]
 __all__ = [
     "EXTRA_BODY_ALLOWED",
     "FALLBACK_FIELDS",
+    "GATEWAY_REQUEST_FIELDS",
     "GUARD_METADATA_KEY",
     "GUARD_REDACT",
     "HOLD_MAX",
     "KNOWN_SHAPES",
     "PII_METADATA_KEY",
+    "PROVIDER_REQUEST_FIELDS",
     "REDACTED",
     "ROUTE_PLAIN",
     "ROUTE_ZERO_RETENTION",

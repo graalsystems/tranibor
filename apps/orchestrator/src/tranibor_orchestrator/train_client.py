@@ -207,42 +207,41 @@ async def signal_findings(project_slug: str, name: str, payload: dict[str, Any])
     )
 
 
-async def retire_legacy_memory_loop(project_slug: str, org_id: str) -> bool:
-    """Stop the loop a project had under its old id (`mem-<slug>`, before the id carried the organisation).
+async def _retire(legacy: str, org_id: str) -> bool:
+    """Stop the loop `legacy`, unless its memo names another organisation than `org_id`; `True` if a stop was
+    sent.
 
-    Only when that workflow is this organisation's (its memo says so): the slug may name another
-    organisation's project, whose loop it then is. `True` if a stop was sent."""
+    A loop started before the memo existed names none, and so does every loop of a deployment without a
+    payload codec. Nobody else would ever stop it, and it is redundant: this pass starts a loop of its own for
+    every active project, in each organisation that has one of that slug.
+
+    `organisation_of_workflow` also answers `None` when the memo could not be read. Stopping is still safe:
+    the caller starts the new loop first, and a start that fails stops nothing."""
     if get_settings().fakes:
         return False
     from tranibor_core.temporal_connection import organisation_of_workflow
 
-    legacy = memory_loop_id(project_slug)
     client = await _connect()
-    if await organisation_of_workflow(client, legacy) != org_id:
+    if await organisation_of_workflow(client, legacy) not in (None, org_id):
         return False
     try:
         await client.get_workflow_handle(legacy).signal("stop", {})
     except Exception:  # not running (any more): nothing to retire
         return False
     return True
+
+
+async def retire_legacy_memory_loop(project_slug: str, org_id: str) -> bool:
+    """Stop the loop a project had under its old id (`mem-<slug>`, before the id carried the organisation).
+
+    The slug may name another organisation's project: a loop whose memo says so is left alone (`_retire`)."""
+    return await _retire(memory_loop_id(project_slug), org_id)
 
 
 async def retire_legacy_reconciliation_loop(project_slug: str, org_id: str) -> bool:
     """Stop the loop a project had under its old id (`reconcile-<slug>`, before it carried the organisation).
 
     It resolves its project by slug alone, so it fails on a slug held by two organisations and would poll
-    beside the new loop on any other. Only when that workflow is this organisation's (its memo says so):
-    the slug may name another organisation's project, whose loop it then is. `True` if a stop was sent."""
-    if get_settings().fakes:
-        return False
-    from tranibor_core.temporal_connection import organisation_of_workflow
-
-    legacy = reconciliation_loop_id(project_slug)
-    client = await _connect()
-    if await organisation_of_workflow(client, legacy) != org_id:
-        return False
-    try:
-        await client.get_workflow_handle(legacy).signal("stop", {})
-    except Exception:  # not running (any more): nothing to retire
-        return False
-    return True
+    beside the new loop on any other. The slug may name another organisation's project: a loop whose memo
+    says so is left alone (`_retire`)."""
+    return await _retire(reconciliation_loop_id(project_slug), org_id)

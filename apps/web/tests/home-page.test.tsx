@@ -3,11 +3,14 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import AskPage from "@/app/ask/page";
 import HomePage from "@/app/page";
 import { mergePickUp } from "@/components/home/pick-up";
 import { takeHandOver } from "@/lib/ask-handoff";
 import { en } from "@/lib/i18n/en";
 import { recordRecent, type Recent } from "@/lib/recents";
+import { setCurrentOrg } from "@/lib/api";
+import { unsent } from "@/lib/unsent";
 
 const nav = vi.hoisted(() => ({ push: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: nav.push }), usePathname: () => "/" }));
@@ -74,11 +77,27 @@ describe("the home: greeting and summary", () => {
     await screen.findByTestId("home-summary");
   });
 
-  it("says what waits and how many agents work, leaving out a part at zero", async () => {
+  it("says how many agents work, and leaves what waits to the band: its number is said once", async () => {
     mocks.waiting.mockResolvedValue({ count: 2, items: [waitingItem("a", "A", "/inbox")] });
     apiMocks.activity.mockResolvedValue({ in_flight: [{}, {}, {}], finished: [] });
     wrap(<HomePage />);
-    await waitFor(() => expect(screen.getByTestId("home-summary")).toHaveTextContent("2 things wait for your OK · 3 agents working now"));
+    await waitFor(() => expect(screen.getByTestId("home-summary")).toHaveTextContent(/^3 agents working now$/));
+    const band = await screen.findByTestId("needs-ok-band");
+    expect(within(band).getByRole("link", { name: "See all (2)" })).toBeInTheDocument();
+    expect(screen.queryByText(/wait(s)? for your OK/)).toBeNull();
+  });
+
+  it("does not claim all is quiet while something waits and no agent works", async () => {
+    mocks.waiting.mockResolvedValue({ count: 1, items: [waitingItem("a", "A", "/inbox")] });
+    wrap(<HomePage />);
+    await screen.findByTestId("needs-ok-band");
+    await waitFor(() => expect(apiMocks.activity).toHaveBeenCalled());
+    expect(screen.getByTestId("home-summary")).toBeEmptyDOMElement();
+  });
+
+  it("says all is quiet when nothing waits and no agent works", async () => {
+    wrap(<HomePage />);
+    await waitFor(() => expect(screen.getByTestId("home-summary")).toHaveTextContent(en["home.summary.quiet"]));
   });
 
   it("omits the zero parts", async () => {
@@ -115,6 +134,24 @@ describe("the needs-your-OK band", () => {
     expect(within(band).getByText("Third thing")).toBeInTheDocument();
     expect(within(band).queryByText("Fourth thing")).toBeNull();
     expect(within(band).getByRole("link", { name: "See all (5)" })).toHaveAttribute("href", "/inbox");
+  });
+});
+
+describe("the item a waiting card is about", () => {
+  it("shows the work item's key and its project, and nothing where the item has none", async () => {
+    mocks.waiting.mockResolvedValue({
+      count: 2,
+      items: [
+        { ...waitingItem("a", "Approve the rate change", "/p/acme-billing/items/w1"), where: { org: "northwind", project_slug: "acme-billing", work_item_key: "REC-14" } },
+        waitingItem("b", "Confirm the change", "/ask/c9"),
+      ],
+    });
+    wrap(<HomePage />);
+    const band = await screen.findByTestId("needs-ok-band");
+    const card = within(band).getByRole("link", { name: /Approve the rate change/ });
+    expect(within(card).getByText("REC-14")).toBeInTheDocument();
+    expect(within(card).getByText("acme-billing")).toHaveClass("truncate");
+    expect(within(band).getAllByTestId("needs-ok-where")).toHaveLength(1);
   });
 });
 
@@ -261,10 +298,100 @@ describe("asking from the home", () => {
     expect(chip.className).toMatch(/(^|\s)rounded(\s|$)/);
   });
 
-  it("sends a chosen suggestion at once", async () => {
+  const waitingChip = () => screen.findByRole("button", { name: en["ask.suggest.decisions_waiting"].replace("{count}", "3") });
+  const sentence = en["ask.suggest.decisions_waiting"].replace("{count}", "3");
+
+  it("fills the box with a chosen suggestion, cursor at its end, and sends nothing (ADR 0361 §3)", async () => {
     wrap(<HomePage />);
-    fireEvent.click(await screen.findByRole("button", { name: en["ask.suggest.decisions_waiting"].replace("{count}", "3") }));
+    fireEvent.click(await waitingChip());
+    const box = screen.getByRole<HTMLTextAreaElement>("textbox");
+    expect(box).toHaveValue(sentence);
+    expect(box).toHaveFocus();
+    expect(box.selectionStart).toBe(sentence.length);
+    expect(opening.openDiscussion).not.toHaveBeenCalled();
+    expect(nav.push).not.toHaveBeenCalled();
+  });
+
+  it("never destroys what was typed: a suggestion goes on a new line, and only an untouched one is replaced", async () => {
+    mocks.suggestions.mockResolvedValue({ about: "organisation", items: [{ key: "decisions_waiting", params: { count: 3 } }, { key: "changed_everywhere", params: {} }] });
+    wrap(<HomePage />);
+    const first = await waitingChip();
+    const second = screen.getByRole("button", { name: en["ask.suggest.changed_everywhere"] });
+    const box = screen.getByRole<HTMLTextAreaElement>("textbox");
+    // Empty, then an untouched suggestion: replaced.
+    fireEvent.click(first);
+    fireEvent.click(second);
+    expect(box).toHaveValue(en["ask.suggest.changed_everywhere"]);
+    // A suggestion the person edited is theirs.
+    fireEvent.change(box, { target: { value: "About billing: " } });
+    fireEvent.click(first);
+    expect(box).toHaveValue(`About billing:\n${sentence}`);
+    expect(box.selectionStart).toBe(box.value.length);
+    fireEvent.click(second);
+    expect(box).toHaveValue(`About billing:\n${sentence}\n${en["ask.suggest.changed_everywhere"]}`);
+  });
+
+  it("asks for the suggestions of the chosen scope", async () => {
+    // As the session does once it knows the organisation: the scope is named `org:project`.
+    setCurrentOrg("northwind");
+    apiMocks.projects.mockResolvedValue({ items: [{ id: "1", slug: "alpha", name: "Alpha", org: "northwind", status: "active" }], meta: { has_more: false } });
+    mocks.suggestions.mockImplementation(async ({ about }: { about?: string }) =>
+      about ? { about: "project", items: [{ key: "status_update", params: { project: "Alpha" } }] } : { about: "organisation", items: [{ key: "changed_everywhere", params: {} }] },
+    );
+    wrap(<HomePage />);
+    await screen.findByRole("button", { name: en["ask.suggest.changed_everywhere"] });
+    expect(mocks.suggestions).toHaveBeenLastCalledWith({ org: "northwind" });
+    const chip = within(screen.getByTestId("scope-chip")).getByRole("combobox");
+    await waitFor(() => expect(within(chip).getAllByRole("option")).toHaveLength(2));
+    fireEvent.change(chip, { target: { value: "alpha" } });
+    expect(await screen.findByRole("button", { name: en["ask.suggest.status_update"].replace("{project}", "Alpha") })).toBeInTheDocument();
+    expect(mocks.suggestions).toHaveBeenLastCalledWith({ org: "northwind", about: "northwind:alpha" });
+    expect(screen.queryByRole("button", { name: en["ask.suggest.changed_everywhere"] })).toBeNull();
+  });
+
+  it("keeps an unsent text for the tab, apart from the /ask box, until it is sent", async () => {
+    const first = wrap(<HomePage />);
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "half a thought" } });
+    first.unmount();
+    const ask = wrap(<AskPage />);
+    expect(screen.getByRole("textbox")).toHaveValue("");
+    ask.unmount();
+    const back = wrap(<HomePage />);
+    const box = screen.getByRole<HTMLTextAreaElement>("textbox");
+    expect(box).toHaveValue("half a thought");
+    expect(box.selectionStart).toBe(box.value.length);
+    fireEvent.keyDown(box, { key: "Enter" });
     await waitFor(() => expect(nav.push).toHaveBeenCalledWith("/ask/c1"));
+    await waitFor(() => expect(window.sessionStorage.length).toBe(0));
+    back.unmount();
+    wrap(<HomePage />);
+    expect(screen.getByRole("textbox")).toHaveValue("");
+  });
+
+  it("keeps the text in the box, and for the tab, while the discussion opens and when it cannot", async () => {
+    let fail: (cause: Error) => void = () => undefined;
+    opening.openDiscussion.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)));
+    wrap(<HomePage />);
+    const box = screen.getByRole("textbox");
+    fireEvent.change(box, { target: { value: "Again" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(box).toHaveValue("Again");
+    expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
+    fail(new Error("boom"));
+    expect(await screen.findByText(en["ask.home.openFailed"])).toBeInTheDocument();
+    expect(box).toHaveValue("Again");
+    expect(opening.openDiscussion).toHaveBeenCalledTimes(1);
+    expect(unsent("start.home:northwind")).toBe("Again");
+  });
+
+  it("has the Research switch: the hand-over then says to start a research job", async () => {
+    wrap(<HomePage />);
+    fireEvent.click(screen.getByRole("switch", { name: "Research" }));
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "Benchmark" } });
+    fireEvent.click(screen.getByRole("button", { name: "Start research" }));
+    await waitFor(() => expect(nav.push).toHaveBeenCalledWith("/ask/c1"));
+    expect(takeHandOver("c1")).toEqual({ text: "Benchmark", files: [], research: true });
   });
 
   it("says so when the discussion cannot be opened, and goes nowhere", async () => {

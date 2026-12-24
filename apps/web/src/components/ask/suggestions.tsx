@@ -15,7 +15,7 @@ export function suggestionText(t: (key: MessageKey, values?: Record<string, stri
 
 /**
  * The questions offered as chips (`GET /me/suggestions`, computed from state, no model call); choosing one
- * hands its sentence to `onChoose`. Nothing is drawn while there is none, or when they could not be read.
+ * hands its sentence to `onChoose`, which puts it in the box without sending (ADR 0361 §3). Nothing is drawn while there is none, or when they could not be read.
  */
 export function SuggestionChips({ items, disabled, onChoose }: { items: Suggestion[]; disabled?: boolean; onChoose: (text: string) => void }) {
   const { t } = useMessages();

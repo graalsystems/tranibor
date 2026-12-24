@@ -23,6 +23,7 @@ const SAID: Record<string, MessageKey> = {
   owner_gone: "shell.automation.refusal.owner_gone",
   automations_off: "shell.automation.refusal.automations_off",
   batch_decided: "shell.automation.refusal.batch_decided",
+  not_scheduled: "shell.automation.refusal.not_scheduled",
 };
 
 /** The refusal's code, when the server gave one. */

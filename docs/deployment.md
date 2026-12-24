@@ -1134,6 +1134,36 @@ or on the schedule, takes them. The platform stores an accepted form with the or
 table's columns (`x-order`, S63-156), since PostgreSQL's `jsonb` keeps an object's keys in its own order, and
 serves it in that order. Nothing for the operator to set.
 
+**Pulling the job images ahead (#3531).** `render-check` and `make` weigh a few gigabytes, and the first pod of
+either on a node after a release pulls it within its own time limit: the revision is then delivered not opened
+before delivery. `tranibor-orchestrator.jobImages.prepull: true` (off by default) renders the DaemonSet
+`tranibor-job-prepull`: one init container per image of `global.images.jobs`, each running `/bin/true` in place of
+the image's entrypoint, then a `pause` container. Every node holds the images as soon as the release is applied
+(`maxUnavailable: 100%`: all nodes pull at once, so size your registry for it).
+
+```yaml
+tranibor-orchestrator:
+  jobImages:
+    prepull: true
+    # A registry of your own: mirror the pause image and name it here (it is pinned by digest by default).
+    pauseImage: harbor.example.com/k8s/pause:3.10
+```
+
+It has the job pods' pull secrets (`global.imagePullSecrets`, which the pause image's registry must accept too)
+and RuntimeClass, runs as non-root with a read-only root and no service account token, and no network policy
+opens it anything (the node pulls). Like the job pods, it sets no node selector nor toleration, so a tainted
+node is warmed by neither. Each node keeps the images' disk. Every image named must hold `/bin/true`, which any
+image built FROM the runner does: one that does not leaves the pod in `Init:…Error` and the images named after
+it unpulled. It warms the nodes, not a registry outage: an image the kubelet's garbage collection removes on a
+full disk is pulled again by the next pod.
+
+With or without it, a time limit that passes while the pod's container still waits for its image says so: a render
+check is `not_checked` with *the check's container had not started: its image was most likely still being pulled*,
+and a job step's `over N min` adds the same of its pod. A pod's status does not tell a pull from the rest of a
+container's creation, hence *most likely*; a failed pull (`ErrImagePull`, `ImagePullBackOff`) is said as such. Only
+`k8s_job` tells (the executor of a step that names its own image under the default `agent_sandbox`): a run on
+`tekton`, `local_docker` or a person's runner says what it said before.
+
 A recipe may name `tools` (ADR 0334 §1-2, S102-02): a list of `{connector, operations}`, at most 8
 connectors and 32 operations, each a read its person may call in Ask (ADR 0282) or a write they may propose
 there that the organisation's policy does not forbid (ADR 0334 §4, S102-04); a name outside that set is
@@ -4044,12 +4074,26 @@ migration runs. The workers no longer register the `ReleaseTrain` workflow nor i
 - The `releases` and `deployments` the trains wrote stay, and so do their DORA figures and the journeys that show
   their departures.
 
+## The local install's default release is the latest published one
+
+(#3713.) The defaults of `TRANIBOR_VERSION` (`compose.yaml`) and `TRANIBOR_RUNNER_VERSION` (`compose.yaml`,
+`.env.example`) name the latest **published** release, not the repository's version. `tools/bump_version.py` sets the
+version before the tag and leaves them alone, since the images do not exist yet. When the release has published and
+signed every image, its last job runs `tools/local_install_pin.py`, which opens (or updates) one pull request on the
+branch `release/local-install`. That pull request starts no CI by itself (it is opened with the workflow's own token):
+close and reopen it, then merge it. If the job fails, the release stands; run
+`python3 tools/local_install_pin.py <x.y.z>` and open the pull request by hand.
+
+So a checkout of `main`, or of a release's tag, may pull the release before it. To run a given release exactly, set
+`TRANIBOR_VERSION` and `TRANIBOR_RUNNER_VERSION` to it in `.env`; `docker compose up --build` builds the platform from
+the checkout instead.
+
 ## Upgrading past 0.33.2: `docker compose up` pulls the release's images instead of building them
 
 (#3219.) Each platform service of `compose.yaml` now names the release's image beside its `build:`: the API, the
 migrations and the seed `ghcr.io/graalsystems/tranibor-api-local` (the production API image under another name), the workers `tranibor-orchestrator-local` and the console
-`tranibor-web-local`, all at `TRANIBOR_VERSION` (the repository's version, written by `tools/bump_version.py`; set it in
-`.env` to pin another). Without a `pull_policy`, Compose tries to pull first and builds from source if the registry does
+`tranibor-web-local`, all at `TRANIBOR_VERSION` (the latest published release, see "the local install's default
+release" below; set it in `.env` to pin another). Without a `pull_policy`, Compose tries to pull first and builds from source if the registry does
 not have the image. The three `-local` images are pulled or built together, never mixed (the API's schema and the
 workers stay one version): once a release has published them, the first `up` pulls (no account needed) and is ready in the time
 a download takes; before that, it builds as it always did. `docker compose up --build` forces the build from your working
@@ -4111,8 +4155,8 @@ change.
 
 ## Upgrading past 0.32.10: `docker compose up` pulls the runner of its own release
 
-(#2086.) The default `TRANIBOR_RUNNER_VERSION` of `compose.yaml` and `.env.example` is now the repository's version,
-written by `tools/bump_version.py` with every other version (it stood at `0.29.3`). The first run after the upgrade
+(#2086.) The default `TRANIBOR_RUNNER_VERSION` of `compose.yaml` and `.env.example` now follows the releases (it
+stood at `0.29.3`): the latest published one (#3713). The first run after the upgrade
 pulls that runner image and the `procurement` job image of the same release. A `TRANIBOR_RUNNER_VERSION` pinned in
 your `.env` still wins: remove it to follow the release.
 ## Upgrading past 0.32.10: the run's API has a port of its own

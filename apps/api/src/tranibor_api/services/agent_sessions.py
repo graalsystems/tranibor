@@ -72,6 +72,7 @@ from ..schemas.agent_sessions import (
 from ..secret_store import get_secret_store
 from .conversation_steps import Emit, finished, note_proposal, observing, shown
 from .discussion_images import image_writer
+from .discussion_mentions import MENTIONS_KEY, for_the_model
 from .identity_exchange import SERVICE, USER_CONSENT, USER_EXCHANGE, Acting
 from .model_stream import OnDelta, StreamRefused, stream_completion
 from .permission_rules import levels_for
@@ -672,6 +673,7 @@ async def respond(  # noqa: PLR0913 - the turn's terms, one by one
     emit: Emit | None = None,
     wants: frozenset[str] = frozenset(),
     images: Sequence[str] = (),
+    mentions: Sequence[dict[str, str]] = (),
 ) -> AgentResponse:
     """One response of the session: the person's input, the agent's loop, what it said. `images`: the ids of
     the discussion's images the last input attaches (S63-93); a model that reads images is shown them.
@@ -716,6 +718,8 @@ async def respond(  # noqa: PLR0913 - the turn's terms, one by one
     for text in inputs:
         messages.append({"role": "user", "content": text})
         await journal(session, record, "input.text", {"text": text[:2000]})
+    if mentions and inputs:
+        messages[-1][MENTIONS_KEY] = list(mentions)  # S63-170: what the message names, kept with it
     # S63-93: a message that names images carries them as image parts, for a model that reads them.
     sends_images = await image_writer(session, record, messages, images)
     response_id = f"resp_{uuid4().hex}"
@@ -736,7 +740,7 @@ async def respond(  # noqa: PLR0913 - the turn's terms, one by one
         body = focused(
             body, extras.focus, bool(extras.reads)
         )  # S63-45: the focus card is the last message of every call
-        body = sends_images(body)
+        body = for_the_model(sends_images(body))
         # Up to 300 s: the request's transaction does not wait for it on a pooled connection.
         sends_effort(body)
         async with (

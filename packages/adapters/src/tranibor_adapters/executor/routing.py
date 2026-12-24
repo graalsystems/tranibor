@@ -99,6 +99,11 @@ class RoutingExecutor:
     async def status(self, ref: ExecRef) -> ExecStatus:
         return await self._delegate(ref).status(ref)
 
+    async def image_wait(self, ref: ExecRef) -> str | None:
+        """`KubernetesJobExecutor.image_wait` of the run's executor; None for one that cannot tell."""
+        image_wait = getattr(self._delegate(ref), "image_wait", None)
+        return await image_wait(ref) if image_wait is not None else None
+
     def logs(self, ref: ExecRef) -> AsyncIterator[str]:
         return self._delegate(ref).logs(ref)
 

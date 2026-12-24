@@ -977,6 +977,7 @@ export const partsB: Record<keyof typeof english, string> = {
   "partsB.dataClasses.confirm.verb": "Appliquer", // lang: fr-ok
   "partsB.dataClasses.confirm.cancel": "Annuler", // lang: fr-ok
   "partsB.dataClasses.report.title": "Rapport", // lang: fr-ok
+  "partsB.dataClasses.report.cut": "Coupé : des projets manquent.", // lang: fr-ok
   "partsB.dataClasses.report.reading": "le rapport", // lang: fr-ok
   "partsB.dataClasses.report.col.subject": "Sujet", // lang: fr-ok
   "partsB.dataClasses.report.col.class": "Classe", // lang: fr-ok

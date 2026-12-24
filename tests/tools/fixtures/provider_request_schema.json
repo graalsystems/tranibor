@@ -1,0 +1,17 @@
+{
+  "openapi": "3.1.0",
+  "paths": {
+    "/chat/completions": {"post": {"requestBody": {"content": {"application/json": {"schema": {"$ref": "#/components/schemas/ChatRequest"}}}}}},
+    "/responses": {"post": {"requestBody": {"content": {"application/json": {"schema": {"$ref": "#/components/schemas/ResponsesRequest"}}}}}},
+    "/messages": {"post": {"requestBody": {"content": {"application/json": {"schema": {"$ref": "#/components/schemas/MessagesRequest"}}}}}},
+    "/embeddings": {"post": {"requestBody": {"content": {"application/json": {"schema": {"type": "object", "properties": {"model": {"type": "string"}, "input": {}, "provider": {}}}}}}}}
+  },
+  "components": {
+    "schemas": {
+      "ChatRequest": {"type": "object", "properties": {"model": {"type": "string"}, "messages": {"type": "array"}, "models": {"type": "array"}, "temperature": {"type": "number"}}},
+      "ResponsesRequest": {"allOf": [{"$ref": "#/components/schemas/Base"}, {"type": "object", "properties": {"input": {}, "plugins": {"type": "array"}}}]},
+      "MessagesRequest": {"type": "object", "properties": {"model": {"type": "string"}, "messages": {"type": "array"}, "fallbacks": {"type": "array"}, "thinking": {}}},
+      "Base": {"type": "object", "properties": {"model": {"type": "string"}, "instructions": {"type": "string"}}}
+    }
+  }
+}

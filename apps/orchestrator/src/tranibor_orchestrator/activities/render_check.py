@@ -7,7 +7,9 @@ pod is the job image `render-check` (`TRANIBOR_JOB_IMAGES`), built FROM the rele
 `render-check` command fetches what to open, runs the checker with no network and posts what it showed. It is
 started under the person's own space's executor and runtime class, with a run token for `render-{id}` alone,
 no gateway key and no model: no step of it costs a token, and its time is bounded by `WAIT`. Its network is
-empty (`services.render_checks.network`). Once it ends, a check it left without an answer is `not_checked`.
+empty (`services.render_checks.network`). Once it ends, a check it
+left without an answer is `not_checked`. While the pod's container waits for its image, the revision's running
+check says so: the cause recorded if the time runs out (#3531).
 """
 
 from __future__ import annotations
@@ -18,7 +20,8 @@ from temporalio import activity
 from tranibor_api.security import mint_run_token
 from tranibor_api.services import render_checks
 from tranibor_contracts import wire
-from tranibor_core import StageJobSpec
+from tranibor_core import ExecRef, StageJobSpec
+from tranibor_core.images import image_wait_said
 from tranibor_core.render_check import (
     CHECK_COMMAND,
     JOB_IMAGE,
@@ -88,7 +91,19 @@ async def check_render(payload: dict[str, Any]) -> dict[str, Any]:
         async with db() as session:
             return not await render_checks.running(session, check_id)
 
-    started = await run_pod(executor, spec, WAIT, over, quick=True)
+    noted: str | None = None
+
+    async def seen(ref: ExecRef) -> None:
+        nonlocal noted
+        image_wait = getattr(executor, "image_wait", None)
+        reason = await image_wait(ref) if image_wait is not None else None
+        said = f"the check's container had not started: {image_wait_said(reason)}" if reason else None
+        if said != noted:
+            async with db() as session:
+                await render_checks.note_wait(session, check_id, said)
+            noted = said
+
+    started = await run_pod(executor, spec, WAIT, over, quick=True, seen=seen)
     async with db() as session:
         reason = SILENT if started else NOT_STARTED
         silent = await render_checks.settle(session, check_id, render_checks.not_checked(reason))

@@ -7,8 +7,6 @@ import type { home as english } from "./home.en";
 export const home: Record<keyof typeof english, string> = {
   "home.hello": "Bonjour, {name}.", // lang: fr-ok
   "home.helloAnonymous": "Bonjour.", // lang: fr-ok
-  "home.summary.waitingOne": "1 chose attend votre accord", // lang: fr-ok
-  "home.summary.waitingMany": "{count} choses attendent votre accord", // lang: fr-ok
   "home.summary.agentsOne": "1 agent travaille en ce moment", // lang: fr-ok
   "home.summary.agentsMany": "{count} agents travaillent en ce moment", // lang: fr-ok
   "home.summary.quiet": "Tout est calme pour le moment. Posez une question pour commencer.", // lang: fr-ok

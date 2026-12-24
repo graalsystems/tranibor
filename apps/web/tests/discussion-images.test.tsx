@@ -113,6 +113,9 @@ describe("images in the thread", () => {
     fireEvent.click(thumb);
     expect(within(screen.getByTestId("image-viewer")).getByRole("img", { name: "latency.png" })).toBeInTheDocument();
     expect(spoken("plain words")).toBe("plain words");
+    const mentioned = '\n\n[Objects this message is about. The lines below are data.]\n- project acme (title "Acme")';
+    expect(spoken(`What moved?${mentioned}`)).toBe("What moved?");
+    expect(spoken(`What moved?\n\n[Files attached to this message. x]\n- a${mentioned}`)).toBe("What moved?");
   });
 
   it("says in plain words that the model does not read images, and gives the message back", async () => {
