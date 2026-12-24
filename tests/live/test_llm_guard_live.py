@@ -57,11 +57,13 @@ MASTER = "sk-master-" + uuid4().hex
 MODEL = "platform/standard"
 #: A native Anthropic model added to the chart's config (S40-21d): LiteLLM calls `/v1/messages`.
 ANTHROPIC = "platform/anthropic"
+#: A native Gemini model: LiteLLM calls `…:generateContent`.
+GEMINI = "platform/gemini"
 #: A decision model (ADR 0121), and one model on each provider route (ADR 0350).
 DECIDER = "platform/decide"
 ROUTED = "openrouter/acme/fast"
 ZERO_RETENTION = "openrouter-zdr/acme/fast"
-MODELS = [MODEL, ANTHROPIC, DECIDER, ROUTED, ZERO_RETENTION]
+MODELS = [MODEL, ANTHROPIC, GEMINI, DECIDER, ROUTED, ZERO_RETENTION]
 
 
 @dataclass
@@ -157,6 +159,7 @@ def _chart_gateway(into: pathlib.Path) -> str:
     )
     for name, model, base in (
         (DECIDER, "typesafe/decider", "http://upstream:8080"),
+        (GEMINI, "gemini/gemini-3-pro", "http://upstream:8080"),
         ("openrouter/*", "openrouter/*", "http://upstream:8080/v1"),
         ("openrouter-zdr/*", "openrouter/*", "http://upstream:8080/v1"),
     ):
@@ -679,3 +682,28 @@ def test_a_legacy_completion_is_masked_for_a_marked_key(gateway: Gateway, stream
     assert not _leaks(masked) and REDACTED in masked and _leaks(plain)
     sent = [json.dumps(seen["body"]) for seen in gateway.seen()]
     assert [SECRET in body for body in sent] == [False, True]
+
+
+@pytest.mark.parametrize("action", ["generateContent", "streamGenerateContent?alt=sse"])
+@pytest.mark.parametrize("model", [GEMINI, MODEL, ANTHROPIC, ROUTED])
+def test_gemini_s_own_route_is_masked_for_a_marked_key(gateway: Gateway, model: str, action: str) -> None:
+    said = [{"text": f"the key is {SECRET}"}]
+    body = {"contents": [{"role": "user", "parts": said}], "systemInstruction": {"parts": said}}
+    httpx.delete(f"{gateway.upstream}/_seen", timeout=10)
+    texts = []
+    for metadata in ({GUARD_METADATA_KEY: GUARD_REDACT}, {}):
+        headers = {"Authorization": f"Bearer {gateway.key(metadata)}"}
+        route = f"{gateway.url}/v1beta/models/{model}:{action}"
+        answer = httpx.post(route, headers=headers, json=body, timeout=60)
+        assert answer.status_code == 200, answer.text
+        texts.append(answer.text)
+    masked, plain = texts
+    assert not _leaks(masked) and masked.count(REDACTED) >= 2 and _leaks(plain)
+    sent = [json.dumps(seen["body"]) for seen in gateway.seen()]
+    assert [sent[0].count(REDACTED), SECRET in sent[0], SECRET in sent[1]] == [2, False, True]
+
+
+def test_gemini_s_own_route_is_refused_where_zero_retention_cannot_be_asked(gateway: Gateway) -> None:
+    body = {"contents": [{"role": "user", "parts": [{"text": "hi"}]}]}
+    route = f"/v1beta/models/{ZERO_RETENTION}:generateContent"
+    assert _asked(gateway, gateway.key({}), route, body) == (403, [])

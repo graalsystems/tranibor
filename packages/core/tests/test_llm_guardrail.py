@@ -710,3 +710,39 @@ async def test_a_streamed_legacy_completion_is_masked_across_its_chunks() -> Non
     assert len(masked) == len(stream())
     assert read(masked, "text") == read(masked, "reasoning_content") == _MASKED_ANSWER
     assert read(await _streamed(stream(), None), "text") == _ANSWER
+
+
+def _gemini(*parts: dict[str, Any], finish: str | None = None) -> dict[str, Any]:
+    end = {"finishReason": finish} if finish else {}
+    return {"candidates": [{"index": 0, "content": {"role": "model", "parts": list(parts)}, **end}]}
+
+
+@pytest.mark.asyncio
+async def test_a_gemini_request_is_masked_but_for_its_media_and_signatures() -> None:
+    blob = {"inlineData": {"mimeType": "image/png", "data": _AWS}, "thoughtSignature": _AWS}
+    parts = [{"text": _ANSWER}, blob, {"functionCall": {"name": "f", "args": {"inlineData": _AWS}}}]
+    request = {"contents": [{"role": "user", "parts": parts}], "systemInstruction": {"parts": parts[:1]}}
+    sent = await _hook(request, {GUARD_METADATA_KEY: GUARD_REDACT})
+    text, media, call = sent["contents"][0]["parts"]
+    assert text == {"text": _MASKED_ANSWER} == sent["systemInstruction"]["parts"][0]
+    assert media == blob
+    assert call["functionCall"]["args"] == {"inlineData": REDACTED}
+
+
+@pytest.mark.asyncio
+async def test_a_streamed_gemini_answer_is_masked_across_its_chunks() -> None:
+    def stream() -> list[bytes]:
+        chunks = [_gemini({"text": piece, "thought": True}) for piece in _pieces(_ANSWER, 5)]
+        chunks += [_gemini({"text": piece}) for piece in _pieces(_ANSWER, 5)]
+        chunks.append(_gemini({"functionCall": {"name": "f", "args": {"content": _AWS}}}, finish="STOP"))
+        return [f"data: {json.dumps(chunk)}\n\n".encode() for chunk in chunks]
+
+    def read(chunks: list[bytes]) -> tuple[str, str, Any]:
+        parts = [json.loads(c[5:])["candidates"][0]["content"]["parts"][0] for c in chunks]
+        thought = "".join(p["text"] for p in parts if p.get("thought"))
+        text = "".join(p["text"] for p in parts if "text" in p and not p.get("thought"))
+        return thought, text, parts[-1]["functionCall"]["args"]["content"]
+
+    masked = await _streamed(stream(), {GUARD_METADATA_KEY: GUARD_REDACT})
+    assert read(masked) == (_MASKED_ANSWER, _MASKED_ANSWER, REDACTED)
+    assert await _streamed(stream(), None) == stream()

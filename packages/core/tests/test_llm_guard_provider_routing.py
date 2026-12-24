@@ -357,7 +357,9 @@ async def test_a_decision_s_state_is_read_for_what_the_key_masks() -> None:
     assert "a@b.fr" not in json.dumps(out) and out["questions"] == DECISION["questions"]
 
 
-@pytest.mark.parametrize("call_type", ["asystemone", "adecisions", "acreate_batch", "tomorrows_call", None])
+@pytest.mark.parametrize(
+    "call_type", ["asystemone", "agenerate_content", "adecisions", "acreate_batch", "tomorrows_call", None]
+)
 async def test_a_call_that_cannot_carry_the_demand_is_refused_on_the_zero_retention_route(
     call_type: Any,
 ) -> None:
@@ -368,3 +370,17 @@ async def test_a_call_that_cannot_carry_the_demand_is_refused_on_the_zero_retent
 @pytest.mark.parametrize("call_type", sorted(ZERO_RETENTION_CALL_TYPES))
 async def test_a_call_that_carries_the_demand_is_served(call_type: str) -> None:
     assert (await hook(body(ZDR), None, call_type))["extra_body"] == {"provider": FORCED}
+
+
+GEMINI = {
+    "contents": [{"role": "user", "parts": [{"text": "hello"}]}],
+    "systemInstruction": {"parts": [{"text": "be brief"}]},
+    "generationConfig": {"maxOutputTokens": 9},
+}
+
+
+@pytest.mark.parametrize("call_type", ["agenerate_content", "agenerate_content_stream"])
+async def test_a_gemini_request_keeps_its_own_fields(call_type: str) -> None:
+    asked = {"model": PLAIN, **GEMINI, "_litellm_raw_sse_stream": True}
+    assert await hook({**asked, "provider": WIDER, "cachedContent": "x"}, None, call_type) == asked
+    assert await hook(body(PLAIN, **GEMINI)) == body(PLAIN)

@@ -33,8 +33,8 @@ For an Anthropic model on `/v1/responses`, LiteLLM writes those blocks as plain 
 
 A streamed answer is held line by line where a secret can straddle chunks: a choice's content,
 reasoning and refusal, a tool call's arguments (a legacy `function_call`'s too), an Anthropic
-block's text, JSON or thinking, a Responses event's `delta`. Each chunk is then masked whole on its
-way out, for the fields no channel holds.
+block's text, JSON or thinking, a Responses event's `delta`, a Gemini candidate's text. Each chunk is
+then masked whole on its way out, for the fields no channel holds.
 
 Routing is not the caller's (ADR 0350, S106-21). Whatever the key's metadata says, a request whose model sits
 under the aggregator's route prefixes has its `provider` routing object decided here: on `openrouter-zdr/…` it
@@ -178,7 +178,24 @@ PROVIDER_REQUEST_FIELDS: frozenset[str] = frozenset(
 )
 #: What a decision step asks (`/v1/systemone`, ADR 0121): fields of that call alone, kept on a provider route.
 DECISION_REQUEST_FIELDS: frozenset[str] = frozenset({"state", "questions"})
-CALL_REQUEST_FIELDS: dict[str, frozenset[str]] = {"asystemone": DECISION_REQUEST_FIELDS}
+#: What Gemini's own API asks (`…:generateContent`, which gemini-cli speaks), and LiteLLM's two marks on it.
+GEMINI_REQUEST_FIELDS: frozenset[str] = frozenset(
+    {
+        "contents",
+        "generationConfig",
+        "safetySettings",
+        "systemInstruction",
+        "system_instruction",
+        "toolConfig",
+        "_litellm_raw_sse_stream",
+        "_litellm_skip_openai_stream_done",
+    }
+)
+CALL_REQUEST_FIELDS: dict[str, frozenset[str]] = {
+    "asystemone": DECISION_REQUEST_FIELDS,
+    "agenerate_content": GEMINI_REQUEST_FIELDS,
+    "agenerate_content_stream": GEMINI_REQUEST_FIELDS,
+}
 #: The calls whose provider request carries the zero-retention demand (checked in LiteLLM 1.108.12). It builds
 #: the others' without `extra_body`, where the demand is written: on `openrouter-zdr/…` they are refused.
 ZERO_RETENTION_CALL_TYPES: frozenset[str] = frozenset(
@@ -409,7 +426,17 @@ def mask_pii(text: str, types: Iterable[str]) -> tuple[str, dict[str, int]]:
 
 
 #: The request fields a provider reads as text, across the OpenAI and Anthropic shapes.
-_TEXT_FIELDS = ("messages", "system", "input", "prompt", "instructions", "state")
+_TEXT_FIELDS = (
+    "messages",
+    "system",
+    "input",
+    "prompt",
+    "instructions",
+    "state",
+    "contents",
+    "systemInstruction",
+    "system_instruction",
+)
 
 #: Content blocks that carry media, not text: base64 is left alone, by block type, never by key
 #: name — a tool call's `data` argument is text the model wrote.
@@ -431,6 +458,9 @@ _OPAQUE_FIELDS: dict[str, frozenset[str]] = {
     "thinking": frozenset({"signature"}),
     "reasoning": frozenset({"encrypted_content"}),
 }
+
+#: In a part of a Gemini content (`{"role": …, "parts": […]}`), which has no `type`: media, a signature.
+_OPAQUE_PART_FIELDS = frozenset({"inlineData", "inline_data", "thoughtSignature", "thought_signature"})
 
 
 #: The personal-data types the current request is guarded for, and a tally of what was found: set by
@@ -545,18 +575,31 @@ def _walk_dict(value: dict[Any, Any]) -> tuple[Any, int]:
     if kind in _OPAQUE_TYPES:
         return value, 0
     opaque = _OPAQUE_FIELDS.get(kind or "", frozenset())
+    parts = value.keys() <= {"role", "parts"} and isinstance(value.get("parts"), list)
     total = 0
     out: dict[Any, Any] = {}
     for key, item in value.items():
         if key in opaque:
             out[key] = item
             continue
-        out[key], count = _walk(item)
+        out[key], count = _walk_parts(item) if parts and key == "parts" else _walk(item)
         total += count
     if kind == "thinking" and total:
         out.pop("signature", None)  # masked: no longer the block the provider signed
     if kind == "reasoning" and (count := _secrets_in_the_clear(out.get("encrypted_content"))):
         del out["encrypted_content"]
+        total += count
+    return out, total
+
+
+def _walk_parts(parts: list[Any]) -> tuple[list[Any], int]:
+    """The parts of a Gemini content, masked but for their media and their signature."""
+    total = 0
+    out = []
+    for part in parts:
+        opaque = {k: v for k, v in part.items() if k in _OPAQUE_PART_FIELDS} if isinstance(part, dict) else {}
+        masked, count = _walk({k: v for k, v in part.items() if k not in opaque} if opaque else part)
+        out.append({**masked, **opaque} if opaque else masked)
         total += count
     return out, total
 
@@ -694,7 +737,8 @@ class StreamGuard:
     Each chunk is fed in; `ready()` returns, in order, the chunks no open channel still holds. A
     chunk is LiteLLM's `ModelResponseStream` (`/chat/completions`: a choice's `delta.content`, its
     `reasoning_content` and thinking blocks, its tool calls' `arguments`), SSE bytes
-    (`/v1/messages`: a block's `text_delta`, `input_json_delta` or `thinking_delta`) or a Responses
+    (`/v1/messages`: a block's `text_delta`, `input_json_delta` or `thinking_delta`; Gemini's own route: a
+    candidate's text parts) or a Responses
     event (`/v1/responses`: any `response.*.delta`, closed by its `.done`). Once no channel holds
     it, a chunk is masked whole: the `.done` events and the final response repeat the text whole.
     """
@@ -836,6 +880,7 @@ class StreamGuard:
             if not isinstance(data, dict):
                 continue
             event["data"] = data
+            self._feed_gemini(owner, event, data)
             kind, index, delta = data.get("type"), data.get("index"), data.get("delta")
             if kind == "content_block_delta" and isinstance(delta, dict):
                 field = _SSE_DELTA_FIELDS.get(str(delta.get("type")))
@@ -863,6 +908,31 @@ class StreamGuard:
             elif kind == "message_stop":
                 self._close(("sse",))
         self._events[owner] = events
+
+    def _feed_gemini(self, owner: int, event: dict[str, Any], data: dict[str, Any]) -> None:
+        """A chunk of Gemini's stream: each candidate's text and thought, in turn; a function call's
+        arguments come whole."""
+        candidates = data.get("candidates")
+        for number, candidate in enumerate(candidates if isinstance(candidates, list) else []):
+            if not isinstance(candidate, dict):
+                continue
+            key = ("gemini", candidate.get("index", number))
+            content = candidate.get("content")
+            parts = content.get("parts") if isinstance(content, dict) else None
+            for part in parts if isinstance(parts, list) else []:
+                text = part.get("text") if isinstance(part, dict) else None
+                if not isinstance(text, str) or not text:
+                    continue
+                thought = bool(part.get("thought"))
+                self._close((*key, not thought))
+
+                def write(new: str, part: dict[str, Any] = part) -> None:
+                    part["text"] = new
+                    event["written"] = True
+
+                self._add((*key, thought), _Slot(owner, text, write))
+            if candidate.get("finishReason"):
+                self._close(key)
 
     def _render(self, owner: int, chunk: Any) -> Any:
         """The chunk on its way out, masked whole: what no channel held is masked here."""
@@ -1183,6 +1253,7 @@ __all__ = [
     "EXTRA_BODY_ALLOWED",
     "FALLBACK_FIELDS",
     "GATEWAY_REQUEST_FIELDS",
+    "GEMINI_REQUEST_FIELDS",
     "GUARD_METADATA_KEY",
     "GUARD_REDACT",
     "HOLD_MAX",
