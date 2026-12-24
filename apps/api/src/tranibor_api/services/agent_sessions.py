@@ -76,6 +76,7 @@ from .discussion_mentions import MENTIONS_KEY, for_the_model
 from .identity_exchange import SERVICE, USER_CONSENT, USER_EXCHANGE, Acting
 from .model_stream import OnDelta, StreamRefused, stream_completion
 from .permission_rules import levels_for
+from .usage_activity import record_activity
 
 if TYPE_CHECKING:
     from tranibor_adapters.base import GatewayAdapter
@@ -363,6 +364,9 @@ async def open_session(
         "session.opened",
         {"model": record.model, "reserved_usd": reservation.usd, "bound_by": reservation.bound_by, **terms},
     )
+    if runtime != "prompt":
+        # What is said on a voice session or a socket passes no route: its opening is the person's action.
+        await record_activity(session, organisation.id, principal.user_id)
     log.info(
         "agent_session.opened",
         project=project.slug,
@@ -700,6 +704,8 @@ async def respond(  # noqa: PLR0913 - the turn's terms, one by one
             # below, which rolls the request's transaction back (#1409).
             await release_connection(session)
         raise conflict(f"session {record.id} is {record.status} ({record.reason}): open a new one")
+    if record.kind == "session":  # a conversation's turn was counted when it was claimed (`claim_turn`)
+        await record_activity(session, record.org_id, record.user_id)
     resolved = await resolve_agent(
         session, record.org_id, project.id, f"{record.agent_slug}@{record.agent_version}"
     )
