@@ -100,11 +100,11 @@ describe("the French message modules without their keys", () => {
     const english = 'export const demo = {\n  "demo.one": "Same",\n  "demo.two": "Two",\n  "demo.three": "Same too",\n};\n';
     const french =
       'import type { demo as english } from "./demo.en";\n\n' +
-      'export const demo: Record<keyof typeof english, string> = {\n  "demo.one": "Same",\n  "demo.two": "Deux",\n  "demo.three": "Same too",\n};\n';
+      'export const demo: Record<keyof typeof english, string> = {\n  "demo.one": "Same",\n  "demo.two": "Deux",\n  "demo.three": "Same too",\n};\n'; // lang: fr-ok
     const code = indexCatalogue(french, english);
     expect(code).not.toContain("Same");
     const demo = { "demo.one": "Same", "demo.two": "Two", "demo.three": "Same too" };
-    expect(load(code, { demo }).demo).toEqual({ "demo.one": "Same", "demo.two": "Deux", "demo.three": "Same too" });
+    expect(load(code, { demo }).demo).toEqual({ "demo.one": "Same", "demo.two": "Deux", "demo.three": "Same too" }); // lang: fr-ok
   });
 
   it("refuses a French key the English module lacks", () => {
