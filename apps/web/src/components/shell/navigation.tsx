@@ -487,7 +487,7 @@ export function adminGroups(
     id: string;
     title: string;
     icon?: AdminSection["icon"];
-  }) => page(`/admin/x/${s.id}`, s.title, sectionIcon(s.icon));
+  }) => pages(`/admin/x/${s.id}`, s.title, sectionIcon(s.icon));
   // A section drawn on a page of the core (Identity, or the one its `page` names) has no entry of its own.
   const shown = extensionSections.filter((s) => !isIdentitySection(s) && !s.page);
   // What one configures (S55-11): the administration wears the hue of Admin in the sidebar.
@@ -535,6 +535,7 @@ export function adminGroups(
       title: t("shell.nav.groupInstance"),
       entries: [
         page("/admin/platform", t("shell.nav.platform"), Server),
+        page("/admin/data-retention", t("shell.nav.dataRetention"), Database),
         page("/admin/github-app", t("shell.nav.githubApp"), GitBranch),
         page("/admin/edition", t("shell.nav.edition"), BadgeCheck),
         ...shown.filter((s) => s.scope === "platform").map(extension),
@@ -588,6 +589,19 @@ export function adminTrail(
               : below[0] === "settings"
                 ? t("admin.egress.tabSettings")
                 : t("admin.egress.ruleTitle"),
+      },
+    ];
+  // A section's list has its creation page and its rows' pages below it (ADR 0265).
+  if (section.href.startsWith("/admin/x/"))
+    return [
+      { href: section.href, label: section.label },
+      {
+        label:
+          below[1] === "new" ? (
+            t("dataTable.create")
+          ) : (
+            <span data-verbatim>{decodeURIComponent(below.at(-1)!)}</span>
+          ),
       },
     ];
   // An audit entry is named by its id, shortened as the log shows it.

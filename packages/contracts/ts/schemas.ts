@@ -3131,9 +3131,18 @@ export type UiManifestAction = {
   danger?: boolean;
   /** the gesture requires a fresh sign-in */
   reauth?: boolean;
-  /** the JSON Schema of the parameters asked for before acting */
+  /** the JSON Schema of the parameters asked for before acting. A branch of a `oneOf` or `anyOf` of constants, here or in a form's schema, may carry `x-permission` (the section's vocabulary): the choice is served only to a caller who holds it. Announced by `option_permission` in `SECTION_FEATURES`. */
   params?: {
     [key: string]: unknown;
+  };
+  /** optional, on a row action: the parameters that start with a value of the row, each mapped to that value's key in the row (dots walk into objects). A `password` parameter is never filled: where the row says `set`, the field says so and may be left empty. Any other parameter filled this way and then emptied is sent as `null`. Announced by `action_prefill` in `SECTION_FEATURES`. */
+  prefill?: {
+    [key: string]: string;
+  };
+  /** optional, on a row action: the action is offered only on the rows whose value at `key` (dots walk into objects) is `equals`. The route stays the judge. Announced by `action_when` in `SECTION_FEATURES`. */
+  when?: {
+    key: string;
+    equals: string | number | boolean;
   };
 };
 

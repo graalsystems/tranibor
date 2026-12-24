@@ -14,6 +14,7 @@ import {
 } from "@/components/admin/section";
 import { Card, Empty, ErrorNote } from "@/components/ui";
 import { useAdminSections } from "@/lib/admin-sections";
+import { actionsOf } from "@/lib/section-actions";
 import { useMessages } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 import type { AdminSection, AdminTable } from "@/lib/types";
@@ -153,7 +154,7 @@ function RowView({
       {rows.data && !row && <Empty>{t("admin.sectionBlocks.noRow")}</Empty>}
       {row && (
         <Card title={rowKey} verbatimTitle>
-          <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-2 text-sm">
+          <dl className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm [&_dd]:wrap-anywhere">
             {bloc.columns.map((colonne) => (
               <div key={colonne.key} className="contents">
                 <dt className="text-ink-muted">{colonne.label}</dt>
@@ -171,14 +172,15 @@ function RowView({
               </div>
             ))}
           </dl>
-          {(bloc.row_actions ?? []).length > 0 && (
+          {actionsOf(bloc.row_actions, row).length > 0 && (
             <div className="mt-4 flex flex-wrap items-start gap-2">
-              {(bloc.row_actions ?? []).map((action) => (
+              {actionsOf(bloc.row_actions, row).map((action) => (
                 <BoutonDAction
                   key={action.label}
                   action={action}
                   org={org}
                   itemKey={rowKey}
+                  row={row}
                   onDone={() => void rows.refetch()}
                 />
               ))}

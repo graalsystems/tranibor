@@ -47,6 +47,8 @@ export type JsonSchema = {
   "x-covers"?: string;
   /** One line under the field (S86-05): what to put there, in a word the person who fills it knows. */
   "x-help"?: string;
+  /** Shown in an empty text field. */
+  "x-placeholder"?: string;
   /** A documentation link under the field: an `https:` URL, or `{ href, label }`; any other scheme is not drawn. */
   "x-link"?: string | { href: string; label?: string };
   /** A local reference (`#/$defs/name`, `#/definitions/name`): resolved against the form's root schema. */
@@ -550,6 +552,7 @@ function Field({
       <Input
         id={id}
         type={inputType(propriete, isNumber)}
+        placeholder={propriete["x-placeholder"]}
         value={value === undefined || value === null ? "" : String(value)}
         required={requis}
         disabled={disabled}
