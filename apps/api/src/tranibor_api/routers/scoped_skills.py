@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The skills of a project and of a person (S109-03, ADR 0362). Who reads and writes them is
-`services.scoped_skills`'; a skill the caller does not read answers like a missing one."""
+"""The skills of a project and of a person (S109-03, ADR 0362) and their sharing (S109-04). Who reads and
+writes them is `services.scoped_skills`' and `services.skill_shares`'; a skill or a request the caller
+does not read answers like a missing one."""
 
 from __future__ import annotations
 
@@ -16,6 +17,7 @@ from ..db.models import (
     Project,
     ScopedSkill,
     ScopedSkillVersion,
+    SkillShareRequest,
     User,
 )
 from ..deps import Db, Me, Pagination
@@ -29,8 +31,13 @@ from ..schemas.skills_of_ask import (
     ScopedSkillPage,
     ScopedSkillScope,
     ScopedSkillUpdate,
+    SkillShareAsk,
+    SkillShareDecision,
+    SkillShareRequestDto,
+    SkillShareRequestPage,
+    SkillShareStatus,
 )
-from ..services import scoped_skills
+from ..services import scoped_skills, skill_shares
 from ..services.agent_governance import is_member
 from ..services.organisations import organisation_by_slug
 from ..services.skills import SkillRefused, read_zip, validate
@@ -130,6 +137,8 @@ async def _detail(
         versions[0].version if versions else 0,
     )
     dto.versions = [_version_dto(v, names) for v in versions]
+    if dto.may_edit and (pending := await skill_shares.pending_of(session, skill.id)) is not None:
+        (dto.share_request,) = await skill_shares.dtos(session, principal, organisation, [pending])
     return dto
 
 
@@ -313,3 +322,69 @@ async def get_scoped_skill_version(
     if row is None:
         raise not_found("Skill version", f"{skill_id}@{version}")
     return _version_dto(row, await _names(session, {row.created_by or ""}), files=True)
+
+
+@router.post(
+    "/orgs/{org}/scoped-skills/{skill_id}/share",
+    response_model=SkillShareRequestDto,
+    status_code=status.HTTP_201_CREATED,
+    operation_id="shareScopedSkill",
+)
+async def share_scoped_skill(
+    org: str, skill_id: str, body: SkillShareAsk, session: Db, principal: Me
+) -> SkillShareRequestDto:
+    """Copies the latest version at once, or asks for it."""
+    organisation = await _members_organisation(session, principal, org)
+    skill, _ = await _editable(session, principal, organisation, skill_id)
+    request = await skill_shares.share(session, principal, organisation, skill, body)
+    (dto,) = await skill_shares.dtos(session, principal, organisation, [request])
+    return dto
+
+
+@router.get(
+    "/orgs/{org}/skill-share-requests",
+    response_model=SkillShareRequestPage,
+    operation_id="listSkillShareRequests",
+)
+async def list_skill_share_requests(
+    org: str, session: Db, principal: Me, page: Pagination, status: SkillShareStatus | None = None
+) -> SkillShareRequestPage:
+    """Those the caller made, and the pending ones they may decide, newest first."""
+    organisation = await _members_organisation(session, principal, org)
+    query = select(SkillShareRequest).where(skill_shares.visible_clause(principal, organisation))
+    if status is not None:
+        query = query.where(SkillShareRequest.status == status)
+    rows, meta = await keyset_page(
+        session, query, sort=SkillShareRequest.created_at, tiebreak=SkillShareRequest.id, page=page
+    )
+    return SkillShareRequestPage(
+        items=await skill_shares.dtos(session, principal, organisation, list(rows)), meta=meta
+    )
+
+
+@router.get(
+    "/orgs/{org}/skill-share-requests/{request_id}",
+    response_model=SkillShareRequestDto,
+    operation_id="getSkillShareRequest",
+)
+async def get_skill_share_request(
+    org: str, request_id: str, session: Db, principal: Me
+) -> SkillShareRequestDto:
+    organisation = await _members_organisation(session, principal, org)
+    request = await skill_shares.visible(session, principal, organisation, request_id)
+    (dto,) = await skill_shares.dtos(session, principal, organisation, [request], files=True)
+    return dto
+
+
+@router.patch(
+    "/orgs/{org}/skill-share-requests/{request_id}",
+    response_model=SkillShareRequestDto,
+    operation_id="decideSkillShareRequest",
+)
+async def decide_skill_share_request(
+    org: str, request_id: str, body: SkillShareDecision, session: Db, principal: Me
+) -> SkillShareRequestDto:
+    organisation = await _members_organisation(session, principal, org)
+    request = await skill_shares.decide(session, principal, organisation, request_id, body)
+    (dto,) = await skill_shares.dtos(session, principal, organisation, [request])
+    return dto

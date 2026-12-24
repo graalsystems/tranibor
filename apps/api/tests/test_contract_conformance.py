@@ -18,18 +18,11 @@ CONTRACT_ONLY: dict[str, str] = {
     "listUsableSkills": "S109-05",
     "getAskSkillSettings": "S109-05",
     "putAskSkillSettings": "S109-05",
-    "shareScopedSkill": "S109-04",
-    "listSkillShareRequests": "S109-04",
-    "getSkillShareRequest": "S109-04",
-    "decideSkillShareRequest": "S109-04",
 }
 CONTRACT_ONLY_PATHS: set[str] = {
     "/orgs/{org}/mentionables",
     "/orgs/{org}/usable-skills",
     "/orgs/{org}/ask-skills",
-    "/orgs/{org}/scoped-skills/{skill_id}/share",
-    "/orgs/{org}/skill-share-requests",
-    "/orgs/{org}/skill-share-requests/{request_id}",
 }
 VERBS = {"get", "post", "put", "patch", "delete"}
 #: Contract-first for an input (ADR 0001): a body property or a query parameter the contract declares on an
