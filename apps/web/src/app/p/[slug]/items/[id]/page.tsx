@@ -527,8 +527,8 @@ export default function WorkItemPage({
             decisionAnchor={data.pending_request ? "decision" : undefined}
             responsible={data.responsible}
             onDecided={() => {
-              void queryClient.invalidateQueries({ queryKey: ["journey", id] });
-              void queryClient.invalidateQueries({ queryKey: ["item", id] });
+              for (const queryKey of [["journey", id], ["item", id], ["me-pending"]])
+                void queryClient.invalidateQueries({ queryKey });
             }}
           />
         ) : journey.error ? (

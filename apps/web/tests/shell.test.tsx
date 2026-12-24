@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { TopNav } from "@/app/top-nav";
 import { GROUPS } from "@/components/shell/navigation";
 import { Sidebar } from "@/components/shell/sidebar";
+import { api } from "@/lib/api";
 import { SIDEBAR_KEY } from "@/lib/preferences";
 import { ThemeProvider } from "@/lib/theme";
 
@@ -18,14 +19,22 @@ vi.mock("@/lib/api", async (importOriginal) => {
     ...reel,
     api: {
       ...reel.api,
-      projects: vi.fn().mockResolvedValue({ items: [{ slug: "billing-api" }], meta: { has_more: false } }),
+      projects: vi.fn().mockResolvedValue({ items: [{ slug: "billing-api" }, { slug: "gone", status: "archived" }], meta: { has_more: false } }),
       workItems: vi.fn().mockResolvedValue({
         items: [{ id: "w2", pending_request: { id: "hr", kind: "approval", payload: {}, requested_at: "2026-10-08T10:00:00Z" } }],
         meta: { has_more: false },
       }),
       orgActions: vi.fn().mockResolvedValue({ items: [{ id: "a1" }, { id: "a2" }], meta: { has_more: false, next_cursor: null } }),
       // The ticket is addressed to the person (#2399): the inbox counts only what waits for them.
-      myPending: vi.fn().mockResolvedValue({ items: [{ kind: "human_step", id: "hr", where: { work_item_id: "w2" } }] }),
+      myPending: vi.fn().mockResolvedValue({
+        items: [
+          // Two requests of one work item count once; a request in an archived project or another organisation
+          // is not this menu's.
+          ...["hr", "abandon"].map((id) => ({ kind: "human_step", id, where: { org: "acme", project_slug: "billing-api", work_item_id: "w2" } })),
+          { kind: "human_step", id: "old", where: { org: "acme", project_slug: "gone", work_item_id: "w3" } },
+          { kind: "human_step", id: "far", where: { org: "other", project_slug: "billing-api", work_item_id: "w4" } },
+        ],
+      }),
       edition: vi.fn().mockResolvedValue({ edition: "community" }),
     },
   };
@@ -82,6 +91,8 @@ describe("the sidebar (S24-03, ADR 0043)", () => {
     const inbox = within(barre).getByRole("link", { name: /^Inbox/ });
     expect(inbox).toHaveAttribute("href", "/inbox");
     expect(await within(inbox).findByText(", 3 waiting")).toBeInTheDocument();
+    // The count is on every page: it reads no work item.
+    expect(api.workItems).not.toHaveBeenCalled();
   });
 
   it("folds into a rail: the choice is kept, set on <html>, and each icon has its tooltip", () => {

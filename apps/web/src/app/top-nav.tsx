@@ -17,7 +17,7 @@ import { WaitingBadge } from "@/components/ask/waiting";
 import { HelpEntry } from "@/components/docs-link";
 import { AboutEntry, EditionBadge } from "@/components/edition";
 import { OrgSwitcher } from "@/components/org-switcher";
-import { useADecider, useInboxCount } from "@/lib/a-decider";
+import { useInboxCount } from "@/lib/a-decider";
 import { api } from "@/lib/api";
 import { AskField } from "@/components/ask/ask-field";
 import { useMessages } from "@/lib/i18n";
@@ -47,7 +47,7 @@ export function TopNav({ demo = false }: { demo?: boolean }) {
     retry: false,
   });
   // What waits for a person is counted in the header, on every page (S23-02).
-  const aDecider = useADecider(org).total;
+  const aDecider = useInboxCount(org, "/");
   // The panel lists the current scope's entries: inside a project, its Inbox counts the project only.
   const scopedCount = useInboxCount(org, pathname);
   const [ouvert, setOuvert] = useState(false);

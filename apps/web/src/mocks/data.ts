@@ -4701,7 +4701,7 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
         source: "human_step" as const,
         id: w.pending_request?.id ?? w.id,
         what: w.title,
-        where: { org: "northwind", project_slug: w.project_slug, work_item_id: w.id, work_item_key: w.tracker_key },
+        where: { org: "acme", project_slug: w.project_slug, work_item_id: w.id, work_item_key: w.tracker_key },
         since: w.pending_request?.requested_at ?? iso(0),
         open_path: `/p/${w.project_slug}/items/${w.id}`,
       }));
@@ -6360,7 +6360,7 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
             kind: "human_step",
             id: w.pending_request?.id ?? "",
             what: w.title,
-            where: { org: "northwind", project_slug: w.project_slug, work_item_id: w.id, work_item_key: w.tracker_key },
+            where: { org: "acme", project_slug: w.project_slug, work_item_id: w.id, work_item_key: w.tracker_key },
             since: w.pending_request?.requested_at ?? iso(0),
             decision: { method: "POST", path: `/work-items/${w.id}/decisions`, url: `/p/${w.project_slug}/items/${w.id}` },
           })),

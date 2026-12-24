@@ -213,19 +213,22 @@ export function InboxView({
     if (target) choose(target, next, true);
   };
   const refresh = (entry: InboxEntry) => {
+    // The menu counts tickets from `GET /me/pending`, the page lists them from the project's work items.
     if (entry.kind === "ticket")
-      return queryClient.invalidateQueries({
-        queryKey: ["items", entry.waiting.item.project_slug],
-      });
-    if (entry.kind === "egress")
-      return queryClient.invalidateQueries({ queryKey: ["egress", org] });
-    if (entry.kind === "mcp")
-      return queryClient.invalidateQueries({ queryKey: ["mcp-requests", org] });
-    if (entry.kind === "budget")
-      return queryClient.invalidateQueries({
-        queryKey: ["budget-alerts", org],
-      });
-    return queryClient.invalidateQueries({ queryKey: ["org-actions", org] });
+      void queryClient.invalidateQueries({ queryKey: ["me-pending"] });
+    return queryClient.invalidateQueries({
+      queryKey:
+        entry.kind === "ticket"
+          ? ["items", entry.waiting.item.project_slug]
+          : [
+              {
+                egress: "egress",
+                mcp: "mcp-requests",
+                budget: "budget-alerts",
+              }[entry.kind as "egress"] ?? "org-actions",
+              org,
+            ],
+    });
   };
   const resetFilters = () => {
     setNeed("all");

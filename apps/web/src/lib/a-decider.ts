@@ -6,9 +6,9 @@
  *
  * Before, `/approvals` showed only the actions: a ticket stopped on "Spec to approve" was only
  * visible by opening its project's board (review of 07/10, point 5: "no page tells me what is
- * waiting for me"). The API has no organisation-wide read: the project tickets are read one
- * project at a time, under the SAME keys as the board (`["items", slug]`), so a decision taken here
- * refreshes the board, and the other way round.
+ * waiting for me"). The inbox page reads the project tickets one project at a time, under the SAME keys
+ * as the board (`["items", slug]`), so a decision taken here refreshes the board, and the other way round.
+ * The menu's count, on every page, reads no ticket: `GET /me/pending` already lists the caller's requests.
  */
 "use client";
 
@@ -173,8 +173,9 @@ export function useRequests(org: string, project?: string) {
 /**
  * The inbox's reads, shared by the page and the counters. With `project`,
  * only that project's tickets are read (same query key as its board), and the lists are narrowed.
+ * `countOnly` reads no ticket: only `total` means something then.
  */
-export function useADecider(org: string, project?: string) {
+export function useADecider(org: string, project?: string, countOnly = false) {
   const projects = useQuery({
     queryKey: ["projects", org],
     queryFn: () => api.projects(org),
@@ -185,7 +186,7 @@ export function useADecider(org: string, project?: string) {
     ? [project]
     : (projects.data?.items ?? []).filter(notArchived).map((project) => project.slug);
   const tickets = useQueries({
-    queries: slugs.map((slug) => ({
+    queries: (countOnly ? [] : slugs).map((slug) => ({
       queryKey: ["items", slug],
       queryFn: () => api.allWorkItems(slug),
       staleTime: 30_000,
@@ -196,6 +197,8 @@ export function useADecider(org: string, project?: string) {
     queryKey: ["me-pending"],
     queryFn: () => api.myPending(),
     staleTime: 30_000,
+    // No ticket read refreshes the count any more: a new request reaches it at this pace.
+    refetchInterval: countOnly && 60_000,
   });
   const actions = useQuery({
     queryKey: ["org-actions", org, project ?? null],
@@ -256,8 +259,22 @@ export function useADecider(org: string, project?: string) {
     /** The tickets are split only once what is addressed to the caller is read (or could not be). */
     ticketsReady: !!mine.data || !!mine.error,
     // Only those who can decide are told: a request someone else must answer is not their inbox.
+    // Counting only, the very requests `splitByAddressee` would keep are read in `GET /me/pending`, by work item,
+    // without those of an archived project.
     total:
-      addressed.mine.length +
+      (countOnly
+        ? new Set(
+            mine.data?.items
+              .filter(
+                ({ kind, where: at }) =>
+                  kind === "human_step" &&
+                  at.org === org &&
+                  (!project || at.project_slug === project) &&
+                  !projects.data?.items.some((p) => p.status === "archived" && p.slug === at.project_slug),
+              )
+              .map((p) => p.where.work_item_id),
+          ).size
+        : addressed.mine.length) +
       narrowedActions.length +
       budgetAlerts.length +
       (canDecideEgress ? egressRequests.length : 0) +
@@ -269,7 +286,7 @@ export function useADecider(org: string, project?: string) {
 /** The inbox count of the scope the path is in: the project's inside a project, the organisation's elsewhere. */
 export function useInboxCount(org: string, pathname: string): number {
   const scope = scopeOf(pathname);
-  return useADecider(org, scope.kind === "project" ? scope.slug : undefined).total;
+  return useADecider(org, scope.kind === "project" ? scope.slug : undefined, true).total;
 }
 
 /** What a budget alert says, in a sentence: whose budget, how far, how much of how much. */
