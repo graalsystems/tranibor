@@ -402,7 +402,7 @@
 4	docs/runbooks/live-eval-matrix.md
 1	docs/runbooks/mcp-gateway-down.md
 2	docs/runbooks/node-loss.md
-19	docs/runbooks/postgres-restore.md
+8	docs/runbooks/postgres-restore.md
 3	docs/runbooks/purge-runs.md
 2	docs/runbooks/rename-tenant-names.md
 6	docs/runbooks/secret-rotation.md

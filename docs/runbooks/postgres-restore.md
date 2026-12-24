@@ -2,32 +2,41 @@
 
 ## How to know it is this
 
-Data loss, corruption, or an accidental deletion. Target RPO: 5 minutes. Target RTO: 30
-minutes.
+Data loss, corruption, or an accidental deletion.
+
+The recovery point and the recovery time are those of **your** PostgreSQL: measure them with a drill and
+write them down. Nothing here promises them.
+
+## Which procedure
+
+The chart does not run a production PostgreSQL: it is managed by an operator or a cloud service, and its
+backups and point-in-time restore are that tool's own. Use its procedure, and keep the steps below around it.
+The embedded PostgreSQL of a single-node installation has its own runbook, `single-node-restore.md`.
+
+| Your database | Restore with |
+|---|---|
+| CloudNativePG | a new `Cluster` with `bootstrap.recovery` (example below) |
+| Zalando postgres-operator (Spilo, WAL-G) | a new `postgresql` resource with a `clone` section and a `timestamp` |
+| Managed service (RDS, Cloud SQL, Azure Database) | its point-in-time restore, into a new instance |
+
+**Always restore into a new database server, never over the existing one.**
 
 ## Before restoring
 
-1. **Stop the writes**: scale the API to zero replicas and pause the workers.
-   ```bash
-   kubectl -n choregos-system scale deploy/tranibor-api --replicas=0
-   kubectl -n choregos-system scale deploy/tranibor-orchestrator-orchestrator --replicas=0
-   ```
-2. **Note the restore instant** (just before the incident), in UTC.
-3. **Check that a backup covers that instant**:
-   ```bash
-   kubectl -n choregos-data get backups.postgresql.cnpg.io
-   ```
+1. **Stop the writes**: scale the API and every worker to zero. Stop Temporal too when its databases live in
+   the same PostgreSQL.
+2. **Note the restore instant** (just before the incident), in UTC, with its time zone.
+3. **Check that a backup covers that instant**, with your tool.
+4. **Have the site's secrets at hand**, unchanged: the key that seals connector secrets and the Temporal
+   payload keys. Without them the database comes back, not what it seals.
 
-## Restore
-
-CloudNativePG restores into a **new cluster**; we never restore over the existing one.
+## Example: CloudNativePG
 
 ```yaml
 apiVersion: postgresql.cnpg.io/v1
 kind: Cluster
 metadata:
   name: choregos-pg-restore
-  namespace: choregos-data
 spec:
   instances: 3
   bootstrap:
@@ -48,30 +57,25 @@ spec:
           secretAccessKey: { name: choregos-backup, key: secret-access-key }
 ```
 
-```bash
-kubectl apply -f restore.yaml
-kubectl -n choregos-data wait --for=condition=Ready cluster/choregos-pg-restore --timeout=30m
-```
-
 ## Switch over
 
 1. Check the restored content **before** switching:
    ```bash
-   kubectl -n choregos-data exec -it choregos-pg-restore-1 -- psql choregos -c \
-     "select count(*), max(created_at) from work_items"
+   psql "$RESTORED_DATABASE_URL" -c "select count(*), max(created_at) from work_items"
    ```
-2. Point the `choregos-db` secret at the new service (`choregos-pg-restore-rw`).
-3. Bring the API and the workers back, in that order.
+2. Point the chart at the new server (`global.database.host` and `passwordSecret`, and those of the embedded
+   Temporal and model gateway when they use it) and upgrade the release.
+3. Bring the model gateway and Temporal back, then the API and the workers.
 
 ## Check it is fixed
 
 - `/readyz` answers, the front shows the projects.
-- Temporal workflows resume: their state is in Temporal, not in this database — restore
-  both to the same instant (`temporal-backup.md`).
+- Temporal workflows resume. When Temporal keeps its state in the same PostgreSQL, it comes back to the same
+  instant; otherwise restore it to that instant (`temporal-backup.md`).
 - **Beware**: runs in flight at the restore point will be replayed; idempotence (ADR-0008)
   avoids the double cost.
 
-## Monthly test
+## Drill
 
-A verification `CronJob` restores in staging and compares the counts. A failure of this test
-is an incident: an untested backup is not a backup.
+Restore into a throwaway server at least once a quarter, compare the counts, and record how long it took.
+Nothing in the chart does it for you: an untested backup is not a backup.
