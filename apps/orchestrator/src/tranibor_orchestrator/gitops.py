@@ -25,8 +25,13 @@ def _dump(documents: list[dict[str, Any]]) -> str:
 
 #: A project's egress proxy: what a runner goes out through, and nothing else. Squid, run without
 #: root, without capabilities, on a read-only filesystem, verified as is in a container
-#: (allowlist: 200 on `api.github.com`, 403 elsewhere).
-EGRESS_IMAGE = "docker.io/ubuntu/squid:6.6-24.04_beta"
+#: (allowlist: 200 on `api.github.com`, 403 elsewhere). Pinned by the digest of its multi-platform index:
+#: the `_beta` tag moves, and the nightly's cluster proof must run the image every project gets
+#: (`runner.egressImage` overrides it, digest included).
+EGRESS_IMAGE = (
+    "docker.io/ubuntu/squid:6.6-24.04_beta"
+    "@sha256:6a097f68bae708cedbabd6188d68c7e2e7a38cedd05a176e1cc0ba29e3bbe029"
+)
 EGRESS_PORT = 3128
 #: The proxy's Deployment, ConfigMap and Service, and its pods' `app.kubernetes.io/name` (ADR 0226, R9b).
 #: The former Service and pod name are no longer rendered since 0.34.0.
