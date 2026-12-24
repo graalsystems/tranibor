@@ -5,6 +5,7 @@ its installation (S63-05) and its memory spaces (S63-09). Gathered here so that 
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -45,6 +46,10 @@ class ConversationExtras:
     artifacts: dict[str, LoopTool] = field(default_factory=dict)
     #: `read_run_trace` (S102-16, ADR 0341 §1): the house assistant reads a run of the person's automation.
     traces: dict[str, LoopTool] = field(default_factory=dict)
+    #: `use_skill` and `find_skill` (S109-05, ADR 0362 §5), for the house assistant, and the skills the
+    #: discussion's messages name.
+    skills: dict[str, LoopTool] = field(default_factory=dict)
+    named_skills: frozenset[str] = frozenset()
 
     @property
     def loop_tools(self) -> list[LoopTool]:
@@ -61,6 +66,7 @@ class ConversationExtras:
             + list(self.web.values())
             + list(self.artifacts.values())
             + list(self.traces.values())
+            + list(self.skills.values())
         )
 
     def serves(self, name: str) -> bool:
@@ -77,6 +83,7 @@ class ConversationExtras:
             or name in self.web
             or name in self.artifacts
             or name in self.traces
+            or name in self.skills
         )
 
     async def call(self, session: AsyncSession, name: str, arguments: dict[str, Any]) -> str:
@@ -100,6 +107,10 @@ class ConversationExtras:
             from .conversation_run_traces import call as read_run_trace
 
             return await read_run_trace(session, self.record, arguments)
+        if name in self.skills:
+            from .conversation_skills import call as use_skill
+
+            return await use_skill(session, self.record, name, arguments, self.named_skills)
         if name in self.tasks:
             from .conversation_tasks import call as run_task
 
@@ -135,7 +146,10 @@ class ConversationExtras:
 
 
 async def conversation_extras(
-    session: AsyncSession, record: AgentSessionRecord, messages: list[dict[str, Any]]
+    session: AsyncSession,
+    record: AgentSessionRecord,
+    messages: list[dict[str, Any]],
+    mentions: Sequence[Mapping[str, Any]] = (),
 ) -> ConversationExtras:
     """The turn's extra tools; at the start of a conversation, what is remembered is injected as data, and
     a conversation that reads knowledge is told to cite it. Outside an assistant's conversation: none."""
@@ -167,6 +181,9 @@ async def conversation_extras(
     from .conversation_run_traces import offered as offered_traces
 
     extras.traces = await offered_traces(session, record)
+    from .conversation_skills import offered as offered_skills
+
+    extras.skills, extras.named_skills = await offered_skills(session, record, messages, mentions)
     from .conversation_origin import bound_project_id, writes_allowed
 
     if not writes_allowed(record) or bound_project_id(record) is not None:
