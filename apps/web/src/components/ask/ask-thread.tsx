@@ -33,7 +33,7 @@ import { MessageActions } from "./message-actions";
 import { NextGestures } from "./next-gestures";
 import { ResearchCards, ReportSummary, SuggestedResearch, jobsKey } from "./research-card";
 import { ReachLine, SourceList } from "./source-list";
-import { StepList } from "./step-list";
+import { LongAnswer, StepList } from "./step-list";
 import { useAutoScroll } from "./use-auto-scroll";
 import { useFirstMessage } from "./use-first-message";
 import { useLateDetails } from "./use-late-details";
@@ -201,16 +201,16 @@ function Answer({
   );
 }
 
-/** The first line of the note the API adds to a message that attaches files (`ATTACHMENT_NOTE_OPENING`). */
-const ATTACHMENT_NOTE = "\n\n[Files attached to this message.";
+/** The notes the API ends a message with for the model: what it attaches, then what it mentions (S63-170). */
+const NOTES = ["\n\n[Files attached to this message.", "\n\n[Objects this message is about."];
 
-/** The same for the objects a message mentions (`MENTION_NOTE_OPENING`, S63-170). */
-const MENTION_NOTE = "\n\n[Objects this message is about.";
-
-/** What the person wrote, without the notes the API added for the model about what it attaches and mentions. */
+/** What the person wrote, without those notes. One they quote, with prose after it, is theirs: the API's own rule
+ * (`without_trailing_note`). */
 export function spoken(content: string): string {
-  const at = [ATTACHMENT_NOTE, MENTION_NOTE].map((note) => content.indexOf(note)).filter((i) => i >= 0);
-  return at.length ? content.slice(0, Math.min(...at)) : content;
+  const at = Math.max(...NOTES.map((note) => content.lastIndexOf(note)));
+  const lines = content.slice(at + 2).split("\n").slice(1);
+  if (at < 0 || lines.some((line) => line.trim() && !line.trimStart().startsWith("- "))) return content;
+  return spoken(content.slice(0, at));
 }
 
 /**
@@ -282,11 +282,14 @@ export function AskThread({
   openArtifact?: { id: string; version: number } | null;
 }) {
   const { t } = useMessages();
-  const turn = useTurn(id);
+  const composer = useRef<ComposerHandle>(null);
+  // A question written during the answer is the box's: it is told how the answer ended (ADR 0361 §7).
+  const turn = useTurn(id, (ok) => composer.current?.ended(ok));
   const client = useQueryClient();
   const ticket = useFocusTicket(conversation);
-  const composer = useRef<ComposerHandle>(null);
   const [editing, setEditing] = useState(false);
+  // An edit the API refused before its turn: the editor opens again on it, nothing is typed twice.
+  const [refused, setRefused] = useState<{ text: string; mentions: Mention[] } | null>(null);
   const [dragging, setDragging] = useState(false);
   const [research, setResearch] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
@@ -313,6 +316,14 @@ export function AskThread({
   const kinds = messages.map((m) => (hasReport(m) ? "report" : m.role));
   const lastUser = kinds.lastIndexOf("user");
   const lastAnswer = kinds.lastIndexOf("assistant");
+  // A Retry names nothing: the server keeps what the message it replaces names.
+  const naming = turn.pendingMentions ?? (turn.replacing ? messages[lastUser]?.mentions : undefined);
+  const asked =
+    turn.pending !== null
+      ? { text: turn.pending, mentions: naming }
+      : lastUser >= 0
+        ? { text: spoken(messages[lastUser]!.content), mentions: messages[lastUser]!.mentions }
+        : undefined;
   const reportAfter = kinds.slice(Math.max(lastUser, lastAnswer) + 1).some((k) => k === "report");
   const shown = turn.replacing && lastUser >= 0 ? messages.slice(0, lastUser) : messages;
   const idle = !turn.busy && !turn.following;
@@ -395,15 +406,21 @@ export function AskThread({
   function retry(content: string, mentions?: Mention[]) {
     pin();
     setEditing(false);
-    void turn.send(spoken(content), { replaceLast: true, mentions });
+    setRefused(null);
+    return turn.send(spoken(content), { replaceLast: true, mentions });
   }
 
   // An edit names what its text still names, and keeps a mention the replaced text never wrote (sent by another client).
   function edit(text: string, named: Mention[], former: { content: string; mentions?: Mention[] }) {
-    const unwritten = (former.mentions ?? []).filter((m) => !mentionsIn(spoken(former.content), [m]).length);
+    // Refused once, it names only what it writes: the person cannot remove what they do not see.
+    const unwritten = refused ? [] : (former.mentions ?? []).filter((m) => !mentionsIn(spoken(former.content), [m]).length);
     const mentions = [...named, ...unwritten].slice(0, MENTIONS_MAX);
     // `[]` when the last one was removed: left out, the server would keep it.
-    retry(text, mentions.length || former.mentions?.length ? mentions : undefined);
+    void retry(text, mentions.length || former.mentions?.length ? mentions : undefined).then((started) => {
+      if (started !== false) return;
+      setRefused({ text, mentions: named });
+      setEditing(true);
+    });
   }
 
   // Files dropped or pasted anywhere on the thread go to the box; the box handles its own (and says so).
@@ -490,13 +507,16 @@ export function AskThread({
               return (
                 <Composer
                   key={index}
-                  initial={spoken(m.content)}
+                  initial={refused?.text ?? spoken(m.content)}
                   focusOnMount
                   hint={false}
                   sendLabel={t("ask.editSend")}
-                  onCancel={() => setEditing(false)}
+                  onCancel={() => {
+                    setEditing(false);
+                    setRefused(null);
+                  }}
                   assist={ComposerAssist}
-                  initialMentions={m.mentions}
+                  initialMentions={refused?.mentions ?? m.mentions}
                   onSend={(text, options) => edit(text, options?.mentions ?? [], m)}
                 />
               );
@@ -509,7 +529,7 @@ export function AskThread({
                 images={m.images}
                 mentions={m.mentions}
                 onEdit={isLastUser && idle && !reportAfter ? () => setEditing(true) : undefined}
-                onRetry={isLastUser && idle && lastExchangeEnds && !reportAfter ? () => retry(m.content) : undefined}
+                onRetry={isLastUser && idle && lastExchangeEnds && !reportAfter ? () => void retry(m.content) : undefined}
               />
             );
           }
@@ -542,7 +562,7 @@ export function AskThread({
             />
           );
         })}
-        {turn.pending && <Question content={turn.pending} conversation={id} images={turn.pendingImages} mentions={turn.pendingMentions} />}
+        {turn.pending && <Question content={turn.pending} conversation={id} images={turn.pendingImages} mentions={naming} />}
         {(turn.busy || turn.following) && (
           <article className="flex gap-3 sm:gap-4" data-role="assistant" data-testid="answer-live">
             <Mark live={!turn.text} />
@@ -557,6 +577,7 @@ export function AskThread({
               )}
               <SourceList sources={turn.sources} idPrefix="live-" />
               <ReachLine reach={turn.reach} />
+              {turn.since !== null && <LongAnswer since={turn.since} />}
             </div>
           </article>
         )}
@@ -588,13 +609,14 @@ export function AskThread({
         assist={ComposerAssist}
         files={{ conversation: id, ticket }}
         kept={id}
+        recall={asked}
         busy={turn.busy || turn.following}
         onStop={() => void turn.stop()}
         research={{ on: research, onChange: setResearch }}
         sources={{ conversation: id, returnTo: `/ask/${id}`, disabled: !idle }}
         onSend={(text, options) => {
           pin();
-          if (research) return startResearch(text);
+          if (options?.research) return startResearch(text);
           return turn.send(text, options?.files.length || options?.mentions ? options : undefined);
         }}
         tools={

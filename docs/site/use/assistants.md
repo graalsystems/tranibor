@@ -38,6 +38,16 @@ invoices.
    the assistant, the number of turns, the cost and the last activity. Open one to continue it, or press
    **Delete** to remove it.
 
+In a discussion's box:
+
+- **Enter** sends, **Shift+Enter** starts a new line.
+- While an answer is being written you can write the next question and press **Enter**: it waits above the box,
+  one at most, and is sent when the answer ends. **Cancel** or **Edit** gives it back to the box. It also comes
+  back to the box, unsent, when the answer fails, is stopped or asks for your decision.
+- In an empty box, the **up arrow** brings back your last question; the down arrow or Escape, pressed right
+  away, removes it.
+- A long answer shows how long it has been running. You can leave the page: the answer continues.
+
 A conversation left alone for a while goes idle. Your next message reopens it with its history.
 
 **What you should see:** the answer, then under it a badge for each document the assistant used, written

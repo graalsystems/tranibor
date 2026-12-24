@@ -2,6 +2,7 @@
 "use client";
 
 import { Check, Loader2, X } from "lucide-react";
+import { useEffect, useState } from "react";
 import type { AgentStep } from "@/lib/assistants-api";
 import { askErrorKey } from "@/lib/ask-errors";
 import { useSourceTitle } from "@/components/source-name";
@@ -25,6 +26,31 @@ export function StepList({ steps, settled = false }: { steps: readonly AgentStep
       </summary>
       {list}
     </details>
+  );
+}
+
+/**
+ * How long a long answer has been on its way (ADR 0361 §7): from 10 s the time, and from 20 s that the page may
+ * be left (a turn is sent `detach`ed). It ticks alone, so the thread is not drawn again each second. The number is
+ * silent to a screen reader; the sentence is added once, in the thread's polite region.
+ */
+export function LongAnswer({ since }: { since: number }) {
+  const { t } = useMessages();
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  const n = Math.floor((now - since) / 1000);
+  if (n < 10) return null;
+  return (
+    <p className="text-xs text-ink-muted" data-testid="long-answer">
+      <span aria-hidden className="tabular-nums">
+        {n >= 60 && `${t("ask.research.elapsedMin", { n: Math.floor(n / 60) })} `}
+        {t("ask.research.elapsedS", { n: n % 60 })}
+      </span>
+      {n >= 20 && <span className="block">{t("ask.mayLeave")}</span>}
+    </p>
   );
 }
 
