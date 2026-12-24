@@ -2915,7 +2915,7 @@ export type ConversationUpdate = {
 
 export type MentionKind = "project" | "work_item" | "artifact" | "knowledge_base";
 
-/** An object a message is about (S63-170, ADR 0361 §4). Built from a hit of `GET /orgs/{org}/search` without another request: `kind` is the hit's `kind` (only these four of them can be mentioned) and `ref` is the hit's `key`: a project's slug, a work item's id (its tracker key is accepted too), an artifact's id, a knowledge base's slug (its id is accepted too). */
+/** An object a message is about (S63-170, ADR 0361 §4). Built from a hit of `POST /orgs/{org}/search` without another request: `kind` is the hit's `kind` (only these four of them can be mentioned) and `ref` is the hit's `key`: a project's slug, a work item's id (its tracker key is accepted too), an artifact's id, a knowledge base's slug (its id is accepted too). */
 export type ConversationMention = {
   kind: MentionKind;
   ref: string;
@@ -8047,6 +8047,14 @@ export type SearchGroup = {
   more?: boolean;
 };
 
+/** What the console's search box sends, in the body so that no access log keeps it (ADR 0266). */
+export type SearchQuery = {
+  /** a part of a name, a key, a title */
+  q: string;
+  /** the most items of each kind */
+  limit?: number;
+};
+
 /** The kinds the caller may read that match `q`, each cut to the limit (ADR 0266). */
 export type SearchResults = {
   q: string;
@@ -12392,7 +12400,7 @@ export interface Operations {
   searchGlobalMemory: { method: "GET"; path: "/orgs/{org}/memories/{slug}/search"; body: never; response: Array<Memory> };
   searchKnowledgeBase: { method: "POST"; path: "/orgs/{org}/knowledge/{slug}/search"; body: KnowledgeSearchRequest; response: KnowledgeSearchResult };
   searchMemory: { method: "GET"; path: "/projects/{id}/memory/search"; body: never; response: Array<Memory> };
-  searchOrganisation: { method: "GET"; path: "/orgs/{org}/search"; body: never; response: SearchResults };
+  searchOrganisation: { method: "POST"; path: "/orgs/{org}/search"; body: SearchQuery; response: SearchResults };
   searchPlatformUsers: { method: "GET"; path: "/platform/users"; body: never; response: PlatformUserSearch };
   searchRunKnowledge: { method: "POST"; path: "/internal/runs/{id}/knowledge/search"; body: KnowledgeSearchRequest; response: KnowledgeSearchResult };
   searchRunMemory: { method: "POST"; path: "/internal/runs/{id}/memory/search"; body: RunMemorySearch; response: Array<RunMemoryHit> };

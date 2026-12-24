@@ -31,9 +31,13 @@ export function useLiveRefresh(path: string | null, affected: (query: Query) => 
   useEffect(() => {
     if (!path || !waitsForOrganisation(path)) return;
     let stopped = false;
-    void withOrganisation(path).then((sent) => {
-      if (!stopped) setResolved({ written: path, path: sent });
-    });
+    void withOrganisation(path).then(
+      (sent) => {
+        if (!stopped) setResolved({ written: path, path: sent });
+      },
+      // Nobody signed in: there is no stream to open.
+      () => undefined,
+    );
     return () => {
       stopped = true;
     };

@@ -63,5 +63,12 @@ test("asks the assistant from the search: a new discussion that sends the questi
   const sent = all.filter((c) => c.path === `/me/conversations/${id}/messages`);
   expect(sent).toHaveLength(1);
   expect(sent[0]!.body).toMatchObject({ input: question });
-  expect(urls.filter((u) => u.includes("private+question") || u.includes("private%20question"))).toEqual([]);
+  // Nothing typed reaches an address, whatever pause the person made: no prefix of the question in any URL.
+  // The search box searched it as it was typed, in the body of `POST /orgs/{org}/search`.
+  const readable = urls.map((u) => decodeURIComponent(u.replaceAll("+", " ")).toLowerCase());
+  const prefixes = Array.from({ length: question.length - 3 }, (_, i) => question.slice(0, i + 4).toLowerCase());
+  expect(prefixes.filter((p) => readable.some((u) => u.includes(p)))).toEqual([]);
+  const searched = all.filter((c) => c.path.startsWith("/orgs/") && c.path.endsWith("/search"));
+  expect(searched.length).toBeGreaterThan(0);
+  expect(searched.every((c) => c.method === "POST")).toBe(true);
 });

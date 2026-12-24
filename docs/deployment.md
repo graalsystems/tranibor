@@ -4041,6 +4041,17 @@ value>` on the first model call. Nothing said the key had never resolved.
 If the API refuses to start with `réglages non résolus`, fix the source of the secret — the key
 is missing where it is stored, not where it is read.
 
+## Upgrading past 0.34.6: the search takes what is typed in its body
+
+The organisation's search is now `POST /api/v1/orgs/{org}/search` with `{"q": "…", "limit": 5}` in
+the body; the former `GET …/search?q=` answers `405`
+([ADR 0266](adr/0266-the-console-searches-every-kind-in-one-request-and-asks-from-the-same-box.md)).
+What the search box sends, a question for the assistant included, no longer reaches an ingress's or a
+proxy's access log. **A console tab opened before the upgrade** gets a `405` on every search until it is
+reloaded. **A script or an integration that called the `GET`** sends the same two fields as a JSON body
+instead. Until a release is upgraded, an operator who logs query strings at the ingress can mask the
+`q` parameter of that route.
+
 ## Upgrading past 0.34.4: the embedded identity provider's groups take the name tranibor
 
 A realm the chart imports from now on names its groups `tranibor:<org>:<role>`

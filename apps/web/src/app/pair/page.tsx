@@ -6,6 +6,7 @@ import { SignInCard } from "@/components/sign-in-frame";
 import { ErrorNote } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
 import { pairingCodeIn } from "@/lib/device-pairing";
+import { useMessages } from "@/lib/i18n";
 
 /**
  * Where a phone lands when it scans the pairing code the computer shows (ADR 0242 §4).
@@ -21,6 +22,7 @@ export default function PairPage() {
   const [state, setState] = useState<"pairing" | "missing" | "refused" | "elsewhere" | "failed">("pairing");
   const [failure, setFailure] = useState("");
   const started = useRef(false);
+  const { t } = useMessages();
 
   useEffect(() => {
     // Once per page: React runs an effect twice in development, and a pairing is exchanged once.
@@ -46,28 +48,18 @@ export default function PairPage() {
 
   return (
     <SignInCard
-      title="Pairing this phone"
-      subtitle="The code your computer showed signs this phone in to your installation. No password."
+      title={t("shell.pair.title")}
+      subtitle={t("shell.pair.subtitle")}
     >
       {state === "pairing" && (
         <p role="status" className="text-sm text-ink-muted">
-          Checking the pairing code…
+          {t("shell.pair.checking")}
         </p>
       )}
-      {state === "missing" && (
-        <ErrorNote>
-          This page needs the link the computer&apos;s pairing code carries. On the computer, open My account ›
-          Devices and scan the code it shows.
-        </ErrorNote>
-      )}
-      {state === "refused" && (
-        <ErrorNote>
-          This pairing code has expired or was already used. On the computer, show a new one under My account ›
-          Devices, and scan it within five minutes.
-        </ErrorNote>
-      )}
+      {state === "missing" && <ErrorNote>{t("shell.pair.missing")}</ErrorNote>}
+      {state === "refused" && <ErrorNote>{t("shell.pair.refused")}</ErrorNote>}
       {state === "elsewhere" && (
-        <ErrorNote>A pairing code is opened on the phone, through the relay: scan it with the phone&apos;s camera.</ErrorNote>
+        <ErrorNote>{t("shell.pair.elsewhere")}</ErrorNote>
       )}
       {state === "failed" && <ErrorNote>{failure}</ErrorNote>}
     </SignInCard>

@@ -451,23 +451,42 @@ let currentOrg = DEFAULT_ORG;
 export function setCurrentOrg(org: string): void {
   currentOrg = org || DEFAULT_ORG;
   releaseOrganisation();
+  for (const wake of onOrganisationChange.splice(0)) wake();
 }
 export function orgSlug(): string {
   return currentOrg;
 }
 
-// Until the session has named the organisation (`/me`, then the person's organisations), a page's first
-// queries addressed their project as `default:<slug>`: a 404 on any deployment whose organisation is not
-// `default`, retried a second later, and a board with no workflows meanwhile (#2395). The session holds
-// the organisation while it reads it; a path `qualify` writes meanwhile carries a placeholder, and
-// `request` waits for the organisation before it sends it. The page itself still renders, on the server
-// too: only its requests wait.
+// Until the session has named the organisation (`/me`, then the person's organisations), the console
+// only has its starting one, `DEFAULT_ORG`, which may be nobody's: a page's first queries addressed
+// their project as `default:<slug>` (#2395), and the shell's and the pages' first queries read
+// `/orgs/default/…`, a 403 or a 404 on any deployment whose organisation is named otherwise. So while
+// the session reads it, `request` sends nothing that names an organisation it guessed, and the page
+// still renders, on the server too: only its requests wait.
+//
+// Two ways a path names it. A project path `qualify` writes carries a placeholder, filled once the
+// organisation is known. An organisation's own route (`/orgs/<org>/…`, `?org=<org>`) is written by the
+// page from the session's `org`, still the starting one. Its query key carries the organisation, so when
+// the person's is another one the page has moved to that key, and sending the old path as well would
+// read everything twice: a read is kept until the person's current organisation is the one it names.
 const PENDING_ORG = "~organisation~";
 const ORGANISATION_WAIT_MS = 15_000;
+const STARTING = encodeURIComponent(DEFAULT_ORG).replace(
+  /[.*+?^${}()|[\]\\]/g,
+  "\\$&",
+);
+const STARTING_ROUTE = new RegExp(
+  `^/orgs/${STARTING}(?=[/?]|$)|[?&]org=${STARTING}(?=&|$)`,
+);
 let organisationHeld = false;
 let organisationDecided = false;
-let organisationKnown: Promise<void> = Promise.resolve();
-let releaseHeld: () => void = () => {};
+type Session = { signedOut: boolean };
+let organisationKnown: Promise<Session> = Promise.resolve({
+  signedOut: false,
+});
+let releaseHeld: (session: Session) => void = () => {};
+/** What waits for the current organisation to change. */
+const onOrganisationChange: (() => void)[] = [];
 
 /** The session reads the organisation: paths written from now on wait for it. Once per page load. */
 export function holdOrganisation(): void {
@@ -476,28 +495,65 @@ export function holdOrganisation(): void {
   organisationKnown = new Promise((resolve) => (releaseHeld = resolve));
 }
 
-/** The session named the organisation, or found it cannot: what waits goes, with `currentOrg`. */
-export function releaseOrganisation(): void {
+/**
+ * The session named the organisation, or found it cannot: what waits goes, with `currentOrg`. With
+ * nobody signed in there is no organisation at all, and its routes are answered without being sent.
+ */
+export function releaseOrganisation({ signedOut = false } = {}): void {
   organisationDecided = true;
   if (!organisationHeld) return;
   organisationHeld = false;
-  releaseHeld();
+  releaseHeld({ signedOut });
 }
 
-/** Whether `path` was written while the organisation was held, and must wait for it. An organisation's
- * own path (`/orgs/<org>/…`) does not: its query key carries the organisation, so it is read again once
- * the session names it, and holding it delays every administration form for nothing. */
+/** The session's answer, or none after a while: what waits then goes with the starting organisation. */
+function organisationNamed(): Promise<Session> {
+  return Promise.race([
+    organisationKnown,
+    new Promise<Session>((resolve) =>
+      setTimeout(() => resolve({ signedOut: false }), ORGANISATION_WAIT_MS),
+    ),
+  ]);
+}
+
+function isStartingRoute(path: string): boolean {
+  return organisationHeld && STARTING_ROUTE.test(path);
+}
+
+/** Whether `path` names an organisation the session has not named yet, and must wait for it. */
 export function waitsForOrganisation(path: string): boolean {
-  return path.includes(PENDING_ORG);
+  return path.includes(PENDING_ORG) || isStartingRoute(path);
+}
+
+/**
+ * An organisation's route written with the starting organisation, once the session has answered. Signed
+ * out, it gets the 401 the server would have given: what asked ends, and asks again after a sign-in.
+ * When the person's organisation is another one, a read is kept until they switch to the starting one
+ * (the query of that key is still the one waiting, and then gets its answer); a write is refused at
+ * once, since sending it later would surprise whoever made it.
+ */
+async function startingRoute(write: boolean): Promise<void> {
+  if ((await organisationNamed()).signedOut)
+    throw new ApiError(401, { title: "Not authenticated" });
+  if (write && currentOrg !== DEFAULT_ORG)
+    throw new ApiError(409, {
+      title: "Not sent: your organisation was still being read. Try again.",
+    });
+  while (currentOrg !== DEFAULT_ORG)
+    await new Promise<void>((wake) => onOrganisationChange.push(wake));
 }
 
 /** A path as `request` sends it: a placeholder written while the organisation was held is replaced. */
-export async function withOrganisation(path: string): Promise<string> {
+export async function withOrganisation(
+  path: string,
+  { write = false } = {},
+): Promise<string> {
   if (!waitsForOrganisation(path)) return path;
-  await Promise.race([
-    organisationKnown,
-    new Promise((resolve) => setTimeout(resolve, ORGANISATION_WAIT_MS)),
-  ]);
+  if (isStartingRoute(path)) {
+    await startingRoute(write);
+  } else {
+    await organisationNamed();
+  }
   return path.replaceAll(`${PENDING_ORG}:`, `${currentOrg}:`);
 }
 
@@ -564,6 +620,14 @@ export class ApiError extends Error {
   get correlationId(): string | undefined {
     return this.problem.correlation_id;
   }
+}
+
+/**
+ * How the console retries a read: once, except a 401, which a second asking a moment later cannot
+ * change (and would send a route answered without being sent while nobody is signed in).
+ */
+export function retryRead(failures: number, error: unknown): boolean {
+  return !(error instanceof ApiError && error.status === 401) && failures < 1;
 }
 
 /**
@@ -655,7 +719,9 @@ export async function request<T>(
   written: string,
   init: RequestInit = {},
 ): Promise<T> {
-  const path = await withOrganisation(written);
+  const path = await withOrganisation(written, {
+    write: (init.method ?? "GET") !== "GET",
+  });
   if (IS_MOCK) {
     // The fixtures go into the bundle only if demo mode is requested: imported statically, 460
     // lines of fake data went to every user.

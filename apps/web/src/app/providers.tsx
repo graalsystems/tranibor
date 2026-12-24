@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useEffect, useState, type ReactNode } from "react";
 import { DocsProvider } from "@/components/docs-link";
 import { EgressProvider } from "@/components/egress/egress-provider";
-import { IS_MOCK } from "@/lib/api";
+import { IS_MOCK, retryRead } from "@/lib/api";
 import { confirmThisDevice } from "@/lib/push";
 import { SessionProvider } from "@/lib/session";
 import { ThemeProvider } from "@/lib/theme";
@@ -24,7 +24,7 @@ export function Providers({ children }: { children: ReactNode }) {
     () =>
       new QueryClient({
         defaultOptions: {
-          queries: { staleTime: 5_000, refetchOnWindowFocus: false, retry: 1 },
+          queries: { staleTime: 5_000, refetchOnWindowFocus: false, retry: retryRead },
         },
       }),
   );

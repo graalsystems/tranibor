@@ -25,6 +25,15 @@ SearchKind = Literal[
 ]
 
 
+class SearchQuery(Dto):
+    """What the search box sends: in the body, never in the address, so no access log keeps what is typed."""
+
+    #: A part of a name, a key, a title.
+    q: str = Field(min_length=1, max_length=200)
+    #: The most items of each kind.
+    limit: int = Field(default=5, ge=1, le=20)
+
+
 class SearchHit(Dto):
     """One item found: enough for the console to name it and open its page, nothing more."""
 
