@@ -11687,3 +11687,153 @@ stories:
       - "The two versions are in the address; a zip file is read through `getAgentSourceFile` on each side, a skill's file at the version each side binds"
       - "A file one side cannot read (binary, over 1 MiB, an unreadable skill) is said so, never compared as garbage"
     notes: "Layout D of the mock-ups reviewed by the owner on 2026-12-22; left out of S90-24 (layouts A, B and C) by the owner's choice."
+  - id: S109-01
+    title: "docs: a skill may belong to a project or a person, and a discussion uses it"
+    stream: S109
+    sprint: 9
+    priority: 1
+    size: S
+    depends_on: []
+    acceptance:
+      - "ADR 0362 is in the index and ADR 0361 names what it amends"
+      - "The plan gives the order, the files and one section per story"
+    notes: "ADR 0362. Product owner's request of 2026-12-24."
+  - id: S109-02
+    title: "contract: the skills a discussion uses, and every object a message may name"
+    stream: S109
+    sprint: 9
+    priority: 1
+    size: M
+    depends_on: [S109-01]
+    acceptance:
+      - "The sixteen operations and `MentionKind`'s nineteen kinds are in `openapi.yaml` and its types"
+      - "A client that sends or reads the four former kinds sees no change"
+    notes: "ADR 0362. Product owner's request of 2026-12-24."
+  - id: S109-03
+    title: "feat(api): skills of a project and of a person"
+    stream: S109
+    sprint: 9
+    priority: 1
+    size: L
+    depends_on: [S109-02]
+    acceptance:
+      - "A member writes their own; nobody else reads it, an administrator included, and gets the 404 of a missing one"
+      - "A project's needs `project_owner` to write and the project's read to read"
+      - "A version found `high` is refused with what was found and nothing is stored"
+      - "No lookup of the library, an agent, a run or a plugin returns one of these skills"
+      - "Thirty days after the last membership ends the person's are deleted, nobody reads them meanwhile, and one who is back finds them; an erased project deletes its own"
+    notes: "ADR 0362. Product owner's request of 2026-12-24."
+  - id: S109-04
+    title: "feat(api): a skill is shared by copying one version"
+    stream: S109
+    sprint: 9
+    priority: 1
+    size: M
+    depends_on: [S109-03]
+    acceptance:
+      - "Whoever may write at the destination shares at once; anybody else asks, and one request waits at most"
+      - "Accepting checks the copy again; a name already taken there is a 409"
+      - "Only whoever may decide reads the files asked for, while the request is pending"
+    notes: "ADR 0362. Product owner's request of 2026-12-24."
+  - id: S109-05
+    title: "feat(api): Ask uses the skills of the person, the project and the organisation"
+    stream: S109
+    sprint: 9
+    priority: 1
+    size: L
+    depends_on: [S109-03]
+    acceptance:
+      - "A named skill's `SKILL.md` goes with the message, bounded, with its version kept on the message"
+      - "Ask is told names and descriptions only, and loads one with `use_skill`; the step names it"
+      - "A project's skill is told only in a discussion about that project"
+      - "Neither switch off, nor an archived, unapproved or unreadable skill is told, loaded or accepted"
+      - "A skill adds no tool, runs no script, and every write is still a proposal"
+    notes: "ADR 0362. Product owner's request of 2026-12-24."
+  - id: S109-06
+    title: "feat(api): `@` lists every object the person may name"
+    stream: S109
+    sprint: 9
+    priority: 1
+    size: L
+    depends_on: [S109-02]
+    acceptance:
+      - "Every choice listed is accepted as a mention by the same person, for each of the nineteen kinds"
+      - "Without a letter, what was used last; with some, names that begin with them first"
+      - "`within` lists a project's, a base's and a work item's objects; repository files only there"
+      - "A restricted work item is neither offered nor told to exist"
+    notes: "ADR 0362. Product owner's request of 2026-12-24."
+  - id: S109-07
+    title: "feat(api): Ask opens what a message names"
+    stream: S109
+    sprint: 9
+    priority: 1
+    size: M
+    depends_on: [S109-06]
+    acceptance:
+      - "An artifact written in another discussion, named with `@`, is read by Ask"
+      - "`open_object` answers for each kind without a reader, bounded, as data, under the person's rights"
+      - "An unreadable and a missing object give one answer"
+    notes: "ADR 0362. Product owner's request of 2026-12-24."
+  - id: S109-08
+    title: "feat(web): `@` lists, filters and opens every kind"
+    stream: S109
+    sprint: 9
+    priority: 1
+    size: L
+    depends_on: [S109-02]
+    acceptance:
+      - "`@` alone shows what was used last; typing ranks the server's answer without reordering it"
+      - "Tab or the arrow opens a project, a base or a work item; Escape or the way back returns"
+      - "Each kind has its icon, its word in two languages, and a link in the person's message"
+      - "The keyboard and a screen reader follow each step; nothing is sent by a choice"
+    notes: "ADR 0362. Product owner's request of 2026-12-24."
+  - id: S109-09
+    title: "feat(web): `/` lists gestures and skills"
+    stream: S109
+    sprint: 9
+    priority: 1
+    size: M
+    depends_on: [S109-02, S109-08]
+    acceptance:
+      - "Groups: mine, the project's, the organisation's, the gestures, a few of each until one is kept; each skill with its description"
+      - "A skill stays in the text as `/name` and is sent by its id; what follows is its request"
+      - "A name shared by two owners is shown with its owner and never mixed up"
+      - "`/` in a path or an address opens nothing"
+    notes: "ADR 0362. Product owner's request of 2026-12-24."
+  - id: S109-10
+    title: "feat(web): write, read and share a skill"
+    stream: S109
+    sprint: 9
+    priority: 1
+    size: L
+    depends_on: [S109-02]
+    acceptance:
+      - "The skills page has the person's, each project's and the organisation's"
+      - "An editor and a zip publish a version; what the gate refuses is shown at its line"
+      - "Sharing says whether it is done or asked; who decides reads the text before accepting"
+      - "An administrator has the two switches, with what each one stops"
+    notes: "ADR 0362. Product owner's request of 2026-12-24."
+  - id: S109-11
+    title: "feat: Ask proposes a skill, the person keeps it"
+    stream: S109
+    sprint: 9
+    priority: 1
+    size: M
+    depends_on: [S109-03, S109-05]
+    acceptance:
+      - "Ask proposes a skill on a card that shows its whole text; nothing exists before the confirmation"
+      - "The card keeps it for the person, or for the project when they may write there"
+      - "A proposal the gate refuses says why on the card"
+    notes: "ADR 0362. Product owner's request of 2026-12-24."
+  - id: S109-12
+    title: "docs, evals and demo: `@`, `/` and skills"
+    stream: S109
+    sprint: 9
+    priority: 1
+    size: M
+    depends_on: [S109-07, S109-08, S109-09, S109-10, S109-11]
+    acceptance:
+      - "Two pages of the site say how to name an object and how to write, use and share a skill"
+      - "The Ask suite holds cases where a skill fits, does not fit, and tries to give itself a right"
+      - "The demo's browser suite names an object and uses a skill of each owner"
+    notes: "ADR 0362. Product owner's request of 2026-12-24."
