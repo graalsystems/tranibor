@@ -821,6 +821,9 @@ export const assistants: Record<keyof typeof english, string> = {
     "En attente d'un second administrateur ({count})", // lang: fr-ok
   "assistants.plugins.waitingIntro":
     "Chaque demande a été entièrement vérifiée à la version et à l'empreinte de contenu affichées. Un autre administrateur que celui qui l'a demandée l'approuve ; le plugin est alors récupéré de nouveau et installé seulement si son empreinte est inchangée.", // lang: fr-ok
+  "assistants.plugins.waitingTitleAny": "En attente d'approbation ({count})", // lang: fr-ok
+  "assistants.plugins.waitingIntroAny":
+    "Chaque demande a été entièrement vérifiée à la version et à l'empreinte de contenu affichées. Ce déploiement n'exige pas de second administrateur : tout administrateur l'approuve, y compris celui qui l'a demandée ; le plugin est alors récupéré de nouveau et installé seulement si son empreinte est inchangée.", // lang: fr-ok
   "assistants.plugins.approvedEarlier": "Approuvés précédemment ({count})", // lang: fr-ok
   "assistants.plugins.approvedBy": "{version} — {action}, approuvé par {by}", // lang: fr-ok
   "assistants.plugins.sources": "Sources", // lang: fr-ok
@@ -908,6 +911,10 @@ export const assistants: Record<keyof typeof english, string> = {
   "assistants.plugins.askedBy": "Demandé par {by} le {date}. Motif : {reason}", // lang: fr-ok
   "assistants.plugins.youAsked":
     "Vous l'avez demandé : un autre administrateur l'approuve.", // lang: fr-ok
+  "assistants.plugins.youAskedDeployment":
+    "Vous l'avez demandé, et vous pouvez l'approuver vous-même : ce déploiement n'exige pas de second administrateur.", // lang: fr-ok
+  "assistants.plugins.youAskedSoleAdmin":
+    "Vous l'avez demandé, et vous pouvez l'approuver vous-même : vous êtes le seul administrateur de l'organisation.", // lang: fr-ok
   "assistants.plugins.approving": "Approbation…", // lang: fr-ok
   "assistants.plugins.approve": "Approuver et installer", // lang: fr-ok
   "assistants.plugins.index": "Index", // lang: fr-ok

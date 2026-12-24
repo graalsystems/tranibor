@@ -119,6 +119,9 @@ class PluginApprovalDto(Dto):
 
 class PluginApprovalList(Dto):
     items: list[PluginApprovalDto]
+    #: What lets the caller approve a request they made themselves (ADR 0050, ADR 0322); `None` when another
+    #: administrator approves it.
+    approve_own: Literal["deployment", "sole_admin"] | None = None
 
 
 class PluginKept(Dto):

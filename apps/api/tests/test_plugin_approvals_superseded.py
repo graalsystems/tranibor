@@ -130,6 +130,7 @@ async def test_second_approval_on_the_requester_still_cannot_approve(
     await add_member(client, SECOND, "org_admin")
     await as_user(client, ADMIN)
     asked = await client.post(f"{ORG}/plugins/install", json=INSTALL)
+    assert (await client.get(f"{ORG}/plugin-approvals")).json()["approve_own"] is None
     refused = await client.post(f"{ORG}/plugin-approvals/{asked.json()['approval_id']}/approve")
     assert refused.status_code == 403, refused.text
     assert "a second administrator approves" in refused.text
@@ -144,9 +145,21 @@ async def test_second_approval_off_the_requester_approves_a_request_recorded_whi
     asked = await client.post(f"{ORG}/plugins/install", json=INSTALL)
     assert asked.status_code == 202, asked.text
     switch(False)
+    # The console words its note under the requester's own request from what the list says (ADR 0322).
+    assert (await client.get(f"{ORG}/plugin-approvals")).json()["approve_own"] == "deployment"
     approved = await client.post(f"{ORG}/plugin-approvals/{asked.json()['approval_id']}/approve")
     assert approved.status_code == 200, approved.text
     assert approved.json()["status"] == "approved" and approved.json()["decided_by"] == ADMIN
     approve = dict(await _actions())["plugin.approve"]
     assert approve["approval"] == "deployment" and "sole_admin" not in approve
     assert await _pending(client) == []
+
+
+async def test_the_only_administrator_is_told_they_approve_their_own_request(
+    client: AsyncClient, admin: str, versions: Path, switch: Any
+) -> None:
+    switch(True)
+    await as_user(client, ADMIN)
+    asked = await client.post(f"{ORG}/plugins/install", json=INSTALL)
+    assert asked.status_code == 202, asked.text
+    assert (await client.get(f"{ORG}/plugin-approvals")).json()["approve_own"] == "sole_admin"

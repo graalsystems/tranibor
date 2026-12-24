@@ -43,6 +43,7 @@ import {
 import { useSession } from "@/lib/session";
 import type {
   PluginApproval,
+  PluginApprovalList,
   PluginRequirement,
   PluginSource,
 } from "@/lib/types";
@@ -87,6 +88,8 @@ export function PluginView({ name }: { name: string }) {
       ).find((r) => r.name === name)
     : undefined;
   const plugin = row?.installed;
+  // What lets the caller approve their own request (ADR 0050, ADR 0322); absent from a server before it.
+  const approveOwn = approvals.data?.approve_own ?? null;
   return (
     <div className="space-y-6">
       <OrgPageHeader
@@ -133,12 +136,19 @@ export function PluginView({ name }: { name: string }) {
           {row.pending.length > 0 && (
             <section className="space-y-3" aria-labelledby="plugin-waiting">
               <h2 id="plugin-waiting" className="text-lg font-semibold">
-                {t("assistants.plugins.waitingTitle", {
-                  count: row.pending.length,
-                })}
+                {t(
+                  approveOwn === "deployment"
+                    ? "assistants.plugins.waitingTitleAny"
+                    : "assistants.plugins.waitingTitle",
+                  { count: row.pending.length },
+                )}
               </h2>
               <p className="max-w-3xl text-sm text-ink-muted">
-                {t("assistants.plugins.waitingIntro")}
+                {t(
+                  approveOwn === "deployment"
+                    ? "assistants.plugins.waitingIntroAny"
+                    : "assistants.plugins.waitingIntro",
+                )}
               </p>
               <ul className="space-y-2">
                 {row.pending.map((approval) => (
@@ -148,6 +158,7 @@ export function PluginView({ name }: { name: string }) {
                     approval={approval}
                     admin={admin}
                     me={me?.email}
+                    approveOwn={approveOwn}
                     onDone={done}
                   />
                 ))}
@@ -301,12 +312,14 @@ function ApprovalRow({
   approval,
   admin,
   me,
+  approveOwn,
   onDone,
 }: {
   org: string;
   approval: PluginApproval;
   admin: boolean;
   me: string | undefined;
+  approveOwn: PluginApprovalList["approve_own"];
   onDone: (outcome: Outcome) => Promise<void>;
 }) {
   const { t } = useMessages();
@@ -358,7 +371,13 @@ function ApprovalRow({
       </p>
       {mine && (
         <p className="text-xs text-ink-muted">
-          {t("assistants.plugins.youAsked")}
+          {t(
+            approveOwn === "deployment"
+              ? "assistants.plugins.youAskedDeployment"
+              : approveOwn === "sole_admin"
+                ? "assistants.plugins.youAskedSoleAdmin"
+                : "assistants.plugins.youAsked",
+          )}
         </p>
       )}
       <Gesture

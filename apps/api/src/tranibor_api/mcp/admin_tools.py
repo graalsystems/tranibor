@@ -238,7 +238,9 @@ async def _list_approvals(ctx: Context, arguments: dict[str, Any]) -> tuple[str,
     _refuse_unknown(arguments, {"org"})
     organisation = await _org(ctx, arguments)
     listed = await _read(
-        lambda: router.list_plugin_approvals(organisation.slug, ctx.session, ctx.caller.principal)
+        lambda: router.list_plugin_approvals(
+            organisation.slug, ctx.session, ctx.caller.principal, _settings()
+        )
     )
     link = _link(ctx, "/library/plugins")
     return _result(

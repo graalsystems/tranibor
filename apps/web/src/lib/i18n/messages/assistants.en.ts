@@ -797,6 +797,9 @@ export const assistants = {
     "Waiting for a second administrator ({count})",
   "assistants.plugins.waitingIntro":
     "Each request was checked in full at the version and content digest shown. Another administrator than the one who asked approves it; the plugin is then fetched again and installed only if its digest is unchanged.",
+  "assistants.plugins.waitingTitleAny": "Waiting for approval ({count})",
+  "assistants.plugins.waitingIntroAny":
+    "Each request was checked in full at the version and content digest shown. This deployment does not require a second administrator: any administrator approves it, the one who asked included; the plugin is then fetched again and installed only if its digest is unchanged.",
   "assistants.plugins.approvedEarlier": "Approved earlier ({count})",
   "assistants.plugins.approvedBy": "{version} — {action}, approved by {by}",
   "assistants.plugins.sources": "Sources",
@@ -882,6 +885,10 @@ export const assistants = {
   "assistants.plugins.askedBy": "Asked by {by} on {date}. Reason: {reason}",
   "assistants.plugins.youAsked":
     "You asked for it: another administrator approves it.",
+  "assistants.plugins.youAskedDeployment":
+    "You asked for it, and you may approve it yourself: this deployment does not require a second administrator.",
+  "assistants.plugins.youAskedSoleAdmin":
+    "You asked for it, and you may approve it yourself: you are the organisation's only administrator.",
   "assistants.plugins.approving": "Approving…",
   "assistants.plugins.approve": "Approve and install",
   "assistants.plugins.index": "Index",

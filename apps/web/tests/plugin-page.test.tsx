@@ -249,10 +249,49 @@ describe("a plugin's page", () => {
     expect(screen.getByTestId("plugin-status")).toHaveTextContent(
       "Waiting for approval",
     );
-    expect(row).toHaveTextContent("You asked for it");
+    expect(row).toHaveTextContent(
+      "You asked for it: another administrator approves it.",
+    );
     const history = screen.getByTestId("approvals-decided");
     expect(history).toHaveTextContent(
       "1.0.0 — install, approved by second@acme.dev",
+    );
+  });
+
+  it("a deployment without a second approval tells the one who asked that they approve it themselves (ADR 0322)", async () => {
+    api.pluginApprovals.mockResolvedValue({
+      items: [WAITING, EARLIER],
+      approve_own: "deployment",
+    });
+    await pluginPage("hello");
+    const row = await screen.findByTestId("approval-pa-1");
+    expect(
+      screen.getByRole("heading", { level: 2, name: "Waiting for approval (1)" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/This deployment does not require a second administrator/),
+    ).toBeInTheDocument();
+    expect(row).toHaveTextContent(
+      "You asked for it, and you may approve it yourself: this deployment does not require a second administrator.",
+    );
+    expect(row).not.toHaveTextContent("another administrator approves it");
+  });
+
+  it("the organisation's only administrator is told they approve their own request", async () => {
+    api.pluginApprovals.mockResolvedValue({
+      items: [WAITING, EARLIER],
+      approve_own: "sole_admin",
+    });
+    await pluginPage("hello");
+    const row = await screen.findByTestId("approval-pa-1");
+    expect(
+      screen.getByRole("heading", {
+        level: 2,
+        name: "Waiting for a second administrator (1)",
+      }),
+    ).toBeInTheDocument();
+    expect(row).toHaveTextContent(
+      "you are the organisation's only administrator.",
     );
   });
 

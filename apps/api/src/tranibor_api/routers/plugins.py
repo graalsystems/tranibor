@@ -436,10 +436,15 @@ async def delete_server_instance(
 @router.get(
     "/orgs/{org}/plugin-approvals", response_model=PluginApprovalList, operation_id="listPluginApprovals"
 )
-async def list_plugin_approvals(org: str, session: Db, principal: Me) -> PluginApprovalList:
+async def list_plugin_approvals(org: str, session: Db, principal: Me, settings: Config) -> PluginApprovalList:
     _may_see(principal, org)
     org_id = await installer.org_id_of(session, org)
-    return PluginApprovalList(items=[approvals.to_dto(r) for r in await approvals.listed(session, org_id)])
+    return PluginApprovalList(
+        items=[approvals.to_dto(r) for r in await approvals.listed(session, org_id)],
+        approve_own=await approvals.approves_own(
+            session, org_id, principal, required=settings.plugin_second_approval
+        ),
+    )
 
 
 async def _approved_plugin(

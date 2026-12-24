@@ -1767,6 +1767,9 @@ signature, trust, digest and every other check stay. Each such install writes `p
 (`approval: deployment`, the reasons, the source) before `plugin.install` / `plugin.upgrade`, which carry
 `approval: deployment`. A request already pending stays listed, and turning the switch off applies nothing by
 itself; but its requester may then approve it alone (`plugin.approve` carries `approval: deployment`).
+`GET /orgs/{org}/plugin-approvals` says so in `approve_own`: `deployment` with the setting off, `sole_admin` when
+the caller is the organisation's only administrator, null when another administrator approves; the console words
+its note under the caller's own request, and the section's title, from it.
 
 A pending request is superseded once it no longer moves anything: an install when the plugin is installed
 meanwhile, an upgrade when the organisation already runs its version or a later one, and any request when a newer

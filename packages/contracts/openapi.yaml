@@ -17630,6 +17630,10 @@ components:
       required: [items]
       properties:
         items: { type: array, items: { $ref: "#/components/schemas/PluginApproval" } }
+        approve_own:
+          type: [string, "null"]
+          enum: [deployment, sole_admin, null]
+          description: "what lets the caller approve a request they made themselves: `deployment` when the deployment turned the second approval off (ADR 0322), `sole_admin` when they are the organisation's only administrator; null (or absent, from a server before it) when another administrator approves it (ADR 0050)"
     PluginKept:
       type: object
       additionalProperties: false
