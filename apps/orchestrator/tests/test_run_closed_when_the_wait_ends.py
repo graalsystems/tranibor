@@ -87,6 +87,25 @@ def _closed_as_told(row: Any, outcome: dict[str, Any], *, status: str = "failed"
 # ───────────────────────── every way the wait ends ─────────────────────────
 
 
+async def test_a_run_over_its_budget_whose_image_never_arrived_says_so(setup: Fixture) -> None:
+    """#3531: a step (a make) that ran out of time while its image was pulled says it, not only its budget."""
+
+    class _Pulling(_Executor):
+        async def image_wait(self, ref: ExecRef) -> str | None:
+            return "ContainerCreating"
+
+    run_id = await _started(setup, _Pulling("running"))
+
+    outcome = await _await(setup, run_id)
+
+    assert outcome["result"]["reason"] == "timeout"
+    assert (
+        "the pod's container never started, its image was most likely still being pulled"
+        in (outcome["result"]["summary"])
+    )
+    _closed_as_told(await _run(run_id), outcome)
+
+
 @pytest.mark.parametrize("cancel_fails", [False, True], ids=["cancelled", "cancel fails"])
 async def test_a_run_over_its_budget_is_closed_whatever_the_cancel_does(
     setup: Fixture, cancel_fails: bool

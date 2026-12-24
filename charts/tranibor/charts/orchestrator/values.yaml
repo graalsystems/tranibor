@@ -12,6 +12,17 @@ concurrency:
   workflowTasks: 100
   localActivities: 100
   cachedWorkflows: 1000
+# Set as `tranibor-orchestrator.jobImages` (#3531). `prepull`: a DaemonSet that holds every image of
+# `global.images.jobs` on every node, so that a render check or a make never spends its time limit pulling one.
+# Off by default: it costs each node the images' disk (a few gigabytes for `render-check` and `make`).
+jobImages:
+  prepull: false
+  # What holds the pod once the images are pulled. A registry of your own: mirror it and name it here.
+  pauseImage: registry.k8s.io/pause:3.10@sha256:ee6521f290b2168b6e0935a181d4cff9be1ac3f505666ef0e3c98fae8199917a
+  # Each of its containers', which run one after the other and then do nothing.
+  resources:
+    requests: { cpu: 1m, memory: 8Mi }
+    limits: { cpu: 100m, memory: 64Mi }
 queues:
   - name: orchestrator
     replicas: 2
