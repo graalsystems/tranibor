@@ -70,11 +70,20 @@ def can_manage(principal: Principal, org: str) -> bool:
     return principal.can(Permission.AGENT_MANAGE, org)
 
 
+def _kept_from(principal: Principal, org: str, base: Any) -> bool:
+    """A base of a confidential project the caller has no role on: the organisation administrator's
+    shortcut does not open it (ADR 0372)."""
+    owner = getattr(base, "owner_project", None)
+    if not owner or f"{org}/{owner}" not in principal.confidential:
+        return False
+    return principal.role_for(org, owner) is None
+
+
 def can_curate(principal: Principal, org: str, base: Any) -> bool:
     """Whether this caller is an implicit owner: an organisation administrator, or the owner of the
     project that owns the base (S39-14). Grants are not looked at here; see `decide`. Nobody is one of a
     personal base (ADR 0237): not even an organisation administrator."""
-    if is_personal(base):
+    if is_personal(base) or _kept_from(principal, org, base):
         return False
     if can_manage(principal, org):
         return True
@@ -158,7 +167,7 @@ def visible_to(principal: Principal, org: str, base: Any, grants: Iterable[Any] 
     route."""
     if is_personal(base):
         return role_of(principal, org, base, grants) is not None
-    if can_manage(principal, org):
+    if can_manage(principal, org) and not _kept_from(principal, org, base):
         return True
     return _reaches(principal, org, base) or role_of(principal, org, base, grants) is not None
 

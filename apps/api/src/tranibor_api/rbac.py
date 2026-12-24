@@ -181,6 +181,10 @@ class Principal:
     #: The organisations whose administrator lets every member create a project (ADR 0382): there, a person
     #: with a role in the organisation holds `project:create`, on the organisation and never on a project.
     creates_projects_in: frozenset[str] = frozenset()
+    #: The confidential projects of its organisations, `org/slug → project id` (ADR 0372): there, only a
+    #: role on the project counts. Every builder of a principal that carries a role fills it
+    #: (`services.confidential.marked`).
+    confidential: dict[str, str] = field(default_factory=dict)
     #: When the human authenticated (epoch seconds), read from the session. `None` for an API token
     #: or a session older than 0.10.0: a gate that demands a recent authentication treats them as
     #: too old.
@@ -209,6 +213,8 @@ class Principal:
                 # Another person's space: the organisation role does not reach it (ADR 0348 §4), as row-level
                 # security does not show it.
                 return None
+            if f"{org}/{project_slug}" in self.confidential:
+                return None
         return self.org_roles.get(org)
 
     def permissions(self, org: str, project_slug: str | None = None) -> frozenset[Permission]:
@@ -224,6 +230,10 @@ class Principal:
             return ROLE_PERMISSIONS[Role.SPACE_OWNER]
         base = set(ROLE_PERMISSIONS.get(role, frozenset()))
         org_role = self.org_roles.get(org)
+        if f"{org}/{project_slug}" in self.confidential and org_role is not Role.ORG_ADMIN:
+            # A member of a confidential project has that role's rights there; the organisation role adds
+            # nothing, but an administrator who is a member stays one (ADR 0372 §2).
+            org_role = None
         if org_role is not None and org_role != role:
             base |= set(ROLE_PERMISSIONS.get(org_role, frozenset()))
         if project_slug is None and self.kind == "user" and org in self.creates_projects_in:

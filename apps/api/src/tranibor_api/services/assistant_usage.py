@@ -66,7 +66,9 @@ def _since(months: int) -> datetime:
     )
 
 
-async def _projects_about(session: AsyncSession, conversations: Iterable[str]) -> dict[str, str]:
+async def _projects_about(
+    session: AsyncSession, conversations: Iterable[str], unnamed: frozenset[str]
+) -> dict[str, str]:
     """`conversation -> slug of the project it is about`, for those about a project or one of its items."""
     ids = sorted(set(conversations))
     if not ids:
@@ -83,13 +85,19 @@ async def _projects_about(session: AsyncSession, conversations: Iterable[str]) -
     of_item: dict[str, str] = {item: project for item, project in rows.all()}  # noqa: C416
     wanted = {cid: ref if kind == "project" else of_item.get(ref or "") for cid, kind, ref in about}
     named = await session.execute(
-        select(Project.id, Project.slug).where(Project.id.in_([p for p in wanted.values() if p]))
+        select(Project.id, Project.slug).where(
+            Project.id.in_([p for p in wanted.values() if p and p not in unnamed])
+        )
     )
     slugs: dict[str, str] = {project: slug for project, slug in named.all()}  # noqa: C416
     return {cid: slugs[project] for cid, project in wanted.items() if project in slugs}
 
 
-async def assistant_usage(organisation: Organization, by: UsageDimension, months: int) -> AssistantUsage:
+async def assistant_usage(
+    organisation: Organization, by: UsageDimension, months: int, unnamed: frozenset[str] = frozenset()
+) -> AssistantUsage:
+    """`unnamed`: projects the reader may not know of (ADR 0372). Their discussions count with those about no
+    project."""
     async with session_scope(orgs="*") as platform:
         projects = select(Project.id).where(Project.org_id == organisation.id)
         lines = (
@@ -117,7 +125,7 @@ async def assistant_usage(organisation: Organization, by: UsageDimension, months
             about: dict[str, str] = {}
         else:
             groups = {}
-            about = await _projects_about(platform, (line[2] for line in lines if line[2]))
+            about = await _projects_about(platform, (line[2] for line in lines if line[2]), unnamed)
 
     cells: dict[tuple[str, str], _Sum] = defaultdict(_Sum)
     totals: dict[str, _Sum] = defaultdict(_Sum)
