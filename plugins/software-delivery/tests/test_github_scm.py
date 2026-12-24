@@ -28,9 +28,9 @@ def scm(wire: Wire, **kwargs: object) -> GitHubScm:
 
 async def test_an_existing_branch_is_not_recreated() -> None:
     wire = Wire(
-        {("GET", f"/repos/{REPO}/git/ref/heads/choregos/12-x"): (200, {"ref": "refs/heads/choregos/12-x"})}
+        {("GET", f"/repos/{REPO}/git/ref/heads/tranibor/12-x"): (200, {"ref": "refs/heads/tranibor/12-x"})}
     )
-    await scm(wire).ensure_branch(REPO, "choregos/12-x", "main")
+    await scm(wire).ensure_branch(REPO, "tranibor/12-x", "main")
     assert wire.sent("POST") == []
 
 
@@ -41,8 +41,8 @@ async def test_a_missing_branch_starts_from_the_base_sha() -> None:
             ("POST", f"/repos/{REPO}/git/refs"): (201, {}),
         }
     )
-    await scm(wire).ensure_branch(REPO, "choregos/12-x", "main")
-    assert wire.body(-1) == {"ref": "refs/heads/choregos/12-x", "sha": "abc123"}
+    await scm(wire).ensure_branch(REPO, "tranibor/12-x", "main")
+    assert wire.body(-1) == {"ref": "refs/heads/tranibor/12-x", "sha": "abc123"}
 
 
 async def test_a_failure_on_the_branch_is_not_taken_for_an_absence() -> None:
@@ -53,10 +53,10 @@ async def test_a_failure_on_the_branch_is_not_taken_for_an_absence() -> None:
 
 
 async def test_branch_exists_reads_the_ref() -> None:
-    present = Wire({("GET", f"/repos/{REPO}/git/ref/heads/choregos/12-x"): (200, {"ref": "x"})})
-    assert await scm(present).branch_exists(REPO, "choregos/12-x") is True
-    absent = Wire({("GET", f"/repos/{REPO}/git/ref/heads/choregos/12-x"): (404, {"message": "Not Found"})})
-    assert await scm(absent).branch_exists(REPO, "choregos/12-x") is False
+    present = Wire({("GET", f"/repos/{REPO}/git/ref/heads/tranibor/12-x"): (200, {"ref": "x"})})
+    assert await scm(present).branch_exists(REPO, "tranibor/12-x") is True
+    absent = Wire({("GET", f"/repos/{REPO}/git/ref/heads/tranibor/12-x"): (404, {"message": "Not Found"})})
+    assert await scm(absent).branch_exists(REPO, "tranibor/12-x") is False
 
 
 async def test_an_outage_reading_the_branch_is_not_an_absence() -> None:
@@ -69,9 +69,9 @@ async def test_an_outage_reading_the_branch_is_not_an_absence() -> None:
 
 async def test_opening_a_pr_reuses_the_existing_one() -> None:
     wire = Wire({("GET", f"/repos/{REPO}/pulls"): (200, [{"number": 7, "html_url": "https://gh/pr/7"}])})
-    ref = await scm(wire).open_pr(REPO, "choregos/12-x", "main", "titre", "request_body", draft=True)
+    ref = await scm(wire).open_pr(REPO, "tranibor/12-x", "main", "titre", "request_body", draft=True)
     assert ref.number == 7 and ref.url == "https://gh/pr/7"
-    assert wire.requests[0].url.params["head"] == "northwind:choregos/12-x"
+    assert wire.requests[0].url.params["head"] == "northwind:tranibor/12-x"
     assert wire.sent("POST") == []
 
 
@@ -122,7 +122,7 @@ async def test_a_prs_state_gathers_checks_reviews_and_files() -> None:
                 200,
                 {
                     "html_url": "u",
-                    "head": {"sha": "s1", "ref": "choregos/12-x"},
+                    "head": {"sha": "s1", "ref": "tranibor/12-x"},
                     "base": {"ref": "main"},
                     "title": "T",
                     "body": None,
@@ -337,7 +337,7 @@ async def test_commit_statuses_count_as_checks() -> None:
             {
                 ("GET", f"/repos/{REPO}/pulls/9"): (
                     200,
-                    {"head": {"sha": "s9", "ref": "choregos/FON-276"}, "base": {"ref": "main"}},
+                    {"head": {"sha": "s9", "ref": "tranibor/FON-276"}, "base": {"ref": "main"}},
                 ),
                 ("GET", f"/repos/{REPO}/commits/s9/check-runs"): (200, {"check_runs": []}),
                 ("GET", f"/repos/{REPO}/commits/s9/status"): (
@@ -403,11 +403,11 @@ async def test_another_graphql_refusal_is_not_merged_around() -> None:
 
 async def test_the_head_of_a_branch_is_the_commit_of_its_ref() -> None:
     present = Wire(
-        {("GET", f"/repos/{REPO}/git/ref/heads/choregos/12-x"): (200, {"object": {"sha": JUDGED}})}
+        {("GET", f"/repos/{REPO}/git/ref/heads/tranibor/12-x"): (200, {"object": {"sha": JUDGED}})}
     )
-    assert await scm(present).head_of(REPO, "choregos/12-x") == JUDGED
+    assert await scm(present).head_of(REPO, "tranibor/12-x") == JUDGED
     absent = Wire({})
-    assert await scm(absent).head_of(REPO, "choregos/12-x") is None, "no branch is no commit"
+    assert await scm(absent).head_of(REPO, "tranibor/12-x") is None, "no branch is no commit"
     for status in (403, 502):
         failing = Wire({("GET", f"/repos/{REPO}/git/ref/heads/x"): (status, {"message": "nope"})})
         with pytest.raises(UpstreamError):

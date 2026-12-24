@@ -4146,6 +4146,18 @@ value>` on the first model call. Nothing said the key had never resolved.
 If the API refuses to start with `réglages non résolus`, fix the source of the secret — the key
 is missing where it is stored, not where it is read.
 
+## Upgrading past 0.34.6: a new project's branches begin with `tranibor/`
+
+A repository whose configuration states no `branch_prefix` now gets `tranibor/` instead of the former name
+([ADR 0226](adr/0226-the-former-name-leaves-every-layer-wire-included.md)). **A project that already exists does
+not change**: its configuration stores the prefix it was created with. The webhooks of GitHub, GitLab, Azure
+DevOps and Jenkins read the work item's number under either prefix, so its open pull requests are still followed.
+
+To move an existing project, set *Branch prefix* in its settings, for each of its repositories, **when none of its
+work items has an open branch**: the platform computes a work item's branch from the prefix at each step, and a
+work item under way would start again on a new, empty branch. A branch protection rule or a CI filter of yours
+that names the former prefix moves at the same time.
+
 ## Upgrading past 0.34.6: the search takes what is typed in its body
 
 The organisation's search is now `POST /api/v1/orgs/{org}/search` with `{"q": "…", "limit": 5}` in

@@ -149,7 +149,7 @@ def pr_event(kind: str, status: str = "active", **resource: Any) -> bytes:
                 "status": status,
                 "title": "Fix",
                 "isDraft": False,
-                "sourceRefName": "refs/heads/choregos/12-fix",
+                "sourceRefName": "refs/heads/tranibor/12-fix",
                 "targetRefName": "refs/heads/main",
                 "lastMergeSourceCommit": {"commitId": "a" * 40},
                 "createdBy": {"uniqueName": "bot@northwind.test"},
@@ -170,7 +170,7 @@ def test_a_created_pull_request_opens_one_for_the_work_item() -> None:
     (event,) = scm().parse_webhook({}, pr_event("git.pullrequest.created"))
     assert event.type == "scm.pr.opened"
     assert (event.work_item_key, event.project_slug, event.actor) == ("12", "billing", "bot@northwind.test")
-    assert event.payload["sha"] == "a" * 40 and event.payload["head"] == "choregos/12-fix"
+    assert event.payload["sha"] == "a" * 40 and event.payload["head"] == "tranibor/12-fix"
     assert event.payload["pr_url"] == "https://dev.azure.com/northwind/Billing/_git/billing-api/pullrequest/5"
     assert event.payload["merged"] is False and event.payload["labels"] == ["agent"]
 

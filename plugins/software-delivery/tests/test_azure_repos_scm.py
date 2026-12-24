@@ -41,11 +41,11 @@ def server() -> FakeAzureDevOpsServer:
 
 async def test_branches_are_created_once_and_read_back(server: FakeAzureDevOpsServer) -> None:
     scm = build(server)
-    assert await scm.branch_exists("r", "choregos/12-fix") is False
-    assert await scm.head_of("r", "choregos/12-fix") is None
-    await scm.ensure_branch("r", "choregos/12-fix", "main")
-    await scm.ensure_branch("r", "choregos/12-fix", "main")  # a replay
-    assert await scm.head_of("r", "choregos/12-fix") == server.refs["refs/heads/main"]
+    assert await scm.branch_exists("r", "tranibor/12-fix") is False
+    assert await scm.head_of("r", "tranibor/12-fix") is None
+    await scm.ensure_branch("r", "tranibor/12-fix", "main")
+    await scm.ensure_branch("r", "tranibor/12-fix", "main")  # a replay
+    assert await scm.head_of("r", "tranibor/12-fix") == server.refs["refs/heads/main"]
     assert [c for c in server.calls if c[0] == "POST" and c[1].endswith("/refs")] != []
     assert len([c for c in server.calls if c[0] == "POST" and c[1].endswith("/refs")]) == 1
 
@@ -82,9 +82,9 @@ async def test_list_files_and_an_absent_folder(server: FakeAzureDevOpsServer) ->
 
 async def test_open_pr_is_idempotent_and_update_comment_work(server: FakeAzureDevOpsServer) -> None:
     scm = build(server)
-    await scm.ensure_branch("r", "choregos/12-fix", "main")
-    first = await scm.open_pr("r", "choregos/12-fix", "main", "Fix", "body", draft=True)
-    again = await scm.open_pr("r", "choregos/12-fix", "main", "Fix", "body", draft=True)
+    await scm.ensure_branch("r", "tranibor/12-fix", "main")
+    first = await scm.open_pr("r", "tranibor/12-fix", "main", "Fix", "body", draft=True)
+    again = await scm.open_pr("r", "tranibor/12-fix", "main", "Fix", "body", draft=True)
     assert first == again and first.number == 1
     assert first.url == f"{BASE}/Billing/_git/billing-api/pullrequest/1"
     assert server.prs[1]["isDraft"] is True

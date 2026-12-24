@@ -63,7 +63,7 @@
       "repo": {
         "url": "https://github.com/northwind/billing-api.git",
         "base_branch": "main",
-        "work_branch": "choregos/123",
+        "work_branch": "tranibor/123",
         "clone_depth": 50
       },
       "commands": {
@@ -245,7 +245,7 @@
       "repo": {
         "url": "https://github.com/northwind/billing-api.git",
         "base_branch": "main",
-        "work_branch": "choregos/123",
+        "work_branch": "tranibor/123",
         "clone_depth": 50
       },
       "commands": {

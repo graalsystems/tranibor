@@ -31,7 +31,7 @@ async def _collect(setup: Fixture, run_id: str, files: list[tuple[Any, ...]]) ->
     from tranibor_api.db.session import session_scope
     from tranibor_software_delivery.source_control import collect_run_artifacts
 
-    setup.adapters.scm.set_diff("northwind/billing-api", "main", "choregos/123", files)
+    setup.adapters.scm.set_diff("northwind/billing-api", "main", "tranibor/123", files)
     async with session_scope() as session:
         session.add(
             Run(

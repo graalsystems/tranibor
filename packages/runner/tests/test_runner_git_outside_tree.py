@@ -112,7 +112,7 @@ async def test_planted_hooks_config_filters_and_includes_are_never_run(
     assert (markers / "extra").exists(), "the agent's shell did plant its files"
     ran = sorted(p.name for p in markers.iterdir() if p.name != "extra")
     assert ran == [], f"the runner ran a program the agent wrote: {ran}"
-    pushed = _ls_tree(toy_repo, "refs/heads/choregos/1-total")
+    pushed = _ls_tree(toy_repo, "refs/heads/tranibor/1-total")
     assert not [path for path in pushed if path == ".git" or path.startswith(".git/")], pushed
     assert "src/orders.py" in pushed
 
@@ -195,7 +195,7 @@ async def test_a_link_in_the_tree_is_committed_as_a_link_and_never_read(
     )
     assert outcome.exit_code is Exit.OK, outcome.detail
     blob = subprocess.run(
-        ["git", "--git-dir", str(toy_repo), "cat-file", "-p", "refs/heads/choregos/1-total:tests/leak"],
+        ["git", "--git-dir", str(toy_repo), "cat-file", "-p", "refs/heads/tranibor/1-total:tests/leak"],
         capture_output=True,
         text=True,
         check=True,
@@ -225,7 +225,7 @@ async def test_the_agents_git_works_and_holds_no_credential(
         check=True,
         env={"GIT_CONFIG_GLOBAL": "/dev/null", "PATH": "/usr/bin:/bin"},
     )
-    assert "choregos/1-total" in status.stdout
+    assert "tranibor/1-total" in status.stdout
 
 
 async def test_a_replay_removes_a_planted_link_without_following_it(

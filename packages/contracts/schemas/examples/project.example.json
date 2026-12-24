@@ -13,7 +13,7 @@
   "labels": { "team": "payments" },
   "delivery": {
     "repo": { "url": "https://github.com/acme/billing-api.git", "default_branch": "main", "language": "python",
-      "clone_depth": 50, "branch_prefix": "choregos/", "test_command": "make test", "lint_command": "make lint",
+      "clone_depth": 50, "branch_prefix": "tranibor/", "test_command": "make test", "lint_command": "make lint",
       "typecheck_command": "make typecheck" },
     "gitops": { "repo_url": "https://github.com/acme/billing-api-gitops.git", "path_prefix": "apps", "apps": ["billing-api"] }
   }

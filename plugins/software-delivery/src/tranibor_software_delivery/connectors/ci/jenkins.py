@@ -22,8 +22,8 @@ from urllib.parse import quote, urlsplit
 
 from tranibor_adapters.errors import ConfigurationError, UpstreamError
 from tranibor_adapters.http import RestClient
-from tranibor_adapters.tracker.github_events import BRANCH_KEY_RE
 from tranibor_contracts import InboundEvent
+from tranibor_contracts.delivery import work_item_number
 from tranibor_core.domain import CheckRun, CiStatus
 
 from ...names import DeliveryEvent
@@ -318,8 +318,8 @@ def parse_jenkins_event(payload: dict[str, Any]) -> list[InboundEvent]:
     repo = flat["repo"]
     key = flat["work_item"]
     if not key and repo:
-        branch = BRANCH_KEY_RE.search(str(flat["branch"] or ""))
-        key = f"{repo}#{branch.group('number')}" if branch else None
+        number = work_item_number(str(flat["branch"] or ""))
+        key = f"{repo}#{number}" if number else None
     slug = flat["project"] or (str(repo).split("/")[-1] if repo else None)
     return [
         InboundEvent(

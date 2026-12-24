@@ -17,6 +17,7 @@ import re
 from typing import Any
 
 from tranibor_contracts import InboundEvent, InboundEventType, wire
+from tranibor_contracts.delivery import work_item_number
 
 from ..forge_events import (
     CHECK_COMPLETED,
@@ -304,15 +305,10 @@ def _workflow_run(delivery_id: str, payload: dict[str, Any]) -> list[InboundEven
     )
 
 
-BRANCH_KEY_RE = re.compile(r"choregos/(?P<number>\d+)")
-
-
 def _work_item_from_branch(branch: str, payload: dict[str, Any]) -> str | None:
-    """`choregos/123-slug` designates ticket #123 of the repository."""
-    match = BRANCH_KEY_RE.search(branch or "")
-    if match is None:
-        return None
-    return f"{_repo_slug(payload)}#{match.group('number')}"
+    """`tranibor/123-slug` designates ticket #123 of the repository."""
+    number = work_item_number(branch)
+    return f"{_repo_slug(payload)}#{number}" if number else None
 
 
 _HANDLERS = {

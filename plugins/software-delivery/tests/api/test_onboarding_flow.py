@@ -53,7 +53,7 @@ async def _merged_work_item(client: AsyncClient, number: int, labels: list[str])
         "number": 100 + number,
         "merged": True,
         "html_url": f"https://github.com/northwind/billing-api/pull/{number}",
-        "head": {"ref": f"choregos/{number}-x", "sha": f"sha{number}"},
+        "head": {"ref": f"tranibor/{number}-x", "sha": f"sha{number}"},
         "base": {"ref": "main"},
         "labels": [],
     }

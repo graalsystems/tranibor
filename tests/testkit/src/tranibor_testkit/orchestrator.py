@@ -177,7 +177,7 @@ async def setup(tmp_path: Any, monkeypatch: pytest.MonkeyPatch) -> AsyncIterator
         adapters.scm.set_diff(
             "northwind/billing-api",
             "main",
-            "choregos/123",
+            "tranibor/123",
             [("src/orders/total.py", 20, 4), ("tests/orders/test_total.py", 30, 0)],
         )
 

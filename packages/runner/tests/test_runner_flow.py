@@ -102,10 +102,10 @@ async def test_the_work_of_the_previous_steps_is_not_charged_to_the_run(
     git("clone", str(toy_repo), str(previous_step), cwd=tmp_path)
     git("config", "user.email", "framing@test", cwd=previous_step)
     git("config", "user.name", "framing", cwd=previous_step)
-    git("checkout", "-b", "choregos/1-total", cwd=previous_step)
+    git("checkout", "-b", "tranibor/1-total", cwd=previous_step)
     (previous_step / "src" / "billing.py").write_text("RATE = 0.3\n", encoding="utf-8")
     git("commit", "-am", "framing step", cwd=previous_step)
-    git("push", "origin", "choregos/1-total", cwd=previous_step)
+    git("push", "origin", "tranibor/1-total", cwd=previous_step)
 
     outcome, client = await execute(
         stage_input,

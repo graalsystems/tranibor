@@ -7,7 +7,7 @@ import pathlib
 
 import pytest
 from pydantic import ValidationError
-from tranibor_contracts import Policy, Workflow, recorded, wire
+from tranibor_contracts import Policy, Workflow, delivery, recorded, wire
 from tranibor_contracts.open_lists import STORED
 
 
@@ -224,3 +224,26 @@ def test_an_event_is_read_back_under_the_new_type_only() -> None:
     with pytest.raises(ValueError, match="must match"):
         EVENT_TYPES.declare("choregos.r9c.declared", plugin="r9c")
     assert ChoregosEvent is TraniborEvent, "the former class name is another round's (ADR 0226)"
+
+
+@pytest.mark.parametrize(
+    "branch", ["tranibor/123-credit-notes", "refs/heads/tranibor/123", "choregos/123-credit-notes"]
+)
+def test_a_work_branch_names_its_work_item_under_either_prefix(branch: str) -> None:
+    """Every project created before the default moved keeps the `choregos/` its configuration states: its
+    pull requests and CI runs still reach their work item."""
+    assert delivery.work_item_number(branch) == "123"
+
+
+@pytest.mark.parametrize(
+    "branch", ["", None, "main", "fix/123", "tranibor/LEARNING-210", "netops/0123456789ab"]
+)
+def test_a_branch_without_a_number_under_the_prefix_names_no_work_item(branch: str | None) -> None:
+    assert delivery.work_item_number(branch) is None
+
+
+def test_a_new_repository_s_branches_begin_with_the_product_s_name() -> None:
+    """The default moves; a prefix the configuration states, the former one included, is kept as it is."""
+    url = "https://github.com/acme/billing.git"
+    assert delivery.RepoConfig(url=url).branch_prefix == "tranibor/"
+    assert delivery.RepoConfig(url=url, branch_prefix="choregos/").branch_prefix == "choregos/"

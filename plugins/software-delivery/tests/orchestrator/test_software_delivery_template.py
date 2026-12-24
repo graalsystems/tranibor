@@ -44,11 +44,11 @@ async def test_dev_simple_goes_from_the_work_item_to_its_merge_without_a_human(
 ) -> None:
     project_id = await create_dev_project(setup)
     item_id, tracker_key = await create_ticket(setup, project_id, 7, "dev-simple")
-    setup.adapters.scm.set_diff(REPOSITORY, "main", "choregos/7", [("src/billing/total.py", 12, 3)])
+    setup.adapters.scm.set_diff(REPOSITORY, "main", "tranibor/7", [("src/billing/total.py", 12, 3)])
     setup.adapters.executor.handler = scripted_agents(
         {
             "t-triage": lambda: stage_result("small", outputs={"size": "S", "risk": "low"}),
-            "t-implement": lambda: stage_result("fixed", artifacts={"branch": "choregos/7"}),
+            "t-implement": lambda: stage_result("fixed", artifacts={"branch": "tranibor/7"}),
             "t-test": lambda: stage_result("tests pass", outputs={"test_report": "412 passed"}),
             "t-review": verdict_result("review", review_markdown="Looks right."),
         }
@@ -103,7 +103,7 @@ async def test_dev_complex_waits_for_three_human_decisions_and_the_approved_plan
     setup.adapters.scm.set_diff(
         REPOSITORY,
         "main",
-        "choregos/9",
+        "tranibor/9",
         [
             ("src/billing/queue.py", 120, 4),
             ("docs/billing/queue.md", 14, 0, "@@ -0,0 +1 @@\n+Invoices are queued."),
@@ -121,19 +121,19 @@ async def test_dev_complex_waits_for_three_human_decisions_and_the_approved_plan
                 },
             ),
             "t-plan": lambda: stage_result("plan", outputs={"plan_markdown": "1. queue"}),
-            "t-implement": lambda: stage_result("done", artifacts={"branch": "choregos/9"}),
+            "t-implement": lambda: stage_result("done", artifacts={"branch": "tranibor/9"}),
             "t-test": lambda: stage_result("tests pass", outputs={"test_report": "420 passed"}),
             "t-document": lambda: stage_result(
                 "documented",
                 outputs={"docs_report": "- docs/billing/queue.md: queued sending"},
-                artifacts={"branch": "choregos/9"},
+                artifacts={"branch": "tranibor/9"},
             ),
             "t-review": verdict_result("review", review_markdown="Fine."),
             "t-security-review": verdict_result("security", security_review_markdown="No exposure."),
             "t-release-notes": lambda: stage_result(
                 "notes", outputs={"release_notes_markdown": "- Invoices are queued."}
             ),
-            "t-fix-ci": lambda: stage_result("flaky import fixed", artifacts={"branch": "choregos/9"}),
+            "t-fix-ci": lambda: stage_result("flaky import fixed", artifacts={"branch": "tranibor/9"}),
             "t-verify-prod": prod_verifier_result,
         }
     )
@@ -176,7 +176,7 @@ async def test_dev_complex_without_documentation_waits_for_a_person(
     it back to the writer twice, then to a person (S39-15)."""
     project_id = await create_dev_project(setup)
     item_id, tracker_key = await create_ticket(setup, project_id, 15, "dev-complex")
-    setup.adapters.scm.set_diff(REPOSITORY, "main", "choregos/15", [("src/billing/queue.py", 120, 4)])
+    setup.adapters.scm.set_diff(REPOSITORY, "main", "tranibor/15", [("src/billing/queue.py", 120, 4)])
     setup.adapters.executor.handler = scripted_agents(
         {
             "t-triage": lambda: stage_result("medium", outputs={"size": "M", "risk": "medium"}),
@@ -184,7 +184,7 @@ async def test_dev_complex_without_documentation_waits_for_a_person(
                 "spec", outputs={"spec_markdown": "## Spec", "allowed_paths": ["src/**", "docs/**"]}
             ),
             "t-plan": lambda: stage_result("plan", outputs={"plan_markdown": "1. queue"}),
-            "t-implement": lambda: stage_result("done", artifacts={"branch": "choregos/15"}),
+            "t-implement": lambda: stage_result("done", artifacts={"branch": "tranibor/15"}),
             "t-test": lambda: stage_result("tests pass", outputs={"test_report": "420 passed"}),
             "t-document": lambda: stage_result(
                 "nothing to say", outputs={"docs_report": "no documentation needed"}
@@ -215,7 +215,7 @@ async def test_study_merges_an_approved_madr_adr_and_goes_nowhere(
     project_id = await create_dev_project(setup)
     item_id, tracker_key = await create_ticket(setup, project_id, 11, "study")
     adr = ("docs/adr/0001-queue.md", 17, 0, PROPOSED_ADR)
-    setup.adapters.scm.set_diff(REPOSITORY, "main", "choregos/11", [adr])
+    setup.adapters.scm.set_diff(REPOSITORY, "main", "tranibor/11", [adr])
     setup.adapters.executor.handler = scripted_agents(study_results(PROPOSED_ADR))
     with temporal_env.auto_time_skipping_disabled():
         async with worker_factory():
@@ -223,7 +223,7 @@ async def test_study_merges_an_approved_madr_adr_and_goes_nowhere(
             await wait_for_state(ticket, "awaiting_decision")
             # The architect will set the status to `accepted`: the branch will carry it.
             accepted = PROPOSED_ADR.replace('status: "proposed"', 'status: "accepted"\n+date: 2026-10-07')
-            setup.adapters.scm.set_diff(REPOSITORY, "main", "choregos/11", [(adr[0], 18, 0, accepted)])
+            setup.adapters.scm.set_diff(REPOSITORY, "main", "tranibor/11", [(adr[0], 18, 0, accepted)])
             await decide(ticket)
             await wait_for_state(ticket, "in_pr")
             await report_ci_result(setup, ticket, "success", "ci-11")
@@ -251,14 +251,14 @@ async def test_study_renumbers_an_adr_whose_number_was_taken_before_the_merge(
     item_id, tracker_key = await create_ticket(setup, project_id, 13, "study")
     scm = setup.adapters.scm
     accepted = PROPOSED_ADR.replace('status: "proposed"', 'status: "accepted"\n+date: 2026-10-10')
-    scm.set_diff(REPOSITORY, "main", "choregos/13", [("docs/adr/0001-queue.md", 17, 0, PROPOSED_ADR)])
+    scm.set_diff(REPOSITORY, "main", "tranibor/13", [("docs/adr/0001-queue.md", 17, 0, PROPOSED_ADR)])
     acceptances: list[str] = []
 
     def accept() -> Any:
         # First time: the status becomes `accepted`. Second: the architect renumbers to 0002.
         path = "docs/adr/0001-queue.md" if not acceptances else "docs/adr/0002-queue.md"
         acceptances.append(path)
-        scm.set_diff(REPOSITORY, "main", "choregos/13", [(path, 18, 0, accepted)])
+        scm.set_diff(REPOSITORY, "main", "tranibor/13", [(path, 18, 0, accepted)])
         return stage_result("ADR accepted")
 
     setup.adapters.executor.handler = scripted_agents({**study_results(PROPOSED_ADR), "t-accept": accept})
@@ -289,7 +289,7 @@ async def test_an_adr_without_a_decision_outcome_does_not_pass(
     without_decision = PROPOSED_ADR.replace("+## Decision Outcome\n+\n", "")
     assert 'Chosen option: "' in without_decision and "Decision Outcome" not in without_decision
     setup.adapters.scm.set_diff(
-        REPOSITORY, "main", "choregos/12", [("docs/adr/0001-queue.md", 13, 0, without_decision)]
+        REPOSITORY, "main", "tranibor/12", [("docs/adr/0001-queue.md", 13, 0, without_decision)]
     )
     setup.adapters.executor.handler = scripted_agents(study_results(without_decision))
     with temporal_env.auto_time_skipping_disabled():

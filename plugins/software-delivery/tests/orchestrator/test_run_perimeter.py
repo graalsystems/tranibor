@@ -15,7 +15,7 @@ from tranibor_contracts.delivery import ResultDelivery
 pytestmark = pytest.mark.asyncio
 
 REPO = "northwind/billing-api"
-BRANCH = "choregos/123"
+BRANCH = "tranibor/123"
 RULE = {"name": "scope_respected", "params": {"paths": ["docs/adr/**"]}}
 
 

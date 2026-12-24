@@ -28,7 +28,7 @@ pytestmark = pytest.mark.asyncio
 
 HISTORIES = pathlib.Path(__file__).resolve().parents[4] / "tests" / "replay" / "histories"
 REPO = "northwind/billing-api"
-BRANCH = "choregos/123"
+BRANCH = "tranibor/123"
 NO_BRANCH = "no branch: the implementation changed nothing"
 
 

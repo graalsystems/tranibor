@@ -80,11 +80,11 @@ async def test_trigger_dispatches_with_inputs_and_finds_the_new_run() -> None:
             ("POST", f"/repos/{REPO}/actions/workflows/ci.yml/dispatches"): (204, None),
         }
     )
-    run_id = await ci(wire, inputs={"env": "ci"}).trigger(REPO, "choregos/12-fix", "")
+    run_id = await ci(wire, inputs={"env": "ci"}).trigger(REPO, "tranibor/12-fix", "")
     assert run_id == "11"  # the oldest run that did not exist before the dispatch
-    assert wire.body(1) == {"ref": "choregos/12-fix", "inputs": {"env": "ci"}}
+    assert wire.body(1) == {"ref": "tranibor/12-fix", "inputs": {"env": "ci"}}
     first = wire.requests[0].url.params
-    assert first["event"] == "workflow_dispatch" and first["branch"] == "choregos/12-fix"
+    assert first["event"] == "workflow_dispatch" and first["branch"] == "tranibor/12-fix"
     assert wire.requests[1].headers["Authorization"] == "Bearer t"
 
 
@@ -305,7 +305,7 @@ def test_a_workflow_run_webhook_becomes_a_ci_event() -> None:
             "name": "CI",
             "conclusion": "failure",
             "head_sha": SHA,
-            "head_branch": "choregos/12-fix",
+            "head_branch": "tranibor/12-fix",
             "event": "workflow_dispatch",
             "html_url": "https://github.test/run/7",
             "pull_requests": [{"number": 3}],

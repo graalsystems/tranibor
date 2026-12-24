@@ -17,7 +17,7 @@ NOTIFICATION = {
         "status": "SUCCESS",
         "scm": {
             "url": "https://github.com/northwind/app.git",
-            "branch": "origin/choregos/12-fix",
+            "branch": "origin/tranibor/12-fix",
             "commit": "abc",
         },
     },

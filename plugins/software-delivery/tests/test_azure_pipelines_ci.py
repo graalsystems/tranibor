@@ -126,12 +126,12 @@ async def test_logs_are_the_steps_in_order_cut_to_the_tail(server: FakeAzureDevO
 async def test_queue_sends_the_branch_commit_parameters_and_variables(server: FakeAzureDevOpsServer) -> None:
     ci = adapter(server, pipeline="ci")
     run = await ci.queue(
-        "choregos/12-fix", commit=SHA, parameters={"deploy": "false"}, variables={"TICKET": "12"}
+        "tranibor/12-fix", commit=SHA, parameters={"deploy": "false"}, variables={"TICKET": "12"}
     )
     sent = server.runs[0]
     assert sent["pipeline"] == 7 and str(sent["id"]) == run
     assert sent["resources"] == {
-        "repositories": {"self": {"refName": "refs/heads/choregos/12-fix", "version": SHA}}
+        "repositories": {"self": {"refName": "refs/heads/tranibor/12-fix", "version": SHA}}
     }
     assert sent["templateParameters"] == {"deploy": "false"}
     assert sent["variables"] == {"TICKET": {"value": "12", "isSecret": False}}
@@ -178,7 +178,7 @@ def build_complete(**resource: object) -> bytes:
                 "id": 55,
                 "status": "completed",
                 "result": "succeeded",
-                "sourceBranch": "refs/heads/choregos/12-fix",
+                "sourceBranch": "refs/heads/tranibor/12-fix",
                 "sourceVersion": SHA,
                 "definition": {"id": 7, "name": "ci"},
                 "project": {"name": "Billing"},
@@ -197,7 +197,7 @@ def test_build_complete_becomes_a_ci_event_for_the_work_item(server: FakeAzureDe
     assert [e.type for e in events] == ["ci.run.succeeded"]
     event = events[0]
     assert (event.work_item_key, event.project_slug, event.delivery_id) == ("12", "billing", "4")
-    assert event.payload["sha"] == SHA and event.payload["branch"] == "choregos/12-fix"
+    assert event.payload["sha"] == SHA and event.payload["branch"] == "tranibor/12-fix"
     assert event.payload["run_id"] == 55 and event.payload["url"].endswith("buildId=55")
 
 
@@ -233,7 +233,7 @@ def run_state(state: str, result: str | None = None) -> bytes:
                     },
                 },
                 "project": {"name": "Billing"},
-                "repositories": [{"refName": "refs/heads/choregos/12-fix", "version": SHA}],
+                "repositories": [{"refName": "refs/heads/tranibor/12-fix", "version": SHA}],
             },
         }
     ).encode()

@@ -142,7 +142,7 @@ def test_measured_evidence_overwrites_declared_evidence() -> None:
     completed = complete_result(
         declared,
         measured=Evidence(tests_passed=False, tests_run=12, tests_failed=3),
-        artifacts=Artifacts(branch="choregos/1"),
+        artifacts=Artifacts(branch="tranibor/1"),
         diagnostics=Diagnostics(turns=4),
     )
     assert completed.evidence.value("tests_passed") is False
@@ -455,7 +455,7 @@ def _minimal_stage_input(path: Path) -> Any:
         work_item=WorkItemRef(key="northwind/demo#1", title="Titre"),
         transition=TransitionRef(id="t", role="implement", **{"from": "ready"}, to="in_progress"),
         delivery=StageDelivery(
-            repo=Repository(url=str(path), base_branch="main", work_branch="choregos/1"),
+            repo=Repository(url=str(path), base_branch="main", work_branch="tranibor/1"),
             commands=Commands(test="make test"),
         ),
         agent=AgentRef(backend="codex"),

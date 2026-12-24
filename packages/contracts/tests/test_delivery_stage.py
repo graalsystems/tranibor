@@ -31,7 +31,7 @@ def _input(**changes: Any) -> dict[str, Any]:
 def test_a_stage_input_holds_its_repository_and_commands_in_its_section() -> None:
     model = StageInput.model_validate(_input())
     repository = repository_of(model)
-    assert repository is not None and repository.work_branch == "choregos/123-avoirs-total"
+    assert repository is not None and repository.work_branch == "tranibor/123-avoirs-total"
     assert commands_of(model).test == "make test"
     dump = model.model_dump(mode="json", by_alias=True, exclude_none=True)
     assert not FORMER_INPUT & set(dump) and not FORMER_COMMANDS & set(dump["project"])
@@ -68,7 +68,7 @@ def test_a_stage_result_holds_its_branch_and_commits_in_its_section_and_its_proo
     model = StageResult.model_validate(document)
     assert (
         model.artifacts.delivery is not None
-        and model.artifacts.delivery.branch == "choregos/123-avoirs-total"
+        and model.artifacts.delivery.branch == "tranibor/123-avoirs-total"
     )
     assert model.evidence.value("tests_run") == 412 and model.evidence.is_measured("tests_run")
     dump = model.model_dump(mode="json", by_alias=True, exclude_none=True)

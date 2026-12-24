@@ -80,14 +80,14 @@ async def test_an_adr_number_taken_during_the_ci_is_refused_when_the_ci_turns_gr
     item_id, tracker_key = await create_ticket(setup, project_id, 14, "study")
     scm = setup.adapters.scm
     accepted = PROPOSED_ADR.replace('status: "proposed"', 'status: "accepted"\n+date: 2026-10-14')
-    scm.set_diff(REPOSITORY, "main", "choregos/14", [("docs/adr/0001-queue.md", 17, 0, PROPOSED_ADR)])
+    scm.set_diff(REPOSITORY, "main", "tranibor/14", [("docs/adr/0001-queue.md", 17, 0, PROPOSED_ADR)])
     acceptances: list[str] = []
 
     def accept() -> Any:
         # First time: the status becomes `accepted`. Second: the architect renumbers to 0002.
         path = "docs/adr/0001-queue.md" if not acceptances else "docs/adr/0002-queue.md"
         acceptances.append(path)
-        scm.set_diff(REPOSITORY, "main", "choregos/14", [(path, 18, 0, accepted)])
+        scm.set_diff(REPOSITORY, "main", "tranibor/14", [(path, 18, 0, accepted)])
         return stage_result("ADR accepted")
 
     setup.adapters.executor.handler = scripted_agents({**study_results(PROPOSED_ADR), "t-accept": accept})

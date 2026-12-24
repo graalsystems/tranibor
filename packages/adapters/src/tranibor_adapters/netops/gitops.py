@@ -8,7 +8,7 @@ What runs in production is what was merged (ADR 0006) and what Argo CD syncs fro
 (ADR 0009).
 
 The branch says which work item the change belongs to. When the action comes from a work item of
-the GitOps repository itself, the branch is `choregos/<number>-netops-…`: the forge's webhook maps
+the GitOps repository itself, the branch is `tranibor/<number>-netops-…`: the forge's webhook maps
 the merged pull request back to that work item (`github_events._work_item_from_branch`). Otherwise the
 branch is `netops/<key>` and the pull request is merged by the repository's own process.
 """
@@ -18,6 +18,8 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from typing import Any
+
+from tranibor_contracts.delivery import BRANCH_PREFIX
 
 from ..errors import AdapterError
 
@@ -39,7 +41,7 @@ class GitOpsTarget:
 def branch_for(repo: str, action_key: str, work_item_key: str | None) -> str:
     match = _ISSUE.match(work_item_key or "")
     if match and match.group("repo") == repo:
-        return f"choregos/{match.group('number')}-netops-{action_key[:8]}"
+        return f"{BRANCH_PREFIX}{match.group('number')}-netops-{action_key[:8]}"
     return f"netops/{action_key[:12]}"
 
 

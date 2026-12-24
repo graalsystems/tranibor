@@ -41,7 +41,7 @@ async def run_work_item_to_the_merge(setup: Fixture, temporal_env: Any) -> Any:
     for result in (
         stage_result("spec", outputs={"size": "M", "risk": "low", "spec_markdown": "## Spec"}),
         stage_result(
-            "implemented", artifacts={"branch": "choregos/123", "commits": ["fix(orders): credit notes"]}
+            "implemented", artifacts={"branch": "tranibor/123", "commits": ["fix(orders): credit notes"]}
         ),
         stage_result("verified"),
     ):

@@ -102,7 +102,7 @@ async def seed() -> tuple[str, str, Any]:
     scm.set_diff(
         "northwind/billing-api",
         "main",
-        "choregos/123",
+        "tranibor/123",
         [("src/orders/total.py", 24, 6), ("tests/orders/test_total.py", 38, 0)],
     )
     cd.set_health("billing-api", "Healthy")
@@ -137,7 +137,7 @@ async def seed() -> tuple[str, str, Any]:
         StageResult(
             status=StageStatus.DONE,
             summary="credits deducted from the total; 3 tests added",
-            artifacts={"branch": "choregos/123", "commits": ["fix(orders): deduct credits from the total"]},
+            artifacts={"branch": "tranibor/123", "commits": ["fix(orders): deduct credits from the total"]},
             evidence=evidence(),
             findings=[
                 {

@@ -103,7 +103,7 @@ def stage_input(toy_repo: Path, tmp_path: Path) -> StageInput:
         transition=TransitionRef(id="t-implement", role="implement", **{"from": "ready"}, to="in_progress"),
         delivery=StageDelivery(
             repo=Repository(
-                url=str(toy_repo), base_branch="main", work_branch="choregos/1-total", clone_depth=10
+                url=str(toy_repo), base_branch="main", work_branch="tranibor/1-total", clone_depth=10
             ),
             commands=Commands(test="make test", lint="make lint", typecheck="make typecheck"),
         ),

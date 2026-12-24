@@ -229,7 +229,7 @@ def test_a_merged_merge_request_comes_up() -> None:
                 "iid": 4,
                 "action": "merge",
                 "state": "merged",
-                "source_branch": "choregos/12-avoirs",
+                "source_branch": "tranibor/12-avoirs",
                 "target_branch": "main",
                 "last_commit": {"id": "abc123"},
                 "url": "https://gitlab.com/x/-/merge_requests/4",
@@ -251,7 +251,7 @@ def test_a_failed_pipeline_comes_up_as_ci() -> None:
             object_attributes={
                 "id": 77,
                 "status": "failed",
-                "ref": "choregos/12-avoirs",
+                "ref": "tranibor/12-avoirs",
                 "sha": "abc123",
             },
         ),
@@ -262,10 +262,10 @@ def test_a_failed_pipeline_comes_up_as_ci() -> None:
 
 @pytest.mark.usefixtures("no_forge_types")
 def test_without_the_software_delivery_plugin_a_merge_request_or_a_pipeline_is_not_delivered() -> None:
-    merged = {"iid": 4, "action": "merge", "state": "merged", "source_branch": "choregos/12-avoirs"}
+    merged = {"iid": 4, "action": "merge", "state": "merged", "source_branch": "tranibor/12-avoirs"}
     request = _payload(object_kind="merge_request", object_attributes=merged)
     assert parse_gitlab_event("Merge Request Hook", "u", request) == []
-    failed = {"id": 77, "status": "failed", "ref": "choregos/12-avoirs", "sha": "abc123"}
+    failed = {"id": 77, "status": "failed", "ref": "tranibor/12-avoirs", "sha": "abc123"}
     pipeline = _payload(object_kind="pipeline", object_attributes=failed)
     assert parse_gitlab_event("Pipeline Hook", "u", pipeline) == []
 

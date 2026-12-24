@@ -64,7 +64,7 @@ def pull_request(
     repository: str = "billing-api",
     *,
     notification: str = "n-1",
-    branch: str = "choregos/7-fix",
+    branch: str = "tranibor/7-fix",
 ) -> dict[str, Any]:
     return {
         "notificationId": notification,
@@ -88,7 +88,7 @@ def build_complete(team_project: str, *, notification: str = "b-1") -> dict[str,
         "resource": {
             "id": 55,
             "result": "succeeded",
-            "sourceBranch": "refs/heads/choregos/7-fix",
+            "sourceBranch": "refs/heads/tranibor/7-fix",
             "sourceVersion": "a" * 40,
             "definition": {"id": 7},
             "project": {"name": team_project},

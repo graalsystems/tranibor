@@ -45,10 +45,10 @@ async def test_trigger_asks_a_crumb_then_queues_the_build_with_parameters() -> N
     queued = respx.post(f"{BASE}/job/team/job/app/buildWithParameters").mock(
         return_value=httpx.Response(201, headers={"Location": f"{BASE}/queue/item/731/"})
     )
-    run = await adapter(parameters={"ENV": "ci"}).trigger("northwind/app", "choregos/12-fix", "")
+    run = await adapter(parameters={"ENV": "ci"}).trigger("northwind/app", "tranibor/12-fix", "")
     request = queued.calls[0].request
     assert run == "queue:731"
-    assert request.url.params["BRANCH"] == "choregos/12-fix" and request.url.params["ENV"] == "ci"
+    assert request.url.params["BRANCH"] == "tranibor/12-fix" and request.url.params["ENV"] == "ci"
     assert request.headers["Jenkins-Crumb"] == "c-1"
     assert request.headers["Authorization"].startswith("Basic ")  # the user and its API token
 
@@ -84,10 +84,10 @@ async def test_a_crumb_failure_other_than_absence_is_not_hidden() -> None:
 @respx.mock
 async def test_a_multibranch_job_is_built_on_the_branch_and_sends_no_ref_parameter() -> None:
     respx.get(f"{BASE}/crumbIssuer/api/json").mock(return_value=httpx.Response(404))
-    queued = respx.post(f"{BASE}/job/app/job/choregos%2F12-fix/build").mock(
+    queued = respx.post(f"{BASE}/job/app/job/tranibor%2F12-fix/build").mock(
         return_value=httpx.Response(201, headers={"Location": f"{BASE}/queue/item/9/"})
     )
-    run = await adapter("app", multibranch=True).trigger("r", "choregos/12-fix", "")
+    run = await adapter("app", multibranch=True).trigger("r", "tranibor/12-fix", "")
     assert run == "queue:9" and not dict(queued.calls[0].request.url.params)
 
 
@@ -256,13 +256,13 @@ async def test_status_for_a_multibranch_job_looks_through_its_branches() -> None
             json={
                 "jobs": [
                     {"name": "main", "builds": [_build(3, "SUCCESS", "e" * 40)]},
-                    {"name": "choregos%2F12-fix", "builds": [_build(1, "FAILURE", SHA)]},
+                    {"name": "tranibor%2F12-fix", "builds": [_build(1, "FAILURE", SHA)]},
                 ]
             },
         )
     )
     status = await adapter("app", multibranch=True).status_for("r", SHA)
-    assert status.state == "failure" and status.runs[0].name == "app/choregos%2F12-fix"
+    assert status.state == "failure" and status.runs[0].name == "app/tranibor%2F12-fix"
 
 
 @respx.mock
@@ -284,7 +284,7 @@ def test_a_notification_plugin_payload_becomes_a_ci_event() -> None:
             "parameters": {},
             "scm": {
                 "url": "https://github.com/northwind/app.git",
-                "branch": "origin/choregos/12-fix",
+                "branch": "origin/tranibor/12-fix",
                 "commit": SHA,
             },
         },

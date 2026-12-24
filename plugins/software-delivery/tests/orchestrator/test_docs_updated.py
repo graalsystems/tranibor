@@ -20,14 +20,14 @@ async def test_the_diff_reaches_the_documentation_gate(setup: Any) -> None:
     setup.adapters.scm.set_diff(
         "northwind/billing-api",
         "main",
-        "choregos/123",
+        "tranibor/123",
         [("src/x.py", 10, 0), ("docs/x.md", 5, 0, PATCH)],
     )
     [ok] = await evaluate_gates(payload)
     assert ok["passed"] is True, ok["detail"]
     assert "diff unavailable" not in ok["detail"]
 
-    setup.adapters.scm.set_diff("northwind/billing-api", "main", "choregos/123", [("src/x.py", 10, 0)])
+    setup.adapters.scm.set_diff("northwind/billing-api", "main", "tranibor/123", [("src/x.py", 10, 0)])
     [refused] = await evaluate_gates(payload)
     assert refused["passed"] is False
     assert "diff unavailable" not in refused["detail"]

@@ -23,7 +23,7 @@ async def test_default_simple_full_traversal(setup: Fixture, temporal_env: Any, 
         setup.adapters,
         stage_result("spec written", outputs={"size": "M", "risk": "low", "spec_markdown": "## Spec"}),
         stage_result(
-            "implemented", artifacts={"branch": "choregos/123", "commits": ["fix(orders): credit notes"]}
+            "implemented", artifacts={"branch": "tranibor/123", "commits": ["fix(orders): credit notes"]}
         ),
         stage_result("verified"),
     )
