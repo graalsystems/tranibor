@@ -20,6 +20,7 @@ from sqlalchemy import (
     UniqueConstraint,
     false,
     func,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship, synonym
 
@@ -208,7 +209,8 @@ class Run(Base, PkMixin, TimestampMixin):
         Index("ix_runs_project_status", "project_id", "status"),
         CheckConstraint(EXECUTED_AT_CHECK, name="executed_at"),
         CheckConstraint(_one_of("credential", RUN_CREDENTIALS), name="credential"),
-        Index("ix_runs_ended_at", "ended_at"),
+        # `services.run_audit.ended_at`: what the summary pass and the retention filter and order on.
+        Index("ix_runs_ended", text("coalesce(ended_at, started_at, created_at)"), "id"),
     )
 
     # A run's identifier is NOT a UUID: it is deterministic and readable,

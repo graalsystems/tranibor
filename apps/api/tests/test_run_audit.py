@@ -7,6 +7,7 @@ import asyncio
 from datetime import timedelta
 from typing import Any
 
+import pytest
 from sqlalchemy import select
 from tranibor_api.db.models import (
     Action,
@@ -157,6 +158,23 @@ async def test_a_run_longer_than_the_recent_window_is_left_to_the_retention(
     async with session_scope(orgs="*") as session:
         run = await session.get(Run, run_id)
         assert run is not None and run.finish_audited_at is None
+
+
+async def test_runs_that_fail_do_not_keep_the_recent_ones_waiting(
+    project: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    stuck = [await ended(project, ago=timedelta(hours=2)) for _ in range(3)]
+    good = [await ended(project), await ended(project)]
+    summarise = run_audit.summarise
+
+    async def refusing(session: Any, run_id: str, **kwargs: Any) -> bool:
+        if run_id in stuck:
+            raise RuntimeError("the audit log does not take it")
+        return await summarise(session, run_id, **kwargs)
+
+    monkeypatch.setattr(run_audit, "summarise", refusing)
+    assert await run_audit.record_finished(limit=2) == 2
+    assert {e.target_id for e in await entries()} == set(good)
 
 
 async def test_an_erasure_writes_the_runs_the_pass_had_not_written(project: dict[str, Any]) -> None:

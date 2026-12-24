@@ -176,6 +176,33 @@ async def test_a_run_whose_summary_fails_keeps_its_detail(
         assert run is not None and run.finish_audited_at is None
 
 
+async def test_runs_that_never_get_a_summary_do_not_keep_the_others_waiting(
+    project: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    stuck = [await a_past_run(project, age=OLD + timedelta(days=2)) for _ in range(3)]
+    good = [await a_past_run(project) for _ in range(3)]
+    summarise = run_audit.summarise
+
+    async def refusing(session: Any, run_id: str, **kwargs: Any) -> bool:
+        if run_id in stuck:
+            raise RuntimeError("the audit log does not take it")
+        return await summarise(session, run_id, **kwargs)
+
+    monkeypatch.setattr(run_audit, "summarise", refusing)
+    monkeypatch.setattr(data_retention, "RUNS_PER_BATCH", 2)
+    result = await DataPruner({"run_detail": 100}, pause_s=0).run_pass()
+
+    assert result.backfilled == 3 and result.rows["run_detail"] == 9
+    assert result.failed == ["run_detail"]
+    async with session_scope(orgs="*") as session:
+        done = await session.get(RetentionPass, "run_detail")
+        assert done is not None and done.failed is True and done.deleted == 9
+    for run_id in stuck:
+        assert await count(RunEvent, RunEvent.run_id == run_id) == 4
+    for run_id in good:
+        assert await count(RunEvent, RunEvent.run_id == run_id) == 1
+
+
 async def test_the_other_kinds_go_by_age_in_batches(project: dict[str, Any]) -> None:
     await rows_of_every_kind(project)
     models = (Event, WebhookDelivery, ReceivedEvent, NetworkDecision)

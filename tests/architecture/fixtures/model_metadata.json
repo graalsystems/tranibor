@@ -19073,9 +19073,10 @@
     false
    ],
    [
-    "ix_runs_ended_at",
+    "ix_runs_ended",
     [
-     "runs.ended_at"
+     "coalesce(ended_at, started_at, created_at)",
+     "runs.id"
     ],
     false
    ],

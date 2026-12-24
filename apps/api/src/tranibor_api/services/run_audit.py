@@ -25,7 +25,7 @@ from datetime import datetime, timedelta
 from typing import Any
 
 from prometheus_client import Counter as PromCounter
-from sqlalchemy import ColumnElement, func, or_, select, update
+from sqlalchemy import ColumnElement, and_, func, or_, select, true, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_core import utcnow
 from tranibor_core.domain import aware
@@ -182,10 +182,43 @@ async def summarise(session: AsyncSession, run_id: str, *, backfilled: bool = Fa
     return True
 
 
-async def summarise_each(run_ids: list[str], *, backfilled: bool, scope: Scope = session_scope) -> int:
+async def summarise_pages(
+    *where: ColumnElement[bool],
+    backfilled: bool,
+    page: int,
+    limit: int | None = None,
+    pause_s: float = 0.0,
+    scope: Scope = session_scope,
+) -> tuple[int, int]:
+    """The entries of the runs of `where` that have none, the oldest first, `page` runs at a time: how many
+    were written, and how many failed. Stops once `limit` are written. A cursor moves past the runs that
+    fail, so that they never keep the others waiting."""
+    written = failed = 0
+    after: ColumnElement[bool] = true()
+    while limit is None or written < limit:
+        async with scope(orgs=ALL_ORGS) as session:
+            found = (
+                await session.execute(
+                    select(Run.id, ended_at())
+                    .where(*unsummarised(), *where, after)
+                    .order_by(ended_at(), Run.id)
+                    .limit(page)
+                )
+            ).all()
+        done, refused = await summarise_each([run_id for run_id, _ in found], backfilled, scope)
+        written, failed = written + done, failed + refused
+        if len(found) < page:
+            break
+        last_id, last_end = found[-1]
+        after = or_(ended_at() > last_end, and_(ended_at() == last_end, Run.id > last_id))
+        await asyncio.sleep(pause_s)
+    return written, failed
+
+
+async def summarise_each(run_ids: list[str], backfilled: bool, scope: Scope) -> tuple[int, int]:
     """One transaction per run: a run that fails does not stop the others, and no transaction holds the
-    heads of several organisations' audit chains."""
-    written = 0
+    heads of several organisations' audit chains. How many were written, and how many failed."""
+    written = failed = 0
     for run_id in run_ids:
         try:
             async with scope(orgs=ALL_ORGS) as session:
@@ -193,12 +226,13 @@ async def summarise_each(run_ids: list[str], *, backfilled: bool, scope: Scope =
         except asyncio.CancelledError:
             raise
         except Exception as error:
+            failed += 1
             failures_total.inc()
             log.warning("run.summary_failed", run_id=run_id, error=str(error)[:200])
             continue
         written += done
         recorded_total.inc(done)
-    return written
+    return written, failed
 
 
 async def summarise_before_erasure(session: AsyncSession, project_id: str) -> int:
@@ -220,25 +254,18 @@ async def summarise_before_erasure(session: AsyncSession, project_id: str) -> in
 async def record_finished(
     *, now: datetime | None = None, limit: int = 200, scope: Scope = session_scope
 ) -> int:
-    """The recent runs that have settled and have no entry, at most `limit`; how many were written."""
+    """The recent runs that have settled and have no entry, about `limit` at most; how many were written."""
     moment = now or utcnow()
-    async with scope(orgs=ALL_ORGS) as session:
-        ids = list(
-            (
-                await session.execute(
-                    select(Run.id)
-                    .where(
-                        *unsummarised(),
-                        ended_at() <= moment - SETTLE,
-                        ended_at() >= moment - RECENT,
-                        or_(Run.spend_collected.is_(True), ended_at() <= moment - SPEND_WAIT),
-                    )
-                    .order_by(ended_at())
-                    .limit(limit)
-                )
-            ).scalars()
-        )
-    return await summarise_each(ids, backfilled=False, scope=scope)
+    written, _ = await summarise_pages(
+        ended_at() <= moment - SETTLE,
+        ended_at() >= moment - RECENT,
+        or_(Run.spend_collected.is_(True), ended_at() <= moment - SPEND_WAIT),
+        backfilled=False,
+        page=limit,
+        limit=limit,
+        scope=scope,
+    )
+    return written
 
 
 async def run_audit_loop(interval_s: float) -> None:

@@ -85,7 +85,7 @@ deleted_total = PromCounter(
 )
 failures_total = PromCounter(
     "tranibor_data_retention_failures_total",
-    "Data retention passes of one kind that raised an error (this process)",
+    "Data retention passes of one kind that raised an error or left a run without its summary (this process)",
     ["kind"],
     registry=registry,
 )
@@ -171,7 +171,8 @@ class DataPruner:
                 raise
             except Exception as error:
                 failures_total.labels(kind=key).inc()
-                result.failed.append(key)
+                if key not in result.failed:
+                    result.failed.append(key)
                 log.warning("data.retention.failed", kind=key, error=str(error)[:300])
             if not dry_run:
                 await self._remember(key, result.rows.get(key, 0), key in result.failed)
@@ -242,23 +243,18 @@ class DataPruner:
                 result.rows[RUN_DETAIL] = int(lines.scalar_one())
                 result.backfilled = int(missing.scalar_one())
             return
-        # The summaries first: a run that cannot get one keeps its detail.
-        while True:
-            async with self._scope(orgs=ALL_ORGS) as session:
-                ids = list(
-                    (
-                        await session.execute(
-                            select(Run.id)
-                            .where(*self._expired_runs(), *run_audit.unsummarised())
-                            .limit(RUNS_PER_BATCH)
-                        )
-                    ).scalars()
-                )
-            written = await run_audit.summarise_each(ids, backfilled=True, scope=self._scope)
-            result.backfilled += written
-            if len(ids) < RUNS_PER_BATCH or not written:
-                break
-            await asyncio.sleep(self.pause_s)
+        # The summaries first: a run that cannot get one keeps its detail, and the pass says it failed.
+        result.backfilled, failed = await run_audit.summarise_pages(
+            *self._expired_runs(),
+            backfilled=True,
+            page=RUNS_PER_BATCH,
+            pause_s=self.pause_s,
+            scope=self._scope,
+        )
+        if failed:
+            failures_total.labels(kind=RUN_DETAIL).inc()
+            result.failed.append(RUN_DETAIL)
+            log.warning("data.retention.summaries_failed", runs=failed)
         while True:
             async with self._scope(orgs=ALL_ORGS) as session:
                 runs = list(

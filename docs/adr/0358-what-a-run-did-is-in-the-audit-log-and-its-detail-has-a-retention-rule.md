@@ -42,8 +42,8 @@ SHA-256 of its id: whoever holds the run can find the entry, and the entry does 
   network decisions (30), assistants' tool reads (90). `0`, the default of every kind, keeps for ever. A rule
   below its floor stops the API at start-up and the chart at render time.
 - Run detail goes only for an ended run past the rule **that has its entry**; a run without one gets it first,
-  marked `backfilled`. The gates' verdicts (`gate.outcome`) stay: they are the evidence of what let the work
-  item go on.
+  marked `backfilled`; one that cannot get it keeps its detail, does not hold the others back, and the pass is
+  reported failed. The gates' verdicts (`gate.outcome`) stay: they are the evidence of what let the work item go on.
 - The audit log and the cost ledger have no rule here.
 - Deletes are in batches, `FOR UPDATE SKIP LOCKED` on PostgreSQL, with a pause; one replica runs the pass of an
   interval.
@@ -63,7 +63,7 @@ accepted as nothing.
   gauge. The entry, the run's row and the cost ledger stay.
 - The entry's writes come from governed actions that went out; what an agent's own built-in tools did is not in
   it.
-- The first upgrade records only the runs that ended in the last seven days; older ones are recorded when the
-  run-detail rule reaches them.
+- The first upgrade records only the runs that ended in the last seven days, up to 200 a minute; older ones are
+  recorded when the run-detail rule reaches them.
 - The migration builds its indexes in the transaction: on a large `run_events`, writes wait while it does.
 - `audit_log.target_id` is widened to 128 characters: a run's id may be that long.

@@ -25,7 +25,6 @@ depends_on: str | Sequence[str] | None = None
 
 MARKS = ("finish_audited_at", "compacted_at", "detail_pruned_at")
 INDEXES = (
-    ("ix_runs_ended_at", "runs", "ended_at"),
     ("ix_run_events_ts", "run_events", "ts"),
     ("ix_events_ts", "events", "ts"),
     ("ix_webhook_deliveries_ts", "webhook_deliveries", "ts"),
@@ -33,6 +32,10 @@ INDEXES = (
     ("ix_network_decisions_last_at", "network_decisions", "last_at"),
     ("ix_assistant_reads_at", "assistant_reads", "at"),
 )
+
+
+#: When a run ended, as `run_audit.ended_at` reads it: what the summary pass and the rules filter and order on.
+ENDED = sa.text("coalesce(ended_at, started_at, created_at)")
 
 
 def upgrade() -> None:
@@ -48,6 +51,7 @@ def upgrade() -> None:
     )
     for name, table, column in INDEXES:
         op.create_index(name, table, [column])
+    op.create_index("ix_runs_ended", "runs", [ENDED, "id"])
     with op.batch_alter_table("audit_log") as batch:
         batch.alter_column(
             "target_id", type_=sa.String(length=128), existing_type=sa.String(length=64), existing_nullable=True
@@ -55,6 +59,7 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    op.drop_index("ix_runs_ended", table_name="runs")
     for name, table, _ in INDEXES:
         op.drop_index(name, table_name=table)
     op.drop_table("retention_passes")
