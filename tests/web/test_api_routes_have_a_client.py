@@ -141,8 +141,6 @@ NO_CLIENT_YET: dict[str, str] = {
     "/orgs/{org}/agent-promotion-requests/{request_id}/refuse": "S105-18: the review in the agents registry",
     "/orgs/{org}/agent-promotion-requests/{request_id}/withdraw": "S105-18: the owner withdraws from the "
     "agent's page",
-    "/work-items/{id}/comments": "S63-83: the MCP door's `comment_work_item` and Ask's confirmed proposal "
-    "post through it; the console's work item page has no comment form yet",
     # S105-01: a member's space (ADR 0348); S105-05, S105-06 and S105-07 serve it, the console's My space and
     # Administration › Spaces (S105-10) call it.
     "/orgs/{org}/me/space": "My space (S105-10) shows it; S105-07 serves it",

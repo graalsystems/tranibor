@@ -336,6 +336,7 @@ export const project: Record<keyof typeof english, string> = {
     "Ce ticket est en pause pendant qu'elle y travaille en local, dans son propre outil de code. Il reprend quand elle le rend ou que la session se termine.", // lang: fr-ok
   "project.item.pendingMigration":
     "Passe au workflow {workflow} à la reprise : {by} l'a demandé {when}, pendant la pause.", // lang: fr-ok
+  "project.item.commentPosted": "Commentaire publié.", // lang: fr-ok
   "project.item.refused": "refusé", // lang: fr-ok
   "project.item.stopQuestion":
     "Arrêter ce dossier ? Son exécution est annulée et il quitte le workflow — il ne reprend pas, il faudra le déposer de nouveau.", // lang: fr-ok

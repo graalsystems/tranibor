@@ -5254,6 +5254,9 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
   }
   if (method === "GET" && /^\/projects\/[^/]+\/workflow-routing\/calibration$/.test(chemin ?? ""))
     return routingCalibrationDemo() as T;
+  // A person's comment on a work item (S63-83): the demo keeps it nowhere and posts it nowhere.
+  if (method === "POST" && /^\/work-items\/[^/]+\/comments$/.test(chemin ?? ""))
+    return { ref: "demo", tracker: "internal", posted_to_tracker: false, url: null } as T;
   // A ticket changes workflow (ADR 0123): the API's refusals, played in the same order.
   const rerouted = /^\/work-items\/([^/]+)\/actions$/.exec(chemin ?? "");
   if (method === "POST" && rerouted && (body as { action?: string } | undefined)?.action === "reroute") {

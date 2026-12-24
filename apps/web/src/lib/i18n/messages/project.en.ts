@@ -329,6 +329,7 @@ export const project = {
     "This work item is paused while they work on it locally, in their own coding tool. It resumes when they hand it back or the session ends.",
   "project.item.pendingMigration":
     "Moves to the workflow {workflow} when it resumes: {by} asked for it {when}, while it was paused.",
+  "project.item.commentPosted": "Comment posted.",
   "project.item.refused": "refused",
   "project.item.stopQuestion":
     "Stop this ticket? Its run is cancelled and it leaves the workflow — it does not resume, it has to be filed again.",

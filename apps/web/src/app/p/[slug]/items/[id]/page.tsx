@@ -50,6 +50,7 @@ import { Provenance } from "@/components/provenance";
 import { TrackerCard } from "@/components/who-writes";
 import { viaInWords } from "@/lib/who-writes";
 import { ChangeWorkflow } from "@/components/ticket/change-workflow";
+import { ItemComment } from "@/components/ticket/item-comment";
 import { NextStepBanner } from "@/components/ticket/next-step-banner";
 import { PendingMigrationNote } from "@/components/ticket/pending-migration";
 import { HeldByNote } from "@/components/ticket/held-by";
@@ -148,6 +149,9 @@ export default function WorkItemPage({
   if (item.error) return <ErrorNote>{(item.error as Error).message}</ErrorNote>;
   if (!item.data) return <Empty>{t("project.item.loading")}</Empty>;
   const data = item.data;
+  const tracker = (connectors.data ?? []).find(
+    (connector) => connector.kind === "tracker",
+  );
   const changeRequests = changeRequestsOf(data);
   const next = nextStep(data, journey.data, t);
   // The decision waiting would abandon the work item (#2401): the banner offers the replay first, and
@@ -679,14 +683,21 @@ export default function WorkItemPage({
               </Button>
             </div>
           )}
+          <ItemComment
+            slug={slug}
+            itemId={id}
+            // An imported work item has no issue outside (ADR 0216). Unread connectors: warn.
+            external={
+              !data.imported &&
+              (tracker ? tracker.type !== "internal" : connectors.isError)
+            }
+          />
         </Card>
       </div>
 
       <TrackerCard
         slug={slug}
-        tracker={(connectors.data ?? []).find(
-          (connector) => connector.kind === "tracker",
-        )}
+        tracker={tracker}
         initiatedBy={data.initiated_by}
         reporter={data.reporter}
         url={data.url}
