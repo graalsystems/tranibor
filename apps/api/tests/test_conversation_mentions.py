@@ -131,7 +131,7 @@ async def test_each_kind_read_is_told_to_the_turn_as_data_and_built_from_a_searc
     # What the console does: a mention is a hit's `kind` and `key`, nothing asked again.
     hits: list[dict[str, str]] = []
     for q in ("billing", "rounding", "launch", "handbook"):
-        groups = (await client.get(SEARCH, params={"q": q})).json()["groups"]
+        groups = (await client.post(SEARCH, json={"q": q})).json()["groups"]
         hits += [
             {"kind": hit["kind"], "ref": hit["key"]}
             for group in groups

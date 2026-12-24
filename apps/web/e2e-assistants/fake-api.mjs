@@ -224,8 +224,10 @@ createServer(async (req, res) => {
     return json(res, 200, { items: [] });
   }
   // The console's search (OR-1204-23, ADR 0266): an agent and a work item, whatever the words.
+  // What is searched comes in the body, as the API takes it: a GET with a query string is refused.
   if (/^\/orgs\/[^/]+\/search$/.test(path)) {
-    const q = url.searchParams.get("q") ?? "";
+    if (req.method !== "POST") return json(res, 405, { detail: "Method Not Allowed" });
+    const q = payload?.q ?? "";
     return json(res, 200, {
       q,
       groups: [

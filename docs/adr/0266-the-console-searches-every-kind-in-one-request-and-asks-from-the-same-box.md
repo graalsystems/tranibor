@@ -1,7 +1,7 @@
 # 0266 — The console searches every kind in one request, and asks the assistant from the same box
 
 - **Status**: accepted, 2026-12-04, by the product owner's review of the production console that day (item 23)
-- **Concerns**: `GET /orgs/{org}/search` (`searchOrganisation`, `apps/api/src/tranibor_api/routers/search.py`,
+- **Concerns**: `POST /orgs/{org}/search` (`searchOrganisation`, `apps/api/src/tranibor_api/routers/search.py`,
   `services/global_search.py`), `apps/web/src/components/search/global-search.tsx`, the top bar's field
   (`components/ask/ask-field.tsx`); amends ADR 0236 (its persistent non-modal side panel, S63-56, is replaced by
   this dialog; the question is still never in a URL)
@@ -20,7 +20,9 @@ the per-project kinds unsearchable for an organisation with many projects.
 
 ## Decision
 
-1. **One endpoint.** `GET /orgs/{org}/search?q=&limit=` answers the kinds the caller may read whose names
+1. **One endpoint.** `POST /orgs/{org}/search` with `{q, limit}` in the body (a `GET` with `q` in the query
+   string up to 0.34.6: the box searches while the person types, a question for the assistant included, and
+   an ingress or a proxy logs the query string of every request) answers the kinds the caller may read whose names
    contain `q` (case ignored), grouped by kind in a fixed order (projects, work items, agents, assistants,
    workflows, skills, knowledge bases, connectors, members), each cut to `limit` (5 by default, at most 20)
    with `more` when others match. A hit carries only what names it and opens its page: `kind`, `key`,
