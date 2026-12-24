@@ -54,6 +54,7 @@ from .agent_sessions import journal
 from .conversation_follow import start_following
 from .conversation_web import carry_mark
 from .handed_files import HandedFile
+from .spaces import held_by
 
 #: The tools of a launch are `launch__<name>`; a need may not be called `launch` (ADR 0158 point 1).
 PREFIX = "launch__"
@@ -152,6 +153,7 @@ async def person_of(session: AsyncSession, record: AgentSessionRecord) -> Princi
         display_name=user.display_name or "",
         org_roles=org_roles,
         project_roles=project_roles,
+        spaces=await held_by(session, user, {organisation.id: organisation.slug}),
         groups=[str(g) for g in (user.groups or [])],
     )
     # S63-48: a discussion opened through a project-bound token stays within that project (never wider).

@@ -19,6 +19,7 @@ from tranibor_adapters.fakes import FakeGateway
 from tranibor_adapters.fakes.model_server import FakeModelServer
 
 from .egress_support import as_person
+from .space_policy_kit import put_policy
 from .test_broker import TOOLS
 
 ORG = "/api/v1/orgs/northwind"
@@ -403,8 +404,7 @@ async def _policy(client: AsyncClient, project: dict[str, Any], **sections: dict
     policy = yaml.safe_load((await client.get(url)).json()["yaml"])
     for section, values in sections.items():
         policy[section] = {**(policy.get(section) or {}), **values}
-    saved = await client.put(url, json={"yaml": yaml.safe_dump(policy)})
-    assert saved.status_code == 200, saved.text
+    await put_policy(client, project["id"], yaml.safe_dump(policy))
 
 
 def _refuses(arguments: dict[str, Any]) -> dict[str, Any]:

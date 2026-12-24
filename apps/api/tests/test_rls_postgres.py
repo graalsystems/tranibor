@@ -1453,3 +1453,80 @@ async def test_knowledge_ocr_pages_stay_in_their_organisation(two_organisations:
     async with session_scope(orgs=["a"]) as session:
         pages = (await session.execute(select(KnowledgeOcrPage))).scalars()
         assert [p.text for p in pages] == ["Scanned contract"]
+
+
+async def test_an_organisation_viewer_controls_their_space_and_nobody_else_reads_it(
+    pg_app: Any, two_organisations: dict[str, str]
+) -> None:
+    """The owner of a space holds a role of their own (ADR 0348 §4, S105-04): an organisation viewer files,
+    pauses, stops and decides the work of their space and reads its spend, as the restricted application
+    role; another member of `a`, of any role, the administrator included, reads nothing of it (404)."""
+    from tranibor_api.db.models import CostLedger, Membership, Organization, User
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.rbac import SYSTEM
+    from tranibor_api.services.definitions import publish_workflow
+    from tranibor_api.services.spaces import space_of
+    from tranibor_core import utcnow
+
+    from .kits.assistant_tasks import WORKFLOW
+    from .kits.governed_actions import _action
+
+    viewer, others = (
+        "viewer@a.test",
+        {"admin@a.test": None, "dev@a.test": "contributor", "ro@a.test": "viewer"},
+    )
+    clients: dict[str, AsyncClient] = {}
+    try:
+        for email, role in [(viewer, "viewer"), *others.items()]:
+            clients[email] = AsyncClient(transport=ASGITransport(app=pg_app), base_url="http://test")
+            await login(clients[email], email)
+            if role is not None:
+                async with session_scope(orgs="*") as session:
+                    user = (await session.execute(select(User).where(User.email == email))).scalar_one()
+                    for row in (
+                        await session.execute(select(Membership).where(Membership.user_id == user.id))
+                    ).scalars():
+                        row.role = role
+        async with session_scope(orgs="*") as session:
+            a = (await session.execute(select(Organization).where(Organization.slug == "a"))).scalar_one()
+            owner = (await session.execute(select(User).where(User.email == viewer))).scalar_one()
+            space = await space_of(session, a, owner)
+            await publish_workflow(session, SYSTEM, space, WORKFLOW, source="template")
+            space_id = space.id
+
+        mine = clients[viewer]
+        created = await mine.post(
+            f"/api/v1/projects/{space_id}/work-items", json={"title": "Notes", "workflow": "morning-brief"}
+        )
+        assert created.status_code == 201, created.text
+        item = created.json()["id"]
+        for action in ("pause", "resume", "stop"):
+            answer = await mine.post(f"/api/v1/work-items/{item}/actions", json={"action": action})
+            assert answer.status_code == 202, (action, answer.text)
+        action_id = await _action(space_id, "Send the notes")
+        decided = await mine.post(
+            f"/api/v1/projects/{space_id}/actions/{action_id}/decision", json={"decision": "approve"}
+        )
+        assert decided.status_code == 200, decided.text
+        async with session_scope(orgs="*") as session:
+            session.add(
+                CostLedger(
+                    project_id=space_id, work_item_id=item, ts=utcnow(), cost_usd=0.75, cost_eur=0.75,
+                    tokens_in=1, tokens_out=1, kind="model", model="m", stage_role="brief",
+                )
+            )  # fmt: skip
+        spend = await mine.get("/api/v1/orgs/a/costs", params={"work_item": item})
+        assert spend.status_code == 200, spend.text
+        assert spend.json()["total"]["cost_usd"] == pytest.approx(0.75)
+
+        for email in others:
+            other = clients[email]
+            for path in ("/work-items", "/actions", f"/actions/{action_id}", "/policy"):
+                answer = await other.get(f"/api/v1/projects/{space_id}{path}")
+                assert answer.status_code == 404, (email, path, answer.text)
+            assert (await other.get(f"/api/v1/work-items/{item}")).status_code == 404, email
+            stop = await other.post(f"/api/v1/work-items/{item}/actions", json={"action": "stop"})
+            assert stop.status_code == 404, (email, stop.text)
+    finally:
+        for client in clients.values():
+            await client.aclose()
