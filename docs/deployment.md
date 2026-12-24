@@ -1019,6 +1019,14 @@ slots free. The project is a label, `tranibor/project`, on the run's Secret, cla
 before ADR 0333 names none and is never held back. `0`, the default, is no share. Under `k8s_job` it matters
 only with a `namespacePattern` the projects share.
 
+**An organisation's limit** ([ADR 0379](adr/0379-a-run-beyond-its-organisation-s-limit-of-agents-waits-for-a-place.md)).
+An extension may limit how many agents of an organisation work at once, all its projects and executors
+together; the core sets none. A run beyond it waits before it reaches the executor's queue, in the order above,
+with no budget reserved and for as long as it takes: `queue_timeout_minutes` starts once it has its place. `job`
+steps and `decision` steps are not counted, nor a run that waits, nor a sandbox suspended for a person's answer.
+Raising `maxActive` does nothing for such a run: the capacity card says how many of the waiting runs are held
+back by their organisation's limit (`queued_by_organisation_limit`).
+
 **Seeing it** ([ADR 0340](adr/0340-the-console-shows-the-runs-capacity-and-who-holds-it.md)). The console's
 Platform page opens with a "Run capacity" card (`GET /platform/capacity`): the runs holding an agent's or a
 job's slot and the runs waiting, per project, with the longest wait, read from the runs themselves. The
