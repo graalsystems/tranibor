@@ -24,6 +24,11 @@ A branch can also leave with its package. The ontology's did (ADR 0181, O4-1): a
 it still names one of its revisions in `alembic_version`, which Alembic can no longer resolve, and it
 would refuse to run at all. Before anything else, `env.py` forgets those rows
 (`forget_retired_revisions`), and a core migration drops the tables they had created.
+
+On an upgrade, the previous release still serves while the Job runs. A revision that alters a table every
+request reads waits for their transactions, and they then wait behind it (#3828). So on PostgreSQL a
+migration waits at most `LOCK_TIMEOUT` for a lock, and a run that a lock stopped is run again
+(`_on_free_locks`). One transaction holds all the revisions of a run: a stopped one has changed nothing.
 """
 
 from __future__ import annotations
@@ -31,14 +36,18 @@ from __future__ import annotations
 import os
 import pathlib
 import sys
-from collections.abc import Sequence
+import time
+from collections.abc import Callable, Sequence
 
 import sqlalchemy as sa
 from alembic import command
 from alembic.config import Config
 from alembic.script import ScriptDirectory
 from alembic.script.revision import Revision
+from sqlalchemy.exc import DBAPIError
 from tranibor_contracts import wire
+
+from .logging import get_logger
 
 #: The entry-point group where an extension declares its migrations. The value it points to is a
 #: path (`str` or `pathlib.Path`) to a directory of Alembic revisions. An extension that still declares
@@ -57,6 +66,42 @@ RETIRED_REVISIONS: dict[str, str] = {
     "onto0003": "f8a0b2c4d6e9",
 }
 VERSION_TABLE = "alembic_version"
+
+#: How long a migration waits for one lock. Requests that need the same table queue behind it meanwhile.
+LOCK_TIMEOUT = "5s"
+#: The pause before each new run after a lock stopped one, in seconds: five runs in all.
+LOCK_RETRY_PAUSES: tuple[float, ...] = (2, 5, 10, 20)
+#: What PostgreSQL answers when only a lock was in the way: the same run may pass a moment later. Any other
+#: error would come back the same.
+LOCK_SQLSTATES = {"55P03": "lock_not_available", "40P01": "deadlock_detected"}
+
+
+def bound_lock_waits(connection: sa.Connection) -> None:
+    """Bound the current transaction's waits for a lock, on PostgreSQL (SQLite has no such setting)."""
+    if connection.dialect.name == "postgresql":
+        connection.exec_driver_sql(f"SET LOCAL lock_timeout = '{LOCK_TIMEOUT}'")
+
+
+def _stopped_by_a_lock(error: DBAPIError) -> str | None:
+    return LOCK_SQLSTATES.get(str(getattr(error.orig, "sqlstate", None)))
+
+
+def _on_free_locks(migrate: Callable[[], None]) -> None:
+    """Run `migrate`, and again after a pause when a lock stopped it. Any other error is raised at once, and
+    so is the lock's once the pauses are spent."""
+    for pause in LOCK_RETRY_PAUSES:
+        try:
+            migrate()
+        except DBAPIError as error:
+            reason = _stopped_by_a_lock(error)
+            if reason is None:
+                raise
+            log = get_logger("tranibor.migrate")
+            log.warning("migration_waits_for_a_lock", reason=reason, retry_in_s=pause)
+        else:
+            return
+        time.sleep(pause)
+    migrate()
 
 
 def _names(value: str | Sequence[str] | None) -> tuple[str, ...]:
@@ -142,9 +187,9 @@ def main(arguments: list[str] | None = None) -> None:
     target = arguments[1] if len(arguments) > 1 else ("heads" if action == "upgrade" else "-1")
     config = configuration()
     if action == "upgrade":
-        command.upgrade(config, target)
+        _on_free_locks(lambda: command.upgrade(config, target))
     elif action == "downgrade":
-        command.downgrade(config, target)
+        _on_free_locks(lambda: command.downgrade(config, target))
     elif action == "heads":
         command.heads(config, verbose=True)
     elif action == "current":

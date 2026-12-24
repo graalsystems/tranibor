@@ -167,3 +167,37 @@ def test_a_declared_but_missing_location_stops_the_command(tmp_path: pathlib.Pat
     finally:
         sys.path.remove(str(root))
         sys.modules.pop("extension_empty", None)
+
+
+@pytest.mark.parametrize(
+    ("sqlstate", "runs"),
+    [("40P01", 3), ("55P03", 3), ("42701", 1), (None, 1)],
+    ids=["deadlock", "lock timeout", "duplicate column", "no code"],
+)
+def test_only_a_lock_makes_a_migration_run_again(
+    monkeypatch: pytest.MonkeyPatch, sqlstate: str | None, runs: int
+) -> None:
+    """#3828: two upgrades met a deadlock with the running API, and passed when they were run again."""
+    from sqlalchemy.exc import DBAPIError
+    from tranibor_api import migrate
+
+    class RefusedError(Exception):
+        pass
+
+    refused = RefusedError("refused")
+    refused.sqlstate = sqlstate  # type: ignore[attr-defined]
+    ran: list[int] = []
+    slept: list[float] = []
+
+    def run() -> None:
+        ran.append(1)
+        if len(ran) < 3:
+            raise DBAPIError("ALTER TABLE projects", None, refused)
+
+    monkeypatch.setattr(migrate.time, "sleep", slept.append)
+    if runs == 1:
+        with pytest.raises(DBAPIError):
+            migrate._on_free_locks(run)
+    else:
+        migrate._on_free_locks(run)
+    assert len(ran) == runs and slept == list(migrate.LOCK_RETRY_PAUSES[: runs - 1])

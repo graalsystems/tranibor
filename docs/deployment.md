@@ -3155,6 +3155,12 @@ When the database is embedded it does not exist before the release, so the hook 
 itself on SQLite, a development convenience; on PostgreSQL the migrations are the single
 source, and a test compares them against the models on every run.
 
+On an upgrade the previous release still serves while the Job runs, and a migration may need a table its requests
+hold. It waits at most 5 seconds for a lock, then the run starts again, up to five times in about a minute: the
+Job's log says `migration_waits_for_a_lock`, and nothing was changed, since a run is one transaction. Any other
+error fails the Job at once. A Job that fails on `lock_not_available` or `deadlock_detected` after that met a long
+transaction: end it (`pg_stat_activity`), then upgrade again.
+
 ## A single node
 
 A supported installation on ONE machine running k3s, with a nightly backup ([ADR 0184](adr/0184-a-supported-single-node-installation.md)).
