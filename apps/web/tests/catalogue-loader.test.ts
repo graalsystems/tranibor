@@ -83,6 +83,19 @@ describe("the French message modules without their keys", () => {
     for (const key of Object.keys(french[area]!)) expect(code).not.toContain(`"${key}"`);
   });
 
+  it("fr.ts: the top catalogue's own messages are a list too, its areas spread as they were", async () => {
+    const source = readFileSync(join(WEB, "src/lib/i18n/fr.ts"), "utf8");
+    const englishSource = readFileSync(join(WEB, "src/lib/i18n/en.ts"), "utf8");
+    const english = (await import("../src/lib/i18n/en.ts")) as Record<string, unknown>;
+    const french = (await import("../src/lib/i18n/fr.ts")) as { fr: Record<string, string> };
+    const modules = new Map<string, unknown>([["./en", english]]);
+    for (const area of AREAS) modules.set(`./messages/${area}.fr`, await import(`../src/lib/i18n/messages/${area}.fr.ts`));
+
+    const code = indexCatalogue(source, englishSource);
+    expect(load(code, (request) => modules.get(request)).fr).toEqual(french.fr);
+    expect(code).not.toContain('"common.close"');
+  });
+
   it("refuses a French key the English module lacks", () => {
     const english = 'export const demo = {\n  "demo.one": "One",\n} as const;\n';
     const french =
@@ -102,10 +115,10 @@ describe("the French message modules without their keys", () => {
     };
     const rule = config.turbopack?.rules?.["*.ts"];
     expect(rule?.loaders).toEqual(["./scripts/catalogue-loader.mjs"]);
-    for (const path of [join(MESSAGES, "agents.fr.ts"), join(MESSAGES, "agents.en.ts"), join(WEB, "src/lib/i18n/en.ts")]) {
+    for (const path of [join(MESSAGES, "agents.fr.ts"), join(MESSAGES, "agents.en.ts"), join(WEB, "src/lib/i18n/en.ts"), join(WEB, "src/lib/i18n/fr.ts")]) {
       expect(rule?.condition?.path?.test(path)).toBe(true);
     }
-    for (const path of [join(WEB, "src/lib/i18n/core.ts"), join(WEB, "src/lib/i18n/fr.ts")]) {
+    for (const path of [join(WEB, "src/lib/i18n/core.ts"), join(WEB, "src/lib/i18n/same-in-french.ts")]) {
       expect(rule?.condition?.path?.test(path)).toBe(false);
     }
   });

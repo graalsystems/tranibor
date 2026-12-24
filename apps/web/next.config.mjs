@@ -49,7 +49,7 @@ const nextConfig = {
     rules: {
       "*.ts": {
         condition: {
-          path: /src[\\/]lib[\\/]i18n[\\/](messages[\\/]\w+\.(en|fr)|en)\.ts$/,
+          path: /src[\\/]lib[\\/]i18n[\\/](messages[\\/]\w+\.)?(en|fr)\.ts$/,
         },
         loaders: ["./scripts/catalogue-loader.mjs"],
       },
