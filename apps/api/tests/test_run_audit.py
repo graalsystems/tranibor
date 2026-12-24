@@ -8,10 +8,20 @@ from datetime import timedelta
 from typing import Any
 
 from sqlalchemy import select
-from tranibor_api.db.models import Action, Agent, AuditLog, CostLedger, Organization, Run, User, WorkItem
+from tranibor_api.db.models import (
+    Action,
+    Agent,
+    AuditLog,
+    CostLedger,
+    Membership,
+    Organization,
+    Run,
+    User,
+    WorkItem,
+)
 from tranibor_api.db.session import session_scope
 from tranibor_api.services import run_audit
-from tranibor_api.services.personal_spaces import personal_space
+from tranibor_api.services.spaces import space_of
 from tranibor_core import utcnow
 
 from .kits.closed_runs import a_run
@@ -157,7 +167,9 @@ async def test_a_run_of_a_personal_space_names_nobody_and_nothing_of_theirs(
         person = User(email="ada.private@acme.test", display_name="Ada Private")
         session.add(person)
         await session.flush()
-        space = await personal_space(session, organisation, person)
+        session.add(Membership(user_id=person.id, org_id=organisation.id, role="contributor"))
+        await session.flush()
+        space = await space_of(session, organisation, person)
         item = WorkItem(
             project_id=space.id,
             tracker_key="private-ticket-41",

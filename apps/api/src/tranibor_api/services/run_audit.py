@@ -37,7 +37,7 @@ from ..db.session import ALL_ORGS, session_scope
 from ..logging import get_logger
 from ..metrics import registry
 from ..rbac import Principal
-from .personal_spaces import is_personal
+from .spaces import is_space
 from .tool_call_cap import IN_FLIGHT
 
 log = get_logger("tranibor.run_summary")
@@ -114,7 +114,7 @@ async def summarise(session: AsyncSession, run_id: str, *, backfilled: bool = Fa
         ).first()
         if found is not None:
             agent_id, agent_scope = found
-    personal = is_personal(project)
+    personal = is_space(project)
     # In a personal space an agent is named only when it is known to be a shared one.
     own_agent = personal and agent_scope in (None, "personal")
     # A job or a decision step is no agent's work: the platform is its actor.
