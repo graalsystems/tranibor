@@ -37,6 +37,7 @@ from tranibor_core.domain import AgentContainer, ExecRef, ExecStatus, StageJobSp
 from tranibor_core.egress_gate import EgressGate
 from tranibor_core.exit_codes import explanation
 from tranibor_core.hosted import SHARED_WORKSPACE_AGENT, SHARED_WORKSPACE_RUNNER, native_sidecars_refusal
+from tranibor_core.images import IMAGE_WAIT_REASONS
 from tranibor_core.runner_capacity import ContainerShape, PodShape, RunnerCapacity, pod_totals
 
 from ..errors import UnsupportedClusterError
@@ -596,18 +597,44 @@ class KubernetesJobExecutor:
             ended_at=_parse_time(status.get("completionTime")),
         )
 
-    async def _diagnostic(self, ref: ExecRef) -> tuple[int | None, str]:
-        """The runner container's exit code and what it says, read on the run's LAST pod; or why
-        that container is still waiting. Never the logs: they can contain anything."""
+    async def _pods(self, ref: ExecRef) -> list[dict[str, Any]]:
+        """The run's pods, oldest first."""
         pods = await self.client.request(
             "GET",
             f"{CORE_API}/namespaces/{ref.namespace}/pods",
             params={"labelSelector": f"{RUN_ID}={ref.run_id}"},
         )
-        items = sorted(
+        return sorted(
             (pods or {}).get("items", []) or [],
             key=lambda pod: str((pod.get("metadata") or {}).get("creationTimestamp") or ""),
         )
+
+    async def image_wait(self, ref: ExecRef) -> str | None:
+        """The waiting reason of the container the run's last pod is stuck on, when that is its image
+        (`IMAGE_WAIT_REASONS`): nothing from it on has run yet. None for a pod on no node yet, one whose
+        containers started, or one waiting for anything else (#3531)."""
+        items = await self._pods(ref)
+        if not items:
+            return None
+        spec, status = items[-1].get("spec") or {}, items[-1].get("status") or {}
+        inits = spec.get("initContainers") or []
+        sidecars = {c.get("name") for c in inits if c.get("restartPolicy") == "Always"}
+        # In the kubelet's start order: the first that neither ended well nor stays up beside the next one.
+        states = [*(status.get("initContainerStatuses") or []), *(status.get("containerStatuses") or [])]
+        for container in states:
+            state = container.get("state") or {}
+            if (state.get("terminated") or {}).get("exitCode") == 0:
+                continue
+            if "running" in state and container.get("name") in sidecars and container.get("started"):
+                continue
+            reason = str((state.get("waiting") or {}).get("reason") or "")
+            return reason if reason in IMAGE_WAIT_REASONS and not container.get("lastState") else None
+        return None
+
+    async def _diagnostic(self, ref: ExecRef) -> tuple[int | None, str]:
+        """The runner container's exit code and what it says, read on the run's LAST pod; or why
+        that container is still waiting. Never the logs: they can contain anything."""
+        items = await self._pods(ref)
         if not items:
             return None, "no pod for the run: refused at admission, or already deleted"
         gate = egress_gate.gate_failure(items[-1])
@@ -634,15 +661,7 @@ class KubernetesJobExecutor:
     async def _termination_reason(self, ref: ExecRef) -> str | None:
         """The runtime's own word for how the runner container ended, or why it never started
         (`OOMKilled`, `Error`, `ErrImagePull`, `ImagePullBackOff`…), read on the run's last pod."""
-        pods = await self.client.request(
-            "GET",
-            f"{CORE_API}/namespaces/{ref.namespace}/pods",
-            params={"labelSelector": f"{RUN_ID}={ref.run_id}"},
-        )
-        items = sorted(
-            (pods or {}).get("items", []) or [],
-            key=lambda pod: str((pod.get("metadata") or {}).get("creationTimestamp") or ""),
-        )
+        items = await self._pods(ref)
         if not items:
             return None
         if egress_gate.gate_failure(items[-1]) is not None:

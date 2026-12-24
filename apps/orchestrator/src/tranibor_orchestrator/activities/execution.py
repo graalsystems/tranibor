@@ -43,6 +43,7 @@ from tranibor_core.domain import (
 )
 from tranibor_core.exit_codes import PLATFORM_ERROR, Exit
 from tranibor_core.hosted import agent_container
+from tranibor_core.images import image_wait_said
 from tranibor_core.make import CPU as MAKE_CPU
 from tranibor_core.make import JOB_IMAGE as MAKE_IMAGE
 from tranibor_core.make import MEMORY as MAKE_MEMORY
@@ -949,10 +950,25 @@ async def _await_run(payload: dict[str, Any]) -> dict[str, Any]:
     # A run that exceeds its budget must leave nothing behind: a suspended Job whose state nobody
     # reads any more stays at the head of the queue and blocks all the following ones (seen on the
     # bench of 2026-09-25, five work items frozen behind two dead runs).
-    over_budget = StageResult(
-        status=StageStatus.FAILED, summary=f"over {timeout_minutes:g} min", reason="timeout"
-    )
+    summary = f"over {timeout_minutes:g} min"
+    # A pod that never started says why, when that is its image (#3531): asked before it is removed.
+    waiting = await _image_wait(payload["project_id"], ref)
+    if waiting:
+        summary += f": the pod's container never started, {image_wait_said(waiting)}"
+    over_budget = StageResult(status=StageStatus.FAILED, summary=summary, reason="timeout")
     return await _abandon(payload["project_id"], run_id, ref, "timed_out", over_budget)
+
+
+async def _image_wait(project_id: str, ref: ExecRef) -> str | None:
+    """The executor's `image_wait` of the run, None when it cannot tell or does not answer."""
+    try:
+        async with db() as session:
+            executor = (await project_bundle(session, project_id)).adapters.executor
+        image_wait = getattr(executor, "image_wait", None)
+        return await image_wait(ref) if image_wait is not None else None
+    except Exception as error:
+        logger.warning("run.image_wait_unread", run_id=ref.run_id, error=str(error)[:300])
+        return None
 
 
 async def _until_a_result(run_id: str, interval: float, every: float) -> float:
