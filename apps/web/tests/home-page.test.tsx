@@ -74,11 +74,27 @@ describe("the home: greeting and summary", () => {
     await screen.findByTestId("home-summary");
   });
 
-  it("says what waits and how many agents work, leaving out a part at zero", async () => {
+  it("says how many agents work, and leaves what waits to the band: its number is said once", async () => {
     mocks.waiting.mockResolvedValue({ count: 2, items: [waitingItem("a", "A", "/inbox")] });
     apiMocks.activity.mockResolvedValue({ in_flight: [{}, {}, {}], finished: [] });
     wrap(<HomePage />);
-    await waitFor(() => expect(screen.getByTestId("home-summary")).toHaveTextContent("2 things wait for your OK · 3 agents working now"));
+    await waitFor(() => expect(screen.getByTestId("home-summary")).toHaveTextContent(/^3 agents working now$/));
+    const band = await screen.findByTestId("needs-ok-band");
+    expect(within(band).getByRole("link", { name: "See all (2)" })).toBeInTheDocument();
+    expect(screen.queryByText(/wait(s)? for your OK/)).toBeNull();
+  });
+
+  it("does not claim all is quiet while something waits and no agent works", async () => {
+    mocks.waiting.mockResolvedValue({ count: 1, items: [waitingItem("a", "A", "/inbox")] });
+    wrap(<HomePage />);
+    await screen.findByTestId("needs-ok-band");
+    await waitFor(() => expect(apiMocks.activity).toHaveBeenCalled());
+    expect(screen.getByTestId("home-summary")).toBeEmptyDOMElement();
+  });
+
+  it("says all is quiet when nothing waits and no agent works", async () => {
+    wrap(<HomePage />);
+    await waitFor(() => expect(screen.getByTestId("home-summary")).toHaveTextContent(en["home.summary.quiet"]));
   });
 
   it("omits the zero parts", async () => {
@@ -115,6 +131,24 @@ describe("the needs-your-OK band", () => {
     expect(within(band).getByText("Third thing")).toBeInTheDocument();
     expect(within(band).queryByText("Fourth thing")).toBeNull();
     expect(within(band).getByRole("link", { name: "See all (5)" })).toHaveAttribute("href", "/inbox");
+  });
+});
+
+describe("the item a waiting card is about", () => {
+  it("shows the work item's key and its project, and nothing where the item has none", async () => {
+    mocks.waiting.mockResolvedValue({
+      count: 2,
+      items: [
+        { ...waitingItem("a", "Approve the rate change", "/p/acme-billing/items/w1"), where: { org: "northwind", project_slug: "acme-billing", work_item_key: "REC-14" } },
+        waitingItem("b", "Confirm the change", "/ask/c9"),
+      ],
+    });
+    wrap(<HomePage />);
+    const band = await screen.findByTestId("needs-ok-band");
+    const card = within(band).getByRole("link", { name: /Approve the rate change/ });
+    expect(within(card).getByText("REC-14")).toBeInTheDocument();
+    expect(within(card).getByText("acme-billing")).toHaveClass("truncate");
+    expect(within(band).getAllByTestId("needs-ok-where")).toHaveLength(1);
   });
 });
 

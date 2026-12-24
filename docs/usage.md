@@ -5848,7 +5848,7 @@ it simple (ADR 0139): it does not compete with claude.ai.
 
 **Users.** *Assistants* lists the assistants of your audience; *Converse* opens a conversation in
 your personal space. The answer streams in, rendered as markdown; *Cancel* stops the turn. Citations
-(`[document, version]`) show under the answer, a thumb up or down takes an optional comment, a write the
+(`[document, version]`) show under the answer, a thumb up or down counts when pressed and takes an optional comment, a write the
 assistant proposes appears as a card you *Confirm* or *Refuse* (nothing is written before), and what it
 proposes to remember appears as a card to confirm or reject. When a source needs your own account, the
 answer carries a *Connect* link. *Memory, accounts and tasks* (one page per assistant) holds:

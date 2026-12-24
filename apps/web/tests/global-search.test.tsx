@@ -48,12 +48,13 @@ const RESULTS = {
   ],
 };
 
-function app() {
+function app(page?: React.ReactNode) {
   return (
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <GlobalSearchProvider>
         <AskField />
         <input aria-label="elsewhere" />
+        {page}
       </GlobalSearchProvider>
     </QueryClientProvider>
   );
@@ -94,6 +95,19 @@ describe("the search dialog", () => {
     expect(document.activeElement).toBe(screen.getByTestId("ask-field"));
 
     fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+    expect(dialog()).not.toBeNull();
+  });
+
+  it("opens with Ctrl+K on an Ask page too, leaving the page's own box alone", () => {
+    nav.pathname = "/ask/c1";
+    render(
+      app(
+        <div data-testid="composer">
+          <textarea aria-label="Message" />
+        </div>,
+      ),
+    );
+    fireEvent.keyDown(screen.getByRole("textbox", { name: "Message" }), { key: "k", ctrlKey: true });
     expect(dialog()).not.toBeNull();
   });
 
