@@ -273,6 +273,7 @@ from .mcp_gateway import (
 from .measures import (
     BudgetAlertDto,
     BudgetAlertPage,
+    CostDiscussionsAbout,
     CostFx,
     CostReport,
     CostRow,
@@ -583,6 +584,7 @@ __all__ = [
     "ConnectorType",
     "ConnectorUpsert",
     "ContextBreakdownDto",
+    "CostDiscussionsAbout",
     "CostEstimate",
     "CostFx",
     "CostReport",

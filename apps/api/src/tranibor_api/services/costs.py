@@ -16,7 +16,9 @@ from tranibor_core import (
 from tranibor_core.placement import SUBSCRIPTION_KIND
 
 from ..db.models import (
+    AgentSessionRecord,
     CostLedger,
+    Project,
     WorkItem,
 )
 from ..events import broadcast
@@ -85,19 +87,42 @@ async def dimensions_of(session: AsyncSession, run_id: str | None) -> dict[str, 
 async def task_attribution(session: AsyncSession, item: WorkItem | None) -> dict[str, Any]:
     """The assistant installation and the person a task run's spend belongs to (S63-13): the work item of a
     task names its installation, and its personal space its subscriber, so that the month caps
-    (`assistant_access.month_spend`) read the run's lines as they read a conversation's. Empty for any other
-    work item."""
-    from ..db.models import Project
-
+    (`assistant_access.month_spend`) read the run's lines as they read a conversation's. A task a discussion
+    started (its Research job, ADR 0239) also names the project the discussion is about (ADR 0348 §11). Empty
+    for any other work item."""
     task = (item.documents or {}).get("task") if item is not None else None
-    installation = task.get("installation_id") if isinstance(task, dict) else None
-    if item is None or not installation:
+    if item is None or not isinstance(task, dict):
         return {}
-    project = await session.get(Project, item.project_id)
-    return {
-        "installation_id": str(installation),
-        "user_id": project.owner_user_id if project is not None else None,
-    }
+    found: dict[str, Any] = {}
+    if installation := task.get("installation_id"):
+        project = await session.get(Project, item.project_id)
+        found |= {
+            "installation_id": str(installation),
+            "user_id": project.owner_user_id if project is not None else None,
+        }
+    if conversation := task.get("conversation_id"):
+        discussion = await session.get(AgentSessionRecord, str(conversation))
+        if (subject := await subject_project_of(session, discussion)) is not None:
+            found["subject_project_id"] = subject
+    return found
+
+
+async def subject_project_of(session: AsyncSession, discussion: AgentSessionRecord | None) -> str | None:
+    """The project a discussion's ledger lines are about (ADR 0348 §11), from its scope (ADR 0230): the
+    project it is about, or the project of the work item it is about. None for a discussion about the
+    organisation, about the space it is held in (its lines are already that project's), about a project or a
+    work item gone since or that this session cannot read, and for anything that is not a discussion."""
+    if discussion is None or not discussion.scope_ref:
+        return None
+    if discussion.scope_kind == "project":
+        project = await session.get(Project, discussion.scope_ref)
+        subject = project.id if project is not None else None
+    elif discussion.scope_kind == "work_item":
+        item = await session.get(WorkItem, discussion.scope_ref)
+        subject = item.project_id if item is not None else None
+    else:
+        return None
+    return subject if subject != discussion.project_id else None
 
 
 async def record_cost(  # noqa: PLR0913 — one ledger line, field by field, as keywords

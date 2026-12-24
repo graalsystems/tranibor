@@ -723,7 +723,7 @@ async def _book_turn(  # noqa: PLR0913 - the turn's settlement, field by field
 ) -> AgentTurnUsage | None:
     """One turn's ledger line, once: the gateway's spend when it shows the turn, else the loop's count
     marked `estimated`; then the key is revoked, and `turn.ended` and `turn.usage` are journaled."""
-    from .costs import record_cost
+    from .costs import record_cost, subject_project_of
     from .model_catalogue import listed_cost, priced_spend, provider_model_of
 
     if key_id in _BOOKED_KEYS or await _already_booked(session, record, number):
@@ -779,6 +779,7 @@ async def _book_turn(  # noqa: PLR0913 - the turn's settlement, field by field
         )
         entry.installation_id, entry.user_id = record.installation_id, record.user_id
         entry.agent_slug, entry.agent_version = record.agent_slug, record.agent_version
+        entry.subject_project_id = await subject_project_of(session, record)  # ADR 0348 §11
         if detached:  # the next turn may be adding its own: add in the database, not on a stale copy
             await session.execute(
                 update(AgentSessionRecord)

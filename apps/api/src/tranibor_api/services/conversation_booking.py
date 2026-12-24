@@ -36,6 +36,7 @@ from tranibor_contracts import EventType
 from tranibor_core import utcnow
 
 from ..db.models import AgentSessionRecord, CostLedger, Project
+from .costs import subject_project_of
 from .events import persist_event
 
 if TYPE_CHECKING:
@@ -135,6 +136,7 @@ async def book_call(  # noqa: PLR0913 - one call, fact by fact
                 cost_usd=price_usd,
                 agent_slug=record.agent_slug,
                 agent_version=record.agent_version,
+                subject_project_id=await subject_project_of(session, record),  # ADR 0348 §11
             )
         )
     await persist_event(
