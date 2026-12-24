@@ -238,7 +238,9 @@ class LiteLlmGateway:
         try:
             await self._request("POST", "/team/new", json=body)
         except UpstreamError as exc:
-            if exc.status_code not in {400, 409}:
+            # Two first runs of a project create its team together: LiteLLM answers the second a 500.
+            created_meanwhile = exc.status_code == 500 and "Unique constraint" in str(exc)
+            if exc.status_code not in {400, 409} and not created_meanwhile:
                 raise
             await self._request(
                 "POST",

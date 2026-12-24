@@ -6,7 +6,7 @@ from __future__ import annotations
 from collections.abc import Awaitable, Callable
 from typing import Annotated, Any, Literal, cast
 
-from fastapi import APIRouter, Query, Request, Response, status
+from fastapi import APIRouter, Header, Query, Request, Response, status
 from sqlalchemy import or_, select
 from starlette.datastructures import UploadFile
 from tranibor_contracts import Artifact, Control, EventType, HumanDecision, HumanRequestKind, Role, Workflow
@@ -1153,14 +1153,22 @@ async def _start_again(
     status_code=status.HTTP_201_CREATED,
     operation_id="createWorkItemComment",
 )
-async def create_comment(id: str, body: WorkItemCommentCreate, session: Db, principal: Me) -> WorkItemComment:
+async def create_comment(
+    id: str,
+    body: WorkItemCommentCreate,
+    session: Db,
+    principal: Me,
+    idempotency_key: Annotated[str, Header(max_length=200)] = "",
+) -> WorkItemComment:
     """A person's comment through the project's tracker, on an open or an ended work item (S63-83). The
-    right is the one to act on the work item; an item whose content the caller may not read is 404."""
+    right is the one to act on the work item; an item whose content the caller may not read is 404.
+    With `Idempotency-Key`, the same request sent again answers the first comment and posts nothing (S63-83c);
+    the same key with another text is 409."""
     item, project = await _load(session, id, principal)
     _, org_slug = await resolve_project(session, project.id)
     if not principal.can(Permission.ITEM_CONTROL, org_slug, project.slug):
         raise forbidden("commenting on a work item needs at least the developer role")
-    return await post_comment(session, principal, project, item, body.markdown)
+    return await post_comment(session, principal, project, item, body.markdown, key=idempotency_key)
 
 
 @router.post(

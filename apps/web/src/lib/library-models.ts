@@ -5,6 +5,7 @@
  * data classes it may be used for, and the filters the list keeps in the address. A fact the API did not
  * send is `undefined` or `null` and is said in words by the page, never shown as an empty cell.
  */
+import { modelLabelParts } from "@/components/model-label";
 import { providerMark } from "@/components/provider-logo";
 import { entryModel, type ResolvedModel } from "@/lib/model-resolution";
 import type { DataClass, UsableModel } from "@/lib/types";
@@ -41,24 +42,33 @@ export function modelNameOf(segments: readonly string[]): string {
 /** Whether a terms reference is an address a person can follow. */
 export const isWebAddress = (ref: string): boolean => /^https?:\/\//i.test(ref.trim());
 
-/** A usable model as `ModelLabel` takes it: the same resolution as a row of the administrator's catalogue. */
+/**
+ * A usable model as `ModelLabel` takes it: the same resolution as a row of the administrator's catalogue, so
+ * both name it the same way (S106-30). The maker the catalogue states wins over the one a model id suggests.
+ */
 export function usableModelRow(model: UsableModel): ResolvedModel {
-  return entryModel(
+  const row = entryModel(
     {
       model_name: model.model_name,
       display_name: model.display_name,
       gateway: {
         provider: model.vendor ?? model.provider,
+        upstream_model: model.upstream_model ?? undefined,
+        provider_model: model.provider_model ?? undefined,
         supports_reasoning: model.supports_reasoning ?? null,
       },
     },
     model.model_name,
   );
+  return { ...row, vendor: model.vendor ?? row.vendor };
 }
+
+/** The model's real name, as `/admin/models` computes it. */
+export const realModelName = (model: UsableModel): string => modelLabelParts(usableModelRow(model)).name;
 
 /** Who makes the model ("Anthropic"); `null` when nobody said. */
 export function vendorLabel(model: UsableModel): string | null {
-  return providerMark(model.vendor ?? model.provider)?.label ?? null;
+  return providerMark(usableModelRow(model).vendor)?.label ?? null;
 }
 
 /** A modality as the API names it, on the console's five words (`pdf` and `document` are files). */
@@ -86,7 +96,7 @@ export type PerMillion =
   | { kind: "none" }
   | { kind: "priced"; input: number | null; output: number | null };
 
-const perMillion = (per1k: number | null | undefined) =>
+export const perMillion = (per1k: number | null | undefined) =>
   per1k == null ? null : Math.round(per1k * 1000 * 1e6) / 1e6;
 
 /** Price per million tokens from the API's price per 1k: free when stated free, none when no price is known. */
@@ -154,5 +164,5 @@ export function matchesFilters(model: UsableModel, filters: ModelFilters): boole
 
 /** The text a model is found by: its name, display name, vendor and description. */
 export function searchTextOf(model: UsableModel): string {
-  return [model.model_name, model.display_name, vendorLabel(model) ?? "", model.vendor ?? "", model.description ?? ""].join(" ");
+  return [model.model_name, model.display_name, realModelName(model), vendorLabel(model) ?? "", model.vendor ?? "", model.description ?? ""].join(" ");
 }

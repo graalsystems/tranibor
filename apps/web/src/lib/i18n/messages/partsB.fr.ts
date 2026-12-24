@@ -846,11 +846,10 @@ export const partsB: Record<keyof typeof english, string> = {
   "partsB.libraryModels.noMatch": "Aucun modèle ne correspond à ces filtres.", // lang: fr-ok
   "partsB.libraryModels.detail.back": "Retour aux modèles", // lang: fr-ok
   "partsB.libraryModels.detail.reading": "Lecture du modèle…", // lang: fr-ok
-  "partsB.libraryModels.detail.fallbackTitle": "Modèle", // lang: fr-ok
   "partsB.libraryModels.detail.notFoundTitle": "Ce modèle n'est pas disponible", // lang: fr-ok
   "partsB.libraryModels.detail.notFound": "Ce modèle n'est pas disponible pour cette organisation. Un administrateur l'a peut-être désactivé.", // lang: fr-ok
-  "partsB.libraryModels.detail.section.price": "Prix", // lang: fr-ok
-  "partsB.libraryModels.detail.section.provider": "Fournisseur", // lang: fr-ok
+  "partsB.libraryModels.detail.section.price": "Prix détaillé", // lang: fr-ok
+  "partsB.libraryModels.detail.section.provider": "D'où il vient", // lang: fr-ok
   "partsB.libraryModels.detail.section.can": "Ce qu'il sait faire", // lang: fr-ok
   "partsB.libraryModels.detail.section.data": "Données et sécurité", // lang: fr-ok
   "partsB.libraryModels.detail.section.use": "Où l'utiliser", // lang: fr-ok
@@ -862,8 +861,6 @@ export const partsB: Record<keyof typeof english, string> = {
   "partsB.libraryModels.detail.provider.vendor": "Conçu par", // lang: fr-ok
   "partsB.libraryModels.detail.provider.servedBy": "Servi par", // lang: fr-ok
   "partsB.libraryModels.detail.provider.intermediary": "Ce modèle est appelé par un intermédiaire, pas chez son éditeur.", // lang: fr-ok
-  "partsB.libraryModels.detail.can.reads": "Lit", // lang: fr-ok
-  "partsB.libraryModels.detail.can.writes": "Écrit", // lang: fr-ok
   "partsB.libraryModels.detail.can.context": "Fenêtre de contexte", // lang: fr-ok
   "partsB.libraryModels.detail.can.maxOutput": "Sortie maximale", // lang: fr-ok
   "partsB.libraryModels.detail.can.tools": "Outils", // lang: fr-ok
@@ -897,6 +894,16 @@ export const partsB: Record<keyof typeof english, string> = {
   "partsB.libraryModels.detail.use.others": "Modèles pour les {class}", // lang: fr-ok
   "partsB.libraryModels.detail.use.unrestricted": "Cette organisation ne restreint pas les modèles selon la classe des données.", // lang: fr-ok
   "partsB.libraryModels.detail.tags": "Étiquettes", // lang: fr-ok
+  "partsB.libraryModels.detail.useName": "Nom à utiliser dans un agent", // lang: fr-ok
+  "partsB.libraryModels.detail.copyName": "Copier le nom de modèle {name}", // lang: fr-ok
+  "partsB.libraryModels.detail.isAlias": "Alias de {name}", // lang: fr-ok
+  "partsB.libraryModels.detail.verdict.all": "Utilisable pour toutes vos données", // lang: fr-ok
+  "partsB.libraryModels.detail.verdict.publicOnly": "Données publiques uniquement", // lang: fr-ok
+  "partsB.libraryModels.detail.verdict.some": "Utilisable pour : {classes}", // lang: fr-ok
+  "partsB.libraryModels.detail.verdict.none": "Utilisable pour aucune classe de données", // lang: fr-ok
+  "partsB.libraryModels.detail.price.cached": "Entrée en cache, par million de jetons", // lang: fr-ok
+  "partsB.libraryModels.detail.provider.model": "Modèle chez son éditeur", // lang: fr-ok
+  "partsB.libraryModels.detail.provider.upstream": "Appelé en amont", // lang: fr-ok
   "partsB.dataClasses.sentence.any": "Tout modèle", // lang: fr-ok
   "partsB.dataClasses.sentence.model": "Un modèle", // lang: fr-ok
   "partsB.dataClasses.sentence.tag": "étiqueté {tag}", // lang: fr-ok

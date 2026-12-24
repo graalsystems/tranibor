@@ -113,7 +113,7 @@ agent pod is scheduled beside it. The `cluster-proof` CI job runs both, on kind 
 
 ```bash
 helm upgrade --install tranibor oci://ghcr.io/graalsystems/charts/tranibor \
-  --version 0.34.5 --namespace tranibor --create-namespace \
+  --version 0.34.6 --namespace tranibor --create-namespace \
   -f my-values.yaml
 ```
 
@@ -396,6 +396,17 @@ recorded spend, not against the worst case of a call in flight (its input plus `
 frontier model's price used up a few-cent budget and refused the agent's other calls. A run can pass its
 budget by the calls in flight when it is reached; `true` restores the reservation, for a gateway whose
 budgets sit far above one call's worst case.
+
+**Call detail retention.** The embedded LiteLLM writes one row per model call in `LiteLLM_SpendLogs`
+(database `litellm`) and by default never deletes any. `tranibor-litellm.spendLogs.retentionDays: 30` has
+LiteLLM delete the rows older than 30 days every night (`spendLogs.cleanupCron`, UTC, default `17 3 * * *`),
+in batches; no LiteLLM licence is needed, and the new value restarts the gateway. The platform loses nothing
+by it: it reads a key's rows while the run, the turn or the session that holds the key is alive (12 hours at
+most), books the result in its own cost ledger, and the key's spend and the budgets are columns of their own,
+not sums of these rows. What goes is what only these rows hold: the per-call detail on the gateway's own
+screens, and the source of a manual backfill of a cost the ledger missed. Deleting frees the space for new
+rows but does not shrink the files on disk (`VACUUM FULL` does, and locks the table). Export first what you
+want to keep.
 
 **Price sheets.** `tranibor-litellm.models[].modelInfo` is rendered as written, with one change: a price
 `toYaml` would write as `1e-08`, which LiteLLM's YAML 1.1 reader takes for a string, is written `1.0e-08`,
@@ -3343,7 +3354,7 @@ and Ecphoria the chart already carried, the two pieces a bare cluster lacked:
 | The egress proxy and NetworkPolicies | **On**, with the egress gate; the object store and Keycloak are walled like the PostgreSQL (the store admits only the API, the backup and its bucket Job; a runner reaches neither) |
 
 ```bash
-helm install tranibor oci://ghcr.io/graalsystems/charts/tranibor --version 0.34.5 \
+helm install tranibor oci://ghcr.io/graalsystems/charts/tranibor --version 0.34.6 \
   -n tranibor --create-namespace \
   -f values/all-in-one.yaml -f my-site.yaml     # all-in-one.yaml is in charts/tranibor/values/ of the chart
 ```
@@ -3915,7 +3926,7 @@ being killed by its liveness probe (#2139) can return to the defaults.
 
 ```bash
 curl -s https://<api-host>/edition
-{"edition":"community","features":[],"version":"0.34.5","publisher":null,"edition_version":null}
+{"edition":"community","features":[],"version":"0.34.6","publisher":null,"edition_version":null}
 ```
 
 `version` is the core's. `publisher` and `edition_version` are announced by the edition's plugin:

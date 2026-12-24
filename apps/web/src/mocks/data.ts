@@ -2443,6 +2443,8 @@ export const modelCatalogue: ModelCatalogue = {
     gateway: {
       provider: m.provider,
       upstream_model: m.litellm_model,
+      // The strong model is an alias whose operator names the model behind it (S106-30).
+      ...(m.model_name === "platform/strong" ? { provider_model: "anthropic/claude-opus-5-5" } : {}),
       input_cost_per_1k: m.input_cost_per_1k,
       output_cost_per_1k: m.output_cost_per_1k,
       max_input_tokens: 200000,
@@ -2484,6 +2486,8 @@ function usableModelsAll(path: string): UsableModel[] {
       model_name: e.model_name,
       display_name: e.display_name,
       provider: e.gateway?.provider ?? "",
+      upstream_model: e.gateway?.upstream_model ?? null,
+      provider_model: e.gateway?.provider_model ?? null,
       input_cost_per_1k: e.price_override?.input_per_1k ?? e.gateway?.input_cost_per_1k ?? null,
       output_cost_per_1k: e.price_override?.output_per_1k ?? e.gateway?.output_cost_per_1k ?? null,
       priced_by: e.price_override ? ("override" as const) : e.gateway?.input_cost_per_1k != null ? ("gateway" as const) : ("none" as const),
@@ -2568,7 +2572,7 @@ const USABLE_EXTRA: UsableModel[] = [
     output_cost_per_1k: null,
     free: true,
     tiers: [],
-    data_handling: { retention_days: null, training_use: null, hosting: "on_premise", region: "FR", assurance: "declared" },
+    data_handling: { retention_days: null, training_use: null, hosting: "aggregator", region: null, assurance: "declared" },
     allowed_classes: ["public"],
   },
   {

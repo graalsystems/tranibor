@@ -762,6 +762,39 @@ async def test_a_comment_is_proposed_with_its_whole_text_and_posted_only_once_co
     assert await _comments(item["id"]) == [text.strip()]
 
 
+async def test_a_comment_confirmed_again_after_a_lost_answer_is_posted_once(
+    client: AsyncClient,
+    project: dict[str, Any],
+    offline: Path,
+    upstream: Upstream,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """S63-83c: the action is the key."""
+    from tranibor_adapters.fakes.tracker import FakeTracker
+    from tranibor_api.services import tickets
+
+    item = await _ready(client, project, offline)
+    fake = FakeTracker("billing-api")
+    fake.seed("Wrong total")
+    fake.items[item["tracker_key"]] = fake.items.pop(next(iter(fake.items)))
+
+    async def outside(session: Any, project_row: Any) -> Any:
+        return SimpleNamespace(type="github-issues"), fake
+
+    monkeypatch.setattr(tickets, "project_tracker", outside)
+    conversation = await _conversation()
+    arguments = {"work_item": item["tracker_key"], "markdown": "Fixed by 8b57f01."}
+    (action,) = await _propose(client, upstream, conversation, "propose_work_item_comment", arguments)
+
+    fake.lost_answers = 1
+    assert (await _confirm(client, conversation, action)).status_code == 502
+    confirmed = await _confirm(client, conversation, action)
+    assert confirmed.status_code == 200, confirmed.text
+    assert (await _confirm(client, conversation, action)).status_code == 409
+    assert len(fake.items[item["tracker_key"]].comments) == 1
+    assert await _comments(item["id"]) == ["Fixed by 8b57f01."]
+
+
 @pytest.mark.parametrize("tainted", [False, True])
 async def test_a_comment_for_a_tracker_outside_is_not_proposed_after_a_restricted_read(
     client: AsyncClient,

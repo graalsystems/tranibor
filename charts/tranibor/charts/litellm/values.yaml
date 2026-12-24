@@ -71,6 +71,16 @@ localModelCostMap: false
 # can pass its budget by the calls in flight when it is reached. `true` turns the reservation back on,
 # for a gateway whose budgets sit far above one call's worst case.
 budgetReservation: false
+# How long the gateway keeps the detail of each call (`LiteLLM_SpendLogs`: one row per call, with its
+# tokens, price and metadata). `retentionDays: 0`, the default, keeps every row for ever. Above 0, LiteLLM
+# itself deletes the older rows, in batches, at `cleanupCron` (UTC): no licence is needed. What the platform
+# bills is read while a run, a turn or a session is alive (a key lives 12 hours at most) and written to its
+# own cost ledger, and a key's spend is a column of the key, so 30 days loses nothing of either. A cron, not
+# LiteLLM's interval: an interval counts from the pod's start, and a gateway restarted more often than the
+# interval would never clean.
+spendLogs:
+  retentionDays: 0
+  cleanupCron: "17 3 * * *"
 # ADR 0084: the secrets-masking guard, loaded on every request, fails closed. On by default; an
 # operator that has not yet decided to load it on its gateway switches it off here and nothing changes
 # for it. It masks only for a key the platform marked (`sandbox.llm_security_analyzer`). Provider routing is
