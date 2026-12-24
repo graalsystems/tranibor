@@ -167,6 +167,10 @@ class Settings(BaseSettings):
     db_max_overflow: int = 5
     db_pool_timeout_s: int = 10
     db_pool_recycle_s: int = 1800
+    #: Migrations on PostgreSQL (`migrate.run_under_lock_timeout`): the longest a statement waits for a
+    #: lock (0: no limit), and how many times the upgrade is run again after giving up.
+    migration_lock_timeout_s: float = 5.0
+    migration_lock_retries: int = 5
 
     # Identity
     oidc_issuer: str = "http://localhost:8080/realms/choregos"

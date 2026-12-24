@@ -11,7 +11,7 @@ from tranibor_api.config import get_settings
 from tranibor_api.db.base import Base
 from tranibor_api.db.models import ALL_TABLES, is_core_object  # noqa: F401 - imports every table
 from tranibor_api.logging import get_logger
-from tranibor_api.migrate import forget_retired_revisions
+from tranibor_api.migrate import forget_retired_revisions, run_under_lock_timeout
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
@@ -43,6 +43,16 @@ def run_migrations_offline() -> None:
 
 
 def do_run_migrations(connection: Connection) -> None:
+    settings = get_settings()
+    run_under_lock_timeout(
+        connection,
+        lambda: _migrate(connection),
+        timeout_s=settings.migration_lock_timeout_s,
+        retries=settings.migration_lock_retries,
+    )
+
+
+def _migrate(connection: Connection) -> None:
     # The rows of a branch whose package was removed: Alembic cannot read them (ADR 0181, O4-1).
     with connection.begin():
         forgotten = forget_retired_revisions(connection, context.script)

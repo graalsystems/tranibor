@@ -3120,6 +3120,15 @@ When the database is embedded it does not exist before the release, so the hook 
 itself on SQLite, a development convenience; on PostgreSQL the migrations are the single
 source, and a test compares them against the models on every run.
 
+**Lock waits (PostgreSQL).** An upgrade runs while the previous version serves, and a migration that
+waits for a table's lock makes every later statement on that table wait behind it. A statement waits at
+most `TRANIBOR_MIGRATION_LOCK_TIMEOUT_S` (5) seconds; past that the upgrade is rolled back whole and run
+again, `TRANIBOR_MIGRATION_LOCK_RETRIES` (5) times, 5 seconds apart, then fails. A failed upgrade changed
+nothing: run it again once the long transaction has ended (`pg_stat_activity` names it), or at a quieter
+time. `TRANIBOR_MIGRATION_LOCK_TIMEOUT_S=0` waits without limit. Set them through `global.extraEnv`.
+The timeout bounds the wait for a lock, not the time a migration holds one: an index built on a large
+table still blocks its writes while it builds.
+
 ## A single node
 
 A supported installation on ONE machine running k3s, with a nightly backup ([ADR 0184](adr/0184-a-supported-single-node-installation.md)).

@@ -31,7 +31,8 @@ from __future__ import annotations
 import os
 import pathlib
 import sys
-from collections.abc import Sequence
+import time
+from collections.abc import Callable, Sequence
 
 import sqlalchemy as sa
 from alembic import command
@@ -39,6 +40,8 @@ from alembic.config import Config
 from alembic.script import ScriptDirectory
 from alembic.script.revision import Revision
 from tranibor_contracts import wire
+
+from .logging import get_logger
 
 #: The entry-point group where an extension declares its migrations. The value it points to is a
 #: path (`str` or `pathlib.Path`) to a directory of Alembic revisions. An extension that still declares
@@ -57,6 +60,9 @@ RETIRED_REVISIONS: dict[str, str] = {
     "onto0003": "f8a0b2c4d6e9",
 }
 VERSION_TABLE = "alembic_version"
+#: PostgreSQL's SQLSTATE `lock_not_available`: a statement waited for a lock longer than `lock_timeout`.
+LOCK_NOT_AVAILABLE = "55P03"
+LOCK_RETRY_PAUSE_S = 5.0
 
 
 def _names(value: str | Sequence[str] | None) -> tuple[str, ...]:
@@ -103,6 +109,42 @@ def forget_retired_revisions(connection: sa.Connection, script: ScriptDirectory)
     for revision in sorted(stood_on):
         connection.execute(sa.text("INSERT INTO alembic_version (version_num) VALUES (:r)"), {"r": revision})
     return retired
+
+
+def run_under_lock_timeout(
+    connection: sa.Connection,
+    upgrade: Callable[[], None],
+    *,
+    timeout_s: float,
+    retries: int,
+    pause_s: float = LOCK_RETRY_PAUSE_S,
+) -> None:
+    """Run `upgrade` with no statement waiting for a lock longer than `timeout_s`, on PostgreSQL.
+
+    A migration runs while the previous version serves: a statement that waits for a table's lock makes
+    every later statement on that table wait behind it. Past the timeout it gives up, the transaction is
+    rolled back whole, and it is run again, `retries` times. `timeout_s` 0 sets no limit, and another
+    database (SQLite) is left alone. `upgrade` must leave nothing committed when it fails."""
+    if connection.dialect.name != "postgresql" or timeout_s <= 0:
+        upgrade()
+        return
+    # For the session, in its own transaction: Alembic opens the migrations' own afterwards.
+    with connection.begin():
+        connection.execute(
+            sa.text("SELECT set_config('lock_timeout', :value, false)"),
+            {"value": f"{max(1, round(timeout_s * 1000))}ms"},
+        )
+    for attempt in range(retries + 1):
+        try:
+            upgrade()
+            return
+        except sa.exc.DBAPIError as error:
+            if getattr(error.orig, "sqlstate", None) != LOCK_NOT_AVAILABLE or attempt == retries:
+                raise
+            get_logger("tranibor.migrate").warning(
+                "migration_lock_timeout_retry", attempt=attempt + 1, of=retries, error=str(error.orig)[:300]
+            )
+            time.sleep(pause_s)
 
 
 def extension_locations(group: str = MIGRATIONS_GROUP) -> list[pathlib.Path]:
