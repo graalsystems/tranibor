@@ -1272,4 +1272,7 @@ export const shell = {
   "shell.pair.missing": "This page needs the link the computer's pairing code carries. On the computer, open My account › Devices and scan the code it shows.",
   "shell.pair.refused": "This pairing code has expired or was already used. On the computer, show a new one under My account › Devices, and scan it within five minutes.",
   "shell.pair.elsewhere": "A pairing code is opened on the phone, through the relay: scan it with the phone's camera.",
+  "shell.notFound.title": "Page not found",
+  "shell.notFound.description": "There is no page at this address. It may have moved, or the link may be mistyped.",
+  "shell.notFound.home": "Go to the home page",
 } as const;
