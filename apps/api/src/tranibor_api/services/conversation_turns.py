@@ -192,7 +192,7 @@ def keep_stopped_turn(
     text: str,
     number: int,
     images: list[str] | None = None,
-    mentions: list[dict[str, str]] | None = None,
+    mentions: list[dict[str, Any]] | None = None,
 ) -> None:
     """A turn cancelled before its answer was booked (a stop, the client gone, a closed tab) keeps the
     person's message, and a note that says the turn stopped there: a cancelled turn used to leave the

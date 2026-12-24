@@ -46,6 +46,8 @@ TITLE_WITHHELD = "title withheld: it reads as an instruction"
 UNREADABLE_CODE = "mention_unreadable"
 #: What the note says in the place of a reference that reads as an instruction.
 REF_WITHHELD = "(reference withheld)"
+#: What the skills named by one message weigh at most, all together (a stored message stays readable).
+SKILL_NOTES_MAX = 60_000
 
 
 @dataclass
@@ -63,9 +65,11 @@ class Mentioned:
     reader: str | None = None
     #: The discussion it is, whose whole mark naming it carries (`discussion.mark`'s rule).
     source: AgentSessionRecord | None = None
+    #: A skill's instructions, which go with the message (S109-05).
+    note: str = ""
 
     def stored(self) -> dict[str, Any]:
-        kept = {"kind": self.kind, "ref": self.ref, "title": self.title}
+        kept: dict[str, Any] = {"kind": self.kind, "ref": self.ref, "title": self.title}
         return kept if self.version is None else {**kept, "version": self.version}
 
 
@@ -122,10 +126,23 @@ async def _of_its_kind(who: Asker, ref: str, kind: NamedKind) -> Mentioned | Non
     if named is None:
         return None
     found = Mentioned(named.kind, named.ref, clean_title(named.title), list(named.marks))
-    found.reader = None if named.kind == "skill" else kind.reader or OPENER
+    found.reader = kind.reader or OPENER
     if named.kind == "discussion":
         found.source = named.row
     return found
+
+
+async def _skill(
+    session: AsyncSession, principal: Principal, organisation: Organization, ref: str
+) -> Mentioned | None:
+    # The one exception to "never the content": a person who names a skill asks for it to be followed.
+    from .conversation_skills import skill_note
+
+    found = await skill_note(session, principal, organisation, ref)
+    if found is None:
+        return None
+    note, skill = found
+    return Mentioned("skill", skill.id, clean_title(skill.name), version=skill.version, note=note)
 
 
 async def _read(
@@ -138,6 +155,8 @@ async def _read(
     from .named_objects.registry import KINDS  # the kinds read discussions, which read this module
 
     try:
+        if mention.kind == "skill":
+            return await _skill(session, principal, organisation, mention.ref)
         kind = KINDS.get(mention.kind)
         if kind is not None:
             return await _of_its_kind(Asker(session, principal, organisation), mention.ref, kind)
@@ -194,7 +213,8 @@ async def turn_mentions(
 
 
 def mention_note(mentions: Sequence[Mentioned]) -> str:
-    """What the turn is told: kind, reference and title, one line each. NEVER the content."""
+    """What the turn is told: kind, reference and title, one line each. NEVER the content, but a skill's
+    instructions, which follow the lines."""
     if not mentions:
         return ""
     lines = [MENTION_NOTE_OPENING]
@@ -205,7 +225,10 @@ def mention_note(mentions: Sequence[Mentioned]) -> str:
         ref = REF_WITHHELD if suspicions(one.ref, source="mention") else one.ref
         how = f": read it with `{one.reader}`" if one.reader else ""
         lines.append(f"- {one.kind} {ref} ({title}){how}")
-    return "\n".join(lines)
+    notes = [one.note for one in mentions if one.note]
+    share = SKILL_NOTES_MAX // max(1, len(notes))
+    lines.append("\n\n".join(n if len(n) <= share else f"{n[:share]}\n[cut here]" for n in notes))
+    return "\n".join(lines).rstrip("\n")
 
 
 def mark_discussion(record: AgentSessionRecord, mentions: Sequence[Mentioned]) -> None:

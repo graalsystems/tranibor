@@ -678,7 +678,7 @@ async def respond(  # noqa: PLR0913 - the turn's terms, one by one
     emit: Emit | None = None,
     wants: frozenset[str] = frozenset(),
     images: Sequence[str] = (),
-    mentions: Sequence[dict[str, str]] = (),
+    mentions: Sequence[dict[str, Any]] = (),
 ) -> AgentResponse:
     """One response of the session: the person's input, the agent's loop, what it said. `images`: the ids of
     the discussion's images the last input attaches (S63-93); a model that reads images is shown them.
@@ -718,7 +718,8 @@ async def respond(  # noqa: PLR0913 - the turn's terms, one by one
     from .conversation_toolset import turn_toolset
 
     messages = list(record.messages or [])
-    toolset = await turn_toolset(session, record, spec, project, messages, by_index=True)
+    named = mentions if inputs else ()  # S109-05: a skill this message names is served from this turn on
+    toolset = await turn_toolset(session, record, spec, project, messages, by_index=True, mentions=named)
     tools, extras = toolset.tools, toolset.extras
     for text in inputs:
         messages.append({"role": "user", "content": text})

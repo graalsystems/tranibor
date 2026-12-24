@@ -147,7 +147,6 @@ async def test_each_kind_read_is_told_to_the_turn_as_data_and_built_from_a_searc
 
     asked, _ = await _messages(client, conversation)
     assert asked["content"].startswith(f"What moved?{NOTE}")
-    assert [m.pop("version") for m in asked["mentions"]] == [None] * 4, "a skill's alone has one"
     assert asked["mentions"] == [
         {"kind": "project", "ref": "billing-api", "title": asked["mentions"][0]["title"]},
         {"kind": "work_item", "ref": ids["item"], "title": "BIL-7 Invoice rounding"},

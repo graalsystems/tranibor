@@ -226,7 +226,7 @@ async def converse(  # noqa: PLR0913 - a turn's terms, one by one
     wants: frozenset[str] = frozenset(),
     replace_last: bool = False,
     images: Sequence[str] = (),
-    mentions: Sequence[dict[str, str]] = (),
+    mentions: Sequence[dict[str, Any]] = (),
 ) -> AgentResponse:
     """One turn, as a task registered by conversation id so `cancel_turn` can reach it. With `on_delta`,
     the model's text is handed to it chunk by chunk as the gateway streams it. `images`: the discussion's
@@ -268,7 +268,7 @@ async def _turn(  # noqa: PLR0913 - a turn's terms and steps, in order
     wants: frozenset[str] = frozenset(),
     replace_last: bool = False,
     images: Sequence[str] = (),
-    mentions: Sequence[dict[str, str]] = (),
+    mentions: Sequence[dict[str, Any]] = (),
 ) -> AgentResponse:
     """Reopen an idle conversation, refuse what is refused, claim the turn, reserve, mint the turn's key,
     run the loop, settle the key."""
@@ -480,7 +480,7 @@ async def _on_their_account(  # noqa: PLR0913 - a turn's terms, one by one
     replace_last: bool,
     wants: frozenset[str],
     account: Account,
-    mentions: Sequence[dict[str, str]] = (),
+    mentions: Sequence[dict[str, Any]] = (),
 ) -> AgentResponse | None:
     """The turn on the AI account its person lent (S89-97); None when the organisation's gateway answers the
     same message instead, as they chose for an account that does not."""
@@ -502,7 +502,7 @@ async def _runner_turn(  # noqa: PLR0913 - a turn's terms, one by one
     wants: frozenset[str],
     account: Account | None = None,
     *,
-    mentions: Sequence[dict[str, str]] = (),
+    mentions: Sequence[dict[str, Any]] = (),
 ) -> AgentResponse:
     """A turn a runner serves (`runner_turns`): claimed as any turn is, handed over, followed from its deltas,
     booked by the runner's answer. The runner is its owner's (S89-37), or, with `account`, one of the

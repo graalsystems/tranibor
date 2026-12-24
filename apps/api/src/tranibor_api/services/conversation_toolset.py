@@ -15,7 +15,7 @@ process and says so (`turn_calls`), a route has no process between two requests 
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Any
 
@@ -248,6 +248,7 @@ async def turn_toolset(
     messages: list[dict[str, Any]],
     *,
     by_index: bool = False,
+    mentions: Sequence[Mapping[str, Any]] = (),
 ) -> TurnToolset:
     """The toolset of the turn `record` is taking. `messages` is the history the turn sends its model: what a
     conversation tells its model beside its tools (the citation rule, what is remembered) is added to it, so a
@@ -266,7 +267,7 @@ async def turn_toolset(
     plain_spec, from_needs = await need_tools(session, record, spec, project)
     person = await groups_of_user(session, project.org_id, record.user_id)
     tools = {**await session_tools(session, plain_spec, project, person), **from_needs}
-    extras = await conversation_extras(session, record, messages)
+    extras = await conversation_extras(session, record, messages, mentions)
     extras.actions = await offered_writes(session, record, spec, project)
     extras.web = await offered_web(session, record, spec, project)
     identities = await identities_of(session, record, spec)

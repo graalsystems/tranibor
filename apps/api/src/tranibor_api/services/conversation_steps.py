@@ -123,6 +123,8 @@ _KNOWN: dict[str, tuple[StepKind, str, str]] = {
     "write_artifact": ("file", "Writing {what}", "Wrote {what}"),
     "edit_artifact": ("file", "Editing {what}", "Edited {what}"),
     "write_records": ("file", "Working on the records of {what}", "Worked on the records of {what}"),
+    "use_skill": ("read", "Reading a skill", "Used the skill {what}"),
+    "find_skill": ("search", "Looking for a skill", "Looked for a skill"),
     "run_task": ("research", "Starting the task", "Started the task"),
     "launch_status": ("read", "Checking what was started", "Checked what was started"),
 }
@@ -193,6 +195,8 @@ def _generic(word: str, **params: str) -> _What:
     return _What(PHRASES[key].format(**params), key, params)
 
 
+#: The first line of what `use_skill` answers: the step says which skill and version.
+_SKILL_ANSWERED = re.compile(r"Skill `([a-z0-9-]+)` version (\d+)")
 _TITLE = re.compile(r'title=("(?:[^"\\]|\\.)*")')
 _GENERIC = "something"
 
@@ -243,6 +247,9 @@ def _what(
     if name in ("write_artifact", "edit_artifact", "write_records"):
         found = str(arguments.get("name") or arguments.get("artifact") or "").strip()[:120]
         return _What(found) if found else _generic("file")
+    if name == "use_skill":
+        answered = _SKILL_ANSWERED.search(result or "")
+        return _What(f"{answered[1]} v{answered[2]}") if answered else _generic("something")
     return _What(title) if title else _generic("something")
 
 
@@ -536,6 +543,7 @@ class TurnObserver:
             (name == "write_artifact" and "not created:" in result)
             or (name == "edit_artifact" and "not edited:" in result)
             or (name == "write_records" and "not written:" in result)
+            or (name == "use_skill" and not _SKILL_ANSWERED.search(result))
         )
         step = _step(step_id, started, "failed") if refused else _step(step_id, done, "done")
         await self._journal_step(step)
