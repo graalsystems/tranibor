@@ -181,6 +181,15 @@ class AssigneeChange(Dto):
     reason: str = Field(min_length=1, max_length=2000)
 
 
+class PlatformWait(Dto):
+    """A service the work item's interpreter cannot reach: it asks again by itself, until `until`."""
+
+    service: str
+    activity: str | None = None
+    since: datetime | None = None
+    until: datetime | None = None
+
+
 class WorkflowFailure(Dto):
     """Why a ticket's interpreter died. The ticket will not move again without a restart."""
 
@@ -280,6 +289,8 @@ class WorkItemDto(Dto):
     workflow_status: str | None = None
     #: The mark the workflow left when dying. It stays after Temporal has forgotten.
     failure: WorkflowFailure | None = None
+    #: The work item waits for an unreachable service and resumes by itself; left out otherwise.
+    platform_wait: PlatformWait | None = Field(default=None, exclude_if=absent)
     paused: bool = False
     #: Why, by whom and when it was paused (ADR 0308 §3); left out of the answer while it is not paused.
     pause: WorkItemPause | None = Field(default=None, exclude_if=absent)
