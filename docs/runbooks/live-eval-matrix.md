@@ -192,6 +192,33 @@ scripted matrix in the core's CI still answers from it; re-record it when the se
 Putting servicenow in the offline directory also puts `itsm-triager` in every organisation's agent
 catalogue: that is the maintainers' call, not the matrix's.
 
+### Grading answers without a deployment
+
+A case that names **no connector** holds all its material in its `task`: a model is enough to play it.
+
+```sh
+TRANIBOR_GATEWAY_URL=<gateway> TRANIBOR_GATEWAY_KEY=<key> \
+make evals-answers PLUGINS=<a plugin, or a directory of plugins> ARGS='--model <m> --judge-model <m> --max-usd 2'
+```
+
+The agent answers in one call, with its instructions and its plugin's skills: no tool loop, no sandbox, so
+this grades what the agent writes from what it is given, not how it works. The deterministic checks of the
+case run first (`answer_must_contain`, `answer_must_not_contain`, `answer_sections`, `min_score`); only an
+answer that passes them is scored by the judge model on the case's `judge` list:
+
+```yaml
+judge:
+  - { criterion: "No fact appears that the notes do not hold" }          # passes at 0.7 and above
+  - { criterion: "The signer's name is left as a placeholder", threshold: 1.0 }
+```
+
+A case is `passed`, `failed` or `not run` (a case with connectors, a judge whose reply cannot be read,
+`--no-judge`, the cost bound reached); an answer nobody judged is never `passed`. The exit code is 1 when a
+case failed, 2 when one was not run. The run stops before a call that could take the total past `--max-usd`
+(2 by default): a call's cost is the gateway's `x-litellm-response-cost`, else its tokens priced by
+`--usd-per-mtok-in` and `--usd-per-mtok-out` (15 and 75 by default, deliberately high). `--json` writes the
+answers and the judge's reasons. Neither `make evals` nor CI runs it.
+
 ## Before
 
 1. An **eval project**, used for nothing else:
