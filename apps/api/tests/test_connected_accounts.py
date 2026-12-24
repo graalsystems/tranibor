@@ -617,6 +617,41 @@ async def test_the_callback_runs_under_the_organisations_egress_allowlist(
     assert provider.requests == [], "the authorization server received nothing"
 
 
+async def test_a_person_only_connector_is_discovered_under_the_organisations_egress_allowlist(
+    client: AsyncClient,
+    project: dict[str, Any],
+    provider: FakeOAuthProvider,
+    source: Any,
+    sealed_store: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Found in production: the person's token was renewed before the allowlist was in context, so `enforce`
+    refused it whatever the organisation had opened, and the tools of the source could never be read."""
+    from tranibor_api.config import reset_settings_cache
+
+    config = _consent_config() | {"identity_modes": ["user_consent"]}
+    body = {"name": "fournisseur", "type": "mcp", "config": config}
+    created = await client.post(f"{ORG}/connectors", json=body)
+    assert created.status_code == 201, created.text
+    await _consent(client, provider, [])
+    renewed = len(provider.requests)
+    monkeypatch.setenv("TRANIBOR_EGRESS_MODE", "enforce")
+    reset_settings_cache()
+    try:
+        closed = await client.post(f"{ORG}/connectors/fournisseur/discover")
+        assert closed.status_code == 422 and "(unreachable)" in closed.text, closed.text
+        assert len(provider.requests) == renewed, "a closed host receives nothing"
+        for url in (TOKEN, config["url"]):
+            rule = {"host": urlparse(url).hostname, "ports": [80, 443], "reason": "the source"}
+            assert (await client.post(f"{ORG}/egress/rules", json=rule)).status_code == 201
+        found = await client.post(f"{ORG}/connectors/fournisseur/discover")
+    finally:
+        monkeypatch.setenv("TRANIBOR_EGRESS_MODE", "warn")
+        reset_settings_cache()
+    assert found.status_code == 200, found.text
+    assert len(provider.requests) == renewed + 1
+
+
 async def test_a_rotation_by_a_concurrent_call_does_not_cost_the_person_their_account(
     client: AsyncClient, project: dict[str, Any], provider: FakeOAuthProvider, source: Any, sealed_store: None
 ) -> None:

@@ -997,11 +997,17 @@ async def discover_operations(
     except PlatformNetworkRefused as refused:
         raise refusal_error(refused) from refused
     try:
-        client: Any = await _discovery_client(session, organisation, principal, instance, route.via_gateway)
-        list_tools_fn = getattr(client, "list_tools", None)
-        if list_tools_fn is None:
-            raise unprocessable(f"`{instance.type}` does not discover its operations: its type declares them")
+        # The client is made under the allowlist too: a person-only connector first renews that person's token
+        # at the source's authorization server, and a call with no policy in context is refused.
         async with egress_scope(session, organisation, "api", f"org-connector:{name}"):
+            client: Any = await _discovery_client(
+                session, organisation, principal, instance, route.via_gateway
+            )
+            list_tools_fn = getattr(client, "list_tools", None)
+            if list_tools_fn is None:
+                raise unprocessable(
+                    f"`{instance.type}` does not discover its operations: its type declares them"
+                )
             tools = await list_tools_fn()
         told = connector_view.server_info_of(getattr(client, "server", None))
         initialized = getattr(client, "server", None)

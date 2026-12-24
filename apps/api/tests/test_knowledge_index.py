@@ -203,6 +203,59 @@ def test_reciprocal_rank_fusion_rewards_agreement() -> None:
     assert ranked[0] in {"1", "3"} and "2" not in ranked
 
 
+def test_the_first_of_each_ranking_keeps_a_seat() -> None:
+    from tranibor_api.knowledge.index import best_of, fuse
+
+    # The two rankings agree on six chunks; `answer` is first by meaning and shares no word with the question.
+    words = [f"c{n}" for n in range(6)]
+    meaning = ["answer", *words]
+    assert "answer" not in [key for key, _ in fuse(words, meaning)[:5]]
+
+    best = best_of(words, meaning, k=5)
+    assert [key for key, _ in best] == ["c0", "c1", "c2", "c3", "answer"]
+    assert [score for _, score in best] == sorted((score for _, score in best), reverse=True)
+    # Two firsts, each absent from the other ranking, both have a seat and neither takes the other's.
+    both = [key for key, _ in best_of(["w", *words], meaning, k=3)]
+    assert len(both) == 3 and {"w", "answer"} <= set(both)
+    # One ranking, or a first already in: the fusion as it was. Under three seats, too.
+    assert best_of(words, k=5) == fuse(words)[:5]
+    assert best_of(words, words, k=5) == fuse(words, words)[:5]
+    assert best_of(words, meaning, k=2) == fuse(words, meaning)[:2]
+    assert best_of([], [], k=5) == []
+
+
+async def test_a_search_answers_the_chunk_whose_meaning_is_first_and_words_are_none(
+    client: AsyncClient, admin: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A question in another language than its answer: the words lead elsewhere, the meaning does not."""
+    from tranibor_api.knowledge import index
+    from tranibor_api.knowledge.embeddings import FakeEmbedder
+
+    await _indexed_base(client)
+    question = "firewall logs billing certificate"
+
+    class Bilingual(FakeEmbedder):
+        async def embed(self, texts: list[str]) -> list[list[float]]:
+            # First by meaning, by far; the chunks the words lead to are near enough to be in both rankings.
+            meant = "TLS 1.3 is required in transit " * 3 + question
+            return [self._one(meant if t == question else t) for t in texts]
+
+    monkeypatch.setattr(index, "get_embedder", Bilingual)
+
+    async def answered() -> list[str]:
+        body = {"query": question, "k": 3}
+        hits = (await client.post(f"{BASE}/framework/search", json=body)).json()["hits"]
+        assert len(hits) == 3
+        return [hit["filename"] for hit in hits]
+
+    seated = await answered()
+    assert seated[-1] == "encryption.docx"
+    monkeypatch.setattr(index, "best_of", lambda *rankings, k: index.fuse(*rankings)[:k])
+    fused = await answered()
+    assert "encryption.docx" not in fused, "without its seat, the answer is behind chunks that share a word"
+    assert seated[:2] == fused[:2], "the first two are the fusion's"
+
+
 async def test_the_fake_embedder_is_deterministic() -> None:
     from tranibor_api.knowledge.embeddings import FakeEmbedder, cosine
 
