@@ -6603,6 +6603,8 @@ export type PluginApproval = {
 
 export type PluginApprovalList = {
   items: Array<PluginApproval>;
+  /** what lets the caller approve a request they made themselves: `deployment` when the deployment turned the second approval off (ADR 0322), `sole_admin` when they are the organisation's only administrator; null (or absent, from a server before it) when another administrator approves it (ADR 0050) */
+  approve_own?: "deployment" | "sole_admin" | null;
 };
 
 export type PluginKept = {

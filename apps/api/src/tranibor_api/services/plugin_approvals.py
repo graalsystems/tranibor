@@ -21,7 +21,7 @@ recorded for the same plugin, so an administrator only ever sees the last gestur
 from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Final, Literal
 
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -46,7 +46,7 @@ SOURCE_POLICY = "source_policy"
 #: What they carry when the deployment turned the second approval off
 #: (`TRANIBOR_PLUGIN_SECOND_APPROVAL=false`,
 #: ADR 0322): one authorised administrator, person or token, stands for the second person.
-DEPLOYMENT = "deployment"
+DEPLOYMENT: Final = "deployment"
 
 INSTALL = "install"
 UPGRADE = "upgrade"
@@ -55,7 +55,7 @@ APPROVED = "approved"
 #: A pending request a later gesture made moot (see the module's docstring): kept for the history.
 SUPERSEDED = "superseded"
 #: What `check_second_person` answers when the requester approves their own request.
-SOLE_ADMIN = "sole_admin"
+SOLE_ADMIN: Final = "sole_admin"
 
 
 async def request(
@@ -237,6 +237,20 @@ async def pending_one(session: AsyncSession, org_id: str, approval_id: str) -> O
     return row
 
 
+async def approves_own(
+    session: AsyncSession, org_id: str, principal: Principal, *, required: bool = True
+) -> Literal["deployment", "sole_admin"] | None:
+    """What lets `principal` approve a request they made themselves, as `check_second_person` decides it:
+    `deployment` when the deployment turned the second approval off (ADR 0322), `sole_admin` when they are
+    the organisation's only administrator; `None` when another administrator approves it. The console words
+    its note under the caller's own request from it."""
+    if not required:
+        return DEPLOYMENT
+    if await is_sole_admin(session, org_id, principal):
+        return SOLE_ADMIN
+    return None
+
+
 async def check_second_person(
     session: AsyncSession, row: OrgPluginApproval, principal: Principal, *, required: bool = True
 ) -> str | None:
@@ -246,10 +260,8 @@ async def check_second_person(
     it was. What stood for the second person is recorded in the audit; `None` when someone else approves."""
     if not (row.requested_by and row.requested_by.lower() == principal.email.lower()):
         return None
-    if not required:
-        return DEPLOYMENT
-    if await is_sole_admin(session, row.org_id, principal):
-        return SOLE_ADMIN
+    if (alone := await approves_own(session, row.org_id, principal, required=required)) is not None:
+        return alone
     raise forbidden(
         f"you asked to {row.action} `{row.name}` {row.version}: a second administrator approves a "
         "plugin that brings a server"
@@ -358,6 +370,7 @@ __all__ = [
     "SOLE_ADMIN",
     "SUPERSEDED",
     "UPGRADE",
+    "approves_own",
     "check_second_person",
     "current",
     "forget",
