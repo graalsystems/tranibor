@@ -76,10 +76,15 @@ class Project(Base, PkMixin, TimestampMixin):
     #: `standard` (a team's project) or `personal` (a person's space, ADR 0134): created at their first
     #: conversation, left out of every project listing, read by its owner only (RLS).
     kind: Mapped[str] = mapped_column(String(16), default="standard", server_default="standard")
-    #: The owner of a personal space; none for a team's project.
+    #: The owner of a personal space; none for a team's project. Deleting a user whose space remains is
+    #: refused: the space is erased by its own path first, which keeps its ledger lines (ADR 0348 §10).
     owner_user_id: Mapped[str | None] = mapped_column(
-        ForeignKey("users.id", ondelete="CASCADE"), nullable=True, index=True
+        ForeignKey("users.id", ondelete="RESTRICT"), nullable=True, index=True
     )
+    #: When a space was frozen: its owner's last membership of the organisation ended then (ADR 0348 §10).
+    #: The state itself is derived from the memberships (`services.spaces.is_frozen`); this dates the window
+    #: after which the retention erases the space, and is cleared when its owner comes back.
+    frozen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     #: What the project's owners tell Ask about it (S63-66, ADR 0235): markdown, at most
     #: 4000 characters. A discussion about the project reads them as untrusted DATA,

@@ -28,7 +28,7 @@ for it. A run is counted once, for the row that started it: a task run an event 
 
 **Seams left for the stories that follow** (ADR 0348): `month_cap` and `space_policy` return what exists today
 (no organisation's space policy yet: no cap, the space's own policy and the contract's defaults) until S105-05
-writes the organisation's policy; `space_state` is `active` until S105-09 freezes a space."""
+writes the organisation's policy; `space_state` reads `spaces.state_of` (S105-09)."""
 
 from __future__ import annotations
 
@@ -88,7 +88,7 @@ SCANNED_EVENTS: Final = 2000
 #: The code of a pause or a resume of a row that cannot fire any more (409).
 STOPPED_CODE: Final = "automation_stopped"
 #: The code of a resume in a frozen space (409, ADR 0348 §10).
-FROZEN_CODE: Final = "space_frozen"
+FROZEN_CODE: Final = spaces.SPACE_FROZEN
 
 #: What an event's kind is called in a sentence.
 _EVENT_KINDS: Final = {
@@ -126,11 +126,10 @@ async def space_of(session: AsyncSession, principal: Principal, org: str) -> Spa
     return Space(organisation, user, await spaces.space_of(session, organisation, user), principal)
 
 
-def space_state(space: Project) -> SpaceState:
-    """The space's state. The seam S105-09 fills (a frozen space, ADR 0348 §10): every space is active
-    today."""
-    del space
-    return "active"
+async def space_state(session: AsyncSession, space: Project) -> SpaceState:
+    """The space's state (ADR 0348 §10): `frozen` once its owner holds no membership of its organisation,
+    the one definition `spaces.state_of` reads."""
+    return await spaces.state_of(session, space)
 
 
 async def month_cap(session: AsyncSession, space: Space) -> float | None:
@@ -661,7 +660,7 @@ async def _switch(
     shown = await _row(session, space, automation_id)
     if shown.state == "stopped":
         raise _stopped(shown.state_detail or "what it needs is gone")
-    if on and space_state(space.project) == "frozen":
+    if on and await space_state(session, space.project) == "frozen":
         raise ApiError(
             409, "Conflict", "your space is frozen: nothing of it runs", extra={"code": FROZEN_CODE}
         )
@@ -765,7 +764,7 @@ async def my_space(session: AsyncSession, principal: Principal, space: Space) ->
         id=space.project.id,
         org=space.organisation.slug,
         created_at=space.project.created_at,
-        state=space_state(space.project),
+        state=await space_state(session, space.project),
         month=SpaceMonth(
             period=month_start(now).strftime("%Y-%m"),
             spent_usd=await month_spent(session, space.project, now),

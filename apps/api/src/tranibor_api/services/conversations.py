@@ -98,7 +98,7 @@ from .conversation_turns import (
     watch_cancel,
 )
 from .model_stream import OnDelta
-from .spaces import space_of
+from .spaces import refuse_if_frozen, space_of
 
 if TYPE_CHECKING:
     from ..rbac import Principal
@@ -261,6 +261,8 @@ async def _turn(
     from .lent_turns import account_for
 
     project = await _project_of(session, record)
+    # A space whose member left the organisation takes no turn, whatever answers it (ADR 0348 §10).
+    await refuse_if_frozen(session, project)
     now = utcnow()
     # The installation's state and policy, read again at every turn (an installation that became
     # `incomplete` or `suspended` since the opening refuses the turn), then what is refused first.

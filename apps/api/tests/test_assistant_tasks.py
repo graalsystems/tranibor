@@ -102,8 +102,9 @@ async def test_a_subscriber_removed_from_the_organisation_runs_nothing_more(
     offline: Path,  # noqa: F811
     markets: Any,  # noqa: F811
 ) -> None:
-    """A subscription outlives its subscriber's membership: once the person is removed, their schedule starts
-    no run and says why, whatever audience the installation names (ADR 0348 §10)."""
+    """A subscription outlives its subscriber's membership: once the person is removed it is paused (their
+    space froze, S105-09), and one switched back on behind the removal's back starts no run and says why,
+    whatever audience the installation names (ADR 0348 §10)."""
     from tranibor_api.db.models import TaskSubscription, User
     from tranibor_api.db.session import session_scope
 
@@ -122,6 +123,13 @@ async def test_a_subscriber_removed_from_the_organisation_runs_nothing_more(
     started = await _pass(at(6, 30))
     assert len(started) == 1, "only the member who stays runs"
     assert [o for _, o in await _runs()] == ["stays@northwind.dev"]
+    async with session_scope(orgs="*") as session:
+        subscription = (
+            await session.execute(select(TaskSubscription).where(TaskSubscription.user_id == user.id))
+        ).scalar_one()
+        assert subscription.enabled is False and subscription.last_refusal is None
+        subscription.enabled = True
+    assert len(await _pass(datetime(2030, 1, 8, 6, 30, tzinfo=UTC))) == 1, "still only the member who stays"
     async with session_scope(orgs="*") as session:
         subscription = (
             await session.execute(select(TaskSubscription).where(TaskSubscription.user_id == user.id))

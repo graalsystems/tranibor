@@ -18,8 +18,9 @@ pytestmark = pytest.mark.asyncio
 
 
 async def _a_space(setup: Fixture, **policy: Any) -> None:
-    """The fixture's project becomes a member's space, under the organisation's space policy `policy`."""
-    from tranibor_api.db.models import OrgSpacePolicy, Project, User
+    """The fixture's project becomes a member's space, under the organisation's space policy `policy`. Its
+    owner is a member of the organisation: a former member's space is frozen and spends nothing (S105-09)."""
+    from tranibor_api.db.models import Membership, OrgSpacePolicy, Project, User
     from tranibor_api.db.session import session_scope
 
     async with session_scope() as session:
@@ -29,6 +30,7 @@ async def _a_space(setup: Fixture, **policy: Any) -> None:
         session.add(owner)
         await session.flush()
         project.kind, project.owner_user_id = "personal", owner.id
+        session.add(Membership(org_id=project.org_id, user_id=owner.id, role="contributor"))
         session.add(OrgSpacePolicy(org_id=project.org_id, **policy))
 
 

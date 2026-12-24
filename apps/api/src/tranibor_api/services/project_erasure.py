@@ -78,9 +78,10 @@ async def _count(session: AsyncSession, model: Any, *where: Any) -> int:
     return int((await session.execute(select(func.count()).select_from(model).where(*where))).scalar_one())
 
 
-async def _stop_what_runs(session: AsyncSession, project: Project) -> None:
+async def stop_what_runs(session: AsyncSession, project: Project) -> None:
     """Cancels every workflow of the project Temporal may still run. One that ended or that Temporal no longer
-    knows is not an error: the erasure goes on, and nothing it would write has a row left to land on."""
+    knows is not an error: the erasure goes on, and nothing it would write has a row left to land on. A
+    space's erasure calls it too (`space_erasure`, ADR 0348 §10)."""
     keys = (
         await session.execute(
             select(WorkItem.tracker_key).where(
@@ -180,7 +181,7 @@ async def erase_project(
     if project.status != "archived":
         raise conflict(f"`{project.slug}` is {project.status}: archive it first, then erase it")
 
-    await _stop_what_runs(session, project)
+    await stop_what_runs(session, project)
     items = list(
         (await session.execute(select(WorkItem.id).where(WorkItem.project_id == project.id))).scalars()
     )

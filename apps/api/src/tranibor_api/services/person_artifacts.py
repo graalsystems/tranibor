@@ -2281,6 +2281,30 @@ async def erase_of_person(
     }
 
 
+# -- erased with a frozen space (S105-09, ADR 0348 §10) ------------------------------------------------------
+
+
+async def erase_of_space(session: AsyncSession, store: ObjectStore, org_id: str, user_id: str) -> Erased:
+    """Every head the person owns in the organisation, whatever wrote it (a discussion, a make, a task, a copy
+    of a work item's output), when their frozen space is erased past the organisation's window: the bytes of
+    every revision first, then the grants, the revisions and the heads, all or nothing
+    (`BytesNotErasedError`). A copy is withdrawn first, as `erase_of_person` withdraws it. At the platform
+    scope, which the retention set; what went, in numbers. The grants that named them on other people's
+    artifacts went with their membership (`artifact_grants.forget_member`)."""
+    heads = list(
+        (
+            await session.execute(
+                select(ArtifactHead)
+                .where(ArtifactHead.org_id == org_id, ArtifactHead.owner_user_id == user_id)
+                .order_by(ArtifactHead.created_at, ArtifactHead.id)
+            )
+        ).scalars()
+    )
+    for head in heads:
+        await _withdraw(session, head)
+    return await _erase(session, store, heads, None, "space erased")
+
+
 # -- erased with a subject (S95-08, ADR 0295 §12) -----------------------------------------------------------
 
 
