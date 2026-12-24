@@ -2117,7 +2117,7 @@ paths:
         policy, then filtered on `q` (name, display name or provider) and cut by position.
       parameters:
         - { name: role, in: query, required: false, schema: { type: string } }
-        - { name: usage, in: query, required: false, schema: { type: string, enum: [agent, embed, distill, eval, route, decide, ocr, any], default: agent }, description: "What the model is wanted for. `any`: every enabled, priced model the caller's role may use, whatever its usages, each with its `usages` (what a member's Library page lists)." }
+        - { name: usage, in: query, required: false, schema: { type: string, enum: [agent, embed, distill, eval, ocr, any], default: agent }, description: "What the model is wanted for (`route` and `decide` are the platform's own steps, not a model a person picks: 422). `any`: every enabled, priced model the caller's role may use, whatever its usages, each with its `usages` (what a member's Library page lists)." }
         - { name: project, in: query, required: false, schema: { type: string, maxLength: 100 }, description: "A project of the organisation the caller can read (404 otherwise): `allowed` and `refusal` of each model are answered for the data class that project reaches. Absent: the organisation's default class." }
         - { name: agent, in: query, required: false, schema: { type: string, maxLength: 100 }, description: "An agent of the project (with `project`): `allowed` and `refusal` are answered for the data class that agent reaches. Absent: the project's." }
         - { name: q, in: query, schema: { type: string, maxLength: 200 } }
