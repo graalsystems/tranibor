@@ -617,6 +617,7 @@ export const fr: Messages = {
   "ask.research.reportTitle": "Rapport de recherche", // lang: fr-ok
   "ask.research.open": "Ouvrir le rapport complet", // lang: fr-ok
   "ask.research.save": "Enregistrer sur le ticket", // lang: fr-ok
+  "ask.research.saveMessage": "Enregistre le rapport de la recherche {id} sur un ticket : propose-le et je confirmerai.", // lang: fr-ok
   "item.pause": "Mettre en pause", // lang: fr-ok
   "item.resume": "Reprendre", // lang: fr-ok
   "item.start": "Démarrer", // lang: fr-ok

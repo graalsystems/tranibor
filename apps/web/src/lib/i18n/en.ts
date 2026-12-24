@@ -654,6 +654,7 @@ export const en = {
   "ask.research.reportTitle": "Research report",
   "ask.research.open": "Open the full report",
   "ask.research.save": "Save to ticket",
+  "ask.research.saveMessage": "Save the report of research {id} to a ticket: propose it and I will confirm.",
   "item.pause": "Pause",
   "item.resume": "Resume",
   "item.start": "Start",

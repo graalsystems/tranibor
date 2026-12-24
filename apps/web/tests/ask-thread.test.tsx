@@ -2,9 +2,10 @@
 import { LOCALE_KEY } from "@/lib/i18n";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { useImperativeHandle, type Ref } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AskThread } from "@/components/ask/ask-thread";
-import { Composer, composerMaxPx } from "@/components/ask/composer";
+import { Composer, composerMaxPx, type ComposerAssistHandle, type ComposerBox } from "@/components/ask/composer";
 import { ConversationView } from "@/components/assistants/conversation-view";
 import { api, ApiError } from "@/lib/api";
 
@@ -52,6 +53,42 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe("the Composer", () => {
+  it("keeps what is written when Enter is pressed while an answer is on its way", () => {
+    const onSend = vi.fn();
+    wrap(<Composer onSend={onSend} busy />);
+    const box = screen.getByLabelText("Message");
+    fireEvent.change(box, { target: { value: "next one" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(onSend).not.toHaveBeenCalled();
+    expect(box).toHaveValue("next one");
+  });
+
+  it("gives an assist the text, the cursor, a way to rewrite a range, and the keys first", () => {
+    const onSend = vi.fn();
+    function Assist({ text, caret, replaceRange, ref }: ComposerBox & { ref: Ref<ComposerAssistHandle> }) {
+      useImperativeHandle(ref, () => ({
+        onKeyDown: (event) => {
+          if (event.key !== "Enter" || !text.slice(0, caret).endsWith("@al")) return false;
+          replaceRange(caret - 3, caret, "Alpha ");
+          return true;
+        },
+      }));
+      return <output>{`${caret}:${text}`}</output>;
+    }
+    wrap(<Composer onSend={onSend} assist={Assist} />);
+    const box = screen.getByLabelText<HTMLTextAreaElement>("Message");
+    fireEvent.change(box, { target: { value: "see @al now" } });
+    box.setSelectionRange(7, 7);
+    fireEvent.select(box);
+    expect(screen.getByRole("status")).toHaveTextContent("7:see @al now");
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(box).toHaveValue("see Alpha  now");
+    expect(box.selectionStart).toBe(10);
+    expect(onSend).not.toHaveBeenCalled();
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(onSend).toHaveBeenCalledWith("see Alpha  now");
+  });
+
   it("sends on Enter, keeps Shift+Enter for a new line, and sends nothing empty", () => {
     const onSend = vi.fn();
     wrap(<Composer onSend={onSend} />);
@@ -366,6 +403,21 @@ describe("the thread", () => {
     fireEvent.click(screen.getByRole("button", { name: "Send again" }));
     await waitFor(() => expect(mocks.streamTurn).toHaveBeenCalled());
     expect(mocks.streamTurn).toHaveBeenCalledWith("c1", "And after that?", expect.anything(), expect.anything(), { replaceLast: true, detach: true });
+  });
+
+  it("edits and tries again the person's words, without the note about the files and without naming files", async () => {
+    mocks.streamTurn.mockResolvedValue(undefined);
+    const asked = { ...said, messages: [{ role: "user", content: "Read this\n\n[Files attached to this message. a.md]" }, said.messages[1]] };
+    wrap(<AskThread id="c1" conversation={asked as never} />);
+    const sent = ["c1", "Read this", expect.anything(), expect.anything(), { replaceLast: true, detach: true }];
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(mocks.streamTurn).toHaveBeenCalledTimes(1));
+    expect(mocks.streamTurn.mock.calls[0]).toEqual(sent);
+    fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
+    expect(screen.getAllByLabelText("Message")[0]).toHaveValue("Read this");
+    fireEvent.click(screen.getByRole("button", { name: "Send again" }));
+    await waitFor(() => expect(mocks.streamTurn).toHaveBeenCalledTimes(2));
+    expect(mocks.streamTurn.mock.calls[1]).toEqual(sent);
   });
 
   it("marks \"Your discussions about this\" to be read again once a turn has run", async () => {

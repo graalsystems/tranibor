@@ -11,6 +11,8 @@ export interface FirstMessage {
   files: string[];
   /** Those of `files` that are images (S63-93): shown with the message while its first answer is on its way. */
   images?: string[];
+  /** Research was on when the person sent: the discussion starts a research job with the text, not a turn. */
+  research?: boolean;
 }
 
 const waiting = new Map<string, FirstMessage>();
