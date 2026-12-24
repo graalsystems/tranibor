@@ -21,8 +21,11 @@ from tranibor_core.provider_routes import is_under_route_prefix
 from ..db.models import Agent, AgentVersion, ModelCatalogueRow, Organization, Project
 from ..errors import unprocessable
 from ..schemas.agents import AgentSpec
+from . import spaces
 
 MODES = ("open", "curated")
+#: The `ref` of a refusal in a member's space: which space is not said (ADR 0348 §3), only the tier.
+SPACES_REF = "member spaces"
 
 
 def org_settings(organisation: Organization) -> dict[str, Any]:
@@ -404,14 +407,25 @@ async def preview_curation(session: AsyncSession, organisation: Organization) ->
             if policy.check(name, None, usage="agent") is not None:
                 refused.append({"kind": "agent", "ref": slug, "model": name})
     projects = (await session.execute(select(Project).where(Project.org_id == organisation.id))).scalars()
+    in_spaces: set[tuple[str, str]] = set()
     for project in projects:
         profiles = ((project.config or {}).get("models") or {}).get("profiles") or {}
         for tier, profile in sorted(profiles.items()):
             profile_model = (profile or {}).get("litellm_model") if isinstance(profile, dict) else None
-            if profile_model and policy.check(profile_model, None, usage="agent") is not None:
+            if not profile_model or policy.check(profile_model, None, usage="agent") is None:
+                continue
+            if spaces.is_space(project):
+                # A member's space is theirs (ADR 0348 §3): the administrator learns that some space would
+                # lose a model, never whose.
+                in_spaces.add((tier, profile_model))
+            else:
                 refused.append(
                     {"kind": "project_profile", "ref": f"{project.slug}/{tier}", "model": profile_model}
                 )
+    refused.extend(
+        {"kind": "project_profile", "ref": f"{SPACES_REF}/{tier}", "model": model}
+        for tier, model in sorted(in_spaces)
+    )
     return refused
 
 
