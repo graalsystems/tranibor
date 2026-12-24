@@ -5,14 +5,17 @@ reads this; nothing here decides, `tranibor_core.permissions.decide` does."""
 
 from __future__ import annotations
 
+import os
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_contracts.permissions import ContentPolicy
 from tranibor_core import PolicyEngine
+from tranibor_core.content_guard import JUDGE_VARIABLE, unjudged
 from tranibor_core.permissions import Level
 
 from ..db.models import Organization, Project
+from ..errors import unprocessable
 from ..schemas.agents import AgentGuardrailRule, AgentGuardrails, AgentGuardrailSetting
 from .definitions import ceiling_of, effective_policy
 from .permission_rules import levels_for
@@ -22,6 +25,34 @@ def agent_content(spec: dict[str, Any] | None) -> ContentPolicy | None:
     """The content floors a version writes (`spec.content`), or None when it writes none."""
     stored = (spec or {}).get("content")
     return ContentPolicy.model_validate(stored) if stored else None
+
+
+def refuse_unjudged(content: ContentPolicy | None, *loc: str) -> None:
+    """422 when `content` asks for moderation or denied topics and the deployment has no judge (ADR 0257 §8).
+    Said to who writes it: the runs would otherwise all stop (`block`) or all be flagged (`warn`)."""
+    missing = unjudged(content, os.environ)
+    if missing:
+        said = (
+            f"no content judge is configured on this deployment ({JUDGE_VARIABLE}): `block` would stop every "
+            "text an agent reads or writes, and `warn` would flag every one. Remove the check, or configure "
+            "a judge first."
+        )
+        raise unprocessable(
+            f"{' and '.join(f'`content.{name}`' for name in missing)} cannot be applied: {said}",
+            [{"loc": [*loc, "content", name], "msg": said, "code": "content.no_judge"} for name in missing],
+        )
+
+
+#: What a discussion's turn is held to, of the content checks (ADR 0257 §7): the injection guard on the
+#: results of its tools, the gateway's masking of secrets and of personal data. Moderation, denied topics and
+#: grounding run in the orchestrator, on a workflow's runs, and so do the floors a version writes itself.
+IN_A_DISCUSSION = frozenset({"injection", "secrets", "pii"})
+
+
+def of_a_discussion(guardrails: AgentGuardrails) -> AgentGuardrails:
+    """The same card without the content checks a discussion never goes through."""
+    held = [s for s in guardrails.content if s.name in IN_A_DISCUSSION and s.level != "agent"]
+    return guardrails.model_copy(update={"content": held})
 
 
 _LEVEL_OF = {"ceiling": "ceiling", "project": "project", "agent": "agent"}

@@ -216,6 +216,39 @@ async def test_made_of_tells_the_agent_caps_limits_and_guardrails_to_its_manager
     assert (await client.get(f"{ORG}/assistants/nothing/made-of")).status_code == 404
 
 
+async def test_made_of_lists_only_the_checks_a_discussion_goes_through(
+    client: AsyncClient,
+    org: str,
+    app: Any,
+    offline: Path,  # noqa: F811
+) -> None:
+    """A denied topic written at the ceiling holds a workflow's runs, never a discussion (ADR 0257): the card
+    of an assistant does not promise it (S91-40)."""
+    from sqlalchemy import select
+    from tranibor_api.db.models import Organization
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services.definitions import CEILING_KEY
+
+    await _member(client, "owner@northwind.dev", [OWNERS])
+    await _plugin(client)
+    await _install(client, owner_groups=[OWNERS])
+    content = {
+        "pii": {"mode": "mask", "types": ["email"]},
+        "denied_topics": {"mode": "block", "topics": ["Our pricing"]},
+        "moderation": {"mode": "warn", "categories": ["hate"]},
+        "grounding": {"mode": "warn", "min_score": 0.5},
+    }
+    async with session_scope() as session:
+        organisation = (await session.execute(select(Organization))).scalar_one()
+        organisation.settings = {
+            **(organisation.settings or {}),
+            CEILING_KEY: {"ceiling": {"content": content}},
+        }
+    owner = await _session_of(app, "owner@northwind.dev")
+    card = (await owner.get(f"{ORG}/assistants/investment-assistant/made-of")).json()
+    assert {s["name"] for s in card["guardrails"]["content"]} == {"injection", "secrets", "pii"}
+
+
 async def test_the_catalogue_says_what_a_need_reads_and_its_operations() -> None:
     from tranibor_api.services.assistant_catalogue import needs_of
 

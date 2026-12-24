@@ -86,9 +86,16 @@ A `block` stops the request or fails the step with `content_blocked` (not retrie
 value with `[PII:<type>]`. Each check that found something is the event `security.content_checked`, with the
 guard and the counts, never the text. Limits that remain:
 
-- moderation and denied topics need a judge service (`TRANIBOR_CONTENT_JUDGE`, `http` or `fake`); without one
-  a `block` fails closed and a `warn` fails open, and the event says so. No real judge service has been run
-  against it;
+- moderation and denied topics need a judge service (`TRANIBOR_CONTENT_JUDGE=http` and
+  `TRANIBOR_CONTENT_JUDGE_URL`, on the API and on the orchestrator; see
+  [the content judge](../../security.md#a-content-judge-for-moderation-and-denied-topics)).
+  Where none is configured, a policy, a ceiling or an agent version that asks for either is refused with the
+  code `content.no_judge`. One stored earlier still fails closed under `block` and open under `warn`, and the
+  event says so. No real judge service has been run against it;
+- **a discussion with an assistant is not checked** for moderation, denied topics or grounding: these checks run
+  on a workflow's runs. A discussion goes through the injection guard on what its tools return, and through the
+  gateway's masking of secrets and personal data. An assistant's **Composition** card lists only these;
+- the judge reads the first 8,000 characters of a text;
 - `address` and `name` cannot be found by a pattern: they are not detected, and the event says so. A card
   number is found by its check digit, an IBAN by its key, so a number without a valid one is not a finding;
 - grounding is lexical: it catches an answer no passage supports and misses a paraphrase;

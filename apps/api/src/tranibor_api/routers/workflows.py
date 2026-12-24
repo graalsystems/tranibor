@@ -64,6 +64,7 @@ from ..services import (
 from ..services.decision_ledger import routing_calibration as measure_routing
 from ..services.decision_ledger import step_calibration as measure_step
 from ..services.definitions import CEILING_KEY, ceiling_of, policy_engine, policy_model
+from ..services.guardrails import refuse_unjudged
 from ..services.llm_routing import book
 from ..services.memory_policy import (
     active_workflows_of,
@@ -716,6 +717,7 @@ async def put_policy(ctx: SpaceCapableProjectCtx, body: PolicyPut, session: Db) 
                 for i in refused
             ],
         )
+    refuse_unjudged(policy.content, "policy")
     # Below the organisation's ceiling a project chooses; above it, it does not (S27-05).
     widened = widenings(policy, ceiling_of(await session.get(Organization, ctx.project.org_id)))
     if widened:
@@ -826,6 +828,7 @@ async def put_policy_ceiling(
                 "not a policy ceiling",
                 [{"loc": ["ceiling", *map(str, e["loc"])], "msg": e["msg"]} for e in exc.errors()],
             ) from exc
+        refuse_unjudged(ceiling.content, "ceiling")
         settings[CEILING_KEY] = {
             "ceiling": ceiling.model_dump(mode="json", exclude_defaults=True),
             "updated_by": principal.email,

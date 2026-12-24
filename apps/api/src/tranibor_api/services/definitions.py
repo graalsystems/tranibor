@@ -523,6 +523,10 @@ async def ensure_defaults(
                     for i in refused
                 ],
             )
+        if refuse_unenforced:
+            from .guardrails import refuse_unjudged  # it reads this module
+
+            refuse_unjudged(parsed_policy.content, "policy")
         report_unenforced_policy(parsed_policy, project.slug)
         policy = PolicyDef(
             project_id=project.id,

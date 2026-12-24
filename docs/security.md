@@ -996,6 +996,23 @@ descriptions** of the organisation's skills, knowledge bases and connector opera
 gateway's model, never documents, files or secrets. The description is marked as data; the answer is
 filtered to names that exist, and a draft is never saved or run.
 
+### A content judge for moderation and denied topics
+
+`content.moderation` and `content.denied_topics` ([ADR 0257](adr/0257-permissions-are-rules-a-person-can-read.md) §7)
+are judged by a service the organisation runs; the core ships no model and the chart deploys none.
+
+- **Off by default.** Set `TRANIBOR_CONTENT_JUDGE=http` and `TRANIBOR_CONTENT_JUDGE_URL` (optional: `_TOKEN`, sent
+  as `Authorization: Bearer`, `_PATH`, default `/judge`, `_TIMEOUT_S`, default 8) through `global.extraEnv`:
+  the orchestrator calls the judge, and the API reads the same variables to know that there is one. Set on the
+  orchestrator alone, the API refuses the checks.
+- **Without a judge, the checks are refused when written**: `422`, code `content.no_judge`, for a project's policy,
+  the organisation's ceiling, an agent version and a template's policy. `block` would otherwise stop every text, and
+  `warn` would flag every one. A document stored before keeps running that way until it is corrected.
+- **The shape**: `POST <path>` with `{"text", "categories", "threshold", "topics"}`, answered with
+  `{"categories": [{"name", "score"}], "topics": [...]}`. The text, at most its first 8,000 characters, leaves the
+  orchestrator for that service: run it where that is acceptable.
+- **It reads the runs of workflows, not discussions**: what a person writes to an assistant is not judged.
+
 ## Remote agents: who they act as
 
 A remote agent (A2A, [ADR 0062](adr/0062-remote-agents-over-a2a.md)) runs outside the platform, with the
