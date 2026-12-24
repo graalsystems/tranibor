@@ -611,6 +611,7 @@ export const project = {
   "project.events.ignored_not_agent_ready": "ignored: not labelled agent-ready",
   "project.events.already_open": "already open: same key",
   "project.events.refused": "refused",
+  "project.events.missed": "was due and did not run",
   "project.events.ignored": "ignored: did not match the trigger's filter",
   "project.events.responsible_not_applied":
     "assignee change not applied: the work item is held",

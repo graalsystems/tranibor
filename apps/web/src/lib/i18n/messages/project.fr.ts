@@ -624,6 +624,7 @@ export const project: Record<keyof typeof english, string> = {
   "project.events.ignored_not_agent_ready": "ignoré : pas étiqueté agent-ready", // lang: fr-ok
   "project.events.already_open": "déjà ouvert : même clé", // lang: fr-ok
   "project.events.refused": "refusé", // lang: fr-ok
+  "project.events.missed": "était prévu et n'a pas tourné", // lang: fr-ok
   "project.events.ignored":
     "ignoré : ne correspond pas au filtre du déclencheur", // lang: fr-ok
   "project.events.responsible_not_applied":

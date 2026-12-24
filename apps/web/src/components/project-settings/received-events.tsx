@@ -26,6 +26,7 @@ const OUTCOME: Record<string, { label: MessageKey; tone: Tone }> = {
   },
   already_open: { label: "project.events.already_open", tone: "neutral" },
   refused: { label: "project.events.refused", tone: "warn" },
+  missed: { label: "project.events.missed", tone: "warn" },
   ignored: { label: "project.events.ignored", tone: "neutral" },
   reopened: { label: "project.events.reopened", tone: "ok" },
   responsible_not_applied: {
