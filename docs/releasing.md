@@ -40,6 +40,10 @@ For a fix that cannot wait, such as a security fix or nobody being able to sign 
     git tag -a vX.Y.Z $sha -m "vX.Y.Z" -m "Release-Without-Full-CI: nobody can sign in since vX.Y.W, one-line fix"
     git push origin vX.Y.Z
 
+**The reason is public**: it is in the tag and at the top of the release page. For a security fix, keep it
+neutral ("security fix, details after the upgrade window") and never describe the weakness, its location or
+how to use it: the details belong in the private advisory.
+
 A tag already refused published nothing: delete it (`git push origin :refs/tags/vX.Y.Z`) and push the
 annotated one. The release page opens with the reason and what the CI said at that moment. Then run the
 full CI on the commit anyway, and fix what it finds.
