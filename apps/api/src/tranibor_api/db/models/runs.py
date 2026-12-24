@@ -67,7 +67,7 @@ class WebhookDelivery(Base, PkMixin):
     source: Mapped[str] = mapped_column(String(32), index=True)
     delivery_id: Mapped[str] = mapped_column(String(255))
     event_type: Mapped[str | None] = mapped_column(String(80), nullable=True)
-    ts: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    ts: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
     payload_digest: Mapped[str | None] = mapped_column(String(80), nullable=True)
 
 
@@ -96,7 +96,7 @@ class ReceivedEvent(Base, PkMixin):
     #: `ignored_no_item_key`, `ignored_not_agent_ready`, `already_open` or `refused` (S56-01)
     outcome: Mapped[str] = mapped_column(String(32))
     summary: Mapped[str] = mapped_column(String(300), default="")
-    received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
 
 
 class TriggerToken(Base, PkMixin):

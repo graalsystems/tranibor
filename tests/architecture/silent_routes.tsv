@@ -1,0 +1,47 @@
+# Routes that change something (POST, PUT, PATCH, DELETE) and never reach `audit.record` (ADR 0359).
+# One line per route: method, path, reason, separated by tabs. A reason starting with `finding:` is a gap
+# known and not closed. A route that records, or no longer exists, fails the guard until its line goes.
+POST	/api/v1/auth/device	opens a sign-in request nobody has approved yet; the approval (`…/requests/{user_code}/decision`) records
+POST	/api/v1/auth/passkey/options	a challenge only, before anybody is signed in; the sign-in that answers it records
+POST	/api/v1/internal/account-checks/{id}	internal door of a run (its own token): writes the verdict of a check the person asked for (`lent_checks`), which is the person's own route
+POST	/api/v1/internal/agent-sessions/{id}/socket/out	transport: frames of a session pod relayed to its browser, content only
+POST	/api/v1/internal/agent-sessions/{id}/turns/{turn_id}/deltas	transport: the text of a turn as it is produced; the turn is journaled in the session events and booked in the cost ledger
+POST	/api/v1/internal/render-checks/{id}	internal door of a run (its own token): writes what a revision showed, on the revision itself (`render_checks`)
+POST	/api/v1/internal/runs/{id}/context-breakdown	internal door of a run (its own token): a measure of the run, kept on the run
+POST	/api/v1/internal/runs/{id}/egress-token	internal door of a run (its own token): mints the token that reads this run network; nothing is changed that a person would ask about
+POST	/api/v1/internal/runs/{id}/events	internal door of a run (its own token): the run journal itself (`events`)
+POST	/api/v1/internal/runs/{id}/findings	internal door of a run (its own token): the finding is a row of its own, naming the run that made it (`findings`)
+POST	/api/v1/internal/runs/{id}/knowledge/read	internal door of a run (its own token): a read, POST for its body
+POST	/api/v1/internal/runs/{id}/knowledge/search	internal door of a run (its own token): a read, POST for its body
+POST	/api/v1/internal/runs/{id}/memory/search	internal door of a run (its own token): a read, POST for its body
+POST	/api/v1/internal/runs/{id}/network/decisions	internal door of a run (its own token): the decisions are their own journal (`network_decisions`)
+PUT	/api/v1/internal/runs/{id}/outputs/{name}	internal door of a run (its own token): the output is a revision naming its run, with its digest in the receipts (`services/receipts.py`)
+POST	/api/v1/internal/runs/{id}/question	internal door of a run (its own token): the question is a human request on the item; its answer records `workitem.decision`
+POST	/api/v1/internal/runs/{id}/result	internal door of a run (its own token): the outcome is kept on the run and in its events; the workflow moves the item
+POST	/api/v1/internal/runs/{id}/scope-change	internal door of a run (its own token): the request is kept in the run events; a person deciding it records
+POST	/api/v1/me/assistants/{org}/{slug}/embed-token	finding: mints a short-lived token for the person's own embedded assistant and leaves no row
+POST	/api/v1/me/connected-accounts/{connector}/connect	starts the OAuth consent; `GET /me/connected-accounts/callback` records the connection
+POST	/api/v1/me/conversations/{conversation_id}/feedback	a person's rating of one answer of their own discussion: per message, and kept as a row of its own
+POST	/api/v1/me/conversations/{conversation_id}/interfaces/{interface_id}/calls	a call inside the discussion; a write only becomes a proposal, whose confirmation records `assistant.action.confirm`
+POST	/api/v1/me/conversations/{conversation_id}/interfaces/{interface_id}/open	opens a server's interface in the person's own discussion: nothing changes on the platform
+POST	/api/v1/me/linked-accounts/{provider}/start	starts the OAuth consent; `GET /auth/linked-accounts/callback` records the link
+POST	/api/v1/me/passkeys/options	a challenge only; `POST /me/passkeys` records the registration
+POST	/api/v1/me/push-subscriptions/{id}/test	sends a test notification to the caller own device
+POST	/api/v1/orgs/{org}/agent-notifications/read	marks the caller's own inbox read
+POST	/api/v1/orgs/{org}/agent-notifications/{item_id}/read	marks one line of the caller's own inbox read
+POST	/api/v1/orgs/{org}/agent-sessions/{session_id}/feedback	a person's rating of one answer: per message, and kept as a row of its own
+POST	/api/v1/orgs/{org}/egress/check	validation only: says where hosts stand
+POST	/api/v1/orgs/{org}/github/install-link	builds a signed link; `GET /github/setup` records the installation
+POST	/api/v1/orgs/{org}/knowledge/{slug}/search	a read, POST for its body
+POST	/api/v1/orgs/{org}/notice-connectors/{connector}/test	finding: sends the calling administrator one test notice and leaves no row
+POST	/api/v1/orgs/{org}/plugins/check-updates	reads the sources indexes again into a cache; no state of the organisation changes
+POST	/api/v1/orgs/{org}/search	a read, POST for its body
+POST	/api/v1/platform/github-app/manifest	builds the manifest the browser posts to GitHub; `GET /github/manifest/callback` records the App
+POST	/api/v1/projects/{id}/workflows/validate	validation only
+POST	/api/v1/webhooks/alertmanager	a machine event, not a person gesture: kept in the received events (`services/received_events.py`)
+POST	/api/v1/work-items/{id}/artifacts/{ref}/page	mints a short-lived link to read an artifact the caller may already read
+POST	/api/v1/workflows/edit	computes an edited document and returns it; `PUT …/workflows/{name}` saves it and records
+POST	/api/v1/workflows/validate	validation only
+DELETE	/mcp	no such thing: the MCP door keeps no session and answers 405
+DELETE	/mcp/assistants/{assistant}	no such thing: the MCP door keeps no session and answers 405
+DELETE	/mcp/projects/{project}	no such thing: the MCP door keeps no session and answers 405

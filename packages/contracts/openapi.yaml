@@ -3767,6 +3767,18 @@ paths:
         - { name: assistant, in: query, schema: { type: string, minLength: 1, maxLength: 64 }, description: "only the lines of this assistant installation (its id; ADR 0141 §1): its conversations' turns and its tasks" }
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/CostReport" } } } }
+  /orgs/{org}/assistant-usage:
+    parameters: [{ $ref: "#/components/parameters/Org" }]
+    get:
+      tags: [costs]
+      operationId: getOrgAssistantUsage
+      description: "Team totals of the discussions with assistants, per month and per group or project (ADR 0359). No person is named or ranked; a figure about fewer than five people is withheld, and so is a month's total that would give it away. `audit:read`."
+      parameters:
+        - { name: by, in: query, schema: { type: string, enum: [group, project], default: group } }
+        - { name: months, in: query, schema: { type: integer, minimum: 1, maximum: 12, default: 3 }, description: "The current month and the ones before it." }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AssistantUsage" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
   /orgs/{org}/costs.csv:
     parameters: [{ $ref: "#/components/parameters/Org" }]
     get:
@@ -4168,6 +4180,18 @@ paths:
         - { name: issuer, in: query, required: false, schema: { type: string, maxLength: 512 }, description: "The issuer the plan is for; default: the configured one." }
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/RelinkPlan" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /platform/data-retention:
+    get:
+      tags: [admin]
+      operationId: getDataRetention
+      summary: What the platform keeps and for how long (ADR 0358)
+      description: >-
+        Each kind of data with a retention rule: its size on disk, its number of rows (an estimate on PostgreSQL),
+        its oldest entry, the rule in days (0 keeps for ever) and what the last pass removed; and the compaction of
+        run journals. Read-only: the rules are the deployment's. The platform administrator only.
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/DataRetention" } } } }
         "403": { $ref: "#/components/responses/Forbidden" }
   /platform/users:
     get:
@@ -10223,16 +10247,42 @@ paths:
       tags: [admin]
       operationId: listAudit
       parameters:
-        - { name: actor, in: query, schema: { type: string } }
-        - { name: person, in: query, schema: { type: string }, description: "A person's id: the entries where they are the actor or the target." }
+        - { name: actor, in: query, schema: { type: string }, description: "A user's id or e-mail. Somebody else's personal gestures never match (ADR 0359)." }
+        - { name: person, in: query, schema: { type: string }, description: "A person's id: the entries where they are the actor or the target. Somebody else's personal gestures never match (ADR 0359)." }
         - { name: target_type, in: query, schema: { type: string } }
         - { name: action, in: query, schema: { type: string }, description: "An action or a family: `org.connector` matches `org.connector` and `org.connector.*`." }
         - { name: since, in: query, schema: { type: string, format: date-time } }
         - { name: until, in: query, schema: { type: string, format: date-time } }
+        - { name: q, in: query, schema: { type: string, minLength: 2, maxLength: 200 }, description: "Words searched in the action, the target id, the actor's e-mail and name, the payload's `name`, `slug`, `connector`, `operation` and `project`, and the start of the entry's id. Without `since`, the last 90 days only (`search_since`)." }
         - { $ref: "#/components/parameters/Cursor" }
         - { $ref: "#/components/parameters/Limit" }
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AuditPage" } } } }
+  /audit/export:
+    get:
+      tags: [admin]
+      operationId: exportAudit
+      description: "The entries `listAudit` shows under the same filters, newest first, as a file of at most 100 000 entries, streamed; the export is audited (`audit.export`)."
+      parameters:
+        - { name: actor, in: query, schema: { type: string } }
+        - { name: person, in: query, schema: { type: string }, description: "A person's id: the entries where they are the actor or the target. Somebody else's personal gestures never match (ADR 0359)." }
+        - { name: target_type, in: query, schema: { type: string } }
+        - { name: action, in: query, schema: { type: string }, description: "An action or a family: `org.connector` matches `org.connector` and `org.connector.*`." }
+        - { name: since, in: query, schema: { type: string, format: date-time } }
+        - { name: until, in: query, schema: { type: string, format: date-time } }
+        - { name: q, in: query, schema: { type: string, minLength: 2, maxLength: 200 }, description: "Words searched in the action, the target id, the actor's e-mail and name, the payload's `name`, `slug`, `connector`, `operation` and `project`, and the start of the entry's id. Without `since`, the last 90 days only (`search_since`)." }
+        - { name: format, in: query, schema: { type: string, enum: [csv, ndjson], default: csv } }
+      responses:
+        "200":
+          description: The file; the headers say how many entries it holds and whether the cap cut it.
+          headers:
+            X-Audit-Export-Rows: { schema: { type: integer } }
+            X-Audit-Export-Limit: { schema: { type: integer } }
+            X-Audit-Export-Truncated: { schema: { type: boolean } }
+            X-Audit-Search-Since: { schema: { type: string, format: date-time } }
+          content:
+            text/csv: { schema: { type: string } }
+            application/x-ndjson: { schema: { type: string } }
   /audit/{id}:
     get:
       tags: [admin]
@@ -21552,6 +21602,34 @@ components:
         display_name: { type: string }
         bound: { type: boolean, description: Whether the account is bound to an identity provider's subject. }
         last_login_at: { type: [string, "null"], format: date-time }
+    DataRetention:
+      type: object
+      required: [items, compaction]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/DataRetentionKind" } }
+        compaction: { $ref: "#/components/schemas/DataCompaction" }
+    DataRetentionKind:
+      type: object
+      required: [kind, days, min_days]
+      properties:
+        kind: { type: string, enum: [run_detail, events, webhook_deliveries, received_events, network_decisions, assistant_reads] }
+        days: { type: integer, minimum: 0 }
+        min_days: { type: integer, minimum: 1 }
+        size_bytes: { type: [integer, "null"] }
+        rows: { type: [integer, "null"] }
+        oldest: { type: [string, "null"], format: date-time }
+        last_pass_at: { type: [string, "null"], format: date-time }
+        last_deleted: { type: [integer, "null"] }
+        last_failed: { type: boolean }
+    DataCompaction:
+      type: object
+      required: [enabled, after_hours]
+      properties:
+        enabled: { type: boolean }
+        after_hours: { type: number }
+        last_pass_at: { type: [string, "null"], format: date-time }
+        last_deleted: { type: [integer, "null"] }
+        last_failed: { type: boolean }
     PlatformUserSearch:
       type: object
       required: [items]
@@ -22502,6 +22580,26 @@ components:
         org: { type: [string, "null"], description: "The organisation's slug; null for a platform entry." }
         actor_email: { type: [string, "null"] }
         actor_name: { type: [string, "null"] }
+        actor_withheld: { type: boolean, default: false, description: "A personal gesture of somebody else (a discussion, a person's memory): the actor's id, e-mail and name are null (ADR 0359)." }
+    AssistantUsageCell:
+      type: object
+      required: [month, key]
+      properties:
+        month: { type: string, description: "`2026-12`, by the date of the turns (UTC)." }
+        key: { type: string, description: "The group's or the project's slug; `—` for none; empty on a month's total." }
+        withheld: { type: boolean, default: false, description: "About fewer than `minimum_people` people, or would give away a figure that is: every figure is null." }
+        conversations: { type: [integer, "null"], description: "Discussions that had a turn in the month and still exist." }
+        turns: { type: [integer, "null"] }
+        people: { type: [integer, "null"], description: "How many people, never who." }
+        cost_usd: { type: [number, "null"] }
+    AssistantUsage:
+      type: object
+      required: [by, minimum_people, rows, totals]
+      properties:
+        by: { type: string, enum: [group, project] }
+        minimum_people: { type: integer }
+        rows: { type: array, items: { $ref: "#/components/schemas/AssistantUsageCell" } }
+        totals: { type: array, items: { $ref: "#/components/schemas/AssistantUsageCell" } }
     AuditEntryIntegrity:
       type: object
       description: The local check of one entry; the whole chain is verified by `tranibor-admin audit verify`.
@@ -22524,6 +22622,7 @@ components:
       properties:
         items: { type: array, items: { $ref: "#/components/schemas/AuditEntry" } }
         meta: { $ref: "#/components/schemas/PageMeta" }
+        search_since: { type: [string, "null"], format: date-time, description: "A search sent without `since` read only what came after this instant." }
     WebhookAck:
       type: object
       required: [accepted]

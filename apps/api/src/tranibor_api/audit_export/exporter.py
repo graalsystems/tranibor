@@ -17,7 +17,7 @@ the sink. A receiver told the chain's place of each event sees a repeat by its `
 chain (`ExportEvent`). The loop runs in every API replica, as the other periodic jobs do.
 
 What it does not do: retention (a cursor that points before a deleted prefix is shipped what remains, and
-the gap is logged), a second sink, or verification of the chain before shipping: the log is shipped as it
+the gap is logged) or verification of the chain before shipping: the log is shipped as it
 stands, a break is `tranibor-admin audit verify`'s to find, and the receiver's.
 """
 
@@ -26,7 +26,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Callable
 from contextlib import AbstractAsyncContextManager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from prometheus_client import Counter as PromCounter
 from sqlalchemy import select
@@ -66,6 +66,8 @@ class PassResult:
     shipped: int = 0
     failed: int = 0
     skipped: int = 0
+    #: `(chain's label, what was said)`, one per chain that failed.
+    errors: list[tuple[str, str]] = field(default_factory=list)
 
 
 def build_sink(settings: Settings) -> Sink:
@@ -95,7 +97,7 @@ def build_sink(settings: Settings) -> Sink:
 
 
 class Exporter:
-    def __init__(
+    def __init__(  # noqa: PLR0913 - one keyword per setting
         self,
         sink: Sink,
         *,
@@ -105,6 +107,7 @@ class Exporter:
         batch: int = 500,
         source: str = "choregos",
         with_canonical: bool = True,
+        selects: Callable[[Link], bool] | None = None,
         scope: Callable[..., AbstractAsyncContextManager[AsyncSession]] = session_scope,
     ) -> None:
         self.sink = sink
@@ -114,6 +117,8 @@ class Exporter:
         self.batch = max(1, batch)
         self.source = source
         self.with_canonical = with_canonical
+        #: Which entries are sent (ADR 0360); the cursor passes the others. `None`: all of them.
+        self.selects = selects
         self._scope = scope
 
     @classmethod
@@ -174,13 +179,15 @@ class Exporter:
                 if not links:
                     return shipped
                 self._note_gap(cursor, links[0], label)
-                await self.sink.send([self._event(link, label) for link in links])
+                chosen = [link for link in links if self.selects is None or self.selects(link)]
+                if chosen:
+                    await self.sink.send([self._event(link, label) for link in chosen])
                 last = links[-1]
                 cursor.seq = int(last.seq or 0)
                 cursor.hash = str(last.hash)
                 cursor.updated_at = utcnow()
-            shipped += len(links)
-            events_total.labels(self.sink.kind).inc(len(links))
+            shipped += len(chosen)
+            events_total.labels(self.sink.kind).inc(len(chosen))
             if len(links) < self.batch:
                 return shipped
 
@@ -219,6 +226,7 @@ class Exporter:
                 shipped = await self.ship_chain(chain, label)
             except SinkError as error:
                 result.failed += 1
+                result.errors.append((label, str(error)[:300]))
                 failures_total.labels(self.sink.kind).inc()
                 log.warning("audit.export.failed", sink=self.name, org=label, error=str(error)[:300])
                 continue

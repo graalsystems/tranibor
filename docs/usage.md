@@ -4066,8 +4066,27 @@ routes to no outpost of the organisation names none. A tool of a direct connecto
 characters, with a button that copies the whole id), when, who (the name or e-mail, with the id as a tooltip),
 the action as a family and a verb with its code beneath, the target, an outcome when the entry says one, and the
 organisation when the rows span several. The filters run on the server: the actor by id or e-mail, the action
-family (a prefix: `org.connector` is `org.connector` and `org.connector.*`), the kind of target, and a date range;
-the search box and the CSV export cover the rows loaded so far. A row opens the entry's own page,
+family (a prefix: `org.connector` is `org.connector` and `org.connector.*`), the kind of target, and a date range.
+The search box asks the server too (`q`, 2 to 200 characters) for words in the action, the target's id, the
+actor's name or e-mail, the payload's `name`, `slug`, `connector`, `operation` and `project`, and the start of
+the trace id; with no start date it reads the last 90 days, and the page says from which day.
+
+What one reads is what one may audit (`audit:read`). Entries that belong to no organisation (sign-ins,
+sign-outs, API tokens, platform rights) are the platform's: a platform administrator (the `org_admin` of every
+organisation, or whom an extension grants it) reads them all; any other auditor reads only the sign-ins,
+sign-outs and re-authentications (`auth.login`, `auth.logout`, `auth.reauthenticate`) of the members of the
+organisations they audit, from the day each became a member ([ADR 0357](adr/0357-an-administrator-reads-searches-and-takes-away-the-audit-log-they-may-audit.md)).
+
+**Export (CSV)** downloads what the filters and the search show, from the server (`GET /audit/export`,
+`format=csv` or `ndjson`), the payload included as JSON: at most 100,000 entries, the newest, and the
+`X-Audit-Export-Truncated` header says when there were more. A CSV cell that a spreadsheet would run as a
+formula is prefixed with an apostrophe. Each export is audited (`audit.export`, in each organisation exported,
+with the filters and the number of entries; never the searched words). Taking a work item's output away (an
+export, or a download of its content) is audited as `workitem.output.export`. An organisation administrator
+who reads the journal, transcript or logs of a run they did not start, on a project where they hold no role
+of their own, leaves `run.transcript.read`, at most once an hour per person and run.
+
+A row opens the entry's own page,
 `/admin/audit/{id}` (`GET /audit/{id}`, same scope as the list: an entry of an organisation you do not read is
 "not found"). Its body depends on the action: a change of availability shows previous and new, a plugin upgrade
 the versions and digest, a run's cancellation links to the run, and an action the console does not know shows
@@ -4946,6 +4965,18 @@ and department claims. A photo is one the person uploads on **My account** (PNG,
 32 to 4096 pixels a side): the platform re-encodes it as a 512-pixel square without its metadata and serves it
 from its own address, to the members of an organisation the person belongs to. A `picture` claim from the
 provider is never fetched.
+
+### What is recorded of your own use, and who sees it
+
+Opening or deleting a discussion, stopping its answer, changing its model, and correcting, erasing or exporting
+what an assistant remembers of you each leave one line in the audit log: that it happened and to which
+discussion or assistant, never a word of it. Renaming a discussion and sending a message leave none. An
+administrator of your organisation sees that the gesture happened, by "a member"; only you see that it was you.
+The limits of that are in [Security](security.md#what-is-recorded-of-personal-use-and-who-sees-it-adr-0359).
+
+Administrators can read team totals of the discussions, never a person's:
+`GET /api/v1/orgs/{org}/assistant-usage?by=group` (or `project`), `months=3`. A cell about fewer than five
+people is withheld. There is no console page for it yet.
 
 ### Work items on a schedule
 

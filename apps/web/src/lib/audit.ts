@@ -22,74 +22,28 @@ export type FamilyKey =
   | "knowledge"
   | "project"
   | "door"
-  | "chain";
+  | "chain"
+  | "personal";
 
-/** The longest prefix wins: `org.connector` before `org`, `assistant.knowledge` before `assistant`. */
-export const FAMILIES: readonly { prefix: string; key: FamilyKey }[] = [
-  { prefix: "org.connector", key: "connector" },
-  { prefix: "connector", key: "connector" },
-  { prefix: "project.operation", key: "connector" },
-  { prefix: "remote_credential", key: "connector" },
-  { prefix: "mcp_server", key: "connector" },
-  { prefix: "mcp.request", key: "connector" },
-  { prefix: "member", key: "member" },
-  { prefix: "group", key: "member" },
-  { prefix: "user", key: "member" },
-  { prefix: "session", key: "member" },
-  { prefix: "passkey", key: "member" },
-  { prefix: "auth", key: "member" },
-  { prefix: "linked_account", key: "member" },
-  { prefix: "device", key: "member" },
-  { prefix: "push", key: "member" },
-  { prefix: "plugin", key: "plugin" },
-  { prefix: "assistant", key: "plugin" },
-  { prefix: "personal_seed", key: "plugin" },
-  { prefix: "agent", key: "agent" },
-  { prefix: "capability", key: "agent" },
-  { prefix: "workitem", key: "work" },
-  { prefix: "run", key: "work" },
-  { prefix: "action", key: "work" },
-  { prefix: "event_proposal", key: "work" },
-  { prefix: "event_rule", key: "work" },
-  { prefix: "tracker", key: "work" },
-  { prefix: "finding", key: "work" },
-  { prefix: "release", key: "work" },
-  { prefix: "train", key: "work" },
-  { prefix: "token", key: "credential" },
-  { prefix: "machine_account", key: "credential" },
-  { prefix: "trigger.token", key: "credential" },
-  { prefix: "org.temporal_keys", key: "credential" },
-  { prefix: "org.secret", key: "credential" },
-  { prefix: "mcp_gateway.assertion_key", key: "credential" },
-  { prefix: "github_app", key: "credential" },
-  { prefix: "github.installation", key: "credential" },
-  { prefix: "policy", key: "policy" },
-  { prefix: "egress", key: "policy" },
-  { prefix: "outbound_proxy", key: "policy" },
-  { prefix: "mcp_gateway", key: "policy" },
-  { prefix: "org", key: "policy" },
-  { prefix: "models", key: "policy" },
-  { prefix: "model", key: "policy" },
-  { prefix: "backend", key: "policy" },
-  { prefix: "budget_alert", key: "policy" },
-  { prefix: "notice", key: "policy" },
-  { prefix: "knowledge", key: "knowledge" },
-  { prefix: "assistant.knowledge", key: "knowledge" },
-  { prefix: "memory", key: "knowledge" },
-  { prefix: "template.knowledge", key: "knowledge" },
-  { prefix: "project", key: "project" },
-  { prefix: "workflow", key: "project" },
-  { prefix: "template", key: "project" },
-  { prefix: "skill", key: "project" },
-  { prefix: "demo_history", key: "project" },
-  { prefix: "outpost", key: "project" },
-  { prefix: "mcp.call", key: "door" },
-  { prefix: "a2a.call", key: "door" },
-  { prefix: "mcp.admin", key: "door" },
-  { prefix: "audit", key: "chain" },
-  { prefix: "trace", key: "chain" },
-  { prefix: "outpost.poll_conflict", key: "chain" },
-];
+/** The prefixes of each family. The longest wins: `org.connector` before `org`, `assistant.knowledge` before `assistant`. */
+const PREFIXES: Record<FamilyKey, string> = {
+  connector: "org.connector connector project.operation remote_credential mcp_server mcp.request",
+  member: "member group user session passkey auth linked_account connected_account device push space",
+  plugin: "plugin assistant personal_seed",
+  personal: "conversation assistant.memory assistant.task space_automation",
+  knowledge: "assistant.memory.decide knowledge assistant.knowledge memory template.knowledge",
+  work: "write_batch workitem run action event_proposal event_rule tracker finding release train",
+  agent: "agent capability",
+  credential: "token machine_account trigger.token org.temporal_keys org.secret mcp_gateway.assertion_key github_app github.installation",
+  policy: "policy egress outbound_proxy mcp_gateway org models model backend budget_alert notice space_policy",
+  project: "project workflow template skill demo_history outpost",
+  door: "mcp.call a2a.call mcp.admin",
+  chain: "audit trace outpost.poll_conflict",
+};
+
+export const FAMILIES: readonly { prefix: string; key: FamilyKey }[] = Object.entries(PREFIXES).flatMap(([key, prefixes]) =>
+  prefixes.split(" ").map((prefix) => ({ prefix, key: key as FamilyKey })),
+);
 
 const BY_LENGTH = [...FAMILIES].sort((a, b) => b.prefix.length - a.prefix.length);
 
@@ -99,54 +53,16 @@ export function actionFamily(action: string): FamilyKey | "other" {
   return found?.key ?? "other";
 }
 
-export const FAMILY_LABELS: Record<FamilyKey | "other", MessageKey> = {
-  connector: "admin.audit.family.connector",
-  member: "admin.audit.family.member",
-  plugin: "admin.audit.family.plugin",
-  agent: "admin.audit.family.agent",
-  work: "admin.audit.family.work",
-  credential: "admin.audit.family.credential",
-  policy: "admin.audit.family.policy",
-  knowledge: "admin.audit.family.knowledge",
-  project: "admin.audit.family.project",
-  door: "admin.audit.family.door",
-  chain: "admin.audit.family.chain",
-  other: "admin.audit.family.other",
-};
+/** The words for a family. The type checks that each family has its message. */
+export const familyLabel = (family: FamilyKey | "other"): MessageKey => `admin.audit.family.${family}`;
 
 /** The verbs the console says; any other last segment is shown as it is. */
-export const VERBS: Record<string, MessageKey> = {
-  create: "admin.audit.verb.create",
-  update: "admin.audit.verb.update",
-  delete: "admin.audit.verb.delete",
-  remove: "admin.audit.verb.remove",
-  revoke: "admin.audit.verb.revoke",
-  install: "admin.audit.verb.install",
-  uninstall: "admin.audit.verb.uninstall",
-  upgrade: "admin.audit.verb.upgrade",
-  approve: "admin.audit.verb.approve",
-  refuse: "admin.audit.verb.refuse",
-  deny: "admin.audit.verb.deny",
-  reject: "admin.audit.verb.reject",
-  enable: "admin.audit.verb.enable",
-  disable: "admin.audit.verb.disable",
-  rotate: "admin.audit.verb.rotate",
-  stop: "admin.audit.verb.stop",
-  resume: "admin.audit.verb.resume",
-  add: "admin.audit.verb.add",
-  set: "admin.audit.verb.set",
-  put: "admin.audit.verb.put",
-  bind: "admin.audit.verb.bind",
-  upsert: "admin.audit.verb.upsert",
-  claim: "admin.audit.verb.claim",
-  release: "admin.audit.verb.release",
-  register: "admin.audit.verb.register",
-  verify: "admin.audit.verb.verify",
-  login: "admin.audit.verb.login",
-  cancel: "admin.audit.verb.cancel",
-  reroute: "admin.audit.verb.reroute",
-  transfer: "admin.audit.verb.transfer",
-};
+const VERBS = [
+  "create", "update", "delete", "remove", "revoke", "install", "uninstall", "upgrade", "approve", "refuse",
+  "deny", "reject", "enable", "disable", "rotate", "stop", "resume", "add", "set", "put", "bind", "upsert",
+  "claim", "release", "register", "verify", "login", "logout", "connect", "disconnect", "tighten", "relax",
+  "cancel", "reroute", "model", "edit", "erase", "export", "transfer", "finish", "pause", "ask", "withdraw", "read",
+] as const;
 
 type Translate = (key: MessageKey, values?: Record<string, string | number>) => string;
 
@@ -154,9 +70,9 @@ type Translate = (key: MessageKey, values?: Record<string, string | number>) => 
 export function actionLabel(t: Translate, action: string): string {
   const family = actionFamily(action);
   const last = action.split(".").pop() ?? action;
-  const verb = VERBS[last];
-  const said = verb ? t(verb) : last;
-  return family === "other" ? said : `${t(FAMILY_LABELS[family])} · ${said}`;
+  const verb = VERBS.find((known) => known === last);
+  const said = verb ? t(`admin.audit.verb.${verb}`) : last;
+  return family === "other" ? said : `${t(familyLabel(family))} · ${said}`;
 }
 
 /** The first 8 characters of an id: enough to tell two entries apart on a screen. */
@@ -276,6 +192,11 @@ export function targetHref(
     case "group": {
       const group = slug("group");
       return group ? `/admin/groups/${group}` : null;
+    }
+    case "run": {
+      // Only an entry that names its project (`run.finish`) can be linked: a run's route needs the slug.
+      const project = slug("project");
+      return project && id ? `/p/${project}/runs/${id}` : null;
     }
     case "plugin":
       return "/library/plugins/installed";

@@ -20,11 +20,11 @@ from ..audit import record
 from ..db.models import Agent, AgentVersion, Project, Skill, SkillVersion
 from ..errors import unprocessable
 from ..logging import get_logger
-from ..rbac import SYSTEM
+from ..rbac import SYSTEM, Principal
 from ..schemas.agents import AgentCreate
 from .agent_releases import after_publish
+from .agents import created_with, require_complete, version_errors
 from .agents import digest as agent_digest
-from .agents import require_complete, version_errors
 from .hosted_images import pin_hosted_runtime
 from .network import check_agent_network
 from .skill_gate import platform_columns
@@ -83,6 +83,7 @@ async def install_skills_and_agents(
     *,
     what: str,
     catalogue_provenance: dict[str, str] | None = None,
+    principal: Principal | None = None,
 ) -> dict[str, list[str]]:
     """Skills then agents into an organisation, as version 1 when absent and NEVER rewritten when present
     — the path shared by a template (S20-07) and the catalogue (ADR 0040). An agent names its skills, so
@@ -92,7 +93,10 @@ async def install_skills_and_agents(
     catalogue (`catalogue:<slug>`). They carry the SAME provenance as a direct install (author of version
     1, scope `platform`) so the catalogue's upgrade recognises them (S39-25); the template stays in the
     audit trail (`via`).
+
+    `principal`: who asked for the install, the actor of what it audits; absent, the platform.
     """
+    actor = principal or SYSTEM
     installed: dict[str, list[str]] = {"skills": [], "agents": []}
     heads = []
     for files in skills:
@@ -123,8 +127,8 @@ async def install_skills_and_agents(
                 **platform_columns(files),
             )
         )
-        await record(session, SYSTEM, "skill.publish", org_id=org_id, target_type="skill",
-                     target_id=skill.id, version=1, via=author)  # fmt: skip
+        await record(session, actor, "skill.publish", org_id=org_id, target_type="skill",
+                     target_id=skill.id, version=1, via=author, slug=head.name)  # fmt: skip
         installed["skills"].append(head.name)
     for document in agents:
         body = AgentCreate.model_validate(document)
@@ -170,8 +174,8 @@ async def install_skills_and_agents(
         )
         await session.flush()
         await after_publish(session, None, agent, 1, author)
-        await record(session, SYSTEM, "agent.create", org_id=org_id, target_type="agent",
-                     target_id=agent.id, via=author)  # fmt: skip
+        await record(session, actor, "agent.create", org_id=org_id, target_type="agent",
+                     target_id=agent.id, via=author, **created_with(body.slug, body.spec))  # fmt: skip
         installed["agents"].append(body.slug)
     await session.flush()
     return installed

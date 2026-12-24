@@ -121,6 +121,20 @@ async def test_signing_out_ends_the_session_on_the_server(org: str, browsers: An
     async with AsyncClient(transport=laptop._transport, base_url="http://test") as thief:
         thief.cookies.set(settings.session_cookie, copied or "")
         assert (await thief.get("/api/v1/me")).status_code == 401
+        # The copy signs out again: the session is over already, and nothing more is written.
+        assert (await thief.post("/api/v1/auth/logout")).status_code == 204
+
+    async with session_scope(orgs="*") as session:
+        alice = (await session.execute(select(User.id).where(User.email == ALICE))).scalar_one()
+        rows = (
+            await session.execute(
+                select(AuditLog.action, AuditLog.actor_id, AuditLog.actor_kind, AuditLog.org_id).where(
+                    AuditLog.action.in_(["auth.login", "auth.logout"]), AuditLog.target_id == alice
+                )
+            )
+        ).tuples()
+        # The person is the ACTOR of both, so that a search by person finds them.
+        assert sorted(rows) == [("auth.login", alice, "user", None), ("auth.logout", alice, "user", None)]
 
 
 async def _older_cookie(email: str) -> str:

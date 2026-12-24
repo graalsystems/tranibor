@@ -324,6 +324,7 @@ EXEMPTED = {
     "templates": "instance catalogue",
     "model_profiles": "instance catalogue (only `scope=platform` rows are written)",
     "webhook_deliveries": "deduplication digests, no content or organisation",
+    "retention_passes": "what the data retention last did: a kind, a time, a count (ADR 0358)",
     "alembic_version": "Alembic table",
     "org_slug_aliases": "address -> organisation id, no content: resolved BEFORE any scope exists (ADR 0090)",
 }

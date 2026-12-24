@@ -4207,6 +4207,13 @@
   ],
   "indexes": [
    [
+    "ix_assistant_reads_at",
+    [
+     "assistant_reads.at"
+    ],
+    false
+   ],
+   [
     "ix_assistant_reads_installation_at",
     [
      "assistant_reads.installation_id",
@@ -4693,7 +4700,7 @@
     "name": "target_id",
     "nullable": true,
     "server_default": null,
-    "type": "String(length=64)"
+    "type": "String(length=128)"
    },
    {
     "default": "<function dict>",
@@ -8514,6 +8521,13 @@
     "ix_events_project_ts",
     [
      "events.project_id",
+     "events.ts"
+    ],
+    false
+   ],
+   [
+    "ix_events_ts",
+    [
      "events.ts"
     ],
     false
@@ -13615,6 +13629,13 @@
   ],
   "indexes": [
    [
+    "ix_network_decisions_last_at",
+    [
+     "network_decisions.last_at"
+    ],
+    false
+   ],
+   [
     "ix_network_decisions_org_id",
     [
      "network_decisions.org_id"
@@ -18119,6 +18140,13 @@
      "received_events.received_at"
     ],
     false
+   ],
+   [
+    "ix_received_events_received_at",
+    [
+     "received_events.received_at"
+    ],
+    false
    ]
   ],
   "primary_key": [
@@ -18407,6 +18435,45 @@
    ]
   ]
  },
+ "retention_passes": {
+  "checks": [],
+  "columns": [
+   {
+    "default": null,
+    "name": "kind",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=32)"
+   },
+   {
+    "default": null,
+    "name": "at",
+    "nullable": false,
+    "server_default": null,
+    "type": "DateTime(timezone=True)"
+   },
+   {
+    "default": "0",
+    "name": "deleted",
+    "nullable": false,
+    "server_default": "'0'",
+    "type": "Integer()"
+   },
+   {
+    "default": "False",
+    "name": "failed",
+    "nullable": false,
+    "server_default": "<sqlalchemy.sql.elements.False_ object>",
+    "type": "Boolean()"
+   }
+  ],
+  "foreign_keys": [],
+  "indexes": [],
+  "primary_key": [
+   "kind"
+  ],
+  "uniques": []
+ },
  "run_capability_grants": {
   "checks": [],
   "columns": [
@@ -18592,6 +18659,13 @@
     "ix_run_events_run_id",
     [
      "run_events.run_id"
+    ],
+    false
+   ],
+   [
+    "ix_run_events_ts",
+    [
+     "run_events.ts"
     ],
     false
    ]
@@ -18871,6 +18945,27 @@
     "server_default": null
    },
    {
+    "name": "finish_audited_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "compacted_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "detail_pruned_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
     "name": "imported",
     "type": "Boolean()",
     "nullable": false,
@@ -18974,6 +19069,14 @@
     "ix_runs_agent_slug",
     [
      "runs.agent_slug"
+    ],
+    false
+   ],
+   [
+    "ix_runs_ended",
+    [
+     "coalesce(ended_at, started_at, created_at)",
+     "runs.id"
     ],
     false
    ],
@@ -20387,6 +20490,13 @@
     "ix_webhook_deliveries_source",
     [
      "webhook_deliveries.source"
+    ],
+    false
+   ],
+   [
+    "ix_webhook_deliveries_ts",
+    [
+     "webhook_deliveries.ts"
     ],
     false
    ]

@@ -96,7 +96,10 @@ Connector secrets typed in the console are sealed with AES-256-GCM under a key t
 ## Audit
 
 Every sign-in, token, door call, decision and change of rights is in the audit log (**Admin ›
-Audit**), under the same organisation isolation as the rest.
+Audit**), under the same organisation isolation as the rest. Entries of no organisation (sign-ins, tokens,
+platform rights) are read by a platform administrator; an organisation's administrators also see the sign-ins
+and sign-outs of their members. The log is searched and exported on the server, each export is itself audited,
+and so are an output taken away as a file and an administrator reading someone else's run.
 
 On PostgreSQL the log is evidence, not just a table: each organisation's entries form a hash chain the
 database links at every insert, the API's own role can neither update nor truncate it, and an entry goes

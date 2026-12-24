@@ -8,6 +8,7 @@ import hashlib
 import json
 from dataclasses import dataclass
 from datetime import datetime, time
+from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -319,3 +320,15 @@ __all__ = [
     "version_errors",
     "widenings",
 ]
+
+
+def created_with(slug: str, spec: AgentSpec) -> dict[str, Any]:
+    """What `agent.create` says of the agent (its name, its model, what it was given to act with), so that the
+    entry reads alone, also once the agent is gone. Names only: never an instruction nor a setting."""
+    return {
+        "slug": slug,
+        "model": spec.model,
+        "connectors": sorted({name for s in spec.mcp_servers if (name := s.connector or s.profile)}),
+        "skills": sorted({skill.slug for skill in spec.skills}),
+        "knowledge": sorted({base.slug for base in spec.knowledge}),
+    }

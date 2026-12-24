@@ -75,6 +75,8 @@ class AuditEntry(Dto):
     org: str | None = None
     actor_email: str | None = None
     actor_name: str | None = None
+    #: A personal gesture of somebody else: the actor is not told (ADR 0359).
+    actor_withheld: bool = False
 
 
 class AuditEntryIntegrity(Dto):
@@ -96,6 +98,8 @@ class AuditEntryDetail(AuditEntry):
 class AuditPage(Dto):
     items: list[AuditEntry]
     meta: PageMeta
+    #: A search (`q`) sent without `since` reads only what came after this instant (ADR 0357).
+    search_since: datetime | None = None
 
 
 class WebhookAck(Dto):

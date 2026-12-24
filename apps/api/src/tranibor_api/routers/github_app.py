@@ -126,6 +126,14 @@ async def refresh_github_installations(org: OrgSlug, principal: Me, session: Db)
             await svc.sync_installations(session, app)
         except UpstreamError as exc:
             raise upstream("github", str(exc)) from exc
+    await record(
+        session,
+        principal,
+        "github.installation.refresh",
+        org_id=organisation.id,
+        target_type="organization",
+        target_id=organisation.id,
+    )
     return await _status(session, organisation, app)
 
 

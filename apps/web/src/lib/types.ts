@@ -36,6 +36,7 @@ export type {
   ExecutorInfo,
   PlatformCapacity,
   ProjectOccupancy,
+  DataRetention,
   PlatformIdentity,
   PlatformIdentityRow,
   PlatformUser,

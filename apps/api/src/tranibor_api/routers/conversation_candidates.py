@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 
+from ..audit import record
 from ..deps import Db, Me
 from ..schemas.agent_sessions import ConversationCandidate, ConversationCandidateAccept
 from ..services.agent_access import enforce_decision, load_visible_agent
@@ -28,7 +29,17 @@ async def accept_agent_feedback_candidate(
     (ADR 0140): it is played with the suites at the promotion gate from then on."""
     organisation, agent, subject = await load_visible_agent(session, principal, org, slug)
     enforce_decision(decide(principal, org, subject, Action.MANAGE))
-    return await accept(session, organisation.id, agent, candidate_id, body)
+    candidate = await accept(session, organisation.id, agent, candidate_id, body)
+    await record(
+        session,
+        principal,
+        "agent.feedback_candidate.accept",
+        org_id=organisation.id,
+        target_type="agent",
+        target_id=agent.id,
+        candidate_id=candidate_id,
+    )
+    return candidate
 
 
 @router.post(
@@ -42,4 +53,14 @@ async def dismiss_agent_feedback_candidate(
     """An owner dismisses a candidate: it enters no suite and is not proposed again."""
     organisation, agent, subject = await load_visible_agent(session, principal, org, slug)
     enforce_decision(decide(principal, org, subject, Action.MANAGE))
-    return await dismiss(session, organisation.id, agent, candidate_id)
+    candidate = await dismiss(session, organisation.id, agent, candidate_id)
+    await record(
+        session,
+        principal,
+        "agent.feedback_candidate.dismiss",
+        org_id=organisation.id,
+        target_type="agent",
+        target_id=agent.id,
+        candidate_id=candidate_id,
+    )
+    return candidate

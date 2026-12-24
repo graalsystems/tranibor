@@ -797,6 +797,24 @@ class Settings(BaseSettings):
     audit_export_source: str = "choregos"
     audit_export_interval_s: float = 10.0
     audit_export_batch: int = 500
+    #: Data retention (ADR 0358): days each kind of data is kept, 0 (the default) keeps it for ever. The
+    #: floors are in `services.data_retention.KINDS`; the API refuses to start below one. The audit log and
+    #: the cost ledger have no rule here.
+    data_retention_run_detail_days: int = 0
+    data_retention_events_days: int = 0
+    data_retention_webhook_days: int = 0
+    data_retention_received_days: int = 0
+    data_retention_network_days: int = 0
+    data_retention_assistant_reads_days: int = 0
+    data_retention_interval_s: float = 3600.0
+    data_retention_batch: int = 1000
+    data_retention_batch_pause_s: float = 0.1
+    #: Compact the journal of a run that ended at least this many hours ago (never a live one).
+    data_compaction: bool = False
+    data_compaction_after_hours: float = 24.0
+    #: Seconds between two passes that write the `run.finish` audit entries (ADR 0358).
+    run_summary_interval_s: float = 60.0
+
     #: Retention of the audit log (ADR 0221): entries older than this many days are removed from the front
     #: of each chain, behind a checkpoint. 0 (the default) keeps the log for ever; otherwise at least 30.
     audit_retention_days: int = 0

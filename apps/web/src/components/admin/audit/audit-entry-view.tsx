@@ -60,7 +60,10 @@ function Integrity({ entry }: { entry: AuditEntryDetail }) {
 }
 
 function Actor({ entry, org }: { entry: AuditEntryDetail; org: string | null }) {
-  const name = entry.actor_name || entry.actor_email || entry.actor_id;
+  const { t } = useMessages();
+  const name = entry.actor_withheld
+    ? t("admin.audit.aMember")
+    : entry.actor_name || entry.actor_email || entry.actor_id;
   const member = entry.actor_kind === "user" && entry.actor_id && entry.org === org && org;
   const label = <span data-verbatim>{name ?? "—"}</span>;
   return (

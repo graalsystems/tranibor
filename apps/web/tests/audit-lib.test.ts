@@ -25,6 +25,8 @@ describe("the audit helpers (ADR 0276)", () => {
     expect(actionFamily("outpost.poll_conflict")).toBe("chain");
     expect(actionFamily("outpost.revoke")).toBe("project");
     expect(actionFamily("org.connectorx")).toBe("policy");
+    expect(actionFamily("connected_account.connect")).toBe("member");
+    expect(actionFamily("project.operation.relax")).toBe("connector");
     expect(actionFamily("zz.unknown")).toBe("other");
   });
 
@@ -32,6 +34,24 @@ describe("the audit helpers (ADR 0276)", () => {
     expect(actionLabel(t, "org.connector.revoke")).toBe("Connectors · Revoke");
     expect(actionLabel(t, "agent.frobnicate")).toBe("Agents · frobnicate");
     expect(actionLabel(t, "zz.unknown")).toBe("unknown");
+  });
+
+  it("names personal use as such, and an owner's decision on a shared memory as knowledge", () => {
+    expect(actionFamily("conversation.create")).toBe("personal");
+    expect(actionFamily("conversation.file.erase")).toBe("personal");
+    expect(actionFamily("assistant.memory.export")).toBe("personal");
+    expect(actionFamily("assistant.memory.decide")).toBe("knowledge");
+    expect(actionFamily("assistant.task.update")).toBe("personal");
+    expect(actionFamily("write_batch.refuse")).toBe("work");
+    expect(actionLabel(t, "conversation.model")).toBe("Personal use · Model changed");
+    expect(actionLabel(t, "assistant.memory.erase")).toBe("Personal use · Erase");
+  });
+
+  it("places a member's space, its automations and its policy", () => {
+    expect(actionFamily("space.erase")).toBe("member");
+    expect(actionFamily("space_policy.update")).toBe("policy");
+    expect(actionLabel(t, "space_automation.pause")).toBe("Personal use · Pause");
+    expect(actionLabel(t, "agent.promotion.withdraw")).toBe("Agents · Withdraw");
   });
 
   it("shortens an id to eight characters", () => {

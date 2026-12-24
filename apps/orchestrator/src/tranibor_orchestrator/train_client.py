@@ -58,6 +58,31 @@ def clear_fake_signals() -> None:
     _FAKE_RESTARTS.clear()
 
 
+async def _holds_its_id(client: Any, workflow_id: str, *, failed_runs_again: bool) -> bool:
+    """Whether `workflow_id` already has a run that a start would not replace.
+
+    Asked BEFORE the start: Temporal writes the first history branch of a new run and only then finds the id
+    taken, so every refused start leaves an orphan branch behind. The catch-up asks every minute for every
+    open work item: that had left 220 000 of them in one deployment's database."""
+    from temporalio.client import WorkflowExecutionStatus
+    from temporalio.service import RPCError, RPCStatusCode
+
+    try:
+        run = await client.get_workflow_handle(workflow_id).describe()
+    except RPCError as error:
+        if error.status is RPCStatusCode.NOT_FOUND:
+            return False
+        raise
+    if not failed_runs_again:
+        return True
+    # What `ALLOW_DUPLICATE_FAILED_ONLY` lets run again: anything closed that did not complete.
+    return run.status in {
+        WorkflowExecutionStatus.RUNNING,
+        WorkflowExecutionStatus.COMPLETED,
+        WorkflowExecutionStatus.CONTINUED_AS_NEW,
+    }
+
+
 async def start_workflow_once(
     name: str,
     workflow_id: str,
@@ -67,8 +92,9 @@ async def start_workflow_once(
 ) -> bool:
     """Start a workflow unless one already exists under this id.
 
-    Returns `True` if this start created the workflow. A deterministic id makes the gesture
-    replayable: neither the periodic catch-up nor a replayed webhook can run the same ticket twice.
+    Returns `True` if this start created the workflow, `False` when one is already there, running or
+    ended. A deterministic id makes the gesture replayable: neither the periodic catch-up nor a replayed
+    webhook can run the same ticket twice.
     """
     settings = get_settings()
     if settings.fakes:
@@ -80,6 +106,8 @@ async def start_workflow_once(
     from temporalio.exceptions import WorkflowAlreadyStartedError
 
     client = await _connect()
+    if await _holds_its_id(client, workflow_id, failed_runs_again=relancer_si_echoue):  # lang: fr-ok
+        return False
     try:
         await client.start_workflow(
             name,
@@ -87,13 +115,14 @@ async def start_workflow_once(
             id=workflow_id,
             task_queue="orchestrator",
             memo=_memo(),
-            # Already finished for this ticket: it is not started again. Already running: the
-            # existing one is taken over rather than creating a second.
+            # Two callers may both have found the id free. Already finished for this ticket: it is not
+            # started again. Already running: the later caller is told so (`FAIL`); joining the run
+            # (`USE_EXISTING`) answered it "started" for a run it had not created.
             # A loop (a project's catch-up) that died in failure restarts; a ticket never does.
             id_reuse_policy=WorkflowIDReusePolicy.ALLOW_DUPLICATE_FAILED_ONLY
             if relancer_si_echoue  # lang: fr-ok (the keyword test_reconciliation pins)
             else WorkflowIDReusePolicy.REJECT_DUPLICATE,
-            id_conflict_policy=WorkflowIDConflictPolicy.USE_EXISTING,
+            id_conflict_policy=WorkflowIDConflictPolicy.FAIL,
         )
     except WorkflowAlreadyStartedError:
         return False

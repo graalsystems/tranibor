@@ -128,6 +128,18 @@ def test_the_egress_policy_names_the_api_and_the_sink() -> None:
     assert rule["ports"] == [{"protocol": "TCP", "port": 443}]
 
 
+def test_the_egress_policy_can_stand_without_the_deployment_s_own_sink() -> None:
+    """An extension's destinations (ADR 0360) leave from the API too, while the chart's sink stays off."""
+    off = ["networkPolicies.enabled=true", "global.auditExport.egress.cidrs={203.0.113.0/24}"]
+    name = "tranibor-audit-export-egress"
+    assert name not in {d["metadata"]["name"] for d in documents(*off)}
+    [policy] = [
+        d for d in documents(*off, "global.auditExport.egress.always=true") if d["metadata"]["name"] == name
+    ]
+    [rule] = policy["spec"]["egress"]
+    assert rule["to"] == [{"ipBlock": {"cidr": "203.0.113.0/24"}}] and rule["ports"][0]["port"] == 443
+
+
 @pytest.mark.parametrize(
     ("sets", "message"),
     [

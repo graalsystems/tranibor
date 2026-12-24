@@ -41,7 +41,7 @@ organisations must assume **a member of one will try to read another**.
 | reading another organisation | PostgreSQL row-level security, **fail-closed**: every session declares the organisations it may see, an undeclared session sees nothing | `db/session.py`, `deps.py`, migrations `b2d4f6a8c0e1` and `c3e5a7f9b1d4` |
 | a second person in one person's own installation | the posture is recorded once in the `installation` row at the first start; when it says `personal`, the trigger `tranibor_sole_member()` refuses a membership for a second person whoever writes it (a route, a sign-in, the bootstrap, a raw `INSERT` from any row-level security scope), a machine account excepted, and `tranibor_sole_member_flip()` on `users` refuses to turn a machine account holding a membership into that second person (both lock the `installation` row before they read, so a membership and a flip written at once are put in a line); the bootstrap records the posture before its first membership, so `tranibor-admin orgs bootstrap` on a database the API never started is governed too; and the API refuses to start on a posture mismatch, two persons or two bootstrap addresses ([ADR 0242](adr/0242-a-personal-installation-is-one-person-s-production.md)) | `personal_installation.py`, `bootstrap.py`, migrations `8a00629d828e` and `42cc5be65e2b`, `apps/api/tests/test_personal_single_member_postgres.py` |
 | one person approving their own agents' proposals without being there | separation of duties is gone on purpose in one person's own installation, and only there: when the `installation` row says `personal` and exactly one person holds a membership (counted across the installation, whatever scope the request is in), that person, in their own session (never a token, an MCP client, a machine account or a run), meets alone what a rule asks of other people: the separation of duties of a governed action and of an agent release, an approver group and a human step addressed to a group (which an owner-ticket session does not carry), an exclusion of ADR 0196 §2 and an approver count above one, never the rank. Every decision that person takes needs a fresh authentication, the rule's `step_up_minutes` or 10 minutes when it names none, whether or not the rule asked anything of another person: an approval, a rejection, a settlement, every release vote and the answer to any step, one addressed to nobody included (a stale one gets the usual 401 `step_up_required`); when the rule did ask, the decision entry, the release vote, the settlement, the answered request and their audit rows carry `sole_member: true` and what the rule asked (`rule_asked`), fields the contract names as optional and an answer carries only when they are set. Outside the posture, or with two persons, every case keeps today's refusal and message ([ADR 0242](adr/0242-a-personal-installation-is-one-person-s-production.md) §3) | `personal_installation.py` (`sole_member`, `decides_alone`), `services/actions.py`, `services/agent_releases.py`, `services/human_assignee.py` (`step_verdict`), `apps/api/tests/test_sole_member_decides.py` |
-| reading another organisation's audit trail | `audit_log` carries an organisation and is under the same policy; `GET /audit` additionally restricts to the organisations where the caller really holds `audit:read` — being a member is not enough. Platform-level rows (`org_id IS NULL`: logins, API tokens) are returned only when that right covers every organisation of the instance. `GET /audit/{id}` has the same scope and answers **404**, never 403, for an entry that does not exist or is outside it; the actor's name and e-mail come from a join on `users`, which stays under its own row-level security ([ADR 0276](adr/0276-an-audit-entry-has-a-page-and-shows-its-own-link-not-the-chains.md)) | `routers/admin.py`, `services/audit_reading.py`, `audit.py`, migration `c3e5a7f9b1d4`, `apps/api/tests/test_audit_entry.py`, `apps/api/tests/test_rls_postgres.py` |
+| reading another organisation's audit trail | `audit_log` carries an organisation and is under the same policy; `GET /audit` additionally restricts to the organisations where the caller really holds `audit:read` — being a member is not enough. Platform-level rows (`org_id IS NULL`: sign-ins, API tokens, platform rights) are read by a second query, the only one run in the platform scope and bounded to `org_id IS NULL`: a platform administrator (`require_platform_admin`) reads them all, any other auditor only the `auth.login`, `auth.logout` and `auth.reauthenticate` rows about members of the organisations they audit, from the day each became a member. `GET /audit/{id}` and `GET /audit/export` have the same scope; the entry answers **404**, never 403, for an entry that does not exist or is outside it; the actor's name and e-mail come from a join on `users`, which stays under its own row-level security ([ADR 0276](adr/0276-an-audit-entry-has-a-page-and-shows-its-own-link-not-the-chains.md), [ADR 0357](adr/0357-an-administrator-reads-searches-and-takes-away-the-audit-log-they-may-audit.md)) | `routers/admin.py`, `services/audit_reading.py`, `audit.py`, migration `c3e5a7f9b1d4`, `apps/api/tests/test_audit_entry.py`, `apps/api/tests/test_audit_reading_scope.py`, `apps/api/tests/test_rls_postgres.py` |
 | changing or erasing the audit trail after the fact | on PostgreSQL the log is a hash chain per organisation (and one for the platform's entries) that the database links at every insert, whoever writes; `UPDATE` and `TRUNCATE` are revoked from the API's role and refused by a trigger, and an entry is deleted only by its organisation's own deletion; `tranibor-admin audit verify` reports the first altered, missing, forked or unlinked entry, and checkpoints signed with a key kept outside the database see a rewrite of the whole chain; an opt-in export ships every chain to a SIEM with the hashes the receiver verifies ([ADR 0182](adr/0182-the-audit-log-is-a-hash-chain-the-database-keeps.md), [ADR 0207](adr/0207-the-audit-chains-are-shipped-to-a-siem-from-a-durable-cursor.md); [below](#the-audit-log-as-evidence)) | migration `e2a4c6b8d0f3`, `audit_chain.py`, `admin_cli.py`, `apps/api/tests/test_audit_chain_postgres.py`, `apps/api/tests/test_audit_chain.py`, `audit_export/`, `apps/api/tests/test_audit_export.py` |
 | a governed action running without a kept approval, or an approval never run | its workflow starts only after the approval commits, a relay in every API replica starts an action left `approved` (every `TRANIBOR_ACTION_RELAY_INTERVAL_S`, 30 s by default; two API processes relaying it still run it once, S40-23j), and the workflow's first activity runs nothing for an action that is not `approved` (a failed commit, a hand-made start, a finished action); an audit row and an event commit with the change they record, or not at all ([ADR 0085](adr/0085-the-approved-row-is-the-outbox-of-a-governed-action.md)) | `db/session.py`, `services/action_relay.py`, `activities/actions.py` |
 | an imported demonstration action playing its effects | an action a demonstration history import proposed is marked `imported`; approving it records the decision and starts no `ActionWorkflow`, and the relay never starts one, so none of its effects is sent ([ADR 0216](adr/0216-a-demonstration-history-is-taken-in-through-the-api-and-marked-imported.md), point 14) | `services/actions.py` (`decide`), `services/action_relay.py`, `apps/api/tests/test_demo_history_actions.py` |
@@ -229,6 +229,9 @@ or another organisation.
   evidence in the database (the SIEM's copy is). The checkpoint is not signed, and whoever owns the tables
   could still write one and delete behind it; the chain then fails to record it. A stopped SIEM sink holds
   pruning back and the log grows.
+  **What a run did is in this log** ([ADR 0358](adr/0358-what-a-run-did-is-in-the-audit-log-and-its-detail-has-a-retention-rule.md)):
+  one `run.finish` entry per ended run, names and figures only, and nobody named for a run of a personal space.
+  A run's journal may then be removed by the deployment's rule (off by default), never before that entry.
 - **Row-level security needs a non-superuser role.** A PostgreSQL superuser ignores every
   policy. The API refuses to start as one in `staging` and `prod`; the embedded PostgreSQL
   creates `choregos_app` at initdb for that reason.
@@ -817,6 +820,37 @@ end and older cookies stop being accepted, from the person's next request
 ([ADR 0130](adr/0130-a-browser-session-is-recorded-and-its-owner-ends-it.md)). The gesture is audited
 (`user.sessions.revoke`). A person's sessions are not scoped to an organisation, so in an instance with
 several organisations this ends them everywhere.
+
+## What is recorded of personal use, and who sees it ([ADR 0359](adr/0359-personal-gestures-are-audited-and-only-their-person-learns-who-made-them.md))
+
+A person's own use leaves one audit row per gesture, with ids and values from closed lists, never a title, a
+message, a file name in the payload of these rows, a memory's text or its subject: a discussion opened,
+deleted, its turn stopped, its model changed; the person's memory of an assistant corrected, erased, exported;
+their task subscriptions; an automation paused, resumed or deleted in their own space. A rename, a pin, an effort and each message leave none. A discussion that retention
+purges leaves none either: it is nobody's gesture.
+
+**Who sees who.** Where the platform shows the log (`GET /audit`, one entry, the MCP tool `admin_list_audit`, a
+member's profile page), somebody else's personal gesture has no actor: `actor_withheld` is true, the console says
+"A member", the actor filter does not match it, and the profile page leaves the row out. The person reads their
+own in full wherever they can read the log. The files of a discussion (`conversation.file.*`) and its artifacts
+erased with it are personal too, and their names are not shown to anybody else.
+
+**What this does not protect against**, said plainly:
+
+- the chain keeps the actor, because it is the evidence, and so does its export to a SIEM
+  (`TRANIBOR_AUDIT_EXPORT_URL`): whoever holds the database or the export reads who it was;
+- an entry's page shows its place in the hash chain, and the hash covers the actor: somebody who has the list of
+  members can recompute it;
+- a gesture that changes something shared keeps its author (an action confirmed, an artifact shared), and some of
+  those rows name the discussion they came from;
+- the cost report grouped by `person` (ADR 0344) still shows each person's spend to whoever reads the
+  organisation's costs. The list of members' spaces (ADR 0348 §7) shows the organisation's administrator each member's
+  amounts and counts, never content. The team totals below name nobody; those two do.
+
+`GET /orgs/{org}/assistant-usage` (`audit:read`) gives team totals of the discussions, per month and per group or
+project: discussions, turns, how many people, cost. A figure about fewer than five people is withheld, and so is
+a month's total that would give it away by subtraction. It does not prevent comparing two large groups that
+differ by one person.
 
 ## Injection through context
 
@@ -2286,6 +2320,12 @@ orchestrator, the enterprise edition and the pods of the previous release during
 chained. The API's role cannot update or truncate the log (the privilege is revoked and a trigger refuses
 it anyway) and cannot delete an entry; an organisation's deletion takes its own chain with it, and nothing
 else.
+
+Reading it leaves traces too ([ADR 0357](adr/0357-an-administrator-reads-searches-and-takes-away-the-audit-log-they-may-audit.md)):
+an export of the log (`audit.export`), a work item's output taken away as a file (`workitem.output.export`),
+and an organisation administrator reading the journal of a run that is not theirs (`run.transcript.read`, one
+entry per person and run an hour). These are records for an auditor, not a wall: a person who may read may
+also copy what the screen shows.
 
 The console's entry page (`/admin/audit/{id}`, [ADR 0276](adr/0276-an-audit-entry-has-a-page-and-shows-its-own-link-not-the-chains.md))
 shows, for one entry, whether its content still gives its hash and whether it links to the entry before it.

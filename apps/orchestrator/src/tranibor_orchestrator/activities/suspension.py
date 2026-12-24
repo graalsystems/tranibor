@@ -169,5 +169,7 @@ async def resume_run(payload: dict[str, Any]) -> dict[str, Any]:
         run.spend_collected = False
         run.ended_at = None
         run.status = "running"
+        # It ends again: it gets another `run.finish` entry then, and its journal grows again (ADR 0358).
+        run.finish_audited_at = run.compacted_at = run.detail_pruned_at = None
         run.tokens = {**tokens, "resumed": int(tokens.get("resumed", 0)) + 1, "resumed_for": answer_id}
         return {"resumed": True, "budget": budget}

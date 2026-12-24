@@ -1081,8 +1081,10 @@ async def reconcile_tracker(payload: dict[str, Any]) -> dict[str, Any]:
                         "tracker_key": key,
                     },
                 )
-            if fresh:
+            # Named even when another door started it: the id is this work item's either way.
+            if item.temporal_wf_id is None:
                 item.temporal_wf_id = workflow_id
+            if fresh:
                 started.append(key)
         if created or started or reopened:
             await persist_event(

@@ -22,7 +22,7 @@ Replaying a pass has the effect of running it once. The loop runs in every API r
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable, Collection
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -43,6 +43,7 @@ from .audit_chain import (
     links_after,
     stored_checkpoints,
 )
+from .audit_export.destinations import retention_gates
 from .config import Settings
 from .db.models import AuditChainHead, AuditCheckpoint, AuditExportCursor, AuditLog
 from .db.session import ALL_ORGS, session_scope
@@ -127,7 +128,7 @@ def rules_from(settings: Settings) -> tuple[int, dict[str, int]]:
 
 
 class Pruner:
-    def __init__(
+    def __init__(  # noqa: PLR0913 - one keyword per setting
         self,
         days: int,
         *,
@@ -135,6 +136,7 @@ class Pruner:
         export_sink: str | None = None,
         export_orgs: list[str] | None = None,
         export_platform: bool = True,
+        gates: Callable[[AsyncSession], Awaitable[dict[str, set[str]]]] | None = None,
         batch: int = 5000,
         scope: Callable[..., AbstractAsyncContextManager[AsyncSession]] = session_scope,
         clock: Callable[[], datetime] = utcnow,
@@ -144,6 +146,8 @@ class Pruner:
         self.export_sink = export_sink
         self.export_orgs = export_orgs or []
         self.export_platform = export_platform
+        #: The other cursors to wait for, by chain: an extension's destinations (ADR 0360).
+        self.gates = gates
         self.batch = max(1, batch)
         self._scope = scope
         self._clock = clock
@@ -157,6 +161,7 @@ class Pruner:
             export_sink=settings.audit_export_name if settings.audit_export else None,
             export_orgs=settings.audit_export_orgs,
             export_platform=settings.audit_export_platform,
+            gates=lambda session: retention_gates(session, settings),
             batch=settings.audit_retention_batch,
         )
 
@@ -165,15 +170,20 @@ class Pruner:
         platform's chain)."""
         return self.days if chain == PLATFORM else max(self.days, self.org_days.get(label, 0))
 
-    async def _exported(self, session: AsyncSession) -> set[str] | None:
-        """The chains the SIEM export covers, whose entries wait for the sink; `None` without an export."""
+    async def _exported(self, session: AsyncSession) -> dict[str, set[str]]:
+        """The cursors each chain's entries wait for: the deployment's sink's on the chains it covers, and an
+        extension's destinations'. A chain that nothing exports is not there."""
+        waits = await self.gates(session) if self.gates is not None else {}
         if self.export_sink is None:
-            return None
+            return waits
         try:
-            return {chain for chain, _ in await chains(session, self.export_orgs, self.export_platform)}
+            covered = await chains(session, self.export_orgs, self.export_platform)
         except LookupError:  # a slug of the export's filter that is no organisation (yet): hold everything
             log.warning("audit.retention.export_filter_unknown", orgs=self.export_orgs)
-            return {chain for chain, _ in await chains(session)}
+            covered = await chains(session)
+        for chain, _ in covered:
+            waits.setdefault(chain, set()).add(self.export_sink)
+        return waits
 
     async def run_pass(self, *, dry_run: bool = False, orgs: list[str] | None = None) -> PassResult:
         """Every chain, once (each until its prunable prefix is gone). A chain that fails does not stop the
@@ -185,9 +195,10 @@ class Pruner:
             targets = await chains(session, orgs or [])
             exported = await self._exported(session)
         for chain, label in targets:
-            gated = exported is not None and chain in exported
             try:
-                result.chains.append(await self.prune_chain(chain, label, gated=gated, dry_run=dry_run))
+                result.chains.append(
+                    await self.prune_chain(chain, label, sinks=exported.get(chain, ()), dry_run=dry_run)
+                )
             except asyncio.CancelledError:
                 raise
             except Exception as error:
@@ -198,12 +209,14 @@ class Pruner:
             log.info("audit.retention.pruned", entries=result.pruned)
         return result
 
-    async def prune_chain(self, chain: str, label: str, *, gated: bool, dry_run: bool = False) -> ChainResult:
+    async def prune_chain(
+        self, chain: str, label: str, *, sinks: Collection[str] = (), dry_run: bool = False
+    ) -> ChainResult:
         total = ChainResult(label)
         days = self.days_for(label, chain)
         while True:
             async with self._scope(orgs=ALL_ORGS) as session:
-                step = await self._batch(session, chain, label, days, gated, dry_run)
+                step = await self._batch(session, chain, label, days, sinks, dry_run)
             total.pruned += step.pruned
             total.would_prune += step.would_prune
             total.skipped = total.skipped or step.skipped
@@ -213,7 +226,7 @@ class Pruner:
                 return total
 
     async def _batch(
-        self, session: AsyncSession, chain: str, label: str, days: int, gated: bool, dry_run: bool
+        self, session: AsyncSession, chain: str, label: str, days: int, sinks: Collection[str], dry_run: bool
     ) -> ChainResult:
         out = ChainResult(label)
         owner = AuditChainHead.chain == chain
@@ -227,15 +240,17 @@ class Pruner:
             return out
         floor = await self._floor(session, chain)
         ceiling = head.seq
-        if gated:
-            cursor = (
-                await session.execute(
-                    select(AuditExportCursor.seq).where(
-                        AuditExportCursor.sink == self.export_sink, AuditExportCursor.chain == chain
+        if sinks:
+            reached = {
+                str(sink): int(seq)
+                for sink, seq in await session.execute(
+                    select(AuditExportCursor.sink, AuditExportCursor.seq).where(
+                        AuditExportCursor.sink.in_(sinks), AuditExportCursor.chain == chain
                     )
                 )
-            ).scalar_one_or_none()
-            ceiling = min(ceiling, int(cursor or 0))
+            }
+            # A sink that has no cursor yet was given nothing.
+            ceiling = min(ceiling, *(reached.get(sink, 0) for sink in sinks))
         cutoff = self._clock() - timedelta(days=days)
         links = await links_after(
             session,
@@ -254,7 +269,7 @@ class Pruner:
                 log.warning("audit.retention.chain_broken", org=label, reason=out.broken)
                 break
             due.append(link)
-        if gated and out.broken is None and len(due) == len(links) and ceiling < head.seq:
+        if sinks and out.broken is None and len(due) == len(links) and ceiling < head.seq:
             after = await links_after(session, chain, ceiling, 1)
             if after and _utc(after[0].ts) < cutoff:
                 out.held_back = True
@@ -300,7 +315,7 @@ class Pruner:
             through_hash=last.hash,
             pruned=len(due),
             retention_days=days,
-            held_by_export=gated,
+            held_by_export=bool(sinks),
         )
         out.pruned = len(due)
         pruned_total.inc(len(due))

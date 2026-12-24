@@ -10478,6 +10478,31 @@ export type PlatformUser = {
   last_login_at?: string | null;
 };
 
+export type DataRetention = {
+  items: Array<DataRetentionKind>;
+  compaction: DataCompaction;
+};
+
+export type DataRetentionKind = {
+  kind: "run_detail" | "events" | "webhook_deliveries" | "received_events" | "network_decisions" | "assistant_reads";
+  days: number;
+  min_days: number;
+  size_bytes?: number | null;
+  rows?: number | null;
+  oldest?: string | null;
+  last_pass_at?: string | null;
+  last_deleted?: number | null;
+  last_failed?: boolean;
+};
+
+export type DataCompaction = {
+  enabled: boolean;
+  after_hours: number;
+  last_pass_at?: string | null;
+  last_deleted?: number | null;
+  last_failed?: boolean;
+};
+
 export type PlatformUserSearch = {
   items: Array<PlatformUser>;
   truncated?: boolean;
@@ -11481,6 +11506,30 @@ export type AuditEntry = {
   org?: string | null;
   actor_email?: string | null;
   actor_name?: string | null;
+  /** A personal gesture of somebody else (a discussion, a person's memory): the actor's id, e-mail and name are null (ADR 0359). */
+  actor_withheld?: boolean;
+};
+
+export type AssistantUsageCell = {
+  /** `2026-12`, by the date of the turns (UTC). */
+  month: string;
+  /** The group's or the project's slug; `—` for none; empty on a month's total. */
+  key: string;
+  /** About fewer than `minimum_people` people, or would give away a figure that is: every figure is null. */
+  withheld?: boolean;
+  /** Discussions that had a turn in the month and still exist. */
+  conversations?: number | null;
+  turns?: number | null;
+  /** How many people, never who. */
+  people?: number | null;
+  cost_usd?: number | null;
+};
+
+export type AssistantUsage = {
+  by: "group" | "project";
+  minimum_people: number;
+  rows: Array<AssistantUsageCell>;
+  totals: Array<AssistantUsageCell>;
 };
 
 /** The local check of one entry; the whole chain is verified by `tranibor-admin audit verify`. */
@@ -11499,6 +11548,8 @@ export type AuditEntryDetail = AuditEntry & {
 export type AuditPage = {
   items: Array<AuditEntry>;
   meta: PageMeta;
+  /** A search sent without `since` read only what came after this instant. */
+  search_since?: string | null;
 };
 
 export type WebhookAck = {
@@ -11814,6 +11865,7 @@ export interface Operations {
   exportAgent: { method: "GET"; path: "/orgs/{org}/agents/{slug}/export"; body: never; response: S.AgentExport };
   exportArtifactRecords: { method: "GET"; path: "/artifacts/{id}/record-exports/{collection}"; body: never; response: void };
   exportArtifactVersion: { method: "GET"; path: "/artifacts/{id}/versions/{version}/export"; body: never; response: void };
+  exportAudit: { method: "GET"; path: "/audit/export"; body: never; response: void };
   exportGlobalMemory: { method: "GET"; path: "/orgs/{org}/memories/{slug}/export"; body: never; response: void };
   exportKnowledgeBase: { method: "GET"; path: "/orgs/{org}/knowledge/{slug}/export"; body: never; response: void };
   exportMemory: { method: "GET"; path: "/projects/{id}/memory/export"; body: never; response: void };
@@ -11859,6 +11911,7 @@ export interface Operations {
   getAuthMethods: { method: "GET"; path: "/auth/methods"; body: never; response: AuthMethods };
   getDataPolicy: { method: "GET"; path: "/orgs/{org}/data-policy"; body: never; response: DataPolicy };
   getDataPolicyReport: { method: "GET"; path: "/orgs/{org}/data-policy/report"; body: never; response: DataPolicyReport };
+  getDataRetention: { method: "GET"; path: "/platform/data-retention"; body: never; response: DataRetention };
   getDeviceRequest: { method: "GET"; path: "/auth/device/requests/{user_code}"; body: never; response: DeviceRequest };
   getGitHubAppStatus: { method: "GET"; path: "/orgs/{org}/github"; body: never; response: GitHubAppStatus };
   getHostedSource: { method: "GET"; path: "/orgs/{org}/hosted-sources/{sha256}"; body: never; response: HostedSource };
@@ -11889,6 +11942,7 @@ export interface Operations {
   getMyWriteBatch: { method: "GET"; path: "/me/write-batches/{batch_id}"; body: never; response: WriteBatch };
   getNamedWorkflow: { method: "GET"; path: "/projects/{id}/workflows/{name}"; body: never; response: WorkflowDef };
   getNetworkActivity: { method: "GET"; path: "/orgs/{org}/network-activity"; body: never; response: NetworkActivity };
+  getOrgAssistantUsage: { method: "GET"; path: "/orgs/{org}/assistant-usage"; body: never; response: AssistantUsage };
   getOrgConnector: { method: "GET"; path: "/orgs/{org}/connectors/{name}"; body: never; response: OrgConnector };
   getOrgCosts: { method: "GET"; path: "/orgs/{org}/costs"; body: never; response: CostReport };
   getOrgEgress: { method: "GET"; path: "/orgs/{org}/egress"; body: never; response: EgressOverview };

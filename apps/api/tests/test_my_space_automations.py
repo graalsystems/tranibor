@@ -269,7 +269,7 @@ async def test_a_paused_recipe_and_a_stopped_one(ann: AsyncClient) -> None:
 
 
 async def test_a_delete_removes_the_row_the_way_its_kind_is_removed_never_the_artifact(
-    ann: AsyncClient,
+    ann: AsyncClient, client: AsyncClient
 ) -> None:
     from tranibor_api.db.models import ArtifactHead, ArtifactSchedule, AuditLog, EventRule, TaskSubscription
     from tranibor_api.db.session import session_scope
@@ -289,6 +289,11 @@ async def test_a_delete_removes_the_row_the_way_its_kind_is_removed_never_the_ar
         assert await session.get(ArtifactHead, artifact) is not None, "the artifact and its versions stay"
         actions = (await session.execute(select(AuditLog.action))).scalars().all()
         assert list(actions).count("space_automation.delete") == 3
+    # Her own gestures: whoever else reads the log sees them and not who made them (ADR 0359).
+    seen = await client.get("/api/v1/audit", params={"action": "space_automation.delete"})
+    assert seen.status_code == 200, seen.text
+    assert len(seen.json()["items"]) == 3
+    assert all(one["actor_withheld"] and one["actor_id"] is None for one in seen.json()["items"])
 
 
 # ───────────────────────── whose ─────────────────────────

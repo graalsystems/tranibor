@@ -169,7 +169,7 @@ async def _hand_version(slug: str) -> None:
 async def test_install_brings_agents_skills_templates_evals_procedures_and_records_servers(
     client: AsyncClient, admin: str, offline: Path
 ) -> None:
-    from tranibor_api.db.models import Agent, OrgPlugin
+    from tranibor_api.db.models import Agent, AuditLog, OrgPlugin
     from tranibor_api.db.session import session_scope
 
     body = await _install(client)
@@ -192,6 +192,14 @@ async def test_install_brings_agents_skills_templates_evals_procedures_and_recor
         row = (await session.execute(select(OrgPlugin))).scalar_one()
         # The server runs with the plugin (S43-06, ADR 0096): `test_plugin_servers.py` proves how.
         assert row.status == "installed" and set(row.details["servers"]) == {"hello"}
+        # The agent's birth reads alone: which agent, through which plugin, asked by whom.
+        born = (await session.execute(select(AuditLog).where(AuditLog.action == "agent.create"))).scalar_one()
+        installed = (
+            await session.execute(select(AuditLog).where(AuditLog.action == "plugin.install"))
+        ).scalar_one()
+        assert born.payload["slug"] == "greeter" and born.payload["skills"] == ["greeting"]
+        assert born.payload["via"].startswith("plugin:hello") and "model" in born.payload
+        assert born.actor_kind == "user" and born.actor_id == installed.actor_id
     listed = (await client.get(f"{ORG}/plugins")).json()
     assert not list(_contract("PluginList").iter_errors(listed))
     assert [p["name"] for p in listed["items"]] == ["hello"]

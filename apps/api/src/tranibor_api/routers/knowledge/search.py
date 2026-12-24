@@ -77,6 +77,14 @@ async def reindex_knowledge_base(org: str, slug: Slug, session: Db, principal: M
             f"knowledge base `{slug}` is not indexed: switch it to `index`, or index it (`indexed`)"
         )
     dto = await _dto(session, principal, org, base, with_documents=True)
+    await record(
+        session,
+        principal,
+        "knowledge.reindex",
+        org_id=base.org_id,
+        target_type="knowledge_base",
+        target_id=base.id,
+    )
     await session.commit()
     conversions.spawn("reindex", partial(reindex_base, org, base.id))
     return dto
@@ -103,6 +111,15 @@ async def put_knowledge_eval_set(
     base.eval_set = [case.model_dump() for case in body.cases]
     base.eval_result = None
     await session.flush()
+    await record(
+        session,
+        principal,
+        "knowledge.eval_set.update",
+        org_id=base.org_id,
+        target_type="knowledge_base",
+        target_id=base.id,
+        cases=len(body.cases),
+    )
     return await _dto(session, principal, org, base)
 
 

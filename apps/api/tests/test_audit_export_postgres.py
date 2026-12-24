@@ -151,3 +151,34 @@ async def test_an_organisations_deletion_takes_its_cursor(orgs: dict[str, str]) 
     async with session_scope(orgs="*") as session:
         chains = {row.chain for row in (await session.execute(select(AuditExportCursor))).scalars()}
     assert orgs["b"] not in chains
+
+
+async def test_several_destinations_follow_the_triggers_chain(orgs: dict[str, str]) -> None:
+    """ADR 0360 on the real chain: each destination has its own cursor, a filtered entry is passed and not
+    sent, a refused delivery moves nobody else, and what each one received verifies with SHA-256 alone."""
+    from tranibor_api.audit_export.destinations import Backlog, Destination, DestinationRunner, backlog
+    from tranibor_api.audit_export.sinks import Sink
+    from tranibor_api.db.session import session_scope
+
+    await _fill(orgs)
+    everything, odd, down = FakeSink(), FakeSink(), FakeSink()
+    down.fail(1)
+
+    def runner(name: str, sink: FakeSink, **spec: Any) -> DestinationRunner:
+        async def opened() -> Sink:
+            return sink
+
+        return DestinationRunner(Destination(name, opened, **spec))
+
+    broken = runner("down", down, orgs=("a",))
+    assert (await broken.once()).failed == 1
+    await runner("all", everything, platform=True).once()
+    await runner("odd", odd, orgs=("a",), selects=lambda link: (link.seq or 0) % 2 == 1).once()
+
+    assert check_stream([e.as_json() for e in everything.delivered]) == {orgs["a"]: 3, orgs["b"]: 3, "": 2}
+    assert [(e.org, e.seq) for e in odd.delivered] == [("a", 1), ("a", 3)]
+    async with session_scope(orgs="*") as session:
+        assert (await backlog(session, "odd", orgs=("a",), platform=False)) == Backlog(0, None)
+        assert (await backlog(session, "down", orgs=("a",), platform=False)).entries == 3
+    await broken.once()
+    assert check_stream([e.as_json() for e in down.delivered]) == {orgs["a"]: 3}

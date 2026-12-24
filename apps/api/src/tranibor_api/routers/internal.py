@@ -225,6 +225,10 @@ async def post_events(id: str, body: RunEventsBatch, session: Db, claims: RunAut
             "a run does not write the gateway's lines of its journal: "
             + ", ".join(str(seq) for seq in claimed[:8])
         )
+    if run.compacted_at is not None or run.detail_pruned_at is not None:
+        # The journal was compacted or removed, at least a day after the run ended (ADR 0358): a batch sent
+        # this late would bring back what was taken out, the numbers no longer being known.
+        return {"accepted": 0}
     known = set(
         (await session.execute(select(RunEvent.seq).where(RunEvent.run_id == run.id))).scalars().all()
     )

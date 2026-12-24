@@ -247,11 +247,23 @@ async def install(
     for name in entry.skills:
         skill = _skill(view, name, entry)
         done = await install_skills_and_agents(
-            session, org_id, [skill.files], [], skill.provenance, what=f"the catalogue entry `{entry.slug}`"
+            session,
+            org_id,
+            [skill.files],
+            [],
+            skill.provenance,
+            what=f"the catalogue entry `{entry.slug}`",
+            principal=principal,
         )
         installed["skills"] += done["skills"]
     done = await install_skills_and_agents(
-        session, org_id, [], [entry.document], author_of(entry), what=f"the catalogue entry `{entry.slug}`"
+        session,
+        org_id,
+        [],
+        [entry.document],
+        author_of(entry),
+        what=f"the catalogue entry `{entry.slug}`",
+        principal=principal,
     )
     installed["agents"] += done["agents"]
     if installed["agents"]:

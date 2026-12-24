@@ -43,6 +43,7 @@ from ..services import run_dto, tool_connectors_of
 from ..services.context_breakdown import MEASURED_BACKENDS, breakdown_of
 from ..services.model_catalogue import max_input_tokens_of
 from ..services.run_cancel import cancel_run_now
+from ..services.sensitive_reads import run_journal_read
 from ..services.step_models import configured_effort_of
 
 router = APIRouter(tags=["runs"])
@@ -189,7 +190,8 @@ async def run_events(
     A client that follows the log (`tranibor live`, the console) passes `after_seq` for what it has not
     read and `cursor` for the rest of that read: the cursor is stable while events are appended.
     """
-    run, _ = await _run(session, id, principal)
+    run, project = await _run(session, id, principal)
+    await run_journal_read(session, principal, run, project)
     run_id = run.id
     if "text/event-stream" not in request.headers.get("accept", ""):
         query = select(RunEvent).where(RunEvent.run_id == run_id)
@@ -419,7 +421,7 @@ async def transcript(id: str, session: Db, principal: Me) -> ArtifactRef:
     batched by the runner and idempotent by `seq`; it is the transcript, so it is served
     inline. `url` names where the same lines can be read as JSON.
     """
-    run, _ = await _run(session, id, principal)
+    run, project = await _run(session, id, principal)
     rows = (
         (await session.execute(select(RunEvent).where(RunEvent.run_id == run.id).order_by(RunEvent.seq)))
         .scalars()
@@ -427,6 +429,7 @@ async def transcript(id: str, session: Db, principal: Me) -> ArtifactRef:
     )
     if not rows:
         raise not_found("Transcript", id)
+    await run_journal_read(session, principal, run, project)
     lines = [RunEventDto(seq=r.seq, type=r.type, ts=r.ts, payload=r.payload).model_dump_json() for r in rows]
     body = "\n".join(lines) + "\n"
     return ArtifactRef(
@@ -445,7 +448,8 @@ async def run_logs(id: str, session: Db, principal: Me) -> RunLogsDto:
     snapshot at each poll; once the run ends it writes the final archive. Both live in
     `runs.log_archive`, under the run's row-level security like the rest of the run.
     """
-    run, _ = await _run(session, id, principal)
+    run, project = await _run(session, id, principal)
+    await run_journal_read(session, principal, run, project)
     archive: dict[str, Any] = run.log_archive or {}
     if not archive:
         return RunLogsDto(source="none", state=run.status)

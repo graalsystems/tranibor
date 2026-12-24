@@ -54,6 +54,7 @@ from . import person_artifacts, spaces
 from .assistant_retention import PURGERS
 from .conversations import delete_conversation
 from .project_erasure import stop_what_runs
+from .run_audit import summarise_before_erasure
 from .space_policy import policy_of
 from .task_erasure import erase_work_item_artifacts
 
@@ -74,6 +75,7 @@ async def erase_space(session: AsyncSession, space: Project) -> dict[str, int]:
     org_id, user_id = space.org_id, str(space.owner_user_id)
     async with in_platform_scope(session):
         await stop_what_runs(session, space)
+        await summarise_before_erasure(session, space.id)
         conversations = list(
             (
                 await session.execute(

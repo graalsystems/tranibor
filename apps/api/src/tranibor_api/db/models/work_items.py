@@ -20,6 +20,7 @@ from sqlalchemy import (
     UniqueConstraint,
     false,
     func,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship, synonym
 
@@ -208,6 +209,8 @@ class Run(Base, PkMixin, TimestampMixin):
         Index("ix_runs_project_status", "project_id", "status"),
         CheckConstraint(EXECUTED_AT_CHECK, name="executed_at"),
         CheckConstraint(_one_of("credential", RUN_CREDENTIALS), name="credential"),
+        # `services.run_audit.ended_at`: what the summary pass and the retention filter and order on.
+        Index("ix_runs_ended", text("coalesce(ended_at, started_at, created_at)"), "id"),
     )
 
     # A run's identifier is NOT a UUID: it is deterministic and readable,
@@ -274,6 +277,11 @@ class Run(Base, PkMixin, TimestampMixin):
     #: latest `produced` receipt of each). `None` on both for a run started before S40-22.
     initiated_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
     inputs_from: Mapped[list[str] | None] = mapped_column(Json, nullable=True)
+    #: What the data's housekeeping did of this ended run (ADR 0358): its `run.finish` audit entry written,
+    #: its journal compacted, its journal removed. `resume_run` clears the three.
+    finish_audited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    compacted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    detail_pruned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     #: Written by a demonstration history import (ADR 0216), never by a run: nothing measured it.
     imported: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     #: Where placement put the run before its model and its money (ADR 0262 §7): `platform`, or
@@ -302,7 +310,10 @@ class Run(Base, PkMixin, TimestampMixin):
 
 class RunEvent(Base, PkMixin):
     __tablename__ = "run_events"
-    __table_args__ = (UniqueConstraint("run_id", "seq", name="run_seq"),)
+    __table_args__ = (
+        UniqueConstraint("run_id", "seq", name="run_seq"),
+        Index("ix_run_events_ts", "ts"),
+    )
 
     run_id: Mapped[str] = mapped_column(ForeignKey("runs.id", ondelete="CASCADE"), index=True)
     seq: Mapped[int] = mapped_column(Integer)
@@ -336,7 +347,7 @@ class HumanRequest(Base, PkMixin, TimestampMixin):
 
 class Event(Base, PkMixin):
     __tablename__ = "events"
-    __table_args__ = (Index("ix_events_project_ts", "project_id", "ts"),)
+    __table_args__ = (Index("ix_events_project_ts", "project_id", "ts"), Index("ix_events_ts", "ts"))
 
     project_id: Mapped[str | None] = mapped_column(
         ForeignKey("projects.id", ondelete="CASCADE"), nullable=True, index=True

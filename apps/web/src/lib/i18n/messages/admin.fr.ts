@@ -907,7 +907,9 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.egress.revokeOne": "Révoquer cet hôte", // lang: fr-ok
   "admin.egress.requestedBy": "Demandé par", // lang: fr-ok
   "admin.audit.title": "Journal d'audit", // lang: fr-ok
-  "admin.audit.export": "Exporter les {count} lignes (CSV)", // lang: fr-ok
+  "admin.audit.export": "Exporter (CSV)", // lang: fr-ok
+  "admin.audit.exportLimit": "100 000 entrées au plus, les plus récentes. L’export est journalisé.", // lang: fr-ok
+  "admin.audit.searchSince": "Recherche depuis le {date}. Indiquez une date de début pour remonter plus loin.", // lang: fr-ok
   "admin.audit.actor": "Acteur", // lang: fr-ok
   "admin.audit.actorPlaceholder": "Acteur (e-mail, agent)", // lang: fr-ok
   "admin.audit.targetType": "Type de cible", // lang: fr-ok
@@ -920,7 +922,7 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.audit.action": "Action", // lang: fr-ok
   "admin.audit.target": "Cible", // lang: fr-ok
   "admin.audit.filters": "Filtrer le journal sur le serveur", // lang: fr-ok
-  "admin.audit.search": "Rechercher dans les entrées chargées", // lang: fr-ok
+  "admin.audit.search": "Rechercher dans le journal", // lang: fr-ok
   "admin.audit.trace": "Trace", // lang: fr-ok
   "admin.audit.copyId": "Copier l'identifiant de la trace", // lang: fr-ok
   "admin.audit.outcome": "Résultat", // lang: fr-ok
@@ -949,9 +951,20 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.audit.family.knowledge": "Connaissances et mémoire", // lang: fr-ok
   "admin.audit.family.project": "Projets et workflows", // lang: fr-ok
   "admin.audit.family.door": "Portes (MCP, A2A)", // lang: fr-ok
+  "admin.audit.family.personal": "Usage personnel", // lang: fr-ok
+  "admin.audit.aMember": "Un membre", // lang: fr-ok
+  "admin.audit.verb.model": "Modèle changé", // lang: fr-ok
+  "admin.audit.verb.edit": "Modification", // lang: fr-ok
+  "admin.audit.verb.erase": "Effacement", // lang: fr-ok
+  "admin.audit.verb.export": "Exportation", // lang: fr-ok
   "admin.audit.family.chain": "Audit et plateforme", // lang: fr-ok
   "admin.audit.family.other": "Autre", // lang: fr-ok
   "admin.audit.verb.create": "Créer", // lang: fr-ok
+  "admin.audit.verb.finish": "Fin", // lang: fr-ok
+  "admin.audit.verb.pause": "Mettre en pause", // lang: fr-ok
+  "admin.audit.verb.ask": "Demander", // lang: fr-ok
+  "admin.audit.verb.withdraw": "Retirer", // lang: fr-ok
+  "admin.audit.verb.read": "Consulter", // lang: fr-ok
   "admin.audit.verb.update": "Modifier", // lang: fr-ok
   "admin.audit.verb.delete": "Supprimer", // lang: fr-ok
   "admin.audit.verb.remove": "Retirer", // lang: fr-ok
@@ -978,6 +991,11 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.audit.verb.register": "Enregistrer", // lang: fr-ok
   "admin.audit.verb.verify": "Vérifier", // lang: fr-ok
   "admin.audit.verb.login": "Connexion", // lang: fr-ok
+  "admin.audit.verb.logout": "Déconnexion", // lang: fr-ok
+  "admin.audit.verb.connect": "Brancher", // lang: fr-ok
+  "admin.audit.verb.disconnect": "Débrancher", // lang: fr-ok
+  "admin.audit.verb.tighten": "Durcir", // lang: fr-ok
+  "admin.audit.verb.relax": "Desserrer", // lang: fr-ok
   "admin.audit.verb.cancel": "Annuler", // lang: fr-ok
   "admin.audit.verb.reroute": "Réorienter", // lang: fr-ok
   "admin.audit.verb.transfer": "Transférer", // lang: fr-ok

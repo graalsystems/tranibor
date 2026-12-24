@@ -20,6 +20,7 @@ from typing import Any
 import pytest
 from httpx import AsyncClient
 from sqlalchemy import select
+from tranibor_api.services.run_audit import run_reference
 
 from .kits.assistant_tasks import (  # noqa: F401
     TASKS,
@@ -31,6 +32,7 @@ from .kits.assistant_tasks import (  # noqa: F401
     markets,
     offline,
 )
+from .kits.closed_runs import a_run
 
 ORG = "/api/v1/orgs/northwind"
 SPACE = f"{ORG}/me/space"
@@ -381,6 +383,10 @@ async def test_past_the_window_the_content_is_erased_and_the_ledger_lines_still_
     content = await _content(ann)
     total = await _org_total(client)
     assert total >= 2.5
+    space = await _space()
+    run_id = await a_run(
+        {"id": space.id}, status="succeeded", ended_at=datetime.now(UTC), spend_collected=False
+    )
     await _remove(client)
 
     assert await _purge(29) == 0, "within the organisation's 30 days nothing goes"
@@ -394,7 +400,11 @@ async def test_past_the_window_the_content_is_erased_and_the_ledger_lines_still_
         )
         _, org_id = await _ids()
         assert (line.project_id, line.org_id, line.work_item_id) == (None, org_id, None)
-        assert "space.erase" in (await session.execute(select(AuditLog.action))).scalars().all()
+        actions = (await session.execute(select(AuditLog.action))).scalars().all()
+        assert "space.erase" in actions
+        # Its run went with the space, and what it did stayed, naming nobody (ADR 0358).
+        summary = select(AuditLog).where(AuditLog.target_id == run_reference(run_id))
+        assert (await session.execute(summary)).scalar_one().payload["personal"] is True
     assert await _org_total(client) == total, "the organisation's spend does not drop"
     assert await _purge(60) == 0, "nothing left to erase"
 
