@@ -13,8 +13,37 @@ PREFIX = "/api/v1"
 CONTRACT_ONLY: dict[str, str] = {
     # S105-01 (ADR 0348): the contract of a member's space lands first; each story below serves its routes and
     # removes its own entries (here and in `CONTRACT_ONLY_PATHS`). S105-05, S105-06 and S105-07 serve theirs.
+    # S109-02 (ADR 0362): likewise.
+    "listMentionables": "S109-06",
+    "listUsableSkills": "S109-05",
+    "getAskSkillSettings": "S109-05",
+    "putAskSkillSettings": "S109-05",
+    "listScopedSkills": "S109-03",
+    "createScopedSkill": "S109-03",
+    "importScopedSkill": "S109-03",
+    "getScopedSkill": "S109-03",
+    "updateScopedSkill": "S109-03",
+    "deleteScopedSkill": "S109-03",
+    "publishScopedSkillVersion": "S109-03",
+    "getScopedSkillVersion": "S109-03",
+    "shareScopedSkill": "S109-04",
+    "listSkillShareRequests": "S109-04",
+    "getSkillShareRequest": "S109-04",
+    "decideSkillShareRequest": "S109-04",
 }
-CONTRACT_ONLY_PATHS: set[str] = set()
+CONTRACT_ONLY_PATHS: set[str] = {
+    "/orgs/{org}/mentionables",
+    "/orgs/{org}/usable-skills",
+    "/orgs/{org}/ask-skills",
+    "/orgs/{org}/scoped-skills",
+    "/orgs/{org}/scoped-skills/import",
+    "/orgs/{org}/scoped-skills/{skill_id}",
+    "/orgs/{org}/scoped-skills/{skill_id}/versions",
+    "/orgs/{org}/scoped-skills/{skill_id}/versions/{version}",
+    "/orgs/{org}/scoped-skills/{skill_id}/share",
+    "/orgs/{org}/skill-share-requests",
+    "/orgs/{org}/skill-share-requests/{request_id}",
+}
 VERBS = {"get", "post", "put", "patch", "delete"}
 #: Contract-first for an input (ADR 0001): a body property or a query parameter the contract declares on an
 #: operation the API already serves, before the API honours it. Until the story named serves it, the API

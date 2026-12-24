@@ -35,6 +35,7 @@ tags:
   - { name: outposts }
   - { name: code-sessions }
   - { name: spaces }
+  - { name: skills-of-ask }
   - { name: groups }
   - { name: internal }
 paths:
@@ -5093,6 +5094,243 @@ paths:
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/SearchResults" } } } }
         "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /orgs/{org}/mentionables:
+    parameters: [{ $ref: "#/components/parameters/Org" }]
+    post:
+      tags: [ui]
+      operationId: listMentionables
+      summary: What `@` offers in the box of a discussion (S109-06, ADR 0362 §8 and §9)
+      description: >-
+        The objects of the organisation the caller may name in a message, grouped by kind: exactly those
+        `sendMyConversationMessage` accepts as a mention. Without `q`, what the caller used or changed last; with `q`,
+        the names that contain it, those that begin with it first and those of `project` before the others. `kind`
+        keeps one kind; `within` lists what is inside one object (`project:<slug>`, `knowledge_base:<slug>`,
+        `work_item:<id>`). Files of a repository are listed only with `within=project:<slug>` and `kind=file`: they
+        are read from the project's connector, as the caller. A kind the caller may not read is absent. A read that comes
+        as a POST: what is typed travels in the body, never in the address an ingress or a proxy logs (ADR 0266).
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/MentionQuery" } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/MentionChoices" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /orgs/{org}/usable-skills:
+    parameters: [{ $ref: "#/components/parameters/Org" }]
+    post:
+      tags: [skills-of-ask]
+      operationId: listUsableSkills
+      summary: The skills the caller may use in a discussion, for `/` (S109-05, ADR 0362 §11)
+      description: >-
+        Three groups at most, in this order: the caller's own, those of the projects they read (`project` first), the
+        organisation's. Only an active skill with an approved version. A group is absent when it is empty, and those of
+        projects and people when the organisation switched them off. A read that comes as a POST, for the reason of
+        `searchOrganisation`.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/UsableSkillQuery" } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/UsableSkills" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /orgs/{org}/ask-skills:
+    parameters: [{ $ref: "#/components/parameters/Org" }]
+    get:
+      tags: [skills-of-ask]
+      operationId: getAskSkillSettings
+      summary: Whether discussions use skills in this organisation (S109-05, ADR 0362 §7)
+      description: Read by every member; the counts are the administrators' (null for anybody else).
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AskSkillSettings" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    put:
+      tags: [skills-of-ask]
+      operationId: putAskSkillSettings
+      description: The organisation administrator's (`agent:manage`). Switched off, what exists is kept and no longer offered. Audited (`ask_skills.update`).
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/AskSkillSwitches" } } }
+      responses:
+        "200": { description: Written, content: { application/json: { schema: { $ref: "#/components/schemas/AskSkillSettings" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /orgs/{org}/scoped-skills:
+    parameters: [{ $ref: "#/components/parameters/Org" }]
+    get:
+      tags: [skills-of-ask]
+      operationId: listScopedSkills
+      summary: The skills of a project or of the caller, by name, one page at a time (S109-03, ADR 0362 §1)
+      description: >-
+        With `scope=personal`, the caller's own and nobody else's, whatever their role. With `scope=project`, those of
+        `project`, to whoever reads it. The organisation's are `listSkills`.
+      parameters:
+        - { name: scope, in: query, required: true, schema: { $ref: "#/components/schemas/ScopedSkillScope" } }
+        - { name: project, in: query, schema: { type: string, maxLength: 200 }, description: "for, and only for, `scope=project`" }
+        - { name: archived, in: query, schema: { type: boolean, default: false }, description: "the archived ones instead of the active ones" }
+        - { $ref: "#/components/parameters/Cursor" }
+        - { $ref: "#/components/parameters/Limit" }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/ScopedSkillPage" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+    post:
+      tags: [skills-of-ask]
+      operationId: createScopedSkill
+      description: >-
+        A new skill, version 1, named by its SKILL.md. A personal one needs to be a member; a project's needs
+        `project_owner` there. 422 with `findings` when the gate finds the version `high` (ADR 0362 §3). 409 when the
+        same owner already has one of that name, or when the organisation switched these skills off.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/ScopedSkillCreate" } } }
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { $ref: "#/components/schemas/ScopedSkill" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /orgs/{org}/scoped-skills/import:
+    parameters: [{ $ref: "#/components/parameters/Org" }]
+    post:
+      tags: [skills-of-ask]
+      operationId: importScopedSkill
+      description: A zip archive, under the rules of `importSkill`; a new skill, or the next version of the owner's skill of that name.
+      parameters:
+        - { name: scope, in: query, required: true, schema: { $ref: "#/components/schemas/ScopedSkillScope" } }
+        - { name: project, in: query, schema: { type: string, maxLength: 200 } }
+        - { name: skill, in: query, description: "Publish the next version of this skill only: 422 when `SKILL.md` names another one.", schema: { type: string, maxLength: 64 } }
+      requestBody:
+        required: true
+        content: { application/zip: { schema: { type: string, format: binary } } }
+      responses:
+        "201": { description: Published, content: { application/json: { schema: { $ref: "#/components/schemas/ScopedSkill" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /orgs/{org}/scoped-skills/{skill_id}:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { name: skill_id, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [skills-of-ask]
+      operationId: getScopedSkill
+      description: One skill with its versions. Somebody else's personal skill is a 404, for an administrator too.
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/ScopedSkill" } } } }
+        "404": { $ref: "#/components/responses/NotFound" }
+    patch:
+      tags: [skills-of-ask]
+      operationId: updateScopedSkill
+      description: Archives the skill (no longer offered, kept) or brings it back.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/ScopedSkillUpdate" } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/ScopedSkill" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+    delete:
+      tags: [skills-of-ask]
+      operationId: deleteScopedSkill
+      description: Deletes the skill, its versions and what was asked for it. A copy already shared stays, and a message that used it keeps its name and version.
+      responses:
+        "204": { description: Deleted }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /orgs/{org}/scoped-skills/{skill_id}/versions:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { name: skill_id, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [skills-of-ask]
+      operationId: publishScopedSkillVersion
+      description: The next version; its SKILL.md keeps the skill's name. Never a rewrite. 422 with `findings` when the gate finds it `high`.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/SkillFiles" } } }
+      responses:
+        "201": { description: Published, content: { application/json: { schema: { $ref: "#/components/schemas/SkillVersion" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /orgs/{org}/scoped-skills/{skill_id}/versions/{version}:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { name: skill_id, in: path, required: true, schema: { type: string } }
+      - { name: version, in: path, required: true, schema: { type: integer, minimum: 1 } }
+    get:
+      tags: [skills-of-ask]
+      operationId: getScopedSkillVersion
+      description: One version with its files.
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/SkillVersion" } } } }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /orgs/{org}/scoped-skills/{skill_id}/share:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { name: skill_id, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [skills-of-ask]
+      operationId: shareScopedSkill
+      summary: Copies the latest version to a project or to the organisation, or asks for it (S109-04, ADR 0362 §4)
+      description: >-
+        Whoever may write there publishes the copy at once (`status` `accepted`); anybody else asks (`pending`), and
+        whoever may write there decides. 409 while another request of the skill waits, or when the destination already
+        has a skill of that name. Audited (`skill.share`).
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/SkillShareAsk" } } }
+      responses:
+        "201": { description: Shared or asked, content: { application/json: { schema: { $ref: "#/components/schemas/SkillShareRequest" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /orgs/{org}/skill-share-requests:
+    parameters: [{ $ref: "#/components/parameters/Org" }]
+    get:
+      tags: [skills-of-ask]
+      operationId: listSkillShareRequests
+      description: Those the caller made, and the pending ones they may decide, newest first, one page at a time.
+      parameters:
+        - { name: status, in: query, schema: { $ref: "#/components/schemas/SkillShareStatus" } }
+        - { $ref: "#/components/parameters/Cursor" }
+        - { $ref: "#/components/parameters/Limit" }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/SkillShareRequestPage" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /orgs/{org}/skill-share-requests/{request_id}:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { name: request_id, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [skills-of-ask]
+      operationId: getSkillShareRequest
+      description: One request with the files of the version asked for, for whoever made it or decides it while it is pending.
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/SkillShareRequest" } } } }
+        "404": { $ref: "#/components/responses/NotFound" }
+    patch:
+      tags: [skills-of-ask]
+      operationId: decideSkillShareRequest
+      description: >-
+        `accepted` or `refused` (with a `reason`) by whoever may write at the destination, `withdrawn` by whoever
+        asked or may edit the skill. 409 once it is decided. The copy is checked by the gate again when it is accepted. Audited
+        (`skill.share.decide`).
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/SkillShareDecision" } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/SkillShareRequest" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
         "422": { $ref: "#/components/responses/ValidationError" }
   /orgs/{org}/members:
     parameters: [{ $ref: "#/components/parameters/Org" }]
@@ -11551,6 +11789,7 @@ components:
         retry_after: { type: integer }
         code: { type: string, description: "A machine code on some 409s: `stale_base` (from an agent publication, or from `updateProject`), `no_change`, `eval_failed` (S40-12), `action_not_in_doubt` and `action_already_settled` (`settleAction`); on the 403 of `approveOutpostInstance` and `approveMyRunnerInstance`, `approval_requires_session`; on the 403 of `createMyRunnerEnrolment`, `enrolment_requires_session`; on the 422 of an image refused by `uploadMyConversationFiles` (S63-93b), `image_unrecognised`, `image_unreadable`, `image_too_large` or `image_webp_too_large`; on the 422 of a message that attaches an image for a model that does not read images (S63-93), `model_without_vision`; on the 422 of `installPlugin` and `upgradePlugin` (S102-20), `required_plugins_missing`, `required_plugin_unavailable` or `required_plugin_needs_approval`, with `required_plugins`; on the code sessions' routes (ADR 0344), `code_sessions_off` and `code_session_requires_session` (403), `model_door_not_configured`, `budget_spent`, `work_item_closed`, `work_item_run_in_flight`, `work_item_held` and `code_session_not_open` (409), `place_not_offered`, `subscription_not_for_tool`, `model_not_allowed`, `then_required`, `then_without_work_item`, `project_subscriptions_off`, `no_lent_subscription`, `lent_not_for_this_project`, `lent_at_rest` and `masking_required` (422)" }
         required_plugins: { type: array, items: { $ref: "#/components/schemas/PluginRequirement" }, description: "On the `required_plugin*` 422s of `installPlugin` and `upgradePlugin`: every required plugin the organisation lacks, dependencies first" }
+        findings: { type: array, items: { $ref: "#/components/schemas/SkillFinding" }, description: "On the 422 of a project's or a person's skill found `high` (S109-03): what was found, line by line" }
         latest_version: { type: integer, description: "On `stale_base` and `no_change`: the agent's latest version" }
         latest_revision: { type: string, description: "On `stale_base` from `updateProject`: the project's current `config_revision`" }
         latest_author: { type: [string, "null"], description: "On `stale_base`: who published the latest version" }
@@ -14029,21 +14268,190 @@ components:
         pinned: { type: boolean }
         effort: { oneOf: [{ $ref: "#/components/schemas/Effort" }, { type: "null" }], description: "ADR 0255: the conversation's reasoning effort, from the next turn on; null: the agent version's; left out: unchanged" }
         model: { type: [string, "null"], minLength: 1, maxLength: 200, description: "S63-92, ADR 0327: the conversation's model from the next turn on, one of `GET /me/conversations/models`; null: the agent version's; left out: unchanged" }
+    MentionQuery:
+      type: object
+      additionalProperties: false
+      description: What `@` looks for; every field may be left out.
+      properties:
+        q: { type: string, maxLength: 200, default: "" }
+        kind: { oneOf: [{ $ref: "#/components/schemas/MentionKind" }, { type: "null" }] }
+        within: { type: [string, "null"], maxLength: 300, description: "`<kind>:<ref>` of a choice whose `opens` is true" }
+        project: { type: [string, "null"], maxLength: 200, description: "the project the discussion is about: its objects come first" }
+        limit: { type: integer, minimum: 1, maximum: 50, default: 5, description: "the most choices of each kind" }
+    UsableSkillQuery:
+      type: object
+      additionalProperties: false
+      description: What `/` looks for; every field may be left out.
+      properties:
+        q: { type: string, maxLength: 200, default: "", description: "a part of the name or the description" }
+        project: { type: [string, "null"], maxLength: 200, description: "the project the discussion is about" }
+        limit: { type: integer, minimum: 1, maximum: 50, default: 20, description: "the most skills of each group" }
+    MentionChoice:
+      type: object
+      description: An object `@` offers. `kind`, `ref` and `title` are the mention the message sends.
+      required: [kind, ref, title]
+      properties:
+        kind: { $ref: "#/components/schemas/MentionKind" }
+        ref: { type: string }
+        title: { type: string, description: "One line; a work item's begins with its tracker key." }
+        detail: { type: [string, "null"], description: "a second line: a state, a description, an e-mail" }
+        project: { type: [string, "null"], description: "the project the object lives in" }
+        layout: { type: [string, "null"], enum: [document, slides, sheet, page, diagram, null], description: "an artifact of the caller's own: its layout, to name in the reader's language" }
+        opens: { type: boolean, default: false, description: "`within=<kind>:<ref>` lists what is inside" }
+    MentionGroup:
+      type: object
+      required: [kind, items]
+      properties:
+        kind: { $ref: "#/components/schemas/MentionKind" }
+        items: { type: array, items: { $ref: "#/components/schemas/MentionChoice" } }
+        more: { type: boolean, default: false, description: "others match" }
+    MentionChoices:
+      type: object
+      required: [q, groups, kinds]
+      properties:
+        q: { type: string }
+        groups: { type: array, items: { $ref: "#/components/schemas/MentionGroup" } }
+        kinds: { type: array, items: { $ref: "#/components/schemas/MentionKind" }, description: "the kinds `kind` may take here for the caller, in the order the groups follow" }
+    SkillScope:
+      type: string
+      enum: [personal, project, org]
+    ScopedSkillScope:
+      type: string
+      description: The owner of a skill kept apart from the organisation's library (ADR 0362 §2).
+      enum: [personal, project]
+    UsableSkill:
+      type: object
+      required: [id, name, scope, version]
+      properties:
+        id: { type: string, description: "the `ref` of a mention of kind `skill`" }
+        name: { type: string }
+        description: { type: [string, "null"] }
+        scope: { $ref: "#/components/schemas/SkillScope" }
+        project: { type: [string, "null"], description: "a project's skill: its slug" }
+        version: { type: integer }
+    UsableSkillGroup:
+      type: object
+      required: [scope, items]
+      properties:
+        scope: { $ref: "#/components/schemas/SkillScope" }
+        items: { type: array, items: { $ref: "#/components/schemas/UsableSkill" } }
+        more: { type: boolean, default: false }
+    UsableSkills:
+      type: object
+      required: [groups]
+      properties:
+        groups: { type: array, items: { $ref: "#/components/schemas/UsableSkillGroup" } }
+    AskSkillSwitches:
+      type: object
+      additionalProperties: false
+      required: [own_skills, automatic]
+      properties:
+        own_skills: { type: boolean, description: "projects and people may have skills of their own" }
+        automatic: { type: boolean, description: "Ask may pick a skill by itself; off, only a skill the person names is used" }
+    AskSkillSettings:
+      type: object
+      required: [own_skills, automatic]
+      properties:
+        own_skills: { type: boolean }
+        automatic: { type: boolean }
+        personal_count: { type: [integer, "null"], description: "how many personal skills exist, to an administrator; never whose or what" }
+        project_count: { type: [integer, "null"] }
+    ScopedSkill:
+      type: object
+      required: [id, name, scope, status, latest_version, may_edit]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        description: { type: [string, "null"] }
+        scope: { $ref: "#/components/schemas/ScopedSkillScope" }
+        project: { type: [string, "null"] }
+        status: { type: string, enum: [active, archived] }
+        latest_version: { type: integer }
+        may_edit: { type: boolean, description: "the caller may publish, archive, delete and share it" }
+        updated_at: { type: [string, "null"], format: date-time }
+        versions: { type: [array, "null"], items: { $ref: "#/components/schemas/SkillVersion" }, description: "on the read of one skill, newest first, without files" }
+        share_request: { oneOf: [{ $ref: "#/components/schemas/SkillShareRequest" }, { type: "null" }], description: "the pending request, to whoever may edit the skill" }
+    ScopedSkillPage:
+      type: object
+      required: [items, meta]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/ScopedSkill" } }
+        meta: { $ref: "#/components/schemas/PageMeta" }
+    ScopedSkillCreate:
+      type: object
+      additionalProperties: false
+      required: [scope, files]
+      properties:
+        scope: { $ref: "#/components/schemas/ScopedSkillScope" }
+        project: { type: [string, "null"], minLength: 1, maxLength: 200, description: "for, and only for, `scope: project`" }
+        files: { type: object, additionalProperties: { type: string }, description: "relative path -> text; `SKILL.md` at least" }
+    ScopedSkillUpdate:
+      type: object
+      additionalProperties: false
+      required: [status]
+      properties:
+        status: { type: string, enum: [active, archived] }
+    SkillShareStatus:
+      type: string
+      enum: [pending, accepted, refused, withdrawn]
+    SkillShareAsk:
+      type: object
+      additionalProperties: false
+      required: [scope]
+      properties:
+        scope: { type: string, enum: [org, project] }
+        project: { type: [string, "null"], minLength: 1, maxLength: 200, description: "for, and only for, a project" }
+        message: { type: [string, "null"], maxLength: 2000, description: "what the caller says of it to whoever decides" }
+    SkillShareDecision:
+      type: object
+      additionalProperties: false
+      required: [status]
+      properties:
+        status: { type: string, enum: [accepted, refused, withdrawn] }
+        reason: { type: [string, "null"], maxLength: 2000, description: "required to refuse" }
+    SkillShareRequest:
+      type: object
+      required: [id, skill_name, version, scope, status, asked_at, may_decide]
+      properties:
+        id: { type: string }
+        skill_id: { type: [string, "null"] }
+        skill_name: { type: string }
+        version: { type: integer }
+        scope: { type: string, enum: [org, project] }
+        project: { type: [string, "null"] }
+        asked_by: { type: [string, "null"], description: "a name, never an address" }
+        message: { type: [string, "null"] }
+        status: { $ref: "#/components/schemas/SkillShareStatus" }
+        asked_at: { type: string, format: date-time }
+        decided_by: { type: [string, "null"] }
+        decided_at: { type: [string, "null"], format: date-time }
+        reason: { type: [string, "null"] }
+        may_decide: { type: boolean }
+        files: { type: [object, "null"], additionalProperties: { type: string }, description: "on the read of one request" }
+    SkillShareRequestPage:
+      type: object
+      required: [items, meta]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/SkillShareRequest" } }
+        meta: { $ref: "#/components/schemas/PageMeta" }
     MentionKind:
       type: string
-      enum: [project, work_item, artifact, knowledge_base]
+      description: "What `@` names (ADR 0362 §8). A client that does not know a kind shows the title without a link."
+      enum: [project, work_item, artifact, knowledge_base, run, workflow, document, agent, assistant, skill, connector, member, group, discussion, automation, decision, finding, plugin, file]
     ConversationMention:
       type: object
       description: >-
-        An object a message is about (S63-170, ADR 0361 §4). Built from a hit of `POST /orgs/{org}/search`
-        without another request: `kind` is the hit's `kind` (only these four of them can be mentioned) and
-        `ref` is the hit's `key`: a project's slug, a work item's id (its tracker key is accepted too), an
-        artifact's id, a knowledge base's slug (its id is accepted too).
+        An object a message is about (S63-170, ADR 0361 §4, ADR 0362 §8). `kind` and `ref` are those of a choice of
+        `POST /orgs/{org}/mentionables`: a project's slug, a work item's id (its tracker key is accepted too), a
+        knowledge base's slug (its id is accepted too), a workflow's `project/name`, an agent's or an assistant's
+        slug, a connector's or a plugin's name, a member's user id, a file's `project:path`, and the id of anything
+        else (an automation's is `<kind>:<id>`). A `skill` is one of a person, of a project or of the organisation,
+        by its id: the message carries its `SKILL.md`, where any other object gives its reference and title alone.
       required: [kind, ref]
       additionalProperties: false
       properties:
         kind: { $ref: "#/components/schemas/MentionKind" }
-        ref: { type: string, minLength: 1, maxLength: 200 }
+        ref: { type: string, minLength: 1, maxLength: 512 }
     ConversationMessageMention:
       type: object
       description: "A mention of a stored message, `ref` as the hit's `key` gives it and the title to draw it with, as it read when the message was sent."
@@ -14052,6 +14460,7 @@ components:
         kind: { $ref: "#/components/schemas/MentionKind" }
         ref: { type: string }
         title: { type: string, description: "One line; a work item's begins with its tracker key." }
+        version: { type: [integer, "null"], description: "a skill's version, the one the message followed; null for any other kind (S109-05)" }
     ConversationMessage:
       type: object
       required: [role, content]
