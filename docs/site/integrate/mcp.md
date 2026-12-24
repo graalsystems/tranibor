@@ -44,7 +44,7 @@ and `2025-03-26`.
 | Tool | What it does | Needs |
 | --- | --- | --- |
 | `list_projects` | the projects you can read, with their repositories and console links; `query` matches a slug, name, organisation or repository | `mcp:read` |
-| `describe_workflow` | a project's workflow (its default, or `name`): states, transitions, and who performs each one | `mcp:read` |
+| `describe_workflow` | a project's workflow (its default, or `name`): states, transitions, and who performs each one; `source: true` adds its YAML and the version to give `save_workflow` as `base_version` | `mcp:read` |
 | `list_workflows` | a project's named workflows and the platform's templates; `query` searches workflow names across the projects you can read | `mcp:read` |
 | `search_work_items` | work items by text, by state, or only those waiting for a person | `mcp:read` |
 | `get_work_item` | a work item's state, recent timeline and pending decision, the governed actions it proposed (status, what failed and why, the page where one is approved), its runs (workflow, state, stage, waiting since) and its artefacts and handed files (name, kind, size), with its link | `mcp:read` |
@@ -69,6 +69,13 @@ and `2025-03-26`.
 | `create_project` | creates a draft project you own, with its repositories and the internal tracker; a refusal is the API's own sentence. Not announced to a token bound to a project | `mcp:write` and the right to create projects (an organisation administrator) |
 | `save_workflow` | checks, then publishes a workflow's next version (`activate`, `create_only`, `base_version`); with an error it saves nothing and returns them | `mcp:write` and the right to write workflows (a project owner) |
 | `set_workflow_routing` | sets the default workflow and the rules (labels, item type) that choose where a new work item is born; the rules given replace the project's | `mcp:write` and the right to write workflows |
+| `browse_library` | searches the library: the agents you may use or the catalogue offers, the catalogue's MCP servers and which are installed, the installed plugins; each says whether it is available and how a workflow names it | `mcp:read` |
+| `list_connectors` | the organisation's connectors as a project sees them: on or off, whether you may switch them, each operation open to it with its policy | `mcp:read` |
+| `set_project_connector` | turns an organisation connector on or off for a project (`enableOrgConnector`, `disableOrgConnector`) | `mcp:write` and the right to change the project |
+| `save_agent` | writes an agent of the project, or its next version, what is left out being kept (`createAgent`, `publishAgentVersion`) | `mcp:write` and the right to manage the project's agents |
+| `request_mcp_server` | asks the administrators for an MCP server the organisation lacks (`requestMcpServer`, ADR 0267); installs nothing | `mcp:write` |
+| `update_project` | renames a project, or writes the notes its assistant reads (`updateProject`); the slug never changes | `mcp:write` and the right to change the project |
+| `deactivate_workflow` | retires a workflow: it receives no more work items (`deactivateWorkflow`) | `mcp:write` and the right to write workflows |
 | `control_work_item` | starts (`mark_agent_ready`), pauses, resumes, stops, replays a stage of a work item, or moves it to another workflow (`reroute`) or version (`migrate`); a refusal is the API's own sentence; when the work item waits for a person, it says where and what to press | `mcp:write` and the right to control work items |
 | `update_work_item` | changes a work item's fields, checked by its workflow; `null` removes one | `mcp:write` and the right to control work items |
 | `comment_work_item` | posts a comment on a work item through its project's tracker, open or **ended** (leave the commit or the test as evidence without reopening it); signed with your address and public to whoever reads the tracker; the same text of yours is posted once, unless you give a new `idempotency_key` | `mcp:write` and the right to control work items |

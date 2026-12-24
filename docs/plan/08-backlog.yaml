@@ -10246,6 +10246,18 @@ stories:
       - "A work item is born with the defaults of its workflow's inputs"
       - "The door shows the governed actions beside the requests, and a refusal names its field"
     notes: "Found on 2026-12-24 by setting up a publishing workflow through the door alone, with a member's rights."
+  - id: S100-08
+    title: "feat(api): a project's owner builds a workflow through the door without an administrator"
+    stream: S100
+    sprint: 2
+    priority: 1
+    size: M
+    depends_on: [S100-06]
+    acceptance:
+      - "The door finds the agents, MCP servers and plugins a workflow can use, and says which connectors a project may call"
+      - "An owner turns a connector on, writes the project's agent, renames the project and retires a workflow; a member asks for an MCP server"
+      - "A workflow's YAML is read back through the door"
+    notes: "ADR 0311: each tool calls the REST route's own function."
   - id: S97-01
     title: "docs(adr): 0309 an artifact is made at four levels, dressed by the design system, and checked before it is delivered"
     stream: S97

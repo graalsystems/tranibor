@@ -74,6 +74,7 @@ from ..services.project_sources import sources_of
 from ..services.spaces import listed
 from ..services.tickets import state_read
 from . import docs
+from .builder_tools import builder_tools
 from .caller import Caller
 from .fence import as_data
 from .governed_actions import actions_of, waiting_for_me, waiting_in
@@ -448,10 +449,18 @@ async def _describe_workflow(ctx: Context, arguments: dict[str, Any]) -> tuple[s
             for t in transitions
         ],
     )
+    source: str | None = None
+    if arguments.get("source") is True:
+        from tranibor_core.dsl import dump_workflow
+
+        # The text a person edits, then sends back to save_workflow with the version they read (S100-08).
+        source = row.yaml if row is not None else dump_workflow(workflow)
+        text += f"\n\nIts YAML, version {row.version if row is not None else 0}:\n\n```yaml\n{source}\n```"
     return text, {
         "project": _name(org, project),
         # The project as a person knows it (S63-94): what a source line shows, never the `org:slug` key.
         "project_name": project.name,
+        **({"yaml": source, "base_version": row.version if row is not None else None} if source else {}),
         "workflow": workflow.metadata.name,
         "version": workflow.metadata.version,
         "description": workflow.metadata.description,
@@ -2028,12 +2037,14 @@ def core_tools(ctx: Context) -> list[Tool]:
             "Describe a workflow",
             "Describe a workflow of a project (its default one, or `name`): its fields, states, who moves a "
             "work item from one to the next (an agent, a person, the system), the gates that must pass and "
-            "what each step produces. See list_workflows for the names.",
+            "what each step produces. See list_workflows for the names. `source: true` adds its YAML and the "
+            "version to give save_workflow as `base_version`: read it before you change a workflow.",
             {
                 "type": "object",
                 "properties": {
                     **project,
                     "name": {"type": "string", "maxLength": 64, "description": "The workflow's name."},
+                    "source": {"type": "boolean", "default": False, "description": "Also return its YAML."},
                 },
                 "required": required_project,
                 "additionalProperties": False,
@@ -2353,6 +2364,7 @@ def core_tools(ctx: Context) -> list[Tool]:
             else []
         ),
         *setup_tools(ctx),
+        *builder_tools(ctx),
         *work_item_tools(),
         *docs_tools(),
         *knowledge_tools(ctx),
