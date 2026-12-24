@@ -162,7 +162,7 @@ async def purge_profile_versions(session: AsyncSession, now: datetime) -> int:
 async def purge_once(session: AsyncSession, now: datetime | None = None) -> dict[str, int]:
     """One pass, in the platform scope of `session`; what each step deleted."""
     from ..object_store import object_store
-    from . import space_erasure, task_erasure  # noqa: F401 - register the purges of frozen spaces and task artifacts
+    from . import scoped_skills, space_erasure, task_erasure  # noqa: F401 - register the purges of frozen spaces and task artifacts
 
     moment = now or utcnow()
     done = {
@@ -173,6 +173,7 @@ async def purge_once(session: AsyncSession, now: datetime | None = None) -> dict
         "kept_artifacts": await person_artifacts.purge_kept(session, object_store, moment),
         "memory_facts": await purge_memory(session, moment),
         "profile_versions": await purge_profile_versions(session, moment),
+        "left_skills": await scoped_skills.purge_left(session, moment),
     }
     for name, purger in PURGERS.items():
         done[name] = await purger(session, moment)

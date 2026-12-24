@@ -23290,5 +23290,539 @@
     true
    ]
   ]
+ },
+ "scoped_skill_versions": {
+  "columns": [
+   {
+    "name": "skill_id",
+    "type": "String(length=36)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "org_id",
+    "type": "String(length=36)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "version",
+    "type": "Integer()",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "files",
+    "type": "Json()",
+    "nullable": false,
+    "default": "<function dict>",
+    "server_default": null
+   },
+   {
+    "name": "digest",
+    "type": "String(length=80)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "created_by",
+    "type": "String(length=36)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "risk",
+    "type": "String(length=8)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "findings",
+    "type": "Json()",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "id",
+    "type": "String(length=36)",
+    "nullable": false,
+    "default": "<function uuid7>",
+    "server_default": null
+   },
+   {
+    "name": "created_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": false,
+    "default": "<function utcnow>",
+    "server_default": "<sqlalchemy.sql.functions.now; now>"
+   },
+   {
+    "name": "updated_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": false,
+    "default": "<function utcnow>",
+    "server_default": "<sqlalchemy.sql.functions.now; now>"
+   }
+  ],
+  "primary_key": [
+   "id"
+  ],
+  "foreign_keys": [
+   [
+    [
+     "created_by"
+    ],
+    [
+     "users.id"
+    ],
+    "SET NULL",
+    null,
+    "fk_scoped_skill_versions_created_by_users"
+   ],
+   [
+    [
+     "org_id"
+    ],
+    [
+     "organizations.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_scoped_skill_versions_org_id_organizations"
+   ],
+   [
+    [
+     "skill_id"
+    ],
+    [
+     "scoped_skills.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_scoped_skill_versions_skill_id_scoped_skills"
+   ]
+  ],
+  "uniques": [
+   [
+    "uq_scoped_skill_versions_skill_version",
+    [
+     "skill_id",
+     "version"
+    ]
+   ]
+  ],
+  "checks": [
+   [
+    "ck_scoped_skill_versions_risk",
+    "risk IN ('low', 'medium')"
+   ]
+  ],
+  "indexes": [
+   [
+    "ix_scoped_skill_versions_org_id",
+    [
+     "scoped_skill_versions.org_id"
+    ],
+    false
+   ],
+   [
+    "ix_scoped_skill_versions_skill_id",
+    [
+     "scoped_skill_versions.skill_id"
+    ],
+    false
+   ]
+  ]
+ },
+ "scoped_skills": {
+  "columns": [
+   {
+    "name": "org_id",
+    "type": "String(length=36)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "scope",
+    "type": "String(length=16)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "project_id",
+    "type": "String(length=36)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "owner_id",
+    "type": "String(length=36)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "slug",
+    "type": "String(length=64)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "description",
+    "type": "Text()",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "status",
+    "type": "String(length=16)",
+    "nullable": false,
+    "default": "'active'",
+    "server_default": "'active'"
+   },
+   {
+    "name": "owner_left_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "id",
+    "type": "String(length=36)",
+    "nullable": false,
+    "default": "<function uuid7>",
+    "server_default": null
+   },
+   {
+    "name": "created_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": false,
+    "default": "<function utcnow>",
+    "server_default": "<sqlalchemy.sql.functions.now; now>"
+   },
+   {
+    "name": "updated_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": false,
+    "default": "<function utcnow>",
+    "server_default": "<sqlalchemy.sql.functions.now; now>"
+   }
+  ],
+  "primary_key": [
+   "id"
+  ],
+  "foreign_keys": [
+   [
+    [
+     "org_id"
+    ],
+    [
+     "organizations.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_scoped_skills_org_id_organizations"
+   ],
+   [
+    [
+     "owner_id"
+    ],
+    [
+     "users.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_scoped_skills_owner_id_users"
+   ],
+   [
+    [
+     "project_id"
+    ],
+    [
+     "projects.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_scoped_skills_project_id_projects"
+   ]
+  ],
+  "uniques": [
+   [
+    "uq_scoped_skills_owner_slug",
+    [
+     "org_id",
+     "owner_id",
+     "slug"
+    ]
+   ],
+   [
+    "uq_scoped_skills_project_slug",
+    [
+     "project_id",
+     "slug"
+    ]
+   ]
+  ],
+  "checks": [
+   [
+    "ck_scoped_skills_scope",
+    "scope IN ('personal', 'project')"
+   ],
+   [
+    "ck_scoped_skills_scope_owner",
+    "(scope = 'personal') = (owner_id IS NOT NULL)"
+   ],
+   [
+    "ck_scoped_skills_scope_project",
+    "(scope = 'project') = (project_id IS NOT NULL)"
+   ],
+   [
+    "ck_scoped_skills_status",
+    "status IN ('active', 'archived')"
+   ]
+  ],
+  "indexes": [
+   [
+    "ix_scoped_skills_org_id",
+    [
+     "scoped_skills.org_id"
+    ],
+    false
+   ],
+   [
+    "ix_scoped_skills_owner_id",
+    [
+     "scoped_skills.owner_id"
+    ],
+    false
+   ],
+   [
+    "ix_scoped_skills_project_id",
+    [
+     "scoped_skills.project_id"
+    ],
+    false
+   ]
+  ]
+ },
+ "skill_share_requests": {
+  "columns": [
+   {
+    "name": "org_id",
+    "type": "String(length=36)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "skill_id",
+    "type": "String(length=36)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "version",
+    "type": "Integer()",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "target_scope",
+    "type": "String(length=16)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "project_id",
+    "type": "String(length=36)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "asked_by",
+    "type": "String(length=36)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "message",
+    "type": "Text()",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "status",
+    "type": "String(length=16)",
+    "nullable": false,
+    "default": "'pending'",
+    "server_default": null
+   },
+   {
+    "name": "decided_by",
+    "type": "String(length=36)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "decided_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "reason",
+    "type": "Text()",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "id",
+    "type": "String(length=36)",
+    "nullable": false,
+    "default": "<function uuid7>",
+    "server_default": null
+   },
+   {
+    "name": "created_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": false,
+    "default": "<function utcnow>",
+    "server_default": "<sqlalchemy.sql.functions.now; now>"
+   },
+   {
+    "name": "updated_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": false,
+    "default": "<function utcnow>",
+    "server_default": "<sqlalchemy.sql.functions.now; now>"
+   }
+  ],
+  "primary_key": [
+   "id"
+  ],
+  "foreign_keys": [
+   [
+    [
+     "asked_by"
+    ],
+    [
+     "users.id"
+    ],
+    "SET NULL",
+    null,
+    "fk_skill_share_requests_asked_by_users"
+   ],
+   [
+    [
+     "decided_by"
+    ],
+    [
+     "users.id"
+    ],
+    "SET NULL",
+    null,
+    "fk_skill_share_requests_decided_by_users"
+   ],
+   [
+    [
+     "org_id"
+    ],
+    [
+     "organizations.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_skill_share_requests_org_id_organizations"
+   ],
+   [
+    [
+     "project_id"
+    ],
+    [
+     "projects.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_skill_share_requests_project_id_projects"
+   ],
+   [
+    [
+     "skill_id"
+    ],
+    [
+     "scoped_skills.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_skill_share_requests_skill_id_scoped_skills"
+   ]
+  ],
+  "uniques": [],
+  "checks": [
+   [
+    "ck_skill_share_requests_status",
+    "status IN ('pending', 'accepted', 'refused', 'withdrawn')"
+   ],
+   [
+    "ck_skill_share_requests_target_project",
+    "(target_scope = 'project') = (project_id IS NOT NULL)"
+   ],
+   [
+    "ck_skill_share_requests_target_scope",
+    "target_scope IN ('org', 'project')"
+   ]
+  ],
+  "indexes": [
+   [
+    "ix_skill_share_requests_org_id",
+    [
+     "skill_share_requests.org_id"
+    ],
+    false
+   ],
+   [
+    "ix_skill_share_requests_project_id",
+    [
+     "skill_share_requests.project_id"
+    ],
+    false
+   ],
+   [
+    "ix_skill_share_requests_skill_id",
+    [
+     "skill_share_requests.skill_id"
+    ],
+    false
+   ],
+   [
+    "uq_skill_share_requests_pending",
+    [
+     "skill_share_requests.skill_id"
+    ],
+    true
+   ]
+  ]
  }
 }
