@@ -18,7 +18,6 @@ from sqlalchemy import select
 
 from ..db.models import Action, ActionEffect, Project, WorkItem
 from ..knowledge.marked import readable_ids
-from ..services.my_pending import governed_actions
 
 if TYPE_CHECKING:
     from .tools import Context
@@ -79,6 +78,15 @@ async def actions_of(ctx: Context, item: WorkItem, project: Project) -> list[dic
     ]
 
 
+async def _for_me(ctx: Context) -> list[Any]:
+    """What the caller may approve now. Read at the call: the actions' service reaches the broker, which the
+    door never imports (ADR 0105, `tests/licences/test_mcp_gateway_boundary.py`)."""
+    from ..services.my_pending import governed_actions
+
+    mine, _ = await governed_actions(ctx.session, ctx.caller.principal, None, None)
+    return mine
+
+
 async def waiting_in(ctx: Context, projects: list[tuple[Project, str]]) -> list[dict[str, Any]]:
     """The actions waiting for an approval in these projects, in the shape `list_pending_decisions` gives a
     request; `can_decide` says whether the caller is one of the approvers."""
@@ -103,8 +111,7 @@ async def waiting_in(ctx: Context, projects: list[tuple[Project, str]]) -> list[
     for org_id in sorted({by_project[a.project_id][0].org_id for a, _ in rows}):
         items = [i for a, i in rows if i is not None and by_project[a.project_id][0].org_id == org_id]
         seen |= await readable_ids(ctx.session, principal, items, org_id)
-    mine, _ = await governed_actions(ctx.session, principal, None, None)
-    decidable = {entry.id for entry in mine}
+    decidable = {entry.id for entry in await _for_me(ctx)}
     waiting = []
     for action, item in rows:
         if item is not None and item.id not in seen:
@@ -129,7 +136,7 @@ async def waiting_for_me(ctx: Context, *, work_item_id: str | None = None) -> li
     """The actions the caller is asked to approve, in the shape `get_pending_decision` lists a request."""
     from .tools import _name
 
-    mine, _ = await governed_actions(ctx.session, ctx.caller.principal, None, None)
+    mine = await _for_me(ctx)
     if not mine:
         return []
     rows = (
