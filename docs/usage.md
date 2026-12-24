@@ -2624,6 +2624,12 @@ figure the API refuses to the reader is left out. Under them, one box of links p
 **Organisation**, **People and access**, **Network and audit**, **AI and models**, **What people use** and
 **Instance**. An extension's section is under Organisation, or under Instance when its scope is `platform`.
 
+Every box is headed by a pictogram, and each section is listed with the one its entry wears in the sidebar (an
+extension's section, the one its manifest names), so a section is found by its drawing before its name is read.
+What waits, the runs' lines and "Nothing waits for your decision." have theirs too. The pictograms are the
+console's own set, drawn in the theme's inks; they are decorative, and a screen reader hears the words alone. A
+section opens from anywhere on its row: its pictogram, its name or the line under it.
+
 `/admin/settings` (**Administration → Settings**) is one form with one **Save the settings**: the display name,
 the currency and its declared rate, the console's language, who a discussion may start workflows for, personal AI
 accounts in projects and tool scripts. A save sends only what changed. The slug is under it. The caps are on

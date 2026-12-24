@@ -2,11 +2,24 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
+import {
+  Activity,
+  Bot,
+  Cable,
+  CircleCheck,
+  ClipboardCheck,
+  Cog,
+  Gauge,
+  Globe,
+  Hourglass,
+  Wallet,
+  type LucideIcon,
+} from "lucide-react";
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
-import { useNavGroups } from "@/components/shell/navigation";
+import { GROUP_HUES, useNavGroups } from "@/components/shell/navigation";
 import { useMonth } from "@/components/spend/month";
-import { Card, Empty, ReadState } from "@/components/ui";
+import { Card, Empty, IconTile, ReadState } from "@/components/ui";
 import { useRequests } from "@/lib/a-decider";
 import { api, ApiError } from "@/lib/api";
 import { useMessages, type MessageKey } from "@/lib/i18n";
@@ -49,9 +62,18 @@ const GRID = "grid gap-4 md:grid-cols-2 xl:grid-cols-3";
 const refused = (error: unknown) =>
   error instanceof ApiError && error.status === 403;
 
+/** The administration's hue (ADR 0120), which its pages' headers wear: the figures' boxes wear it too. */
+const HUE = GROUP_HUES.configure;
+
+/** A pictogram beside the words it repeats, on a line of a box: decorative, in the muted ink. */
+const LINE_ICON = "size-4 shrink-0 text-ink-muted";
+
 /**
  * The administration at a glance: three boxes of figures for who administers the organisation, then one box
  * of links per group of the sidebar, in its order and under its titles, so the two never disagree.
+ *
+ * Every box is headed by a pictogram and every section is listed with the one its sidebar entry wears (owner
+ * request of 2026-12-24): a section is found by its drawing before its name is read, here as in the menu.
  */
 export function AdminHome() {
   const { t } = useMessages();
@@ -68,20 +90,37 @@ export function AdminHome() {
       )}
       <div className={GRID} data-testid="admin-sections">
         {groups.map((group) => (
-          <Card key={group.title} title={group.title}>
+          <Card
+            key={group.title}
+            title={group.title}
+            icon={group.icon}
+            hue={group.hue}
+          >
             <ul className="space-y-3">
               {group.entries
                 .filter((entry) => entry.href !== "/admin")
                 .map((entry) => (
-                  <li key={entry.href}>
-                    <Link href={entry.href} className="text-sm underline">
-                      {entry.label}
-                    </Link>
-                    {ABOUT[entry.href] && (
-                      <p className="text-xs text-ink-muted">
-                        {t(ABOUT[entry.href]!)}
-                      </p>
-                    )}
+                  // The link covers its row (`after:inset-0`): the pictogram and the line below open the section
+                  // too, and the link's name stays the section's alone.
+                  <li
+                    key={entry.href}
+                    className="relative flex items-start gap-2.5"
+                    data-testid="admin-section"
+                  >
+                    <IconTile icon={entry.icon} />
+                    <div className="min-w-0">
+                      <Link
+                        href={entry.href}
+                        className="text-sm underline after:absolute after:inset-0"
+                      >
+                        {entry.label}
+                      </Link>
+                      {ABOUT[entry.href] && (
+                        <p className="text-xs text-ink-muted">
+                          {t(ABOUT[entry.href]!)}
+                        </p>
+                      )}
+                    </div>
                   </li>
                 ))}
             </ul>
@@ -102,22 +141,40 @@ function TodoBox() {
   // Not every deployment serves the MCP requests: like the inbox, the box does without them.
   const ready =
     read.every((lecture) => !lecture.isPending) && !requests.mcp.isPending;
-  const lines = [
+  const lines: {
+    label: string;
+    icon: LucideIcon;
+    href: string;
+    n: number;
+    more?: boolean;
+  }[] = [
     {
       label: t("admin.home.egress"),
+      icon: Globe,
       href: "/admin/egress",
       n: requests.canDecideEgress ? requests.egressRequests.length : 0,
     },
-    { label: t("admin.home.mcp"), href: "/inbox", n: requests.mcpRequests.length },
+    {
+      label: t("admin.home.mcp"),
+      icon: Cable,
+      href: "/inbox",
+      n: requests.mcpRequests.length,
+    },
     {
       label: t("admin.home.budgets"),
+      icon: Gauge,
       href: "/inbox",
       n: requests.budgetAlerts.length,
       more: requests.budgets.hasNextPage,
     },
   ].filter((line) => line.n > 0);
   return (
-    <Card title={t("admin.home.todo")} data-testid="admin-todo">
+    <Card
+      title={t("admin.home.todo")}
+      icon={ClipboardCheck}
+      hue={HUE}
+      data-testid="admin-todo"
+    >
       {!ready && !failed && <Empty>…</Empty>}
       {failed && <ReadState lecture={failed} quoi={t("admin.home.reading")} />}
       {lines.length > 0 ? (
@@ -131,7 +188,10 @@ function TodoBox() {
                 href={line.href}
                 className="flex items-center justify-between gap-3 py-2 text-sm no-underline hover:underline pointer-coarse:min-h-11"
               >
-                {line.label}
+                <span className="flex min-w-0 items-center gap-2.5">
+                  <line.icon aria-hidden className={LINE_ICON} strokeWidth={1.75} />
+                  {line.label}
+                </span>
                 <span className="font-semibold tabular-nums text-primary-text">
                   {line.n}
                   {line.more && "+"}
@@ -143,7 +203,14 @@ function TodoBox() {
       ) : (
         ready &&
         !failed && (
-          <p className="text-sm text-ink-muted">{t("admin.home.todoNone")}</p>
+          <p className="flex items-center gap-2.5 text-sm text-ink-muted">
+            <CircleCheck
+              aria-hidden
+              className="size-4 shrink-0 text-succeeded-ink"
+              strokeWidth={1.75}
+            />
+            {t("admin.home.todoNone")}
+          </p>
         )
       )}
     </Card>
@@ -171,6 +238,8 @@ function SpendBox() {
   return (
     <Card
       title={t("admin.home.spend")}
+      icon={Wallet}
+      hue={HUE}
       action={<BoxLink href="/costs">{t("admin.home.detail")}</BoxLink>}
       data-testid="admin-spend"
     >
@@ -226,6 +295,8 @@ function RunsBox() {
   return (
     <Card
       title={t("admin.home.runs")}
+      icon={Activity}
+      hue={HUE}
       action={
         <BoxLink href="/admin/platform">{t("admin.home.capacity")}</BoxLink>
       }
@@ -237,12 +308,21 @@ function RunsBox() {
           <Figure value={String(agents + jobs)}>
             {t("admin.home.running")}
           </Figure>
-          <dl className="grid grid-cols-[1fr_auto] gap-y-2 border-t border-line pt-3 text-sm [&>dd]:tabular-nums">
-            <dt>{t("admin.home.agents")}</dt>
+          <dl className="grid grid-cols-[1fr_auto] gap-y-2 border-t border-line pt-3 text-sm [&>dd]:tabular-nums [&>dt]:flex [&>dt]:items-center [&>dt]:gap-2.5">
+            <dt>
+              <Bot aria-hidden className={LINE_ICON} strokeWidth={1.75} />
+              {t("admin.home.agents")}
+            </dt>
             <dd>{agents}</dd>
-            <dt>{t("admin.home.jobs")}</dt>
+            <dt>
+              <Cog aria-hidden className={LINE_ICON} strokeWidth={1.75} />
+              {t("admin.home.jobs")}
+            </dt>
             <dd>{jobs}</dd>
-            <dt>{t("admin.home.queued")}</dt>
+            <dt>
+              <Hourglass aria-hidden className={LINE_ICON} strokeWidth={1.75} />
+              {t("admin.home.queued")}
+            </dt>
             <dd>{capacity.data.queued ?? 0}</dd>
           </dl>
         </div>
