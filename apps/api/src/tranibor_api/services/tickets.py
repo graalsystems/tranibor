@@ -515,10 +515,17 @@ def _work_item_dto(  # noqa: PLR0913 - the facts of one work item, read for its 
         created_at=item.created_at,
         closed_at=item.closed_at,
         imported=item.imported,
+        comments_stay_here=comments_stay_here(item),
         blocked_by=list(blocked_by),
         blocked=any(not blocker.closed for blocker in blocked_by),
         start_when_unblocked=bool(item.start_when_unblocked),
     )
+
+
+def comments_stay_here(item: WorkItem) -> bool:
+    """The platform holds this work item whatever the project's tracker: a fan-out's child (ADR 0199) or an
+    imported work item (ADR 0216) has no issue outside, so a comment on it stays on its timeline (S63-83)."""
+    return item.imported or bool((item.documents or {}).get(PARENT))
 
 
 async def _temporal_status(item: WorkItem) -> str | None:
