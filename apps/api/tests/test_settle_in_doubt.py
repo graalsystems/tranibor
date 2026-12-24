@@ -411,9 +411,9 @@ async def test_an_evidence_waited_for_before_the_settled_effect_is_not_asked_aga
 
 @pytest.fixture
 async def temporal() -> AsyncIterator[Any]:
-    from temporalio.testing import WorkflowEnvironment
+    from tranibor_testkit.temporal_dev import start_time_skipping_server
 
-    environment = await WorkflowEnvironment.start_time_skipping()
+    environment = await start_time_skipping_server()
     try:
         yield environment
     finally:

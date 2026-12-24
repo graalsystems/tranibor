@@ -171,9 +171,9 @@ async def test_a_pod_that_never_ends_is_removed_after_the_wait(
 
 async def play() -> tuple[dict[str, Any], list[Any], Any]:
     """The workflow against a stub of its activity."""
-    from temporalio.testing import WorkflowEnvironment
     from tranibor_orchestrator.testing import workers_by_queue
     from tranibor_orchestrator.workflows.lent_turn import LentTurn
+    from tranibor_testkit.temporal_dev import start_time_skipping_server
 
     asked: list[Any] = []
 
@@ -182,7 +182,7 @@ async def play() -> tuple[dict[str, Any], list[Any], Any]:
         asked.append(payload)
         return {"state": "answered"}
 
-    environment = await WorkflowEnvironment.start_time_skipping()
+    environment = await start_time_skipping_server()
     try:
         async with workers_by_queue(environment.client, activities=[serve_lent_turn], workflows=[LentTurn]):
             handle = await environment.client.start_workflow(

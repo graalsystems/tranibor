@@ -18,9 +18,9 @@ async def test_the_second_pass_asks_only_for_what_came_after_the_first() -> None
     from temporalio.api.enums.v1 import EventType
     from temporalio.client import WorkflowContinuedAsNewError
     from temporalio.converter import default
-    from temporalio.testing import WorkflowEnvironment
     from tranibor_orchestrator.testing import workers_by_queue
     from tranibor_orchestrator.workflows.memory import MemoryIngestion
+    from tranibor_testkit.temporal_dev import start_time_skipping_server
 
     carried: dict[str, Any] = {}
     asked: list[dict[str, Any]] = []
@@ -34,7 +34,7 @@ async def test_the_second_pass_asks_only_for_what_came_after_the_first() -> None
             "facts_watermark": f"2026-12-23T18:0{len(asked)}:00+00:00",
         }
 
-    environment = await WorkflowEnvironment.start_time_skipping()
+    environment = await start_time_skipping_server()
     try:
         async with workers_by_queue(
             environment.client, activities=[ingest_sources], workflows=[MemoryIngestion]

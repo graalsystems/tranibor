@@ -113,12 +113,12 @@ def stubs(
 async def run(
     planned: dict[str, Any], **options: Any
 ) -> tuple[dict[str, Any], list[tuple[str, dict[str, Any]]], Any]:
-    from temporalio.testing import WorkflowEnvironment
     from temporalio.worker import Worker
     from tranibor_orchestrator.workflows.knowledge_distill import KnowledgeDistill
+    from tranibor_testkit.temporal_dev import start_time_skipping_server
 
     activities, calls = stubs(planned, **options)
-    environment = await WorkflowEnvironment.start_time_skipping()
+    environment = await start_time_skipping_server()
     try:
         async with Worker(
             environment.client, task_queue="test", workflows=[KnowledgeDistill], activities=activities
@@ -184,9 +184,9 @@ async def test_a_cancelled_run_is_completed_as_cancelled_and_publishes_nothing()
     import asyncio
 
     from temporalio.client import WorkflowFailureError
-    from temporalio.testing import WorkflowEnvironment
     from temporalio.worker import Worker
     from tranibor_orchestrator.workflows.knowledge_distill import KnowledgeDistill
+    from tranibor_testkit.temporal_dev import start_time_skipping_server
 
     activities, calls = stubs(plan_of([1.0, 1.0, 1.0]))
 
@@ -198,7 +198,7 @@ async def test_a_cancelled_run_is_completed_as_cancelled_and_publishes_nothing()
 
     activities = [a for a in activities if a.__temporal_activity_definition.name != "distill_part"]  # type: ignore[attr-defined]
     activities.append(slow_part)
-    environment = await WorkflowEnvironment.start_time_skipping()
+    environment = await start_time_skipping_server()
     try:
         async with Worker(
             environment.client, task_queue="test", workflows=[KnowledgeDistill], activities=activities

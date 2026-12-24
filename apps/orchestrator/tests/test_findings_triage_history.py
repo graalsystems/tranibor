@@ -36,9 +36,9 @@ async def play() -> tuple[dict[str, Any], dict[str, list[Any]], Any]:
       server schedules one more workflow task when an activity starts or ends during one.
     """
     from temporalio.api.enums.v1 import EventType
-    from temporalio.testing import WorkflowEnvironment
     from tranibor_orchestrator.testing import wait_for_event, workers_by_queue
     from tranibor_orchestrator.workflows.findings import FindingsTriage
+    from tranibor_testkit.temporal_dev import start_time_skipping_server
 
     asked: dict[str, list[Any]] = {"triage": []}
     first_triage_started = asyncio.Event()
@@ -53,7 +53,7 @@ async def play() -> tuple[dict[str, Any], dict[str, list[Any]], Any]:
         return dict(OUTCOMES[payload["finding_id"]])
 
     completed = EventType.EVENT_TYPE_WORKFLOW_TASK_COMPLETED
-    environment = await WorkflowEnvironment.start_time_skipping()
+    environment = await start_time_skipping_server()
     try:
         async with workers_by_queue(
             environment.client, activities=[triage_finding], workflows=[FindingsTriage]

@@ -155,9 +155,9 @@ async def test_the_interpreter_of_a_finding_is_started_in_the_project_the_triage
     """The API's `finding` signal carries no `project_id`: the slug would be ambiguous for every activity
     of the work item's interpreter."""
     from temporalio.api.enums.v1 import EventType
-    from temporalio.testing import WorkflowEnvironment
     from tranibor_orchestrator.testing import workers_by_queue
     from tranibor_orchestrator.workflows.findings import FindingsTriage
+    from tranibor_testkit.temporal_dev import start_time_skipping_server
 
     @activity.defn(name="triage_finding")
     async def triage_finding(payload: dict[str, Any]) -> dict[str, Any]:
@@ -169,7 +169,7 @@ async def test_the_interpreter_of_a_finding_is_started_in_the_project_the_triage
             "agent_ready": True,
         }
 
-    environment = await WorkflowEnvironment.start_time_skipping()
+    environment = await start_time_skipping_server()
     try:
         async with workers_by_queue(
             environment.client, activities=[triage_finding], workflows=[FindingsTriage]
@@ -199,9 +199,9 @@ async def test_the_interpreter_of_a_finding_is_started_in_the_project_the_triage
 
 @pytest.mark.parametrize("live", [False, True])
 async def test_the_matrix_hands_its_organisation_to_each_activity_that_loads_the_project(live: bool) -> None:
-    from temporalio.testing import WorkflowEnvironment
     from tranibor_orchestrator.testing import workers_by_queue
     from tranibor_orchestrator.workflows.evals import EvalMatrix
+    from tranibor_testkit.temporal_dev import start_time_skipping_server
 
     asked: dict[str, dict[str, Any]] = {}
 
@@ -220,7 +220,7 @@ async def test_the_matrix_hands_its_organisation_to_each_activity_that_loads_the
         stub("run_eval_cell", {}),
         stub("publish_matrix", {}),
     ]
-    environment = await WorkflowEnvironment.start_time_skipping()
+    environment = await start_time_skipping_server()
     try:
         async with workers_by_queue(
             environment.client, activities=activities, workflows=[EvalMatrix], workflow_queue="evals"

@@ -62,12 +62,12 @@ def stubs(*, batch: bool = False, polls: int = 2, failing: bool = False) -> tupl
 
 
 async def run(**options: Any) -> tuple[dict[str, Any], list[str], Any]:
-    from temporalio.testing import WorkflowEnvironment
     from temporalio.worker import Worker
     from tranibor_orchestrator.workflows.knowledge_audit import KnowledgeAudit
+    from tranibor_testkit.temporal_dev import start_time_skipping_server
 
     activities, calls = stubs(**options)
-    environment = await WorkflowEnvironment.start_time_skipping()
+    environment = await start_time_skipping_server()
     try:
         async with Worker(
             environment.client, task_queue="test", workflows=[KnowledgeAudit], activities=activities

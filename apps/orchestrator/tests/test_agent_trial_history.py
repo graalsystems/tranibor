@@ -19,9 +19,9 @@ RESULT = {"status": "done", "summary": "sorted: urgent"}
 
 async def play() -> tuple[dict[str, Any], dict[str, list[Any]], Any]:
     """The workflow against stub activities: its result, what each activity was asked, its history."""
-    from temporalio.testing import WorkflowEnvironment
     from tranibor_orchestrator.testing import workers_by_queue
     from tranibor_orchestrator.workflows.trial import AgentTrial
+    from tranibor_testkit.temporal_dev import start_time_skipping_server
 
     asked: dict[str, list[Any]] = {"prepare": [], "start": [], "await": [], "spend": [], "record": []}
 
@@ -51,7 +51,7 @@ async def play() -> tuple[dict[str, Any], dict[str, list[Any]], Any]:
         asked["record"].append(payload)
         return {"recorded": True}
 
-    environment = await WorkflowEnvironment.start_time_skipping()
+    environment = await start_time_skipping_server()
     try:
         async with workers_by_queue(
             environment.client,

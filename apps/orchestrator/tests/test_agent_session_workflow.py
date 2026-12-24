@@ -25,9 +25,9 @@ async def play(
     script: Any = None,
 ) -> tuple[dict[str, Any], dict[str, list[Any]], Any]:
     """The workflow against stub activities. `script(handle, env)` acts on it while it runs."""
-    from temporalio.testing import WorkflowEnvironment
     from tranibor_orchestrator.testing import workers_by_queue
     from tranibor_orchestrator.workflows.agent_session import AgentSessionPod
+    from tranibor_testkit.temporal_dev import start_time_skipping_server
 
     asked: dict[str, list[Any]] = {"start": [], "stop": []}
 
@@ -43,7 +43,7 @@ async def play(
         asked["stop"].append(payload)
         return {"state": "stopped", "failed_turns": 0}
 
-    environment = await WorkflowEnvironment.start_time_skipping()
+    environment = await start_time_skipping_server()
     try:
         async with workers_by_queue(
             environment.client,

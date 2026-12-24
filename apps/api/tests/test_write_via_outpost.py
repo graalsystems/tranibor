@@ -786,9 +786,9 @@ async def test_a_write_opened_behind_the_api_under_neither_statement_is_delivere
 @pytest.fixture
 async def temporal() -> AsyncIterator[Any]:
     """A Temporal test server: the `ActionWorkflow` is the orchestrator's own, with its workers."""
-    from temporalio.testing import WorkflowEnvironment
+    from tranibor_testkit.temporal_dev import start_time_skipping_server
 
-    environment = await WorkflowEnvironment.start_time_skipping()
+    environment = await start_time_skipping_server()
     try:
         yield environment
     finally:

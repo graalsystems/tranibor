@@ -38,12 +38,12 @@ def scripted(answers: list[Any]) -> Any:
 
 
 async def run_loop(answers: list[Any], *, wake: bool = True) -> tuple[dict[str, Any], Any, Any]:
-    from temporalio.testing import WorkflowEnvironment
     from temporalio.worker import Worker
     from tranibor_orchestrator.workflows.knowledge import KnowledgeSync
+    from tranibor_testkit.temporal_dev import start_time_skipping_server
 
     stub = scripted(answers)
-    environment = await WorkflowEnvironment.start_time_skipping()
+    environment = await start_time_skipping_server()
     try:
         async with Worker(
             environment.client, task_queue="test", workflows=[KnowledgeSync], activities=[stub]
