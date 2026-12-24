@@ -9,7 +9,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AskThread } from "@/components/ask/ask-thread";
 import { Composer } from "@/components/ask/composer";
-import { EffortChip } from "@/components/ask/effort-chip";
+import { ModeChip } from "@/components/ask/mode-chip";
 import { MarkdownView } from "@/components/markdown-view";
 import { api } from "@/lib/api";
 import { LOCALE_KEY } from "@/lib/i18n";
@@ -303,20 +303,20 @@ describe("the composer", () => {
   it("holds the reasoning effort as a chip, with no separate select row", () => {
     wrap(<AskThread id="c1" conversation={{ ...two, effort: "high" } as never} />);
     expect(screen.queryByRole("combobox", { name: "Reasoning effort" })).toBeNull();
-    const chip = screen.getByRole("button", { name: "Reasoning effort: High" });
+    const chip = screen.getByRole("button", { name: /^Mode: Custom/ });
     expect(screen.getByTestId("composer")).toContainElement(chip);
   });
 
   it("chooses an effort level on Enter, and Enter on a level never sends the message being written", () => {
     const onSend = vi.fn();
     const onChange = vi.fn();
-    wrap(<Composer onSend={onSend} tools={<EffortChip value={null} onChange={onChange} />} />);
+    wrap(<Composer onSend={onSend} tools={<ModeChip models={undefined} model={null} effort={null} onChange={onChange} />} />);
     fireEvent.change(screen.getByLabelText("Message"), { target: { value: "half-written draft" } });
-    fireEvent.click(screen.getByRole("button", { name: "Reasoning effort: Default" }));
+    fireEvent.click(screen.getByRole("button", { name: "Mode: Balanced" }));
     const high = screen.getByRole("menuitemradio", { name: "High" });
     // `fireEvent` answers false when the default action (here the form's implicit submission) is prevented.
     expect(fireEvent.keyDown(high, { key: "Enter" }), "Enter on a level must not submit the composer").toBe(false);
-    expect(onChange).toHaveBeenCalledExactlyOnceWith("high");
+    expect(onChange).toHaveBeenCalledExactlyOnceWith({ effort: "high" });
     expect(screen.queryByRole("menuitemradio", { name: "High" }), "the levels close once one is chosen").toBeNull();
     expect(onSend).not.toHaveBeenCalled();
     expect(screen.getByLabelText("Message")).toHaveValue("half-written draft");
@@ -324,8 +324,8 @@ describe("the composer", () => {
 
   it("moves between effort levels with the arrows without choosing any, and chooses the focused one on Enter", () => {
     const onChange = vi.fn();
-    wrap(<EffortChip value={null} onChange={onChange} />);
-    fireEvent.click(screen.getByRole("button", { name: "Reasoning effort: Default" }));
+    wrap(<ModeChip models={undefined} model={null} effort={null} onChange={onChange} />);
+    fireEvent.click(screen.getByRole("button", { name: "Mode: Balanced" }));
     const current = screen.getByRole("menuitemradio", { name: "Default" });
     expect(current).toHaveAttribute("aria-checked", "true");
     expect(current, "Tab reaches the level in force, and only it").toHaveAttribute("tabindex", "0");
@@ -344,7 +344,7 @@ describe("the composer", () => {
     fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
     fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
     fireEvent.keyDown(document.activeElement!, { key: "Enter" });
-    expect(onChange).toHaveBeenCalledExactlyOnceWith("low");
+    expect(onChange).toHaveBeenCalledExactlyOnceWith({ effort: "low" });
     expect(screen.queryByRole("menuitemradio"), "the levels close once one is chosen").toBeNull();
   });
 

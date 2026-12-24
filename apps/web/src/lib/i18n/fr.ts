@@ -64,16 +64,24 @@ export const fr: Messages = {
   "ask.send": "Envoyer", // lang: fr-ok
   "ask.effort": "Effort de raisonnement", // lang: fr-ok
   "ask.effortAgents": "Par défaut", // lang: fr-ok
-  "ask.effortShort": "Effort", // lang: fr-ok
   "ask.model": "Modèle", // lang: fr-ok
-  "ask.modelChip": "Modèle : {name}", // lang: fr-ok
+  "ask.mode": "Mode", // lang: fr-ok
+  "ask.modeChip": "Mode : {name}", // lang: fr-ok
+  "ask.mode.fast": "Rapide", // lang: fr-ok
+  "ask.mode.balanced": "Équilibré", // lang: fr-ok
+  "ask.mode.thorough": "Approfondi", // lang: fr-ok
+  "ask.mode.custom": "Personnalisé", // lang: fr-ok
+  "ask.modeHint.fast": "Un choix plus léger : des réponses plus vives et moins chères, avec moins de soin.", // lang: fr-ok
+  "ask.modeHint.balanced": "Ce que l'assistant utilise de lui-même.", // lang: fr-ok
+  "ask.modeHint.thorough": "Le plus capable, avec plus de soin : plus lent, et plus cher.", // lang: fr-ok
+  "ask.modePrecise": "Choisir un modèle précis…", // lang: fr-ok
   "ask.modelDefault": "Par défaut", // lang: fr-ok
   "ask.modelDefaultNamed": "Par défaut ({name})", // lang: fr-ok
   "ask.modelDefaultHint": "Ce que l'assistant utilise si vous ne choisissez pas.", // lang: fr-ok
   "ask.modelProfile.fast": "Rapide et léger : des réponses vives, le coût le plus bas.", // lang: fr-ok
   "ask.modelProfile.balanced": "Équilibré : de bonnes réponses à un coût raisonnable.", // lang: fr-ok
   "ask.modelProfile.most_capable": "Le plus capable : les questions les plus difficiles, plus lent et plus cher.", // lang: fr-ok
-  "ask.modelChangeCost": "En changer maintenant fait relire toute la discussion : la prochaine réponse coûte plus cher.", // lang: fr-ok
+  "ask.modelChangeCost": "En changer maintenant peut faire relire toute la discussion : la prochaine réponse coûte alors plus cher.", // lang: fr-ok
   "ask.modelRefused": "Celui-ci ne peut pas servir dans cette discussion : choisissez-en un autre, ou celui par défaut.", // lang: fr-ok
   "effort.auto": "Auto", // lang: fr-ok
   "effort.low": "Faible", // lang: fr-ok
@@ -600,7 +608,6 @@ export const fr: Messages = {
   "ask.waiting.technical": "Une étape s'est arrêtée sur une erreur technique.", // lang: fr-ok
   "ask.scrollToEnd": "Aller au dernier message", // lang: fr-ok
   "ask.writing": "Rédaction…", // lang: fr-ok
-  "ask.effortChip": "Effort de raisonnement : {level}", // lang: fr-ok
   "ask.effortDefaultHint": "Ce que l'assistant utilise si vous ne choisissez pas.", // lang: fr-ok
   "ask.effortLevel.auto": "Auto", // lang: fr-ok
   "ask.effortLevel.low": "Faible", // lang: fr-ok

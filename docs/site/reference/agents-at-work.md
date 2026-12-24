@@ -17,7 +17,7 @@ How hard the model thinks. One scale: `auto`, `low`, `medium`, `high`, `max`.
 | :-- | :-- | :-- |
 | An agent version | `spec.effort`, or **Reasoning effort** in the builder | nothing |
 | A workflow step | `effort` on an `agent` actor ([Workflow YAML](workflow-yaml.md#actors)) | the version's |
-| A conversation | the select above the Ask composer; `PATCH /me/conversations/{id}` | the version's, for that conversation |
+| A conversation | the mode of the Ask box (**Choose a precise model…** for the exact level); `PATCH /me/conversations/{id}` | the version's, for that conversation |
 
 `auto` sends nothing: the provider decides. The platform maps the level to each provider's own parameter. A
 model that does not reason runs at `auto`, and the run records that. The reservation of the step's budget

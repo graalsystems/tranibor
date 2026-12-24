@@ -147,13 +147,20 @@ test("an owner reveals a task's event door, reads the events journal and seals a
   await expect(page.getByText("Not configured")).toBeVisible();
 });
 
+/** The exact effort, one step from the modes (ADR 0361 §2): its own list, under the list of models. */
+async function openEffort(page: import("@playwright/test").Page, entry = "Choose a precise model…", title = "Reasoning effort") {
+  await page.getByTestId("mode-chip").click();
+  await page.getByRole("menuitem", { name: entry }).click();
+  return page.getByRole("menu", { name: title });
+}
+
 test("Enter on an effort level chooses it and never sends the message being written (S63-91)", async ({ page, request }) => {
   await page.goto("/ask/c1");
   await page.waitForLoadState("networkidle"); // hydrated: a key before that is lost
   const box = page.getByLabel("Message", { exact: true });
   await box.fill("half-written draft");
-  await page.getByTestId("effort-chip").click();
-  // The levels sit inside the composer's <form>: in Chromium, Enter on a control of a form can submit it
+  await openEffort(page);
+  // The levels are opened from the composer's <form>: in Chromium, Enter on a control of a form can submit it
   // (implicit submission), which jsdom does not do. Only a real browser proves the draft stays.
   await page.getByRole("menuitemradio", { name: "High" }).focus();
   await page.keyboard.press("Enter");
@@ -172,15 +179,16 @@ test("the arrows move between effort levels without saving any; Enter saves the 
   const patches = async () =>
     (await calls(request)).filter((c) => c.method === "PATCH" && c.path === "/me/conversations/c1").map((c) => c.body);
   const before = (await patches()).length;
-  await page.getByTestId("effort-chip").click();
+  const levels = await openEffort(page);
+  await expect(page.getByRole("menuitemradio", { name: "Default (Claude Sonnet)" })).toBeFocused();
   // In Chromium an arrow key on a native radio checks the next one and fires its change: the levels used to
   // save and close on every arrow press. Only a real browser proves the arrows now only move the focus.
   await page.keyboard.press("Tab");
-  await expect(page.getByRole("menuitemradio", { name: "Default" })).toBeFocused();
+  await expect(levels.getByRole("menuitemradio", { name: "Default", exact: true })).toBeFocused();
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("ArrowDown");
   await expect(page.getByRole("menuitemradio", { name: "Low" })).toBeFocused();
-  await expect(page.getByRole("menuitemradio"), "the arrows leave the levels open").toHaveCount(6);
+  await expect(levels.getByRole("menuitemradio"), "the arrows leave the levels open").toHaveCount(6);
   expect((await patches()).length, "an arrow saved a level").toBe(before);
   await page.keyboard.press("Enter");
   await expect(page.getByRole("menuitemradio"), "the levels close once one is chosen").toHaveCount(0);
@@ -189,7 +197,7 @@ test("the arrows move between effort levels without saving any; Enter saves the 
 
 /** Where the open effort levels sit, against the screen and the page's own width. */
 function effortLevelsBox(page: Page) {
-  return page.getByRole("dialog", { name: "Effort de raisonnement" }).evaluate((el) => { // lang: fr-ok
+  return page.getByRole("dialog", { name: "Mode" }).evaluate((el) => {
     const box = el.getBoundingClientRect();
     return {
       left: box.left,
@@ -208,10 +216,9 @@ test.describe("for a French reader on a phone", () => {
       await page.setViewportSize({ width, height: 844 });
       await page.goto("/ask/c1");
       await page.waitForLoadState("networkidle");
-      // The Research switch sits before the chip: the chip is far along the box's bottom row, and the 288 px
-      // menu opened at its start ran to 441 px, past the screen's right edge.
-      await page.getByTestId("effort-chip").click();
-      await expect(page.getByRole("menuitemradio")).toHaveCount(6);
+      // A menu opened at its chip's start once ran past the screen's right edge (S63-91b).
+      const levels = await openEffort(page, "Choisir un modèle précis…", "Effort de raisonnement"); // lang: fr-ok
+      await expect(levels.getByRole("menuitemradio")).toHaveCount(6);
       const box = await effortLevelsBox(page);
       expect(box.right, "the menu's right edge is on the screen").toBeLessThanOrEqual(box.innerWidth);
       expect(box.left, "the menu's left edge is on the screen").toBeGreaterThanOrEqual(0);
@@ -236,8 +243,8 @@ for (const theme of ["light", "dark"] as const) {
     await expect(page.getByTestId("answer").first()).toBeVisible();
     await page.getByRole("button", { name: "1 waiting for your decision" }).click();
     await expect(page.getByTestId("waiting-what")).toHaveCount(1);
-    await page.getByTestId("effort-chip").click();
-    await expect(page.getByRole("menuitemradio")).toHaveCount(6);
+    const levels = await openEffort(page);
+    await expect(levels.getByRole("menuitemradio")).toHaveCount(6);
     // As the console's own gate (e2e/accessibility.spec.ts): any violation fails, best practices included. The
     // messages' headings used to be h3 under the discussion's h1 (heading-order).
     const result = await new AxeBuilder({ page })

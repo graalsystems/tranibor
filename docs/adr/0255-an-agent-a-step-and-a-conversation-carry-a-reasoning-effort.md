@@ -9,6 +9,8 @@
   the cost ledger and the run record; builds on [ADR 0060](0060-a-gateway-agnostic-model-catalogue.md)
   (the model catalogue) and [ADR 0047](0047-a-budget-is-a-reservation.md) (a budget is a reservation)
 
+> **Amended by [ADR 0361](0361-the-box-of-a-discussion-shows-one-mode-and-names-its-objects.md)** (2026-12-23): the screen of §2 — the Ask box shows one mode in place of the effort; the exact level stays one step away, in the same menu. The API is unchanged.
+
 ## Context
 
 How hard a model thinks is the biggest lever on the quality, the latency and the cost of a run, and the

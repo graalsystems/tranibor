@@ -4,7 +4,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AgentBuilder } from "@/components/agents/builder";
-import { ModelChip } from "@/components/ask/model-chip";
+import { ModeChip } from "@/components/ask/mode-chip";
 import { ProviderLogo, providerMark } from "@/components/provider-logo";
 import { MARK_PATHS } from "@/components/provider-marks";
 import { AgentsModelsSection, ModelsEditor } from "@/components/project-settings/agents-models-section";
@@ -259,17 +259,17 @@ describe("the project's model profiles", () => {
   });
 });
 
-describe("Ask's model chip", () => {
+describe("Ask's list of models, in the mode's menu", () => {
   const sonnet = { name: "platform/sonnet", label: "Sonnet", description: "Balanced.", profile: null, default: true, allowed: true, refusal: null };
   const mistral = { name: "platform/mistral", label: "Mistral", description: "Runs on site.", profile: null, allowed: false, refusal: SENTENCE };
   const listed = (items: unknown[]) => ({ items, default: "platform/sonnet" }) as never;
 
   it("lists the forbidden model in its place, disabled, labelled and described by the API's sentence", async () => {
     const onChange = vi.fn();
-    wrap(<ModelChip models={listed([sonnet, mistral])} value={null} onChange={onChange} />);
-    fireEvent.click(screen.getByTestId("model-chip"));
+    wrap(<ModeChip models={listed([sonnet, mistral])} model={null} effort={null} onChange={onChange} />);
+    fireEvent.click(screen.getByTestId("mode-chip"));
     await waitFor(() => expect(screen.getAllByRole("menuitemradio")[2]).toHaveAttribute("aria-disabled", "true"));
-    const items = screen.getAllByRole("menuitemradio");
+    const items = within(screen.getAllByRole("menu")[0]!).getAllByRole("menuitemradio");
     expect(items).toHaveLength(3);
     const item = items[2]!;
     expect(item).toHaveAttribute("aria-disabled", "true");
@@ -281,16 +281,16 @@ describe("Ask's model chip", () => {
     expect(onChange).not.toHaveBeenCalled();
     // the others still choose
     fireEvent.click(items[1]!);
-    expect(onChange).toHaveBeenCalledWith("platform/sonnet");
+    expect(onChange).toHaveBeenCalledWith({ model: "platform/sonnet" });
   });
 
   it("a forbidden current model stays checked, with the warning, and the chip says so", async () => {
     const onChange = vi.fn();
-    wrap(<ModelChip models={listed([sonnet, mistral])} value="platform/mistral" onChange={onChange} />);
-    await screen.findByTestId("model-chip-warning");
-    const chip = screen.getByTestId("model-chip");
-    expect(chip).toHaveAccessibleName("Model: Mistral");
-    expect(screen.getByTestId("model-chip-warning")).toBeInTheDocument();
+    wrap(<ModeChip models={listed([sonnet, mistral])} model="platform/mistral" effort={null} onChange={onChange} />);
+    await screen.findByTestId("mode-chip-warning");
+    const chip = screen.getByTestId("mode-chip");
+    expect(chip).toHaveAccessibleName("Mode: Custom · Mistral");
+    expect(screen.getByTestId("mode-chip-warning")).toBeInTheDocument();
     expect(chip).toHaveAccessibleDescription(en["agents.model.forbiddenNow"]);
     fireEvent.click(chip);
     const item = screen.getAllByRole("menuitemradio")[2]!;
@@ -301,12 +301,12 @@ describe("Ask's model chip", () => {
 
   it("without the fields, the menu is drawn as before", () => {
     const plain = { name: "platform/haiku", label: "Haiku", description: "Fast.", profile: null };
-    wrap(<ModelChip models={listed([sonnet, plain])} value={null} onChange={vi.fn()} />);
-    fireEvent.click(screen.getByTestId("model-chip"));
+    wrap(<ModeChip models={listed([sonnet, plain])} model={null} effort={null} onChange={vi.fn()} />);
+    fireEvent.click(screen.getByTestId("mode-chip"));
     for (const item of screen.getAllByRole("menuitemradio")) expect(item).not.toHaveAttribute("aria-disabled");
     expect(screen.queryByRole("menuitem")).toBeNull();
-    expect(screen.queryByTestId("model-chip-warning")).toBeNull();
-    expect(screen.getByTestId("model-chip")).not.toHaveAttribute("aria-describedby");
+    expect(screen.queryByTestId("mode-chip-warning")).toBeNull();
+    expect(screen.getByTestId("mode-chip")).not.toHaveAttribute("aria-describedby");
   });
 });
 
@@ -382,7 +382,7 @@ describe("the pickers follow the policy's mode (S106-26)", () => {
     vi.mocked(api.models).mockResolvedValue({ profiles: { standard: { litellm_model: "platform/standard" } }, inherited: {} } as never);
     wrap(<AgentsModelsSection slug="billing-api" />);
   };
-  const chip = (value: string | null) => wrap(<ModelChip models={listed([sonnet, mistral])} value={value} onChange={vi.fn()} />);
+  const chip = (value: string | null) => wrap(<ModeChip models={listed([sonnet, mistral])} model={value} effort={null} onChange={vi.fn()} />);
   // The mode is read once, then every picker follows it.
   const settled = async () => {
     await waitFor(() => expect(api.dataPolicy).toHaveBeenCalled());
@@ -509,13 +509,13 @@ describe("the pickers follow the policy's mode (S106-26)", () => {
     });
   });
 
-  describe("Ask's model chip", () => {
+  describe("Ask's list of models, in the mode's menu", () => {
     it("off: the menu is drawn as before, whatever the data says", async () => {
       policy("off");
       chip("platform/mistral");
       await settled();
-      expect(screen.queryByTestId("model-chip-warning")).toBeNull();
-      fireEvent.click(screen.getByTestId("model-chip"));
+      expect(screen.queryByTestId("mode-chip-warning")).toBeNull();
+      fireEvent.click(screen.getByTestId("mode-chip"));
       const items = screen.getAllByRole("menuitemradio");
       for (const item of items) expect(item).not.toHaveAttribute("aria-disabled");
       expect(items[2]).toHaveAccessibleName("Mistral");
@@ -526,37 +526,37 @@ describe("the pickers follow the policy's mode (S106-26)", () => {
     it("report: chosen as any other, with the soft note, the sentence and the link; no warning", async () => {
       policy("report");
       const onChange = vi.fn();
-      wrap(<ModelChip models={listed([sonnet, mistral])} value="platform/mistral" onChange={onChange} />);
-      await waitFor(() => expect(screen.getByTestId("model-chip")).toBeInTheDocument());
-      fireEvent.click(screen.getByTestId("model-chip"));
+      wrap(<ModeChip models={listed([sonnet, mistral])} model="platform/mistral" effort={null} onChange={onChange} />);
+      await waitFor(() => expect(screen.getByTestId("mode-chip")).toBeInTheDocument());
+      fireEvent.click(screen.getByTestId("mode-chip"));
       await waitFor(() => expect(screen.getAllByRole("menuitemradio")[2]).toHaveAccessibleDescription(new RegExp(en["agents.model.wouldBeRefused"])));
       const item = screen.getAllByRole("menuitemradio")[2]!;
       expect(item).not.toHaveAttribute("aria-disabled");
       expect(item).toHaveAccessibleName("Mistral");
       expect(item).toHaveAccessibleDescription(`${en["agents.model.wouldBeRefused"]} ${SENTENCE}`);
       expect(screen.getByRole("menuitem", { name: en["agents.model.seeUse"] })).toHaveAttribute("href", "/library/models/platform/mistral");
-      expect(screen.queryByTestId("model-chip-warning")).toBeNull();
-      expect(screen.getByTestId("model-chip")).not.toHaveAccessibleDescription(en["agents.model.forbiddenNow"]);
+      expect(screen.queryByTestId("mode-chip-warning")).toBeNull();
+      expect(screen.getByTestId("mode-chip")).not.toHaveAccessibleDescription(en["agents.model.forbiddenNow"]);
       fireEvent.click(screen.getAllByRole("menuitemradio")[1]!);
-      expect(onChange).toHaveBeenCalledWith("platform/sonnet");
+      expect(onChange).toHaveBeenCalledWith({ model: "platform/sonnet" });
     });
 
     it("report: a model with a verdict can be chosen", async () => {
       policy("report");
       const onChange = vi.fn();
-      wrap(<ModelChip models={listed([sonnet, mistral])} value={null} onChange={onChange} />);
+      wrap(<ModeChip models={listed([sonnet, mistral])} model={null} effort={null} onChange={onChange} />);
       await settled();
-      fireEvent.click(screen.getByTestId("model-chip"));
+      fireEvent.click(screen.getByTestId("mode-chip"));
       await waitFor(() => expect(screen.getAllByRole("menuitemradio")[2]).toHaveAccessibleDescription(new RegExp(en["agents.model.wouldBeRefused"])));
       fireEvent.click(screen.getAllByRole("menuitemradio")[2]!);
-      expect(onChange).toHaveBeenCalledWith("platform/mistral");
+      expect(onChange).toHaveBeenCalledWith({ model: "platform/mistral" });
     });
 
     it("enforce: what S106-20 built", async () => {
       policy("enforce");
       chip("platform/mistral");
-      await screen.findByTestId("model-chip-warning");
-      fireEvent.click(screen.getByTestId("model-chip"));
+      await screen.findByTestId("mode-chip-warning");
+      fireEvent.click(screen.getByTestId("mode-chip"));
       expect(screen.getAllByRole("menuitemradio")[2]).toHaveAttribute("aria-disabled", "true");
     });
 
@@ -564,7 +564,7 @@ describe("the pickers follow the policy's mode (S106-26)", () => {
       vi.mocked(api.dataPolicy).mockRejectedValue(new Error("unreadable"));
       chip("platform/mistral");
       await settled();
-      expect(screen.queryByTestId("model-chip-warning")).toBeNull();
+      expect(screen.queryByTestId("mode-chip-warning")).toBeNull();
     });
   });
 

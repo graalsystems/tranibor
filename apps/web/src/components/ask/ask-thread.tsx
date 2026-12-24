@@ -18,9 +18,8 @@ import { carriesFiles, Composer, type ComposerHandle } from "./composer";
 import { ComposerAssist, MentionOrg } from "./assist/composer-assist";
 import { Mentioned } from "./assist/mentioned";
 import { mentionsIn, type Mention, MENTIONS_MAX } from "@/lib/mentions";
-import { EffortChip } from "./effort-chip";
 import { SourcesChip } from "./sources-chip";
-import { isModelRefusal, ModelChip, useConversationModels } from "./model-chip";
+import { isModelRefusal, ModeChip, useConversationModels, type Choice } from "./mode-chip";
 import { SuggestionChips, useDiscussionSuggestions } from "./suggestions";
 import { useFocusTicket } from "./use-focus-ticket";
 import { PrepareAnswer } from "./prepare-answer";
@@ -296,27 +295,17 @@ export function AskThread({
   // panel shows the one-click card too.
   const actions = useQuery({ queryKey: ["conversation-actions", id], queryFn: () => assistantsApi.conversationActions(id) });
   const suggested = (actions.data?.items ?? []).filter((a) => a.status === "proposed" && isResearchProposal(a));
-  const [effortError, setEffortError] = useState<string | null>(null);
-  // The choice is kept on the conversation (ADR 0255): every turn after reads it, from any tab.
-  async function chooseEffort(effort: ReturnType<typeof effortOf>) {
-    setEffortError(null);
-    try {
-      await assistantsApi.updateConversation(id, { effort });
-      await client.invalidateQueries({ queryKey: ["conversation", id] });
-    } catch (cause) {
-      setEffortError(cause instanceof Error ? cause.message : t("ask.turnFailed"));
-    }
-  }
-  // The model, as the effort (S63-92, ADR 0327): kept on the conversation, from its next turn on.
+  // The mode (ADR 0361 §2) is the discussion's model and effort, written in one PATCH and kept on the conversation
+  // (ADR 0255, ADR 0327): every turn after reads them, from any tab.
   const models = useConversationModels({ conversation: id });
-  const [modelError, setModelError] = useState<string | null>(null);
-  async function chooseModel(model: string | null) {
-    setModelError(null);
+  const [choiceError, setChoiceError] = useState<string | null>(null);
+  async function choose(change: Partial<Choice>) {
+    setChoiceError(null);
     try {
-      client.setQueryData(["conversation", id], await assistantsApi.updateConversation(id, { model }));
+      client.setQueryData(["conversation", id], await assistantsApi.updateConversation(id, change));
       await client.invalidateQueries({ queryKey: ["conversation", id] });
     } catch (cause) {
-      setModelError(isModelRefusal(cause) ? t("ask.modelRefused") : cause instanceof Error ? cause.message : t("ask.turnFailed"));
+      setChoiceError(isModelRefusal(cause) ? t("ask.modelRefused") : cause instanceof Error ? cause.message : t("ask.turnFailed"));
     }
   }
   const messages = conversation?.messages ?? [];
@@ -610,8 +599,14 @@ export function AskThread({
         }}
         tools={
           <>
-            <EffortChip value={effortOf(conversation?.effort)} disabled={!idle} onChange={(effort) => void chooseEffort(effort)} />
-            <ModelChip models={models.data} value={conversation?.model ?? null} started={messages.length > 0} disabled={!idle} onChange={(model) => void chooseModel(model)} />
+            <ModeChip
+              models={models.data}
+              model={conversation?.model ?? null}
+              effort={effortOf(conversation?.effort)}
+              started={messages.length > 0}
+              disabled={!idle}
+              onChange={(change) => void choose(change)}
+            />
             <SourcesChip conversation={id} returnTo={`/ask/${id}`} disabled={!idle} />
           </>
         }
@@ -632,14 +627,9 @@ export function AskThread({
             )}
             {idle && <PrepareAnswer onPrepare={prepare} />}
             <BudgetLine budget={conversation?.budget} />
-            {effortError && (
+            {choiceError && (
               <p className="px-3 text-xs text-danger-text" role="alert">
-                {effortError}
-              </p>
-            )}
-            {modelError && (
-              <p className="px-3 text-xs text-danger-text" role="alert">
-                {modelError}
+                {choiceError}
               </p>
             )}
           </>

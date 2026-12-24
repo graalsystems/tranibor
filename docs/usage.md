@@ -2931,7 +2931,7 @@ before it starts. Switching to *Enforce* asks first and says how many rows of th
 class) are kept in the address.
 
 **What a member sees in each mode.** With the policy *off*, nothing: the model pickers (the agent builder, the project's
-model profiles, Ask's model chip) offer every model as before, and the Library shows no data restriction. In *report*, a
+model profiles, Ask's list of models) offer every model as before, and the Library shows no data restriction. In *report*, a
 model the rules would refuse for the data an agent can reach stays selectable, with a note, "Would be refused if the
 data policy were applied", the reason and a link to the model's page; nothing is blocked. In *enforce*, such a model is
 listed but greyed and cannot be chosen, with the reason and the link; a model already chosen stays, with a warning that
@@ -5243,6 +5243,17 @@ curl -X PATCH "$TRANIBOR_URL/api/v1/orgs/<org>" -H "Authorization: Bearer $TRANI
 (`null` returns to `person`; anyone but the organisation's administrator gets `403`, and each change is audited
 as `org.update`), or on *Administration → Starting workflows from a discussion*.
 
+### The box a question is written in
+
+The box of the home, of `/ask` and of a discussion shows **one mode** in place of an effort and a model
+([ADR 0361](adr/0361-the-box-of-a-discussion-shows-one-mode-and-names-its-objects.md)). **Fast** is the first model
+of the fast profile the person may use, at a low effort; **Balanced** is what the assistant itself uses; **Thorough**
+is the first most capable one, at a high effort. A mode no allowed model answers is not offered. **Choose a precise
+model…**, in the same menu, lists every model (one the data policy refuses is listed with why) and the five effort
+levels; a pair that is none of the three modes reads **Custom** with the model's name. A change applies from the next
+answer; once a discussion has begun, the menu says that it can make the whole discussion be read again. The API and
+the terminal keep `model` and `effort`.
+
 ### The MCP servers Ask can use
 
 *Administration › Ask* lists the organisation's connectors under **MCP servers Ask can use** ([ADR 0277](adr/0277-ask-uses-the-mcp-servers-an-administrator-opens-to-it-each-member-as-themselves.md)). An
@@ -5260,7 +5271,7 @@ undone or reaches outside the organisation), and the source then writes as that 
 **Not sent** asks the member to connect their account, then confirm again. To keep a write out of Ask, leave it
 under `approval` or `forbidden`.
 
-A member sees, in the composer next to the model, a **Sources** chip: the number of sources Ask can use, a dot when
+A member sees, in the composer next to the mode, a **Sources** chip: the number of sources Ask can use, a dot when
 one needs a connection, and a list with a **Connect**, **Sign in again** or **Reconnect** button for it; the same
 table, **Sources Ask can use**, is on *My connected accounts*. The chip is absent when no source is open. A source's name
 opens its application in a new tab when it has an address. Both are what its server announces, unless the administrator

@@ -89,9 +89,13 @@ export function Popover({
   useLayoutEffect(() => {
     if (!open) return;
     place();
+    // Content that changes size while open (one view of a menu to the next) is placed again.
+    const grown = typeof ResizeObserver === "undefined" || !contentRef.current ? null : new ResizeObserver(place);
+    if (contentRef.current) grown?.observe(contentRef.current);
     window.addEventListener("scroll", place, true);
     window.addEventListener("resize", place);
     return () => {
+      grown?.disconnect();
       setPosition(null);
       window.removeEventListener("scroll", place, true);
       window.removeEventListener("resize", place);

@@ -2,9 +2,9 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
 /**
- * The model chip (S63-92, ADR 0327) in a real browser, with the three models the fake API allows: on a phone the
- * chip never pushes the Send button out of the box nor lets the page scroll sideways, the effort chip keeps its
- * words on one line, and the open menu of models lies inside the window, under the top bar, at every width (the
+ * The mode's chip and its list of models (S63-92, S63-172, ADR 0327, ADR 0361) in a real browser, with the three
+ * models the fake API allows: on a phone the chip never pushes the Send button out of the box nor lets the page
+ * scroll sideways, it keeps its words on one line, and the open menu of models lies inside the window, under the top bar, at every width (the
  * home's box sits in the middle of the page: a menu that opened upwards from it ran under the top bar). The thread
  * is served its own short `c1`, whatever the other specs added to the fake API's.
  * Run: `pnpm e2e:assistants` (CI).
@@ -40,8 +40,8 @@ async function shortDiscussion(page: Page) {
 }
 
 const WORDS = {
-  en: { send: "Send", model: "Model", chip: "Model: Claude Sonnet", default: "Default (Claude Sonnet)", effort: "Default" },
-  fr: { send: "Envoyer", model: "Modèle", chip: "Modèle : Claude Sonnet", default: "Par défaut (Claude Sonnet)", effort: "Par défaut" }, // lang: fr-ok
+  en: { send: "Send", chip: "Mode: Balanced", default: "Default (Claude Sonnet)", mode: "Balanced", precise: "Choose a precise model…" },
+  fr: { send: "Envoyer", chip: "Mode : Équilibré", default: "Par défaut (Claude Sonnet)", mode: "Équilibré", precise: "Choisir un modèle précis…" }, // lang: fr-ok
 } as const;
 
 const PAGES = [
@@ -78,12 +78,12 @@ for (const size of [
       test.use({ locale: lang === "fr" ? "fr-FR" : "en-US", viewport: size, hasTouch: true, isMobile: true });
 
       for (const where of PAGES) {
-        test(`the ${where.name}'s box keeps its Send button whole beside the model chip, with no sideways scroll`, async ({ page }) => {
+        test(`the ${where.name}'s box keeps its Send button whole beside the mode, with no sideways scroll`, async ({ page }) => {
           const words = WORDS[lang];
           await shortDiscussion(page);
           await page.goto(where.path);
           const form = page.locator(where.form);
-          const chip = form.getByTestId("model-chip");
+          const chip = form.getByTestId("mode-chip");
           await expect(chip).toBeVisible();
           await expect(chip).toHaveAccessibleName(words.chip);
           const send = form.getByRole("button", { name: words.send, exact: true });
@@ -94,13 +94,13 @@ for (const size of [
           expect(at.chip.right, "the chip ends before the Send button").toBeLessThanOrEqual(at.send.left);
           expect(at.sendHit, "nothing covers the Send button").toBe(true);
           expect(at.scrollWidth, "no sideways scroll").toBe(at.innerWidth);
-          if (where.name === "thread") {
-            // The effort chip keeps its words on one line: its label is one line tall.
-            const label = form.getByTestId("effort-chip").locator("span").first();
-            await expect(label).toHaveText(words.effort);
-            const lines = await label.evaluate((el) => Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight)));
-            expect(lines, `"${words.effort}" on one line`).toBe(1);
-          }
+          // The chip keeps its word whole and on one line.
+          const label = chip.getByText(words.mode, { exact: true });
+          const fit = await label.evaluate((el) => ({
+            lines: Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight)),
+            cut: el.scrollWidth - el.clientWidth,
+          }));
+          expect(fit, `"${words.mode}" whole, on one line`).toEqual({ lines: 1, cut: 0 });
         });
       }
     });
@@ -148,11 +148,14 @@ for (const size of [
           const words = WORDS[lang];
           await shortDiscussion(page);
           await page.goto(where.path);
-          const chip = page.locator(where.form).getByTestId("model-chip");
+          const chip = page.locator(where.form).getByTestId("mode-chip");
           await expect(chip).toBeVisible();
+          const precise = page.getByRole("menuitem", { name: words.precise });
           if (size.phone) await chip.tap();
           else await chip.click();
-          const menu = await menuAt(page, words.model, words.default);
+          if (size.phone) await precise.tap();
+          else await precise.click();
+          const menu = await menuAt(page, "Mode", words.default);
           expect(menu.left, "starts inside the window").toBeGreaterThanOrEqual(0);
           expect(menu.right, "ends inside the window").toBeLessThanOrEqual(menu.width);
           expect(menu.top, "starts under the top bar").toBeGreaterThanOrEqual(menu.barBottom);
@@ -169,8 +172,9 @@ test("the thread with its menu of models open has no accessibility violation", a
   await page.setViewportSize({ width: 1440, height: 900 });
   await shortDiscussion(page);
   await page.goto("/ask/c1");
-  await page.locator(PAGES[0].form).getByTestId("model-chip").click();
-  await expect(page.getByRole("dialog", { name: "Model" }).getByRole("menuitemradio", { name: WORDS.en.default })).toBeVisible();
+  await page.locator(PAGES[0].form).getByTestId("mode-chip").click();
+  await page.getByRole("menuitem", { name: WORDS.en.precise }).click();
+  await expect(page.getByRole("dialog", { name: "Mode" }).getByRole("menuitemradio", { name: WORDS.en.default })).toBeVisible();
   const result = await new AxeBuilder({ page }).include("#content").analyze();
   expect(result.violations).toEqual([]);
 });
@@ -178,8 +182,9 @@ test("the thread with its menu of models open has no accessibility violation", a
 test("the home with its menu of models open has no accessibility violation", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/ask");
-  await page.locator(PAGES[1].form).getByTestId("model-chip").click();
-  await expect(page.getByRole("dialog", { name: "Model" }).getByRole("menuitemradio", { name: WORDS.en.default })).toBeVisible();
+  await page.locator(PAGES[1].form).getByTestId("mode-chip").click();
+  await page.getByRole("menuitem", { name: WORDS.en.precise }).click();
+  await expect(page.getByRole("dialog", { name: "Mode" }).getByRole("menuitemradio", { name: WORDS.en.default })).toBeVisible();
   const result = await new AxeBuilder({ page }).include("#content").analyze();
   expect(result.violations).toEqual([]);
 });
