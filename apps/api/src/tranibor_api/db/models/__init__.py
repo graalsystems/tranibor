@@ -1,8 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The data model (docs/plan/01 §1.3), split by domain (S47-31). A table holding project data has
-`project_id`, under PostgreSQL RLS (`SET app.current_org`) from the outset. Every submodule is imported here:
-relationships name classes, and an extension on the same `Base` needs the whole core first. Every name the
-former single file exposed, SQLAlchemy's included, is re-exported."""
+"""The data model, by domain (docs/plan/01 §1.3, S47-31): every submodule imported, every name re-exported."""
 
 from __future__ import annotations
 
@@ -128,7 +125,7 @@ from .runs import (
 )
 from .saml import OrgSamlIdp, SamlConsumedAssertion
 from .secrets import OrgSecret, RemoteCredential, TemporalDataKey
-from .skills import Skill, SkillVersion
+from .skills import ScopedSkill, ScopedSkillVersion, Skill, SkillShareRequest, SkillVersion
 from .spaces import OrgSpacePolicy as OrgSpacePolicy  # re-exported: the index is at its 400 lines
 from .tasks import Delegation, TaskEvent, TaskSubscription
 from .tool_offers import ToolOffer
@@ -366,7 +363,10 @@ __all__ = [
     "RunEvent",
     "RunnerCapacityReport",
     "SamlConsumedAssertion",
+    "ScopedSkill",
+    "ScopedSkillVersion",
     "Skill",
+    "SkillShareRequest",
     "SkillVersion",
     "String",
     "TaskEvent",

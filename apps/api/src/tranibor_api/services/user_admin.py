@@ -62,6 +62,9 @@ from ..db.models import (
     PushDelivery,
     PushSubscription,
     Run,
+    ScopedSkill,
+    ScopedSkillVersion,
+    SkillShareRequest,
     TaskEvent,
     TaskSubscription,
     User,
@@ -292,6 +295,11 @@ async def _merge(session: AsyncSession, principal: Principal, source: User, targ
         ),
         # What the person answers for or did, through a foreign key.
         move(Agent, "owner_id"),
+        # A person's own skills, and what they asked to share (ADR 0362); a name the target holds already
+        # stays with the retired account.
+        move(ScopedSkill, "owner_id", key=("org_id", "slug"), keep=True),
+        move(ScopedSkillVersion, "created_by"),
+        move(SkillShareRequest, "asked_by"),
         move(WorkItem, "responsible_user_id"),
         move(WorkItemResponsibility, "from_user_id"),
         move(WorkItemResponsibility, "to_user_id"),
