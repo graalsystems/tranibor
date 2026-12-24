@@ -400,7 +400,7 @@ jobs:
               - 'pyproject.toml'
               - 'uv.lock'
               - '.github/workflows/ci.yml'
-              - '.github/workflows/release.yml'
+              - '.github/workflows/release-binaries.yml'
             web-live:
               - 'apps/web/**'
               - 'apps/api/**'
@@ -2039,12 +2039,12 @@ jobs:
         with: { name: playwright-pages-report, path: apps/web/test-results, retention-days: 7 }
   cli-binary:
     # The `tranibor` CLI as the release ships it (S62-07): the Linux x86_64 native binary, built with
-    # Nuitka in the manylinux_2_28 image exactly as `release.yml` builds it, then smoke-tested where no
+    # Nuitka in the manylinux_2_28 image exactly as `release-binaries.yml` builds it, then smoke-tested where no
     # Python is available — a bare environment, then `debian:bookworm-slim`. A change that breaks the
     # build (a dependency Nuitka cannot follow, a data file read at run time and left out) is seen on
     # its pull request, not on the tag. Nuitka's cache, with ccache's inside it, is kept between runs:
-    # a run that changes little recompiles little. The four other targets are built on a tag
-    # (`release.yml`) and every week on main (`cli-binaries-weekly.yml`), not on pull requests.
+    # a run that changes little recompiles little. The four other targets are built for a
+    # release (`release-binaries.yml`) and every week on main (`cli-binaries-weekly.yml`), not on pull requests.
     needs: changes
     if: needs.changes.outputs.cli-binary == 'true' || needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest

@@ -1,0 +1,216 @@
+# The native binaries of a release: the five of the `tranibor` CLI (S62-07) and the four of `tranibor-outpost`
+# (S89-26b), each built on a runner of its own OS and architecture (Nuitka does not cross-compile) and
+# smoke-tested there where no Python is available. The one definition of that build (ADR 0377), used by:
+#
+#   - a person, BEFORE the tag, on the version commit: `gh workflow run release-binaries.yml --ref <branch>`.
+#     `release.yml` then takes what exists for exactly the tagged commit (`tools/release_binaries.py plan`).
+#     A target that got no runner is dispatched again alone (`-f only=<name>`), while the others run;
+#   - `release.yml`, on the tag, for what was not built ahead: everything, when nothing was;
+#   - `cli-binaries-weekly.yml`, on main, without a secret.
+#
+# How: docs/release-binaries.md. Nothing is published here and nothing is signed with cosign: a keyless
+# certificate names the workflow that asked for it, and users verify `release.yml` on the tag. The files are a
+# shared contract (S62-08 serves them): `tranibor-<platform>` and `tranibor-outpost-<platform>`. The targets
+# are `tools/release_binaries.py`'s, which finds a job by its name: change both together.
+name: release-binaries
+
+on:
+  workflow_dispatch:
+    inputs:
+      only:
+        description: What to build
+        type: choice
+        default: all
+        options:
+          - all
+          - cli
+          - outpost
+          - tranibor-linux-x86_64
+          - tranibor-linux-arm64
+          - tranibor-macos-arm64
+          - tranibor-macos-x86_64
+          - tranibor-windows-x86_64.exe
+          - tranibor-outpost-linux-x86_64
+          - tranibor-outpost-linux-arm64
+          - tranibor-outpost-macos-arm64
+          - tranibor-outpost-macos-x86_64
+  workflow_call:
+    inputs:
+      only:
+        description: all, cli, outpost, none, or names separated by spaces
+        type: string
+        required: true
+      tag:
+        description: The tag released, refused when the commit is not that version
+        type: string
+        default: ""
+      retention-days:
+        type: number
+        default: 1
+    secrets:
+      WINDOWS_CERTIFICATE_PFX_BASE64: { required: false }
+      WINDOWS_CERTIFICATE_PASSWORD: { required: false }
+      MACOS_CERTIFICATE_P12_BASE64: { required: false }
+      MACOS_CERTIFICATE_PASSWORD: { required: false }
+      MACOS_SIGNING_IDENTITY: { required: false }
+      MACOS_NOTARY_APPLE_ID: { required: false }
+      MACOS_NOTARY_TEAM_ID: { required: false }
+      MACOS_NOTARY_PASSWORD: { required: false }
+
+permissions:
+  contents: read
+
+jobs:
+  targets:
+    name: what to build
+    runs-on: ubuntu-latest
+    outputs:
+      include: ${{ steps.matrix.outputs.include }}
+      version: ${{ steps.matrix.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: matrix
+        env:
+          ONLY: ${{ inputs.only }}
+          TAG: ${{ inputs.tag }}
+        run: python3 tools/release_binaries.py matrix --only "$ONLY" --tag "$TAG"
+
+  build:
+    name: ${{ matrix.title }}
+    needs: targets
+    runs-on: ${{ matrix.runner }}
+    # The slowest build seen took 95 minutes (macOS Intel, 2026-12-13).
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        # With nothing left to build, one row of kind `none`, whose steps below are all skipped.
+        include: ${{ fromJSON(needs.targets.outputs.include) }}
+    env:
+      BINARY: dist/${{ matrix.kind }}/${{ matrix.name }}
+      # Whether a signing secret exists, never its value: the steps that sign read the secrets
+      # themselves, and are skipped without them (docs/plan/BLOCKERS.md, the certificates).
+      HAS_WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE_PFX_BASE64 != '' }}
+      HAS_MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE_P12_BASE64 != '' }}
+      HAS_MACOS_NOTARY: ${{ secrets.MACOS_NOTARY_APPLE_ID != '' }}
+      NUITKA_CACHE_DIR: ${{ github.workspace }}/build/cli-binary/cache/nuitka
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: matrix.kind != 'none'
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        if: matrix.kind != 'none'
+      # macOS and Windows build with the python.org-style interpreter of setup-python; Linux with
+      # the manylinux image's own.
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        if: matrix.kind != 'none'
+        id: python
+        with: { python-version: "3.12" }
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: matrix.kind != 'none'
+        with:
+          path: build/cli-binary/cache
+          key: ${{ matrix.kind }}-binary-${{ matrix.name }}-${{ hashFiles('uv.lock', 'tools/cli_binary/requirements.txt') }}
+          restore-keys: ${{ matrix.kind }}-binary-${{ matrix.name }}-
+      - name: ccache (macOS)
+        if: runner.os == 'macOS'
+        # ccache only speeds Nuitka up. On an Intel runner Homebrew may rebuild ccache's
+        # dependencies from source (cmake alone took 29 minutes on 2026-12-11) and the job hit
+        # its 6-hour limit twice: no upgrade of what the image has, 10 minutes at most, then on.
+        continue-on-error: true
+        timeout-minutes: 10
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_UPGRADE: "1"
+          HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK: "1"
+        run: brew install ccache
+      # The CLI alone is signed for its system: the runner is not, until BLOCKERS S62-07 (its sha256 in the
+      # cosign-signed `manifest.json` is what `tranibor local up` checks).
+      - name: import the signing certificate (macOS, when the secret exists)
+        if: runner.os == 'macOS' && matrix.kind == 'cli' && env.HAS_MACOS_CERTIFICATE == 'true'
+        env:
+          MACOS_CERTIFICATE_P12_BASE64: ${{ secrets.MACOS_CERTIFICATE_P12_BASE64 }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          MACOS_SIGNING_IDENTITY: ${{ secrets.MACOS_SIGNING_IDENTITY }}
+        run: |
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          keychain_password="$(uuidgen)"
+          echo "$MACOS_CERTIFICATE_P12_BASE64" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
+          security create-keychain -p "$keychain_password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$keychain_password" "$keychain"
+          security import "$RUNNER_TEMP/certificate.p12" -P "$MACOS_CERTIFICATE_PASSWORD" -A -t cert -f pkcs12 -k "$keychain"
+          security set-key-partition-list -S apple-tool:,apple: -k "$keychain_password" "$keychain"
+          # The word splitting is intended: one argument per keychain already listed.
+          # shellcheck disable=SC2046
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          rm "$RUNNER_TEMP/certificate.p12"
+          # Nuitka signs the onefile binary with it (build.py, `--macos-sign-identity`).
+          echo "TRANIBOR_MACOS_SIGN_IDENTITY=$MACOS_SIGNING_IDENTITY" >> "$GITHUB_ENV"
+      - name: build
+        if: matrix.kind != 'none'
+        env:
+          PYTHON: ${{ steps.python.outputs.python-path }}
+          TARGET: ${{ matrix.kind }}
+          OPTIONS: ${{ matrix.build }}
+        run: |
+          if [ -n "$OPTIONS" ]; then
+            # The word splitting is intended: one option per word.
+            # shellcheck disable=SC2086
+            python3 tools/cli_binary/build.py --target "$TARGET" $OPTIONS
+          else
+            "$PYTHON" tools/cli_binary/build.py --target "$TARGET" --python "$PYTHON"
+          fi
+          test -f "$BINARY"
+      - name: Authenticode signature (Windows, when the secret exists)
+        if: runner.os == 'Windows' && matrix.kind == 'cli' && env.HAS_WINDOWS_CERTIFICATE == 'true'
+        shell: pwsh
+        env:
+          WINDOWS_CERTIFICATE_PFX_BASE64: ${{ secrets.WINDOWS_CERTIFICATE_PFX_BASE64 }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: |
+          $binary = Resolve-Path $env:BINARY
+          $pfx = Join-Path $env:RUNNER_TEMP "certificate.pfx"
+          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE_PFX_BASE64))
+          $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName | Select-Object -Last 1
+          & $signtool.FullName sign /f $pfx /p $env:WINDOWS_CERTIFICATE_PASSWORD /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 $binary
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $signtool.FullName verify /pa $binary
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Remove-Item $pfx
+      - name: notarization (macOS, when the secrets exist)
+        if: runner.os == 'macOS' && matrix.kind == 'cli' && env.HAS_MACOS_CERTIFICATE == 'true' && env.HAS_MACOS_NOTARY == 'true'
+        env:
+          MACOS_NOTARY_APPLE_ID: ${{ secrets.MACOS_NOTARY_APPLE_ID }}
+          MACOS_NOTARY_TEAM_ID: ${{ secrets.MACOS_NOTARY_TEAM_ID }}
+          MACOS_NOTARY_PASSWORD: ${{ secrets.MACOS_NOTARY_PASSWORD }}
+        run: |
+          # A bare executable cannot be stapled: Gatekeeper checks the ticket online, on first run.
+          codesign --verify --strict --verbose=2 "$BINARY"
+          ditto -c -k "$BINARY" "$RUNNER_TEMP/notarize.zip"
+          xcrun notarytool submit "$RUNNER_TEMP/notarize.zip" --wait \
+            --apple-id "$MACOS_NOTARY_APPLE_ID" --team-id "$MACOS_NOTARY_TEAM_ID" --password "$MACOS_NOTARY_PASSWORD"
+      - name: smoke test, where no Python is available
+        # The binary goes no further when it does not start, does not validate a workflow, or cannot
+        # read a door's card; or when it is over its size or start-up budget. The version is the commit's,
+        # which on a tag is the tag's (`targets`).
+        if: matrix.kind != 'none'
+        env:
+          PYTHON: ${{ steps.python.outputs.python-path }}
+          VERSION: ${{ needs.targets.outputs.version }}
+          OPTIONS: ${{ matrix.smoke }}
+        run: |
+          # shellcheck disable=SC2086
+          "$PYTHON" tools/cli_binary/smoke.py "$BINARY" --expect-version "$VERSION" $OPTIONS
+      # Last, so that a file uploaded is a file that passed. Seven days when built ahead: a tag may wait for
+      # the CI or for a fix elsewhere; within a release, a day.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: matrix.kind != 'none'
+        with:
+          name: ${{ matrix.kind }}-${{ matrix.name }}
+          path: ${{ env.BINARY }}
+          if-no-files-found: error
+          overwrite: true
+          retention-days: ${{ inputs.retention-days || 7 }}
