@@ -308,16 +308,19 @@ async def test_what_a_persons_revision_records_decides(
     head = await a_page(page_store, **{"type_": type_, "data": data, **written})
     # A page refused only for its sources opens inert (ADR 0338 §5); a diagram, drawn by a script, does not.
     inert = code == "sourced" and type_ == "html"
+    # So does its owner's own page made after a file was read, whatever the setting (ADR 0374).
+    made = written.get("provenance") or {}
+    own_file = type_ == "html" and code == "tainted" and made.get("tainted") is True and not made["truncated"]
     for setting, expected in (
-        (None, None if inert else code),
-        ("not_sourced", None if inert else code),
-        ("all", None if code == "sourced" else code),
+        (None, None if inert or own_file else code),
+        ("not_sourced", None if inert or own_file else code),
+        ("all", None if code == "sourced" or own_file else code),
     ):
         await pages_run(setting)
         asked = await ask(owner, head)
         if expected is None:
             token_of(asked)
-            assert asked.json()["inert"] is (inert and setting != "all"), setting
+            assert asked.json()["inert"] is (own_file or (inert and setting != "all")), setting
             continue
         status = artifact_pages.REFUSALS[expected][0]
         assert (asked.status_code, asked.json().get("code")) == (status, expected), asked.text
@@ -408,6 +411,22 @@ async def test_only_its_sources_open_a_page_inert_and_every_other_reason_still_r
     marked = await ask_item(client, item["id"])
     assert (marked.status_code, marked.json()["code"]) == (403, "restricted")
     await _refused(client, token)
+
+
+def test_an_inert_page_is_served_with_nothing_the_browser_fetches_by_itself() -> None:
+    """The policy of an inert page does not govern a `<link>` hint (ADR 0374), so none is served."""
+    from tranibor_api.content.hints import without_hints
+
+    written = (
+        "\ufeff<head><LINK rel=preconnect href='https://a.example'><Link rel=dns-prefetch href=//b.example>"
+        "<meta HTTP-EQUIV=x-dns-prefetch-control content=on><iframe SrcDoc='&lt;link&gt;'></iframe>"
+        "<style>td{color:red}</style><p>Totals</p>"
+    ).encode()
+    served = without_hints(written).decode()
+    lowered = served.lower()
+    assert "<link" not in lowered and "\ufeff" not in served
+    assert lowered.count("x-http-equiv") == 1 and lowered.count("x-srcdoc") == 1
+    assert "<style>td{color:red}</style><p>Totals</p>" in served
 
 
 def test_the_rule_of_an_inert_page() -> None:

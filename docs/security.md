@@ -554,6 +554,12 @@ run here, and where the choice is. Whether a page opens inert is decided again a
 address, `all` runs the same page's scripts, a restriction, a taint or a handed file closes it. A diagram is drawn by a
 script, so a sourced one stays its source; a report is unchanged (its renderer runs, nothing of the model does).
 
+**Its owner's own file** (ADR 0374). An `html` page made after a file was read is refused to everyone but the
+person who owns the artifact, and shown to them inert, under the same policy, when nothing of it is restricted,
+its record is complete and it is neither a ticket's output nor a copy. It never runs, under any setting; `off`
+shows nothing. An inert page is served with no `<link>`, `srcdoc` or `http-equiv`: two browsers open the
+connection hints of a `<link>` whatever the policy says.
+
 The rule reads what was recorded as a source. It does not see the assistant's own instructions, nor what it remembers of
 the person; and what a step wrote, read in a discussion from a ticket that holds a handed file, counts there as a source
 and not as a file: under `all`, a page made from it runs.

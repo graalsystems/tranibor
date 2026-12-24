@@ -75,6 +75,7 @@ from tranibor_core.report import ReportRefusedError
 from ..config import Settings, get_settings
 from ..content import libraries, look, theme_fonts, tokens
 from ..content.diagram import diagram_document, library_of
+from ..content.hints import without_hints
 from ..content.host import ContentPage
 from ..content.origin import console_origin
 from ..content.report import read_report, renderer_of, report_document
@@ -214,10 +215,39 @@ def refusal(
     return None
 
 
-def inert(row: ArtifactRecord, why: str | None) -> bool:
-    """Whether `row`, refused for `why` (`refusal`), opens inert instead (ADR 0338 §5): an `html` page whose
-    one reason is `sourced`, which `refusal` says only once every other rule holds, the size included."""
-    return why == SOURCED and row.type == PAGE
+def inert(row: ArtifactRecord, why: str | None, *, own: bool = False) -> bool:
+    """Whether `row`, refused for `why` (`refusal`), opens inert instead: an `html` page whose one reason is
+    `sourced` (ADR 0338 §5), which `refusal` says only once every other rule holds, the size included; or,
+    for its `own`er alone, one made after a file of theirs was read, with nothing restricted (ADR 0374)."""
+    if row.type != PAGE:
+        return False
+    return why == SOURCED or (own and why == TAINTED and _file_is_the_one_reason(row))
+
+
+def _file_is_the_one_reason(row: ArtifactRecord) -> bool:
+    """A person's own revision whose record is complete, names nothing restricted and is not a ticket's or a
+    copy: the file read is all that keeps it from running."""
+    made_from: Any = row.provenance
+    if row.restricted or row.work_item_id is not None or row.source_version is not None:
+        return False
+    if row.size > person_artifacts.MAX_PAGE_BYTES or not isinstance(made_from, dict):
+        return False
+    sources = made_from.get("sources")
+    if made_from.get("tainted") is not True or made_from.get("truncated") is not False:
+        return False
+    return isinstance(sources, list) and all(
+        isinstance(source, dict) and source.get("restricted") is False for source in sources
+    )
+
+
+async def _owns(
+    session: AsyncSession, principal: Principal, row: ArtifactRecord, holder_id: str, item: WorkItem | None
+) -> bool:
+    """Whether `principal` owns this revision's artifact; never a ticket's output or a copy of one."""
+    if row.work_item_id is not None or item is not None:
+        return False
+    opened = await person_artifacts.read_again(session, principal, holder_id)
+    return opened is not None and opened.is_owner
 
 
 async def _why_not(
@@ -255,7 +285,8 @@ async def ask(
     settings = get_settings()
     why = await _why_not(session, row, org_id, settings, item)
     origin = settings.content_origin_declared
-    if (why is not None and not inert(row, why)) or origin is None:
+    own = why == TAINTED and await _owns(session, principal, row, holder_id, item)
+    if (why is not None and not inert(row, why, own=own)) or origin is None:
         raise refuse(why or NO_CONTENT_ORIGIN)
     if principal.credential != "cookie" or principal.session_id is None:
         raise refuse(NO_BROWSER_SESSION)
@@ -342,7 +373,8 @@ async def _still_runs(
     if row.digest != page.digest:
         return None
     why = await _why_not(session, row, org_id, settings, item)
-    if why is not None and not inert(row, why):
+    own = why == TAINTED and await _owns(session, principal, row, page.holder_id, item)
+    if why is not None and not inert(row, why, own=own):
         return None
     return row, org_id, why is not None
 
@@ -475,6 +507,8 @@ async def resolve(token: str) -> ContentPage | None:
     except ApiError:
         return None
     renderer = None
+    if without_scripts:
+        data = without_hints(data)  # no script, and nothing the browser would fetch by itself
     if row.type == DIAGRAM:
         data = diagram_document(data.decode("utf-8", "replace"), library_of(libraries.load()))
     elif row.type == REPORT:

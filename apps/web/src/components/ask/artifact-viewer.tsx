@@ -52,6 +52,7 @@ export function ArtifactVersionView({
   revision,
   org,
   fromShown = false,
+  own = false,
   failed,
   lead,
   children,
@@ -65,6 +66,8 @@ export function ArtifactVersionView({
   org?: string;
   /** The caller already shows what the version was made from. */
   fromShown?: boolean;
+  /** The viewer is its owner: their own file does not keep the page from them (ADR 0374). */
+  own?: boolean;
   /** The artifact itself could not be read. */
   failed?: Error | null;
   lead: ReactNode;
@@ -110,7 +113,7 @@ export function ArtifactVersionView({
           by={t("pages.by.assistant")}
           from={fromShown ? null : <MadeFrom provenance={revision.provenance} restricted={restricted} />}
           org={org}
-          revision={revision}
+          revision={{ ...revision, own }}
           pageKey={[artifact.id, version]}
           ask={() => assistantsApi.openArtifactPage(artifact.id, version)}
           source={source}
@@ -231,6 +234,7 @@ export function ArtifactViewer({
   const versions = head?.versions.items.map((v) => v.version) ?? [version];
   return (
     <ArtifactVersionView
+      own
       artifact={artifact}
       version={version}
       revision={revision}
