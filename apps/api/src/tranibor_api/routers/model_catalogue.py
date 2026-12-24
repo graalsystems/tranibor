@@ -19,7 +19,7 @@ from tranibor_core.data_classes import refusal as refusal_of
 from tranibor_core.models import DECISION_MODE, PLATFORM_PROFILES, TIERS, is_decision_model
 
 from ..audit import record
-from ..db.models import ModelCatalogueRow, Organization
+from ..db.models import ModelCatalogueRow, Organization, Project
 from ..deps import Db, Me, Pagination, require_platform_admin
 from ..errors import ApiError, conflict, forbidden, not_found, unprocessable
 from ..keyset import matches, position_page
@@ -50,10 +50,13 @@ from ..services import data_policy
 from ..services import model_catalogue as service
 from ..services.agent_access import agent_in_org, project_in_org
 from ..services.agent_governance import Action, decide, subject_of, usable_in_project
+from ..services.agent_reach import access_resolver
 from ..services.agents import AgentUnavailable, resolve_agent
 from ..services.data_reach import Reach, project_reach, reach_of
+from ..services.definitions import project_config
 from ..services.gateway import org_brings_its_gateway, org_gateway, org_gateway_and_type
 from ..services.organisations import organisation_by_slug
+from ..services.profile_changes import ProjectChange, tell_authors
 
 log = get_logger("tranibor.model_catalogue")
 router = APIRouter(tags=["models"])
@@ -227,7 +230,12 @@ async def put_settings(
                 f"the tier `{tier}` names `{name}`, which is not an enabled model of the catalogue",
                 [{"loc": ["tiers", tier], "msg": "model not enabled"}],
             )
+    projects = (await session.execute(select(Project).where(Project.org_id == organisation.id))).scalars()
+    changes = [ProjectChange(p, project_config(p), project_config(p)) for p in projects]
+    old = await access_resolver(session, organisation.id)
     service.save_settings(organisation, mode=body.mode, tiers=tiers)
+    new = await access_resolver(session, organisation.id)
+    await tell_authors(session, principal, organisation.id, changes, old, new, organisation_wide=True)
     await record(
         session,
         principal,

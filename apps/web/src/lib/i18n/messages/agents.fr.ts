@@ -191,6 +191,7 @@ export const agents: Record<keyof typeof english, string> = {
   "agents.social.kind.lifecycleChanged": "a changé de cycle de vie", // lang: fr-ok
   "agents.social.kind.suspended": "a été suspendu", // lang: fr-ok
   "agents.social.kind.evalRefused": "a été refusé par ses évaluations", // lang: fr-ok
+  "agents.social.kind.modelChanged": "a un nouveau modèle derrière son profil", // lang: fr-ok
   "agents.social.kind.nowResponsible": "est désormais sous votre responsabilité", // lang: fr-ok
   "agents.social.kind.toolDrifted": "un outil qui lui est accordé a modifié sa définition, et attend une personne", // lang: fr-ok
   "agents.social.whichTool": " ({tool} : à revoir dans son connecteur)", // lang: fr-ok
@@ -980,6 +981,7 @@ export const agents: Record<keyof typeof english, string> = {
   "agents.releases.inAll": "au total.", // lang: fr-ok
   "agents.releases.runLive": "Lancer l'évaluation réelle", // lang: fr-ok
   "agents.releases.score": "score : {score}", // lang: fr-ok
+  "agents.releases.otherModel": "exécutée sur un autre modèle", // lang: fr-ok
   "agents.releases.couldNotRun":
     "exécution impossible : aucun modèle à appeler", // lang: fr-ok
   "agents.releases.running": "en cours…", // lang: fr-ok

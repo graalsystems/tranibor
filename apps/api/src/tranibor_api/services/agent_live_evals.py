@@ -25,6 +25,7 @@ from ..rbac import Principal
 from ..schemas import AgentEvalCase, AgentEvaluationCase, AgentSpec
 from ..schemas import AgentEvaluation as AgentEvaluationDto
 from ..temporal import get_temporal, trial_run_id, trial_workflow_id
+from .profile_changes import ran_on_another_model
 from .routing import new_trial_work_item
 
 MAX_LIVE_CASES = 10
@@ -170,6 +171,11 @@ async def read(
         ).scalars()
     }
     out: list[AgentEvaluationCase] = []
+    project = await session.get(Project, evaluation.project_id)
+    ran = [
+        r.model for r in runs.values() if r.status in FINISHED and r.model and not r.model.startswith("a2a:")
+    ]
+    moved = project is not None and await ran_on_another_model(session, project, spec, ran)
     for entry in evaluation.cases:
         case = by_name.get(entry["name"])
         run = runs.get(entry["run_id"])
@@ -217,6 +223,7 @@ async def read(
         budget_usd=evaluation.budget_usd,
         started_by=evaluation.started_by,
         started_at=evaluation.created_at,
+        model_changed=moved,
         cases=out,
     )
 
