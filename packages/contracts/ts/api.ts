@@ -437,8 +437,8 @@ export type PageMeta = {
   has_more: boolean;
 };
 
-/** `contributor` does the project's work and decides its work items; `approver` also approves what leaves for production (ADR 0181 C1). `space_owner` is the role of a member in their own space (ADR 0348 §4): the space gives it, never a membership, so a membership that asks for it is refused (422). */
-export type Role = "org_admin" | "project_owner" | "contributor" | "approver" | "viewer" | "space_owner";
+/** `contributor` does the project's work and decides its work items; `approver` also approves what leaves for production (ADR 0181 C1). `member` belongs to the organisation and reads no team project: its own space and discussions, and each project a role of its own opens (ADR 0372); it is held on the organisation only (422 on a project). `space_owner` is the role of a member in their own space (ADR 0348 §4): the space gives it, never a membership, so a membership that asks for it is refused (422). */
+export type Role = "org_admin" | "project_owner" | "contributor" | "approver" | "viewer" | "member" | "space_owner";
 
 export type Size = "S" | "M" | "L" | "XL";
 
@@ -677,6 +677,8 @@ export type Project = {
   workflow_name?: string | null;
   policy_name?: string | null;
   stats?: ProjectStats;
+  /** Only the project's own members open it: the organisation role alone does not (ADR 0372) */
+  confidential?: boolean;
   /** The notes the project's owners wrote for Ask (markdown, at most 4000 characters); null when there are none. A discussion reads them as data, never as instructions. */
   assistant_notes?: string | null;
   created_at?: string;
@@ -714,6 +716,8 @@ export type ProjectUpdate = {
   config?: S.Project;
   /** The `config_revision` the client read; when it is no longer current, the PATCH answers 409 `stale_base` and writes nothing; absent, the last write wins */
   base_revision?: string | null;
+  /** Keep the project to its own members, or open it again to the organisation's roles (ADR 0372): needs `project:write` and a role of the caller's own on the project (409 `no_role_of_your_own` otherwise). Absent leaves it as it is */
+  confidential?: boolean | null;
   /** The notes for Ask: absent leaves them as they are, a blank text clears them; only whoever may edit the project's settings writes them */
   assistant_notes?: string | null;
 };
