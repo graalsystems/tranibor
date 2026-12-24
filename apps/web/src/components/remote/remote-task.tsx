@@ -79,7 +79,7 @@ export function RemoteTaskCard({ task }: { task: RemoteTask }) {
       {task.finalState && (
         <p className="mt-3 text-xs text-ink-muted" data-testid="remote-final">
           {t("agents.remote.ended")}{" "}
-          <span className="font-medium text-ink">{task.finalState}</span>
+          <span className="font-medium text-ink">{runStatusWord(task.finalState, t)}</span>
           {task.durationS !== null
             ? t("agents.remote.after", { duration: duration(task.durationS) })
             : ""}

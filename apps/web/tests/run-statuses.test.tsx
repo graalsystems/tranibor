@@ -6,12 +6,14 @@
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { RemoteTaskCard } from "@/components/remote/remote-task";
 import { ProjectBadge, RunBadge } from "@/components/ui";
 import { runOutcome } from "@/components/ticket/run-outcome";
 import { loadCatalogue, LOCALE_KEY, translate } from "@/lib/i18n";
 import type { Translate } from "@/lib/next-step";
+import { remoteTask } from "@/lib/remote-run";
 import { interpreterStatusWord, projectStatusWord, runStatusWord } from "@/lib/statuses";
 
 const en: Translate = (key, values) => translate("en", key, values);
@@ -49,6 +51,20 @@ describe("a status in words", () => {
   it("says a code it does not know, rather than nothing", () => {
     expect(runStatusWord("half_done", fr)).toBe("half done");
     expect(runStatusWord("constructor", en)).toBe("constructor");
+  });
+});
+
+describe("a remote agent's task", () => {
+  it("says its states and how it ended in French", async () => {
+    localStorage.setItem(LOCALE_KEY, "fr");
+    const task = remoteTask([
+      { seq: 1, type: "remote.started", ts: "2026-10-16T10:00:00Z", payload: { endpoint: "https://a.test/rpc" } },
+      { seq: 2, type: "remote.update", ts: "2026-10-16T10:00:01Z", payload: { state: "working", task_id: "t-1" } },
+      { seq: 3, type: "remote.finished", ts: "2026-10-16T10:00:09Z", payload: { state: "canceled", task_id: "t-1", duration_s: 9 } },
+    ])!;
+    render(<RemoteTaskCard task={task} />);
+    await waitFor(() => expect(screen.getByTestId("remote-states")).toHaveTextContent("en cours")); // lang: fr-ok
+    expect(screen.getByTestId("remote-final")).toHaveTextContent("annulée"); // lang: fr-ok
   });
 });
 
