@@ -8,6 +8,7 @@ import {
   BookOpen,
   Boxes,
   Building2,
+  ChartColumn,
   Database,
   FileStack,
   Fingerprint,
@@ -517,6 +518,7 @@ export function adminGroups(
       page("/admin/settings", t("shell.nav.settings"), Settings),
       page("/admin/policy-ceiling", t("shell.nav.policyCeiling"), Gauge),
       pages("/costs", t("shell.nav.spend"), Wallet),
+      page("/admin/usage", t("shell.nav.usage"), ChartColumn),
       ...shown.filter((s) => s.scope !== "platform").map(extension),
     ]),
     group("shell.nav.groupPeople", IdCard, [

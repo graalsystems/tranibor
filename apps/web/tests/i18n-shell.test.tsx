@@ -124,6 +124,7 @@ describe("the shell in French (ADR 0241)", () => {
       "shell.nav.assistants",
       "shell.nav.groupOrganisation",
       "shell.nav.workflows",
+      "shell.nav.usage",
       "shell.search.kindAgent",
       "shell.search.kindAssistant",
       "shell.search.kindWorkflow",

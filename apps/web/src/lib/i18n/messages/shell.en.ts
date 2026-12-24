@@ -51,6 +51,7 @@ export const shell = {
   "shell.nav.integrations": "Integrations",
   "shell.nav.connectAssistant": "Connect my assistant",
   "shell.nav.spend": "Spend",
+  "shell.nav.usage": "Usage",
   "shell.nav.admin": "Admin",
   "shell.nav.groupWork": "Work",
   "shell.nav.groupLibrary": "Library",

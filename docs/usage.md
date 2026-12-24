@@ -5002,6 +5002,10 @@ people is withheld. There is no console page for it yet.
 
 ### Usage by month
 
+**Administration → Usage** shows an organisation's administrators the month so far, the last finished one, every month
+in a table, and one month in detail; **Download CSV** exports the period on screen. A platform administrator has a
+second tab, **Every organisation**. The page reads the two routes below.
+
 `GET /orgs/{org}/usage?months=12` (1 to 36 months, the current one last) tells an organisation's administrators how
 many people were active in each UTC month and how many agents worked at the same instant at the peak
 ([ADR 0383](adr/0383-an-organisation-s-usage-is-recorded-by-month-and-a-finished-month-is-closed.md)).
