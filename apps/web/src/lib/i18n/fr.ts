@@ -131,7 +131,7 @@ export const fr: Messages = {
   "ask.slash.skill": "compétence", // lang: fr-ok
   "ask.slash.skill.text": "Crée une compétence qui ", // lang: fr-ok
   "ask.mention.all": "Tout", // lang: fr-ok
-  "ask.mention.kinds": "Type d'objet", // lang: fr-ok
+  "ask.mention.kinds": "Filtre", // lang: fr-ok
   "ask.mention.more": "Plus : {kind}", // lang: fr-ok
   "ask.mention.opens": "Peut être ouvert", // lang: fr-ok
   "ask.mention.inside": "Dans {name}", // lang: fr-ok
@@ -157,6 +157,7 @@ export const fr: Messages = {
   "ask.slash.ownerOrg": "Organisation", // lang: fr-ok
   "ask.slash.none": "Aucune compétence. Une compétence est une façon de faire, écrite une fois et nommée avec /.", // lang: fr-ok
   "ask.slash.create": "En créer une avec Ask", // lang: fr-ok
+  "ask.slash.keys": "Écrivez pour chercher · Entrée choisit · Échap ferme", // lang: fr-ok
   "ask.stop": "Arrêter", // lang: fr-ok
   "ask.queue": "Envoyer à la fin de la réponse", // lang: fr-ok
   "ask.queued": "En attente : envoyée à la fin de la réponse", // lang: fr-ok

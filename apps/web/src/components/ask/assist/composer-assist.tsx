@@ -13,6 +13,7 @@ import { useMessages } from "@/lib/i18n";
 import { useSessionIfAny } from "@/lib/use-recents";
 import type { ComposerAssistHandle, ComposerBox } from "../composer";
 import { useAtSource } from "./at";
+import { useSlashSource } from "./slash";
 import { SuggestList } from "./suggest-list";
 
 /** The organisation searched: a discussion's own, where the server reads its mentions; else the person's current one. */
@@ -35,7 +36,9 @@ export function ComposerAssist({ ref, ...box }: ComposerBox & { ref: Ref<Compose
   const org = useContext(MentionOrg) ?? session?.org;
   const project = useProject(useContext(MentionAbout));
   const [refused, setRefused] = useState<number | null>(null);
-  const source = useAtSource(box, org, project, setRefused);
+  const slash = useSlashSource(box, org, project, setRefused);
+  const at = useAtSource(box, org, project, setRefused);
+  const source = slash ?? at;
   const start = source?.start ?? null;
   // Escape closes this sign's list; another `@` or `/`, or this one rewritten, opens again. A list hidden while a
   // name with spaces is being looked up does not forget it.
