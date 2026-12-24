@@ -81,8 +81,15 @@ async def _events(item_id: str) -> list[dict[str, Any]]:
         return [dict(row.payload) for row in rows.scalars()]
 
 
-async def _comment(client: AsyncClient, item: dict[str, Any], markdown: str = EVIDENCE) -> Any:
-    return await client.post(f"/api/v1/work-items/{item['id']}/comments", json={"markdown": markdown})
+async def _comment(client: AsyncClient, item: dict[str, Any], markdown: str = EVIDENCE, key: str = "") -> Any:
+    headers = {"Idempotency-Key": key} if key else {}
+    return await client.post(
+        f"/api/v1/work-items/{item['id']}/comments", json={"markdown": markdown}, headers=headers
+    )
+
+
+def _posts(fake: FakeTracker, item: dict[str, Any]) -> int:
+    return fake.calls.count(("comment", item["tracker_key"]))
 
 
 async def _timeline(client: AsyncClient, item: dict[str, Any]) -> list[dict[str, Any]]:
@@ -273,3 +280,86 @@ async def test_the_door_does_not_offer_a_viewer_to_comment(
     assert "comment_work_item" not in {t["name"] for t in listed}
     called = await _call(app, token, "comment_work_item", work_item=item["tracker_key"], markdown="hello")
     assert called["error"]["code"] == -32602
+
+
+@pytest.mark.parametrize("external", [True, False])
+async def test_the_same_key_twice_posts_once_and_answers_the_same(
+    client: AsyncClient, project: dict[str, Any], monkeypatch: pytest.MonkeyPatch, external: bool
+) -> None:
+    fake = await _tracker(client, project, monkeypatch, external=external)
+    item = await _item(client, project)
+    first = await _comment(client, item, key="k-1")
+    second = await _comment(client, item, key="k-1")
+    assert first.status_code == 201 and second.status_code == 201, second.text
+    assert second.json() == first.json()
+    assert _posts(fake, item) == (1 if external else 0)
+    assert len(await _events(item["id"])) == 1 and len(await audit_rows("workitem.comment")) == 1
+
+    reused = await _comment(client, item, "Another text.", key="k-1")
+    assert reused.status_code == 409 and "another comment" in reused.text, reused.text
+    assert _posts(fake, item) == (1 if external else 0)
+
+
+async def test_different_keys_and_different_people_each_post(
+    client: AsyncClient, project: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake = await _tracker(client, project, monkeypatch, external=True)
+    item = await _item(client, project)
+    assert (await _comment(client, item, key="k-1")).status_code == 201
+    assert (await _comment(client, item, key="k-2")).status_code == 201
+    await add_member(client, DEVELOPER, "contributor", "billing-api")
+    await as_user(client, DEVELOPER)
+    assert (await _comment(client, item, key="k-1")).status_code == 201
+    assert _posts(fake, item) == 3
+
+
+async def test_a_timeout_after_the_post_arrived_then_a_retry_posts_once(
+    client: AsyncClient, project: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake = await _tracker(client, project, monkeypatch, external=True)
+    item = await _item(client, project)
+    fake.lost_answers = 1
+    doubt = await _comment(client, item, key="k-1")
+    assert doubt.status_code == 502 and "may still have arrived" in doubt.text, doubt.text
+    assert await _events(item["id"]) == []
+
+    retried = await _comment(client, item, key="k-1")
+    assert retried.status_code == 201, retried.text
+    assert _posts(fake, item) == 1
+    assert retried.json()["ref"] == fake.items[item["tracker_key"]].comments[-1].id
+    assert len(await _events(item["id"])) == 1 and len(await audit_rows("workitem.comment")) == 1
+
+
+async def test_a_retry_that_cannot_read_the_ticket_posts_nothing(
+    client: AsyncClient, project: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake = await _tracker(client, project, monkeypatch, external=True)
+    item = await _item(client, project)
+
+    async def down(key: str) -> Any:
+        raise UpstreamError("github", "connection refused")
+
+    monkeypatch.setattr(fake, "fetch_item", down)
+    answer = await _comment(client, item, key="k-1")
+    assert answer.status_code == 502, answer.text
+    assert _posts(fake, item) == 0
+
+
+async def test_the_door_sending_the_same_comment_again_posts_once(
+    app: Any, client: AsyncClient, project: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake = await _tracker(client, project, monkeypatch, external=True)
+    item = await _item(client, project)
+    token = await token_of(app, ADMIN, "mcp:write")
+    arguments = {"work_item": item["tracker_key"], "markdown": EVIDENCE}
+
+    fake.lost_answers = 1
+    lost = (await _call(app, token, "comment_work_item", **arguments))["result"]
+    assert lost["isError"] and lost["content"][0]["text"].startswith("502 "), lost
+    for _ in range(2):
+        said = (await _call(app, token, "comment_work_item", **arguments))["result"]
+        assert said["isError"] is False, said
+    assert _posts(fake, item) == 1
+
+    again = (await _call(app, token, "comment_work_item", **arguments, idempotency_key="second"))["result"]
+    assert again["isError"] is False and _posts(fake, item) == 2, again

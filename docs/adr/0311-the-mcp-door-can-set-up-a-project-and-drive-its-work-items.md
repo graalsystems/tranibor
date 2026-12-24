@@ -116,3 +116,23 @@ A session found twelve work items already fixed and already ended, and had no wa
   whose text stays on the stored row and never travels on the event bus) and an audit row without the text.
 - **In Ask it is a proposal** (`propose_work_item_comment`, ADR 0235): the card shows the whole text and
   nothing is posted before the person confirms. In an MCP client the client asks before the call.
+
+## Amendment of 2026-12-24 (S63-83c): a comment sent again is posted once
+
+A tracker that times out, or a connection lost after the request left, leaves the caller not knowing whether the
+comment is there; sending it again wrote it twice (against ADR 0008).
+
+- **A key, given by the caller**: `Idempotency-Key` on `createWorkItemComment`; the action's id for Ask's
+  confirmed proposal; `idempotency_key` of `comment_work_item`, which takes the text's digest when the client
+  gives none (a model that tries again sends the same words and no key). It is scoped to the person and the work
+  item. Without a key the route behaves as before.
+- **The tracker is the record of what left.** The line that says who wrote the comment carries `(ref <key>.<text>)`,
+  in plain words since Jira drops the platform's HTML markers. With a key, the ticket's comments are read before
+  posting (ServiceNow's work notes already did this by marker, `upsert_status_comment` too); a comment that carries
+  the reference is recorded, not written again. A ticket that cannot be read posts nothing.
+- **The timeline entry is the record of what was answered**: it keeps the key's digest, and the same key answers
+  the same result without a call to the tracker. One key with another text is 409.
+- Attempts with one key are serialised by an advisory lock until the transaction ends.
+
+No table and no migration: nothing has to be written before the call and survive its failure. Limit: a tracker that
+takes a request after the caller gave up, and after the retry has read the ticket, writes it twice.
