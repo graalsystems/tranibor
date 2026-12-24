@@ -4,8 +4,8 @@
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { api } from "@/lib/api";
-import { splitByTokens, tokenOf, type Mention } from "@/lib/mentions";
-import { hitHref } from "@/lib/search-api";
+import { MENTION_KINDS, splitByTokens, tokenOf, type Mention } from "@/lib/mentions";
+import { hitHref, type SearchKind } from "@/lib/search-api";
 
 const LINK = "font-medium text-primary-text underline underline-offset-2";
 
@@ -14,9 +14,9 @@ function MentionLink({ mention, token }: { mention: Mention; token: string }) {
   const workItem = mention.kind === "work_item";
   // A work item's page is under its project, which the mention does not carry: read it (as a decision does).
   const item = useQuery({ queryKey: ["work-item", mention.ref], queryFn: () => api.workItem(mention.ref), enabled: workItem, retry: false });
-  if (workItem && !item.data?.project_slug) return token;
+  if (!MENTION_KINDS.includes(mention.kind) || (workItem && !item.data?.project_slug)) return token;
   return (
-    <Link className={LINK} title={mention.title} href={hitHref({ kind: mention.kind, key: mention.ref, title: mention.title, project: item.data?.project_slug }, "")}>
+    <Link className={LINK} title={mention.title} href={hitHref({ kind: mention.kind as SearchKind, key: mention.ref, title: mention.title, project: item.data?.project_slug }, "")}>
       {token}
     </Link>
   );
