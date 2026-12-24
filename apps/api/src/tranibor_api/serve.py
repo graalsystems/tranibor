@@ -17,8 +17,10 @@ from types import FrameType
 
 import uvicorn
 from fastapi import FastAPI
+from sse_starlette.sse import AppStatus
 
 from .config import Settings, get_settings
+from .services import turn_drain
 
 
 class _Follower(uvicorn.Server):
@@ -29,14 +31,41 @@ class _Follower(uvicorn.Server):
         yield
 
 
-class _Leader(uvicorn.Server):
+class _Draining(uvicorn.Server):
+    """A server that, told to stop, lets the running discussion turns end before it closes anything: the
+    listeners stay open (their followers keep reading, a runner keeps posting), no new turn is taken."""
+
+    async def run_drained(self, sockets: list[socket.socket] | None = None) -> None:
+        # The event streams end with the drain, not with the signal: a turn is followed to its end.
+        AppStatus.disable_automatic_graceful_drain()  # type: ignore[no-untyped-call]
+        try:
+            await self.serve(sockets)
+        finally:
+            AppStatus.enable_automatic_graceful_drain_mode()  # type: ignore[no-untyped-call]
+            AppStatus.should_exit = False
+            turn_drain.reset()
+
+    async def shutdown(self, sockets: list[socket.socket] | None = None) -> None:
+        if await turn_drain.drain(get_settings().turn_drain_s, forced=lambda: self.force_exit):
+            await asyncio.sleep(0.5)  # the streams send the last event of the turns just cancelled
+        AppStatus.should_exit = True
+        self.close_others()
+        await super().shutdown(sockets)
+
+    def close_others(self) -> None:
+        """What closes with this server, once its turns are drained."""
+
+
+class _Leader(_Draining):
     def __init__(self, config: uvicorn.Config, follower: _Follower) -> None:
         super().__init__(config)
         self.follower = follower
 
+    def close_others(self) -> None:
+        self.follower.should_exit = True
+
     def handle_exit(self, sig: int, frame: FrameType | None) -> None:
         super().handle_exit(sig, frame)
-        self.follower.should_exit = True
         if sig == signal.SIGINT and self.force_exit:
             self.follower.force_exit = True
 
@@ -60,7 +89,7 @@ async def serve_both(
     leader, follower = listeners(app, settings)
     follower_task = asyncio.create_task(follower.serve(None if sockets is None else [sockets[1]]))
     try:
-        await leader.serve(None if sockets is None else [sockets[0]])
+        await leader.run_drained(None if sockets is None else [sockets[0]])
     finally:
         follower.should_exit = True
         await follower_task
@@ -69,7 +98,8 @@ async def serve_both(
 def main() -> None:
     settings = get_settings()
     if not settings.internal_port:
-        uvicorn.run("tranibor_api.main:app", host="0.0.0.0", port=settings.port, log_config=None)  # noqa: S104
+        config = uvicorn.Config("tranibor_api.main:app", host="0.0.0.0", port=settings.port, log_config=None)  # noqa: S104
+        asyncio.run(_Draining(config).run_drained(), loop_factory=config.get_loop_factory())
         return
     from .main import app
 

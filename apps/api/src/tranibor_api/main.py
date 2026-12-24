@@ -172,7 +172,7 @@ from .routers import (
     write_batches,
 )
 from .security import check_session_secret
-from .services import artifact_pages
+from .services import artifact_pages, turn_drain
 from .services import chat_socket as chat_socket_service
 from .services.action_relay import relay_loop
 from .services.assistant_retention import retention_loop
@@ -232,7 +232,7 @@ def _housekeeping(settings: Settings) -> list[Coroutine[Any, Any, None]]:
 
 
 @asynccontextmanager
-async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:  # noqa: PLR0915 - the start and the stop
     settings = get_settings()
     configure_logging(settings.log_level, settings.log_json)
     telemetry.configure_tracing("choregos-api")
@@ -359,6 +359,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         )
     ]
     yield
+    await turn_drain.drain_at_exit(settings.turn_drain_s)  # before anything a turn uses is closed
     if settings.demo_plugin_servers:
         from .services.plugin_servers import stop_in_process_servers
 
@@ -882,6 +883,7 @@ def create_app() -> FastAPI:
         from .db.session import get_engine
         from .temporal import RealTemporal, get_temporal
 
+        turn_drain.refuse_if_draining()  # a pod about to stop takes no traffic
         try:
             async with get_engine().connect() as conn:
                 await conn.execute(text("SELECT 1"))
