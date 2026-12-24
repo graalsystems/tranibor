@@ -39,6 +39,7 @@ from ..schemas.notice_channels import (
     NoticeProvider,
 )
 from ..services import personal_notices
+from ..services.notice_words import language_of, translated
 from ..services.org_connector_access import require_connector_admin
 from ..services.organisations import organisation_by_slug
 from ..services.web_push import enabled as web_push_enabled
@@ -257,8 +258,9 @@ async def test_org_notice_connector(
     who = await _recipient(session, organisation, principal.user_id)
     if await personal_notices.reach_of(session, who, connector) == "link_account":
         return NoticeConnectorTest(outcome="link_account")
-    payload = personal_notices.payload_of_test(
-        f"{await org_base_url(organisation.slug)}/account#notice-channels"
+    payload = translated(
+        personal_notices.payload_of_test(f"{await org_base_url(organisation.slug)}/account#notice-channels"),
+        language_of(organisation),
     )
     try:
         outcome = await personal_notices.channel_named(connector).send(session, who, payload)

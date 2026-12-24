@@ -92,6 +92,9 @@ once the time allowed has passed otherwise. Each member is told once, and not at
 or when they may not read the work item. A group of more than 50 such members is not told one by one (the
 installation's `TRANIBOR_NOTICE_GROUP_LIMIT`; 0 tells no group member).
 
+Notices and browser notifications are written in the organisation's default language when it is French
+(**Administration › Settings**), in English otherwise.
+
 ## Declare an organisation connector
 
 **Connectors › Installed** is a table of the organisation's connectors, its MCP servers and its business
