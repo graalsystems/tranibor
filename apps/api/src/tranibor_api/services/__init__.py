@@ -61,6 +61,7 @@ from .memory import (
 from .pending_requests import end_run_requests
 from .projects import (
     first_pass_merge_rate,
+    first_pass_merge_rates,
     project_dto,
     project_stats,
 )
@@ -141,6 +142,7 @@ __all__ = [
     "ensure_defaults",
     "estimate_cost",
     "first_pass_merge_rate",
+    "first_pass_merge_rates",
     "human_request_dto",
     "internal_work_item_key",
     "journey",

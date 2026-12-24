@@ -282,7 +282,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     announce_the_internal_api_guard(settings)
     announce_the_content_origin(settings)
     _warn_without_egress_report_key(settings)
-    metrics_refresh = asyncio.create_task(refresh_loop(settings.metrics_refresh_seconds))
+    metrics_refresh = asyncio.create_task(
+        refresh_loop(settings.metrics_refresh_seconds, settings.metrics_history_refresh_seconds)
+    )
     relay = None if settings.is_sqlite else PostgresRelay(settings.database_url)
     if relay is not None:
         if settings.outposts:
