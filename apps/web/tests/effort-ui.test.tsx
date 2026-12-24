@@ -128,8 +128,8 @@ describe("a conversation's effort", () => {
   it("shows the stored choice and persists a new one through the route", async () => {
     mocks.updateConversation.mockResolvedValue({ ...conversation, effort: "max" });
     wrapQuery(<AskThread id="c1" conversation={conversation as never} />);
-    // S63-91: a compact chip in the box says the level; its popover lists the levels in plain words.
-    const chip = screen.getByRole("button", { name: "Reasoning effort: Low" });
+    // ADR 0361 §2: a pair that is no mode reads Custom; with one mode only, the menu is the exact effort.
+    const chip = screen.getByRole("button", { name: "Mode: Custom · Default" });
     fireEvent.click(chip);
     expect(screen.getByRole("menuitemradio", { name: /^Low/ })).toBeChecked();
     fireEvent.click(screen.getByRole("menuitemradio", { name: /^Max/ }));
@@ -140,7 +140,7 @@ describe("a conversation's effort", () => {
   it("sends null when the agent version's own effort is chosen again", async () => {
     mocks.updateConversation.mockResolvedValue({ ...conversation, effort: null });
     wrapQuery(<AskThread id="c1" conversation={conversation as never} />);
-    fireEvent.click(screen.getByRole("button", { name: "Reasoning effort: Low" }));
+    fireEvent.click(screen.getByRole("button", { name: "Mode: Custom · Default" }));
     fireEvent.click(screen.getByRole("menuitemradio", { name: /^Default/ }));
     await waitFor(() => expect(mocks.updateConversation).toHaveBeenCalledWith("c1", { effort: null }));
   });

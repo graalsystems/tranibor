@@ -74,10 +74,10 @@ for (const width of [1280, 1440, 1920]) {
     await expect(page.getByRole("button", { name: "Preview Northwind, version 2" })).toBeFocused();
     await page.getByRole("button", { name: "Preview Northwind, version 2" }).click();
     await expect(panel).toBeVisible();
-    // The panel stops above the box: Send, the model, the effort and the field are in reach at every width (at 1280 px a
+    // The panel stops above the box: Send, the mode and the field are in reach at every width (at 1280 px a
     // panel down to the bottom covered all four).
     const composer = page.getByTestId("composer");
-    for (const control of [composer.getByRole("button", { name: "Send" }), composer.getByRole("button", { name: /^Model:/ }), composer.getByRole("button", { name: /^Reasoning effort/ }), composer.getByLabel("Message")]) {
+    for (const control of [composer.getByRole("button", { name: "Send" }), composer.getByRole("button", { name: /^Mode:/ }), composer.getByLabel("Message")]) {
       const r = (await control.boundingBox())!;
       const top = await page.evaluate(([x, y]) => document.elementFromPoint(x!, y!)?.closest('[data-testid="composer"]') !== null, [r.x + r.width / 2, r.y + r.height / 2]);
       expect(top, `${await control.evaluate((el) => el.getAttribute("aria-label") ?? el.tagName)} is in reach`).toBe(true);

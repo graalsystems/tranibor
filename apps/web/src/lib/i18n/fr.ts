@@ -64,16 +64,24 @@ export const fr: Messages = {
   "ask.send": "Envoyer", // lang: fr-ok
   "ask.effort": "Effort de raisonnement", // lang: fr-ok
   "ask.effortAgents": "Par défaut", // lang: fr-ok
-  "ask.effortShort": "Effort", // lang: fr-ok
   "ask.model": "Modèle", // lang: fr-ok
-  "ask.modelChip": "Modèle : {name}", // lang: fr-ok
+  "ask.mode": "Mode", // lang: fr-ok
+  "ask.modeChip": "Mode : {name}", // lang: fr-ok
+  "ask.mode.fast": "Rapide", // lang: fr-ok
+  "ask.mode.balanced": "Équilibré", // lang: fr-ok
+  "ask.mode.thorough": "Approfondi", // lang: fr-ok
+  "ask.mode.custom": "Personnalisé", // lang: fr-ok
+  "ask.modeHint.fast": "Un choix plus léger : des réponses plus vives et moins chères, avec moins de soin.", // lang: fr-ok
+  "ask.modeHint.balanced": "Ce que l'assistant utilise de lui-même.", // lang: fr-ok
+  "ask.modeHint.thorough": "Le plus capable, avec plus de soin : plus lent, et plus cher.", // lang: fr-ok
+  "ask.modePrecise": "Choisir un modèle précis…", // lang: fr-ok
   "ask.modelDefault": "Par défaut", // lang: fr-ok
   "ask.modelDefaultNamed": "Par défaut ({name})", // lang: fr-ok
   "ask.modelDefaultHint": "Ce que l'assistant utilise si vous ne choisissez pas.", // lang: fr-ok
   "ask.modelProfile.fast": "Rapide et léger : des réponses vives, le coût le plus bas.", // lang: fr-ok
   "ask.modelProfile.balanced": "Équilibré : de bonnes réponses à un coût raisonnable.", // lang: fr-ok
   "ask.modelProfile.most_capable": "Le plus capable : les questions les plus difficiles, plus lent et plus cher.", // lang: fr-ok
-  "ask.modelChangeCost": "En changer maintenant fait relire toute la discussion : la prochaine réponse coûte plus cher.", // lang: fr-ok
+  "ask.modelChangeCost": "En changer maintenant peut faire relire toute la discussion : la prochaine réponse coûte alors plus cher.", // lang: fr-ok
   "ask.modelRefused": "Celui-ci ne peut pas servir dans cette discussion : choisissez-en un autre, ou celui par défaut.", // lang: fr-ok
   "effort.auto": "Auto", // lang: fr-ok
   "effort.low": "Faible", // lang: fr-ok
@@ -94,7 +102,30 @@ export const fr: Messages = {
   "ask.assistant": "Assistant", // lang: fr-ok
   "ask.composerLabel": "Message", // lang: fr-ok
   "ask.hint": "Entrée pour envoyer, Maj+Entrée pour passer à la ligne.", // lang: fr-ok
+  "ask.assist.count": "Résultats : {n}", // lang: fr-ok
+  "ask.mention.list": "Objets à nommer", // lang: fr-ok
+  "ask.mention.type": "Tapez un nom pour chercher un projet, un ticket, un artefact ou une base de connaissances.", // lang: fr-ok
+  "ask.mention.full": "Un message nomme dix objets au plus.", // lang: fr-ok
+  "ask.error.mention_unreadable": "Un des objets nommés avec @ n'est plus lisible. Retirez-le du message et renvoyez-le.", // lang: fr-ok
+  "ask.slash.group": "Gestes", // lang: fr-ok
+  "ask.slash.research": "recherche", // lang: fr-ok
+  "ask.slash.research.text": "Activer l'option Recherche", // lang: fr-ok
+  "ask.slash.ticket": "ticket", // lang: fr-ok
+  "ask.slash.ticket.text": "Crée un ticket : ", // lang: fr-ok
+  "ask.slash.document": "document", // lang: fr-ok
+  "ask.slash.document.text": "Rédige un document sur ", // lang: fr-ok
+  "ask.slash.summary": "résumé", // lang: fr-ok
+  "ask.slash.summary.text": "Résume ", // lang: fr-ok
+  "ask.slash.blocked": "bloqué", // lang: fr-ok
+  "ask.slash.blocked.text": "Qu'est-ce qui est bloqué, et pourquoi ?", // lang: fr-ok
+  "ask.slash.waiting": "attente", // lang: fr-ok
+  "ask.slash.waiting.text": "Qu'est-ce qui m'attend ?", // lang: fr-ok
   "ask.stop": "Arrêter", // lang: fr-ok
+  "ask.queue": "Envoyer à la fin de la réponse", // lang: fr-ok
+  "ask.queued": "En attente : envoyée à la fin de la réponse", // lang: fr-ok
+  "ask.queued.already": "Une question attend déjà.", // lang: fr-ok
+  "ask.queued.back": "Non envoyée : elle est revenue dans la zone de saisie.", // lang: fr-ok
+  "ask.mayLeave": "Vous pouvez quitter cette page : la réponse continue.", // lang: fr-ok
   "ask.stopped": "Arrêté.", // lang: fr-ok
   "ask.copy": "Copier", // lang: fr-ok
   "ask.copied": "Copié", // lang: fr-ok
@@ -358,7 +389,11 @@ export const fr: Messages = {
   "ask.allConversations": "Toutes les conversations", // lang: fr-ok
   "ask.thisConversation": "cette conversation", // lang: fr-ok
   "ask.citations": "Citations", // lang: fr-ok
-  "ask.attach": "Joindre des fichiers", // lang: fr-ok
+  "ask.attach": "Ajouter des fichiers", // lang: fr-ok
+  "ask.plus": "Ajouter", // lang: fr-ok
+  "ask.plusWarn": "Ajouter, {missing} à connecter", // lang: fr-ok
+  "ask.plusMention": "Mentionner un objet", // lang: fr-ok
+  "ask.research.off": "Retirer Recherche", // lang: fr-ok
   "ask.attachHint": "Déposez, collez ou joignez des documents et des images (PNG, JPEG, WebP, GIF) : 10 Mo au plus chacun, 20 par discussion.", // lang: fr-ok
   "ask.dropHere": "Déposez les fichiers pour les joindre", // lang: fr-ok
   "ask.fileUploading": "Envoi…", // lang: fr-ok
@@ -582,7 +617,6 @@ export const fr: Messages = {
   "ask.waiting.technical": "Une étape s'est arrêtée sur une erreur technique.", // lang: fr-ok
   "ask.scrollToEnd": "Aller au dernier message", // lang: fr-ok
   "ask.writing": "Rédaction…", // lang: fr-ok
-  "ask.effortChip": "Effort de raisonnement : {level}", // lang: fr-ok
   "ask.effortDefaultHint": "Ce que l'assistant utilise si vous ne choisissez pas.", // lang: fr-ok
   "ask.effortLevel.auto": "Auto", // lang: fr-ok
   "ask.effortLevel.low": "Faible", // lang: fr-ok
@@ -598,6 +632,7 @@ export const fr: Messages = {
   "ask.research.switchHint": "Envoyer cette question comme une recherche : elle prend quelques minutes et finit par un rapport.", // lang: fr-ok
   "ask.research.send": "Lancer la recherche", // lang: fr-ok
   "ask.research.placeholder": "Que doit trouver la recherche ?", // lang: fr-ok
+  "ask.research.textOnly": "La recherche part du texte : les fichiers restent dans la discussion.", // lang: fr-ok
   "ask.research.startFailed": "La recherche n'a pas pu démarrer.", // lang: fr-ok
   "ask.research.suggestTitle": "Envie d'aller plus loin ?", // lang: fr-ok
   "ask.research.suggestBody": "La recherche lit le web et vos documents, et rédige un rapport.", // lang: fr-ok
@@ -934,7 +969,6 @@ export const fr: Messages = {
   ...lib,
   ...home,
   ...statusbar,
-  "ask.sourcesChipWord": "Sources", // lang: fr-ok
   "ask.sourcesChip": "Sources {n}, utilisables par Ask", // lang: fr-ok
   "ask.sourcesChipWarn": "Sources {n}, utilisables par Ask, {missing} à connecter", // lang: fr-ok
   "ask.sourcesTitle": "Sources que Ask peut utiliser", // lang: fr-ok

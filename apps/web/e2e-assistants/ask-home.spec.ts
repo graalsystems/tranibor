@@ -103,24 +103,11 @@ test.describe("on a touch screen", () => {
   });
 });
 
-/**
- * The effort chip's selected words fit its box: the select is at least as wide as Chromium makes the same select
- * when it sizes it to the chosen option (`field-sizing: content`). A fixed `w-28` cut the French default label short.
- */
-async function effortFits(page: import("@playwright/test").Page): Promise<{ width: number; needed: number; text: string }> {
-  return page.getByTestId("start-effort").getByRole("combobox").evaluate((element) => {
-    const select = element as HTMLSelectElement;
-    const probe = select.cloneNode(true) as HTMLSelectElement;
-    probe.value = select.value;
-    probe.style.width = "auto";
-    probe.style.setProperty("field-sizing", "content");
-    probe.style.position = "absolute";
-    probe.style.visibility = "hidden";
-    select.parentElement!.appendChild(probe);
-    const needed = probe.getBoundingClientRect().width;
-    probe.remove();
-    return { width: select.getBoundingClientRect().width, needed, text: select.selectedOptions[0]?.textContent ?? "" };
-  });
+/** The mode's words are shown whole: nothing is cut off the chip's label. */
+async function modeFits(page: import("@playwright/test").Page, name: string, word: string) {
+  const chip = page.getByTestId("mode-chip");
+  await expect(chip).toHaveAccessibleName(name);
+  expect(await chip.getByText(word, { exact: true }).evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
 }
 
 /** The filter toggles sit on one line and need no sideways scroll. */
@@ -134,13 +121,9 @@ async function filtersOnOneLine(scope: import("@playwright/test").Locator): Prom
 test.describe("for a French reader", () => {
   test.use({ locale: "fr-FR", viewport: { width: 1440, height: 900 } });
 
-  test("the effort chip shows \"Par défaut\" whole and the filters stay on one line", async ({ page }) => { // lang: fr-ok
+  test("the mode shows its word whole and the filters stay on one line", async ({ page }) => { // lang: fr-ok
     await page.goto("/ask");
-    const select = page.getByTestId("start-effort").getByRole("combobox");
-    await expect(select).toHaveAccessibleName("Effort de raisonnement"); // lang: fr-ok
-    const fit = await effortFits(page);
-    expect(fit.text).toBe("Par défaut"); // lang: fr-ok
-    expect(fit.width).toBeGreaterThanOrEqual(fit.needed - 0.5);
+    await modeFits(page, "Mode : Équilibré", "Équilibré"); // lang: fr-ok
     const list = page.getByRole("navigation", { name: "Vos discussions" }); // lang: fr-ok
     await expect(list.getByRole("button", { name: "Épinglées" })).toBeVisible(); // lang: fr-ok
     const filters = await filtersOnOneLine(list);
@@ -163,12 +146,9 @@ test.describe("for a French reader", () => {
 test.describe("for a French reader on a phone", () => {
   test.use({ locale: "fr-FR", viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
-  test("the effort chip shows \"Par défaut\" whole and the drawer's filters stay on one line", async ({ page }) => { // lang: fr-ok
+  test("the mode shows its word whole and the drawer's filters stay on one line", async ({ page }) => { // lang: fr-ok
     await page.goto("/ask");
-    await expect(page.getByTestId("start-effort").getByRole("combobox")).toHaveAccessibleName("Effort de raisonnement"); // lang: fr-ok
-    const fit = await effortFits(page);
-    expect(fit.text).toBe("Par défaut"); // lang: fr-ok
-    expect(fit.width).toBeGreaterThanOrEqual(fit.needed - 0.5);
+    await modeFits(page, "Mode : Équilibré", "Équilibré"); // lang: fr-ok
     await page.getByRole("button", { name: "Vos discussions" }).tap(); // lang: fr-ok
     const drawer = page.getByRole("dialog", { name: "Vos discussions" }); // lang: fr-ok
     await expect(drawer.getByRole("button", { name: "Épinglées" })).toBeVisible(); // lang: fr-ok
@@ -178,13 +158,10 @@ test.describe("for a French reader on a phone", () => {
   });
 });
 
-test("in English too, the effort chip's words fit and the filters stay on one line", async ({ page }) => {
+test("in English too, the mode's word fits and the filters stay on one line", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/ask");
-  await expect(page.getByTestId("start-effort").getByRole("combobox")).toHaveAccessibleName("Reasoning effort");
-  const fit = await effortFits(page);
-  expect(fit.text).toBe("Default");
-  expect(fit.width).toBeGreaterThanOrEqual(fit.needed - 0.5);
+  await modeFits(page, "Mode: Balanced", "Balanced");
   const filters = await filtersOnOneLine(page.getByRole("navigation", { name: "Your discussions" }));
   expect(new Set(filters.tops).size).toBe(1);
   expect(filters.overflow).toBeLessThanOrEqual(0);

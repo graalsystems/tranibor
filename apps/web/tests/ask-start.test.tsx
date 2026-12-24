@@ -46,6 +46,12 @@ function wrap(ui: ReactNode) {
   return render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{ui}</QueryClientProvider>);
 }
 
+/** The exact effort, in the mode's menu: these tests list no model, so the menu is that list itself. */
+function chooseEffort(level: string) {
+  fireEvent.click(screen.getByTestId("mode-chip"));
+  fireEvent.click(screen.getByRole("menuitemradio", { name: level }));
+}
+
 const file = (name: string) => new File(["# notes"], name, { type: "text/markdown" });
 
 afterEach(() => {
@@ -182,9 +188,8 @@ describe("the Ask home (S63-90)", () => {
     let settle: (value: unknown) => void = () => undefined;
     mocks.updateConversation.mockReturnValue(new Promise((resolve) => (settle = resolve)));
     wrap(<AskPage />);
-    const chip = within(screen.getByTestId("start-effort")).getByRole("combobox", { name: "Reasoning effort" });
-    expect(chip).toHaveValue("");
-    fireEvent.change(chip, { target: { value: "high" } });
+    expect(screen.getByTestId("mode-chip")).toHaveAccessibleName("Mode: Balanced");
+    chooseEffort("High");
     fireEvent.change(screen.getByLabelText("Message"), { target: { value: "Think hard" } });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     await waitFor(() => expect(mocks.updateConversation).toHaveBeenCalledExactlyOnceWith("new1", { effort: "high" }));
@@ -197,42 +202,17 @@ describe("the Ask home (S63-90)", () => {
     expect(takeHandOver("new1")).toEqual({ text: "Think hard", files: [] });
   });
 
-  it("names the effort chip in sight, and its levels in the reader's words", () => {
-    wrap(<AskPage />);
-    const chip = within(screen.getByTestId("start-effort"));
-    expect(screen.getByTestId("start-effort-cue")).toHaveTextContent("Effort");
-    const select = chip.getByRole("combobox", { name: "Reasoning effort" });
-    expect(within(select).getAllByRole("option").map((o) => o.textContent)).toEqual(["Default", "Auto", "Low", "Medium", "High", "Max"]);
-    expect(within(select).getByRole("option", { name: "Auto" })).toHaveAttribute("title", "The assistant decides how long it thinks.");
-  });
-
-  it("reads the effort chip in French: the options and their hints come from the catalogue", () => {
+  it("reads an exact effort as Custom, and lists the levels and their hints in French", () => {
     window.localStorage.setItem(LOCALE_KEY, "fr");
     wrap(<AskPage />);
-    const select = within(screen.getByTestId("start-effort")).getByRole("combobox", { name: "Effort de raisonnement" });
-    expect(screen.getByTestId("start-effort-cue")).toHaveTextContent("Effort");
-    expect(within(select).getAllByRole("option").map((o) => o.textContent)).toEqual(["Par défaut", "Auto", "Faible", "Moyen", "Élevé", "Max"]); // lang: fr-ok
-    const hints = within(select).getAllByRole("option").map((o) => o.getAttribute("title") ?? "");
-    expect(hints.slice(1)).toEqual([
-      "L'assistant décide du temps de réflexion.", // lang: fr-ok
-      "Des réponses rapides, le moins de réflexion.", // lang: fr-ok
-      "Un équilibre entre vitesse et soin.", // lang: fr-ok
-      "Plus de réflexion : plus lent et plus cher.", // lang: fr-ok
-      "Le maximum possible : le plus lent et le plus cher.", // lang: fr-ok
-    ]);
-    fireEvent.change(select, { target: { value: "high" } });
-    expect(select).toHaveAttribute("title", "Plus de réflexion : plus lent et plus cher."); // lang: fr-ok
-  });
-
-  it("sizes the effort chip to its words, never a fixed width that cut the French \"Par défaut\"", () => { // lang: fr-ok
-    window.localStorage.setItem(LOCALE_KEY, "fr");
-    wrap(<AskPage />);
-    const select = within(screen.getByTestId("start-effort")).getByRole("combobox", { name: "Effort de raisonnement" });
-    // The field's own `w-full` would fill a fixed box; the chip is as wide as its longest choice (measured in
-    // Chromium by `e2e-assistants/ask-home.spec.ts`).
-    expect(select).toHaveClass("w-auto");
-    expect(select).not.toHaveClass("w-full");
-    expect(select.parentElement).toBe(screen.getByTestId("start-effort"));
+    const chip = screen.getByTestId("mode-chip");
+    expect(chip).toHaveAccessibleName("Mode : Équilibré"); // lang: fr-ok
+    fireEvent.click(chip);
+    const levels = screen.getAllByRole("menuitemradio");
+    expect(levels.map((l) => document.getElementById(l.getAttribute("aria-labelledby")!)!.textContent)).toEqual(["Par défaut", "Auto", "Faible", "Moyen", "Élevé", "Max"]); // lang: fr-ok
+    expect(levels[4]).toHaveAccessibleDescription("Plus de réflexion : plus lent et plus cher."); // lang: fr-ok
+    fireEvent.click(levels[4]!);
+    expect(chip).toHaveAccessibleName("Mode : Personnalisé · Par défaut"); // lang: fr-ok
   });
 
   it("sends no effort when the default is kept", async () => {
@@ -248,7 +228,7 @@ describe("the Ask home (S63-90)", () => {
     mocks.uploadConversationFile.mockRejectedValueOnce(new Error("network")).mockResolvedValueOnce({ id: "f1", name: "notes.md", state: "ready" });
     wrap(<AskPage />);
     fireEvent.drop(screen.getByTestId("start-composer"), { dataTransfer: { types: ["Files"], files: [file("notes.md")] } });
-    fireEvent.change(screen.getByRole("combobox", { name: "Reasoning effort" }), { target: { value: "low" } });
+    chooseEffort("Low");
     fireEvent.change(screen.getByLabelText("Message"), { target: { value: "Read this" } });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     expect(await screen.findByText("The upload did not go through. Check your connection and try again.")).toBeInTheDocument();
@@ -260,7 +240,7 @@ describe("the Ask home (S63-90)", () => {
   it("says so when the effort cannot be set, and keeps the person on the home", async () => {
     mocks.updateConversation.mockRejectedValue(new Error("422"));
     wrap(<AskPage />);
-    fireEvent.change(screen.getByRole("combobox", { name: "Reasoning effort" }), { target: { value: "max" } });
+    chooseEffort("Max");
     fireEvent.change(screen.getByLabelText("Message"), { target: { value: "Hello" } });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("The discussion could not be opened. Try again.");

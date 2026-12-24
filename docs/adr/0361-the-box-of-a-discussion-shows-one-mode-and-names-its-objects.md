@@ -1,6 +1,6 @@
 # 0361 — The box of a discussion shows one mode, and a message names its objects
 
-- **Status**: proposed, 2026-12-23 (product owner's request of the same day: a review of the Ask screen beside
+- **Status**: accepted, 2026-12-24 (proposed on 2026-12-23, product owner's request of the same day: a review of the Ask screen beside
   another vendor's assistant pane, then "do everything" on its recommendations); stories S63-166 to S63-176
 - **Concerns**: the console's Ask box on the home and in a discussion (`components/ask/`), `GET /me/suggestions`,
   `GET /me/conversations/models`, `ConversationMessageCreate.mentions`, `ConversationMessage.mentions`; amends the

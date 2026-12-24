@@ -43,13 +43,13 @@ export const ALLOWED_DETAILS: Record<string, string> = {
 };
 
 /**
- * S63-92 (ADR 0327, asked for by the product owner): the person chooses the model of a discussion, so the chip
- * that does it says what it chooses, by its name and its accessible label only. "model" stays banned in every
- * other message, the chip's own lines included.
+ * S63-92 (ADR 0327, asked for by the product owner): the person chooses the model of a discussion, so what does it
+ * says what it chooses: the list's title and, in the mode's menu (ADR 0361 §2), the entry that opens the list.
+ * "model" stays banned in every other message.
  */
 export const ALLOWED_MODEL_CHOICE: Record<string, string> = {
   "ask.model": "Model|Modèle", // lang: fr-ok
-  "ask.modelChip": "Model: {name}|Modèle : {name}", // lang: fr-ok
+  "ask.modePrecise": "Choose a precise model…|Choisir un modèle précis…", // lang: fr-ok
 };
 
 const found = (words: string[], text: string) => words.filter((w) => new RegExp(`(?<![\\p{L}])${w}(?![\\p{L}])`, "iu").test(text));

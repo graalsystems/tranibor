@@ -2,22 +2,19 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Gauge } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useId, useRef, useState, type ReactNode } from "react";
-import { EffortSelect } from "@/components/effort-select";
 import { openDiscussion } from "@/lib/ask-api";
 import { aboutOf, EVERYTHING, type Focus } from "@/lib/ask-focus";
 import { handOver } from "@/lib/ask-handoff";
 import { assistantsApi } from "@/lib/assistants-api";
 import { cn } from "@/lib/cn";
 import { isImageName } from "@/lib/discussion-files";
-import type { Effort } from "@/lib/types";
 import type { ConversationUpdate } from "@tranibor/contracts/api";
-import { SourcesChip } from "./sources-chip";
-import { isModelRefusal, ModelChip, useConversationModels } from "./model-chip";
+import { isModelRefusal, ModeChip, useConversationModels, type Choice } from "./mode-chip";
 import { SuggestionChips } from "./suggestions";
-import { Composer, type ComposerHandle } from "./composer";
+import { Composer, type ComposerHandle, type ComposerSendOptions } from "./composer";
+import { ComposerAssist } from "./assist/composer-assist";
 import { usePendingFiles } from "./use-pending-files";
 import { useMessages, type MessageKey } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
@@ -52,12 +49,11 @@ export interface AskStartProps {
  * to start from. What is typed and not sent is kept for the tab. Sending opens a discussion
  * (`POST /me/conversations` in the current organisation, never reusing one), uploads the files given here to it,
  * hands the message over in memory and goes to `/ask/<id>`, where it is sent and its answer streams. A file that
- * fails keeps the person here, the discussion already opened is the one the next attempt uses. The reasoning
- * effort chosen here is set on the discussion (`PATCH`, ADR 0255) before the message is handed over, so the first
- * answer already runs at it; the default (the agent's) sends nothing. The model chosen here (S63-92, ADR 0327) is
- * sent with the opening (`POST`), so a model the discussion may not be given is refused before any discussion
- * exists, keeps the person here and says so; one changed after the opening (a retry after a failed file) goes with
- * the effort, in the `PATCH`. With Research on, the hand-over says so: the discussion starts the research job with the
+ * fails keeps the person here, the discussion already opened is the one the next attempt uses. The mode chosen here
+ * (ADR 0361 §2) is held until the opening: its model (S63-92, ADR 0327) goes with the `POST`, so one the discussion
+ * may not be given is refused before any discussion exists, keeps the person here and says so; its effort (ADR 0255)
+ * is set by a `PATCH` before the message is handed over, so the first answer already runs at it, and a model changed
+ * after the opening (a retry after a failed file) goes with it. Balanced, the default, sends nothing. With Research on, the hand-over says so: the discussion starts the research job with the
  * text instead of a turn (S63-78).
  */
 export function AskStart({ variant = "page", focus = EVERYTHING, controls }: AskStartProps = {}) {
@@ -68,14 +64,11 @@ export function AskStart({ variant = "page", focus = EVERYTHING, controls }: Ask
   const [opening, setOpening] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [research, setResearch] = useState(false);
-  // null: the discussion follows its agent's effort (the default, nothing to send).
-  const [effort, setEffort] = useState<Effort | null>(null);
+  // null and null: the assistant version's own model and effort (the default, nothing to send).
+  const [choice, setChoice] = useState<Choice>({ model: null, effort: null });
   const opened = useRef<string | null>(null);
-  // The effort the opened discussion carries already: a retry after a failed file does not set it twice.
-  const applied = useRef<Effort | null>(null);
-  // null: the assistant version's model (the default, nothing to send); the one set already, as for the effort.
-  const [model, setModel] = useState<string | null>(null);
-  const appliedModel = useRef<string | null>(null);
+  // What the opened discussion carries already: a retry after a failed file does not set it twice.
+  const applied = useRef<Choice>({ model: null, effort: null });
   const models = useConversationModels({ org: org || null });
   const files = usePendingFiles();
   const composer = useRef<ComposerHandle>(null);
@@ -92,26 +85,26 @@ export function AskStart({ variant = "page", focus = EVERYTHING, controls }: Ask
   });
 
   /** Opens the discussion and hands it the message; false when it stays here, with the text in its box. */
-  async function start(value: string): Promise<boolean> {
+  async function start(value: string, options?: ComposerSendOptions): Promise<boolean> {
     setOpening(true);
     setError(null);
     try {
+      const { model, effort } = choice;
       let id = opened.current;
       if (!id) {
         const conversation = await openDiscussion(focus, { org: org || undefined, ...(model ? { model } : {}) });
         id = conversation.id;
         opened.current = id;
-        appliedModel.current = model;
+        applied.current = { model, effort: null };
         client.setQueryData(["conversation", id], conversation);
         void client.invalidateQueries({ queryKey: ["my-conversations"] });
       }
       const change: ConversationUpdate = {};
-      if (effort !== applied.current) change.effort = effort;
-      if (model !== appliedModel.current) change.model = model;
+      if (effort !== applied.current.effort) change.effort = effort;
+      if (model !== applied.current.model) change.model = model;
       if (Object.keys(change).length > 0) {
         client.setQueryData(["conversation", id], await assistantsApi.updateConversation(id, change));
-        applied.current = effort;
-        appliedModel.current = model;
+        applied.current = choice;
       }
       const sent = await files.upload(id);
       if (sent === null) {
@@ -125,6 +118,7 @@ export function AskStart({ variant = "page", focus = EVERYTHING, controls }: Ask
         files: sent.map((f) => f.id as string),
         ...(images.length > 0 ? { images } : {}),
         ...(research ? { research: true } : {}),
+        ...(options?.mentions ? { mentions: options.mentions } : {}),
       });
       router.push(`/ask/${encodeURIComponent(id)}`);
       return true;
@@ -151,6 +145,7 @@ export function AskStart({ variant = "page", focus = EVERYTHING, controls }: Ask
       <Composer
         ref={composer}
         variant="start"
+        assist={ComposerAssist}
         glow={hero}
         focusOnMount
         kept={org ? `start.${hero ? "home" : "ask"}:${org}` : undefined}
@@ -158,23 +153,12 @@ export function AskStart({ variant = "page", focus = EVERYTHING, controls }: Ask
         locked={opening}
         files={{ pending: files }}
         research={{ on: research, onChange: setResearch }}
+        sources={{ disabled: opening }}
         placeholder={t("ask.home.placeholder")}
         onSend={start}
         tools={
           <>
-            {/* A compact chip: the effort the whole discussion starts with, the thread can change it later. The icon
-                and the word say what the choice is about; the select's own name stays the full "Reasoning effort". */}
-            <div className="flex items-center gap-1 text-xs text-ink-muted" data-testid="start-effort">
-              <Gauge size={16} aria-hidden className="shrink-0" />
-              <span aria-hidden data-testid="start-effort-cue">
-                {t("ask.effortShort")}
-              </span>
-              {/* No fixed width: the select is as wide as its longest choice, in either language (a `w-28` box cut
-                  the French default label short). */}
-              <EffortSelect compact label={t("ask.effort")} value={effort} inherit={t("ask.effortAgents")} disabled={opening} onChange={setEffort} />
-            </div>
-            <ModelChip models={models.data} value={model} disabled={opening} onChange={setModel} />
-            <SourcesChip disabled={opening} />
+            <ModeChip models={models.data} {...choice} disabled={opening} onChange={(change) => setChoice((now) => ({ ...now, ...change }))} />
             {controls}
           </>
         }

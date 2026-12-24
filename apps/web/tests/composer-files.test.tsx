@@ -199,7 +199,7 @@ describe("file chips", () => {
 
   it("are not offered by a box that has no discussion (editing the last question)", () => {
     wrap(<Composer onSend={vi.fn()} />);
-    expect(screen.queryByRole("button", { name: "Attach files" })).not.toBeInTheDocument();
+    expect(screen.queryByTestId("plus-menu")).not.toBeInTheDocument();
   });
 });
 

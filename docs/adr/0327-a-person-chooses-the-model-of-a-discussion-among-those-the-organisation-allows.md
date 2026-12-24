@@ -9,6 +9,8 @@
   [ADR 0257](0257-permissions-are-rules-a-person-can-read.md) (`model(...)` rules) and mirrors
   [ADR 0255](0255-an-agent-a-step-and-a-conversation-carry-a-reasoning-effort.md) §2 (a conversation's effort)
 
+> **Amended by [ADR 0361](0361-the-box-of-a-discussion-shows-one-mode-and-names-its-objects.md)** (2026-12-23): the screen — the Ask box shows one mode (a model and an effort) in place of the model's chip; the exact model stays one step away, in the same menu. The rules and the API are unchanged.
+
 ## Context
 
 A discussion runs on the model its assistant version names (`profile:standard` for Ask), resolved once when

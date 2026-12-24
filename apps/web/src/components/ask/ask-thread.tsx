@@ -15,9 +15,10 @@ import { useMessages } from "@/lib/i18n";
 import { hasReport, isResearchProposal } from "@/lib/research";
 import { sayPhrase } from "./phrase";
 import { carriesFiles, Composer, type ComposerHandle } from "./composer";
-import { EffortChip } from "./effort-chip";
-import { SourcesChip } from "./sources-chip";
-import { isModelRefusal, ModelChip, useConversationModels } from "./model-chip";
+import { ComposerAssist, MentionOrg } from "./assist/composer-assist";
+import { Mentioned } from "./assist/mentioned";
+import { mentionsIn, type Mention, MENTIONS_MAX } from "@/lib/mentions";
+import { isModelRefusal, ModeChip, useConversationModels, type Choice } from "./mode-chip";
 import { SuggestionChips, useDiscussionSuggestions } from "./suggestions";
 import { useFocusTicket } from "./use-focus-ticket";
 import { PrepareAnswer } from "./prepare-answer";
@@ -32,7 +33,7 @@ import { MessageActions } from "./message-actions";
 import { NextGestures } from "./next-gestures";
 import { ResearchCards, ReportSummary, SuggestedResearch, jobsKey } from "./research-card";
 import { ReachLine, SourceList } from "./source-list";
-import { StepList } from "./step-list";
+import { LongAnswer, StepList } from "./step-list";
 import { useAutoScroll } from "./use-auto-scroll";
 import { useFirstMessage } from "./use-first-message";
 import { useLateDetails } from "./use-late-details";
@@ -200,16 +201,16 @@ function Answer({
   );
 }
 
-/** The first line of the note the API adds to a message that attaches files (`ATTACHMENT_NOTE_OPENING`). */
-const ATTACHMENT_NOTE = "\n\n[Files attached to this message.";
+/** The notes the API ends a message with for the model: what it attaches, then what it mentions (S63-170). */
+const NOTES = ["\n\n[Files attached to this message.", "\n\n[Objects this message is about."];
 
-/** The same for the objects a message mentions (`MENTION_NOTE_OPENING`, S63-170). */
-const MENTION_NOTE = "\n\n[Objects this message is about.";
-
-/** What the person wrote, without the notes the API added for the model about what it attaches and mentions. */
+/** What the person wrote, without those notes. One they quote, with prose after it, is theirs: the API's own rule
+ * (`without_trailing_note`). */
 export function spoken(content: string): string {
-  const at = [ATTACHMENT_NOTE, MENTION_NOTE].map((note) => content.indexOf(note)).filter((i) => i >= 0);
-  return at.length ? content.slice(0, Math.min(...at)) : content;
+  const at = Math.max(...NOTES.map((note) => content.lastIndexOf(note)));
+  const lines = content.slice(at + 2).split("\n").slice(1);
+  if (at < 0 || lines.some((line) => line.trim() && !line.trimStart().startsWith("- "))) return content;
+  return spoken(content.slice(0, at));
 }
 
 /**
@@ -221,6 +222,7 @@ function Question({
   at,
   conversation,
   images = [],
+  mentions,
   onEdit,
   onRetry,
 }: {
@@ -228,6 +230,7 @@ function Question({
   at?: string | null;
   conversation: string;
   images?: readonly string[];
+  mentions?: readonly Mention[];
   onEdit?: () => void;
   onRetry?: () => void;
 }) {
@@ -242,7 +245,7 @@ function Question({
       </h2>
       <MessageImages conversation={conversation} ids={images} />
       <div className="ml-auto max-w-[85%] rounded-xl border border-primary-line bg-primary-subtle px-4 py-2.5 text-[15px] leading-6 break-words whitespace-pre-wrap text-ink">
-        {spoken(content)}
+        <Mentioned text={spoken(content)} mentions={mentions} />
       </div>
       {at && (
         <div className="flex justify-end">
@@ -279,11 +282,14 @@ export function AskThread({
   openArtifact?: { id: string; version: number } | null;
 }) {
   const { t } = useMessages();
-  const turn = useTurn(id);
+  const composer = useRef<ComposerHandle>(null);
+  // A question written during the answer is the box's: it is told how the answer ended (ADR 0361 §7).
+  const turn = useTurn(id, (ok) => composer.current?.ended(ok));
   const client = useQueryClient();
   const ticket = useFocusTicket(conversation);
-  const composer = useRef<ComposerHandle>(null);
   const [editing, setEditing] = useState(false);
+  // An edit the API refused before its turn: the editor opens again on it, nothing is typed twice.
+  const [refused, setRefused] = useState<{ text: string; mentions: Mention[] } | null>(null);
   const [dragging, setDragging] = useState(false);
   const [research, setResearch] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
@@ -291,27 +297,17 @@ export function AskThread({
   // panel shows the one-click card too.
   const actions = useQuery({ queryKey: ["conversation-actions", id], queryFn: () => assistantsApi.conversationActions(id) });
   const suggested = (actions.data?.items ?? []).filter((a) => a.status === "proposed" && isResearchProposal(a));
-  const [effortError, setEffortError] = useState<string | null>(null);
-  // The choice is kept on the conversation (ADR 0255): every turn after reads it, from any tab.
-  async function chooseEffort(effort: ReturnType<typeof effortOf>) {
-    setEffortError(null);
-    try {
-      await assistantsApi.updateConversation(id, { effort });
-      await client.invalidateQueries({ queryKey: ["conversation", id] });
-    } catch (cause) {
-      setEffortError(cause instanceof Error ? cause.message : t("ask.turnFailed"));
-    }
-  }
-  // The model, as the effort (S63-92, ADR 0327): kept on the conversation, from its next turn on.
+  // The mode (ADR 0361 §2) is the discussion's model and effort, written in one PATCH and kept on the conversation
+  // (ADR 0255, ADR 0327): every turn after reads them, from any tab.
   const models = useConversationModels({ conversation: id });
-  const [modelError, setModelError] = useState<string | null>(null);
-  async function chooseModel(model: string | null) {
-    setModelError(null);
+  const [choiceError, setChoiceError] = useState<string | null>(null);
+  async function choose(change: Partial<Choice>) {
+    setChoiceError(null);
     try {
-      client.setQueryData(["conversation", id], await assistantsApi.updateConversation(id, { model }));
+      client.setQueryData(["conversation", id], await assistantsApi.updateConversation(id, change));
       await client.invalidateQueries({ queryKey: ["conversation", id] });
     } catch (cause) {
-      setModelError(isModelRefusal(cause) ? t("ask.modelRefused") : cause instanceof Error ? cause.message : t("ask.turnFailed"));
+      setChoiceError(isModelRefusal(cause) ? t("ask.modelRefused") : cause instanceof Error ? cause.message : t("ask.turnFailed"));
     }
   }
   const messages = conversation?.messages ?? [];
@@ -320,6 +316,14 @@ export function AskThread({
   const kinds = messages.map((m) => (hasReport(m) ? "report" : m.role));
   const lastUser = kinds.lastIndexOf("user");
   const lastAnswer = kinds.lastIndexOf("assistant");
+  // A Retry names nothing: the server keeps what the message it replaces names.
+  const naming = turn.pendingMentions ?? (turn.replacing ? messages[lastUser]?.mentions : undefined);
+  const asked =
+    turn.pending !== null
+      ? { text: turn.pending, mentions: naming }
+      : lastUser >= 0
+        ? { text: spoken(messages[lastUser]!.content), mentions: messages[lastUser]!.mentions }
+        : undefined;
   const reportAfter = kinds.slice(Math.max(lastUser, lastAnswer) + 1).some((k) => k === "report");
   const shown = turn.replacing && lastUser >= 0 ? messages.slice(0, lastUser) : messages;
   const idle = !turn.busy && !turn.following;
@@ -360,15 +364,16 @@ export function AskThread({
       void startResearch(first.text).then((started) => {
         if (started) return;
         setResearch(true);
-        composer.current?.giveBack(first.text);
+        composer.current?.giveBack(first.text, first.mentions);
       });
       return;
     }
     // A message the API refuses before its turn (a model that does not read the images, S63-93) goes back
     // to the box, as a typed one does: the home it was written on is gone.
-    const options = first.files.length ? { files: first.files, images: first.images ?? [] } : undefined;
+    const { files, images = [], mentions } = first;
+    const options = files.length || mentions ? { files, images, mentions } : undefined;
     void turn.send(first.text, options).then((started) => {
-      if (started === false) composer.current?.giveBack(first.text);
+      if (started === false) composer.current?.giveBack(first.text, first.mentions);
     });
   });
 
@@ -398,10 +403,24 @@ export function AskThread({
 
   // The question in its own words, without the note the API added about its files; no `files`: the server keeps
   // those of the message it replaces.
-  function retry(content: string) {
+  function retry(content: string, mentions?: Mention[]) {
     pin();
     setEditing(false);
-    void turn.send(spoken(content), { replaceLast: true });
+    setRefused(null);
+    return turn.send(spoken(content), { replaceLast: true, mentions });
+  }
+
+  // An edit names what its text still names, and keeps a mention the replaced text never wrote (sent by another client).
+  function edit(text: string, named: Mention[], former: { content: string; mentions?: Mention[] }) {
+    // Refused once, it names only what it writes: the person cannot remove what they do not see.
+    const unwritten = refused ? [] : (former.mentions ?? []).filter((m) => !mentionsIn(spoken(former.content), [m]).length);
+    const mentions = [...named, ...unwritten].slice(0, MENTIONS_MAX);
+    // `[]` when the last one was removed: left out, the server would keep it.
+    void retry(text, mentions.length || former.mentions?.length ? mentions : undefined).then((started) => {
+      if (started !== false) return;
+      setRefused({ text, mentions: named });
+      setEditing(true);
+    });
   }
 
   // Files dropped or pasted anywhere on the thread go to the box; the box handles its own (and says so).
@@ -439,8 +458,9 @@ export function AskThread({
   }, []);
 
   return (
-    // Dropping and pasting files on the thread are shortcuts; the paperclip is the keyboard path.
-    // eslint-disable-next-line jsx-a11y/no-static-element-interactions
+    <MentionOrg.Provider value={conversation?.org ?? undefined}>
+    {/* Dropping and pasting files on the thread are shortcuts; the box's + menu is the keyboard path. */}
+    {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions */}
     <div
       className={cn("relative mx-auto flex w-full max-w-3xl flex-1 flex-col", dragging && "rounded-md outline-2 outline-offset-4 outline-primary outline-dashed")}
       data-testid="ask-thread"
@@ -487,12 +507,17 @@ export function AskThread({
               return (
                 <Composer
                   key={index}
-                  initial={spoken(m.content)}
+                  initial={refused?.text ?? spoken(m.content)}
                   focusOnMount
                   hint={false}
                   sendLabel={t("ask.editSend")}
-                  onCancel={() => setEditing(false)}
-                  onSend={retry}
+                  onCancel={() => {
+                    setEditing(false);
+                    setRefused(null);
+                  }}
+                  assist={ComposerAssist}
+                  initialMentions={refused?.mentions ?? m.mentions}
+                  onSend={(text, options) => edit(text, options?.mentions ?? [], m)}
                 />
               );
             return (
@@ -502,8 +527,9 @@ export function AskThread({
                 at={m.at}
                 conversation={id}
                 images={m.images}
+                mentions={m.mentions}
                 onEdit={isLastUser && idle && !reportAfter ? () => setEditing(true) : undefined}
-                onRetry={isLastUser && idle && lastExchangeEnds && !reportAfter ? () => retry(m.content) : undefined}
+                onRetry={isLastUser && idle && lastExchangeEnds && !reportAfter ? () => void retry(m.content) : undefined}
               />
             );
           }
@@ -536,7 +562,7 @@ export function AskThread({
             />
           );
         })}
-        {turn.pending && <Question content={turn.pending} conversation={id} images={turn.pendingImages} />}
+        {turn.pending && <Question content={turn.pending} conversation={id} images={turn.pendingImages} mentions={naming} />}
         {(turn.busy || turn.following) && (
           <article className="flex gap-3 sm:gap-4" data-role="assistant" data-testid="answer-live">
             <Mark live={!turn.text} />
@@ -551,6 +577,7 @@ export function AskThread({
               )}
               <SourceList sources={turn.sources} idPrefix="live-" />
               <ReachLine reach={turn.reach} />
+              {turn.since !== null && <LongAnswer since={turn.since} />}
             </div>
           </article>
         )}
@@ -579,21 +606,29 @@ export function AskThread({
         key={id}
         sticky
         ref={composer}
+        assist={ComposerAssist}
         files={{ conversation: id, ticket }}
         kept={id}
+        recall={asked}
         busy={turn.busy || turn.following}
         onStop={() => void turn.stop()}
         research={{ on: research, onChange: setResearch }}
+        sources={{ conversation: id, returnTo: `/ask/${id}`, disabled: !idle }}
         onSend={(text, options) => {
           pin();
-          if (research) return startResearch(text);
-          return turn.send(text, options?.files.length ? options : undefined);
+          if (options?.research) return startResearch(text);
+          return turn.send(text, options?.files.length || options?.mentions ? options : undefined);
         }}
         tools={
           <>
-            <EffortChip value={effortOf(conversation?.effort)} disabled={!idle} onChange={(effort) => void chooseEffort(effort)} />
-            <ModelChip models={models.data} value={conversation?.model ?? null} started={messages.length > 0} disabled={!idle} onChange={(model) => void chooseModel(model)} />
-            <SourcesChip conversation={id} returnTo={`/ask/${id}`} disabled={!idle} />
+            <ModeChip
+              models={models.data}
+              model={conversation?.model ?? null}
+              effort={effortOf(conversation?.effort)}
+              started={messages.length > 0}
+              disabled={!idle}
+              onChange={(change) => void choose(change)}
+            />
           </>
         }
         above={
@@ -613,19 +648,15 @@ export function AskThread({
             )}
             {idle && <PrepareAnswer onPrepare={prepare} />}
             <BudgetLine budget={conversation?.budget} />
-            {effortError && (
+            {choiceError && (
               <p className="px-3 text-xs text-danger-text" role="alert">
-                {effortError}
-              </p>
-            )}
-            {modelError && (
-              <p className="px-3 text-xs text-danger-text" role="alert">
-                {modelError}
+                {choiceError}
               </p>
             )}
           </>
         }
       />
     </div>
+    </MentionOrg.Provider>
   );
 }
