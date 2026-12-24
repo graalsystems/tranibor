@@ -81,6 +81,7 @@ from ..services.turn_follow import (
     run_of,
     start_turn,
 )
+from ..services.usage_activity import person_door
 
 router = APIRouter(tags=["agents"])
 
@@ -382,6 +383,7 @@ async def send_my_conversation_message(
         images,
         replace_last=body.replace_last,
         mentions=named,
+        door=person_door(session, principal.user_id),
     )
     if body.stream:
         return EventSourceResponse(_sent(run, detach=body.detach))

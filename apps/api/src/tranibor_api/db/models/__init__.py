@@ -129,6 +129,8 @@ from .skills import ScopedSkill, ScopedSkillVersion, Skill, SkillShareRequest, S
 from .spaces import OrgSpacePolicy as OrgSpacePolicy  # re-exported: the index is at its 400 lines
 from .tasks import Delegation, TaskEvent, TaskSubscription
 from .tool_offers import ToolOffer
+from .usage import UsageActivity as UsageActivity
+from .usage import UsageMonthRow as UsageMonthRow
 from .work_item_dependencies import WorkItemDependency
 from .work_items import (
     PERSON_SESSION_CREDENTIALS,
