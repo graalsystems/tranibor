@@ -85,6 +85,13 @@ review, and set the connector's merge queue option to match the repository.
 **Settings › Connections › Notifications** holds the Slack channel and the e-mail addresses the project
 notifies: a decision or a task waiting for someone, a decision still waiting, a finding an agent recorded.
 
+A person is also told in person, through the channels their organisation offers (**Administration ›
+Notifications**) in the order they chose on **My account**. A step that names a person tells that person. A
+step its group may answer tells each member of the group who may decide it: at once when no person is named,
+once the time allowed has passed otherwise. Each member is told once, and not at all once someone has decided
+or when they may not read the work item. A group of more than 50 such members is not told one by one (the
+installation's `TRANIBOR_NOTICE_GROUP_LIMIT`; 0 tells no group member).
+
 ## Declare an organisation connector
 
 **Connectors › Installed** is a table of the organisation's connectors, its MCP servers and its business

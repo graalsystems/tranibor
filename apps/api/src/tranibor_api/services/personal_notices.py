@@ -11,6 +11,8 @@
   `version_ready_of` tells an artifact's owner that a later version waits for them to publish it
   (`artifact_version_ready`, ADR 0335), or that a scheduled run of their automation wrote one (ADR 0356 §6),
   readers or not: its line names the output and version numbers.
+- **`tell_the_step`** tells the person a step names and, when its group may answer it, each member of that
+  group who may decide it (ADR 0246, amendment of 2026-12-24).
 - **`deliver_due`** is the API loop's: it claims the rows due (`FOR UPDATE SKIP LOCKED`), closes `moot` the
   ones whose thing no longer waits for the person, and tries the person's channels in their order. A channel
   answers `sent`, `not_reachable` (the next channel at once) or fails (retried with a growing delay, five
@@ -61,7 +63,8 @@ from ..db.session import in_platform_scope, release_connection, session_scope
 from ..extensions import declared_notice_kind
 from ..logging import get_logger
 from ..tenant_host import org_base_url
-from .human_assignee import StepAssignee, assignee_of_the_request
+from .human_assignee import StepAssignee, assignee_of_the_request, sla_passed
+from .human_groups import members_of_group
 
 log = get_logger("tranibor.personal_notices")
 
@@ -366,36 +369,73 @@ async def tell_the_step(
     kind: str = HUMAN_STEP,
     assignee: StepAssignee | None = None,
 ) -> bool:
-    """Queue the notice of a request for the person it is addressed to (`assignee`, else the request's own),
-    and nobody else: a step addressed to a group alone queues nothing, an address that names no member is
-    journaled `notice.no_addressee`. Never raises."""
+    """Queue the notices of a request (`assignee`, else the request's own): for the person it names and, when
+    its group may answer it now (no person named, or their SLA passed), for each member of the group who may
+    decide it. A group member is told once per request, as `human_step`, whatever `kind` says: the reminder is
+    the named person's. An address that names no member is journaled `notice.no_addressee`. Never raises."""
     try:
         who = assignee if assignee is not None else await assignee_of_the_request(session, item, row)
-        if who is None or not who.user:
+        if who is None or not (who.user or who.group):
             return False
         project = await session.get(Project, item.project_id)
         if project is None:
             return False
-        member = await member_by_address(session, project.org_id, who.user)
-        if member is None:
+        person = await member_by_address(session, project.org_id, who.user) if who.user else None
+        if who.user and person is None:
             log.info("notice.no_addressee", request_id=row.id, kind=kind)
+        recipients: list[tuple[str, str]] = [(person.id, kind)] if person is not None else []
+        if who.group and (who.user is None or sla_passed(row)):
+            named = person.id if person is not None else None
+            recipients += [
+                (user_id, HUMAN_STEP)
+                for user_id in await _group_to_tell(session, project, row, who.group)
+                if user_id != named
+            ]
+        if not recipients:
             return False
         organisation = await session.get(Organization, project.org_id)
         base = await org_base_url(organisation.slug if organisation is not None else None)
-        payload = payload_of(
-            kind,
-            project_slug=project.slug,
-            tracker_key=item.tracker_key,
-            url=f"{base}/p/{project.slug}/items/{item.id}",
-            marked=is_marked(item),
-            request_id=row.id,
-        )
-        return await queue(
-            session, org_id=project.org_id, user_id=member.id, kind=kind, reference=row.id, payload=payload
-        )
+        told = False
+        for user_id, its_kind in recipients:
+            payload = payload_of(
+                its_kind,
+                project_slug=project.slug,
+                tracker_key=item.tracker_key,
+                url=f"{base}/p/{project.slug}/items/{item.id}",
+                marked=is_marked(item),
+                request_id=row.id,
+            )
+            told |= await queue(
+                session,
+                org_id=project.org_id,
+                user_id=user_id,
+                kind=its_kind,
+                reference=row.id,
+                payload=payload,
+            )
+        return told
     except Exception as error:
         log.warning("notice.queue_failed", kind=kind, error=f"{type(error).__name__}: {error}"[:200])
         return False
+
+
+async def _group_to_tell(session: AsyncSession, project: Project, row: HumanRequest, group: str) -> list[str]:
+    """The members of a step's group whose role lets them decide it, by user id; none above the limit
+    (`TRANIBOR_NOTICE_GROUP_LIMIT`): a very large group is told by the project's channels, not one by one.
+    What else the decision asks (reading the work item, a restricted base) is judged at delivery."""
+    limit = get_settings().notice_group_limit
+    if limit <= 0:
+        return []
+    async with in_platform_scope(session):
+        organisation = await session.get(Organization, project.org_id)
+        if organisation is None:
+            return []
+        members = await members_of_group(session, project.org_id, organisation.slug, project.id, group)
+    found = [user.id for user, decides in members if decides and user.email and not user.is_service]
+    if len(found) > limit:
+        log.info("notice.group_too_large", request_id=row.id, members=len(found), limit=limit)
+        return []
+    return found
 
 
 # ───────────────────────────────── the channels ─────────────────────────────────
@@ -599,7 +639,8 @@ async def order_of(session: AsyncSession, organisation: Organization, user_id: s
 
 async def _still_waits(session: AsyncSession, notice: PersonalNotice, user: User) -> bool:
     """Whether the thing the notice tells of still waits for the person, by the rule of the route that
-    decides it (`own_requests`): the request is undecided and still addressed to them. When it does and the
+    decides it (`own_requests`): the request is undecided and they may still answer it, as the person it
+    names or as a member of its group. When it does and the
     work item has been marked since the notice was queued (ADR 0114 §6), the line is withheld now: the mark is
     read at delivery, not only at queue time."""
     refs = notice.payload.get("refs") or {}
@@ -620,9 +661,28 @@ async def _still_waits(session: AsyncSession, notice: PersonalNotice, user: User
         return False
     who = await assignee_of_the_request(session, item, row)
     waits = bool(who is not None and who.user and user.email and who.user == user.email.strip().lower())
+    if not waits and who is not None and who.group:
+        waits = await _may_answer_it(session, notice.org_id, user, item, row.id)
     if waits and is_marked(item) and notice.payload.get("line") != WITHHELD:
         notice.payload = {**notice.payload, "line": WITHHELD}
     return waits
+
+
+async def _may_answer_it(
+    session: AsyncSession, org_id: str, user: User, item: WorkItem, request_id: str
+) -> bool:
+    """Whether the person may answer the request NOW, by the very reading `GET /me/pending` lists: their
+    rank, the step's group, and their right to read the work item (a restricted base, ADR 0114)."""
+    from ..knowledge.on_behalf import principal_in_org
+    from .decision_drafts import own_requests
+
+    if user.is_service or not user.email:
+        return False
+    principal = await principal_in_org(session, org_id, user.email)
+    if principal is None or principal.user_id != user.id:
+        return False
+    found = await own_requests(session, principal, work_item_id=item.id, org_id=org_id)
+    return any(own.request.id == request_id for own in found)
 
 
 async def _batch_waits(session: AsyncSession, batch_id: str, user: User) -> bool:

@@ -339,6 +339,25 @@ Held by `apps/api/tests/test_notice_connectors.py`, `packages/adapters/tests/tes
 `apps/web/tests/admin-notice-connectors.test.tsx`. Web Push stays `not_reachable` in the outbox (its own read pushes
 to the devices), so a person with a device is still also told on their next channel.
 
+## Amendment, 2026-12-24: the members of a step's group are told in person
+
+The first decision told the named person alone and left a group's step to the project's channels and to the
+members' devices. Where neither is set up, nobody heard of the step. So:
+
+1. **A request its group may answer tells each member who may decide it**: a step addressed to a group alone at
+   once, a step naming a person and a group to the group once the request's SLA has passed (by the reminder), and
+   a request reassigned to a group. A member is a candidate when the group is theirs and their role carries
+   `item:decide` on the project; the named person is not told twice.
+2. **One notice per person and request**, of kind `human_step` (no group reminder); more than three due for one
+   person in one pass are one message, as for any notice (§1). The person's own order of channels applies, and an
+   empty order tells them nothing.
+3. **Judged again at delivery**, by the reading `GET /me/pending` lists: a request decided or moved since, or one
+   the person may not read (a restricted base, ADR 0114), is closed `moot`. A message already sent is not recalled.
+4. **A limit**: a group with more than `TRANIBOR_NOTICE_GROUP_LIMIT` deciding members (50) is not told one by one
+   (`notice.group_too_large`); 0 tells no group member.
+
+Held by `apps/api/tests/test_group_notices.py`.
+
 ## Not proved
 
 No personal notice has been sent. Untried: whether `chat.postMessage` to a user id is enough for a direct message
