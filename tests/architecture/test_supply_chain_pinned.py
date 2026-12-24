@@ -23,7 +23,7 @@ digest without a tag is still a reference that moves.
 One more form, for the local install's `compose.yaml` alone (#3219): it pulls this repository's own release
 by default, and its digest cannot be written before the release exists. Its image is
 `<registry>/<prefix>-<component>:${TRANIBOR_VERSION:-<x.y.z>}`, a release tag the file declares in
-`x-pulled-by-release-tag` and `tools/bump_version.py` keeps at the repository's version, a signed image of
+`x-pulled-by-release-tag` and `tools/local_install_pin.py` moves to each published release, a signed image of
 this repository (the cluster's admission policy verifies it; this install verifies nothing). It is a
 tag, not a digest: the loosest pin here, accepted for a development install that does not leave a laptop,
 ONLY for the release's own images, and ONLY on a service that also has a `build:`: Compose pulls the image
