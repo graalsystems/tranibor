@@ -143,6 +143,8 @@ async def mirror_state(payload: dict[str, Any]) -> dict[str, Any]:
         # from the database reads it there (`escalation_context`).
         parked = {"parked": list(payload["parked"])} if payload.get("parked") else {}
         await _move_to(session, bundle, item, state_name, payload.get("reason", ""), parked)
+        # Parked, the work item waits for a person and for no run: what a run asked is moot (#3492).
+        await pending_requests.supersede_at_parking(session, item, await work_item_workflow(session, item))
         return {"state": state_name, "display": state.display if state else state_name}
 
 

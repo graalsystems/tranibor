@@ -25,6 +25,11 @@ Both requests stay open until the interpreter acts on the first decision, a few 
   2026-12-18, a person answered COMPUTE-OFFLOAD-1's question and, six seconds later, approved its abandon: the
   answer replayed the step, the interpreter closed the abandon as superseded, and the approval the API had
   accepted moved nothing. The work item ran a job nobody wanted, and nobody was told.
+
+A run's own requests (`scope_change`, `capability`) do not outlive it (#3492): they are closed as
+superseded when it ends (`end_run_requests`) and, for those no open run waits for, when its work item parks
+(`supersede_at_parking`). The paths a parked step had asked for are written where the person reads why it
+waits.
 """
 
 from __future__ import annotations
@@ -36,9 +41,11 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_contracts import EventType, HumanRequestKind, Transition, Workflow
-from tranibor_core import WorkflowEngine, utcnow
+from tranibor_core import WorkflowEngine, matches_any, utcnow
+from tranibor_core.run_closure import run_is_closed
 
-from ..db.models import Event, HumanRequest, Run, WorkItem
+from ..db.models import Event, HumanRequest, Project, Run, WorkItem
+from .capabilities import expire_pending
 from .definitions import work_item_workflow, workflow_model
 
 #: What a step that parks its work item asks: its question, or an approval that says why it escalated.
@@ -72,6 +79,94 @@ def is_parking_request(workflow: Workflow, item: WorkItem, row: HumanRequest) ->
         and transition.from_ != item.state
         and engine.actor_kind(transition) in ("agent", "job")
     )
+
+
+#: What a run asks for itself, which nothing reads once it has ended.
+RUN_KINDS = frozenset({HumanRequestKind.SCOPE_CHANGE.value, HumanRequestKind.CAPABILITY.value})
+
+#: How the paths a parked step had asked for are introduced.
+ASKED_PATHS = "Paths asked for and not granted: "
+
+
+def _close_as_superseded(row: HumanRequest, by: str, why: str) -> None:
+    row.decided_at = utcnow()
+    row.decided_by = by
+    row.decision = {"approved": False, "superseded": why}
+
+
+async def end_run_requests(session: AsyncSession, run: Run, project: Project) -> None:
+    """`run` ended: what it asked for itself is closed (#3492), so that a late decision answers 409 instead
+    of being accepted and moving nothing. Its capability requests are refused (`expire_pending`, ADR 0256
+    §3), its scope changes superseded. Only the rows that name this run: another run of the work item may
+    still be waiting. Idempotent: a closed row is not read again."""
+    await expire_pending(session, run, project)
+    for row in await open_requests(session, run.work_item_id):
+        if row.kind == HumanRequestKind.SCOPE_CHANGE.value and (row.payload or {}).get("run_id") == run.id:
+            _close_as_superseded(row, "system:run-ended", "the run ended before a person answered")
+
+
+async def asked_paths(session: AsyncSession, item: WorkItem, transition_id: str) -> list[str]:
+    """The paths the last run of the step `transition_id` asked for that nobody granted or refused."""
+    since = (
+        await session.execute(
+            select(Run.created_at)
+            .where(Run.work_item_id == item.id, Run.transition_id == transition_id)
+            .order_by(Run.created_at.desc())
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    query = select(HumanRequest).where(
+        HumanRequest.work_item_id == item.id,
+        HumanRequest.transition_id == transition_id,
+        HumanRequest.kind == HumanRequestKind.SCOPE_CHANGE.value,
+        HumanRequest.decided_at.is_not(None),
+    )
+    if since is not None:
+        query = query.where(HumanRequest.requested_at >= since)
+    rows = (await session.execute(query.order_by(HumanRequest.requested_at))).scalars()
+    granted = list(item.allowed_paths or [])
+    paths = [
+        str(path)
+        for row in rows
+        if (row.decision or {}).get("superseded")
+        for path in (row.payload or {}).get("paths") or []
+    ]
+    return [path for path in dict.fromkeys(paths) if not matches_any(path, granted)]
+
+
+def _with_paths(text: str, paths: list[str]) -> str:
+    """`text`, then the paths, once."""
+    said = text.split(ASKED_PATHS, maxsplit=1)[0].rstrip()
+    return f"{said}\n\n{ASKED_PATHS}{', '.join(paths)}".strip()
+
+
+async def supersede_at_parking(session: AsyncSession, item: WorkItem, workflow: Workflow) -> None:
+    """The work item parked (it stands in the question state): the scope changes and capabilities no open
+    run waits for are closed as superseded (#3492), those the interpreter filed from a run's result included.
+    A request whose run is still open stays. What the parked step had asked for is then listed in the request
+    that says why the work item waits, for the person who replays it."""
+    if item.state != WorkflowEngine(workflow).question_state():
+        return
+    rows = await open_requests(session, item.id)
+    for row in rows:
+        if row.kind not in RUN_KINDS:
+            continue
+        run_id = (row.payload or {}).get("run_id")
+        run = await session.get(Run, str(run_id)) if run_id else None
+        if run is None or run_is_closed(run):
+            _close_as_superseded(row, "the platform", "the work item is waiting for a person")
+    await session.flush()
+    for row in rows:
+        if row.transition_id is None or not is_parking_request(workflow, item, row):
+            continue
+        paths = await asked_paths(session, item, row.transition_id)
+        if not paths:
+            continue
+        payload = dict(row.payload or {})
+        # The text a screen shows: the question when there is one, the summary otherwise.
+        key = "question" if payload.get("question") else "summary"
+        payload[key] = _with_paths(str(payload.get(key) or ""), paths)
+        row.payload = payload
 
 
 #: How much of the failed run's summary the abandon step carries: enough for the error, not a journal.
@@ -132,12 +227,15 @@ async def parked_stage(session: AsyncSession, item: WorkItem, workflow: Workflow
         )
     ).scalar_one_or_none()
     summary = str(((run.result or {}).get("summary") if run is not None else "") or "").strip()
+    summary = summary[:SUMMARY_CHARS]
+    if paths := await asked_paths(session, item, key):
+        summary = _with_paths(summary, paths)
     return ParkedStage(
         transition=key,
         display=_step_name(workflow, transition) if transition is not None else key,
         reason=str((arrival or {}).get("reason") or ""),
         run_id=run.id if run is not None else None,
-        summary=summary[:SUMMARY_CHARS],
+        summary=summary,
     )
 
 

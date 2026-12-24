@@ -12,7 +12,6 @@ from typing import Any
 
 from ..tenant_host import org_base_url
 from .artifacts import record_held_note
-from .capabilities import expire_pending
 from .change_requests import members_with_change
 from .costs import (
     estimate_cost,
@@ -59,6 +58,7 @@ from .memory import (
     _window_stats,
     memory_ab_comparison,
 )
+from .pending_requests import end_run_requests
 from .projects import (
     first_pass_merge_rate,
     project_dto,
@@ -137,9 +137,9 @@ __all__ = [
     "default_workflow",
     "effective_policy",
     "effective_policy_and_clamps",
+    "end_run_requests",
     "ensure_defaults",
     "estimate_cost",
-    "expire_pending",
     "first_pass_merge_rate",
     "human_request_dto",
     "internal_work_item_key",
