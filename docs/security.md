@@ -2320,7 +2320,10 @@ the chain's head that puts concurrent writers in a line. The database does it, s
 orchestrator, the enterprise edition and the pods of the previous release during an upgrade are all
 chained. The API's role cannot update or truncate the log (the privilege is revoked and a trigger refuses
 it anyway) and cannot delete an entry; an organisation's deletion takes its own chain with it, and nothing
-else.
+else, and the chain is written to the object store first, its digest kept in the platform's chain
+([ADR 0363](adr/0363-the-audit-log-is-signed-on-a-schedule-and-outlives-the-organisation-it-belongs-to.md),
+[deployment](deployment.md#deleting-an-organisation-keeps-its-audit-log)). The chart signs checkpoints on a schedule
+once given a key ([deployment](deployment.md#signed-checkpoints-of-the-audit-log)).
 
 Reading it leaves traces too ([ADR 0357](adr/0357-an-administrator-reads-searches-and-takes-away-the-audit-log-they-may-audit.md)):
 an export of the log (`audit.export`), a work item's output taken away as a file (`workitem.output.export`),

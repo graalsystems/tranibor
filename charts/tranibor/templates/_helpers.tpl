@@ -1109,6 +1109,21 @@ the other rule lists.
 {{- end }}
 
 {{/*
+The alert of the signed checkpoints (ADR 0363), rendered only while `global.auditCheckpoint.enabled`: a chain was
+not signed for longer than `maxAgeSeconds`, which a CronJob that does not run, or a chain that no longer
+verifies, looks like.
+*/}}
+{{- define "tranibor.auditCheckpointAlertRules" -}}
+- alert: TraniborAuditCheckpointOld
+  expr: time() - max(tranibor_audit_checkpoint_timestamp_seconds) > {{ int ((.Values.global.auditCheckpoint).maxAgeSeconds | default 691200) }}
+  for: 30m
+  labels: { severity: warning }
+  annotations:
+    summary: "An audit chain has no recent signed checkpoint"
+    description: "The CronJob `tranibor-audit-checkpoint` did not run, or failed: its log names the chain it refused to sign because it does not verify. `tranibor-admin audit verify` shows each chain's last signed checkpoint."
+{{- end }}
+
+{{/*
 Image pull secrets, for private registries.
 
 The chart declared none (`rg imagePullSecrets charts/`: zero). As long as all the images

@@ -1,0 +1,67 @@
+{{- $c := .Values.global.auditCheckpoint | default dict }}
+{{- if and .Values.enabled $c.enabled }}
+{{- if not $c.secretName }}
+{{- fail "global.auditCheckpoint.secretName: required when enabled, the Secret holding the Ed25519 private key that signs (ADR 0363)" }}
+{{- end }}
+# Signed checkpoints of the audit chains, on a schedule (ADR 0363, `tranibor-admin audit checkpoint`). This pod,
+# and no other, mounts the signing key. Its standard output, one JSON line per chain, is the copy of the
+# checkpoints kept outside the database (`audit verify --anchor`). A broken chain is not signed: the Job fails.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: tranibor-audit-checkpoint
+  labels: {{- include "tranibor.labels" . | nindent 4 }}
+spec:
+  schedule: {{ $c.schedule | default "17 3 * * 0" | quote }}
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 86400
+  # The logs are a copy of the anchors: keep a few runs' pods.
+  successfulJobsHistoryLimit: 5
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: {{ include "tranibor.podName" (dict "root" $ "name" "audit-checkpoint") }}
+            app.kubernetes.io/instance: {{ .Release.Name }}
+            app.kubernetes.io/component: audit-checkpoint
+        spec:
+          enableServiceLinks: false
+          restartPolicy: Never
+          serviceAccountName: tranibor-api
+          # It talks to the database, never to the Kubernetes API.
+          automountServiceAccountToken: false
+          {{- include "tranibor.imagePullSecrets" $ | nindent 10 }}
+          securityContext: {{- toYaml .Values.global.podSecurityContext | nindent 12 }}
+          containers:
+            - name: audit-checkpoint
+              image: {{ include "tranibor.image" (dict "global" .Values.global "image" .Values.image) }}
+              command:
+                - tranibor-admin
+                - audit
+                - checkpoint
+                - --key-file
+                - /etc/tranibor/audit-checkpoint/key.pem
+                {{- range $c.trustedKeys }}
+                - --trust
+                - {{ . | quote }}
+                {{- end }}
+              env: {{- include "tranibor.commonEnv" . | nindent 16 }}
+              securityContext: {{- toYaml .Values.global.securityContext | nindent 16 }}
+              volumeMounts:
+                - { name: signing-key, mountPath: /etc/tranibor/audit-checkpoint, readOnly: true }
+                - { name: tmp, mountPath: /tmp }
+              resources:
+                requests: { cpu: 50m, memory: 192Mi }
+                limits: { cpu: 500m, memory: 512Mi }
+          volumes:
+            - name: signing-key
+              secret:
+                secretName: {{ $c.secretName | quote }}
+                defaultMode: 0440
+                items: [{ key: {{ $c.secretKey | default "key.pem" | quote }}, path: key.pem }]
+            - name: tmp
+              emptyDir: { sizeLimit: 64Mi }
+{{- end }}

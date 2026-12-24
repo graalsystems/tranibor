@@ -39,6 +39,7 @@ CURRENT_NAMES = frozenset(
         "tranibor_audit_export_failures_total",
         "tranibor_audit_export_lag_entries",
         "tranibor_audit_export_progress_timestamp_seconds",
+        "tranibor_audit_checkpoint_timestamp_seconds",
         "tranibor_audit_retention_pruned_entries_total",
         "tranibor_audit_retention_held_back_total",
         "tranibor_audit_retention_failures_total",

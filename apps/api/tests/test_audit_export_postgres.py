@@ -141,12 +141,14 @@ async def test_the_cursors_are_the_platforms_alone(orgs: dict[str, str]) -> None
 async def test_an_organisations_deletion_takes_its_cursor(orgs: dict[str, str]) -> None:
     from tranibor_api.db.models import AuditExportCursor, Organization
     from tranibor_api.db.session import session_scope
+    from tranibor_api.services.audit_farewell import seal_organisation_audit
 
     await _write(["b"], orgs["b"], "b.thing")
     await Exporter(FakeSink()).run_pass()
     async with session_scope(orgs="*") as session:
         organisation = await session.get(Organization, orgs["b"])
         assert organisation is not None
+        await seal_organisation_audit(session, None, organisation)
         await session.delete(organisation)
     async with session_scope(orgs="*") as session:
         chains = {row.chain for row in (await session.execute(select(AuditExportCursor))).scalars()}

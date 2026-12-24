@@ -104,6 +104,8 @@ class Snapshot:
         #: By sink: the audit entries written and not yet accepted by it, and when its cursors last moved.
         self.audit_export_lag: dict[str, float] = {}
         self.audit_export_progress: dict[str, float] = {}
+        #: When the least recently signed audit chain was last signed (ADR 0363); `None` without a chain.
+        self.audit_checkpoint: float | None = None
         #: The runs' capacity and its occupation (ADR 0340, round 3).
         self.capacity = CapacitySeries()
         self.refreshed_at: float | None = None
@@ -226,6 +228,13 @@ class PlatformCollector(Collector):
         )
         for sink, v in s.audit_export_progress.items():
             g.add_metric([sink], v)
+        yield g
+        g = GaugeMetricFamily(
+            "tranibor_audit_checkpoint_timestamp_seconds",
+            "When the least recently signed audit chain was last signed; its first entry if never (ADR 0363)",
+        )
+        if s.audit_checkpoint is not None:
+            g.add_metric([], s.audit_checkpoint)
         yield g
         yield from capacity_families(s.capacity)
         # The series the installed extensions declared (`declare_series`), as rendered at the last refresh.
@@ -430,6 +439,11 @@ async def refresh() -> Snapshot:
         # The runs' capacity (ADR 0340): slots held, waits, the executors' caps, quotas and use.
         personal = {p.slug for p in everything if is_space(p)}
         fresh.capacity = await capacity_series(session, now, personal)
+
+        from .audit_chain import signed_since
+
+        signed = await signed_since(session)
+        fresh.audit_checkpoint = signed.timestamp() if signed is not None else None
 
         # The export's lag, from the cursors and the chains' heads, the same on every replica (ADR 0207).
         cursors = await session.execute(

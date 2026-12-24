@@ -400,6 +400,21 @@ global:
       # Rendered even with `enabled: false`: the destinations an installed extension keeps (ADR 0360) leave
       # from the same API, without the sink above.
       always: false
+  # Signed checkpoints of the audit log's hash chains, on a schedule (ADR 0363, docs/deployment.md#signed-checkpoints-of-the-audit-log).
+  # Off by default. A CronJob runs `tranibor-admin audit checkpoint` with an Ed25519 private key from a Secret YOU
+  # create; only that pod mounts it, never the API's. Its standard output (one JSON line per chain) is the copy of
+  # the checkpoints outside the database: ship or keep the pod's log.
+  auditCheckpoint:
+    enabled: false
+    # Weekly, Sunday at 03:17.
+    schedule: "17 3 * * 0"
+    # The Secret holding the private key (PEM, PKCS#8), and the key inside it. Required when enabled.
+    secretName: ""
+    secretKey: key.pem
+    # Public keys of FORMER signing keys (base64url), after a rotation: their stored checkpoints stay trusted.
+    trustedKeys: []
+    # The alert fires once the least recently signed chain is older than this (8 days: one weekly run missed).
+    maxAgeSeconds: 691200
   # How long the database keeps what grows with use (ADR 0358, docs/deployment.md#data-retention). Days per
   # kind; 0 keeps for ever and is the default of every kind, so nothing is removed until a rule is set. The
   # audit log and the cost ledger have no rule here.

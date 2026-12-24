@@ -20,6 +20,7 @@ from sqlalchemy.exc import DBAPIError
 
 from .conftest import APP_ROLE, PG_URL, _administer, _app_url, _prepare_postgres, without_postgres
 from .kits.audit_chain import TRICKY, TRICKY_HASH, new_key
+from .kits.audit_chain_postgres import fetch, two_organisations, verify_chain, write_entry
 
 pytestmark = without_postgres
 
@@ -31,43 +32,9 @@ async def _superuser(*statements: str) -> None:
     await _administer(PG_URL, "SET session_replication_role = replica", *statements)
 
 
-async def _fetch(query: str) -> list[tuple[Any, ...]]:
-    import asyncpg
-
-    connection = await asyncpg.connect(PG_URL.replace("postgresql+asyncpg://", "postgresql://"))
-    try:
-        return [tuple(row) for row in await connection.fetch(query)]
-    finally:
-        await connection.close()
-
-
 @pytest.fixture
 async def orgs(pg_app: Any) -> dict[str, str]:
-    """Organisations `a` and `b`: slug -> id."""
-    from tranibor_api.db.models import Organization
-    from tranibor_api.db.session import session_scope
-
-    async with session_scope(orgs="*") as session:
-        rows = [Organization(slug=slug, name=slug.upper()) for slug in ("a", "b")]
-        session.add_all(rows)
-        await session.flush()
-        return {row.slug: row.id for row in rows}
-
-
-async def _write(scope: Any, org_id: str | None, action: str, **payload: Any) -> None:
-    from tranibor_api.audit import record
-    from tranibor_api.db.session import session_scope
-
-    async with session_scope(orgs=scope) as session:
-        await record(session, None, action, org_id=org_id, target_type="test", target_id=action, **payload)
-
-
-async def _verify(chain: str, label: str = "x", **kwargs: Any) -> Any:
-    from tranibor_api.audit_chain import verify
-    from tranibor_api.db.session import session_scope
-
-    async with session_scope(orgs="*") as session:
-        return await verify(session, chain, label, **kwargs)
+    return await two_organisations()
 
 
 async def test_postgres_hashes_an_entry_as_the_verifier_does(pg_app: Any) -> None:
@@ -75,7 +42,7 @@ async def test_postgres_hashes_an_entry_as_the_verifier_does(pg_app: Any) -> Non
     agree on an entry made to trip one of them (a null, a tab, an accent, quotes, a long number)."""
     from tranibor_api.audit_chain import GENESIS
 
-    [(computed,)] = await _fetch(
+    [(computed,)] = await fetch(
         "SELECT choregos_audit_hash("
         f"'{GENESIS}', '{TRICKY.org_id}', {TRICKY.seq}, '{TRICKY.id}', '{TRICKY.ts.isoformat()}', "
         f"'{TRICKY.actor_kind}', NULL, '{TRICKY.action}', NULL, E'tab\\there', "
@@ -94,19 +61,19 @@ async def test_every_entry_is_linked_in_its_own_chain(
 
     monkeypatch.setattr(audit_chain, "PAGE", 2)
     for n in range(3):
-        await _write(["a"], orgs["a"], "a.thing", n=n, note='é\n"quoted"', ratio=0.1 + 0.2)
-        await _write(["b"], orgs["b"], "b.thing", n=n)
-    await _write(["a"], None, "auth.login", who="u-a")
-    await _write("*", None, "platform.thing", nested={"z": [1, {"y": None}], "a": True})
+        await write_entry(["a"], orgs["a"], "a.thing", n=n, note='é\n"quoted"', ratio=0.1 + 0.2)
+        await write_entry(["b"], orgs["b"], "b.thing", n=n)
+    await write_entry(["a"], None, "auth.login", who="u-a")
+    await write_entry("*", None, "platform.thing", nested={"z": [1, {"y": None}], "a": True})
 
-    rows = await _fetch("SELECT coalesce(org_id, ''), seq FROM audit_log ORDER BY 1, 2")
+    rows = await fetch("SELECT coalesce(org_id, ''), seq FROM audit_log ORDER BY 1, 2")
     assert rows == [
         ("", 1),
         ("", 2),
         *sorted((orgs[slug], seq) for slug in ("a", "b") for seq in (1, 2, 3)),
     ]
     for chain in (orgs["a"], orgs["b"], PLATFORM):
-        report = await _verify(chain)
+        report = await verify_chain(chain)
         assert report.intact, report.as_dict()
         assert report.entries == (2 if chain == PLATFORM else 3)
 
@@ -117,7 +84,7 @@ async def test_the_api_role_cannot_update_delete_or_truncate_the_log(orgs: dict[
     of an organisation that still exists is refused by the trigger."""
     from tranibor_api.db.session import session_scope
 
-    await _write(["a"], orgs["a"], "a.thing")
+    await write_entry(["a"], orgs["a"], "a.thing")
     for statement, refusal in (
         ("UPDATE audit_log SET action = 'forged'", "permission denied"),
         ("UPDATE audit_checkpoints SET hash = 'x'", "permission denied"),
@@ -128,12 +95,12 @@ async def test_the_api_role_cannot_update_delete_or_truncate_the_log(orgs: dict[
         with pytest.raises(DBAPIError, match=refusal):
             async with session_scope(orgs="*") as session:
                 await session.execute(text(statement))
-    privileges = await _fetch(
+    privileges = await fetch(
         f"SELECT has_table_privilege('{APP_ROLE}', t, p) "
         "FROM unnest(ARRAY['audit_log', 'audit_checkpoints']) t, unnest(ARRAY['UPDATE', 'TRUNCATE']) p"
     )
     assert privileges == [(False,)] * 4
-    assert await _fetch("SELECT action FROM audit_log") == [("a.thing",)]
+    assert await fetch("SELECT action FROM audit_log") == [("a.thing",)]
 
 
 async def test_the_trigger_refuses_an_update_even_when_the_privilege_is_granted_back(
@@ -144,7 +111,7 @@ async def test_the_trigger_refuses_an_update_even_when_the_privilege_is_granted_
     from tranibor_api.admin_cli import checkpoint_chains
     from tranibor_api.db.session import session_scope
 
-    await _write(["a"], orgs["a"], "a.thing")
+    await write_entry(["a"], orgs["a"], "a.thing")
     await checkpoint_chains(["a"], False, new_key(), [])
     await _administer(PG_URL, f"GRANT UPDATE ON audit_log, audit_checkpoints TO {APP_ROLE}")
     try:
@@ -159,36 +126,38 @@ async def test_the_trigger_refuses_an_update_even_when_the_privilege_is_granted_
 async def test_an_organisation_deleted_takes_its_chain_and_leaves_the_others_intact(
     orgs: dict[str, str],
 ) -> None:
-    """The enterprise edition's end of life deletes an organisation (`DELETE /orgs/{org}`), its entries
-    going with it by the foreign key, then writes a platform entry. The one `DELETE` the log lets through."""
+    """Deleting an organisation (an extension's gesture) takes its entries with it by the foreign key, after
+    they were written out (ADR 0363), then a platform entry records it. The one `DELETE` the log lets
+    through."""
     from tranibor_api.db.models import Organization
     from tranibor_api.db.session import session_scope
+    from tranibor_api.services.audit_farewell import record_organisation_deletion, seal_organisation_audit
 
     for slug in ("a", "b"):
-        await _write([slug], orgs[slug], f"{slug}.thing")
-    await _write("*", None, "platform.thing")
+        await write_entry([slug], orgs[slug], f"{slug}.thing")
+    await write_entry("*", None, "platform.thing")
     async with session_scope(orgs="*") as session:
         organisation = await session.get(Organization, orgs["b"])
+        assert organisation is not None
+        farewell = await seal_organisation_audit(session, None, organisation)
         await session.delete(organisation)
         await session.flush()
-        from tranibor_api.audit import record
+        await record_organisation_deletion(session, None, farewell)
 
-        await record(session, None, "org.delete", org_id=None, target_type="org", target_id=orgs["b"])
-
-    assert await _fetch(f"SELECT count(*) FROM audit_log WHERE org_id = '{orgs['b']}'") == [(0,)]
-    assert await _fetch(f"SELECT count(*) FROM audit_chain_heads WHERE chain = '{orgs['b']}'") == [(0,)]
-    assert (await _verify(orgs["a"])).intact
-    platform = await _verify(PLATFORM)
+    assert await fetch(f"SELECT count(*) FROM audit_log WHERE org_id = '{orgs['b']}'") == [(0,)]
+    assert await fetch(f"SELECT count(*) FROM audit_chain_heads WHERE chain = '{orgs['b']}'") == [(0,)]
+    assert (await verify_chain(orgs["a"])).intact
+    platform = await verify_chain(PLATFORM)
     assert platform.intact and platform.entries == 2
 
 
 async def test_the_verifier_finds_an_altered_entry(orgs: dict[str, str]) -> None:
     for n in range(4):
-        await _write(["a"], orgs["a"], "a.thing", n=n)
+        await write_entry(["a"], orgs["a"], "a.thing", n=n)
     await _superuser(
         f"UPDATE audit_log SET payload = '{{\"n\": 99}}' WHERE org_id = '{orgs['a']}' AND seq = 2"
     )
-    report = await _verify(orgs["a"])
+    report = await verify_chain(orgs["a"])
     assert report.first_break is not None and report.first_break.seq == 2
     assert "altered" in report.first_break.reason and report.entries == 1
 
@@ -205,10 +174,10 @@ async def test_an_entry_says_whether_its_content_and_link_hold(orgs: dict[str, s
     """The entry page's local check (ADR 0276): an intact entry holds on both counts, an altered one no longer
     gives its hash, and one whose predecessor was deleted no longer links to it."""
     for n in range(3):
-        await _write(["a"], orgs["a"], "a.thing", n=n)
+        await write_entry(["a"], orgs["a"], "a.thing", n=n)
     ids = {
         seq: entry_id
-        for entry_id, seq in await _fetch(f"SELECT id, seq FROM audit_log WHERE org_id = '{orgs['a']}'")
+        for entry_id, seq in await fetch(f"SELECT id, seq FROM audit_log WHERE org_id = '{orgs['a']}'")
     }
     first = await _integrity(ids[1])
     assert first.seq == 1 and first.content_matches and first.links_to_previous
@@ -228,15 +197,15 @@ async def test_an_entry_says_whether_its_content_and_link_hold(orgs: dict[str, s
 
 async def test_the_verifier_finds_a_deleted_entry_and_a_deleted_end(orgs: dict[str, str]) -> None:
     for n in range(5):
-        await _write(["a"], orgs["a"], "a.thing", n=n)
+        await write_entry(["a"], orgs["a"], "a.thing", n=n)
     await _superuser(f"DELETE FROM audit_log WHERE org_id = '{orgs['a']}' AND seq = 3")
-    found = (await _verify(orgs["a"])).first_break
+    found = (await verify_chain(orgs["a"])).first_break
     assert found is not None and found.seq == 3 and "missing" in found.reason
 
     for n in range(2):
-        await _write(["b"], orgs["b"], "b.thing", n=n)
+        await write_entry(["b"], orgs["b"], "b.thing", n=n)
     await _superuser(f"DELETE FROM audit_log WHERE org_id = '{orgs['b']}' AND seq = 2")
-    found = (await _verify(orgs["b"])).first_break
+    found = (await verify_chain(orgs["b"])).first_break
     assert found is not None and "deleted from the end" in found.reason
 
 
@@ -250,11 +219,11 @@ async def test_a_rewrite_with_every_hash_recomputed_is_seen_against_the_signed_c
     from tranibor_api.config import ed25519_public_key
 
     for n in range(3):
-        await _write(["a"], orgs["a"], "a.thing", n=n)
+        await write_entry(["a"], orgs["a"], "a.thing", n=n)
     pem = new_key()
     [(report, signed)] = await checkpoint_chains(["a"], False, pem, [])
     assert report.intact and signed is not None and signed.seq == 3 and signed.signature_holds()
-    assert await _fetch("SELECT kind, seq FROM audit_checkpoints") == [("signed", 3)]
+    assert await fetch("SELECT kind, seq FROM audit_checkpoints") == [("signed", 3)]
 
     await _superuser(
         f"""
@@ -271,7 +240,7 @@ async def test_a_rewrite_with_every_hash_recomputed_is_seen_against_the_signed_c
         """
     )
     await _superuser("DELETE FROM audit_checkpoints")  # the rewriter removes the stored checkpoint too
-    assert (await _verify(orgs["a"])).intact, "the chain alone walks clean after a full rewrite"
+    assert (await verify_chain(orgs["a"])).intact, "the chain alone walks clean after a full rewrite"
     [kept] = await verify_chains(["a"], False, [ed25519_public_key(pem)], [])
     assert kept.intact, "nothing outside the database: nothing sees it"
 
@@ -295,7 +264,7 @@ async def test_a_checkpoint_stored_in_the_database_sees_a_rewrite_that_left_it(o
     from tranibor_api.admin_cli import checkpoint_chains
 
     for n in range(3):
-        await _write(["a"], orgs["a"], "a.thing", n=n)
+        await write_entry(["a"], orgs["a"], "a.thing", n=n)
     await checkpoint_chains(["a"], False, new_key(), [])
     await _superuser(
         f"UPDATE audit_log SET payload = '{{\"n\": 99}}' WHERE org_id = '{orgs['a']}' AND seq = 3",
@@ -304,7 +273,7 @@ async def test_a_checkpoint_stored_in_the_database_sees_a_rewrite_that_left_it(o
         f"UPDATE audit_chain_heads SET hash = (SELECT hash FROM audit_log WHERE org_id = '{orgs['a']}' "
         f"AND seq = 3) WHERE chain = '{orgs['a']}'",
     )
-    found = (await _verify(orgs["a"])).first_break
+    found = (await verify_chain(orgs["a"])).first_break
     assert found is not None and found.seq == 3 and "vouched for" in found.reason
 
 
@@ -323,10 +292,10 @@ async def test_concurrent_writers_keep_one_chain(orgs: dict[str, str]) -> None:
 
     await asyncio.gather(*(writer(n) for n in range(20)))
     for chain in (orgs["a"], PLATFORM):
-        report = await _verify(chain)
+        report = await verify_chain(chain)
         assert report.intact, report.as_dict()
         assert report.entries == 20
-    assert await _fetch(
+    assert await fetch(
         f"SELECT count(DISTINCT seq), min(seq), max(seq) FROM audit_log WHERE org_id = '{orgs['a']}'"
     ) == [(20, 1, 20)]
 
@@ -339,7 +308,7 @@ async def test_checkpoints_are_read_like_the_log_and_written_by_the_platform_onl
     from tranibor_api.db.session import session_scope
 
     for slug in ("a", "b"):
-        await _write([slug], orgs[slug], f"{slug}.thing")
+        await write_entry([slug], orgs[slug], f"{slug}.thing")
     await checkpoint_chains([], True, new_key(), [])
     async with session_scope(orgs=["a"]) as session:
         seen = (await session.execute(select(AuditCheckpoint.org_id))).scalars().all()
@@ -360,13 +329,14 @@ async def test_a_rotation_signs_on_top_only_of_the_keys_it_is_told_to_trust(orgs
     from tranibor_api.config import ed25519_public_key
 
     former, current = new_key(), new_key()
-    await _write(["a"], orgs["a"], "a.thing")
+    await write_entry(["a"], orgs["a"], "a.thing")
     await checkpoint_chains(["a"], False, former, [])
-    await _write(["a"], orgs["a"], "a.thing")
+    await write_entry(["a"], orgs["a"], "a.thing")
     [(refused, none)] = await checkpoint_chains(["a"], False, current, [])
     assert none is None and not refused.intact and "not a trusted key" in refused.problems[0]
     [(report, signed)] = await checkpoint_chains(["a"], False, current, [ed25519_public_key(former)])
-    assert report.intact and signed is not None and signed.seq == 2
+    # The first signature wrote its own `audit.checkpoint` entry (ADR 0363).
+    assert report.intact and signed is not None and signed.seq == 3
 
 
 # ───────────────────────── the history that exists, chained by the migration ─────────────────────────
@@ -400,21 +370,21 @@ async def test_the_migration_chains_the_history_that_exists(monkeypatch: pytest.
             ),
         )
         await asyncio.to_thread(command.upgrade, config, "heads")
-        assert await _fetch("SELECT id, seq FROM audit_log ORDER BY coalesce(org_id, ''), seq") == [
+        assert await fetch("SELECT id, seq FROM audit_log ORDER BY coalesce(org_id, ''), seq") == [
             ("e2", 1),
             ("e1", 1),
             ("e3", 2),
             ("e4", 3),
         ]
-        assert sorted(await _fetch("SELECT coalesce(org_id, ''), seq, kind FROM audit_checkpoints")) == [
+        assert sorted(await fetch("SELECT coalesce(org_id, ''), seq, kind FROM audit_checkpoints")) == [
             ("", 1, "genesis"),
             ("o1", 3, "genesis"),
         ]
-        await _write("*", "o1", "new.thing")
-        report = await _verify("o1", "a")
+        await write_entry("*", "o1", "new.thing")
+        report = await verify_chain("o1", "a")
         assert report.intact and report.entries == 4
         assert report.genesis is not None and report.genesis.seq == 3
-        assert (await _verify(PLATFORM)).intact
+        assert (await verify_chain(PLATFORM)).intact
     finally:
         await db_session.dispose_engine()
         await _administer(PG_URL, "DROP SCHEMA public CASCADE", "CREATE SCHEMA public")

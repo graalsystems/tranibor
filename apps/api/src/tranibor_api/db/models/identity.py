@@ -23,6 +23,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from ..base import Base, Json, PkMixin, TimestampMixin, utcnow
+from ..org_deletion import guard as guard_organisation_deletion
 
 if TYPE_CHECKING:
     from .projects import Project
@@ -36,6 +37,10 @@ class Organization(Base, PkMixin, TimestampMixin):
     settings: Mapped[dict[str, Any]] = mapped_column(Json, default=dict)
 
     projects: Mapped[list[Project]] = relationship(back_populates="org", cascade="all, delete-orphan")
+
+
+# Its deletion takes its audit log with it: not before the log was taken out (ADR 0363).
+guard_organisation_deletion(Organization)
 
 
 class OrgSlugAlias(Base):
