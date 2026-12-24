@@ -432,16 +432,32 @@ task run is refused (`409`), and a stage reserves no more than what is left. `ru
 work item in the space, `audience_groups` (`@members` by default) says who may spend in their space at all
 (`409`, `space_spend_refused`, otherwise), and `lent_subscription_allowed` false lends no subscription there.
 
-What the administrator sees of the spaces is amounts and counts, never content (ADR 0348 point 7).
-`GET /orgs/{org}/spaces` (administrator only, `403` otherwise) lists one row per member's space, ordered by
-e-mail then id, one page at a time: its owner, its state (`active`, or `frozen` once its owner left the
-organisation), what it spent this month and the cap, how many of its owner's schedules, task subscriptions and
-event rules are on, and when it was last used; `q` matches a substring of the e-mail or the name, `state` keeps
-one state. The organisation's cost report (`GET /orgs/{org}/costs` and its CSV) counts every space's lines, read
-past row-level security: grouped by project, they are one `Spaces` line (a space's slug would name its owner);
-by work item, run or code session, the same `Spaces` line (never what is in a space); by person, under the
-space's owner, an automation's line included; by any other grouping, with the report's other lines. The
-Prometheus cost, daily cost and denial gauges sum every space under the label `personal`.
+What the administrator sees of the spaces is counts and totals, never content, and no one else's spend by name
+(ADR 0348 point 7, ADR 0344 §9). `GET /orgs/{org}/spaces` (administrator only, `403` otherwise) lists one row
+per member's space, ordered by e-mail then id, one page at a time: its owner, its state (`active`, or `frozen`
+once its owner left the organisation), its cap, how many of its owner's schedules, task subscriptions and event
+rules are on, and when it was last used; `month_spent_usd` is given on the reader's own row only, and is null on
+every other. `q` matches a substring of the e-mail or the name, `state` keeps one state. The same rule holds on a
+member's page: what the person spent this month is all of it to them, and to an administrator their team
+projects' spend only.
+
+**Personal use in the organisation's cost report** (`GET /orgs/{org}/costs`, its CSV, and every filter) is every
+line booked in a member's space, a discussion about a team project included (that project shows an amount and a
+count, never who), and what an erased space left. To its own person it is named; to everyone else:
+
+| grouped by | others' personal use |
+|---|---|
+| `person` | one row, `Personal use` |
+| `project`, `work_item`, `run`, `code_session` | one row, `Spaces` |
+| `agent`, `workflow`, `assistant` | under a name only when five or more other people are behind it, else in `Personal use` |
+| `day`, `stage`, `model`, `backend`, `size`, `kind`, `origin` | with the report's other lines |
+
+Filtered by `agent`, `workflow`, `work_item` or `assistant`, the report leaves others' personal use out
+altogether unless five or more of them are behind what the filters keep, so its total is then the teams' and the
+reader's own. Unfiltered, or filtered by `kind` and dates only, the total holds everything. A total is not a
+secret: where one person alone has used their space in a period, `Personal use` is theirs, and two filtered
+reports that each hold five people can still be subtracted from one another. The Prometheus cost, daily cost and
+denial gauges sum every space under the label `personal`.
 
 In the console, **Connectors → MCP servers** (`/connectors/mcp-servers`; `/library/mcp-servers`, `/catalogue/mcp-servers` and the former administration path redirect) shows each entry's Install button disabled, with the server's reason, for anyone who may not install. The install panel asks whether the server is available to *selected projects* (the default) or *every project*; an installed server says where it is on ("on in billing-api", "on in no project yet"; past three projects "on in a, b and 6 more") and **Projects…** opens a panel that turns it on or off per project — sorted, with how many are on, and a filter from six projects on; an entry installed twice names each installation on its button ("Projects of github-eu…"). Every organisation page that names projects follows the same rule (ADR 0240): three names at most on a card, a row or a badge, the full list in a panel, on the entry's page or in its title. **Connectors → Connector types** (`/connectors/types`) lists every connector type of the registry by family (source code, work trackers, CI, deployment, documents, directory, network operations, notifications), each with its icon, whether it is an organisation or a project connector, where it is installed or configured, and what the caller may do as the server decided: *Declare* (administrator, lands on the declare form with the type chosen), *Configure…* (the project's owner: a panel lists the projects where the type is configured and those where the caller may configure it, each linking to the project's *Settings › Connections*; a single project is linked directly as *Configure in <project>*, and `?project=<slug>` — the link from a project's Connections — puts that project first with *Other projects…* for the rest), *Projects…* (turn an installed connector on per project), or the server's reason. A card never grows with the number of projects: it names three at most ("on in a, b and 6 more"). *List* (`?view=list`) shows the same entries and actions as a table. *Administration → Connectors* sets each connector's availability, after a confirmation that every project loses it until it is enabled.
 

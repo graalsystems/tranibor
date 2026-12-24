@@ -150,6 +150,27 @@ Two facts shape the decision:
    (`user_id`); the cost report groups by `person` and by `code_session`. A closed session that spent and declared no
    commit is marked `no_change` in the lists: a signal for the people who govern the project, never a verdict.
 
+   **Amended on 2026-12-24 by the product owner: an administrator sees personal use only as totals; the named
+   detail is for the person alone.** Personal use is every ledger line booked in a member's space (ADR 0348): their
+   discussions, what runs in their name, their assistants' tasks, and the lines an erased space left (they name a
+   person and no project). A discussion about a team project is personal too: its line stays in the space, and
+   ADR 0348 §11 already gives that project an amount and a count, never who. What a person spends on a team
+   project (a code session) stays named. In the organisation's report, to anyone but the person:
+
+   - by `person`, the named rows hold team spend only and the rest is one row, `Personal use`; the total is
+     unchanged, and the reader's own row holds their personal use too;
+   - by `project`, `work_item`, `run` and `code_session`, the spaces stay one row, `Spaces`;
+   - by `agent`, `workflow` and `assistant`, a name takes others' personal use only when five or more other people
+     are behind it (a personal agent or an assistant one person uses would name them), else `Personal use`;
+   - filtered by `agent`, `workflow`, `work_item` or `assistant`, others' personal use is left out unless five or
+     more of them are behind what the filters keep. That report's total is then less than what was spent: a total
+     over one person's assistant would be their named detail.
+
+   The five-person rule is **not** applied to the `Personal use` row, nor to the dates and `kind` filters: the
+   report's total is whole and its team rows are named, so withholding that row would hide nothing a subtraction
+   does not give back. Where one person alone used their space in a period, the row is theirs; groups of five or
+   more that differ by one can be compared. The same rule holds on `GET /orgs/{org}/spaces` and on a member's page.
+
 10. **What a local session does not guarantee is written where it is sold.** The person's machine runs the tool; any
     program there may use the key while the CLI beats; the repository the CLI declares is its word. A local session is
     *observed and capped*, not *governed*: its work reaches the governed path when it is pushed, through the workflow's

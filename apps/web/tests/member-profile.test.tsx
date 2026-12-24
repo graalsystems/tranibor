@@ -173,7 +173,8 @@ describe("a member's profile", () => {
     expect(within(pending[0]!).getByRole("link", { name: "BILL-42" }).getAttribute("href")).toBe("/p/billing-api/items/w1");
     expect(within(screen.getByTestId("profile-decision")).getByText("Rejected")).toBeTruthy();
     expect(within(screen.getByTestId("profile-run")).getByRole("link", { name: /^Run / }).getAttribute("href")).toBe("/p/billing-api/runs/r3");
-    expect(screen.getByTestId("profile-spend").textContent).toContain("US$12.40");
+    // Someone else's page: the figure is their team projects' only (ADR 0344 §9), and says so.
+    expect(screen.getByTestId("profile-spend").textContent).toContain("Spend in team projects this month US$12.40");
 
     const administration = screen.getByTestId("profile-administration");
     expect(within(administration).getByTestId("profile-tokens").textContent).toBe("API tokens: 3");
@@ -207,6 +208,7 @@ describe("a member's profile", () => {
     const linked = await screen.findByTestId("profile-linked-accounts");
     expect(within(linked).queryByRole("button")).toBeNull();
     expect(within(linked).getByRole("link", { name: "My account" }).getAttribute("href")).toBe("/account#linked-accounts");
+    expect(screen.getByTestId("profile-spend").textContent).toContain("Assistant spend this month US$12.40");
     expect(screen.queryByTestId("profile-administration")).toBeNull();
   });
 

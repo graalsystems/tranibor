@@ -25,6 +25,7 @@ from ..db.session import session_scope
 from ..schemas.assistant_usage import AssistantUsage, AssistantUsageCell, UsageDimension
 from .org_groups import table_groups_by_user
 
+#: Fewer people than this behind a figure of personal use could name one of them (ADR 0344 §9 too).
 MINIMUM_PEOPLE = 5
 NONE = "—"
 TURN_KINDS = ("model", SUBSCRIPTION_KIND)

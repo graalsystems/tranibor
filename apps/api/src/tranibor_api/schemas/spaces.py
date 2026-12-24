@@ -66,12 +66,12 @@ class SpaceOwner(Dto):
 
 
 class OrgSpace(Dto):
-    """A member's space as an administrator sees it (ADR 0348 §7): amounts and counts, never a title or a
-    content."""
+    """A member's space as an administrator sees it (ADR 0348 §7): counts, never a title or a content. What
+    it spent is its person's alone: null on anyone else's row (ADR 0344 §9)."""
 
     user: SpaceOwner
     state: SpaceState
-    month_spent_usd: float = Field(ge=0)
+    month_spent_usd: float | None = Field(ge=0)
     month_cap_usd: float | None = Field(ge=0)
     automations_active: int = Field(ge=0)
     last_activity_at: datetime | None

@@ -90,9 +90,12 @@ async def list_org_spaces(
     state: Annotated[str | None, Query(pattern="^(active|frozen)$")] = None,
     q: Annotated[str | None, Query(max_length=200)] = None,
 ) -> OrgSpacePage:
-    """Every member's space as amounts and counts, ordered by e-mail then id (ADR 0348 §7, S105-06). The
-    organisation's administrator's, as the contract says: the same role that sets the policy these amounts
-    are measured against. Read in the platform scope and reduced to aggregates (`services.org_spaces`)."""
+    """Every member's space as counts, the reader's own with its amount too, ordered by e-mail then id (ADR
+    0348 §7, S105-06; ADR 0344 §9). The organisation's administrator's, as the contract says: the same role
+    that sets the policy the caps come from. Read in the platform scope and reduced to aggregates
+    (`services.org_spaces`)."""
     _require_admin(principal, org, "listing the spaces")
     organisation = await organisation_by_slug(session, org)
-    return await org_spaces.list_spaces(session, organisation.id, page, state=state, q=q)
+    return await org_spaces.list_spaces(
+        session, organisation.id, page, reader=principal.user_id, state=state, q=q
+    )

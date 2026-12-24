@@ -1,10 +1,10 @@
-"""What an administrator sees of the members' spaces (S105-06, ADR 0348 §7): amounts and counts, never
-content.
+"""What an administrator sees of the members' spaces (S105-06, ADR 0348 §7): counts and totals, never
+content, and no one else's amount by name (ADR 0344 §9).
 
 - `GET /orgs/{org}/spaces`: one row per member's space, ordered by e-mail then id, filtered by `q` and
   `state`, paged; the organisation administrator's only (403 otherwise);
-- the organisation's cost report and its CSV hold every space's spend as one *Spaces* line, and per person
-  under the space's owner, never under a space's name or what is in it;
+- the organisation's cost report and its CSV hold every space's spend as one *Spaces* line, and as one
+  *Personal use* line by person, never under a space's name, its owner's or what is in it;
 - the cost, daily cost and denial gauges sum the spaces under `personal` (a comprehension kept the last one).
 
 PostgreSQL's row-level security, which hides a space from everyone but its owner, is in
@@ -100,14 +100,14 @@ async def test_an_administrator_lists_every_space_as_amounts_and_counts(
     assert ada == {
         "user": {"id": two_spaces[ADA][1], "display_name": ada["user"]["display_name"], "email": ADA},
         "state": "active",
-        "month_spent_usd": 1.5,
+        "month_spent_usd": None,
         "month_cap_usd": 20.0,
         "automations_active": 2,
         "last_activity_at": ada["last_activity_at"],
     }
     assert ada["last_activity_at"] is not None
-    assert (bob["month_spent_usd"], bob["automations_active"]) == (2.0, 0)
-    assert "secret" not in listed.text, "amounts and counts only"
+    assert (bob["month_spent_usd"], bob["automations_active"]) == (None, 0)
+    assert "secret" not in listed.text, "counts only"
 
     assert [
         r["user"]["email"] for r in (await client.get(f"{ORG}/spaces", params={"q": "BOB"})).json()["items"]
@@ -166,10 +166,7 @@ async def test_the_organisation_report_holds_every_space_as_one_line_and_per_per
     assert not slugs & set(_by_key(by_project)), "no space is named: its slug names its owner"
 
     by_person = (await client.get(f"{ORG}/costs", params={"group_by": "person"})).json()
-    names = _by_key(by_person)
-    # Ada's automation line is hers: it is in her space.
-    assert sorted(v for k, v in names.items() if k != "—") == [1.5, 2.0], names
-    assert names.get("—") == 4.0, "the team project's line has no person"
+    assert _by_key(by_person) == {"—": 4.0, "Personal use": 3.5}, "no one else's use is named"
 
     by_item = _by_key((await client.get(f"{ORG}/costs", params={"group_by": "work_item"})).json())
     assert by_item == {"—": 4.0, "Spaces": 3.5}, "what is in a space is never named"

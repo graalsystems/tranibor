@@ -132,7 +132,7 @@ export function MemberProfileView({
         isSelf={isSelf}
       />
       <AccessCard profile={p} canManage={manages} isSelf={isSelf} />
-      {p.work && <ActivityCard work={p.work} />}
+      {p.work && <ActivityCard work={p.work} isSelf={isSelf} />}
       {p.administration && (
         <AuditLog administration={p.administration} userId={p.user_id} />
       )}
@@ -624,7 +624,7 @@ function SignInGroups({ groups }: { groups: MemberProfile["groups"] }) {
 }
 
 /** What the person is doing: one sentence when there is nothing, else what waits, was decided and was run. */
-function ActivityCard({ work }: { work: NonNullable<MemberProfile["work"]> }) {
+function ActivityCard({ work, isSelf }: { work: NonNullable<MemberProfile["work"]>; isSelf: boolean }) {
   const { t } = useMessages();
   const idle =
     work.pending_requests.length === 0 &&
@@ -637,7 +637,7 @@ function ActivityCard({ work }: { work: NonNullable<MemberProfile["work"]> }) {
       action={
         work.spend_month_usd != null ? (
           <span className="text-xs text-ink-muted" data-testid="profile-spend">
-            {t("partsB.memberProfile.spendThisMonth")}{" "}
+            {t(isSelf ? "partsB.memberProfile.spendThisMonth" : "partsB.memberProfile.spendInTeams")}{" "}
             <span className="font-medium text-ink">
               {usd(work.spend_month_usd)}
             </span>

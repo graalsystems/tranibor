@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-"""What an administrator sees of the organisation's spaces (ADR 0348 §7, S105-06): amounts and counts.
+"""What an administrator sees of the organisation's spaces (ADR 0348 §7, S105-06): counts, and no one else's
+amount (ADR 0344 §9).
 
 Row-level security shows a space to its owner only (ADR 0134), so an administrator who owns none of them
 would read nothing: every query here runs in the platform scope, and every one of them returns a sum, a
@@ -36,10 +37,17 @@ from .spaces import owner_is_member, spaces_only
 
 
 async def list_spaces(
-    session: AsyncSession, org_id: str, page: Page, *, state: str | None = None, q: str | None = None
+    session: AsyncSession,
+    org_id: str,
+    page: Page,
+    *,
+    reader: str,
+    state: str | None = None,
+    q: str | None = None,
 ) -> OrgSpacePage:
     """One page of the organisation's spaces, ordered by their owner's e-mail then id; `q` matches a
-    substring of the e-mail or the display name, `state` keeps the active or the frozen ones."""
+    substring of the e-mail or the display name, `state` keeps the active or the frozen ones. What a space
+    spent is given on `reader`'s own row only: personal use is named to its person alone (ADR 0344 §9)."""
     member = owner_is_member()
     query = (
         select(Project.id, User.id, User.email, User.display_name, member.label("member"))
@@ -69,7 +77,9 @@ async def list_spaces(
             OrgSpace(
                 user=SpaceOwner(id=str(user_id), display_name=str(name or email), email=str(email)),
                 state="active" if is_member else "frozen",
-                month_spent_usd=round(max(0.0, spent.get(str(space_id), 0.0)), 6),
+                month_spent_usd=round(max(0.0, spent.get(str(space_id), 0.0)), 6)
+                if str(user_id) == reader
+                else None,
                 month_cap_usd=cap,
                 automations_active=automations.get(str(user_id), 0),
                 last_activity_at=last.get(str(space_id)),

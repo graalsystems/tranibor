@@ -256,7 +256,7 @@ async def _work(
         pending_requests=await _pending(session, principal, organisation, user, projects) if active else [],
         decisions=await _decisions(session, principal, organisation, email, projects),
         runs=await _runs(session, principal, organisation, email, projects),
-        spend_month_usd=await _spend_this_month(organisation.id, user.id),
+        spend_month_usd=await _spend_this_month(organisation.id, user.id, own=principal.user_id == user.id),
     )
 
 
@@ -413,15 +413,17 @@ async def _runs(
     ]
 
 
-async def _spend_this_month(org_id: str, user_id: str) -> float:
-    """What the person's assistant conversations and tasks cost in the organisation since the first of the
-    month: the ledger lines that name them (S63-15). Those lines are booked in the person's personal space,
-    which nobody else reads (ADR 0134): the sum is made under the platform scope, which returns the total and
-    never a row, as the month caps are (`assistant_access.month_spend`)."""
-    in_the_organisation = or_(
-        CostLedger.org_id == org_id,
-        CostLedger.project_id.in_(select(Project.id).where(Project.org_id == org_id)),
-    )
+async def _spend_this_month(org_id: str, user_id: str, *, own: bool) -> float:
+    """What the ledger lines naming the person cost in the organisation since the first of the month. To the
+    person (`own`), all of them: their discussions' and tasks' (S63-15), booked in their space, and their code
+    sessions'. To anyone else, their team projects' only: personal use is named to its person alone (ADR 0344
+    §9). The space is read by nobody else (ADR 0134): the sum is made under the platform scope, which returns
+    the total and never a row, as the month caps are (`assistant_access.month_spend`)."""
+    projects = select(Project.id).where(Project.org_id == org_id)
+    if own:
+        in_the_organisation = or_(CostLedger.org_id == org_id, CostLedger.project_id.in_(projects))
+    else:
+        in_the_organisation = CostLedger.project_id.in_(projects.where(listed()))
     query = select(func.coalesce(func.sum(CostLedger.cost_usd), 0.0)).where(
         CostLedger.user_id == user_id, CostLedger.ts >= start_of_month(), in_the_organisation
     )

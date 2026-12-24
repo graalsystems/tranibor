@@ -3696,10 +3696,11 @@ paths:
     get:
       tags: [spaces]
       operationId: listOrgSpaces
-      summary: Every member's space, as amounts and counts, for an administrator (ADR 0348 §7)
+      summary: Every member's space, as counts, for an administrator (ADR 0348 §7)
       description: >-
-        One row per member's space: whose it is, its state, what it spent this month and its cap, how many
-        automations are active in it and when it was last used. Amounts and counts only: never a title, a
+        One row per member's space: whose it is, its state, its monthly cap, how many automations are active
+        in it, when it was last used, and, on the reader's own row only, what it spent this month (ADR 0344
+        §9). Counts and dates only: never a title, a
         discussion, a run, a file or an output of a space. Ordered by e-mail then id, one page at a time (ADR
         0206); `q` matches a substring of the e-mail or the name. The organisation's administrator only (403
         otherwise).
@@ -3756,6 +3757,15 @@ paths:
     get:
       tags: [costs]
       operationId: getOrgCosts
+      summary: What the organisation spent; its members' personal use as totals (ADR 0344 §9)
+      description: >-
+        A line booked in a member's space is personal use. To everyone but that member, it is never named:
+        `person` sums it in one row, `Personal use`; `project`, `work_item`, `run` and `code_session` in one row,
+        `Spaces`; `agent`, `workflow` and `assistant` keep it under a name only when five or more other people are
+        behind that value, else in `Personal use`. Filtered by `agent`, `workflow`, `work_item` or `assistant`,
+        others' personal use is left out of the report altogether unless five or more of them are behind what
+        the filters keep. The reader's own lines are named to them by `person` and always counted. The CSV is the
+        same report.
       parameters:
         - { name: group_by, in: query, schema: { type: string, enum: [day, stage, model, backend, size, kind, agent, workflow, work_item, project, origin, run, assistant, person, code_session], default: day }, description: "agent, workflow and work_item come from the ledger's own columns (S29-01); a project is named by its slug, a work item by its tracker key; origin is the door a tool call came through (model, script, job; S57-06), `—` for a line that does not say (a model call, a tool line booked before S57-06); person is the person a code session or a run belongs to, code_session is one code session (ADR 0344), `—` for a line that has none" }
         - { name: since, in: query, schema: { type: string, format: date } }
@@ -11898,7 +11908,7 @@ components:
         pending_requests: { type: array, items: { $ref: "#/components/schemas/MemberPendingRequest" } }
         decisions: { type: array, items: { $ref: "#/components/schemas/MemberDecision" } }
         runs: { type: array, items: { $ref: "#/components/schemas/MemberRun" } }
-        spend_month_usd: { type: [number, "null"], description: "what the person's assistant conversations and tasks cost in this organisation since the first of the month (the ledger lines that name them)" }
+        spend_month_usd: { type: [number, "null"], description: "what the ledger lines naming the person cost in this organisation since the first of the month: all of them to the person (their discussions, tasks and code sessions); to anyone else, their team projects' only, never their personal use (ADR 0344 §9)" }
     MemberPendingRequest:
       type: object
       required: [id, work_item_id, work_item_key, work_item_title, project_slug, kind, requested_at, via]
@@ -21237,12 +21247,12 @@ components:
         email: { type: string, format: email }
     OrgSpace:
       type: object
-      description: "A member's space as an administrator sees it (ADR 0348 §7): amounts and counts, never a title or a content."
+      description: "A member's space as an administrator sees it (ADR 0348 §7): counts, never a title or a content; what it spent is named to its person alone (ADR 0344 §9)."
       required: [user, state, month_spent_usd, month_cap_usd, automations_active, last_activity_at]
       properties:
         user: { $ref: "#/components/schemas/SpaceOwner" }
         state: { $ref: "#/components/schemas/SpaceState" }
-        month_spent_usd: { type: number, minimum: 0 }
+        month_spent_usd: { type: [number, "null"], minimum: 0, description: "what the space spent since the first of the month (UTC), on the reader's own row; null on anyone else's: personal use is in the cost report's totals only (ADR 0344 §9)" }
         month_cap_usd: { type: [number, "null"], minimum: 0, description: "the cap that applies to this person; null for none" }
         automations_active: { type: integer, minimum: 0 }
         last_activity_at: { type: [string, "null"], format: date-time, description: "the last turn, run or change in the space; null when nothing happened in it" }
