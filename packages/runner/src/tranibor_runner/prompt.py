@@ -85,6 +85,15 @@ class _Mcp:
     tool: str
 
 
+def _no_answer(exc: BaseException, seconds: float | None) -> str:
+    """What the model reads of a call that got no answer in time (#3846)."""
+    within = f" within {seconds:g} s" if seconds else ""
+    return (
+        f"the tool failed: no answer{within} ({type(exc).__name__}). The call may still have taken effect: "
+        "read the state it changes before calling it again."
+    )
+
+
 def tool_name(server: str, tool: str) -> str:
     """`server__tool`, in the alphabet and the length chat completions accepts for a function."""
     return _NAME.sub("_", f"{server}__{tool}")[:64]
@@ -239,8 +248,16 @@ class PromptRun:
             if name == "submit_result":
                 return self._submit(arguments)
             return await self._call_mcp(name, arguments)
+        except httpx.TimeoutException as exc:
+            # No answer is not a refusal: a writing tool (a deployment's sync) may have acted all the same,
+            # and httpx says nothing in `str(exc)` (#3846).
+            return _no_answer(exc, self._timeout_of(name))
         except Exception as exc:  # a tool's failure is the model's to read, not the run's end
-            return f"the tool failed: {str(exc)[:500]}"
+            return f"the tool failed: {describe_failure(exc)}"
+
+    def _timeout_of(self, name: str) -> float | None:
+        mcp = self._mcp.get(name)
+        return mcp.client.call_timeout(mcp.tool) if mcp is not None else None
 
     async def _call_mcp(self, name: str, arguments: dict[str, Any]) -> str:
         mcp = self._mcp[name]
