@@ -14,7 +14,9 @@ deterministic identifier, the one path every internal work item takes.
 
 Each firing that opens a work item, and each one the workflow refuses, leaves a `received_events`
 row (`schedule:<name>`, S56-01): the project's page answers "did the cron fire?" as it does for a
-webhook. A window already served writes nothing more.
+webhook. A window already served writes nothing more. A window skipped because it was found too late
+leaves one too, `missed`, for a schedule that has fired before: nothing says when a schedule that
+never fired was declared.
 """
 
 from __future__ import annotations
@@ -34,6 +36,8 @@ logger = get_logger("choregos.schedules")
 
 #: How far back a window is still opened. Beyond, the loop was down: the window is skipped, not run late.
 CATCH_UP = timedelta(minutes=60)
+#: How far back a skipped window is still looked for, to say it was missed: a monthly cron's.
+MISSED_LOOKBACK = timedelta(days=35)
 
 
 def window_start(cron: str, now: datetime) -> datetime | None:
@@ -44,6 +48,31 @@ def window_start(cron: str, now: datetime) -> datetime | None:
         if cron_due(cron, candidate):
             return candidate
     return None
+
+
+def last_missed(cron: str, served: datetime, now: datetime) -> datetime | None:
+    """The latest minute `cron` matched after `served` that is too old to be opened any more."""
+    newest = now.astimezone(UTC).replace(second=0, microsecond=0) - CATCH_UP - timedelta(minutes=1)
+    oldest = max(served, newest - MISSED_LOOKBACK)
+    day = " ".join(["*", "*", *cron.split()[2:]])
+    candidate = newest
+    while candidate > oldest:
+        if not cron_due(day, candidate):
+            # Not a day of this cron: on to the previous day's last minute.
+            candidate = candidate.replace(hour=0, minute=0) - timedelta(minutes=1)
+            continue
+        if cron_due(cron, candidate):
+            return candidate
+        candidate -= timedelta(minutes=1)
+    return None
+
+
+def window_of(key: str) -> datetime | None:
+    """The window a `schedule_key` was made of, or None for another key."""
+    try:
+        return datetime.strptime(key.rsplit("-", 1)[-1], "%Y%m%dT%H%MZ").replace(tzinfo=UTC)
+    except ValueError:
+        return None
 
 
 def schedule_key(prefix: str, name: str, start: datetime) -> str:
@@ -122,6 +151,8 @@ async def fire_schedules(payload: dict[str, Any]) -> dict[str, Any]:
             return {"opened": opened, "served": served, "skipped": "external tracker"}
         prefix = await internal_work_item_key(session, bundle.project, numerotee=False)
         for schedule in bundle.config.schedules:
+            # Before this pass's own row, which would hide what came between the two.
+            await _say_what_was_missed(session, received_events, bundle.project, schedule, prefix, now)
             start = window_start(schedule.cron, now)
             if start is None:
                 continue
@@ -164,7 +195,13 @@ async def fire_schedules(payload: dict[str, Any]) -> dict[str, Any]:
                 refused[schedule.name] = erreur.detail
                 if not await _refusal_recorded(session, bundle.project.id, schedule.name, key):
                     _audit(
-                        received_events, session, bundle.project, schedule.name, key, "refused", erreur.detail
+                        received_events,
+                        session,
+                        bundle.project,
+                        schedule.name,
+                        key,
+                        "refused",
+                        f"refused: {erreur.detail}",
                     )
                 continue
             _audit(
@@ -173,6 +210,37 @@ async def fire_schedules(payload: dict[str, Any]) -> dict[str, Any]:
             opened.append(key)
             logger.info("schedule fired", project=bundle.slug, schedule=schedule.name, key=key)
     return {"opened": opened, "served": served, "refused": refused}
+
+
+async def _say_what_was_missed(
+    session: Any, received_events: Any, project: Any, schedule: Any, prefix: str, now: datetime
+) -> None:
+    """One `missed` row for the latest window skipped since this schedule's last row. The row is then the
+    last one, so the next pass finds nothing."""
+    latest = (
+        await session.execute(
+            select(ReceivedEvent.delivery_id)
+            .where(
+                ReceivedEvent.project_id == project.id, ReceivedEvent.source == f"schedule:{schedule.name}"
+            )
+            .order_by(ReceivedEvent.delivery_id.desc())
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    served = window_of(latest) if latest else None
+    missed = last_missed(schedule.cron, served, now) if served else None
+    if missed is None:
+        return
+    logger.warning("schedule missed", project=project.slug, schedule=schedule.name, window=missed.isoformat())
+    _audit(
+        received_events,
+        session,
+        project,
+        schedule.name,
+        schedule_key(prefix, schedule.name, missed),
+        "missed",
+        f"missed: due {missed:%Y-%m-%d %H:%M} UTC and not run, nor any earlier one since the last",
+    )
 
 
 async def _refusal_recorded(session: Any, project_id: str, name: str, key: str) -> bool:
@@ -195,11 +263,11 @@ def _audit(
     name: str,
     key: str,
     outcome: str,
-    refusal: str | None,
+    detail: str | None,
     item: Any = None,
 ) -> None:
-    """The firing's `received_events` row, in the pass's session (S56-01). The refusal's detail is
-    the platform's own sentence (the workflow, the field paths), never a field's value."""
+    """The firing's `received_events` row, in the pass's session (S56-01). `detail` is the platform's own
+    sentence (the workflow, the field paths, the window), never a field's value."""
     received_events.record_firing(
         session,
         org_id=project.org_id,
@@ -208,7 +276,7 @@ def _audit(
         event_type="schedule.fired",
         delivery_id=key,
         outcome=outcome,
-        summary=f"schedule.fired · {name}" + (f" · refused: {refusal}" if refusal else ""),
+        summary=f"schedule.fired · {name}" + (f" · {detail}" if detail else ""),
         item_id=item.id if item is not None else None,
         item_key=key,
     )

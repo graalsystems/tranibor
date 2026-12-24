@@ -34,6 +34,8 @@ OUTCOMES = frozenset(
         "ignored",
         "already_open",
         "refused",
+        # A schedule's window was found too late to be opened: the loop was not running.
+        "missed",
         # An ended work item's ticket came back, and this event started its new pass (C1).
         "reopened",
         # The tracker changed the item's assignee after someone accepted it, or while an offer from

@@ -335,3 +335,39 @@ async def test_a_loop_that_carries_its_organisation_hands_it_to_each_activity(te
         histories = Path(__file__).resolve().parents[3] / "tests" / "replay" / "histories"
         target = histories / "reconcile-org-3222.json"
         target.write_text(json.dumps(json.loads(history.to_json()), indent=1) + "\n", encoding="utf-8")
+
+
+async def test_a_window_skipped_is_said_once_on_the_project_s_events(setup: Fixture) -> None:
+    from sqlalchemy import select
+    from tranibor_api.db.models import ReceivedEvent
+    from tranibor_api.db.session import session_scope
+
+    await _schedule(setup, WEEKLY)
+    await _fire(setup, MONDAY)
+    # Down over the next Monday, back the day after.
+    late = MONDAY.replace(day=27, hour=9)
+    assert (await _fire(setup, late))["opened"] == []
+    await _fire(setup, late.replace(minute=5))
+
+    async with session_scope() as session:
+        rows = (
+            (await session.execute(select(ReceivedEvent).where(ReceivedEvent.source == "schedule:weekly")))
+            .scalars()
+            .all()
+        )
+    assert sorted((row.outcome, row.delivery_id[-14:]) for row in rows) == [
+        ("created_work_item", "20261019T0600Z"),
+        ("missed", "20261026T0600Z"),
+    ]
+
+
+async def test_a_schedule_that_never_fired_has_missed_nothing(setup: Fixture) -> None:
+    from sqlalchemy import select
+    from tranibor_api.db.models import ReceivedEvent
+    from tranibor_api.db.session import session_scope
+
+    await _schedule(setup, WEEKLY)
+    await _fire(setup, MONDAY.replace(day=27, hour=9))
+
+    async with session_scope() as session:
+        assert (await session.execute(select(ReceivedEvent.id))).first() is None

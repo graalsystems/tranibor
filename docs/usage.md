@@ -5038,8 +5038,10 @@ schedules:
 
 The reconciliation pass opens the work item of the current window, keyed by the window
 (`RESEARCH-weekly-20261019T0600Z`), then starts it. Two passes in the same window find the key and
-open nothing more. `{window}` in a text field becomes the window's date. A window missed by more than an hour — the workers were down — is skipped, not run
-late. With an external tracker, or with the reconciliation loop off
+open nothing more. `{window}` in a text field becomes the window's date. A window missed by more than an
+hour — the workers were down — is skipped, not run late, and the project's received events say so (`missed`,
+with the latest window skipped), for a schedule that has fired at least once. Cron expressions are read in
+UTC: a schedule has no time zone, so a local hour moves with daylight saving time. With an external tracker, or with the reconciliation loop off
 (`reconcile_interval_seconds: 0`), nothing fires. Fields the workflow refuses are logged and the
 pass reports the schedule under `refused`; the other schedules still fire.
 
