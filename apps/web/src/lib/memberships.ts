@@ -85,6 +85,12 @@ export function canManageMembers(
 }
 
 /**
+ * Whether the person writes a project's skills (ADR 0362 §1): its `project_owner`, or an organisation
+ * administrator. The API stays the judge; this only decides whether "New skill" is offered.
+ */
+export const canWriteProjectSkills = canManageMembers;
+
+/**
  * Whether the person manages the organisation's outposts: the API's `outpost:manage`, which the
  * organisation's administrator holds and no other role does. The API stays the judge; this only decides
  * whether the administration lists the page.
