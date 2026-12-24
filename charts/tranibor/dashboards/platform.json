@@ -25,10 +25,10 @@
     },
     {
       "type": "timeseries",
-      "title": "Temporal task queue backlog",
+      "title": "Runs waiting for a slot",
       "targets": [
         {
-          "expr": "sum(temporal_task_queue_backlog) by (task_queue)"
+          "expr": "max by (project) (tranibor_runs_waiting_for_slot)"
         }
       ],
       "gridPos": {

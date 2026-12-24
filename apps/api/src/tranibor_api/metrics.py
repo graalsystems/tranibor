@@ -40,6 +40,7 @@ from tranibor_core import utcnow
 from . import __version__
 from .capacity_metrics import CapacitySeries, capacity_families, capacity_series
 from .edition import current as current_edition
+from .failure_cause import cause_of
 from .logging import get_logger
 from .metric_series import (  # noqa: F401 - the names `metrics` has always exposed
     _SERIES,
@@ -88,7 +89,8 @@ class Snapshot:
 
     def __init__(self) -> None:
         self.runs_active = 0.0
-        self.runs_total: dict[str, float] = {}
+        #: By (final state, cause): `failure_cause.cause_of`, empty for a run that did not end badly.
+        self.runs_total: dict[tuple[str, str], float] = {}
         # An empty histogram still has its buckets: `HistogramMetricFamily` reads the first one, and a
         # scrape before the first refresh answered 500 on every API start (#2384).
         self.run_start: tuple[list[tuple[str, float]], float] = _buckets((), START_SECONDS)
@@ -143,9 +145,13 @@ class PlatformCollector(Collector):
         edition.add_metric([current_edition(), __version__], 1.0)
         yield edition
         yield GaugeMetricFamily("tranibor_runs_active", "Runs queued or running", value=s.runs_active)
-        g = GaugeMetricFamily("tranibor_runs_total", "Runs by final state", labels=["status"])
-        for status, n in s.runs_total.items():
-            g.add_metric([status], n)
+        g = GaugeMetricFamily(
+            "tranibor_runs_total",
+            "Runs by final state, and by cause for one that did not succeed",
+            labels=["status", "cause"],
+        )
+        for (status, cause), n in s.runs_total.items():
+            g.add_metric([status, cause], n)
         yield g
         yield HistogramMetricFamily(
             "tranibor_run_start_seconds",
@@ -278,10 +284,27 @@ async def _history(session: Any, fresh: Snapshot, slug: dict[str, str], projects
     # A demonstration history's rows were never measured (ADR 0216): no gauge counts them.
     measured_run = Run.imported.is_(False)
     measured_cost = CostLedger.imported.is_(False)
-    by_status = await session.execute(
-        select(Run.status, func.count()).where(measured_run).group_by(Run.status)
+    # The result is read for the runs that ended badly only: the others have no cause.
+    ended_badly = Run.status.in_(["failed", "timed_out"])
+    # Read in a subquery: PostgreSQL does not match an expression with bound values in the select list
+    # to the same one repeated in GROUP BY, its parameters being numbered apart.
+    ran = (
+        select(
+            Run.status.label("status"),
+            case((ended_badly, Run.result["reason"].as_string()), else_=None).label("reason"),
+            case((ended_badly, Run.result["status"].as_string()), else_=None).label("said"),
+        )
+        .where(measured_run)
+        .subquery()
     )
-    fresh.runs_total = {str(st): float(n) for st, n in by_status.all()}
+    by_status = await session.execute(
+        select(ran.c.status, ran.c.reason, ran.c.said, func.count()).group_by(
+            ran.c.status, ran.c.reason, ran.c.said
+        )
+    )
+    fresh.runs_total = _summed(
+        ((str(st), cause_of(str(st), why, said)), n) for st, why, said, n in by_status.all()
+    )
     costs = await session.execute(
         select(CostLedger.project_id, CostLedger.stage_role, CostLedger.model, func.sum(CostLedger.cost_usd))
         # An organisation-level line has no project label.

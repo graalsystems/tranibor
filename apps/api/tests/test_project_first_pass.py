@@ -28,6 +28,12 @@ def _statements() -> Iterator[list[str]]:
         event.remove(engine, "before_cursor_execute", count)
 
 
+def _whole_history(statements: list[str]) -> list[str]:
+    """Those that add up every event or every audit entry. A read of one entry, such as the first of a chain
+    never signed (ADR 0363, PostgreSQL only), costs the same whatever the history."""
+    return [s for s in statements if "run_events" in s or ("audit_log" in s and "count(" in s)]
+
+
 async def _closed_items(project_id: str, prefix: str, attempts: list[list[tuple[str, int]]]) -> None:
     """One closed work item per entry, with its runs as `(stage role, attempt)`."""
     from tranibor_api.db.models import Run, WorkItem
@@ -140,17 +146,19 @@ async def test_the_history_is_recomputed_at_its_own_pace(
 
     slug = project["slug"]
     await _closed_items(project["id"], "A", [[("implement", 1)]])
-    first = await metrics.refresh()
-    assert first.runs_total == {"succeeded": 1.0}
+    with _statements() as whole:
+        first = await metrics.refresh()
+    assert len(_whole_history(whole)) == 2
+    assert first.runs_total == {("succeeded", ""): 1.0}
     assert first.first_pass[slug] == 1.0
 
     await _closed_items(project["id"], "B", [[("implement", 2)]])
     with _statements() as light:
         carried = await metrics.refresh(300.0)
-    assert not [s for s in light if "run_events" in s or "audit_log" in s]
-    assert (carried.runs_total, carried.first_pass[slug]) == ({"succeeded": 1.0}, 1.0)
+    assert not _whole_history(light)
+    assert (carried.runs_total, carried.first_pass[slug]) == ({("succeeded", ""): 1.0}, 1.0)
     assert carried.history_at == first.history_at
 
     again = await metrics.refresh()
-    assert again.runs_total == {"succeeded": 2.0}
+    assert again.runs_total == {("succeeded", ""): 2.0}
     assert again.first_pass[slug] == 0.5
