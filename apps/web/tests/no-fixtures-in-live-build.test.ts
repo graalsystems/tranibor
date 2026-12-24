@@ -29,7 +29,8 @@ describe("the demo fixtures in a live build", () => {
     const stub = join(WEB, alias!);
     expect(existsSync(stub)).toBe(true);
     const source = readFileSync(stub, "utf8");
-    for (const name of ["mockApi", "runEvents"]) expect(source).toMatch(new RegExp(`export (async )?(function|const) ${name}\\b`));
+    expect((await config("live")).turbopack?.resolveAlias?.["@/mocks/live"]).toBe(alias);
+    for (const name of ["mockApi", "runEvents", "liveScript", "flowScript", "demoFlowGraph"]) expect(source).toMatch(new RegExp(`export (async )?(function|const) ${name}\\b`));
   });
 
   it("a small module shared by routes is not copied into each route's chunk (bundle budget)", async () => {
