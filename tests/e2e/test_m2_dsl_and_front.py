@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 
 import pytest
+from tranibor_adapters.fakes import gateway as fake_gateway
+from tranibor_core.domain import GatewayModel
 from tranibor_core.dsl import TEMPLATE_NAMES, template_yaml
 
 from .conftest import Platform, login
@@ -13,7 +15,9 @@ pytestmark = [pytest.mark.e2e, pytest.mark.asyncio]
 
 
 @pytest.mark.parametrize("name", TEMPLATE_NAMES)
-async def test_the_three_templates_are_accepted_by_the_api(platform: Platform, name: str) -> None:
+async def test_the_three_templates_are_accepted_by_the_api(
+    platform: Platform, name: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
     await login(platform.client)
     validation = (
         await platform.client.post("/api/v1/workflows/validate", json={"yaml": template_yaml(name)})
@@ -29,6 +33,18 @@ async def test_the_three_templates_are_accepted_by_the_api(platform: Platform, n
         )
         assert refused.status_code == 422, refused.text
         assert {e["code"] for e in refused.json()["errors"]} == {"decision.model_usage"}
+        # The gateway serves the decision model at a price, as the chart's LiteLLM does: the entry added
+        # takes it (#3656), and a model without a price is refused (S106-09). The API builds its own
+        # fake gateway per request, from this list.
+        decide = GatewayModel(
+            model_name="platform/decide",
+            litellm_model="typesafe/multilingual",
+            provider="typesafe",
+            input_cost_per_1k=0.00002,
+            supports_tool_calling=False,
+            mode="evaluation",
+        )
+        monkeypatch.setattr(fake_gateway, "DEFAULT_MODELS", [*fake_gateway.DEFAULT_MODELS, decide])
         added = await platform.client.post(
             "/api/v1/orgs/northwind/models", json={"model_name": "platform/decide", "usages": ["decide"]}
         )
