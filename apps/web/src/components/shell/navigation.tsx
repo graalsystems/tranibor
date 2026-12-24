@@ -6,6 +6,7 @@ import {
   ArrowLeft,
   Bell,
   BookOpen,
+  Boxes,
   Building2,
   Database,
   FileStack,
@@ -16,6 +17,7 @@ import {
   LogIn,
   Palette,
   ShieldCheck,
+  Sparkles,
   Bot,
   Brain,
   Cpu,
@@ -23,10 +25,13 @@ import {
   ChevronsUpDown,
   FolderKanban,
   House,
+  IdCard,
   Inbox,
   Cable,
   Library,
   LayoutDashboard,
+  AppWindow,
+  Network,
   Globe,
   Plug,
   Puzzle,
@@ -294,6 +299,11 @@ export interface NavGroup {
   title: string;
   /** The family's hue (ADR 0120). */
   hue?: Hue;
+  /**
+   * What the group is about, where it is drawn as a box (the administration's overview); the sidebar's caption
+   * stays words alone (ADR 0259). It is none of the core's entries' pictograms: the eye tells a box from its rows.
+   */
+  icon?: LucideIcon;
   entries: NavEntry[];
 }
 
@@ -491,25 +501,30 @@ export function adminGroups(
   // A section drawn on a page of the core (Identity, or the one its `page` names) has no entry of its own.
   const shown = extensionSections.filter((s) => !isIdentitySection(s) && !s.page);
   // What one configures (S55-11): the administration wears the hue of Admin in the sidebar.
-  const group = (title: MessageKey, entries: NavEntry[]): NavGroup => ({
+  const group = (
+    title: MessageKey,
+    icon: LucideIcon,
+    entries: NavEntry[],
+  ): NavGroup => ({
     title: t(title),
     hue: GROUP_HUES.configure,
+    icon,
     entries,
   });
   return [
-    group("shell.nav.groupOrganisation", [
+    group("shell.nav.groupOrganisation", Building2, [
       page("/admin", t("shell.nav.overview"), LayoutDashboard),
       page("/admin/settings", t("shell.nav.settings"), Settings),
       page("/admin/policy-ceiling", t("shell.nav.policyCeiling"), Gauge),
       pages("/costs", t("shell.nav.spend"), Wallet),
       ...shown.filter((s) => s.scope !== "platform").map(extension),
     ]),
-    group("shell.nav.groupPeople", [
+    group("shell.nav.groupPeople", IdCard, [
       pages("/admin/members", t("shell.nav.members"), Users),
       pages("/admin/groups", t("shell.nav.groups"), UsersRound),
       page("/admin/identity", t("shell.nav.identity"), Fingerprint),
     ]),
-    group("shell.nav.groupNetwork", [
+    group("shell.nav.groupNetwork", Network, [
       // Its tabs, a host's rule and the creation page are below it: the entry stays the current one there.
       pages("/admin/egress", t("shell.nav.network"), Globe),
       ...(can.outposts
@@ -518,13 +533,13 @@ export function adminGroups(
       // One entry has its own page below the log (#2953): the entry stays the current one there.
       pages("/admin/audit", t("shell.nav.audit"), ScrollText),
     ]),
-    group("shell.nav.groupAi", [
+    group("shell.nav.groupAi", Sparkles, [
       page("/admin/models", t("shell.nav.models"), Cpu),
       page("/admin/models/providers", t("shell.nav.providers"), PlugZap),
       page("/admin/data-classes", t("shell.nav.dataClasses"), ShieldCheck),
       page("/admin/remote-agents", t("shell.nav.remoteAgents"), Bot),
     ]),
-    group("shell.nav.groupUses", [
+    group("shell.nav.groupUses", AppWindow, [
       page("/admin/ask", t("shell.nav.ask"), MessageSquareText),
       page("/admin/automations", t("shell.nav.automations"), CalendarClock),
       page("/admin/code-sessions", t("shell.nav.codeSessions"), Terminal),
@@ -533,6 +548,7 @@ export function adminGroups(
     ]),
     {
       title: t("shell.nav.groupInstance"),
+      icon: Boxes,
       entries: [
         page("/admin/platform", t("shell.nav.platform"), Server),
         page("/admin/data-retention", t("shell.nav.dataRetention"), Database),
