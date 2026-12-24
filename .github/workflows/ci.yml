@@ -147,6 +147,7 @@ jobs:
               - 'tests/charts/test_provider_profiles.py'
             contracts:
               - 'packages/contracts/**'
+              - 'tools/api_breaking*'
             docker:
               - 'docker/**'
               # A first-party extension the images install, and the job image it builds (ADR 0181).
@@ -649,6 +650,13 @@ jobs:
         run: uv run python tools/gen_contracts.py --check
       - name: examples valid against the schemas and the models
         run: uv run pytest packages/contracts -q
+      # What a client of the last release relies on is still there, or the break is listed with its reason
+      # (tools/api_breaking_allow.yaml). The checkout is shallow and without tags: that one tag is fetched.
+      - name: no unlisted breaking change since the last release
+        run: |
+          base="$(git ls-remote --tags --refs origin 'v*' | python3 tools/api_breaking.py latest-tag)"
+          git fetch --no-tags --depth=1 origin "+refs/tags/$base:refs/tags/$base"
+          uv run python tools/api_breaking.py check --base "$base"
 
   web:
     needs: changes

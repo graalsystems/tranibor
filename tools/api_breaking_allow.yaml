@@ -1,0 +1,9 @@
+# Breaking changes of `packages/contracts` that are meant (`tools/api_breaking.py`, docs/releasing.md).
+# One entry per line the check prints, with why it is acceptable:
+#
+# - change: "openapi.yaml GET /things: operation removed"
+#   reason: "never served; no client of the last release calls it"
+#
+# An entry the check reports as no longer there is removed: the last release carries the break.
+- change: "openapi.yaml GET /orgs/{org}/search: operation removed"
+  reason: "what is typed no longer travels in the address: POST with the same fields in the body (#3803); only the console of the same release called it"

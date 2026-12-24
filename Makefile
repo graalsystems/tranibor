@@ -178,8 +178,9 @@ procedures-check:  ## Fails if docs/procedures/ differs from the setup procedure
 	$(UV) run python tools/procedures/export_docs.py --check
 
 .PHONY: contracts-check
-contracts-check:  ## Check that the generated types are up to date
+contracts-check:  ## Generated types up to date, no unlisted break since the last release tag
 	$(UV) run python tools/gen_contracts.py --check
+	$(UV) run python tools/api_breaking.py check
 
 # ───────────────────────── web ─────────────────────────
 .PHONY: web-install

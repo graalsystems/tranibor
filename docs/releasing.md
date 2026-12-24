@@ -61,3 +61,12 @@ an assistant available to that person, one artifact of theirs or shared with the
 this**: each run leaves one stopped work item there, and spends what one question and the start of one stage
 cost. The identity provider's own sign-in page is not exercised: sign in once in a browser. A journey that
 fails is a reason not to take the version to the next environment.
+
+## Breaking a client of the last release
+
+The CI job `contracts` (and `make contracts-check`) compares `packages/contracts` with the last release tag
+(`tools/api_breaking.py`): a removed operation or property, something newly required of the client, a type
+that changed under it, fail the job. A command line, an editor extension, a phone or an outpost installed
+by somebody else upgrades when its owner chooses, so keep the old shape when you can. A break that is meant
+is added to `tools/api_breaking_allow.yaml` with its `reason`, reviewed in the same pull request, and said in
+the upgrade notes. Constraints on lengths, ranges and patterns are not compared.
