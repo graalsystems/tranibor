@@ -15,6 +15,9 @@ import { useMessages } from "@/lib/i18n";
 import { hasReport, isResearchProposal } from "@/lib/research";
 import { sayPhrase } from "./phrase";
 import { carriesFiles, Composer, type ComposerHandle } from "./composer";
+import { ComposerAssist, MentionOrg } from "./assist/composer-assist";
+import { Mentioned } from "./assist/mentioned";
+import { mentionsIn, type Mention, MENTIONS_MAX } from "@/lib/mentions";
 import { EffortChip } from "./effort-chip";
 import { SourcesChip } from "./sources-chip";
 import { isModelRefusal, ModelChip, useConversationModels } from "./model-chip";
@@ -221,6 +224,7 @@ function Question({
   at,
   conversation,
   images = [],
+  mentions,
   onEdit,
   onRetry,
 }: {
@@ -228,6 +232,7 @@ function Question({
   at?: string | null;
   conversation: string;
   images?: readonly string[];
+  mentions?: readonly Mention[];
   onEdit?: () => void;
   onRetry?: () => void;
 }) {
@@ -242,7 +247,7 @@ function Question({
       </h2>
       <MessageImages conversation={conversation} ids={images} />
       <div className="ml-auto max-w-[85%] rounded-xl border border-primary-line bg-primary-subtle px-4 py-2.5 text-[15px] leading-6 break-words whitespace-pre-wrap text-ink">
-        {spoken(content)}
+        <Mentioned text={spoken(content)} mentions={mentions} />
       </div>
       {at && (
         <div className="flex justify-end">
@@ -360,15 +365,16 @@ export function AskThread({
       void startResearch(first.text).then((started) => {
         if (started) return;
         setResearch(true);
-        composer.current?.giveBack(first.text);
+        composer.current?.giveBack(first.text, first.mentions);
       });
       return;
     }
     // A message the API refuses before its turn (a model that does not read the images, S63-93) goes back
     // to the box, as a typed one does: the home it was written on is gone.
-    const options = first.files.length ? { files: first.files, images: first.images ?? [] } : undefined;
+    const { files, images = [], mentions } = first;
+    const options = files.length || mentions ? { files, images, mentions } : undefined;
     void turn.send(first.text, options).then((started) => {
-      if (started === false) composer.current?.giveBack(first.text);
+      if (started === false) composer.current?.giveBack(first.text, first.mentions);
     });
   });
 
@@ -398,10 +404,18 @@ export function AskThread({
 
   // The question in its own words, without the note the API added about its files; no `files`: the server keeps
   // those of the message it replaces.
-  function retry(content: string) {
+  function retry(content: string, mentions?: Mention[]) {
     pin();
     setEditing(false);
-    void turn.send(spoken(content), { replaceLast: true });
+    void turn.send(spoken(content), { replaceLast: true, mentions });
+  }
+
+  // An edit names what its text still names, and keeps a mention the replaced text never wrote (sent by another client).
+  function edit(text: string, named: Mention[], former: { content: string; mentions?: Mention[] }) {
+    const unwritten = (former.mentions ?? []).filter((m) => !mentionsIn(spoken(former.content), [m]).length);
+    const mentions = [...named, ...unwritten].slice(0, MENTIONS_MAX);
+    // `[]` when the last one was removed: left out, the server would keep it.
+    retry(text, mentions.length || former.mentions?.length ? mentions : undefined);
   }
 
   // Files dropped or pasted anywhere on the thread go to the box; the box handles its own (and says so).
@@ -439,8 +453,9 @@ export function AskThread({
   }, []);
 
   return (
-    // Dropping and pasting files on the thread are shortcuts; the paperclip is the keyboard path.
-    // eslint-disable-next-line jsx-a11y/no-static-element-interactions
+    <MentionOrg.Provider value={conversation?.org ?? undefined}>
+    {/* Dropping and pasting files on the thread are shortcuts; the paperclip is the keyboard path. */}
+    {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions */}
     <div
       className={cn("relative mx-auto flex w-full max-w-3xl flex-1 flex-col", dragging && "rounded-md outline-2 outline-offset-4 outline-primary outline-dashed")}
       data-testid="ask-thread"
@@ -492,7 +507,9 @@ export function AskThread({
                   hint={false}
                   sendLabel={t("ask.editSend")}
                   onCancel={() => setEditing(false)}
-                  onSend={retry}
+                  assist={ComposerAssist}
+                  initialMentions={m.mentions}
+                  onSend={(text, options) => edit(text, options?.mentions ?? [], m)}
                 />
               );
             return (
@@ -502,6 +519,7 @@ export function AskThread({
                 at={m.at}
                 conversation={id}
                 images={m.images}
+                mentions={m.mentions}
                 onEdit={isLastUser && idle && !reportAfter ? () => setEditing(true) : undefined}
                 onRetry={isLastUser && idle && lastExchangeEnds && !reportAfter ? () => retry(m.content) : undefined}
               />
@@ -536,7 +554,7 @@ export function AskThread({
             />
           );
         })}
-        {turn.pending && <Question content={turn.pending} conversation={id} images={turn.pendingImages} />}
+        {turn.pending && <Question content={turn.pending} conversation={id} images={turn.pendingImages} mentions={turn.pendingMentions} />}
         {(turn.busy || turn.following) && (
           <article className="flex gap-3 sm:gap-4" data-role="assistant" data-testid="answer-live">
             <Mark live={!turn.text} />
@@ -579,6 +597,7 @@ export function AskThread({
         key={id}
         sticky
         ref={composer}
+        assist={ComposerAssist}
         files={{ conversation: id, ticket }}
         kept={id}
         busy={turn.busy || turn.following}
@@ -587,7 +606,7 @@ export function AskThread({
         onSend={(text, options) => {
           pin();
           if (research) return startResearch(text);
-          return turn.send(text, options?.files.length ? options : undefined);
+          return turn.send(text, options?.files.length || options?.mentions ? options : undefined);
         }}
         tools={
           <>
@@ -627,5 +646,6 @@ export function AskThread({
         }
       />
     </div>
+    </MentionOrg.Provider>
   );
 }

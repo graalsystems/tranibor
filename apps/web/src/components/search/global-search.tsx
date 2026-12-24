@@ -134,7 +134,7 @@ export function matches(text: string, query: string): boolean {
 /** How long the box waits after a keystroke before it asks the server. */
 export const SEARCH_DEBOUNCE_MS = 150;
 
-function useDebounced(value: string, ms: number): string {
+export function useDebounced(value: string, ms: number): string {
   const [debounced, setDebounced] = useState(value);
   useEffect(() => {
     const timer = setTimeout(() => setDebounced(value), ms);

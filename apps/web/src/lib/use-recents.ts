@@ -6,7 +6,7 @@ import { useSession } from "@/lib/session";
 import { readRecents, recentsKey, recordRecent, RECENTS_EVENT, SHOWN_MAX, type Recent, type RecentKind } from "./recents";
 
 /** The session, or none outside its provider: recording and listing are conveniences and must never break a page. */
-function useSessionIfAny(): ReturnType<typeof useSession> | null {
+export function useSessionIfAny(): ReturnType<typeof useSession> | null {
   try {
     return useSession();
   } catch {

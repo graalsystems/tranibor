@@ -4422,6 +4422,7 @@ function mockSearch(q: string, limit: number): SearchResults {
     q,
     groups: [
       ...hits("project", projects.items.map((p) => ({ key: p.slug, title: p.name, detail: p.slug }))),
+      ...hits("work_item", workItems.items.map((w) => ({ key: w.id, title: w.title, detail: `${w.tracker_key} · ${w.state}`, project: w.project_slug }))),
       ...hits("artifact", mockArtifactHits(needle)),
       ...hits("agent", agents.map((a) => ({ key: a.slug, title: a.display_name, detail: a.description ?? null }))),
       ...hits("skill", skills.map((k) => ({ key: k.slug, title: k.slug, detail: k.description ?? null }))),

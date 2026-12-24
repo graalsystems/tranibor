@@ -94,6 +94,24 @@ export const fr: Messages = {
   "ask.assistant": "Assistant", // lang: fr-ok
   "ask.composerLabel": "Message", // lang: fr-ok
   "ask.hint": "Entrée pour envoyer, Maj+Entrée pour passer à la ligne.", // lang: fr-ok
+  "ask.assist.count": "Résultats : {n}", // lang: fr-ok
+  "ask.mention.list": "Objets à nommer", // lang: fr-ok
+  "ask.mention.type": "Tapez un nom pour chercher un projet, un ticket, un artefact ou une base de connaissances.", // lang: fr-ok
+  "ask.mention.full": "Un message nomme dix objets au plus.", // lang: fr-ok
+  "ask.error.mention_unreadable": "Un des objets nommés avec @ n'est plus lisible. Retirez-le du message et renvoyez-le.", // lang: fr-ok
+  "ask.slash.group": "Gestes", // lang: fr-ok
+  "ask.slash.research": "recherche", // lang: fr-ok
+  "ask.slash.research.text": "Activer l'option Recherche", // lang: fr-ok
+  "ask.slash.ticket": "ticket", // lang: fr-ok
+  "ask.slash.ticket.text": "Crée un ticket : ", // lang: fr-ok
+  "ask.slash.document": "document", // lang: fr-ok
+  "ask.slash.document.text": "Rédige un document sur ", // lang: fr-ok
+  "ask.slash.summary": "résumé", // lang: fr-ok
+  "ask.slash.summary.text": "Résume ", // lang: fr-ok
+  "ask.slash.blocked": "bloqué", // lang: fr-ok
+  "ask.slash.blocked.text": "Qu'est-ce qui est bloqué, et pourquoi ?", // lang: fr-ok
+  "ask.slash.waiting": "attente", // lang: fr-ok
+  "ask.slash.waiting.text": "Qu'est-ce qui m'attend ?", // lang: fr-ok
   "ask.stop": "Arrêter", // lang: fr-ok
   "ask.stopped": "Arrêté.", // lang: fr-ok
   "ask.copy": "Copier", // lang: fr-ok
