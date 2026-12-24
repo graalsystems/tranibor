@@ -79,6 +79,10 @@ spec:
         {{- if not .Values.global.contentOrigin }}
         {{- $hashed = set (omit $hashed "contentRoute") "global" (omit $hashed.global "contentOrigin") }}
         {{- end }}
+        {{- /* Web Push off: its key is no part of what the checksum covers. */}}
+        {{- if not (.Values.webPush | default dict).existingSecret }}
+        {{- $hashed = omit $hashed "webPush" }}
+        {{- end }}
         checksum/config: {{ toJson $hashed | sha256sum }}
     spec:
       enableServiceLinks: false
@@ -336,6 +340,12 @@ spec:
             {{- $_ := set $apiOwned $rendered.name "global.dataRetention" }}
             {{- end }}
             {{- end }}
+            {{- $push := .Values.webPush | default dict }}
+            {{- if $push.existingSecret }}
+            {{- range $name := list "TRANIBOR_WEB_PUSH_VAPID_PRIVATE_KEY" "TRANIBOR_WEB_PUSH_SUBJECT" }}
+            {{- $_ := set $apiOwned $name "tranibor-api.webPush" }}
+            {{- end }}
+            {{- end }}
             {{- range ($.Values.global.extraEnv | default list) }}
             {{- $name := .name }}
             {{- if hasKey $apiOwned $name }}
@@ -350,6 +360,18 @@ spec:
             # always carries them, so the console and the egress proxy agree.
             - name: TRANIBOR_NETWORK_INSTANCE_DENY
               value: {{ join "," . | quote }}
+            {{- end }}
+            {{- if $push.existingSecret }}
+            # Web Push (ADR 0194): the installation's VAPID key, by reference.
+            - name: TRANIBOR_WEB_PUSH_VAPID_PRIVATE_KEY
+              valueFrom: { secretKeyRef: { name: {{ $push.existingSecret | quote }}, key: {{ $push.privateKeyKey | default "vapid-private-key" | quote }} } }
+            {{- with $push.subject }}
+            {{- if not (or (hasPrefix "mailto:" .) (hasPrefix "https:" .)) }}
+            {{- fail "tranibor-api.webPush.subject: a `mailto:` or `https:` address" }}
+            {{- end }}
+            - name: TRANIBOR_WEB_PUSH_SUBJECT
+              value: {{ . | quote }}
+            {{- end }}
             {{- end }}
             - name: TRANIBOR_CORS_ORIGINS
               value: {{ if .Values.corsOrigins }}{{ join "," .Values.corsOrigins | quote }}{{ else }}{{ .Values.global.publicUrl | default (printf "https://app.%s" .Values.global.domain) | quote }}{{ end }}

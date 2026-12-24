@@ -2900,6 +2900,30 @@ estimated rows, oldest entry, rule and last pass. Metrics: `tranibor_data_retent
 `tranibor_data_retention_failures_total{kind}`, `tranibor_data_retention_last_pass_timestamp_seconds`,
 `tranibor_run_summaries_total` and `tranibor_run_summary_failures_total`.
 
+## Web Push: the browsers of the people
+
+A person can have a browser told what waits for them (ADR 0194). It is off until the installation has a VAPID
+key. Make a P-256 key, put it in a Secret of your own, and name the Secret:
+
+```sh
+openssl ecparam -name prime256v1 -genkey -noout -out vapid.pem
+kubectl -n <namespace> create secret generic tranibor-web-push --from-file=vapid-private-key=vapid.pem
+rm vapid.pem
+```
+
+```yaml
+tranibor-api:
+  webPush:
+    existingSecret: tranibor-web-push
+    # privateKeyKey: vapid-private-key   # the Secret's entry
+    subject: mailto:platform@example.com  # the push services' contact; empty: the public URL
+```
+
+The API sends to the push services of the browsers (HTTPS, port 443): its network must reach them. Keep the key:
+a new one orphans every device already enrolled. A deployment that set
+`TRANIBOR_WEB_PUSH_VAPID_PRIVATE_KEY` through `global.extraEnv` keeps working, and must remove it before naming
+a Secret here (two values for one name are refused).
+
 ## Extra volumes for the API
 
 `tranibor-api.extraVolumes` and `tranibor-api.extraVolumeMounts` are appended verbatim to the
