@@ -4020,8 +4020,8 @@ export type AgentForkList = {
 
 export type AgentNotification = {
   id: string;
-  /** `suspended` (detail: `budget` or `stopped`), `eval_refused` (detail: `publication` or `promotion`) and `now_responsible` (detail: why: `transfer`, `member_removed`, `role_changed`) are for the agent's responsible person (ADR 0252 §1); `now_responsible` reaches only the person who has just become responsible */
-  kind: "version_published" | "production_moved" | "candidate_started" | "candidate_promoted" | "candidate_withdrawn" | "rolled_back" | "forked" | "lifecycle_changed" | "tool_drifted" | "suspended" | "eval_refused" | "now_responsible";
+  /** `model_changed` (detail: the profiles, and the project when one project changed them) tells the responsible person that the model behind a profile their published agent uses has changed; `suspended` (detail: `budget` or `stopped`), `eval_refused` (detail: `publication` or `promotion`) and `now_responsible` (detail: why: `transfer`, `member_removed`, `role_changed`) are for the agent's responsible person (ADR 0252 §1); `now_responsible` reaches only the person who has just become responsible */
+  kind: "version_published" | "production_moved" | "candidate_started" | "candidate_promoted" | "candidate_withdrawn" | "rolled_back" | "forked" | "lifecycle_changed" | "tool_drifted" | "suspended" | "eval_refused" | "now_responsible" | "model_changed";
   agent: string;
   /** the fork a `forked` item names */
   fork?: string | null;
@@ -4091,6 +4091,8 @@ export type AgentEvaluation = {
   budget_usd: number;
   started_by?: string | null;
   started_at: string;
+  /** at least one case ran on a model that the profiles of the revision no longer name in that project; the score and the status stay as they were */
+  model_changed?: boolean;
   cases?: Array<{
     name: string;
     /** read it at `GET /runs/{id}` */
