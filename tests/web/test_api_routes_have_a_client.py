@@ -134,6 +134,13 @@ NO_CLIENT_YET: dict[str, str] = {
     # calls the person's routes and the handoff, the console (S104-08) the organisation's.
     "/me/code-sessions/{session_id}": "no `tranibor code` command reads one session alone yet: `code list` "
     "has its row; S104-02 serves it",
+    # S105-17 (ADR 0348 §13): a personal agent's promotion; the console's request and review are S105-18's.
+    "/orgs/{org}/agents/{slug}/promotion-requests": "S105-18: the owner asks from the agent's page",
+    "/orgs/{org}/agent-promotion-requests": "S105-18: the review in the agents registry",
+    "/orgs/{org}/agent-promotion-requests/{request_id}/accept": "S105-18: the review in the agents registry",
+    "/orgs/{org}/agent-promotion-requests/{request_id}/refuse": "S105-18: the review in the agents registry",
+    "/orgs/{org}/agent-promotion-requests/{request_id}/withdraw": "S105-18: the owner withdraws from the "
+    "agent's page",
     "/work-items/{id}/comments": "S63-83: the MCP door's `comment_work_item` and Ask's confirmed proposal "
     "post through it; the console's work item page has no comment form yet",
     # S105-01: a member's space (ADR 0348); S105-05, S105-06 and S105-07 serve it, the console's My space and

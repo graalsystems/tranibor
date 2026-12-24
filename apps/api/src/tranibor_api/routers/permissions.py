@@ -15,7 +15,7 @@ from ..deps import Db, Me
 from ..errors import not_found
 from ..rbac import Permission
 from ..schemas.permissions import LevelVerdict, TryAnswer, TryRequest
-from ..services.agent_access import load_visible_agent, project_in_org
+from ..services.agent_access import load_visible_agent, project_in_org, require_read
 from ..services.agent_reach import version_of_project
 from ..services.organisations import organisation_by_slug
 from ..services.permission_rules import levels_for
@@ -33,7 +33,8 @@ async def try_a_call(org: str, body: TryRequest, session: Db, principal: Me) -> 
         raise not_found("Project", f"{org}/{body.project}")
     spec = None
     if body.agent is not None:
-        _, agent, _ = await load_visible_agent(session, principal, org, body.agent)
+        _, agent, subject = await load_visible_agent(session, principal, org, body.agent)
+        await require_read(session, principal, org, agent, subject, read="permission_trial")
         number = (
             body.version if body.version is not None else await version_of_project(session, agent, project)
         )

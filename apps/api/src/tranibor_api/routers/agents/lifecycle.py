@@ -63,11 +63,13 @@ from ._router import Slug, router
 
 @router.patch("/orgs/{org}/agents/{slug}", response_model=AgentDto, operation_id="updateAgent")
 async def update_agent(org: str, slug: Slug, body: AgentPatch, session: Db, principal: Me) -> AgentDto:
-    """Its name, description, expiry, state. `revoked` is final."""
+    """Its name, description, expiry, state. `revoked` is final. A change of state alone is a halt, which an
+    administrator makes on a personal agent they may not read (ADR 0348 §13); anything else is a publish."""
     organisation, agent, subject = await load_visible_agent(session, principal, org, slug)
-    enforce_decision(decide(principal, org, subject, Action.PUBLISH))
+    if body.model_fields_set - {"status"}:
+        enforce_decision(decide(principal, org, subject, Action.PUBLISH))
     if body.status is not None:
-        enforce_decision(decide(principal, org, subject, Action.MANAGE))
+        enforce_decision(decide(principal, org, subject, Action.HALT))
     if agent.status == "revoked" and body.status not in {None, "revoked"}:
         raise conflict(f"agent `{slug}` is revoked: revocation is final")
     for field_name in ("display_name", "description", "expires_at"):
@@ -391,10 +393,10 @@ async def change_agent_scope(
 @router.post("/orgs/{org}/agents/{slug}/stop", response_model=AgentStopResult, operation_id="stopAgent")
 async def stop_agent(org: str, slug: Slug, body: StopRequest, session: Db, principal: Me) -> AgentStopResult:
     """Suspend the agent, then stop its runs in flight in every project and close its open sessions
-    (ADR 0142 §4). The right is the one that guards a status change: `Action.MANAGE` on the agent.
+    (ADR 0142 §4). The right is the one that guards a status change: `Action.HALT` on the agent.
     A revoked agent is final (409). Stopping a suspended agent stops what is still in flight."""
     organisation, agent, subject = await load_visible_agent(session, principal, org, slug)
-    enforce_decision(decide(principal, org, subject, Action.MANAGE))
+    enforce_decision(decide(principal, org, subject, Action.HALT))
     if agent.status == "revoked":
         raise conflict(f"agent `{slug}` is revoked: there is nothing to stop, revocation is final")
     stop = await stop_the_agent(session, principal, organisation, agent, body.reason)

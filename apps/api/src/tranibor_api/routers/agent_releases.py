@@ -34,7 +34,7 @@ from ..schemas import (
     ProjectAgentChannel,
 )
 from ..services import agent_live_evals, agent_releases
-from ..services.agent_access import enforce_decision, load_visible_agent, require_agent_reader
+from ..services.agent_access import enforce_decision, load_visible_agent, require_agent_reader, require_read
 from ..services.agent_governance import PERSONAL, Action, decide, visible_clause
 from ..services.agent_views import agent_dto
 from ..services.organisations import organisation_by_slug
@@ -289,7 +289,8 @@ async def list_agent_evaluations(
 ) -> AgentEvaluationPage:
     """The live evaluations of the revision, newest first, one page at a time (ADR 0206), each judged from
     its runs as they stand (only the page's rows are judged)."""
-    _, agent, _ = await load_visible_agent(session, principal, org, slug)
+    _, agent, subject = await load_visible_agent(session, principal, org, slug)
+    await require_read(session, principal, org, agent, subject, read="evaluations", version=version)
     spec = await _spec_of(session, agent, version)
     policy = agent_releases.policy_of(agent)
     floor = (

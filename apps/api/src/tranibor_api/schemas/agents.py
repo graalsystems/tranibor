@@ -1078,6 +1078,55 @@ class AgentUpstream(Dto):
     available: bool = True
 
 
+PromotionTarget = Literal["org", "project"]
+PromotionStatus = Literal["pending", "accepted", "refused", "withdrawn"]
+
+
+class AgentPromotionAsk(Dto):
+    """The owner of a personal agent asks for it to be promoted (ADR 0348 §13): where to, and what they say of
+    it to whoever decides. The version asked for is the agent's latest when it is asked."""
+
+    scope: PromotionTarget
+    project: str | None = Field(default=None, min_length=1)
+    message: str | None = Field(default=None, max_length=2000)
+
+    @model_validator(mode="after")
+    def _a_promotion_to_a_project_names_it(self) -> AgentPromotionAsk:
+        if (self.scope == "project") != (self.project is not None):
+            raise ValueError("`project` is required for, and only for, a promotion to a `project`")
+        return self
+
+
+class AgentPromotionRefusal(Dto):
+    """Why a promotion is refused, said to the agent's owner."""
+
+    reason: str = Field(min_length=1, max_length=2000)
+
+
+class AgentPromotionRequestDto(Dto):
+    """A promotion asked for: by its agent's owner, read by whoever decides it while it is pending."""
+
+    id: str
+    agent: str
+    agent_name: str
+    owner: str | None = None
+    scope: PromotionTarget
+    project: str | None = None
+    version: int
+    message: str | None = None
+    status: PromotionStatus
+    asked_at: datetime
+    decided_by: str | None = None
+    decided_at: datetime | None = None
+    reason: str | None = None
+
+
+class AgentPromotionRequestList(Dto):
+    """The promotions the caller asked for or decides, newest first."""
+
+    items: list[AgentPromotionRequestDto] = Field(default_factory=list)
+
+
 class AgentPermissions(Dto):
     """What the caller may do with an agent, decided by the server (ADR 0061)."""
 
@@ -1091,6 +1140,15 @@ class AgentPermissions(Dto):
     release: bool = False
     #: The scopes the caller may fork it into.
     fork_scopes: list[CreatableScope] = Field(default_factory=list)
+    #: Read what it is (description, specification, versions, source). On someone else's personal agent: an
+    #: administrator, and whoever decides the promotion its owner asked for; audited (ADR 0348 §13).
+    read: bool = False
+    #: Suspend, revoke or stop it.
+    halt: bool = False
+    #: Ask for it to be promoted (its owner, a personal agent, no request pending).
+    ask_promotion: bool = False
+    #: Accept or refuse the promotion its owner asked for.
+    decide_promotion: bool = False
 
 
 class AgentDraftRequest(Dto):

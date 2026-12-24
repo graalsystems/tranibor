@@ -34,6 +34,7 @@ from ...services.agent_access import (
     enforce_decision,
     load_visible_agent,
     project_in_org,
+    require_read,
 )
 from ...services.agent_evals import gate
 from ...services.agent_export import export_of, sheet
@@ -251,7 +252,8 @@ async def restore_version(
     operation_id="getAgentVersion",
 )
 async def get_version(org: str, slug: Slug, version: int, session: Db, principal: Me) -> AgentVersionDto:
-    _, agent, _ = await load_visible_agent(session, principal, org, slug)
+    _, agent, subject = await load_visible_agent(session, principal, org, slug)
+    await require_read(session, principal, org, agent, subject, read="version", version=version)
     db_row = (
         await session.execute(
             select(AgentVersion).where(AgentVersion.agent_id == agent.id, AgentVersion.version == version)
@@ -287,10 +289,14 @@ async def get_source_file(
     For whoever may read the agent, as `getAgentVersion`: the digest is the version's own, never the
     caller's, so a member reads the code of an agent they can see and of no other. A version whose source is
     an image, or that is not hosted, has no file to read (404); so has a path that is not one of the zip's
-    files. A binary file, or one over 1 MiB, comes back with `unreadable` and no text. Not audited, as the
-    version it belongs to is read unaudited. The path is a query parameter, never a `{path:path}` segment:
-    a route that catches every sub-path is what ADR 0105's gateway guard refuses."""
-    organisation, agent, _ = await load_visible_agent(session, principal, org, slug)
+    files. A binary file, or one over 1 MiB, comes back with `unreadable` and no text. Audited (`agent.read`,
+    with the version and the path) when it is someone else's personal agent (ADR 0348 §13). The path is a
+    query parameter, never a `{path:path}` segment: a route that catches every
+    sub-path is what ADR 0105's gateway guard refuses."""
+    organisation, agent, subject = await load_visible_agent(session, principal, org, slug)
+    await require_read(
+        session, principal, org, agent, subject, read="source_file", version=version, path=path
+    )
     of_version = AgentVersion.agent_id == agent.id, AgentVersion.version == version
     stored = (await session.execute(select(AgentVersion.spec).where(*of_version))).scalar_one_or_none()
     if stored is None:
@@ -329,7 +335,8 @@ async def get_access(
 
     The version is the one given, else the one a run of the project takes (pin, channel, production).
     For whoever may read the agent AND the project; anyone else gets the 404 of the sibling routes."""
-    organisation, agent, _ = await load_visible_agent(session, principal, org, slug)
+    organisation, agent, subject = await load_visible_agent(session, principal, org, slug)
+    await require_read(session, principal, org, agent, subject, read="access", version=version)
     row = await project_in_org(session, organisation, project)
     if not principal.can(Permission.PROJECT_READ, org, row.slug):
         raise not_found("Project", f"{org}/{project}")
@@ -360,7 +367,8 @@ async def export_agent(
 
     Rights as `/access`: whoever may read the agent, and the project when one is given; audited
     `agent.export` with the version, the project and the format."""
-    organisation, agent, _ = await load_visible_agent(session, principal, org, slug)
+    organisation, agent, subject = await load_visible_agent(session, principal, org, slug)
+    await require_read(session, principal, org, agent, subject, read="export", version=version)
     row = None
     if project is not None:
         row = await project_in_org(session, organisation, project)

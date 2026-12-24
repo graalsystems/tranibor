@@ -7976,7 +7976,7 @@ paths:
     post:
       tags: [agents]
       operationId: changeAgentScope
-      description: Promote an agent (ADR 0061). A personal agent goes to a project (its owner AND that project's owner, or an org_admin) or to the organisation (org_admin); a project's agent to the organisation (org_admin); an organisation agent into one project (org_admin; 409 while another project pins or names it). A common agent never moves. Audited (`agent.scope`).
+      description: Promote an agent (ADR 0061). A personal agent goes directly only by an owner who is also who its promotion needs (to a project they own, or to the organisation when they are an org_admin); otherwise its owner asks (`askAgentPromotion`, ADR 0348 §13). A project's agent goes to the organisation (org_admin); an organisation agent into one project (org_admin; 409 while another project pins or names it). A common agent never moves. Audited (`agent.scope`).
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: "#/components/schemas/AgentScopeChange" } } }
@@ -7986,6 +7986,80 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
         "422": { $ref: "#/components/responses/ValidationError" }
+  /orgs/{org}/agents/{slug}/promotion-requests:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { name: slug, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [agents]
+      operationId: askAgentPromotion
+      description: The owner of a personal agent asks for it to be promoted, to the organisation or to a project, for its latest version (ADR 0348 §13). While the request is pending, the project_owner who decides a promotion to their project reads the agent (audited, as an administrator's read). 409 while another request of the agent waits, or when it has no version. Audited (`agent.promotion.ask`).
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/AgentPromotionAsk" } } }
+      responses:
+        "201": { description: Asked, content: { application/json: { schema: { $ref: "#/components/schemas/AgentPromotionRequest" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /orgs/{org}/agent-promotion-requests:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+    get:
+      tags: [agents]
+      operationId: listAgentPromotionRequests
+      description: The promotions the caller asked for (their own agents'), decided, or decides now (an org_admin every pending one, a project_owner those to their projects), newest first. Never a pending request of an agent whose owner left.
+      parameters:
+        - { name: status, in: query, required: false, schema: { type: string, enum: [pending, accepted, refused, withdrawn] } }
+      responses:
+        "200": { description: The requests, content: { application/json: { schema: { $ref: "#/components/schemas/AgentPromotionRequestList" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /orgs/{org}/agent-promotion-requests/{request_id}/accept:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { name: request_id, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [agents]
+      operationId: acceptAgentPromotion
+      description: Moves the agent where its owner asked (an org_admin for the organisation; the project's project_owner or an org_admin for a project). 409 once the agent has a newer version than the one asked for, or when the request was already decided. Audited (`agent.scope`, with the request).
+      responses:
+        "200": { description: The agent in its new scope, content: { application/json: { schema: { $ref: "#/components/schemas/Agent" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /orgs/{org}/agent-promotion-requests/{request_id}/refuse:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { name: request_id, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [agents]
+      operationId: refuseAgentPromotion
+      description: Refuses the promotion, with the reason said to the agent's owner; the read it opened ends. Audited (`agent.promotion.refuse`).
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/AgentPromotionRefusal" } } }
+      responses:
+        "200": { description: Refused, content: { application/json: { schema: { $ref: "#/components/schemas/AgentPromotionRequest" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /orgs/{org}/agent-promotion-requests/{request_id}/withdraw:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { name: request_id, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [agents]
+      operationId: withdrawAgentPromotion
+      description: The agent's owner takes their request back; for anyone else it is a 404. Audited (`agent.promotion.withdraw`).
+      responses:
+        "200": { description: Withdrawn, content: { application/json: { schema: { $ref: "#/components/schemas/AgentPromotionRequest" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
   /orgs/{org}/agents/{slug}/owner:
     parameters:
       - { $ref: "#/components/parameters/Org" }
@@ -14613,6 +14687,46 @@ components:
         pin: { type: boolean, description: pin it on a project the caller owns }
         release: { type: boolean, description: "send a revision to testing or production, roll back (ADR 0071)" }
         fork_scopes: { type: array, items: { type: string, enum: [org, project, personal] } }
+        read: { type: boolean, description: "read what it is (description, specification, versions, source); on someone else's personal agent an administrator and whoever decides the promotion its owner asked for, each read audited (`agent.read`, ADR 0348 §13)" }
+        halt: { type: boolean, description: "suspend, revoke or stop it" }
+        ask_promotion: { type: boolean, description: "ask for it to be promoted (its owner, a personal agent, no request pending)" }
+        decide_promotion: { type: boolean, description: "accept or refuse the promotion its owner asked for" }
+    AgentPromotionAsk:
+      type: object
+      description: The owner of a personal agent asks for it to be promoted (ADR 0348 §13); the version asked for is its latest.
+      required: [scope]
+      properties:
+        scope: { type: string, enum: [org, project] }
+        project: { type: [string, "null"], minLength: 1, description: the project, for and only for a promotion to a project }
+        message: { type: [string, "null"], maxLength: 2000, description: what the owner says of it to whoever decides }
+    AgentPromotionRefusal:
+      type: object
+      required: [reason]
+      properties:
+        reason: { type: string, minLength: 1, maxLength: 2000, description: why, said to the agent's owner }
+    AgentPromotionRequest:
+      type: object
+      description: A promotion asked for by a personal agent's owner, read by whoever decides it while it is pending (ADR 0348 §13).
+      required: [id, agent, agent_name, scope, version, status, asked_at]
+      properties:
+        id: { type: string }
+        agent: { type: string }
+        agent_name: { type: string }
+        owner: { type: [string, "null"] }
+        scope: { type: string, enum: [org, project] }
+        project: { type: [string, "null"] }
+        version: { type: integer }
+        message: { type: [string, "null"] }
+        status: { type: string, enum: [pending, accepted, refused, withdrawn] }
+        asked_at: { type: string, format: date-time }
+        decided_by: { type: [string, "null"] }
+        decided_at: { type: [string, "null"], format: date-time }
+        reason: { type: [string, "null"] }
+    AgentPromotionRequestList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/AgentPromotionRequest" } }
     AgentDraftRequest:
       type: object
       required: [display_name, description]
