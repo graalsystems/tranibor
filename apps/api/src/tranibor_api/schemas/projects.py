@@ -43,9 +43,9 @@ class ProjectDto(Dto):
     workflow_name: str | None = None
     policy_name: str | None = None
     stats: ProjectStats = Field(default_factory=ProjectStats)
-    #: The owners' notes for Ask (S63-66): markdown, at most 4000 characters; null when there are none.
     #: Only the project's own members open it (ADR 0372).
     confidential: bool = False
+    #: The owners' notes for Ask (S63-66): markdown, at most 4000 characters; null when there are none.
     assistant_notes: str | None = None
     created_at: datetime
     updated_at: datetime
