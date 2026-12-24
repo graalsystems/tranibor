@@ -65,7 +65,7 @@ from ..schemas import (
     ProvisionStatus,
     ProvisionStep,
 )
-from ..services import notice_routes, persist_event, project_dto
+from ..services import first_pass_merge_rates, notice_routes, persist_event, project_dto
 from ..services.connector_discovery import ORG_SETTING
 from ..services.organisations import organisation_by_slug
 from ..services.project_creation import create_project_as
@@ -455,7 +455,10 @@ async def list_projects(org: str, session: Db, principal: Me, page: Pagination) 
     window, meta = await keyset_page(
         session, query, sort=Project.slug, tiebreak=Project.id, page=page, descending=False
     )
-    return ProjectPage(items=[await project_dto(session, p, org) for p in window], meta=meta)
+    rates = await first_pass_merge_rates(session, [p.id for p in window])
+    return ProjectPage(
+        items=[await project_dto(session, p, org, first_pass=rates) for p in window], meta=meta
+    )
 
 
 @router.post(

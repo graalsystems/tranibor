@@ -759,6 +759,8 @@ class Settings(BaseSettings):
     runner_api_url: str = ""
     #: Period of the recomputation of the Prometheus metrics from the database (see `metrics.py`).
     metrics_refresh_seconds: float = 15.0
+    #: Period of the series that add up the whole history (`metrics.HISTORY`): their cost grows with it.
+    metrics_history_refresh_seconds: float = 300.0
     #: Seconds between two passes of the approved-actions relay, in every replica (ADR 0085).
     action_relay_interval_s: float = 30.0
     #: Seconds between two passes of the assistants' retention purge (S63-16): daily.

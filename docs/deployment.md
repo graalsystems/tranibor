@@ -3687,6 +3687,11 @@ A scrape object, alerting rules and six Grafana dashboards ship with the chart. 
 exposes `/metrics` (Prometheus text format, computed from the database), and a test keeps
 the dashboards and rules honest: they may only name metrics the API actually exports.
 
+Each replica recomputes its series every `TRANIBOR_METRICS_REFRESH_SECONDS` (15). The ones that add up
+the whole history, whose cost grows with it (runs by state, spend and prompt tokens since the start,
+permission denials, poll conflicts, first-pass rate), are recomputed every
+`TRANIBOR_METRICS_HISTORY_REFRESH_SECONDS` (300) and served unchanged in between.
+
 **Pick the flavour your platform actually runs.** `monitoring.flavour` is `prometheus` by
 default and renders `ServiceMonitor` and `PrometheusRule` (`monitoring.coreos.com/v1`). Set it
 to `victoriametrics` to render `VMServiceScrape` and a single `VMRule`
