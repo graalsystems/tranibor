@@ -11,11 +11,13 @@ source, under any identity.
 
 from __future__ import annotations
 
+import asyncio
 import json
 from collections.abc import AsyncIterator, Iterator
+from contextlib import suppress
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlparse
+from urllib.parse import parse_qsl, urlparse
 
 import httpx
 import pytest
@@ -26,6 +28,7 @@ from tranibor_adapters.fakes.oauth_provider import AUTHORIZE, REVOKE, TOKEN, Fak
 from .conftest import login, without_postgres
 from .kits.assistant_install import _bind, _install, _member, _plugin, offline  # noqa: F401
 from .kits.assistant_rights import ME, OPEN, _as
+from .kits.on_postgres import on_postgres  # noqa: F401 - a fixture, used by name
 from .kits.user_exchange import SUBJECT, _calls, _person, _tool_events, source  # noqa: F401
 from .test_agent_sessions import (  # noqa: F401 - fixtures imported for their use here
     ORG,
@@ -1006,3 +1009,96 @@ async def test_connecting_and_disconnecting_an_account_are_audited_without_its_n
         assert refresh not in written and PROVIDER_USER not in written
     (connected,) = [row for row in rows if row.action.endswith(".connect")]
     assert connected.payload["scopes"] == ["read", "offline_access"]
+
+
+async def _two_calls_at_once(provider: FakeOAuthProvider) -> None:
+    """Two turns of the person call the source at the same moment, and the source retires each refresh token
+    at its first use. The first turn then fails, which rolls its transaction back."""
+    from tranibor_api.db.models import ConnectedAccount
+    from tranibor_api.db.session import ALL_ORGS, session_scope
+    from tranibor_api.secret_store import get_secret_store
+    from tranibor_api.services.connected_accounts import (
+        connector_of,
+        consented_token,
+        refresh_secret_name,
+        set_consent_transport,
+    )
+
+    provider.rotate = True
+    user_id, org_id = await _person()
+
+    async def respond(request: httpx.Request) -> httpx.Response:
+        answer = provider.respond(request)
+        await asyncio.sleep(0.05)  # the other call has the time to read the token this one just spent
+        return answer
+
+    set_consent_transport(httpx.MockTransport(respond))
+
+    async def call(fails: bool) -> str:
+        token = ""
+        with suppress(RuntimeError):
+            async with session_scope(orgs=ALL_ORGS) as session:
+                connector = await connector_of(session, org_id, "fournisseur")
+                token = await consented_token(session, connector, user_id, org_id)
+                await asyncio.sleep(0.05)
+                if fails:
+                    raise RuntimeError("the turn fails after its call")
+        return token
+
+    tokens = await asyncio.gather(call(True), call(False))
+    assert all(token in provider.access_tokens for token in tokens) and len(set(tokens)) == 2
+    name = refresh_secret_name(user_id, "fournisseur")
+    async with session_scope(orgs=ALL_ORGS) as session:
+        assert (await session.execute(select(ConnectedAccount))).scalar_one().status == "connected"
+        sealed = (await get_secret_store().get_many(session, org_id, [name]))[name]
+    assert sealed in provider.refresh_tokens, "the sealed token is the one the source still honours"
+
+
+async def test_two_calls_at_once_do_not_cost_the_person_their_account(
+    client: AsyncClient, project: dict[str, Any], provider: FakeOAuthProvider, source: Any, sealed_store: None
+) -> None:
+    await _declare(client)
+    await _consent(client, provider, [])
+    await _two_calls_at_once(provider)
+
+
+@without_postgres
+@pytest.mark.usefixtures("on_postgres")
+async def test_two_calls_at_once_under_row_level_security(
+    client: AsyncClient, project: dict[str, Any], provider: FakeOAuthProvider, source: Any, sealed_store: None
+) -> None:
+    """The renewal's own transaction sees the person's account and its secret, and its lock is the
+    database's."""
+    await _declare(client)
+    await _consent(client, provider, [])
+    await _two_calls_at_once(provider)
+
+
+async def test_a_source_that_takes_the_client_secret_by_http_basic_alone(
+    client: AsyncClient, project: dict[str, Any], provider: FakeOAuthProvider, source: Any, sealed_store: None
+) -> None:
+    from tranibor_api.db.session import ALL_ORGS, session_scope
+    from tranibor_api.services.connected_accounts import connector_of, consented_token, set_consent_transport
+
+    seen: list[str] = []
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        if request.url.path != "/token":
+            return provider.respond(request)
+        form = dict(parse_qsl(request.content.decode()))
+        seen.append(request.headers.get("authorization", "").split(" ")[0])
+        if not request.headers.get("authorization", "").startswith("Basic "):
+            return httpx.Response(401, json={"error": "unauthorized_client"})
+        assert "client_secret" not in form, "the secret is sent once, in the header"
+        return provider.respond(
+            httpx.Request("POST", request.url, data={**form, "client_secret": CLIENT_SECRET})
+        )
+
+    await _declare(client)
+    set_consent_transport(httpx.MockTransport(respond))
+    await _consent(client, provider, [])
+    user_id, org_id = await _person()
+    async with session_scope(orgs=ALL_ORGS) as session:
+        connector = await connector_of(session, org_id, "fournisseur")
+        assert await consented_token(session, connector, user_id, org_id) in provider.access_tokens
+    assert seen == ["", "Basic", "", "Basic"]
