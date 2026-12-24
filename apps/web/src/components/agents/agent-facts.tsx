@@ -9,6 +9,7 @@ import { api } from "@/lib/api";
 import { humanSize } from "@/lib/artifacts";
 import { useMessages, type MessageKey } from "@/lib/i18n";
 import type { AgentSpec, HostedRuntime, HostedSource } from "@/lib/types";
+import { runStatusWord } from "@/lib/statuses";
 
 /**
  * The right pane of an agent's Contents tab (S90-24), "What it is": the facts of the version shown, from what the
@@ -184,7 +185,7 @@ export function AgentFacts({
         )}
         {hosted?.build && (
           <Fact label={t("agents.contents.facts.built")} testId="facts-built">
-            {hosted.build.image ?? <span className="font-sans">{hosted.build.status}</span>}
+            {hosted.build.image ?? <span className="font-sans">{runStatusWord(hosted.build.status, t)}</span>}
           </Fact>
         )}
         {hosted && (

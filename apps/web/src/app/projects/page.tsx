@@ -14,7 +14,7 @@ import { api } from "@/lib/api";
 import { onEach, type BulkOutcome } from "@/lib/bulk";
 import { useSession } from "@/lib/session";
 import { eur, percent, relative, shortDate } from "@/lib/format";
-import { Empty, ErrorNote, Stat, StateBadge } from "@/components/ui";
+import { Empty, ErrorNote, Stat, ProjectBadge } from "@/components/ui";
 import { OrgPageHeader } from "@/components/org-page-header";
 import { Activity, FolderKanban, Wallet } from "lucide-react";
 import { cn } from "@/lib/cn";
@@ -119,11 +119,7 @@ export default function ProjectsPage() {
       key: "status",
       header: t("shell.home.status"),
       cell: (project) => (
-        <StateBadge
-          state={project.status}
-          display={project.status}
-          kind={project.status === "active" ? "terminal" : "wait"}
-        />
+        <ProjectBadge status={project.status} />
       ),
       sortValue: (project) => project.status,
     },

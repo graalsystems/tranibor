@@ -2,8 +2,9 @@
 "use client";
 
 import { Badge } from "@/components/ui";
-import { translate, useMessages, type MessageKey } from "@/lib/i18n";
+import { translate, useMessages } from "@/lib/i18n";
 import type { Translate } from "@/lib/next-step";
+import { runStatusWord } from "@/lib/statuses";
 
 const english: Translate = (key, values) => translate("en", key, values);
 
@@ -23,30 +24,11 @@ const TON: Record<string, "neutral" | "accent" | "ok" | "warn" | "danger"> = {
   compensation_failed: "danger",
 };
 
-/** The words of a known status (ADR 0241); an unknown one is shown as the API names it. */
-const STATUS_WORDS: Record<string, MessageKey> = {
-  pending_approval: "workflow.status.pendingApproval",
-  approved: "workflow.status.approved",
-  running: "workflow.status.running",
-  awaiting_evidence: "workflow.status.awaitingEvidence",
-  succeeded: "workflow.status.succeeded",
-  rejected: "workflow.status.rejected",
-  failed: "workflow.status.failed",
-  in_doubt: "workflow.status.inDoubt",
-  done: "workflow.status.done",
-  started: "workflow.status.started",
-  compensated: "workflow.status.compensated",
-  compensation_failed: "workflow.status.compensationFailed",
-};
-
 /** The status of an action or an effect, said with its tone. */
 export function Status({ statut }: { statut: string }) {
   const { t } = useMessages();
-  const words = STATUS_WORDS[statut];
   return (
-    <Badge tone={TON[statut] ?? "neutral"}>
-      {words ? t(words) : statut.replaceAll("_", " ")}
-    </Badge>
+    <Badge tone={TON[statut] ?? "neutral"}>{runStatusWord(statut, t)}</Badge>
   );
 }
 

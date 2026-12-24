@@ -41,6 +41,7 @@ import { workflowHueClasses } from "@/lib/workflow-hue";
 import { relative } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
 import type { WorkItemDto } from "@/lib/types";
+import { runStatusWord } from "@/lib/statuses";
 
 /** One workflow on the board: its heading, a summary of its columns, and the columns themselves. */
 export interface BoardSectionModel {
@@ -434,7 +435,9 @@ function BoardCard({
                   attempt: String(item.current_run.attempt),
                 })}
               />
-              <span className="text-ink-muted">{item.current_run.status}</span>
+              <span className="text-ink-muted">
+                {runStatusWord(item.current_run.status, t)}
+              </span>
             </p>
           )
         )}

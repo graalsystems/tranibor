@@ -8,6 +8,7 @@ import { intlLocale } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
 import { distillationProgress, runLabel } from "@/lib/knowledge";
 import type { KnowledgeDistillEstimate } from "@/lib/types";
+import { runStatusWord } from "@/lib/statuses";
 
 /** What the person confirms is the estimate plus this margin: a run that costs more is stopped. */
 export const CAP_MARGIN = 1.25;
@@ -159,7 +160,9 @@ export function KnowledgeDistill({
       {distillation && status && (
         <Card title={t("partsA.knowledgeDistill.run")}>
           <p className="text-sm" data-testid="run-now">
-            {status === "running" ? distillationProgress(distillation) : status}
+            {status === "running"
+              ? distillationProgress(distillation)
+              : runStatusWord(status, t)}
             {distillation.requested_by
               ? ` \u00b7 ${t("partsA.knowledgeDistill.startedBy", { who: String(distillation.requested_by) })}`
               : ""}

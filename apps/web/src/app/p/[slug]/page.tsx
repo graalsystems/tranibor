@@ -5,7 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { use } from "react";
 import { api } from "@/lib/api";
-import { intlLocale, percent, usd } from "@/lib/format";
+import { intlLocale, percent, toSentenceCase, usd } from "@/lib/format";
 import { CrossBackendCard } from "@/components/cross-backend-card";
 import { ProjectHealthCard } from "@/components/project-health-card";
 import { CostGraph } from "@/components/cost-graph";
@@ -26,6 +26,7 @@ import {
 import { Activity, GitMerge, Timer, Wallet } from "lucide-react";
 import { acceptanceRate } from "@/lib/neutral-names";
 import { useMessages, type MessageKey } from "@/lib/i18n";
+import { runStatusWord } from "@/lib/statuses";
 
 export default function ProjectOverview({
   params,
@@ -85,7 +86,7 @@ export default function ProjectOverview({
       {enCours && provisioning.data && (
         <Card
           eyebrow={t("project.home.provisioning")}
-          title={`${provisioning.data.status} · ${provisioning.data.current_step ?? "—"}`}
+          title={`${toSentenceCase(runStatusWord(provisioning.data.status, t))} · ${provisioning.data.current_step ?? "—"}`}
           verbatimTitle
         >
           <ol className="space-y-1 text-sm">
@@ -93,7 +94,7 @@ export default function ProjectOverview({
               <li key={step.name} className="flex items-start gap-2">
                 <StateBadge
                   state={step.status}
-                  display={step.status}
+                  display={toSentenceCase(runStatusWord(step.status, t))}
                   kind={
                     step.status === "succeeded"
                       ? "terminal"

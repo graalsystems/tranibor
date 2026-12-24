@@ -4,7 +4,7 @@
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { ErrorNote, StateBadge } from "@/components/ui";
+import { ErrorNote, ProjectBadge } from "@/components/ui";
 import { api } from "@/lib/api";
 import { assistantsApi } from "@/lib/assistants-api";
 import { relative } from "@/lib/format";
@@ -175,11 +175,7 @@ function ProjectsColumn({ org }: { org: string }) {
               n: p.stats?.active_work_items ?? 0,
             })}
             aside={
-              <StateBadge
-                state={p.status}
-                display={p.status}
-                kind={p.status === "active" ? "terminal" : "wait"}
-              />
+              <ProjectBadge status={p.status} />
             }
           />
         ))}

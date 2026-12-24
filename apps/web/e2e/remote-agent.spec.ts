@@ -78,7 +78,8 @@ test("a run shows its remote task and its states", async ({ page }) => {
   await expect(page.getByTestId("remote-task-id")).toHaveText("task-7f3a");
   const states = page.getByTestId("remote-states");
   await expect(states).toContainText("submitted");
-  await expect(states).toContainText("working");
+  // A2A's `working`, in the console's word for it.
+  await expect(states).toContainText("running");
   await expect(states).toContainText("completed");
   await expect(page.getByTestId("remote-final")).toContainText("completed after");
 });

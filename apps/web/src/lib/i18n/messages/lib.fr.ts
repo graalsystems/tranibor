@@ -365,6 +365,31 @@ export const lib: Record<keyof typeof english, string> = {
   "lib.outposts.state.expired": "Expiré", // lang: fr-ok
   "lib.outposts.state.timed_out": "Délai dépassé", // lang: fr-ok
   "lib.outposts.state.in_doubt": "Incertain", // lang: fr-ok
+  "lib.status.queued": "en file", // lang: fr-ok
+  "lib.status.cancelled": "annulée", // lang: fr-ok
+  "lib.status.timedOut": "délai dépassé", // lang: fr-ok
+  "lib.status.waiting": "en attente", // lang: fr-ok
+  "lib.status.open": "ouverte", // lang: fr-ok
+  "lib.status.closed": "fermée", // lang: fr-ok
+  "lib.status.expired": "expirée", // lang: fr-ok
+  "lib.status.revoked": "révoquée", // lang: fr-ok
+  "lib.status.completed": "terminée", // lang: fr-ok
+  "lib.status.stopped": "arrêtée", // lang: fr-ok
+  "lib.status.answered": "réponse donnée", // lang: fr-ok
+  "lib.status.scopeChange": "changement de périmètre", // lang: fr-ok
+  "lib.status.notRun": "non exécutée", // lang: fr-ok
+  "lib.status.building": "en construction", // lang: fr-ok
+  "lib.status.ready": "prête", // lang: fr-ok
+  "lib.status.submitted": "envoyée", // lang: fr-ok
+  "lib.status.inputRequired": "réponse attendue", // lang: fr-ok
+  "lib.status.authRequired": "connexion requise", // lang: fr-ok
+  "lib.status.project.draft": "en brouillon", // lang: fr-ok
+  "lib.status.project.provisioning": "en cours de provisionnement", // lang: fr-ok
+  "lib.status.project.active": "actif", // lang: fr-ok
+  "lib.status.project.suspended": "suspendu", // lang: fr-ok
+  "lib.status.project.archived": "archivé", // lang: fr-ok
+  "lib.status.interpreter.failed": "échec", // lang: fr-ok
+  "lib.status.interpreter.terminated": "interrompu", // lang: fr-ok
   "lib.outposts.toolListing": "Liste des outils", // lang: fr-ok
   "lib.outposts.refused": "refusé", // lang: fr-ok
   "lib.outposts.disabled":
