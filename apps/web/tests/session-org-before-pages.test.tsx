@@ -163,6 +163,22 @@ describe("an organisation's routes wait for the organisation the session reads",
     expect(orgRoutes()).toEqual([]);
   });
 
+  it("sends them after a while when the session gets no answer, as a project path is", async () => {
+    vi.useFakeTimers();
+    try {
+      const { api, holdOrganisation } = await import("@/lib/api");
+      holdOrganisation();
+      const sent = api.agents("default");
+      await vi.advanceTimersByTimeAsync(14_000);
+      expect(orgRoutes()).toEqual([]);
+      await vi.advanceTimersByTimeAsync(2_000);
+      await sent;
+      expect(orgRoutes().some((url) => url.includes("/orgs/default/agents"))).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("does not hold another organisation's route", async () => {
     const { api, holdOrganisation } = await import("@/lib/api");
     holdOrganisation();

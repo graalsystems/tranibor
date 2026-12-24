@@ -505,6 +505,16 @@ export function releaseOrganisation({ signedOut = false } = {}): void {
   releaseHeld({ signedOut });
 }
 
+/** The session's answer, or none after a while: what waits then goes with the starting organisation. */
+function organisationNamed(): Promise<Session> {
+  return Promise.race([
+    organisationKnown,
+    new Promise<Session>((resolve) =>
+      setTimeout(() => resolve({ signedOut: false }), ORGANISATION_WAIT_MS),
+    ),
+  ]);
+}
+
 function isStartingRoute(path: string): boolean {
   return organisationHeld && STARTING_ROUTE.test(path);
 }
@@ -522,7 +532,7 @@ export function waitsForOrganisation(path: string): boolean {
  * once, since sending it later would surprise whoever made it.
  */
 async function startingRoute(write: boolean): Promise<void> {
-  if ((await organisationKnown).signedOut)
+  if ((await organisationNamed()).signedOut)
     throw new ApiError(401, { title: "Not authenticated" });
   if (write && currentOrg !== DEFAULT_ORG)
     throw new ApiError(409, {
@@ -541,10 +551,7 @@ export async function withOrganisation(
   if (isStartingRoute(path)) {
     await startingRoute(write);
   } else {
-    await Promise.race([
-      organisationKnown,
-      new Promise((resolve) => setTimeout(resolve, ORGANISATION_WAIT_MS)),
-    ]);
+    await organisationNamed();
   }
   return path.replaceAll(`${PENDING_ORG}:`, `${currentOrg}:`);
 }
