@@ -8,6 +8,9 @@
 # proven: one architecture per native runner, pushed by digest, then
 # a manifest list per image.
 #
+# This run builds and publishes nothing before `gate` (ADR 0375): the tag's commit needs a complete, successful run of the full CI
+# (`tools/release_gate.py`), or an annotated tag that says why it cannot wait (docs/releasing.md).
+#
 # One name per image and per chart (ADR 0176 R3): `tranibor-*`. The former `choregos-*`, published
 # beside it for the deprecation window from 0.27.14 to 0.29.4, stopped with step (e); the versions
 # already pushed under it stay where they are. The name comes from the publishing identity
@@ -25,10 +28,28 @@ permissions:
   contents: read
 
 jobs:
+  gate:
+    name: the tag's commit passed the full CI
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read # the runs and jobs of ci.yml on the tag's commit
+    outputs:
+      emergency: ${{ steps.check.outputs.emergency }}
+      ci-state: ${{ steps.check.outputs.ci_state }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: a complete green run of the full CI on this exact commit
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/release_gate.py check "$GITHUB_REF_NAME" --commit "$GITHUB_SHA"
+
   tag-version:
     # Before anything is built or pushed: the images no longer wait for the binaries, whose smoke test was the
     # first thing to refuse a tag that is not the version of its commit (`chart` checks it again).
     name: the tag is the repository's version
+    needs: gate
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -943,6 +964,7 @@ jobs:
   changelog:
     # The release page is written once everything it announces is published, the job image included.
     needs:
+      - gate
       - chart
       - cli-release
       - outpost-release
@@ -996,6 +1018,12 @@ jobs:
         env:
           FULL_LIST: ${{ github.server_url }}/${{ github.repository }}/commits/${{ github.ref_name }}
         run: python3 tools/release_notes.py cap release-notes.md --max-bytes 60000 --full-list "$FULL_LIST"
+      - name: a release without a green CI says so at the top of its page
+        if: needs.gate.outputs.emergency != ''
+        env:
+          RELEASE_EMERGENCY: ${{ needs.gate.outputs.emergency }}
+          RELEASE_CI_STATE: ${{ needs.gate.outputs.ci-state }}
+        run: python3 tools/release_gate.py note release-notes.md
       - uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
         with:
           body_path: release-notes.md

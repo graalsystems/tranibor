@@ -418,6 +418,10 @@ test-live-local:  ## A work item through a REAL model on the local install (key 
 	LITELLM_REAL=1 docker compose up -d --build --wait
 	python3 tools/local_install_check.py --expect-real --stage-timeout 900
 
+.PHONY: upgrade-journeys
+upgrade-journeys:  ## Four real journeys on a deployed instance: make upgrade-journeys URL=https://... PROJECT=org:project (TRANIBOR_TOKEN)
+	python3 tools/upgrade_journeys.py --url "$(URL)" --project "$(PROJECT)"
+
 .PHONY: test-live
 test-live:  ## Tests against the real services (credentials in the environment)
 	$(UV) run pytest tests/live -m live -q
