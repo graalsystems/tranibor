@@ -153,7 +153,7 @@ def _found(body: dict[str, Any]) -> dict[str, set[str]]:
 
 async def test_an_administrator_finds_every_kind(client: AsyncClient, project: dict[str, Any]) -> None:
     await _seed(project)
-    answer = await client.get(SEARCH, params={"q": "INVOICE"})
+    answer = await client.post(SEARCH, json={"q": "INVOICE"})
     assert answer.status_code == 200, answer.text
     found = _found(answer.json())
     assert list(found) == [
@@ -178,7 +178,7 @@ async def test_an_administrator_finds_every_kind(client: AsyncClient, project: d
     assert found["knowledge_base"] == {"invoices", "invoice-archive"}
     assert found["connector"] == {"invoice-erp"}
     assert [items[k]["detail"] for k in found["member"]] == ["admin@northwind.dev"]
-    projects = _found((await client.get(SEARCH, params={"q": "billing"})).json())
+    projects = _found((await client.post(SEARCH, json={"q": "billing"})).json())
     assert projects["project"] == {"billing-api"}
 
 
@@ -188,13 +188,13 @@ async def test_a_contributor_of_another_project_finds_only_what_its_lists_show(
     await _checkout(client)
     await _seed(project)
     async with _as(client, "dev@northwind.dev", projects={"checkout-web": "contributor"}) as c:
-        found = _found((await c.get(SEARCH, params={"q": "invoice"})).json())
+        found = _found((await c.post(SEARCH, json={"q": "invoice"})).json())
         # An organisation agent only: the assistants and the organisation's bases are its members', and a
         # project role is not an organisation role (`holds`, `visible_to`).
         assert found == {"agent": {"invoice-reviewer"}}
-        assert _found((await c.get(SEARCH, params={"q": "web"})).json()) == {"project": {"checkout-web"}}
+        assert _found((await c.post(SEARCH, json={"q": "web"})).json()) == {"project": {"checkout-web"}}
     async with _as(client, "fin@northwind.dev", org_role="viewer", groups=["finance"]) as c:
-        found = _found((await c.get(SEARCH, params={"q": "invoice"})).json())
+        found = _found((await c.post(SEARCH, json={"q": "invoice"})).json())
         assert found["assistant"] == {"invoice-helper", "invoice-finance"}
         assert found["skill"] == {"invoice-skill"} and found["connector"] == {"invoice-erp"}
         assert found["work_item"] and found["workflow"] == {"invoice-flow"}
@@ -213,12 +213,27 @@ async def test_a_stranger_is_refused_and_a_group_is_cut_to_the_limit(
             WorkItem(project_id=project["id"], tracker_key=f"BIL-{n}", title=f"Invoice {n}")
             for n in range(20, 26)
         )
-    cut = await client.get(SEARCH, params={"q": "invoice", "limit": 3})
+    cut = await client.post(SEARCH, json={"q": "invoice", "limit": 3})
     group = next(g for g in cut.json()["groups"] if g["kind"] == "work_item")
     assert len(group["items"]) == 3 and group["more"] is True
     assert next(g for g in cut.json()["groups"] if g["kind"] == "workflow")["more"] is False
-    assert (await client.get(SEARCH, params={"q": ""})).status_code == 422
-    assert (await client.get(SEARCH, params={"q": "x", "limit": 21})).status_code == 422
+    assert (await client.post(SEARCH, json={"q": ""})).status_code == 422
+    assert (await client.post(SEARCH, json={"q": "x", "limit": 21})).status_code == 422
     async with _as(client, "outsider@globex.dev") as c:
-        refused = await c.get(SEARCH, params={"q": "invoice"})
+        refused = await c.post(SEARCH, json={"q": "invoice"})
         assert refused.status_code == 403, refused.text
+
+
+async def test_what_is_searched_never_travels_in_the_address(
+    client: AsyncClient, project: dict[str, Any]
+) -> None:
+    """The box searches while the person types, a question for the assistant included, and an ingress or a
+    proxy logs the query string of every request: what is searched comes in the body, the address takes
+    nothing."""
+    await _seed(project)
+    assert (await client.get(SEARCH, params={"q": "invoice"})).status_code == 405
+    found = await client.post(SEARCH, json={"q": "invoice"})
+    assert found.status_code == 200, found.text
+    assert found.json()["q"] == "invoice"
+    # A field the search does not know is refused, not ignored: nothing rides along unseen.
+    assert (await client.post(SEARCH, json={"q": "invoice", "page": 2})).status_code == 422

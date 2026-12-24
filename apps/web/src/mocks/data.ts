@@ -5974,6 +5974,12 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
   }
   // The re-import is scheduled, as the API's 202 says (S47-17): no body.
   if (method === "POST" && /^\/projects\/[^/]+\/memory\/reimport$/.test(path.split("?")[0] ?? path)) return undefined as T;
+  // The console's search (OR-1204-23, ADR 0266): the demo's own fixtures, grouped by kind like the API; a
+  // read that comes as a POST, what is searched in its body, so it is answered before the writes' catch-all.
+  if (method === "POST" && /^\/orgs\/[^/]+\/search$/.test(path.split("?")[0] ?? path)) {
+    const asked = (body ?? {}) as { q?: string; limit?: number };
+    return mockSearch(asked.q ?? "", asked.limit ?? 5) as T;
+  }
   if (method !== "GET") return { ok: true } as T;
   const [route] = path.split("?");
   if (/^\/orgs\/[^/]+\/models$/.test(route ?? "")) return modelCatalogue as T;
@@ -5985,11 +5991,6 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
   if (installedVersion && catalogueSkills.has(installedVersion[1]!)) return catalogueSkills.get(installedVersion[1]!)!.version as T;
   const installedSkill = /^\/orgs\/[^/]+\/skills\/([^/]+)$/.exec(route ?? "");
   if (installedSkill && catalogueSkills.has(installedSkill[1]!)) return catalogueSkills.get(installedSkill[1]!)!.skill as T;
-  // The console's search (OR-1204-23, ADR 0266): the demo's own fixtures, grouped by kind like the API.
-  if (method === "GET" && /^\/orgs\/[^/]+\/search$/.test(route ?? "")) {
-    const search = new URLSearchParams(path.split("?")[1] ?? "");
-    return mockSearch(search.get("q") ?? "", Number(search.get("limit") ?? 5)) as T;
-  }
   // The skill library and the knowledge bases, paged by slug like the server (ADR 0206).
   if (method === "GET" && /^\/orgs\/[^/]+\/skills$/.test(route ?? "")) {
     const search = new URLSearchParams(path.split("?")[1] ?? "");

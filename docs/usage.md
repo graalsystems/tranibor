@@ -39,7 +39,9 @@ artifact that is neither theirs nor shared with them, an administrator included.
 **↑** and **↓** move, **Enter** opens the result, **Esc** closes. The first line, *Ask the assistant: "…"*,
 opens a new discussion about the page you are on with your words as its first question (**Ctrl+Enter**
 from anywhere in the list, **Enter** when nothing is found); the question travels in the request, never in
-the address. Through the API: `GET /api/v1/orgs/{org}/search?q=invoice&limit=5`.
+the address. The search itself sends what you type in the body of its request too, never in the address, so
+no proxy or ingress log keeps it. Through the API: `POST /api/v1/orgs/{org}/search` with
+`{"q": "invoice", "limit": 5}`.
 
 ## 2. Create a project
 

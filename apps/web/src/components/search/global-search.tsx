@@ -7,7 +7,7 @@
  * aside: the dialog overlays the page and moves nothing.
  *
  * One box: the console's pages that match (navigation, administration for its administrators), then what the
- * organisation holds (`GET /orgs/{org}/search`, every kind under the rule of its own list), and "Ask the
+ * organisation holds (`POST /orgs/{org}/search`, every kind under the rule of its own list), and "Ask the
  * assistant" with the words typed. Arrows move, Enter opens, Ctrl+Enter asks, Escape closes. Asking opens a
  * NEW discussion about the page the search was opened on and hands the question to its page, which sends it as
  * its first turn (never in a URL). The shortcut opens the search on every page, the Ask pages included (S63-168).

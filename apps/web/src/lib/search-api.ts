@@ -13,10 +13,17 @@ import { orgConnectorHref } from "./connector-link";
 
 export type { SearchHit, SearchKind, SearchResults };
 
-/** `GET /orgs/{org}/search?q=&limit=`: the kinds the caller may read that match, each cut to `limit`. */
-export function searchOrganisation(org: string, q: string, limit = 5): Promise<SearchResults> {
-  const query = new URLSearchParams({ q, limit: String(limit) });
-  return request<SearchResults>(`/orgs/${encodeURIComponent(org)}/search?${query.toString()}`);
+/**
+ * `POST /orgs/{org}/search`: the kinds the caller may read that match, each cut to `limit`. What is typed goes in
+ * the body, never in the address: the box searches while the person types, a question for the assistant included,
+ * and a proxy or an ingress logs the query string of every request.
+ */
+export function searchOrganisation(org: string, q: string, limit = 5, signal?: AbortSignal): Promise<SearchResults> {
+  return request<SearchResults>(`/orgs/${encodeURIComponent(org)}/search`, {
+    method: "POST",
+    body: JSON.stringify({ q, limit }),
+    signal,
+  });
 }
 
 const enc = encodeURIComponent;
