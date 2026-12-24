@@ -102,8 +102,9 @@ async def test_a_subscriber_removed_from_the_organisation_runs_nothing_more(
     offline: Path,  # noqa: F811
     markets: Any,  # noqa: F811
 ) -> None:
-    """A subscription outlives its subscriber's membership: once the person is removed, their schedule starts
-    no run and says why, whatever audience the installation names (ADR 0348 §10)."""
+    """A subscription outlives its subscriber's membership: once the person is removed it is paused (their
+    space froze, S105-09), and one switched back on behind the removal's back starts no run and says why,
+    whatever audience the installation names (ADR 0348 §10)."""
     from tranibor_api.db.models import TaskSubscription, User
     from tranibor_api.db.session import session_scope
 
@@ -122,6 +123,13 @@ async def test_a_subscriber_removed_from_the_organisation_runs_nothing_more(
     started = await _pass(at(6, 30))
     assert len(started) == 1, "only the member who stays runs"
     assert [o for _, o in await _runs()] == ["stays@northwind.dev"]
+    async with session_scope(orgs="*") as session:
+        subscription = (
+            await session.execute(select(TaskSubscription).where(TaskSubscription.user_id == user.id))
+        ).scalar_one()
+        assert subscription.enabled is False and subscription.last_refusal is None
+        subscription.enabled = True
+    assert len(await _pass(datetime(2030, 1, 8, 6, 30, tzinfo=UTC))) == 1, "still only the member who stays"
     async with session_scope(orgs="*") as session:
         subscription = (
             await session.execute(select(TaskSubscription).where(TaskSubscription.user_id == user.id))
@@ -601,6 +609,46 @@ async def test_a_run_is_refused_when_the_subscribers_month_is_spent(
     assert await _runs() == []
 
 
+async def test_a_run_is_refused_once_the_person_s_space_is_spent_across_installations_and_automations(
+    client: AsyncClient,
+    org: str,
+    app: Any,
+    offline: Path,  # noqa: F811
+    markets: Any,  # noqa: F811
+) -> None:
+    """S105-05 (ADR 0348 §6): the organisation's monthly cap per person counts every line of the person's
+    space, whichever installation or automation wrote it; the assistant's own caps are not reached. A person
+    outside the policy's audience starts nothing."""
+    from tranibor_api.db.models import CostLedger, Organization, User
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services.spaces import space_of
+    from tranibor_core import utcnow
+
+    await _ready(client)
+    mine = await _subscriber(client, app, "mine@northwind.dev")
+    await as_admin(client)
+    assert (await client.put(f"{ORG}/space-policy", json={"month_cap_usd": 1})).status_code == 200
+    assert (await mine.post(f"{TASKS}/morning_brief/run")).status_code == 201, "nothing spent yet"
+    async with session_scope(orgs="*") as session:
+        user = (await session.execute(select(User).where(User.email == "mine@northwind.dev"))).scalar_one()
+        organisation = (await session.execute(select(Organization))).scalar_one()
+        space = await space_of(session, organisation, user)
+        # A recipe's run, booked in the space by no installation.
+        session.add(CostLedger(project_id=space.id, kind="model", cost_usd=1.0, ts=utcnow()))
+    before = len(await _runs())
+    # The first run is still open: a click joins it (S105-08), so a new run is asked for with `again`.
+    refused = await mine.post(f"{TASKS}/morning_brief/run", params={"again": "true"})
+    assert refused.status_code == 409 and "monthly cap across their space" in refused.text, refused.text
+    assert len(await _runs()) == before
+
+    assert (
+        await client.put(f"{ORG}/space-policy", json={"month_cap_usd": None, "audience_groups": ["finance"]})
+    ).status_code == 200
+    outside = await mine.post(f"{TASKS}/morning_brief/run", params={"again": "true"})
+    assert outside.status_code == 409 and "space policy" in outside.text, outside.text
+    assert len(await _runs()) == before
+
+
 # ───────────────────────── spend, the webhook key, the `run_task` tool (E3) ─────────────────────────
 
 
@@ -650,7 +698,9 @@ async def test_the_spend_of_a_task_run_is_attributed_to_the_installation_and_sto
         assert (line.installation_id, line.user_id) == (installation, user.id)
         assert await month_spend(session, installation, user.id) == 1.5
         assert await month_spend(session, installation) == 1.5
-    refused = await mine.post(f"{TASKS}/morning_brief/run")
+    # The open run is answered whatever the month (it spends nothing new, ADR 0348 §9); another is refused.
+    assert (await mine.post(f"{TASKS}/morning_brief/run")).json()["work_item_id"] == run["work_item_id"]
+    refused = await mine.post(f"{TASKS}/morning_brief/run", params={"again": "true"})
     assert refused.status_code == 409 and "monthly budget" in refused.text
     other = await _subscriber(client, app, "other@northwind.dev")
     assert (await other.post(f"{TASKS}/morning_brief/run")).status_code == 201, "another person's month"

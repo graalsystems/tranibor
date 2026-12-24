@@ -53,8 +53,8 @@ from .agent_sessions import journal
 from .conversation_launches import person_of
 from .conversation_web import carry_mark
 from .definitions import active_workflow_named, publish_workflow
-from .personal_spaces import is_reserved_slug
 from .project_creation import create_project_as
+from .spaces import is_reserved_slug, listed
 
 NEED: Final = "tranibor"
 PROPOSE_PROJECT: Final = "propose_project"
@@ -80,11 +80,13 @@ def slug_of(name: str) -> str:
 
 
 async def _may_write_a_workflow(session: AsyncSession, person: Principal, org: Organization) -> bool:
+    """A team's project: the person's own space, where they publish what they like (ADR 0348 §4), is no
+    target of a proposal."""
     if person.can(Permission.PROJECT_CREATE, org.slug):
         return True
     slugs = (
         await session.execute(
-            select(Project.slug).where(Project.org_id == org.id, Project.status != "archived")
+            select(Project.slug).where(Project.org_id == org.id, Project.status != "archived", listed())
         )
     ).scalars()
     return any(person.can(Permission.WORKFLOW_WRITE, org.slug, slug) for slug in slugs)
@@ -287,6 +289,7 @@ async def _project_named(session: AsyncSession, org: Organization, reference: st
                 Project.org_id == org.id,
                 Project.slug == _slug_of_reference(org, reference),
                 Project.status != "archived",
+                listed(),
             )
         )
     ).scalar_one_or_none()

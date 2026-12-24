@@ -415,7 +415,31 @@ discussions and task steps are the exception: a need the administrator bound to 
 amendment), under the same policy, groups and identity. A binding made before the connector was restricted,
 or before S63-89 recorded the lift, lifts nothing, and the installation's readiness says so
 (`need_unreachable`) until the administrator binds it again ("Give `X` to the assistant" on the installation
-page).
+page). A member's space is never enabled one by one (`409`): `PATCH /orgs/{org}/connectors/{name}` with
+`{"available_in_spaces": true}` (administrator only, audited as `org.connector.spaces`) makes a
+`selected_projects` connector reach every member's space, and the connector's answer carries the flag (true for
+an `all_projects` connector, which reaches the spaces as before; ADR 0348 point 6).
+
+The organisation's administrator also sets the policy of the members' spaces: `GET` and
+`PUT /orgs/{org}/space-policy` (`SpacePolicy`, audited as `space_policy.update`). Its network allow and deny
+lists, memory and personal runner switches are copied into every space's own policy when it is set and into a
+space when it is created; a host outside the organisation's ceiling is refused (`422`, `outside_ceiling`). Its
+`month_cap_usd` bounds what one person spends in their space in a calendar month, whichever installation,
+task, discussion or automation spends it: a turn is refused (`409`, `budget_exhausted`, rung `space_month`), a
+task run is refused (`409`), and a stage reserves no more than what is left. `run_cap_usd` bounds one run of a
+work item in the space, `audience_groups` (`@members` by default) says who may spend in their space at all
+(`409`, `space_spend_refused`, otherwise), and `lent_subscription_allowed` false lends no subscription there.
+
+What the administrator sees of the spaces is amounts and counts, never content (ADR 0348 point 7).
+`GET /orgs/{org}/spaces` (administrator only, `403` otherwise) lists one row per member's space, ordered by
+e-mail then id, one page at a time: its owner, its state (`active`, or `frozen` once its owner left the
+organisation), what it spent this month and the cap, how many of its owner's schedules, task subscriptions and
+event rules are on, and when it was last used; `q` matches a substring of the e-mail or the name, `state` keeps
+one state. The organisation's cost report (`GET /orgs/{org}/costs` and its CSV) counts every space's lines, read
+past row-level security: grouped by project, they are one `Spaces` line (a space's slug would name its owner);
+by work item, run or code session, the same `Spaces` line (never what is in a space); by person, under the
+space's owner, an automation's line included; by any other grouping, with the report's other lines. The
+Prometheus cost, daily cost and denial gauges sum every space under the label `personal`.
 
 In the console, **Connectors → MCP servers** (`/connectors/mcp-servers`; `/library/mcp-servers`, `/catalogue/mcp-servers` and the former administration path redirect) shows each entry's Install button disabled, with the server's reason, for anyone who may not install. The install panel asks whether the server is available to *selected projects* (the default) or *every project*; an installed server says where it is on ("on in billing-api", "on in no project yet"; past three projects "on in a, b and 6 more") and **Projects…** opens a panel that turns it on or off per project — sorted, with how many are on, and a filter from six projects on; an entry installed twice names each installation on its button ("Projects of github-eu…"). Every organisation page that names projects follows the same rule (ADR 0240): three names at most on a card, a row or a badge, the full list in a panel, on the entry's page or in its title. **Connectors → Connector types** (`/connectors/types`) lists every connector type of the registry by family (source code, work trackers, CI, deployment, documents, directory, network operations, notifications), each with its icon, whether it is an organisation or a project connector, where it is installed or configured, and what the caller may do as the server decided: *Declare* (administrator, lands on the declare form with the type chosen), *Configure…* (the project's owner: a panel lists the projects where the type is configured and those where the caller may configure it, each linking to the project's *Settings › Connections*; a single project is linked directly as *Configure in <project>*, and `?project=<slug>` — the link from a project's Connections — puts that project first with *Other projects…* for the rest), *Projects…* (turn an installed connector on per project), or the server's reason. A card never grows with the number of projects: it names three at most ("on in a, b and 6 more"). *List* (`?view=list`) shows the same entries and actions as a table. *Administration → Connectors* sets each connector's availability, after a confirmation that every project loses it until it is enabled.
 
@@ -1748,6 +1772,13 @@ See [§4 bis](#4-bis-governed-actions).
 Agents get their platform tools over MCP on localhost — `report_finding`, `ask_human`,
 `request_scope_change` — and, if the deployment declares one, the **tool catalogue**: third
 party APIs and MCP servers the platform calls *for* them.
+
+A scope change or a capability a run asked a person for lasts as long as the run: when the run ends, however
+it ends, and when the work item parks, what is still unanswered is closed as superseded, and deciding it
+answers 409 "already decided". The request that says why the work item waits lists the paths that had been
+asked for and not granted; the replayed step asks again for what it still needs. A request of a run that is
+still waiting stays open, and so does a scope change a finished step left in its result while the work item
+goes on: approving it widens the scope of the steps that follow.
 
 A question that offers options names the one the agent would pick (`recommended`, word for word
 one of the options) and why (`reason`), in `ask_human` as in the `questions` of its result. The
@@ -5078,8 +5109,8 @@ curl -X POST "$API/api/v1/webhooks/triggers/acme/desk/incident" \
 
 The work item starts in `workflow`, or in the workflow the project's routing picks from its labels
 (`trigger:<name>` and the rendered ones), or in the default. A sender that can only set a URL passes
-`?token=`; `X-Tranibor-Token` works too. A replayed delivery (same `Idempotency-Key`, else the same
-body) answers `duplicate`; with `key`, a second call for the same value answers `already_open` and
+`?token=`; `X-Tranibor-Token` works too. A replayed delivery (same `Idempotency-Key`, else, for a
+GitHub-signed one, the same `X-GitHub-Delivery`, else the same body) answers `duplicate`; with `key`, a second call for the same value answers `already_open` and
 starts nothing while that work item runs. Once it has ended, the same value answers `reopened`: the
 work item starts a new pass (see *A ticket that comes back*, below). A payload without the key, or fields the workflow refuses, answers 422 with the
 reason. `GET /projects/{id}/triggers` lists them a page at a time, in the order the configuration declares them (`q` reads the name, title and workflow). `POST /projects/{id}/triggers/{name}/fire` runs the same trigger with a payload you type, to
@@ -5099,6 +5130,30 @@ the received events: their URL, their workflow, whether a token exists, a button
 once) and a try by hand, with one field per value the trigger reads. A trigger is added, edited and deleted
 there in a form; an example of the sender's message, pasted in the page and never saved, turns each JSON pointer
 into a choice.
+
+##### A GitHub webhook
+
+A trigger with `auth: signature` also takes GitHub's own signature, so an organisation or repository webhook
+(stars, discussions, issues) can call it directly:
+
+```yaml
+triggers:
+  - name: star
+    auth: signature
+    when: { /action: "created" }   # leaves out GitHub's `ping` and the removal of a star
+    title: "Star on {/repository/full_name} by {/sender/login}"
+```
+
+Mint the trigger's token, then add the webhook in GitHub: *Payload URL* is the trigger's URL (no `?token=`),
+*Content type* is `application/json` (the form-encoded default is refused with 422), *Secret* is the signing
+secret shown with the token, and *events* are the ones the trigger is for. `X-Hub-Signature-256` is read only
+when the request carries no `X-Tranibor-Signature`. A redelivery from GitHub's console keeps its
+`X-GitHub-Delivery` and answers `duplicate`. A payload over 256 KiB is refused (413). Minting the token again
+changes the secret: update the webhook.
+
+The signature covers the body only, not the headers: whoever holds a captured signed request can send it again
+under another `X-GitHub-Delivery` or `Idempotency-Key`. Declare a `key` when one payload identifier must not
+open a second work item while the first one runs.
 
 ### Declaring your own finding types
 
@@ -5694,7 +5749,8 @@ assistant (`assistant=<installation id>`: its conversations' turns and its tasks
 The panels read the cost report with a filter: `agent` (its slug), `workflow` (its name) and `work_item`
 narrow it, combined with each other and with `kind` (`model`, `tool`, `distill`, or `subscription`: the
 lines of runs on a person's own subscription, with their tokens and at cost 0, see
-[A personal installation](personal.md#what-a-run-on-the-subscription-spends)), `since` and `until`; `group_by=run` names each run by
+[A personal installation](personal.md#what-a-run-on-the-subscription-spends)), `since` and `until` (both inclusive; these dates, and the
+days of `group_by=day`, are UTC days); `group_by=run` names each run by
 its work item's key and stage (`PAY-12 · review #2` for a second attempt). `assistant` (an assistant
 installation's id) narrows it to that assistant's conversation turns and tasks, and `group_by=assistant`
 names each installation by its slug, `—` for what no assistant spent. The report's `total` carries

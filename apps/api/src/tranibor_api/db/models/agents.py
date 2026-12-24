@@ -16,6 +16,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -238,3 +239,45 @@ class HostedBuildRecord(Base, PkMixin, TimestampMixin):
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
     provenance: Mapped[dict[str, Any]] = mapped_column(Json, default=dict)
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+#: A promotion asked for and not decided yet; the other states are its end (ADR 0348 §13).
+PENDING = "pending"
+PROMOTION_STATES = (PENDING, "accepted", "refused", "withdrawn")
+
+
+class AgentPromotionRequest(Base, PkMixin, TimestampMixin):
+    """The owner of a personal agent asks for it to be promoted, to the organisation or to a project, for the
+    version they name (ADR 0348 §13). While it is pending, whoever decides it reads the agent; accepting moves
+    it, refusing says why, its owner may withdraw it. One pending request per agent."""
+
+    __tablename__ = "agent_promotion_requests"
+    __table_args__ = (
+        CheckConstraint("target_scope IN ('org', 'project')", name="target_scope"),
+        CheckConstraint("(target_scope = 'project') = (project_id IS NOT NULL)", name="target_project"),
+        CheckConstraint("status IN ('pending', 'accepted', 'refused', 'withdrawn')", name="status"),
+        Index(
+            "uq_agent_promotion_requests_pending",
+            "agent_id",
+            unique=True,
+            postgresql_where=text("status = 'pending'"),
+            sqlite_where=text("status = 'pending'"),
+        ),
+    )
+
+    org_id: Mapped[str] = mapped_column(ForeignKey("organizations.id", ondelete="CASCADE"), index=True)
+    agent_id: Mapped[str] = mapped_column(ForeignKey("agents.id", ondelete="CASCADE"), index=True)
+    asked_by: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    target_scope: Mapped[str] = mapped_column(String(16))
+    project_id: Mapped[str | None] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    #: The version the owner asked to share: accepting is refused once the agent has a newer one.
+    version: Mapped[int] = mapped_column(Integer)
+    #: What the owner says of it, for whoever decides.
+    message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    status: Mapped[str] = mapped_column(String(16), default=PENDING)
+    decided_by: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    #: Why it was refused, said to the owner.
+    reason: Mapped[str | None] = mapped_column(Text, nullable=True)

@@ -20,6 +20,7 @@ from httpx import AsyncClient
 from sqlalchemy import select
 
 from .kits.recipe_identity import CALL, _recipe, _schedule, seeded  # noqa: F401
+from .kits.spaces import make_space
 from .test_broker import supplier  # noqa: F401 - a fixture imported for its use here
 from .test_member_secrets import (  # noqa: F401 - fixtures imported for their use here
     ADMIN,
@@ -47,7 +48,7 @@ async def _requires_the_member_token(owner: str) -> None:
         (run,) = (await session.execute(select(Run))).scalars().all()
         project = await session.get(Project, run.project_id)
         assert project is not None
-        project.kind, project.owner_user_id = "personal", owner
+        await make_space(session, project, owner)
 
 
 def test_a_required_member_secret_is_a_person_s_mode_and_an_optional_one_is_not() -> None:

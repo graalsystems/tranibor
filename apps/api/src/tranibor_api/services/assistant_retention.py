@@ -18,7 +18,8 @@ every replica; the work is idempotent, so no lock). `retention_loop` is one more
 - the artifacts people kept, past the time an extension says their organisation keeps them
   (`person_artifacts.purge_kept`, S95-17): never without such an extension.
 
-`PURGERS` is where later stories register what else expires (task artifacts, S63-13): each is
+`PURGERS` is where later stories register what else expires (task artifacts, S63-13; the spaces frozen past
+their organisation's window, S105-09, `space_erasure`): each is
 `(session, now) -> rows deleted`.
 """
 
@@ -161,7 +162,7 @@ async def purge_profile_versions(session: AsyncSession, now: datetime) -> int:
 async def purge_once(session: AsyncSession, now: datetime | None = None) -> dict[str, int]:
     """One pass, in the platform scope of `session`; what each step deleted."""
     from ..object_store import object_store
-    from . import task_erasure  # noqa: F401 - registers the purge of task artifacts
+    from . import space_erasure, task_erasure  # noqa: F401 - register the purges of frozen spaces and task artifacts
 
     moment = now or utcnow()
     done = {

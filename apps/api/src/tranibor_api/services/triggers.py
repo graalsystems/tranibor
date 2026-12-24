@@ -7,11 +7,11 @@ that maps the caller's JSON onto a work item — title, description, labels, fie
 key — and starts it in the trigger's workflow, or in the one the project's routing picks from its
 labels (`trigger:<name>` first). The same mapping serves a person who fires the trigger by hand.
 
-What makes it safe to call twice: the delivery is de-duplicated (`Idempotency-Key`, else the body's
-digest), and a trigger with a `key` opens one work item per value of the payload's identifier — a
-second call for the same incident finds the first work item and says `already_open`. Once that work
-item has ended, the same key brings it back: a new pass of the same work item, `reopened` (C1,
-`services/recurrence.py`).
+What makes it safe to call twice: the delivery is de-duplicated (`Idempotency-Key`, else GitHub's
+delivery id for a delivery signed as GitHub signs, else the body's digest), and a trigger with a
+`key` opens one work item per value of the payload's identifier — a second call for the same
+incident finds the first work item and says `already_open`. Once that work item has ended, the same
+key brings it back: a new pass of the same work item, `reopened` (C1, `services/recurrence.py`).
 
 Every call that reaches a project leaves a row in `received_events`, refused ones included, with a
 summary built from what the platform decided (trigger, workflow, key, refused field names), never
@@ -44,6 +44,7 @@ from . import received_events
 from .definitions import project_config, work_item_workflow, workflow_model
 from .initiator import initiator
 from .responsibility import offered_to_member, trigger_holder
+from .spaces import capabilities
 
 #: A token reads as one in a log or a secret scanner.
 TOKEN_PREFIX = "chtrg_"  # noqa: S105 - a prefix, not a secret
@@ -449,11 +450,11 @@ async def from_chat(
     payload = chat_payload(event)
     refusal: str | None = None
     projects = (
-        await session.execute(
-            select(Project).where(Project.org_id == org_id, Project.kind != "personal").order_by(Project.slug)
-        )
+        await session.execute(select(Project).where(Project.org_id == org_id).order_by(Project.slug))
     ).scalars()
     for project in projects:
+        if not capabilities(project).project_triggers:
+            continue
         for trigger in project_config(project).triggers:
             if trigger.connector != event.connector or not matches(trigger, payload):
                 continue

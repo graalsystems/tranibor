@@ -157,11 +157,18 @@ async def test_who_may_fork_where(client: AsyncClient, org: str) -> None:
             f"{ORG}/agents/developer/fork", json={"slug": "x-fork", "scope": "personal", "project": "dev"}
         )
     ).status_code == 422
-    # an administrator forks anywhere, and a fork of a fork records its immediate parent only
+    # an administrator forks anywhere but from someone's personal agent, whose copy is its owner's to make
+    # (ADR 0348 §13); a fork of a fork records its immediate parent only
     await as_user(client, ADMIN)
-    forked = await client.post(f"{ORG}/agents/mine/fork", json={"slug": "org-mine", "scope": "org"})
+    refused = await client.post(f"{ORG}/agents/mine/fork", json={"slug": "org-mine", "scope": "org"})
+    assert refused.status_code == 403 and "only its owner forks it" in refused.text
+    await as_user(client, DEV)
+    forked = await client.post(f"{ORG}/agents/mine/fork", json={"slug": "dev-mine", "scope": "personal"})
     assert forked.status_code == 201, forked.text
-    assert forked.json()["forked_from"]["slug"] == "mine"
+    await as_user(client, ADMIN)
+    forked = await client.post(f"{ORG}/agents/developer/fork", json={"slug": "org-mine", "scope": "org"})
+    assert forked.status_code == 201, forked.text
+    assert forked.json()["forked_from"]["slug"] == "developer"
     grandchild: dict[str, Any] = (
         await client.post(f"{ORG}/agents/org-mine/fork", json={"slug": "org-mine-2", "scope": "org"})
     ).json()

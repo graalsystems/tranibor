@@ -99,7 +99,7 @@ from .conversation_turns import (
     watch_cancel,
 )
 from .model_stream import OnDelta
-from .personal_spaces import personal_space
+from .spaces import refuse_if_frozen, space_of
 
 if TYPE_CHECKING:
     from ..rbac import Principal
@@ -137,7 +137,7 @@ async def open_conversation(  # noqa: PLR0913 - the terms of a conversation, one
     user = await session.get(User, principal.user_id)
     if user is None:
         raise not_found("User", principal.user_id)
-    space = await personal_space(session, organisation, user)
+    space = await space_of(session, organisation, user)
     if installation_id is not None:
         # The installation's policy (manifest, then its overrides) bounds the conversation; what the
         # caller names itself wins.
@@ -272,6 +272,8 @@ async def _turn(
     from .lent_turns import account_for
 
     project = await _project_of(session, record)
+    # A space whose member left the organisation takes no turn, whatever answers it (ADR 0348 §10).
+    await refuse_if_frozen(session, project)
     now = utcnow()
     # The installation's state and policy, read again at every turn (an installation that became
     # `incomplete` or `suspended` since the opening refuses the turn), then what is refused first.
@@ -734,7 +736,7 @@ async def _book_turn(  # noqa: PLR0913 - the turn's settlement, field by field
 ) -> AgentTurnUsage | None:
     """One turn's ledger line, once: the gateway's spend when it shows the turn, else the loop's count
     marked `estimated`; then the key is revoked, and `turn.ended` and `turn.usage` are journaled."""
-    from .costs import record_cost
+    from .costs import record_cost, subject_project_of
     from .model_catalogue import listed_cost, priced_spend, provider_model_of
 
     if key_id in _BOOKED_KEYS or await _already_booked(session, record, number):
@@ -790,6 +792,7 @@ async def _book_turn(  # noqa: PLR0913 - the turn's settlement, field by field
         )
         entry.installation_id, entry.user_id = record.installation_id, record.user_id
         entry.agent_slug, entry.agent_version = record.agent_slug, record.agent_version
+        entry.subject_project_id = await subject_project_of(session, record)  # ADR 0348 §11
         if detached:  # the next turn may be adding its own: add in the database, not on a stale copy
             await session.execute(
                 update(AgentSessionRecord)

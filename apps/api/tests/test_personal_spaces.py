@@ -24,14 +24,14 @@ async def _user(email: str) -> Any:
 async def _space_of(org_slug: str, email: str) -> str:
     from tranibor_api.db.models import Organization
     from tranibor_api.db.session import session_scope
-    from tranibor_api.services.personal_spaces import personal_space
+    from tranibor_api.services.spaces import space_of
 
     user = await _user(email)
     async with session_scope(orgs="*") as session:
         organisation = (
             await session.execute(select(Organization).where(Organization.slug == org_slug))
         ).scalar_one()
-        return (await personal_space(session, organisation, user)).id
+        return (await space_of(session, organisation, user)).id
 
 
 # -- on any database ---------------------------------------------------------------------------------------
@@ -40,7 +40,7 @@ async def _space_of(org_slug: str, email: str) -> str:
 async def test_a_person_has_one_space_per_organisation(client: AsyncClient, admin: str) -> None:
     from tranibor_api.db.models import Project
     from tranibor_api.db.session import session_scope
-    from tranibor_api.services.personal_spaces import personal_slug
+    from tranibor_api.services.spaces import personal_slug
 
     first = await _space_of("northwind", admin)
     assert await _space_of("northwind", admin) == first  # created once, found after

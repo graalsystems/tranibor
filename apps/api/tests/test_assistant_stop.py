@@ -391,7 +391,7 @@ async def _conversation(
 
     from tranibor_api.db.models import AgentSessionEvent, AgentSessionRecord, Organization, User
     from tranibor_api.db.session import session_scope
-    from tranibor_api.services.personal_spaces import personal_space
+    from tranibor_api.services.spaces import space_of
     from tranibor_core import utcnow
 
     now = utcnow()
@@ -400,7 +400,7 @@ async def _conversation(
             await session.execute(select(Organization).where(Organization.slug == "northwind"))
         ).scalar_one()
         user = (await session.execute(select(User).where(User.email == user_email))).scalar_one()
-        space = await personal_space(session, organisation, user)
+        space = await space_of(session, organisation, user)
         record = AgentSessionRecord(
             org_id=organisation.id,
             project_id=space.id,

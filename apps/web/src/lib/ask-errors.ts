@@ -13,6 +13,8 @@ import type { MessageKey } from "./i18n/en";
 export const ASK_ERROR_CODES = [
   "budget_exceeded",
   "budget_exhausted",
+  // A member's space (ADR 0348 §6): outside the space policy's audience, or past the monthly cap per person.
+  "space_spend_refused",
   "model_error",
   "max_turns",
   "output_cut",

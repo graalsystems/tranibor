@@ -113,7 +113,7 @@ agent pod is scheduled beside it. The `cluster-proof` CI job runs both, on kind 
 
 ```bash
 helm upgrade --install tranibor oci://ghcr.io/graalsystems/charts/tranibor \
-  --version 0.34.3 --namespace tranibor --create-namespace \
+  --version 0.34.4 --namespace tranibor --create-namespace \
   -f my-values.yaml
 ```
 
@@ -3304,7 +3304,7 @@ and Ecphoria the chart already carried, the two pieces a bare cluster lacked:
 
 | Prerequisite (table above) | In all-in-one mode |
 |:--|:--|
-| An OIDC provider | **Keycloak** (`tranibor-keycloak`): one replica, its database `keycloak` in the embedded PostgreSQL, a realm `choregos` with a confidential client for the console (`choregos`), a public client for the CLI (the console's client id followed by `-cli`, device grant), the `groups` claim in the form `choregos:<org>:<role>` (the platform reads it beside `tranibor:<org>:<role>`, and keeps reading it after 0.34.0: the realm is imported once and keeps its groups), the five role groups of the bootstrap organisation, and one administrator (the first of `global.bootstrap.admins`, in `choregos:<org>:org-admins`). Served at `https://auth.<global.domain>` by its own Ingress |
+| An OIDC provider | **Keycloak** (`tranibor-keycloak`): one replica, its database `keycloak` in the embedded PostgreSQL, a realm `choregos` with a confidential client for the console (`choregos`), a public client for the CLI (the console's client id followed by `-cli`, device grant), the `groups` claim in the form `tranibor:<org>:<role>` (a realm imported before this form keeps its former group names, which the platform still reads: [rename them](#upgrading-past-0344-the-embedded-identity-providers-groups-take-the-name-tranibor)), the five role groups of the bootstrap organisation, and one administrator (the first of `global.bootstrap.admins`, in `tranibor:<org>:org-admins`). Served at `https://auth.<global.domain>` by its own Ingress |
 | An S3-compatible object store | **RustFS** (`tranibor-objectstore`): one replica, one volume, an S3 API on 9000 (no Service for its console), and a hook Job that makes the bucket of `global.objectStore.url` |
 | The agent-sandbox operator | **Not installed**: its CRDs are cluster-scoped, which a chart installed into a namespace cannot lay down. The profile falls back to the `k8s_job` executor (each agent stage is a Job of the release namespace) and `NOTES.txt` says so. Install `infra/operators/agent-sandbox` and set `global.runner.executor: agent_sandbox` to use the operator |
 | External Secrets Operator | **Off** (`global.externalSecrets.enabled: false`, and the render refuses it on). The chart draws every Secret itself: `choregos-api-secrets` (session secret, run-token signing key, connector-secret key, egress report key), `choregos-oidc` (the client secret, shared by the realm and the API), `choregos-object-store` (access and secret keys), the PostgreSQL, gateway and memory Secrets, and `<release>-keycloak` (the master realm's `admin-password` and the platform administrator's `realm-admin-password`). Each is drawn once and **re-read** on upgrades |
@@ -3312,7 +3312,7 @@ and Ecphoria the chart already carried, the two pieces a bare cluster lacked:
 | The egress proxy and NetworkPolicies | **On**, with the egress gate; the object store and Keycloak are walled like the PostgreSQL (the store admits only the API, the backup and its bucket Job; a runner reaches neither) |
 
 ```bash
-helm install tranibor oci://ghcr.io/graalsystems/charts/tranibor --version 0.34.3 \
+helm install tranibor oci://ghcr.io/graalsystems/charts/tranibor --version 0.34.4 \
   -n tranibor --create-namespace \
   -f values/all-in-one.yaml -f my-site.yaml     # all-in-one.yaml is in charts/tranibor/values/ of the chart
 ```
@@ -3884,7 +3884,7 @@ being killed by its liveness probe (#2139) can return to the defaults.
 
 ```bash
 curl -s https://<api-host>/edition
-{"edition":"community","features":[],"version":"0.34.3","publisher":null,"edition_version":null}
+{"edition":"community","features":[],"version":"0.34.4","publisher":null,"edition_version":null}
 ```
 
 `version` is the core's. `publisher` and `edition_version` are announced by the edition's plugin:
@@ -3998,6 +3998,57 @@ value>` on the first model call. Nothing said the key had never resolved.
 
 If the API refuses to start with `réglages non résolus`, fix the source of the secret — the key
 is missing where it is stored, not where it is read.
+
+## Upgrading past 0.34.4: the embedded identity provider's groups take the name tranibor
+
+A realm the chart imports from now on names its groups `tranibor:<org>:<role>`
+([ADR 0226](adr/0226-the-former-name-leaves-every-layer-wire-included.md), issue #2550). **A realm that already
+exists is not touched**: Keycloak imports a realm only when it is absent. The upgrade restarts Keycloak once (the
+realm file changed) and nobody's groups or roles change. The platform reads a namespaced group under either
+prefix, for a role, a workflow step, an assistant's audience and owners, or a grant.
+
+Rename the groups when you like, **after** this upgrade: an earlier release compares an assistant's audience and
+owner groups as they are written. A rename in place keeps each group's identifier, its members and its role
+mappings. A member's next sign-in states the new name, and until then the former one reads the same. First move
+whatever else reads these names (another application on the same realm, a claim mapping of yours). Set the
+release and namespace of your install, and the realm if you renamed it (`tranibor-keycloak.realm.name`):
+
+```bash
+release=tranibor; namespace=tranibor
+former=choregos; realm=$former
+kubectl -n "$namespace" exec -i "deploy/$release-keycloak" -- bash -s -- "$realm" "$former" <<'SCRIPT'
+set -eu
+kcadm() { /opt/keycloak/bin/kcadm.sh "$@" --config /tmp/kcadm.config; }
+trap 'rm -f /tmp/kcadm.config' EXIT
+kcadm config credentials --server http://localhost:8080 --realm master --user admin --password "$KC_BOOTSTRAP_ADMIN_PASSWORD"
+groups=$(kcadm get groups -r "$1" -q max=1000 --fields id,name --format csv --noquotes)
+while IFS=, read -r id name; do
+  case "$name" in
+    "$2":*) kcadm update "groups/$id" -r "$1" -s "name=tranibor:${name#*:}" </dev/null
+            echo "$name -> tranibor:${name#*:}" ;;
+  esac
+done <<<"$groups"
+kcadm get groups -r "$1" -q max=1000 --fields name --format csv --noquotes
+SCRIPT
+```
+
+It renames the top-level groups, which is where the chart puts them, and can be run again. A sub-group of yours is
+renamed in the console. It signs in as the master realm's `admin` with the password the chart drew; if you changed
+that password, pass yours to `config credentials`.
+
+**The project label, for a namespace provisioned before 0.30.0.** Such a namespace, never provisioned again,
+carries only the former `project` label. The policies of `infra/policies/` still accept it, so nothing is refused
+today. To give each of those namespaces the label the platform writes now:
+
+```bash
+former=choregos
+kubectl get namespaces -l "$former/project,!tranibor/project" \
+  -o jsonpath="{range .items[*]}{.metadata.name}{' '}{.metadata.labels.$former/project}{'\n'}{end}" |
+while read -r ns project; do kubectl label namespace "$ns" "tranibor/project=$project"; done
+```
+
+This labels the namespace alone. The pods and jobs inside take their labels from what created them: provision the
+project again so that its egress proxy and its other objects carry `tranibor/project` too.
 
 ## Upgrading past 0.33.5: the release train's workflow is deleted
 
@@ -4595,7 +4646,7 @@ every object those releases wrote already carries the new names.
 | HTTP headers `X-Choregos-*` | A webhook, a trigger, an assistant task event, the egress report, the embed frame and the run's tool and output routes read `X-Tranibor-<Name>` only: a sender of `X-Choregos-Secret` (or `-Token`, `-Signature`) alone gets `401`. | The A2A push notifications, the assistant task webhook deliveries, a plugin server's `User-Token`, a tracker delivery relayed to a plugin's tracker server (relayed as received), the API's `Digest`, `Theme` and `Host-Org` response headers, the egress proxy's report and the tool client's calls carry `X-Tranibor-*` only. | Every sender you configured sends `X-Tranibor-*`; every receiver of a signed delivery checks `X-Tranibor-Signature`. |
 | Tool access key `x-choregos-access` | An extension's tool that still declares it is **refused** when the run's tools are listed (`500 Plugin tool refused`, naming `x-tranibor-access`), rather than taken for a `write`. | `getRunTools` lists `x-tranibor-access` only. | Declare `x-tranibor-access`. |
 | `apiVersion: choregos/v1` | Refused on a document a person sends: a workflow or a policy through the API or the CLI, a template uploaded to the API, a knowledge manifest. A workflow published again as its template or plugin ships it (`source: template`, `plugin` or `catalogue`) is read as shipped. **Still read**, as `tranibor/v1`, where it cannot be rewritten: a workflow or a policy the platform stored (a work item pins a workflow's digest, which ignores the name), a running workflow's definition in its Temporal history (replays stay deterministic), and the documents of a plugin's archive or a template's folder (the content plugins the core ships offline were signed under it), including a published plugin index. | Nothing writes it. | Rewrite your manifests, workflows and policies to `tranibor/v1`. |
-| Identity provider groups `choregos:<org>:<group>` | **Still read**: the chart's embedded identity provider imports its realm's groups under that prefix, once, and a realm already imported keeps them. | The SAML sign-in, the development sign-in and the organisation's own groups emit `tranibor:<org>:<group>` only. | An edition's group mapper reads `tranibor:<org>:<group>`. |
+| Identity provider groups `choregos:<org>:<group>` | **Still read**: the chart's embedded identity provider imports its realm's groups under that prefix, once, and a realm already imported keeps them (rename them: [Upgrading past 0.34.4](#upgrading-past-0344-the-embedded-identity-providers-groups-take-the-name-tranibor)). | The SAML sign-in, the development sign-in and the organisation's own groups emit `tranibor:<org>:<group>` only. | An edition's group mapper reads `tranibor:<org>:<group>`. |
 | Cookies `choregos_*` | A browser holding only a former cookie is not moved: a former session is signed out once, a handshake begun before the upgrade starts again, and the console's `choregos_org` no longer picks a theme. | Nothing sets or clears a former cookie. | Nothing: 0.30.x to 0.33.x moved every browser that came by. |
 | Tracker markers `choregos:*` | A status comment, a description block or a firewall rule written under the former marker is no longer found: an item whose status comment still carries it (one nobody touched since 0.29) gets a new one once. | A plugin's tracker server is handed `tranibor:status`: an item whose note still carries the former marker gets a new note once. | Nothing. |
 | Labels `choregos/run-id`, `choregos/project`, `choregos/work-item`, `choregos/sha`, `choregos.dev/*` | The executors select Jobs, pods and sandbox claims on `tranibor/run-id`; the Tekton connector finds a commit's PipelineRuns by `tranibor/sha` and maps `tranibor/project`, `tranibor/work-item`, `tranibor/run-id` only. | The Jobs, Secrets, PipelineRuns, sandbox claims, ACA tags, GitOps manifests (namespaces, quotas, Argo CD applications, the kustomization's `commonLabels`) and plugin servers' objects carry the new family only (plugin servers' pods roll once). **Kept**: the egress proxy Deployment's selector, and its pods' labels, keep the `choregos/project` key they were created with in 0.30 and 0.31, because a selector cannot change. The runner pod's own labels and the sandbox's queue labels are round R9b's. | Move policies, network policies and dashboards that select on the former family; label your PipelineRuns `tranibor/sha`. A project namespace provisioned before 0.30.0 and never provisioned again carries only `choregos/project`: the Kyverno policies of `infra/policies/` still accept either key, a policy of yours may not. |

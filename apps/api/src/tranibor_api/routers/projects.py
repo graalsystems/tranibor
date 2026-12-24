@@ -39,10 +39,10 @@ from tranibor_core.tool_scripts_switch import ORG_SETTING as TOOL_SCRIPTS_SETTIN
 from tranibor_core.tool_scripts_switch import org_tool_scripts
 
 from ..audit import record
-from ..db.models import Membership, Organization, OrgSlugAlias, Project
+from ..db.models import Membership, Organization, OrgSlugAlias, Project, User
 from ..db.org_aliases import aliases_by_org, aliases_of, holder_of_slug, keep_old_slug, release
 from ..db.session import ALL_ORGS, limit_to_organisations, release_connection
-from ..deps import Db, Me, Pagination, ProjectCtx, require_platform_admin
+from ..deps import Db, Me, Pagination, ProjectCtx, SpaceCapableProjectCtx, require_platform_admin
 from ..display_currency import CURRENCY_SETTING, ISO_4217, LEDGER_CURRENCIES, RATE_DATE_SETTING, RATE_SETTING
 from ..display_currency import read as read_display_currency
 from ..edition import is_enterprise
@@ -68,10 +68,10 @@ from ..schemas import (
 from ..services import notice_routes, persist_event, project_dto
 from ..services.connector_discovery import ORG_SETTING
 from ..services.organisations import organisation_by_slug
-from ..services.personal_spaces import listed
 from ..services.project_creation import create_project_as
 from ..services.project_erasure import erase_project
 from ..services.projects import config_revision
+from ..services.spaces import ensure_for_membership, listed
 from ..temporal import get_temporal, provisioning_id
 
 router = APIRouter(tags=["projects"])
@@ -166,6 +166,11 @@ async def create_org(body: OrgCreate, session: Db, principal: Me) -> OrgDto:
     session.add(org)
     await session.flush()
     session.add(Membership(user_id=principal.user_id, org_id=org.id, role=str(Role.ORG_ADMIN)))
+    await session.flush()
+    # Its creator's space comes with the membership, in the same transaction (ADR 0348 §3).
+    creator = await session.get(User, principal.user_id) if principal.user_id else None
+    if creator is not None:
+        await ensure_for_membership(session, org, creator)
     await record(
         session, principal, "org.create", org_id=org.id, target_type="org", target_id=org.id, slug=body.slug
     )
@@ -474,9 +479,10 @@ async def get_project(ctx: ProjectCtx, session: Db) -> ProjectDto:
     operation_id="streamProjectEvents",
     responses={200: {"content": {"text/event-stream": {}}}},
 )
-async def stream_project_events(ctx: ProjectCtx) -> Any:
+async def stream_project_events(ctx: SpaceCapableProjectCtx) -> Any:
     """What happens in the project from now on, as unnamed SSE messages (`type`, `subject`, `run_id`):
-    its board, inbox and overview refetch on each one (S59-08)."""
+    its board, inbox and overview refetch on each one (S59-08). A space's too: a page of one of its work
+    items refreshes on them (ADR 0348 §5)."""
     from ..events import live_signals
 
     return live_signals(f"project-id:{ctx.project.id}")

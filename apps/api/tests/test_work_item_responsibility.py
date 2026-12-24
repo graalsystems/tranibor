@@ -18,6 +18,7 @@ from tranibor_api.errors import ApiError
 
 from .agent_scopes_kit import ADMIN, ORG, add_member, as_user
 from .conftest import SUITE_ON_POSTGRES, without_postgres
+from .kits.spaces import become_space
 
 ADA, GRACE, LINUS, VIEW = (
     "ada@northwind.dev",
@@ -585,7 +586,7 @@ async def _why_not(email: str, project: dict[str, Any], item: str) -> str | None
 async def test_cannot_hold_names_each_condition(
     client: AsyncClient, admin: str, project: dict[str, Any]
 ) -> None:
-    from tranibor_api.db.models import Membership, Organization, Project, User
+    from tranibor_api.db.models import Membership, Organization, User
     from tranibor_api.db.session import session_scope
 
     await _team(client)
@@ -607,11 +608,7 @@ async def test_cannot_hold_names_each_condition(
     assert await _why_not(ADA, project, item) is None
 
     # A personal space: its owner and nobody else.
-    ada = await _user_id(ADA)
-    async with session_scope(orgs="*") as session:
-        row = await session.get(Project, project["id"])
-        assert row is not None
-        row.kind, row.owner_user_id = "personal", ada
+    await become_space(project["id"], await _user_id(ADA))
     assert await _why_not(GRACE, project, item) == "not_the_owner"
     assert await _why_not(ADA, project, item) is None
     await as_user(client, GRACE)
@@ -621,14 +618,13 @@ async def test_cannot_hold_names_each_condition(
         assert refused.status_code == 404, "a personal space does not exist for another member"
         await as_user(client, ADMIN)
         assert (await _gesture(client, item, OFFER, {"to": GRACE, "reason": "yours"})).status_code == 404
-        # The owner may not hand it to someone else either.
-        async with session_scope(orgs="*") as session:
-            row = await session.get(Project, project["id"])
-            assert row is not None
-            row.owner_user_id = await _user_id(ADMIN)
+        # Its owner, who holds the space's own role and no organisation role there (ADR 0348 §4), may not hand
+        # it to someone else either, even holding it.
+        await as_user(client, ADA)
+        assert (await _gesture(client, item, CLAIM)).status_code < 300
     else:
         assert refused.status_code == 422 and refused.json()["errors"][0]["condition"] == "not_the_owner"
-    await as_user(client, ADMIN)
+        await as_user(client, ADMIN)
     handed = await _gesture(client, item, OFFER, {"to": GRACE, "reason": "yours"})
     assert handed.status_code == 422 and handed.json()["errors"][0]["condition"] == "personal_space"
 

@@ -41,6 +41,7 @@ from tranibor_core.tool_schemas import concise
 
 if TYPE_CHECKING:
     from ..schemas.actions import ApprovalSpec
+    from .actions import Decider
 
 from ..db.models import (
     AgentVersion,
@@ -749,7 +750,7 @@ def _action_title(tool: Any) -> str:
     return head + suffix
 
 
-async def _propose_tool_action(
+async def _propose_tool_action(  # noqa: PLR0913 - a call is these facts, keyword-only past the action id
     session: AsyncSession,
     run: Run,
     project: Project,
@@ -759,6 +760,7 @@ async def _propose_tool_action(
     *,
     reason: str | None = None,
     approval_reason: dict[str, str] | None = None,
+    decided_by: Decider = "approvers",
 ) -> Any:
     """A tool call's action: a `connector.call` effect, in the name of the run's proposer (`proposer_of`).
     `reason` says why a person is asked when the operation's own policy would not ask one (ADR 0253 §1);
@@ -779,6 +781,7 @@ async def _propose_tool_action(
         run_id=run.id,
         work_item_id=run.work_item_id,
         approval_reason=approval_reason,
+        decided_by=decided_by,
     )
 
 
@@ -800,6 +803,7 @@ async def tool_action(  # noqa: PLR0913 - one action: what, by whom, why, keywor
     run_id: str | None = None,
     work_item_id: str | None = None,
     approval_reason: dict[str, str] | None = None,
+    decided_by: Decider = "approvers",
 ) -> Any:
     """A governed action of one `connector.call` effect (ADR 0035), proposed by `proposed_by`: a run's
     (`proposer_of`) or an assistant's conversation (S63-10, `conversation_actions`). `approval_reason`: the
@@ -845,6 +849,7 @@ async def tool_action(  # noqa: PLR0913 - one action: what, by whom, why, keywor
         principal=SYSTEM,
         run_id=run_id,
         action_id=action_id,
+        decided_by=decided_by,
     )
     if approval_reason:
         action.approval = {**(action.approval or {}), "reason": dict(approval_reason)}
@@ -910,7 +915,9 @@ async def write_through_action(
     action = await session.get(Action, action_id)
     created = action is None
     if action is None:
-        action = await _propose_tool_action(session, run, project, tool, arguments, action_id)
+        action = await _propose_tool_action(
+            session, run, project, tool, arguments, action_id, decided_by="policy"
+        )
         worst, _reasons = await action_policy(session, project, action.effects, action.params or {})
         if worst != "allowed":
             # Tightened since the announcement (the organisation, the project): a person decides.

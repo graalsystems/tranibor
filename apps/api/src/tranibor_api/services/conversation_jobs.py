@@ -41,7 +41,7 @@ from .conversation_origin import bound_project_id, writes_allowed
 from .conversation_platform_reads import focus_card
 from .definitions import work_item_workflows, workflow_model
 from .handed_files import is_terminal
-from .personal_spaces import PERSONAL
+from .spaces import spaces_only
 
 TASK = "research"
 #: The focus card the workflow accepts (`metadata.inputs.focus.maxLength`).
@@ -172,7 +172,7 @@ async def jobs_of(session: AsyncSession, principal: Principal, record: AgentSess
                 select(WorkItem)
                 .join(Project, Project.id == WorkItem.project_id)
                 .where(
-                    Project.kind == PERSONAL,
+                    spaces_only(),
                     Project.owner_user_id == principal.user_id,
                     WorkItem.documents["task"]["conversation_id"].as_string() == record.id,
                 )

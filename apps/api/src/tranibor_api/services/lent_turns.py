@@ -133,6 +133,11 @@ async def account_for(
         switch = org_project_subscriptions(organisation.settings) if organisation is not None else None
         if not switch or not choice.covers(project.id, shared=True):
             return None
+    else:  # their own space: the organisation's space policy may close it to lent subscriptions (ADR 0348 §6)
+        from .space_policy import lent_subscription_allowed
+
+        if not await lent_subscription_allowed(session, record.org_id):
+            return None
     if not_for_a_runner(spec) or (model := await _vendor_model(session, record)) is None:
         return None
     if (guard := _guard(await effective_policy(session, project.id))) is None:

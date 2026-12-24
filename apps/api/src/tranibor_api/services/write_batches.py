@@ -535,6 +535,7 @@ async def _approved_action(
         ),
         run_id=batch.run_id,
         work_item_id=batch.work_item_id,
+        decided_by="caller",
     )
     action.status = ActionStatus.APPROVED.value
     action.temporal_wf_id = workflow_id(action.id)

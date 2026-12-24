@@ -931,7 +931,7 @@ async def test_a_personal_space_is_not_a_subject(
     a project that does not exist."""
     from tranibor_api.db.models import ArtifactGrant, Organization, User
     from tranibor_api.db.session import session_scope
-    from tranibor_api.services.personal_spaces import personal_space
+    from tranibor_api.services.spaces import space_of
 
     owner = await enter(OWNER, org_role="contributor")
     await enter(READER)
@@ -942,7 +942,7 @@ async def test_a_personal_space_is_not_a_subject(
         ).scalar_one()
         for email in (OWNER, READER):
             user = (await session.execute(select(User).where(User.email == email))).scalar_one()
-            slugs.append((await personal_space(session, organisation, user)).slug)
+            slugs.append((await space_of(session, organisation, user)).slug)
     head = await _plan(store)
     said = []
     for slug in (*slugs, "nowhere"):

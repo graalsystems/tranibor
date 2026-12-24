@@ -46,7 +46,7 @@ from .agent_releases import served
 from .agents import effective
 from .data_reach import Reach, project_reach, reach_of
 from .model_catalogue import model_facts
-from .personal_spaces import PERSONAL_PREFIX, listed
+from .spaces import PERSONAL_PREFIX, listed
 
 logger = get_logger(__name__)
 

@@ -58,7 +58,8 @@ async def _settle(setup: Fixture, action_id: str, outcome: str) -> Any:
             authenticated_at=time.time(),
             groups=[],
             org_roles={org.slug: "org_admin"},
-            role_for=lambda _org, _project: None,
+            # No role of their own on the project: the organisation's reaches it (`Principal.role_for`).
+            role_for=lambda _org, _project: "org_admin",
         )
         body = ActionSettlementBody(outcome=outcome, note="checked in the tracker")  # type: ignore[arg-type]
         action = await settle(session, project, org.slug, action_id, body, person)

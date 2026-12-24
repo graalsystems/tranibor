@@ -13,7 +13,7 @@ a member of the bootstrap organisation), it:
   and the seed is refused. What the organisation already has must be what was checked: a `personal-assistant`
   installed at another version or content, or a required plugin installed outside the starter's range, is
   refused too, since the default plugins' path keeps a plugin present at any version;
-- **gives the owner's personal space the template `personal-request`** (`services.personal_spaces`, ADR 0134):
+- **gives the owner's personal space the template `personal-request`** (`services.spaces`, ADR 0134):
   the space is created if the owner has none yet, and a new one receives what the template delivers through
   the path a project's creation takes (`ensure_defaults`, ADR 0031), its policy the template's with the
   runner's values. A space a conversation or a task opened earlier keeps every workflow it has and its own
@@ -423,9 +423,9 @@ async def _give_the_space_its_starter(
     """The owner's space with the starter's template, its workflow as the default and the runner's values
     written down: in the template's policy for a space without one, in the space's own policy otherwise."""
     from .services.definitions import active_policy, ensure_defaults
-    from .services.personal_spaces import personal_space
+    from .services.spaces import space_of
 
-    space = await personal_space(session, organisation, owner)
+    space = await space_of(session, organisation, owner)
     space.template_ref = STARTER_TEMPLATE
     current = await active_policy(session, space.id)
     masking = _masking_required(organisation)

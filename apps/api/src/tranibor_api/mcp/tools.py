@@ -68,10 +68,10 @@ from ..services.decision_drafts import KINDS, DraftRefused, OwnRequest, deposit,
 from ..services.definitions import active_policy, active_workflow_named, policy_model, work_item_workflows
 from ..services.human_assignee import assignee_of_the_request
 from ..services.organisations import organisation_by_slug
-from ..services.personal_spaces import listed
 from ..services.project_health import project_health
 from ..services.project_notes import notes_block
 from ..services.project_sources import sources_of
+from ..services.spaces import listed
 from ..services.tickets import state_read
 from . import docs
 from .caller import Caller
@@ -2376,10 +2376,12 @@ async def announced_tools(ctx: Context) -> list[Tool]:
         visible = await assistant_tools(ctx)
         return _within_agent(ctx, visible)
     visible = []
-    # A person's artifacts (S95-09): two tools of their own, on a person's door only.
+    # A person's artifacts (S95-09) and what runs in their name (S105-07): tools of their own, on a person's
+    # door only.
     from .artifact_tools import persons_artifact_tools
+    from .space_tools import space_tools
 
-    for tool in [*core_tools(ctx), *persons_artifact_tools(ctx)]:
+    for tool in [*core_tools(ctx), *persons_artifact_tools(ctx), *space_tools(ctx)]:
         if tool.gated and not any(
             principal.can(tool.needs, org, p.slug) for p, org in await _visible_projects(ctx)
         ):

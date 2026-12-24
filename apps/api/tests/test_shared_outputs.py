@@ -982,7 +982,7 @@ async def test_an_output_of_the_persons_own_space_is_shared_and_read(
     reader's request still knows whether it is marked."""
     from tranibor_api.db.models import Organization, User
     from tranibor_api.db.session import session_scope
-    from tranibor_api.services.personal_spaces import personal_space
+    from tranibor_api.services.spaces import space_of
 
     await _checkout(client)
     owner = await enter(OWNER)
@@ -992,7 +992,7 @@ async def test_an_output_of_the_persons_own_space_is_shared_and_read(
             await session.execute(select(Organization).where(Organization.slug == "northwind"))
         ).scalar_one()
         user = (await session.execute(select(User).where(User.email == OWNER))).scalar_one()
-        space = await personal_space(session, org, user)
+        space = await space_of(session, org, user)
         own = {"id": space.id, "slug": space.slug}
     ticket = await a_ticket(own)
     await output(ticket, V1)

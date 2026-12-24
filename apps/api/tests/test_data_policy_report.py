@@ -220,11 +220,11 @@ async def test_the_catalogue_is_read_once_however_many_projects_there_are(
 async def test_a_members_space_and_their_own_base_are_never_in_the_report(
     client: AsyncClient, three: Any
 ) -> None:
-    """A member's space (opened on first use) and a person's base are that person's (ADRs 0348 §3 and 0237):
+    """A member's space (always there) and a person's base are that person's (ADRs 0348 §3 and 0237):
     the administrator's report neither lists the space, its floor or its agents, nor names the base."""
     from tranibor_api.db.models import KnowledgeBase, Organization, User
     from tranibor_api.db.session import session_scope
-    from tranibor_api.services.personal_spaces import PERSONAL_PREFIX, personal_space
+    from tranibor_api.services.spaces import PERSONAL_PREFIX, space_of
 
     added = await client.post(f"{ORG}/members", json={"email": "po@northwind.dev", "role": "project_owner"})
     assert added.status_code in {200, 201}, added.text
@@ -233,7 +233,7 @@ async def test_a_members_space_and_their_own_base_are_never_in_the_report(
             await session.execute(select(Organization).where(Organization.slug == "northwind"))
         ).scalar_one()
         user = (await session.execute(select(User).where(User.email == "po@northwind.dev"))).scalar_one()
-        space = await personal_space(session, organisation, user)
+        space = await space_of(session, organisation, user)
         space.config = {**space.config, "data_class": "secret"}
         for slug, kind, owner in (("po-notes", "personal", None), ("po-space-base", "standard", space.slug)):
             session.add(

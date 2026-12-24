@@ -74,7 +74,7 @@ from ..errors import ApiError, conflict, not_found, unprocessable
 from ..rbac import SYSTEM, Permission, Principal
 from ..schemas import WorkItemCreate
 from ..schemas.tasks import TaskSubscriptionPut
-from . import assistant_delegations, assistants, personal_notices, place_notices, plugin_files
+from . import assistant_delegations, assistants, personal_notices, place_notices, plugin_files, space_policy
 from .assistant_access import caps_of, holds, month_spend
 from .assistant_conversations import audience_installation
 from .assistant_memory import subjects_in
@@ -83,8 +83,8 @@ from .definitions import active_workflow_named, policy_engine, publish_workflow
 from .handed_files import HandedFile, hand_files
 from .initiator import initiator
 from .org_groups import groups_of
-from .personal_spaces import personal_space
 from .routing import validate_fields
+from .spaces import space_of
 from .task_poll import due_objects
 from .tickets import create_work_item, start_work_item
 
@@ -96,6 +96,8 @@ CATCH_UP = timedelta(minutes=60)
 #: The keys a poll remembers per subscription: the newest ones.
 MAX_SEEN = 2000
 INTERVAL_S = 60.0
+#: The open runs of one task a click reads to find the one it joins: a space holds a handful at most.
+OPEN_RUNS_READ = 20
 #: The most the fields of one run weigh once serialised: a question, a card, file references, not a file.
 MAX_FIELDS_BYTES = 64 * 1024
 
@@ -280,7 +282,7 @@ def _user_principal(user: User) -> Principal:
 async def over_budget(
     session: AsyncSession, row: AssistantInstallation, document: dict[str, Any], user_id: str
 ) -> str | None:
-    """The subscriber's month, then the installation's (ADR 0137 point 1)."""
+    """The subscriber's month, then the installation's (ADR 0137 point 1), then the space's (ADR 0348 §6)."""
     caps = caps_of(document, row)
     cap = caps.get("per_user_month_usd")
     if cap is not None and await month_spend(session, row.id, user_id) >= cap:
@@ -288,7 +290,13 @@ async def over_budget(
     cap = caps.get("per_installation_month_usd")
     if cap is not None and await month_spend(session, row.id) >= cap:
         return "the installation's monthly budget is spent"
-    return None
+    # The organisation's space policy (ADR 0348 §6): its audience, and the person's month across their space,
+    # every installation and automation together.
+    organisation = await session.get(Organization, row.org_id)
+    user = await session.get(User, user_id)
+    if organisation is None or user is None:
+        return None
+    return await space_policy.over_budget(session, await space_of(session, organisation, user))
 
 
 async def _task_workflow(
@@ -425,7 +433,7 @@ async def start_run(  # noqa: PLR0913 - one run: who, what, why, keyword-only
     (S103-01, ADR 0335): a run the subscription started, or one its subscriber started from the task's page;
     never one started from a discussion, which answers the discussion."""
     inputs = _checked_fields(fields)
-    space = await personal_space(session, organisation, user)
+    space = await space_of(session, organisation, user)
     if _makes_a_recipe(row, declared):
         # A recipe's `tools` (ADR 0334 §1): only reads its person may call in Ask, else 422 before anything.
         from .recipe_tools import check_at_start
@@ -500,6 +508,40 @@ async def start_run(  # noqa: PLR0913 - one run: who, what, why, keyword-only
     return item, True
 
 
+async def open_run(
+    session: AsyncSession, organisation: Organization, user_id: str, row: AssistantInstallation, task: str
+) -> tuple[WorkItem, str] | None:
+    """The open run of `task` in the person's space that a click joins (ADR 0348 §9), with the space's slug:
+    the newest work item of the task that has not ended and was not started from a discussion. `None`: no
+    such run, and the click starts one."""
+    user = await session.get(User, user_id)
+    if user is None:
+        return None
+    space = await space_of(session, organisation, user)
+    candidates = (
+        (
+            await session.execute(
+                select(WorkItem)
+                .where(
+                    WorkItem.project_id == space.id,
+                    WorkItem.closed_at.is_(None),
+                    WorkItem.documents["task"]["installation_id"].as_string() == row.id,
+                    WorkItem.documents["task"]["task"].as_string() == task,
+                )
+                .order_by(WorkItem.created_at.desc())
+                .limit(OPEN_RUNS_READ)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    # A run started from a discussion answers that discussion, with its own inputs: a click never joins it.
+    found = next(
+        (item for item in candidates if not (item.documents or {})["task"].get("conversation_id")), None
+    )
+    return (found, space.slug) if found is not None else None
+
+
 async def run_now(  # noqa: PLR0913 - one click: who, what, with which inputs, keyword-only
     session: AsyncSession,
     principal: Principal,
@@ -512,9 +554,15 @@ async def run_now(  # noqa: PLR0913 - one click: who, what, with which inputs, k
     conversation_id: str | None = None,
     handed: Sequence[HandedFile] = (),
     documents: dict[str, Any] | None = None,
+    join_open: bool = False,
 ) -> tuple[WorkItem, str]:
     """`POST …/tasks/{task}/run`: the caller starts the task, under the session's identity, with no
-    delegation. Every click is a run of its own. Returns the work item and the project slug.
+    delegation. Returns the work item and the project slug.
+
+    `join_open` is the click on the task's own page (ADR 0348 §9): while a run of the task started outside
+    a discussion is open in the caller's space (a click's, a schedule's, a poll's, an event's), that run is
+    answered and nothing starts; `again=true` on the route asks for another. A run started from a
+    discussion carries its own inputs and answers that discussion: it neither joins nor is joined.
 
     A task with `confirm: proposal` is started by the person's own gesture only (a session, never an API
     token), the confirmation of a proposal or their click: it spends on their behalf. `fields` and
@@ -525,6 +573,10 @@ async def run_now(  # noqa: PLR0913 - one click: who, what, with which inputs, k
         raise conflict(f"the task `{task}` has no `on_demand` trigger")
     if declared.get("confirm") == "proposal":
         require_person_session(principal, f"starting the task `{task}`")
+    if join_open and not (fields or conversation_id or handed):
+        joined = await open_run(session, organisation, principal.user_id, row, task)
+        if joined is not None:
+            return joined
     status, _ = await assistants.refresh(session, row)
     if status != assistants.READY:
         raise conflict(f"`{slug}` is {status}: its tasks cannot run until its readiness is complete")
@@ -553,7 +605,7 @@ async def run_now(  # noqa: PLR0913 - one click: who, what, with which inputs, k
     )
     if sub is not None:
         sub.last_run_at = now
-    space = await personal_space(session, organisation, user)
+    space = await space_of(session, organisation, user)
     return item, space.slug
 
 
@@ -887,11 +939,12 @@ async def run_due(session: AsyncSession, now: datetime | None = None) -> dict[st
 async def task_loop(interval_s: float = INTERVAL_S) -> None:
     """Background task of the API: the scheduler pass (the task subscriptions, then the artifacts made again
     on their owners' schedules, S97-11), then the delivery pass, then the expiry of the recipes' batches of
-    writes (ADR 0334 §4), each minute. A failed pass does not stop the API."""
+    writes (ADR 0334 §4), then the sweep of a space's stale work items (ADR 0348 §9), each minute. A failed
+    pass does not stop the API."""
     import asyncio
 
     from ..db.session import session_scope
-    from . import code_sessions, make_again, write_batches
+    from . import code_sessions, make_again, stale_runs, write_batches
     from .task_delivery import deliver_pending
 
     while True:
@@ -911,6 +964,9 @@ async def task_loop(interval_s: float = INTERVAL_S) -> None:
                 # A code session that stopped beating or passed its expiry ends: key and token revoked,
                 # spend booked, its item released paused, its person told (ADR 0344 §6, S104-06).
                 await code_sessions.expire_due(session)
+            # A space's work item whose interpreter has not moved for a day is stopped, its owner told
+            # (ADR 0348 §9, S105-08): at most once per ten minutes, a bounded batch per pass.
+            await stale_runs.sweep_when_due()
             await personal_notices.run_pass()
             await place_notices.run_pass()
         except asyncio.CancelledError:

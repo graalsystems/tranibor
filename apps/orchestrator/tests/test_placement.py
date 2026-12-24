@@ -105,7 +105,7 @@ async def _scene(
     """Ada and Bob in the fixture's organisation; the project made Ada's personal space (or left a team's),
     the work item started by Bob, each person's runner in the state asked, and the project's policy with the
     `sandbox.personal_runner` (and the other `sandbox` fields) asked. Returns the ids."""
-    from tranibor_api.db.models import PolicyDef, Project, User, WorkItem
+    from tranibor_api.db.models import Membership, PolicyDef, Project, User, WorkItem
     from tranibor_api.db.session import session_scope
     from tranibor_api.services.definitions import policy_model
 
@@ -116,6 +116,10 @@ async def _scene(
         project = await session.get(Project, setup.project_id)
         item = await session.get(WorkItem, setup.work_item_id)
         assert project is not None and item is not None
+        # Members: a space's owner who is none is a former member, whose space is frozen (ADR 0348 §10).
+        session.add_all(
+            [Membership(org_id=project.org_id, user_id=who.id, role="contributor") for who in (ada, bob)]
+        )
         if personal:
             project.kind, project.owner_user_id = "personal", ada.id
         item.initiated_by = f"person:{BOB}"

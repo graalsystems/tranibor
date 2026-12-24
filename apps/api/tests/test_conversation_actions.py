@@ -606,9 +606,9 @@ async def test_a_governed_write_of_a_selected_projects_connector_is_proposed_onl
     not for a governed action, which is an action of the person's space judged against it
     (`actions.propose`, `effects._decided`). Offering it there made the model's call a 422 that failed the
     whole turn ("action forbidden in this project"): it is not offered until the space reaches the
-    connector, and then it is a governed action as everywhere else."""
-    from tranibor_api.db.models import Action, Agent, AssistantToolBinding, OrgConnector, Project
-    from tranibor_api.db.models.connectors import OrgConnectorProject
+    connector, and then it is a governed action as everywhere else. Since S105-05 (ADR 0348 §6) a space
+    reaches a `selected_projects` connector when the organisation makes it available in spaces."""
+    from tranibor_api.db.models import Action, Agent, AssistantToolBinding, OrgConnector
     from tranibor_api.db.session import session_scope
 
     ids = await _ready(client, approval="console")
@@ -621,7 +621,7 @@ async def test_a_governed_write_of_a_selected_projects_connector_is_proposed_onl
         connector = (
             await session.execute(select(OrgConnector).where(OrgConnector.name == "fournisseur"))
         ).scalar_one()
-        connector.availability = "selected_projects"  # turned on for no project
+        connector.availability = "selected_projects"  # turned on for no project, nor for spaces
     await _agent(client, mcp_servers=NEEDS)
     async with session_scope(orgs="*") as session:
         for agent in (await session.execute(select(Agent))).scalars():
@@ -637,14 +637,12 @@ async def test_a_governed_write_of_a_selected_projects_connector_is_proposed_onl
     assert (await client.get(f"{ME}/{conversation}/actions")).json()["items"] == []
     assert _writes(source) == []
 
-    # The administrator turns the connector on for the person's space: the write is a governed action.
-    async with session_scope(orgs="*") as session:
-        space = (await session.execute(select(Project).where(Project.kind == "personal"))).scalar_one()
-        session.add(
-            OrgConnectorProject(
-                org_id=connector.org_id, connector_id=connector.id, project_id=space.id, enabled_by="admin"
-            )
-        )
+    # The administrator makes the connector available in spaces (ADR 0348 §6, S105-05): the person's space
+    # reaches it, and the write is a governed action.
+    made = await client.patch(
+        "/api/v1/orgs/northwind/connectors/fournisseur", json={"available_in_spaces": True}
+    )
+    assert made.status_code == 200 and made.json()["available_in_spaces"] is True, made.text
     upstream.model.call(WRITE, ARGUMENTS).say("I proposed it; it needs an approval.")
     turn = await _say(client, conversation, "Order two laptops, now.")
     assert turn.status_code == 200, turn.text
@@ -789,7 +787,7 @@ async def test_a_governed_proposal_after_a_restricted_read_is_marked_for_the_con
     source: Any,  # noqa: F811
     idp: FakeIdentityProvider,  # noqa: F811
 ) -> None:
-    from tranibor_api.db.models import Action, AssistantToolBinding
+    from tranibor_api.db.models import Action, Agent, AssistantToolBinding
     from tranibor_api.db.session import session_scope
     from tranibor_api.services.conversation_web import MARKED_SUMMARY
 
@@ -800,6 +798,9 @@ async def test_a_governed_proposal_after_a_restricted_read_is_marked_for_the_con
         binding = (await session.execute(select(AssistantToolBinding))).scalar_one()
         binding.identity = "service"
     await _agent(client, mcp_servers=NEEDS)
+    async with session_scope(orgs="*") as session:
+        for agent in (await session.execute(select(Agent))).scalars():
+            agent.owner_id = None  # an approver may decide it: the owner of the agent does not
     upstream.model.call(WRITE, ARGUMENTS).say("Proposed; it needs an approval.")
     conversation = await _open("northwind", admin, installation_id=ids["installation"])
     await taint(conversation)
@@ -813,6 +814,39 @@ async def test_a_governed_proposal_after_a_restricted_read_is_marked_for_the_con
         assert action is not None and (action.justification or "").endswith(MARKED_SUMMARY), (
             "the approver, who never sees the conversation card, is told too"
         )
+
+
+async def test_a_governed_write_its_owner_could_never_decide_is_not_proposed_and_the_assistant_is_told(
+    client: AsyncClient,
+    admin: str,
+    project: dict[str, Any],
+    upstream: Upstream,  # noqa: F811
+    source: Any,  # noqa: F811
+    idp: FakeIdentityProvider,  # noqa: F811
+) -> None:
+    """The person's own assistant proposes in their space: under the separation of duties the owner of the
+    agent does not decide, and nobody else reads the space (ADR 0348 §4, S105-13). Refused when proposed,
+    said to the assistant, and the turn goes on."""
+    from tranibor_api.db.models import Action, Agent, AssistantToolBinding
+    from tranibor_api.db.session import session_scope
+
+    ids = await _ready(client, approval="console")
+    async with session_scope(orgs="*") as session:
+        binding = (await session.execute(select(AssistantToolBinding))).scalar_one()
+        binding.identity = "service"
+    await _agent(client, mcp_servers=NEEDS)
+    async with session_scope(orgs="*") as session:
+        owners = {agent.owner_id for agent in (await session.execute(select(Agent))).scalars()}
+    assert None not in owners, "the person's own assistant"
+    upstream.model.call(WRITE, ARGUMENTS).say("It could not be proposed.")
+    conversation = await _open("northwind", admin, installation_id=ids["installation"])
+    assert (await _say(client, conversation, "Order two laptops.")).status_code == 200
+    (_, last) = upstream.model.requests[-1]
+    told = [m["content"] for m in last["messages"] if m["role"] == "tool"]
+    assert any("action not proposed" in t and "only its owner decides" in t for t in told), told
+    assert _writes(source) == []
+    async with session_scope(orgs="*") as session:
+        assert (await session.execute(select(Action))).scalars().all() == []
 
 
 async def _set_action(action_id: str, **fields: Any) -> None:

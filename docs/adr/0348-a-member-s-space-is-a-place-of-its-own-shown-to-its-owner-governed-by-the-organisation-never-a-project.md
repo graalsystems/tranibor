@@ -75,7 +75,12 @@ most; it must be a feature of its own, not a side effect of the features that st
    (read, control its work items, publish a workflow into it, manage what runs in their name, read its spend), given
    by the module and never by a membership row; it does not depend on the person's organisation role. Whether a
    member may spend in their space is the organisation's policy (point 6). Nobody else holds a role in a space; the
-   restrictive row-level policy of ADR 0134 is unchanged.
+   restrictive row-level policy of ADR 0134 is unchanged. A governed action of the space is therefore decided by its
+   owner alone: one whose rule they could never meet (a rank above a project owner's, more than one approver, or
+   someone other than the owner because they proposed it, own the agent that did, or are excluded) is refused when it
+   is proposed (`undecidable_in_space`, S105-14) instead of waiting for good; the installation's sole member meets
+   alone what a rule asks of other people (ADR 0242 §3), never the rank. Letting the organisation's approvers decide
+   a space's request from the request alone, without reading the space, is left to a later decision.
 
 5. **One gate between the project frame and the space.** `project_context` answers 404 for a space unless the route
    is declared able to serve one (a work item, a run, a decision, an action, a write batch: the pages a notice links
@@ -124,6 +129,34 @@ most; it must be a feature of its own, not a side effect of the features that st
     the strings. The code says *space* for the place. The other meanings of "personal" (the personal installation of
     ADR 0242, an agent's personal scope, a personal runner, a lent subscription that `serves: personal`) keep their
     names, and the glossary says which is which; `serves: personal` reads "My space only".
+
+13. **A personal agent is its owner's; an administrator reads it for audit, and every such read is
+    audited.** Decided on 2026-12-23 by the product owner: "once the author shares it, everyone reads the code,
+    the administrator included"; "the author asks for the promotion"; then "the administrator keeps reading a
+    personal agent, for audit, and the read leaves a trace". Amends
+    [ADR 0061](0061-agent-ownership-scopes-and-forks.md)'s table for the `personal` column:
+    - **this does not contradict point 7.** Point 7 keeps a space's discussions, runs, files and outputs from
+      an administrator; an agent's definition (its description, specification, prompt, versions, source
+      files, tools and grants, evaluations) is not in that list. An administrator reads it, so that what runs
+      in the organisation can be audited. Do not "fix" one rule by the other;
+    - every read of a personal agent's definition by someone other than its owner leaves `agent.read` in the
+      audit log: the actor, the agent, what was read (`definition`, `version`, `source_file`, `access`,
+      `export`, `evaluations`, `capability_requests`, `feedback_candidates`, `permission_trial`), the version
+      and the file's path when there is one. The owner's own reads leave nothing. A list of agents never
+      carries someone else's personal agent's description: it is read on the agent's own page, audited;
+    - an administrator halts it (suspend, revoke, stop its runs). Publishing, releasing, editing, its
+      credentials, its deletion, a fork and a transfer of ownership are its owner's alone: an administrator
+      reads it, never acts as its owner;
+    - **the owner asks for a promotion**, to the organisation or to a project, for its latest version. An
+      administrator decides one to the organisation, the project's `project_owner` or an administrator one to
+      a project; that `project_owner` reads the agent while the request is pending (audited like any other
+      read). Accepting moves the agent (the move of ADR 0061, audited with the request) and is refused when
+      the agent has a newer version than the one asked for; refusing says why; the owner may withdraw it.
+      Once promoted, the agent is read by whoever sees its new scope. An administrator no longer promotes
+      someone's personal agent on their own; the owner who is also the project's `project_owner`, or an
+      administrator, still promotes their own agent directly;
+    - an agent whose owner left (ADR 0252 §3: orphaned) is read by an administrator alone, audited; its pending
+      request is withdrawn, and it follows its space's retention (point 10).
 
 ## What the person sees
 
@@ -179,5 +212,5 @@ organisation's space policy and the connector flag (point 6); S105-06 what an ad
 and the gauges (point 7); S105-07 the list of what runs in a person's name, over REST and MCP (point 8); S105-08
 held runs, a single open run, the stale sweep (point 9); S105-09 the frozen space and its erasure (point 10);
 S105-10 the console's *My space* (points 1, 12 and the page above); S105-11 discussions counted for their project
-(point 11); S105-12 the documentation's *My space* page. The frame is
+(point 11); S105-12 the documentation's *My space* page; S105-14 a governed action its owner could never decide, refused when proposed (point 4); S105-17 a personal agent read by its owner and, audited, by an administrator; a promotion asked for and decided (point 13); S105-18 the console's request and its review (point 13). The frame is
 [the plan of 2026-12-21](../plan/PLAN-2026-12-21-my-space.md).

@@ -158,14 +158,14 @@ async def check_proposal(
     if ids is not None:
         await discussion_files.kept_documents(session, record.id, ids)
     if "tools" in inputs:
-        from .personal_spaces import personal_space
         from .recipe_tools import check_at_start
+        from .spaces import space_of
 
         organisation = await session.get(Organization, record.org_id)
         user = await session.get(User, record.user_id) if record.user_id else None
         if organisation is None or user is None:
             raise conflict("this discussion has no person: it proposes no make with tools")
-        await check_at_start(session, await personal_space(session, organisation, user), user, inputs)
+        await check_at_start(session, await space_of(session, organisation, user), user, inputs)
     from .recipe_proposals import check_recipe
 
     await check_recipe(session, record, inputs)

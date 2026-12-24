@@ -104,14 +104,14 @@ async def a_task(email: str, installation_id: str, key: str) -> Ticket:
     """A task work item of an assistant, in the person's own space, and the run that writes its outputs."""
     from tranibor_api.db.models import Organization, Run, User, WorkItem
     from tranibor_api.db.session import session_scope
-    from tranibor_api.services.personal_spaces import personal_space
+    from tranibor_api.services.spaces import space_of
 
     async with session_scope(orgs="*") as session:
         user = (await session.execute(select(User).where(User.email == email))).scalar_one()
         organisation = (
             await session.execute(select(Organization).where(Organization.slug == "northwind"))
         ).scalar_one()
-        space = await personal_space(session, organisation, user)
+        space = await space_of(session, organisation, user)
         item = WorkItem(
             project_id=space.id,
             tracker_key=key,

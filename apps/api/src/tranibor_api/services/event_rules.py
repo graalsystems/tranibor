@@ -57,7 +57,7 @@ from . import event_proposals
 from .assistant_tasks import gate, start_run
 from .definitions import active_workflow_named
 from .initiator import initiator
-from .personal_spaces import personal_space
+from .spaces import space_of
 from .tickets import create_work_item, start_work_item
 
 if TYPE_CHECKING:
@@ -363,7 +363,7 @@ async def _start_task(
 async def _start_item(
     session: AsyncSession, rule: EventRule, org: Organization, user: User, event: ChatEvent, digest: str
 ) -> str | None:
-    space = await personal_space(session, org, user)
+    space = await space_of(session, org, user)
     name = str((rule.target or {}).get("workflow"))
     if await active_workflow_named(session, space.id, name) is None:
         return "workflow_not_in_space"

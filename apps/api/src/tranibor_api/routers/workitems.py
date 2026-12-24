@@ -17,7 +17,7 @@ from tranibor_core.temporal_connection import organisation_scope
 from ..audit import record
 from ..db.models import ArtifactRecord, HumanRequest, Project, Run, WorkflowDef, WorkItem
 from ..decision_session import POST_DECISION, require_person_session
-from ..deps import Config, Db, Me, Pagination, ProjectCtx, resolve_project
+from ..deps import Config, Db, Me, Pagination, SpaceCapableProjectCtx, resolve_project
 from ..errors import ApiError, conflict, forbidden, not_found, unprocessable
 from ..extensions import GestureRequest, check_gesture
 from ..keyset import keyset_page
@@ -145,7 +145,7 @@ async def stream_work_item_events(id: str, session: Db, principal: Me) -> Any:
 
 @router.get("/projects/{id}/work-items", response_model=WorkItemPage, operation_id="listWorkItems")
 async def list_work_items(
-    ctx: ProjectCtx,
+    ctx: SpaceCapableProjectCtx,
     session: Db,
     page: Pagination,
     state: Annotated[str | None, Query()] = None,
@@ -204,7 +204,7 @@ async def list_work_items(
     status_code=status.HTTP_201_CREATED,
     operation_id="createWorkItem",
 )
-async def create_work_item(ctx: ProjectCtx, body: WorkItemCreate, session: Db) -> WorkItemDto:
+async def create_work_item(ctx: SpaceCapableProjectCtx, body: WorkItemCreate, session: Db) -> WorkItemDto:
     """Files a work item, whatever the project's tracker (ADR 0059).
 
     Internal tracker: the platform mints the key. External tracker: the issue is created there

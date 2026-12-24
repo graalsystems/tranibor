@@ -157,3 +157,49 @@ async def test_a_revoked_role_withdraws_the_subscription_its_person_lent(
     await sign_in(client, idp, [])
     async with session_scope(orgs="*") as session:
         assert await store.meta(session, org_id, [name]) == {}
+
+
+async def test_a_revoked_role_hands_its_persons_agents_over(
+    client: AsyncClient, org: str, idp: dict[str, Any]
+) -> None:
+    """The sign-in ends a membership the way an administrator's removal does (`services.memberships`): the
+    agent the person answered for is handed over, here orphaned since nobody else may hold a personal one.
+    Before, the sign-in released their work items and their shares, and left their agents with them."""
+    from tranibor_api.db.models import Agent, AuditLog
+    from tranibor_api.db.session import session_scope
+
+    from .agent_scopes_kit import create_agent
+
+    await sign_in(client, idp, ["tranibor:northwind:contributors"])
+    created = await create_agent(client, "mine", scope="personal")
+    assert created.status_code == 201, created.text
+    await sign_in(client, idp, [])
+    async with session_scope(orgs="*") as session:
+        agent = (await session.execute(select(Agent).where(Agent.slug == "mine"))).scalar_one()
+        assert agent.owner_id is None
+        (transfer,) = (
+            await session.execute(select(AuditLog).where(AuditLog.action == "agent.transfer"))
+        ).scalars()
+        assert transfer.payload["reason"] == "member_removed" and transfer.payload["orphaned"] is True
+
+
+async def test_a_role_lowered_at_the_idp_hands_the_agents_over(
+    client: AsyncClient, admin: str, idp: dict[str, Any]
+) -> None:
+    """An administrator demoted by their provider no longer manages the organisation's agent they answered
+    for: it goes to the organisation's other administrator, as on an administrator's change
+    (`services.memberships`). Without another administrator it would be orphaned, which says nothing."""
+    from tranibor_api.db.models import Agent, User
+    from tranibor_api.db.session import session_scope
+
+    from .agent_scopes_kit import ADMIN, create_agent
+
+    await sign_in(client, idp, ["tranibor:northwind:org-admins"])
+    created = await create_agent(client, "triage")
+    assert created.status_code == 201, created.text
+    await sign_in(client, idp, ["tranibor:northwind:contributors"])
+    assert await memberships(client) == {("northwind", "contributor")}
+    async with session_scope(orgs="*") as session:
+        agent = (await session.execute(select(Agent).where(Agent.slug == "triage"))).scalar_one()
+        owner = await session.get(User, agent.owner_id) if agent.owner_id else None
+        assert owner is not None and owner.email == ADMIN

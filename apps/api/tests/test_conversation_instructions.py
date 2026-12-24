@@ -24,6 +24,7 @@ from .kits.assistant_install import FIXTURE, ORG
 from .kits.assistant_memory import _agent, _assistant, _open, _profile
 from .kits.conversations import _events
 from .kits.synthetic_installation import synthetic_installation  # noqa: F401
+from .space_policy_kit import put_policy
 from .test_agent_sessions import Upstream, upstream  # noqa: F401
 
 pytestmark = pytest.mark.usefixtures("synthetic_installation")
@@ -121,8 +122,7 @@ async def test_a_policy_without_memory_renders_no_preferences(
         "apiVersion: tranibor/v1\nkind: Policy\nmetadata: { name: no-memory, version: 2 }\n"
         "memory: { enabled: false }\n"
     )
-    put = await client.put(f"/api/v1/projects/{space}/policy", json={"yaml": policy})
-    assert put.status_code == 200, put.text
+    await put_policy(client, space, policy)
 
     conversation = await _open(installation)
     upstream.model.say("Noted.")

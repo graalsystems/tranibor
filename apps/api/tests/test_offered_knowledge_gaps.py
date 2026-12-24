@@ -11,6 +11,7 @@ from pathlib import Path
 from httpx import AsyncClient
 from sqlalchemy import select
 from tranibor_adapters.fakes.notify import FakeNotifier
+from tranibor_contracts import wire
 
 from .agent_scopes_kit import as_user
 from .kits.assistant_install import OWNERS, _member
@@ -150,5 +151,29 @@ async def test_the_owners_are_told_at_upgrade_time_that_proposals_wait(
         publish(offline, "0.3.0", "propose_updates", V2)  # nothing new to propose, nothing to say
         await upgrade(client, "0.3.0")
         assert notifier.sent == []
+    finally:
+        set_notifier_factory(None)
+
+
+async def test_an_owner_is_told_when_the_owner_group_is_written_under_the_former_prefix(
+    client: AsyncClient, org: str, offline: Path
+) -> None:
+    """The provider's groups were renamed to `tranibor:`, the installation still names the former."""
+    from tranibor_api.db.models import AssistantInstallation
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services.offered_knowledge import notify_owners
+    from tranibor_api.services.task_delivery import set_notifier_factory
+
+    publish(offline, "0.1.0", "propose_updates", V1)
+    await installed(client)
+    await _member(client, "owner@northwind.dev", [wire.group("northwind", OWNERS)])
+    notifier = FakeNotifier()
+    set_notifier_factory(lambda row, channel: notifier if channel == "email" else None)
+    try:
+        async with session_scope(orgs="*") as session:
+            row = (await session.execute(select(AssistantInstallation))).scalar_one()
+            row.owner_groups = [f"{wire.FORMER_NAME}:northwind:{OWNERS}"]
+            await notify_owners(session, row, "0.2.0", ["new.md"])
+        assert [to for to, _ in notifier.sent] == ["owner@northwind.dev"]
     finally:
         set_notifier_factory(None)

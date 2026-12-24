@@ -300,7 +300,7 @@ def _choice(row: LentAccount | None) -> LentChoice:
 async def _readable(session: AsyncSession, principal: Principal, organisation: Organization) -> list[Project]:
     """The organisation's projects the caller reads, by slug; never a personal space, theirs included (it is
     always served)."""
-    from .personal_spaces import listed
+    from .spaces import listed
 
     rows = (
         await session.execute(

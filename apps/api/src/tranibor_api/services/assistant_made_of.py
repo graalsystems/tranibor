@@ -19,7 +19,7 @@ from .agents import AgentUnavailable, resolve_agent
 from .assistant_access import caps_of, conversation_policy
 from .assistants import manifest
 from .guardrails import guardrails_of
-from .personal_spaces import find_personal_space
+from .spaces import space_of
 
 
 async def made_of(
@@ -36,10 +36,11 @@ async def made_of(
     if not agent_slug:
         return found
     user = await session.get(User, principal.user_id) if principal.user_id else None
-    space = await find_personal_space(session, organisation, user) if user is not None else None
-    if space is None:
+    if user is None or user.is_service:
+        # A machine account has no space to resolve the agent in: the slug alone.
         found.agent = AssistantMadeOfAgent(slug=agent_slug)
         return found
+    space = await space_of(session, organisation, user)
     found.space = space.slug
     try:
         resolved = await resolve_agent(session, organisation.id, space.id, agent_slug)

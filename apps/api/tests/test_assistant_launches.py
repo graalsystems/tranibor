@@ -130,7 +130,7 @@ async def test_a_missing_workflow_inputs_it_cannot_take_and_a_personal_space_are
     from sqlalchemy import select
     from tranibor_api.db.models import Organization, User
     from tranibor_api.db.session import session_scope
-    from tranibor_api.services.personal_spaces import personal_space
+    from tranibor_api.services.spaces import space_of
 
     await install(client, offline)
     missing = await bind_launch(client)
@@ -154,7 +154,7 @@ async def test_a_missing_workflow_inputs_it_cannot_take_and_a_personal_space_are
     async with session_scope(orgs="*") as session:
         organisation = (await session.execute(select(Organization))).scalar_one()
         user = (await session.execute(select(User).where(User.email == "admin@northwind.dev"))).scalar_one()
-        space = (await personal_space(session, organisation, user)).slug
+        space = (await space_of(session, organisation, user)).slug
     personal = await bind_launch(client, project=space)
     assert personal.status_code == 422 and "personal space" in personal.text
     assert (await client.get(SLUG)).json()["launches"][0]["project"] is None

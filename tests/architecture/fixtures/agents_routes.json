@@ -292,5 +292,40 @@
       "POST"
     ],
     "operation_id": "proposeAgentCapability"
+  },
+  {
+    "path": "/orgs/{org}/agents/{slug}/promotion-requests",
+    "methods": [
+      "POST"
+    ],
+    "operation_id": "askAgentPromotion"
+  },
+  {
+    "path": "/orgs/{org}/agent-promotion-requests",
+    "methods": [
+      "GET"
+    ],
+    "operation_id": "listAgentPromotionRequests"
+  },
+  {
+    "path": "/orgs/{org}/agent-promotion-requests/{request_id}/accept",
+    "methods": [
+      "POST"
+    ],
+    "operation_id": "acceptAgentPromotion"
+  },
+  {
+    "path": "/orgs/{org}/agent-promotion-requests/{request_id}/refuse",
+    "methods": [
+      "POST"
+    ],
+    "operation_id": "refuseAgentPromotion"
+  },
+  {
+    "path": "/orgs/{org}/agent-promotion-requests/{request_id}/withdraw",
+    "methods": [
+      "POST"
+    ],
+    "operation_id": "withdrawAgentPromotion"
   }
 ]

@@ -111,6 +111,10 @@ async def test_sources_name_the_bound_connector_and_what_a_conversation_can_call
     # turned on for: the binding was made while it was open, so it lifts nothing (S63-89, ADR 0133 amendment).
     await _set_connector("news-feed", availability="selected_projects")
     assert (await _needs(reader))["news"]["connector"]["reachable"] is False
+    # Made available in spaces (ADR 0348 §6, S105-05), it reaches every member's space.
+    await _set_connector("news-feed", available_in_spaces=True)
+    assert (await _needs(reader))["news"]["connector"]["reachable"] is True
+    await _set_connector("news-feed", available_in_spaces=False)
     # The administrator binds it again while it is restricted: the binding lifts the restriction.
     assert (await _bind(client, "news", "news-feed")).status_code == 200
     assert (await _needs(reader))["news"]["connector"]["reachable"] is True
@@ -171,7 +175,7 @@ async def test_made_of_tells_the_agent_caps_limits_and_guardrails_to_its_manager
     from sqlalchemy import select
     from tranibor_api.db.models import Organization, User
     from tranibor_api.db.session import session_scope
-    from tranibor_api.services.personal_spaces import personal_space
+    from tranibor_api.services.spaces import space_of
 
     await _member(client, "owner@northwind.dev", [OWNERS])
     await _member(client, "other@northwind.dev", ["somebody-else"])
@@ -190,16 +194,14 @@ async def test_made_of_tells_the_agent_caps_limits_and_guardrails_to_its_manager
         "per_installation_month_usd": 500.0,
     }
     assert body["conversation"] == {"max_turns": 60, "retention_days": 30, "idle_close_minutes": 240}
-    # No space of the owner's yet: the agent is named, nothing project-bound is told.
-    assert body["space"] is None
+    # Every member has their space (S105-03): the agent is resolved in the owner's, as it is below.
+    assert body["space"] is not None and body["space"].startswith("personal-")
     assert body["agent"]["slug"] == "investment-analyst"
-    assert body["agent"]["version"] is None
-    assert body["guardrails"] is None
 
     async with session_scope() as session:
         organisation = (await session.execute(select(Organization))).scalar_one()
         user = (await session.execute(select(User).where(User.email == "owner@northwind.dev"))).scalar_one()
-        space = await personal_space(session, organisation, user)
+        space = await space_of(session, organisation, user)
         space_slug = space.slug
     after = (await owner.get(url)).json()
     assert after["space"] == space_slug

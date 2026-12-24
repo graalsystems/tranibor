@@ -747,6 +747,13 @@ async def test_the_history_stays_in_its_organisation_and_is_only_added_to(pg_app
     async with session_scope(orgs="*") as session:
         removed = await session.execute(delete(WorkItemResponsibility))
         assert removed.rowcount == 0  # type: ignore[attr-defined]
+    # The owner holds `UPDATE` on `id` alone, for the lock the foreign keys that name a user take when one is
+    # deleted (S105-09): once the forced row-level security is lifted, a session that writes that column, and
+    # no other, is refused by the trigger all the same.
+    with pytest.raises(DBAPIError, match="append-only"):
+        async with session_scope(orgs="*") as session:
+            await session.execute(text(f"ALTER TABLE {TABLE} NO FORCE ROW LEVEL SECURITY"))
+            await session.execute(text(f"UPDATE {TABLE} SET id = id"))
     # Nor once the API's role, which owns the table, lifted the forced row-level security off itself and
     # granted itself `UPDATE` back: the trigger refuses both (ADR 0182's precedent for evidence).
     lifted = (f"ALTER TABLE {TABLE} NO FORCE ROW LEVEL SECURITY", f"GRANT UPDATE ON {TABLE} TO CURRENT_USER")

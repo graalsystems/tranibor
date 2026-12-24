@@ -47,6 +47,8 @@ from .security import (
     verify_run_token,
 )
 from .services.org_groups import groups_of
+from .services.spaces import is_space
+from .services.spaces import owned_by as spaces_owned_by
 
 _run_log = get_logger("choregos.run")
 
@@ -132,6 +134,7 @@ async def _principal_from_user(session: AsyncSession, user: User, *, narrow: boo
     ).all()
     org_roles: dict[str, Role] = {}
     project_roles: dict[str, Role] = {}
+    member_of: dict[str, str] = {}
     for membership, org_slug, project_slug in rows:
         try:
             role = Role(membership.role)
@@ -140,10 +143,18 @@ async def _principal_from_user(session: AsyncSession, user: User, *, narrow: boo
             # upgrade, ADR 0181 C1): it grants nothing, and says so, instead of failing every request.
             _run_log.warning("membership_role_unknown", membership=membership.id, role=membership.role)
             continue
+        member_of[membership.org_id] = org_slug
+        if role is Role.SPACE_OWNER:
+            # The spaces module gives it, never a membership row (ADR 0348 §4): such a row grants nothing.
+            _run_log.warning("membership_role_space_owner", membership=membership.id)
+            continue
         if project_slug:
             project_roles[f"{org_slug}/{project_slug}"] = role
         else:
             org_roles[org_slug] = role
+    # The person's own space in each organisation they are a member of, where they hold `space_owner` (ADR
+    # 0348 §4): from the spaces module, never from a membership row. A machine account has none.
+    owned = {} if user.is_service else await spaces_owned_by(session, user.id, member_of)
     principal = Principal(
         user_id=user.id,
         email=user.email,
@@ -152,6 +163,7 @@ async def _principal_from_user(session: AsyncSession, user: User, *, narrow: boo
         kind="machine" if user.is_service else "user",
         org_roles=org_roles,
         project_roles=project_roles,
+        spaces={member_of[org_id]: slug for org_id, slug in owned.items()},
         # The identity provider's claim, then the organisation's own groups as
         # `tranibor:<org>:<group>` (ADR 0160): one more query, in the platform scope set above.
         groups=await groups_of(session, user),
@@ -354,6 +366,7 @@ async def _frame_principal(
     role = principal.org_roles.get(token.org)
     principal.org_roles = {token.org: role} if role is not None else {}
     principal.project_roles = {}
+    principal.spaces = {org: slug for org, slug in principal.spaces.items() if org == token.org}
     principal.session_id = sid
     principal.credential = "frame"
     principal.authenticated_at = token.issued_at or None
@@ -524,9 +537,15 @@ async def resolve_project(session: AsyncSession, identifier: str) -> tuple[Proje
     return candidates[0], org.slug if org else ""
 
 
-async def project_context(id: str, session: Db, principal: Me) -> ProjectContext:
+async def _project_context(
+    id: str, session: AsyncSession, principal: Principal, *, serves_a_space: bool
+) -> ProjectContext:
     project, org_slug = await resolve_project(session, id)
     context = ProjectContext(project=project, org_slug=org_slug, principal=principal)
+    if is_space(project) and not serves_a_space:
+        # The project frame is not a space's (ADR 0348 §5): its members, settings, connectors, routing and
+        # danger zone mean nothing there. Answered like a project that does not exist, owner included.
+        raise not_found("Project", id)
     if principal.role_for(org_slug, project.slug) is None:
         # No role at all on it, nor on its organisation: the project does not exist for this caller. A 403
         # naming `org/slug` told whoever held an id (a log, a shared link) that it was a project of another
@@ -538,7 +557,21 @@ async def project_context(id: str, session: Db, principal: Me) -> ProjectContext
     return context
 
 
+async def project_context(id: str, session: Db, principal: Me) -> ProjectContext:
+    """The project frame of `/projects/{id}/...`: a team's project, 404 for a member's space."""
+    return await _project_context(id, session, principal, serves_a_space=False)
+
+
+async def space_capable_project_context(id: str, session: Db, principal: Me) -> ProjectContext:
+    """The project frame of a route declared able to serve a member's space as well (ADR 0348 §5): what a
+    notice or the console links to for a space's work (its work items, its actions, its live events). The
+    space's own row-level security and roles still decide who reads it."""
+    return await _project_context(id, session, principal, serves_a_space=True)
+
+
 ProjectCtx = Annotated[ProjectContext, Depends(project_context)]
+#: `ProjectCtx` on a route that serves a member's space too; every other route of the frame 404s for one.
+SpaceCapableProjectCtx = Annotated[ProjectContext, Depends(space_capable_project_context)]
 
 
 async def run_claims(

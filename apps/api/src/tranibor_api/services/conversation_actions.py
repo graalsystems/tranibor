@@ -82,12 +82,14 @@ from .broker import (
 from .connected_accounts import NOT_CONNECTED
 from .conversation_needs import need_identities, previews, write_tools
 from .conversation_web import MARKED_SUMMARY, carry_mark, is_tainted
+from .costs import subject_project_of
 from .events import persist_event
 from .identity_exchange import SERVICE, UNAVAILABLE, USER_CONSENT, USER_EXCHANGE, Acting
 from .mcp_gateway import RouteRefusal, route_of
 from .member_secrets import MEMBER_SECRET
 from .member_secrets import MISSING as MEMBER_SECRET_MISSING
 from .outpost_writes import IDEMPOTENCY_KEY, platform_arguments_of
+from .spaces import UNDECIDABLE_IN_SPACE
 
 if TYPE_CHECKING:
     from .ask_sources import Reach
@@ -273,6 +275,7 @@ async def book(
             cost_usd=tool.operation.price_usd or 0.0,
             agent_slug=record.agent_slug,
             agent_version=record.agent_version,
+            subject_project_id=await subject_project_of(session, record),  # ADR 0348 §11
         )
     )
     await persist_event(
@@ -386,18 +389,24 @@ async def _propose_governed(
         await route_of(session, entry.tool.connector)
     except RouteRefusal as refused:
         return f"action not proposed: {refused}"
-    governed = await tool_action(
-        session,
-        project,
-        entry.tool,
-        arguments,
-        action_id=call_id(record.id, entry.tool.name, arguments),
-        proposed_by={"kind": "agent", "id": f"agent:{record.agent_slug}", "conversation_id": record.id},
-        justification=(
-            f"proposed by the assistant {record.agent_slug} in conversation {record.id}"
-            f"{MARKED_SUMMARY if is_tainted(record) else ''}"  # the approver sees the mark too
-        ),
-    )
+    try:
+        governed = await tool_action(
+            session,
+            project,
+            entry.tool,
+            arguments,
+            action_id=call_id(record.id, entry.tool.name, arguments),
+            proposed_by={"kind": "agent", "id": f"agent:{record.agent_slug}", "conversation_id": record.id},
+            justification=(
+                f"proposed by the assistant {record.agent_slug} in conversation {record.id}"
+                f"{MARKED_SUMMARY if is_tainted(record) else ''}"  # the approver sees the mark too
+            ),
+        )
+    except ApiError as refused:
+        # A rule nobody in the space could meet (ADR 0348 §4): said to the assistant, not a failed turn.
+        if refused.extra.get("code") != UNDECIDABLE_IN_SPACE:
+            raise
+        return f"action not proposed: {refused.detail}"
     row = ConversationAction(
         org_id=record.org_id,
         conversation_id=record.id,

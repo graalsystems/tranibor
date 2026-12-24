@@ -129,6 +129,11 @@ async def hand_over(
         new_owner = await successor(session, organisation.id, agent, user_id)
         agent.owner_id = new_owner
         await session.flush()
+        if new_owner is None and agent.scope == "personal":
+            # Read by nobody now: the promotion its owner asked for is withdrawn (ADR 0348 §13).
+            from .agent_promotions import withdraw_for_orphaned
+
+            await withdraw_for_orphaned(session, agent)
         if new_owner is not None:
             await auto_watch(session, agent, new_owner)
             await notify(session, agent, "now_responsible", principal, only=new_owner, reason=reason)

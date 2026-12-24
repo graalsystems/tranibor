@@ -63,8 +63,8 @@ from . import (
     task_reads,
 )
 from .broker import BrokerTool
-from .personal_spaces import find_personal_space
 from .recipe_replays import FigureChange
+from .spaces import space_of
 
 #: What a scheduled run does with one operation its recipe names.
 REACHES: Final = "reaches"
@@ -229,12 +229,15 @@ async def overview(session: AsyncSession, principal: Principal, artifact_id: str
         )
     organisation = await session.get(Organization, head.org_id)
     user = await session.get(User, head.owner_user_id)
+    # `owned_head` read the head: its organisation and owner exist, and the owner is a member.
     space = (
-        await find_personal_space(session, organisation, user)
-        if organisation is not None and user is not None
-        else None
+        await space_of(session, organisation, user) if organisation is not None and user is not None else None
     )
-    found = await recipe_tools.owner_reach(session, space, user.id) if space is not None and user else {}
+    found = (
+        await recipe_tools.owner_reach(session, space, user.id)
+        if space is not None and user is not None
+        else {}
+    )
     judge = _Judge(session, space, found, await _installation_of(session, head.installation_id, head.origin))
     revisions: list[Revision] = []
     for rows, recipe in reversed(_revisions(made)):
@@ -302,9 +305,7 @@ async def run_items(
     user = await session.get(User, owned.owner_user_id)
     if organisation is None or user is None:
         return []
-    space = await find_personal_space(session, organisation, user)
-    if space is None:
-        return []
+    space = await space_of(session, organisation, user)
     wrote = {recipe.work_item_id for _, recipe in made}
     # A run again is keyed `TASK-make-<owner>-again-<artifact>-…` (`make_again`): its key finds it, its own
     # record of the artifact it ran says it is this one.

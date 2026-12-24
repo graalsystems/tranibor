@@ -102,8 +102,12 @@ async def delete_task(org: str, slug: Slug, task: str, session: Db, principal: M
     status_code=status.HTTP_201_CREATED,
     operation_id="runMyTask",
 )
-async def run_task(org: str, slug: Slug, task: str, session: Db, principal: Me) -> TaskRun:
-    item, project = await assistant_tasks.run_now(session, principal, org, slug, task)
+async def run_task(
+    org: str, slug: Slug, task: str, session: Db, principal: Me, again: Annotated[bool, Query()] = False
+) -> TaskRun:
+    """Runs the task now. While a run of it is open in the caller's space, that run is answered and nothing
+    starts, unless `again` asks for another (ADR 0348 §9)."""
+    item, project = await assistant_tasks.run_now(session, principal, org, slug, task, join_open=not again)
     return TaskRun(work_item_id=item.id, key=item.tracker_key, project=project)
 
 

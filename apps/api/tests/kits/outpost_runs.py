@@ -152,7 +152,7 @@ async def a_run_of(email: str = ADA, org: str = kit.ORG) -> PersonalRun:
     import tranibor_contracts
     from tranibor_api.db.models import Organization, Run, User, WorkItem
     from tranibor_api.db.session import session_scope
-    from tranibor_api.services.personal_spaces import personal_space
+    from tranibor_api.services.spaces import space_of
 
     number = next(_NUMBERS)
     example = tranibor_contracts.schemas_dir() / "examples" / "stage-input.example.json"
@@ -161,7 +161,7 @@ async def a_run_of(email: str = ADA, org: str = kit.ORG) -> PersonalRun:
         organisation = (
             await session.execute(select(Organization).where(Organization.slug == org))
         ).scalar_one()
-        space = await personal_space(session, organisation, user)
+        space = await space_of(session, organisation, user)
         item = WorkItem(
             project_id=space.id,
             tracker_key=f"personal#{number}",
@@ -271,7 +271,7 @@ async def a_conversation_of(email: str = ADA, org: str = kit.ORG) -> tuple[str, 
 
     from tranibor_api.db.models import AgentSessionRecord, Organization, User
     from tranibor_api.db.session import session_scope
-    from tranibor_api.services.personal_spaces import personal_space
+    from tranibor_api.services.spaces import space_of
     from tranibor_core import utcnow
 
     async with session_scope(orgs="*") as session:
@@ -279,7 +279,7 @@ async def a_conversation_of(email: str = ADA, org: str = kit.ORG) -> tuple[str, 
         organisation = (
             await session.execute(select(Organization).where(Organization.slug == org))
         ).scalar_one()
-        space = await personal_space(session, organisation, user)
+        space = await space_of(session, organisation, user)
         record = AgentSessionRecord(
             org_id=organisation.id,
             project_id=space.id,
@@ -295,13 +295,19 @@ async def a_conversation_of(email: str = ADA, org: str = kit.ORG) -> tuple[str, 
         return str(record.id), str(space.id), str(user.id)
 
 
-async def an_organisation(slug: str) -> None:
-    """Another organisation, created as the platform: where a person can have a second personal space."""
-    from tranibor_api.db.models import Organization
+async def an_organisation(slug: str, members: tuple[str, ...] = (ADA,)) -> None:
+    """Another organisation, created as the platform, with `members` in it: where a person has a second
+    personal space (a space belongs to a member, ADR 0348 §3)."""
+    from tranibor_api.db.models import Membership, Organization, User
     from tranibor_api.db.session import session_scope
 
     async with session_scope(orgs="*") as session:
-        session.add(Organization(slug=slug, name=slug.title()))
+        organisation = Organization(slug=slug, name=slug.title())
+        session.add(organisation)
+        await session.flush()
+        for email in members:
+            user = (await session.execute(select(User).where(User.email == email))).scalar_one()
+            session.add(Membership(org_id=organisation.id, user_id=user.id, role="contributor"))
 
 
 async def runner_of(owner_id: str) -> Any:

@@ -1148,6 +1148,21 @@ async def owned_head(session: AsyncSession, principal: Principal, head_id: str) 
     return head
 
 
+async def owned_titles(session: AsyncSession, principal: Principal, ids: Sequence[str]) -> dict[str, str]:
+    """The title (else the name) of each head among `ids` that `principal` owns, in an organisation they
+    still belong to: what the list of what runs in their name shows of a recipe (ADR 0348 §8, S105-07). A
+    head they do not own, or no longer read, is left out."""
+    if not ids:
+        return {}
+    query = _own_heads(principal).where(ArtifactHead.id.in_(sorted(set(ids))))
+    heads = (await session.execute(query)).scalars().all()
+    return {
+        head.id: head.title or head.name
+        for head in heads
+        if artifact_access.readable(principal, head) is Access.OWNER
+    }
+
+
 def _own_heads(principal: Principal, *, kept: bool | None = None) -> Select[ArtifactHead]:
     """The heads `principal` owns in the organisations they still belong to; `kept` keeps those the person
     kept (`True`) or did not (`False`). What their listing and their search select from."""
@@ -2264,6 +2279,30 @@ async def erase_of_person(
         "artifact_records": records.private,
         "artifact_records_pseudonymised": records.pseudonymised,
     }
+
+
+# -- erased with a frozen space (S105-09, ADR 0348 §10) ------------------------------------------------------
+
+
+async def erase_of_space(session: AsyncSession, store: ObjectStore, org_id: str, user_id: str) -> Erased:
+    """Every head the person owns in the organisation, whatever wrote it (a discussion, a make, a task, a copy
+    of a work item's output), when their frozen space is erased past the organisation's window: the bytes of
+    every revision first, then the grants, the revisions and the heads, all or nothing
+    (`BytesNotErasedError`). A copy is withdrawn first, as `erase_of_person` withdraws it. At the platform
+    scope, which the retention set; what went, in numbers. The grants that named them on other people's
+    artifacts went with their membership (`artifact_grants.forget_member`)."""
+    heads = list(
+        (
+            await session.execute(
+                select(ArtifactHead)
+                .where(ArtifactHead.org_id == org_id, ArtifactHead.owner_user_id == user_id)
+                .order_by(ArtifactHead.created_at, ArtifactHead.id)
+            )
+        ).scalars()
+    )
+    for head in heads:
+        await _withdraw(session, head)
+    return await _erase(session, store, heads, None, "space erased")
 
 
 # -- erased with a subject (S95-08, ADR 0295 §12) -----------------------------------------------------------

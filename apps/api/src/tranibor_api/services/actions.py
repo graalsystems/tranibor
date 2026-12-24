@@ -23,7 +23,7 @@ from __future__ import annotations
 
 import re
 import uuid
-from typing import Any
+from typing import Any, Literal
 
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -37,11 +37,12 @@ from ..db.models import Action, ActionEffect, Agent, Outpost, Project, Run, User
 from ..decision_session import holds_a_person_session, refusal
 from ..errors import ApiError, conflict, forbidden, unprocessable
 from ..freshness import authentication_age, require_fresh_authentication
-from ..personal_installation import decided_alone, decides_alone, require_fresh_alone
+from ..personal_installation import decided_alone, decides_alone, require_fresh_alone, the_sole_member
 from ..rbac import rank_of
 from ..schemas.actions import ActionCreate, ActionDto, ActionEffectDto, ActionSettlementBody, ApprovalSpec
 from .events import persist_event
 from .human_groups import groups_for_org
+from .spaces import UNDECIDABLE_IN_SPACE, capabilities
 
 
 def _rank_asked(rule: dict[str, Any]) -> int:
@@ -52,9 +53,15 @@ def _rank_asked(rule: dict[str, Any]) -> int:
 
 
 def rank(principal: Any, org: str, project: str) -> int:
-    """The decider's rank on the project: an approver must have at least the rank asked for."""
-    roles = [principal.role_for(org, project), principal.org_roles.get(org)]
-    return max((rank_of(r) for r in roles if r is not None), default=-1)
+    """The decider's rank on the project: an approver must have at least the rank asked for. In their own
+    space a person decides as its owner, a project's owner's rank, whatever their organisation role (ADR 0348
+    §4); nobody else holds a rank there."""
+    role = principal.role_for(org, project)
+    if role is Role.SPACE_OWNER:
+        return rank_of(Role.PROJECT_OWNER)
+    if role is None:
+        return -1
+    return max(rank_of(role), rank_of(principal.org_roles.get(org)))
 
 
 #: The most an approval may exclude (`ApprovalSpec.excluded`, the schema's `maxItems`).
@@ -104,7 +111,55 @@ async def action_policy(
     return worst, reasons
 
 
-async def propose(
+#: Who decides a proposed action (`propose`): the rule's approvers, the policy when it allows every operation
+#: the action calls, or its caller at once.
+Decider = Literal["approvers", "policy", "caller"]
+
+
+async def refuse_what_nobody_could_decide(
+    session: AsyncSession, project: Project, approval: dict[str, Any], proposed_by: dict[str, Any]
+) -> None:
+    """A space's governed action is decided by its owner alone (ADR 0348 §4): nobody else reads it, the
+    organisation's administrator included. What its rule asks that the owner can never meet would leave it
+    waiting for good, so it is refused when it is proposed, saying what: a rank above a project owner's, more
+    than one approver, its owner among those who may not decide it (excluded, or its proposer or the owner of
+    the agent that proposed it, under the separation of duties). The installation's sole member meets alone
+    what a rule asks of other people (ADR 0242 §3), never the rank. A team's project: nothing to refuse.
+
+    An approver group is not judged here: the owner's groups are those of their last sign-in, read when
+    they decide."""
+    if capabilities(project).others_decide or project.owner_user_id is None:
+        return
+    owner = await session.get(User, project.owner_user_id)
+    if owner is None:
+        return
+    approvers = approval.get("approvers") or [{"role": Role.PROJECT_OWNER.value, "min": 1}]
+    asked: list[str] = []
+    reachable = [a for a in approvers if _rank_asked(a) <= rank_of(Role.PROJECT_OWNER)]
+    if not reachable:
+        roles = sorted({str(a.get("role")) for a in approvers})
+        asked.append(f"the rank of {' or '.join(roles)}")
+    if await the_sole_member(session, project.org_id) != owner.id:
+        me = owner.email.lower()
+        minimum = max(int(a.get("min", 1)) for a in approvers)
+        if minimum > 1:
+            asked.append(f"{minimum} approvers")
+        if me in {str(e).strip().lower() for e in approval.get("excluded") or []}:
+            asked.append("someone other than the space's owner, whom it excludes")
+        elif approval.get("separation_of_duties", True) and (
+            (proposed_by.get("kind") == "user" and str(proposed_by.get("id", "")).lower() == me)
+            or await _agent_owner(session, proposed_by, project.org_id) == me
+        ):
+            asked.append("someone other than the space's owner, who proposes it (separation of duties)")
+    if asked:
+        raise unprocessable(
+            f"this action needs {'; '.join(asked)}, and in a member's space only its owner decides: "
+            "run it from a team's project",
+            extra={"code": UNDECIDABLE_IN_SPACE, "asked": asked},
+        )
+
+
+async def propose(  # noqa: PLR0913 - a proposal is these facts, keyword-only past the body
     session: AsyncSession,
     project: Project,
     body: ActionCreate,
@@ -114,9 +169,13 @@ async def propose(
     principal: Any,
     run_id: str | None = None,
     action_id: str | None = None,
+    decided_by: Decider = "approvers",
 ) -> Action:
     """Record an action awaiting a decision; its effects must be declared, and none may call what
-    this project forbids itself: a doomed action is not presented."""
+    this project forbids itself: a doomed action is not presented. Nor is one a person must decide in a
+    space whose rule its owner can never meet (`undecidable_in_space`). `decided_by` says who decides it: the
+    rule's approvers; the policy when every operation it calls is allowed, else the approvers; or the caller,
+    who approves it at once (a batch its owner confirmed)."""
     from ..effects import EffectRefused, declared_effects
     from ..planned_effects import expand, is_planned, justified
 
@@ -155,6 +214,10 @@ async def propose(
     if worst == "forbidden":
         forbidden_ones = [m for m in reasons if m.endswith("forbidden")]
         raise unprocessable(f"action forbidden in this project: {'; '.join(forbidden_ones)}")
+    if decided_by == "approvers" or (decided_by == "policy" and worst != "allowed"):
+        await refuse_what_nobody_could_decide(
+            session, project, body.approval.model_dump(mode="json"), proposed_by
+        )
     action = Action(
         **({"id": action_id} if action_id else {}),
         org_id=project.org_id,
@@ -264,6 +327,7 @@ async def propose_for_transition(
         },
         principal=SYSTEM,
         action_id=identifier,
+        decided_by="policy" if action.approval is None else "approvers",
     )
     worst, _reasons = await action_policy(session, project, proposed.effects, proposed.params or {})
     if action.approval is None and worst == "allowed":
@@ -541,7 +605,7 @@ async def _runner_of_the_proposal_is(
     """Whether `principal` owns the personal runner that executed the run which proposed `action` (ADR 0248
     §9). Never in a personal space, whose runs are its owner's own work (ADR 0240 §8) and which nobody else
     reads; a run placed on the platform, or none, names no runner."""
-    if action.run_id is None or project.kind == "personal":
+    if action.run_id is None or not capabilities(project).separation_of_duties:
         return False
     executed_at = (
         await session.execute(select(Run.executed_at).where(Run.id == action.run_id))

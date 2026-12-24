@@ -13,6 +13,7 @@ from httpx import AsyncClient
 from sqlalchemy import select
 
 from .agent_scopes_kit import ADMIN, ORG, add_member, as_user, make_project
+from .kits.spaces import become_space
 
 ADA, GRACE, VIEW = "ada@northwind.dev", "grace@northwind.dev", "viewer@northwind.dev"
 CLAIM, OFFER = "/responsible/claim", "/responsible/offer"
@@ -166,8 +167,6 @@ async def test_an_item_is_not_listed_once_its_holder_loses_the_role_that_lets_th
 async def test_an_item_of_another_persons_personal_space_is_not_listed(
     client: AsyncClient, admin: str, project: dict[str, Any]
 ) -> None:
-    from tranibor_api.db.models import Project
-    from tranibor_api.db.session import session_scope
 
     await _team(client)
     theirs = await _born(client, project, "In Grace's space")
@@ -178,11 +177,8 @@ async def test_an_item_of_another_persons_personal_space_is_not_listed(
     in_own = await _born(client, other, "In Ada's own space")
     await _as_claims(client, ADA, in_own)
     assert len((await _mine(client, ADA))["items"]) == 3
-    async with session_scope(orgs="*") as session:
-        shared = await session.get(Project, project["id"])
-        shared.kind, shared.owner_user_id = "personal", await _user_id(GRACE)  # type: ignore[union-attr]
-        mine = await session.get(Project, other["id"])
-        mine.kind, mine.owner_user_id = "personal", await _user_id(ADA)  # type: ignore[union-attr]
+    await become_space(project["id"], await _user_id(GRACE))
+    await become_space(other["id"], await _user_id(ADA))
     assert _titles(await _mine(client, ADA)) == ["In Ada's own space"], (
         "only the owner holds work in a personal space"
     )

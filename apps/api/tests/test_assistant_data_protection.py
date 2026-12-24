@@ -391,14 +391,21 @@ async def _task_artifact(
 ) -> str:
     """A task work item in the person's personal space with one artifact; the work item's id. With
     `file_bytes`, a FILE artifact whose bytes are in the object store (`store` fixture)."""
-    from tranibor_api.db.models import ArtifactRecord, Organization, User, WorkItem
+    from tranibor_api.db.models import ArtifactRecord, Membership, Organization, User, WorkItem
     from tranibor_api.db.session import session_scope
-    from tranibor_api.services.personal_spaces import personal_space
+    from tranibor_api.services.spaces import space_of
 
     async with session_scope(orgs="*") as session:
         user = (await session.execute(select(User).where(User.email == email))).scalar_one()
         organisation = (await session.execute(select(Organization))).scalar_one()
-        space = await personal_space(session, organisation, user)
+        member = select(Membership.id).where(
+            Membership.user_id == user.id, Membership.org_id == organisation.id
+        )
+        if (await session.execute(member)).first() is None:
+            # A colleague written straight into the table: a member, as a space's owner is (ADR 0348 §3).
+            session.add(Membership(user_id=user.id, org_id=organisation.id, role="viewer"))
+            await session.flush()
+        space = await space_of(session, organisation, user)
         item = WorkItem(
             project_id=space.id,
             tracker_key=key,

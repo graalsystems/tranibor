@@ -103,13 +103,13 @@ async def _attempt(session: AsyncSession, row: ArtifactRecord, turn: int) -> int
 
 async def _space(session: AsyncSession, org_id: str, user_id: str) -> str | None:
     """The person's own space: the project whose executor and network rules the check's pod takes."""
-    from .personal_spaces import personal_space
+    from .spaces import space_of
 
     organisation = await session.get(Organization, org_id)
     user = await session.get(User, user_id)
     if organisation is None or user is None:
         return None
-    return (await personal_space(session, organisation, user)).id
+    return (await space_of(session, organisation, user)).id
 
 
 def render_checker() -> RenderChecker:

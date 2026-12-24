@@ -66,7 +66,7 @@ from ..knowledge.formats import STRUCTURED, Accepted, DocumentRefusedError, acce
 from ..knowledge.index import index_in_session
 from ..logging import get_logger
 from ..rbac import Principal
-from . import discussion_images, personal_spaces
+from . import discussion_images, spaces
 
 logger = get_logger("tranibor.discussion_files")
 
@@ -119,7 +119,7 @@ async def files_base(session: AsyncSession, org_id: str, user_id: str) -> Knowle
     user = await session.get(User, user_id)
     if organisation is None or user is None:
         raise not_found("Conversation", "")
-    space = await personal_spaces.personal_space(session, organisation, user)
+    space = await spaces.space_of(session, organisation, user)
     base = KnowledgeBase(
         org_id=org_id,
         slug=base_slug(user_id),

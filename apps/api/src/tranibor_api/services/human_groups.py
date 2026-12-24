@@ -31,24 +31,37 @@ from .definitions import work_item_workflow, workflow_model
 from .org_groups import groups_with_members, table_groups_by_user
 
 
-def groups_for_org(groups: Iterable[Any] | None, org_slug: str) -> set[str]:
-    """The groups a person carries **for one organisation** (S40-27).
+def with_spellings(groups: Iterable[Any] | None) -> set[str]:
+    """`groups`, each namespaced one under every prefix read (`wire.GROUP_PREFIXES`).
 
-    The identity provider may send a group bare (`architects`) or namespaced for an organisation
-    (`tranibor:acme:architects`, the same prefix that carries the role, or the former one,
-    `wire.GROUP_PREFIXES`). For `org_slug` both count, as the bare name and as `tranibor:<org>:<group>`; a
-    group namespaced for
-    **another** organisation does not, so two organisations of one instance never confuse their
-    `architects`. `User.groups` stays as sent.
-    """
+    A group renamed at the identity provider from the former prefix to `tranibor:` is the same group: what
+    names it under either spelling (a workflow, an assistant's audience, a grant) keeps naming the people
+    who carry it under either. Nothing else is added: no bare name, no other organisation."""
     carried: set[str] = set()
     for raw in groups or []:
         group = str(raw)
         carried.add(group)
         named = wire.group_org_and_name(group)
+        if named is not None:
+            carried.update(f"{prefix}{named[0]}:{named[1]}" for prefix in wire.GROUP_PREFIXES)
+    return carried
+
+
+def groups_for_org(groups: Iterable[Any] | None, org_slug: str) -> set[str]:
+    """The groups a person carries **for one organisation** (S40-27).
+
+    The identity provider may send a group bare (`architects`) or namespaced for an organisation
+    (`tranibor:acme:architects`, the same prefix that carries the role, or the former one,
+    `wire.GROUP_PREFIXES`). For `org_slug` it counts as the bare name too; a group namespaced for
+    **another** organisation does not, so two organisations of one instance never confuse their
+    `architects`. A namespaced group counts under either prefix (`with_spellings`). `User.groups` stays
+    as sent.
+    """
+    carried = with_spellings(groups)
+    for group in list(carried):
+        named = wire.group_org_and_name(group)
         if named is not None and named[0] == org_slug:
             carried.add(named[1])
-            carried.add(wire.group(org_slug, named[1]))
     return carried
 
 

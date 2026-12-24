@@ -1,9 +1,10 @@
 {{- /*
 One Keycloak replica with a realm for the platform (ADR 0208). Everything the API needs from an IdP
 (docs/deployment.md, "Identity"): a confidential client with the redirect URI
-`<apiUrl>/api/v1/auth/callback`, a `groups` claim of the form `choregos:<org>:<role>`, `sub`, `email`
+`<apiUrl>/api/v1/auth/callback`, a `groups` claim of the form `tranibor:<org>:<role>`, `sub`, `email`
 and `email_verified`. The realm is imported once from a ConfigMap; secrets are environment
-substitutions (`${NAME}`), never written into it.
+substitutions (`${NAME}`), never written into it. A realm imported by an earlier chart keeps the group
+names it was imported with, which the platform still reads (`docs/deployment.md`, "Upgrading past 0.34.4").
 */}}
 {{- $g := .Values.global }}
 {{- $name := printf "%s-keycloak" .Release.Name }}
@@ -12,7 +13,7 @@ substitutions (`${NAME}`), never written into it.
 {{- $org := $g.bootstrap.org | default "" }}
 {{- $email := .Values.realm.adminEmail | default (index (splitList "," ($g.bootstrap.admins | default "")) 0 | trim) }}
 {{- if or (not $org) (not $email) }}
-{{- fail "global.oidc.embedded=true needs global.bootstrap.org and global.bootstrap.admins: the realm's administrator is the first bootstrap admin, member of the group choregos:<org>:org-admins. Without them nobody could sign in and create the first organisation." }}
+{{- fail "global.oidc.embedded=true needs global.bootstrap.org and global.bootstrap.admins: the realm's administrator is the first bootstrap admin, member of the group tranibor:<org>:org-admins. Without them nobody could sign in and create the first organisation." }}
 {{- end }}
 {{- if not $g.oidc.secretRef }}
 {{- fail "global.oidc.embedded=true needs global.oidc.secretRef: the Secret (key `client-secret`) the console's client is imported with and the API signs in with. `global.oidc.generateSecret: true` lets the chart draw it." }}
@@ -41,7 +42,7 @@ substitutions (`${NAME}`), never written into it.
 {{- $origins := list $publicUrl $apiUrl | uniq }}
 {{- $groupMapper := dict "name" "groups" "protocol" "openid-connect" "protocolMapper" "oidc-group-membership-mapper" "config" (dict "full.path" "false" "claim.name" "groups" "access.token.claim" "true" "id.token.claim" "true" "userinfo.token.claim" "true") }}
 {{- $groups := list }}
-{{- range (list "org-admins" "product-owners" "approvers" "contributors" "viewers") }}{{ $groups = append $groups (dict "name" (printf "choregos:%s:%s" $org .)) }}{{ end }}
+{{- range (list "org-admins" "product-owners" "approvers" "contributors" "viewers") }}{{ $groups = append $groups (dict "name" (printf "tranibor:%s:%s" $org .)) }}{{ end }}
 {{- $realm := dict
   "realm" .Values.realm.name
   "enabled" true
@@ -62,7 +63,7 @@ substitutions (`${NAME}`), never written into it.
   "users" (list
     (dict "username" .Values.realm.adminUser "enabled" true "email" $email "emailVerified" true
           "credentials" (list (dict "type" "password" "value" "${TRANIBOR_REALM_ADMIN_PASSWORD}" "temporary" false))
-          "groups" (list (printf "/choregos:%s:org-admins" $org)))) }}
+          "groups" (list (printf "/tranibor:%s:org-admins" $org)))) }}
 apiVersion: v1
 kind: Secret
 metadata:

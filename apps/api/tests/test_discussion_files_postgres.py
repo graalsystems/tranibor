@@ -18,7 +18,7 @@ pytestmark = without_postgres
 
 
 async def _people_and_a_file(pg_app: Any) -> tuple[str, str, str]:
-    from tranibor_api.db.models import KnowledgeChunk, KnowledgeDocument, Organization, User
+    from tranibor_api.db.models import KnowledgeChunk, KnowledgeDocument, Membership, Organization, User
     from tranibor_api.db.session import session_scope
     from tranibor_api.services import discussion_files
 
@@ -27,6 +27,11 @@ async def _people_and_a_file(pg_app: Any) -> tuple[str, str, str]:
         owner = User(oidc_sub="dev|owner@a.test", email="owner@a.test", display_name="owner")
         other = User(oidc_sub="dev|admin@a.test", email="admin@a.test", display_name="admin")
         session.add_all([org, owner, other])
+        await session.flush()
+        # Both are members: a person's files live in their space, and only a member has one (ADR 0348 §2).
+        session.add_all(
+            [Membership(org_id=org.id, user_id=who.id, role="contributor") for who in (owner, other)]
+        )
         await session.flush()
         base = await discussion_files.files_base(session, org.id, owner.id)
         document = KnowledgeDocument(

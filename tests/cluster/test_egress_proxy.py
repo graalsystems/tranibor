@@ -38,19 +38,21 @@ def project() -> Iterator[None]:
     kubectl("delete", "ns", RUNNERS, f"proj-{SLUG}-ci", "--ignore-not-found", check=False)
 
 
-def _via_proxy(target: str) -> str:
+def _via_proxy(target: str, code: str = "http_code") -> str:
     return run_probe(
         RUNNERS,
         "probe-proxy",
         # curl ignores upper-case `HTTP_PROXY` (CGI legacy): both cases, as the runner
         # receives them (`runner_environment`).
         f"export HTTPS_PROXY={PROXY} HTTP_PROXY={PROXY} https_proxy={PROXY} http_proxy={PROXY}; "
-        f"curl -s -m 20 -o /dev/null -w '%{{http_code}}' {target} || echo KO",
+        f"curl -s -m 20 -o /dev/null -w '%{{{code}}}' {target} || echo KO",
     )
 
 
 def test_an_allowlisted_domain_passes() -> None:
-    assert _via_proxy("https://api.github.com/").strip() == "200"
+    """`http_connect` is the proxy's answer to the CONNECT; `http_code` is GitHub's, which refuses a
+    hosted runner's shared address with 403 once its anonymous rate limit is spent."""
+    assert _via_proxy("https://api.github.com/", code="http_connect").strip() == "200"
 
 
 def test_a_domain_outside_the_allowlist_is_refused_by_the_proxy() -> None:

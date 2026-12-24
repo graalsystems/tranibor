@@ -90,6 +90,11 @@ ROUTING_FIELDS: tuple[str, ...] = (
     "deferred_tools",
     "stop_server_tools_when",
 )
+#: Which model answers when a call fails is the gateway's configuration, not the request's: these fields are
+#: removed from every request, whatever the model and the key's metadata. The lists of the gateway's own
+#: `router_settings` still apply; those saved on one key or team arrive in the request and are removed too.
+#: No platform code sends or saves them.
+FALLBACK_FIELDS: tuple[str, ...] = ("fallbacks", "context_window_fallbacks", "content_policy_fallbacks")
 #: Suffixes of a model name that make the aggregator route differently (`:online` adds web search,
 #: `:nitro` and
 #: `:floor` sort providers by speed or price). `:free`, `:thinking` and `:extended` are real models and stay.
@@ -436,7 +441,7 @@ def _walk_object(value: Any) -> tuple[Any, int]:
 def guard_request(data: dict[str, Any]) -> int:
     """Masks the text fields of a provider request in place; returns how many secrets it masked."""
     total = 0
-    for field in _TEXT_FIELDS:
+    for field in (*_TEXT_FIELDS, "extra_body"):  # `extra_body` is merged into the provider's request
         if field in data:
             data[field], count = _walk(data[field])
             total += count
@@ -752,6 +757,22 @@ def _scan(run: Callable[[], Any], types: tuple[str, ...]) -> int:
     return tally[0]
 
 
+def drop_fallbacks(data: dict[str, Any]) -> bool:
+    """Remove the request's fallback lists in place, and those of its `router_settings_override` (whose other
+    settings stay); returns whether there were any."""
+    found = [data.pop(field) for field in FALLBACK_FIELDS if field in data]
+    override = data.get("router_settings_override")
+    if isinstance(override, dict):
+        kept = {name: value for name, value in override.items() if name not in FALLBACK_FIELDS}
+        if len(kept) != len(override):
+            # A new object: the original may be the one the gateway keeps in its cache.
+            data["router_settings_override"] = kept
+            found.append(override)
+    elif override is not None:
+        found.append(data.pop("router_settings_override"))
+    return bool(found)
+
+
 def pin_provider_routing(data: dict[str, Any]) -> str | None:
     """Decide how the aggregator is reached, in place (S106-21): the caller names the model, nothing else.
 
@@ -839,6 +860,8 @@ class ChoregosGuardrail(_Base):  # type: ignore[misc]
         self, user_api_key_dict: Any, cache: Any, data: dict[str, Any], call_type: Any
     ) -> Any:
         # Routing is the platform's, whatever the key's metadata says: before every other decision.
+        if drop_fallbacks(data):
+            _logger.info("llm guard removed the fallback lists of a request")
         if (routed := pin_provider_routing(data)) is not None:
             _logger.info("llm guard %s the provider routing of a request", routed)
         metadata = getattr(user_api_key_dict, "metadata", None)
@@ -907,6 +930,7 @@ class ChoregosGuardrail(_Base):  # type: ignore[misc]
 
 __all__ = [
     "EXTRA_BODY_ALLOWED",
+    "FALLBACK_FIELDS",
     "GUARD_METADATA_KEY",
     "GUARD_REDACT",
     "HOLD_MAX",

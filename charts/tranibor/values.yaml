@@ -63,7 +63,7 @@ global:
   # before this setting existed. A value of `internalApiUrl` that names the Service's port 8000 must follow (or be emptied).
   internalApiPort: 8001
   imageRegistry: ghcr.io/graalsystems
-  imageTag: "0.34.3"
+  imageTag: "0.34.4"
   imagePullPolicy: IfNotPresent
   # Images are referenced by digest in staging and prod (Kyverno policy).
   imageDigest: ""
@@ -734,7 +734,7 @@ global:
     clientId: choregos
     secretRef: choregos-oidc
     # Organization to attach the NON-prefixed OIDC groups to (`contributors`,
-    # `org-admins`…). Empty: only `choregos:<org>:<group>` groups give a role.
+    # `org-admins`…). Empty: only `tranibor:<org>:<group>` groups give a role.
     defaultOrg: ""
     # ADR 0208. `true`: the chart deploys one Keycloak with a realm (`tranibor-keycloak.realm`), a client
     # for the console and one for the CLI, and a bootstrap administrator. `issuer` may then stay

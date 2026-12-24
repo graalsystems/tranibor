@@ -86,7 +86,7 @@ from ..services.artifacts import (
     sent_by_caller,
 )
 from ..services.pending_requests import pending_request
-from ..services.personal_spaces import listed
+from ..services.spaces import listed
 from ..services.tickets import start_work_item
 from ..temporal import InterpreterNotRunningError, deliver_control
 from ..tenant_host import org_base_url, request_base_url
@@ -493,8 +493,11 @@ def _error(door: Door, ident: Any, code: int, message: str, data: Any = None) ->
 
 
 async def _body_cap(door: Door) -> int:
-    """A message, and the file bytes the most generous project of the organisation takes, in base64."""
-    configs = (await door.session.execute(select(Project).where(Project.org_id == door.org.id))).scalars()
+    """A message, and the file bytes the most generous project of the organisation takes, in base64. A
+    member's space takes no message from another agent, so its limit does not count (ADR 0348)."""
+    configs = (
+        await door.session.execute(select(Project).where(Project.org_id == door.org.id, listed()))
+    ).scalars()
     largest = max((file_limit(project) for project in configs), default=0)
     return MAX_BODY_SIZE + _encoded(largest)
 

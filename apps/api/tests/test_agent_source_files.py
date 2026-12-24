@@ -234,9 +234,9 @@ async def test_a_symbolic_link_in_a_stored_zip_is_never_followed_nor_served(stor
 async def test_the_source_is_readable_exactly_by_whoever_reads_the_version(
     client: AsyncClient, admin: str, store: FakeObjectStore
 ) -> None:
-    """The source adds no reader: it follows `getAgentVersion` through `load_visible_agent`. A personal
-    agent is its owner's and the organisation's administrator's (agent_governance: see = U, A); another
-    member gets the same 404 for the version and for its source."""
+    """The source adds no reader: it follows `getAgentVersion`. A personal agent is read by its owner and by
+    the organisation's administrator, for audit (ADR 0348 §13); another member gets the same 404 for the
+    version and for its source."""
     await add_member(client, "owner@northwind.dev", "contributor")
     await add_member(client, "peer@northwind.dev", "contributor")
     await as_user(client, "owner@northwind.dev")
@@ -253,3 +253,17 @@ async def test_the_source_is_readable_exactly_by_whoever_reads_the_version(
         ADMIN: (200, 200),
         "peer@northwind.dev": (404, 404),
     }
+    from sqlalchemy import select
+    from tranibor_api.db.models import AuditLog
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope(orgs="*") as session:
+        logged = (
+            (await session.execute(select(AuditLog.payload).where(AuditLog.action == "agent.read")))
+            .scalars()
+            .all()
+        )
+    assert sorted((p["read"], p["version"], p["path"]) for p in logged) == [
+        ("source_file", 1, "main.py"),
+        ("version", 1, None),
+    ], "the administrator's reads are audited, the owner's are not"

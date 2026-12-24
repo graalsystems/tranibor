@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import os
 import pathlib
+import shlex
 import subprocess
 import sys
 from typing import Any
@@ -92,6 +93,43 @@ def test_a_full_run_takes_the_boundary_alone() -> None:
     changed = step["env"]["CHANGED"]
     assert "needs.changes.outputs.full != 'true'" in changed and changed.endswith("|| '[]' }}")
     assert _job("ci.yml")["timeout-minutes"] == 20
+
+
+def test_an_empty_list_leaves_pytest_the_boundary_and_never_no_path(tmp_path: pathlib.Path) -> None:
+    """`pytest` given no path runs the whole suite. The step's own script runs here, under the shell GitHub
+    gives it, with the empty list a full run passes and a `uv` that records what `pytest` was asked."""
+    [step] = [step for step in _job("ci.yml")["steps"] if "pytest" in str(step.get("run", ""))]
+    asked = tmp_path / "pytest.args"
+    uv = tmp_path / "uv"
+    uv.write_text(
+        "#!/usr/bin/env bash\n"
+        f'if [ "$3" = python ]; then shift 3; exec {shlex.quote(sys.executable)} "$@"; fi\n'
+        f"printf '%s\\n' \"${{@:4}}\" > {shlex.quote(str(asked))}\n",
+        encoding="utf-8",
+    )
+    uv.chmod(0o755)
+
+    ran = subprocess.run(
+        ["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", step["run"]],
+        cwd=ROOT,
+        env={**os.environ, "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}", "CHANGED": "[]"},
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+
+    assert "the core's test files this push changed: 0" in ran.stdout
+    arguments = asked.read_text(encoding="utf-8").splitlines()
+    assert arguments == [
+        *("-n", "4", "-q", "-m", "not slow"),
+        "tests/core_alone",
+        "tests/architecture",
+        "tests/replay",
+        "packages/adapters/tests",
+        "apps/orchestrator/tests/test_worker_seam.py",
+        "apps/api/tests/test_extension_routes.py",
+        "apps/api/tests/test_contract_conformance.py",
+    ]
 
 
 def test_the_pr_job_is_part_of_the_gate() -> None:

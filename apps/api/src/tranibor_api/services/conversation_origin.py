@@ -22,6 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..db.models import AgentSessionRecord, Organization, Project
 from ..rbac import Principal, rank_of
+from .spaces import is_space, owner_of
 
 
 def origin_of(bound_project_id: str | None, scopes: frozenset[str] | set[str]) -> dict[str, Any] | None:
@@ -54,6 +55,11 @@ async def narrowed(session: AsyncSession, person: Principal, record: AgentSessio
     organisation = await session.get(Organization, record.org_id)
     if project is None or organisation is None or project.org_id != record.org_id:
         return None
+    if is_space(project):
+        # Bound to a space: its owner keeps their role there and no other; nobody else has one (ADR 0348 §4).
+        if owner_of(project) != person.user_id:
+            return None
+        return replace(person, org_roles={}, project_roles={}, spaces={organisation.slug: project.slug})
     best = max(
         (
             person.org_roles.get(organisation.slug),
@@ -63,4 +69,6 @@ async def narrowed(session: AsyncSession, person: Principal, record: AgentSessio
     )
     if best is None:
         return None
-    return replace(person, org_roles={}, project_roles={f"{organisation.slug}/{project.slug}": best})
+    return replace(
+        person, org_roles={}, project_roles={f"{organisation.slug}/{project.slug}": best}, spaces={}
+    )

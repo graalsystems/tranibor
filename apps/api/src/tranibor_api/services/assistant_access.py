@@ -34,6 +34,7 @@ from ..db.models import AgentSessionRecord, AssistantInstallation, CostLedger, G
 from ..db.session import session_scope
 from ..rbac import Permission, Principal
 from .budgets import start_of_month
+from .human_groups import with_spellings
 
 #: The reserved audience: every person who holds a role in the organisation. The only value that begins with
 #: `@`; it is an audience and never an owner group (`services.assistants.check_groups`).
@@ -48,7 +49,7 @@ CAP_KEYS = (
 
 
 def holds(principal: Principal, permission: Permission, org: str, row: AssistantInstallation) -> bool:
-    groups = set(principal.groups)
+    groups = with_spellings(principal.groups)
     if permission is Permission.ASSISTANT_USE:
         if org not in principal.org_roles:
             return False
@@ -62,7 +63,9 @@ def holds(principal: Principal, permission: Permission, org: str, row: Assistant
 
 def may_manage_groups(principal: Principal, org: str, owner_groups: list[str]) -> bool:
     """`assistant:manage` where only the owner groups are known (a listing)."""
-    return principal.can(Permission.ASSISTANT_MANAGE, org) or bool(set(principal.groups) & set(owner_groups))
+    return principal.can(Permission.ASSISTANT_MANAGE, org) or bool(
+        with_spellings(principal.groups) & set(owner_groups)
+    )
 
 
 def caps_of(document: dict[str, Any] | None, row: AssistantInstallation) -> dict[str, float]:

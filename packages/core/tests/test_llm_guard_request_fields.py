@@ -1,0 +1,94 @@
+"""What the guard decides about a request's fallback lists and its `extra_body` (ADR 0084, ADR 0350).
+
+Which model answers when a call fails is the gateway's configuration: a request's own lists are removed for
+every model and every key. `extra_body` becomes part of the provider's request, so it is masked like the rest.
+"""
+
+from __future__ import annotations
+
+import copy
+from typing import Any
+
+import pytest
+from tranibor_core import llm_guardrail
+from tranibor_core.llm_guardrail import (
+    FALLBACK_FIELDS,
+    GUARD_METADATA_KEY,
+    GUARD_REDACT,
+    PII_METADATA_KEY,
+    REDACTED,
+)
+
+# The guard's class carries the former product name (ADR 0226): found by its suffix, not written again.
+Guard: Any = next(
+    v for k, v in vars(llm_guardrail).items() if k.endswith("Guardrail") and isinstance(v, type)
+)
+# Assembled at run time: gitleaks reads every branch.
+SECRET = "AKIA" + "Q" * 16
+MODELS = ["platform/standard", "openrouter/acme/fast", "openrouter-zdr/acme/fast"]
+MARKED = {GUARD_METADATA_KEY: GUARD_REDACT}
+
+
+class _Key:
+    def __init__(self, metadata: dict[str, Any] | None) -> None:
+        self.metadata = metadata
+
+
+async def hook(data: dict[str, Any], metadata: dict[str, Any] | None = None) -> dict[str, Any]:
+    guard = Guard(guardrail_name="secrets", event_hook="pre_call", default_on=True)
+    result: dict[str, Any] = await guard.async_pre_call_hook(_Key(metadata), None, data, "completion")
+    return result
+
+
+def body(model: str, **more: Any) -> dict[str, Any]:
+    return {"model": model, "messages": [{"role": "user", "content": "hello"}], **more}
+
+
+@pytest.mark.parametrize("metadata", [None, {}, MARKED, {PII_METADATA_KEY: "mask:email"}])
+@pytest.mark.parametrize("model", MODELS)
+@pytest.mark.parametrize("field", FALLBACK_FIELDS)
+async def test_a_requests_fallback_list_is_removed(
+    field: str, model: str, metadata: dict[str, Any] | None
+) -> None:
+    plain = await hook(body(model), metadata)
+    assert await hook(body(model, **{field: ["other/model"]}), metadata) == plain
+
+
+@pytest.mark.parametrize("model", MODELS)
+async def test_the_lists_of_a_settings_override_are_removed_and_its_other_settings_stay(model: str) -> None:
+    override = {"num_retries": 2, **{field: [{model: ["other/model"]}] for field in FALLBACK_FIELDS}}
+    before = copy.deepcopy(override)
+    out = await hook(body(model, router_settings_override=override))
+    assert out["router_settings_override"] == {"num_retries": 2}
+    assert override == before  # the gateway may hold this very object in its cache
+
+
+async def test_an_override_with_nothing_to_remove_is_left_as_it_is() -> None:
+    override = {"num_retries": 2}
+    out = await hook(body(MODELS[0], router_settings_override=override))
+    assert out["router_settings_override"] is override
+
+
+@pytest.mark.parametrize("override", ["text", ["fallbacks"], 3])
+async def test_an_override_that_is_not_an_object_is_removed(override: Any) -> None:
+    assert "router_settings_override" not in await hook(body(MODELS[0], router_settings_override=override))
+
+
+async def test_a_marked_keys_extra_body_is_masked() -> None:
+    extra = {"messages": [{"role": "user", "content": f"key {SECRET}"}], "top_k": 5}
+    out = await hook(body(MODELS[0], extra_body=extra), MARKED)
+    assert SECRET not in str(out)
+    assert REDACTED in out["extra_body"]["messages"][0]["content"]
+    assert out["extra_body"]["top_k"] == 5
+
+
+async def test_personal_data_in_extra_body_stops_a_blocked_keys_request() -> None:
+    extra = {"messages": [{"role": "user", "content": "write to jane.doe@example.com"}]}
+    with pytest.raises(ValueError, match="personal data"):
+        await hook(body(MODELS[0], extra_body=extra), {PII_METADATA_KEY: "block:email"})
+
+
+async def test_an_unmarked_keys_extra_body_is_untouched() -> None:
+    extra = {"messages": [{"role": "user", "content": f"key {SECRET}"}]}
+    out = await hook(body(MODELS[0], extra_body=copy.deepcopy(extra)))
+    assert out["extra_body"] == extra

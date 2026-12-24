@@ -51,7 +51,7 @@ from ..schemas.network import NetworkActivity, NetworkActivityRow
 from ..services import audit_download
 from ..services.audit_reading import AuditFilters, audit_access, entry_detail, entry_of, page_of
 from ..services.capacity import platform_capacity
-from ..services.responsibility import MEMBERSHIP_REMOVED, ROLE_LOWERED, release_after_membership
+from ..services.memberships import after_membership_ended, after_membership_started, after_role_changed
 
 router = APIRouter(tags=["admin"])
 
@@ -366,6 +366,9 @@ async def add_member(org: str, body: MembershipUpsert, session: Db, principal: M
     # read as a project-scoped administrator, which RBAC does not have (S30-06).
     if body.project_slug and body.role == Role.ORG_ADMIN:
         raise unprocessable("`org_admin` is a role of the organisation, not of a project")
+    # A member's space gives `space_owner`; no membership holds it (ADR 0348 §4).
+    if body.role == Role.SPACE_OWNER:
+        raise unprocessable("`space_owner` is given by a member's own space, never by a membership")
     # The e-mail is unique across the whole INSTANCE: a user who already belongs to another
     # organisation is invisible under the RLS of `users`, and the route tried a duplicate.
     async with in_platform_scope(session):
@@ -404,15 +407,12 @@ async def add_member(org: str, body: MembershipUpsert, session: Db, principal: M
             role=str(stored),
         )
         session.add(existing)
+        await session.flush()
+        # A member's space comes with the membership, on the organisation or on one of its projects, in the
+        # same transaction (ADR 0348 §3).
+        await after_membership_started(session, organization, user)
     else:
         existing.role = str(stored)
-    if lowered:
-        # A role that no longer lets the person manage the agents they answer for hands them over
-        # (ADR 0252 §3), as a removal does.
-        from ..services.agent_responsible import hand_over
-
-        await session.flush()
-        await hand_over(session, principal, organization, user.id, "role_changed")
     await record(
         session,
         principal,
@@ -423,15 +423,10 @@ async def add_member(org: str, body: MembershipUpsert, session: Db, principal: M
         role=str(stored),
     )
     if lowered:
-        # A role that changed may take `item:control` away: what the person held where they no longer may
-        # hold it is released in the same transaction (ADR 0247 §6).
-        await release_after_membership(
-            session,
-            principal,
-            organization.id,
-            user.id,
-            reason=ROLE_LOWERED,
-            project_id=project.id if project else None,
+        # The agents they can no longer manage handed over, what they may no longer hold released, in this
+        # transaction (`services.memberships`).
+        await after_role_changed(
+            session, principal, organization, user.id, project_id=project.id if project else None
         )
     return MembershipDto(
         user_id=user.id, email=user.email, org=org, project_slug=body.project_slug, role=stored
@@ -497,22 +492,6 @@ async def remove_member(
             raise conflict(f"the last administrator of {org} cannot be removed: appoint another one first")
     await session.delete(membership)
     await session.flush()
-    # The agents this person answered for and can no longer manage are handed over in the same
-    # transaction (ADR 0252 §3).
-    from ..services.agent_responsible import hand_over
-
-    await hand_over(session, principal, organization, user_id, "member_removed")
-    # What they shared stops being shared once they hold no role here, and no grant names someone who
-    # left: nobody else could unshare it (ADR 0295 §7).
-    from ..services.artifact_grants import forget_member
-
-    await forget_member(session, principal, organization.id, user_id, project_id=project_id)
-    if project_id is None:
-        # The subscription they lent is withdrawn: out of the organisation, they could not withdraw it
-        # (ADR 0297, #3174).
-        from ..services.lent_subscriptions import withdraw_on_leaving
-
-        await withdraw_on_leaving(session, principal, organization.id, user_id)
     await record(
         session,
         principal,
@@ -522,9 +501,9 @@ async def remove_member(
         target_id=user_id,
         project=project,
     )
-    await release_after_membership(
-        session, principal, organization.id, user_id, reason=MEMBERSHIP_REMOVED, project_id=project_id
-    )
+    # Their agents handed over, their shares and their loan withdrawn, their space frozen, their work items
+    # released: what every path that ends a membership does (`services.memberships`).
+    await after_membership_ended(session, principal, organization, user_id, project_id=project_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 

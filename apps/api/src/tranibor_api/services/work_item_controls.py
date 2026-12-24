@@ -18,7 +18,7 @@ from ..audit import record
 from ..db.models import Project, WorkItem
 from ..errors import ApiError, forbidden
 from ..rbac import Permission, Principal
-from ..temporal import deliver_control
+from ..temporal import InterpreterNotRunningError, deliver_control
 from .definitions import work_item_workflow, workflow_model
 from .events import persist_event
 from .pending_requests import open_requests, supersede_parking_requests
@@ -49,6 +49,18 @@ async def apply_control(
     word. `channel` (`tracker`) is recorded in the audit row when given."""
     if not principal.can(Permission.ITEM_CONTROL, org_slug, project.slug):
         raise forbidden("controlling a work item needs at least the developer role")
+    await _signal(session, principal, project, item, action, reason, channel)
+
+
+async def _signal(
+    session: AsyncSession,
+    principal: Principal,
+    project: Project,
+    item: WorkItem,
+    action: ControlAction,
+    reason: str | None,
+    channel: str | None,
+) -> None:
     control = Control(action=action, reason=reason, by=principal.email)
     await deliver_control(project.slug, item.tracker_key, control)
     item.paused = action == "pause"
@@ -67,6 +79,23 @@ async def apply_control(
         reason=reason,
         **extra,
     )
+
+
+async def stop_for_the_platform(
+    session: AsyncSession, principal: Principal, project: Project, item: WorkItem, reason: str
+) -> None:
+    """Stop an open work item on the platform's own decision (the stale sweep of a space, ADR 0348 §9), by the
+    path a person's stop takes: never started, it closes here (`stop_before_start`); its interpreter is
+    signalled and its run in flight stopped (`apply_control`'s, without a person's permission to check); an
+    interpreter that already ended leaves it to close here (`stop_orphaned`). `principal` is the platform's,
+    written in the audit row. An eval matrix's work item is not one of these: the caller leaves it out."""
+    if item.temporal_wf_id is None:
+        await stop_before_start(session, principal, project, item, reason)
+        return
+    try:
+        await _signal(session, principal, project, item, "stop", reason, None)
+    except InterpreterNotRunningError:
+        await stop_orphaned(session, principal, project, item, reason)
 
 
 #: The reason a stopped work item's move to its end state carries on its timeline.

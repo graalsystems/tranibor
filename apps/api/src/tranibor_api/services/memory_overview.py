@@ -28,7 +28,7 @@ from ..rbac import Permission, Principal
 from ..schemas import ProjectMemorySummary
 from .definitions import effective_policy
 from .memory_access import pending_page, project_adapter
-from .personal_spaces import listed
+from .spaces import listed
 
 #: How long the queue may take to be read before it is said to be unreadable.
 PROBE_TIMEOUT_S = 5.0

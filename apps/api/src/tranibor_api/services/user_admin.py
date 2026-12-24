@@ -52,6 +52,7 @@ from ..db.models import (
     Membership,
     MemoryStore,
     NoticeChannel,
+    Organization,
     OrgGroupMember,
     Outpost,
     Passkey,
@@ -75,6 +76,7 @@ from .connected_accounts import forget_account
 from .lent_subscriptions import withdraw_on_leaving
 from .person_artifacts import hand_over_artifacts
 from .row_transfer import Tally, transfer
+from .spaces import ensure_for_membership, freeze, spaces_only
 
 #: A retired account's address: a reserved domain that no provider asserts and no invitation can name.
 RETIRED_DOMAIN: Final = "merged.invalid"
@@ -281,7 +283,7 @@ async def _merge(session: AsyncSession, principal: Principal, source: User, targ
         move(ChatEventRecord),
         # A personal space, a personal runner and a personal memory are worth more than a duplicate: when
         # the target holds one already, the source's stays with the retired account.
-        move(Project, "owner_user_id", key=("org_id",), keep=True, where=Project.kind == "personal"),
+        move(Project, "owner_user_id", key=("org_id",), keep=True, where=spaces_only()),
         move(Outpost, "owner_user_id", key=("org_id",), keep=True),
         move(
             MemoryStore,
@@ -305,6 +307,27 @@ async def _merge(session: AsyncSession, principal: Principal, source: User, targ
     for step in steps:
         await step()
     await hand_over_artifacts(session, tally, s, t)
+    # The memberships the target received come with a space where it held none and the source's did not move
+    # to it (ADR 0348 §3, ADR 0325: a space is never merged into another).
+    for organisation in (
+        await session.execute(
+            select(Organization).where(
+                Organization.id.in_(select(Membership.org_id).where(Membership.user_id == t))
+            )
+        )
+    ).scalars():
+        await ensure_for_membership(session, organisation, target)
+    # A space of the source's that stayed with it (the target held one there) belongs now to an account
+    # with no membership: it freezes, and the retention erases it after the organisation's window
+    # (ADR 0348 §10, ADR 0325's rule kept: never merged into the target's).
+    for organisation in (
+        await session.execute(
+            select(Organization).where(
+                Organization.id.in_(select(Project.org_id).where(spaces_only(), Project.owner_user_id == s))
+            )
+        )
+    ).scalars():
+        await freeze(session, organisation, source)
     await _retire(session, source, target)
     return tally
 

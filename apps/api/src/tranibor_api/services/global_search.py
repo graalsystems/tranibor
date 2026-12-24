@@ -42,7 +42,7 @@ from ..schemas.search import SearchGroup, SearchHit, SearchKind, SearchResults
 from . import person_artifacts
 from .agent_governance import is_member, visible_clause
 from .assistant_access import holds
-from .personal_spaces import listed
+from .spaces import listed
 
 #: How many rows of a kind whose rule is not SQL (knowledge bases, assistants) are read to fill a group.
 SCAN = 200

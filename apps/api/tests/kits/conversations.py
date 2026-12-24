@@ -35,22 +35,27 @@ async def seeded_personal_space(email: str, org_slug: str = "northwind") -> None
     off the runner (`services.conversation_placement`)."""
     from tranibor_api.db.models import Organization, PolicyDef, User
     from tranibor_api.db.session import session_scope
-    from tranibor_api.services.definitions import policy_model
-    from tranibor_api.services.personal_spaces import personal_space
+    from tranibor_api.services.definitions import active_policy, policy_model
+    from tranibor_api.services.spaces import space_of
 
     async with session_scope(orgs="*") as session:
         organisation = (
             await session.execute(select(Organization).where(Organization.slug == org_slug))
         ).scalar_one()
         user = (await session.execute(select(User).where(User.email == email))).scalar_one()
-        space = await personal_space(session, organisation, user)
+        space = await space_of(session, organisation, user)
         policy = policy_model(None)
         policy.sandbox.llm_security_analyzer = False
+        # The policy the organisation's space policy derived into the space when it was made, if any (ADR 0348
+        # §6), is the one this one follows.
+        current = await active_policy(session, space.id)
+        if current is not None:
+            current.is_active = False
         session.add(
             PolicyDef(
                 project_id=space.id,
                 name=policy.metadata.name,
-                version=1,
+                version=(current.version if current else 0) + 1,
                 yaml="",
                 json_doc=policy.model_dump(mode="json", exclude_none=True),
                 is_active=True,

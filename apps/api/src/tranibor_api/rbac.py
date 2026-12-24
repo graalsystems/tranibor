@@ -111,18 +111,38 @@ ROLE_PERMISSIONS: dict[Role, frozenset[Permission]] = {
         }
     ),
     Role.ORG_ADMIN: frozenset(Permission) - {Permission.ASSISTANT_USE},
+    # A member in their own space (ADR 0348 §4, S105-04), whatever their organisation role: an organisation
+    # viewer holds all of it there, an organisation administrator nothing more. `services.spaces` gives it to
+    # the principal for its own space only (`Principal.spaces`); no membership holds it (`addMember` refuses
+    # it). What runs in the person's name (schedules, task subscriptions, event rules) is theirs by its
+    # `owner_user_id`, not by a permission; whether they may spend there is the organisation's space policy.
+    Role.SPACE_OWNER: frozenset(
+        {
+            # Read the space: its work items, runs, actions, policy, live events, and its spend.
+            Permission.PROJECT_READ,
+            # Control its work items: file one, pause, resume, stop, move, change its fields, hand it files,
+            # propose a governed action.
+            Permission.ITEM_CONTROL,
+            # Answer what its work items ask of a person, and decide its governed actions.
+            Permission.ITEM_DECIDE,
+            # Publish a workflow into it (the MCP door's `save_workflow`); never its default (`capabilities`).
+            Permission.WORKFLOW_WRITE,
+        }
+    ),
 }
 
-#: How much a role may decide, from the narrowest.
+#: How much a role may decide, from the narrowest. `space_owner` has no rank: it is held in one's own space
+#: only, never compared with a membership's role (ADR 0348 §4); what a space's rule asks of a rank, its owner
+#: meets as a project's owner (`services.actions.rank`).
 _RANK = {Role.VIEWER: 0, Role.CONTRIBUTOR: 1, Role.APPROVER: 2, Role.PROJECT_OWNER: 3, Role.ORG_ADMIN: 4}
 
 
 def rank_of(role: Role | str | None) -> int:
-    """The rank of a role; -1 for none or an unknown value."""
+    """The rank of a role; -1 for none, an unknown value or a role without a rank."""
     if role is None:
         return -1
     try:
-        return _RANK[Role(role)]
+        return _RANK.get(Role(role), -1)
     except ValueError:
         return -1
 
@@ -146,6 +166,10 @@ class Principal:
     #: `b/billing`, a tenant crossing (inventory of 2026-09-24).
     project_roles: dict[str, Role] = field(default_factory=dict)
     groups: list[str] = field(default_factory=list)
+    #: The principal's own space in each organisation it is a member of, `org → slug` (ADR 0348 §4): where it
+    #: holds `space_owner`, given by `services.spaces` and never by a membership row. Nobody holds a role in
+    #: another person's space, so a space's slug that is not here gives no role (`role_for`).
+    spaces: dict[str, str] = field(default_factory=dict)
     #: When the human authenticated (epoch seconds), read from the session. `None` for an API token
     #: or a session older than 0.10.0: a gate that demands a recent authentication treats them as
     #: too old.
@@ -163,9 +187,17 @@ class Principal:
 
     def role_for(self, org: str, project_slug: str | None = None) -> Role | None:
         if project_slug:
+            if self.spaces.get(org) == project_slug:
+                return Role.SPACE_OWNER
             role = self.project_roles.get(f"{org}/{project_slug}")
             if role is not None:
                 return role
+            from .services.spaces import is_reserved_slug  # `services` imports this module: read on use
+
+            if is_reserved_slug(project_slug):
+                # Another person's space: the organisation role does not reach it (ADR 0348 §4), as row-level
+                # security does not show it.
+                return None
         return self.org_roles.get(org)
 
     def permissions(self, org: str, project_slug: str | None = None) -> frozenset[Permission]:
@@ -176,6 +208,9 @@ class Principal:
         role = self.role_for(org, project_slug)
         if role is None:
             return frozenset()
+        if role is Role.SPACE_OWNER:
+            # The space's own set, never widened by the organisation role (ADR 0348 §4).
+            return ROLE_PERMISSIONS[Role.SPACE_OWNER]
         base = set(ROLE_PERMISSIONS.get(role, frozenset()))
         org_role = self.org_roles.get(org)
         if org_role is not None and org_role != role:

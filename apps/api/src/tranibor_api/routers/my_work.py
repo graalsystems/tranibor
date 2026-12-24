@@ -16,6 +16,7 @@ from ..knowledge.marked import readable_ids
 from ..rbac import Permission, Principal
 from ..schemas import WorkItemDto, WorkItemPage
 from ..services import work_item_dtos
+from ..services.spaces import capabilities, owner_of
 
 router = APIRouter(tags=["work-items"])
 
@@ -26,7 +27,7 @@ def may_still_hold(principal: Principal, project: Project, org_slug: str) -> boo
     # No role in the project means no permission at all, so `item:control` covers a member who left.
     if not principal.can(Permission.ITEM_CONTROL, org_slug, project.slug):
         return False
-    return project.kind != "personal" or project.owner_user_id == principal.user_id
+    return capabilities(project).members or owner_of(project) == principal.user_id
 
 
 @router.get("/me/work-items", response_model=WorkItemPage, operation_id="listMyWorkItems")
