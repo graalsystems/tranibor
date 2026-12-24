@@ -13761,197 +13761,206 @@
   ]
  },
  "org_connectors": {
-  "checks": [],
   "columns": [
    {
-    "default": null,
     "name": "org_id",
+    "type": "String(length=36)",
     "nullable": false,
-    "server_default": null,
-    "type": "String(length=36)"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": null,
     "name": "name",
+    "type": "String(length=64)",
     "nullable": false,
-    "server_default": null,
-    "type": "String(length=64)"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": null,
     "name": "kind",
+    "type": "String(length=32)",
     "nullable": false,
-    "server_default": null,
-    "type": "String(length=32)"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": null,
     "name": "type",
+    "type": "String(length=64)",
     "nullable": false,
-    "server_default": null,
-    "type": "String(length=64)"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": "<function dict>",
     "name": "config",
+    "type": "Json()",
     "nullable": false,
-    "server_default": null,
-    "type": "Json()"
+    "default": "<function dict>",
+    "server_default": null
    },
    {
-    "default": null,
     "name": "secret_refs",
+    "type": "Json()",
     "nullable": true,
-    "server_default": null,
-    "type": "Json()"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": "'unknown'",
     "name": "status",
+    "type": "String(length=32)",
     "nullable": false,
-    "server_default": null,
-    "type": "String(length=32)"
+    "default": "'unknown'",
+    "server_default": null
    },
    {
-    "default": null,
     "name": "last_check_at",
+    "type": "DateTime(timezone=True)",
     "nullable": true,
-    "server_default": null,
-    "type": "DateTime(timezone=True)"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": null,
     "name": "last_error",
+    "type": "Text()",
     "nullable": true,
-    "server_default": null,
-    "type": "Text()"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": null,
     "name": "discovered_at",
+    "type": "DateTime(timezone=True)",
     "nullable": true,
-    "server_default": null,
-    "type": "DateTime(timezone=True)"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": null,
     "name": "created_by",
+    "type": "String(length=200)",
     "nullable": true,
-    "server_default": null,
-    "type": "String(length=200)"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": null,
     "name": "catalogue_entry",
+    "type": "String(length=128)",
     "nullable": true,
-    "server_default": null,
-    "type": "String(length=128)"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": "'all_projects'",
     "name": "availability",
+    "type": "String(length=24)",
     "nullable": false,
-    "server_default": "'all_projects'",
-    "type": "String(length=24)"
+    "default": "'all_projects'",
+    "server_default": "'all_projects'"
    },
    {
-    "default": null,
     "name": "plugin_server",
+    "type": "Json()",
     "nullable": true,
-    "server_default": null,
-    "type": "Json()"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": null,
     "name": "outpost_id",
+    "type": "String(length=36)",
     "nullable": true,
-    "server_default": null,
-    "type": "String(length=36)"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": null,
     "name": "description",
+    "type": "Text()",
     "nullable": true,
-    "server_default": null,
-    "type": "Text()"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": null,
     "name": "server_info",
+    "type": "Json()",
     "nullable": true,
-    "server_default": null,
-    "type": "Json()"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": null,
     "name": "title",
+    "type": "String(length=80)",
     "nullable": true,
-    "server_default": null,
-    "type": "String(length=80)"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": null,
     "name": "website_url",
+    "type": "String(length=500)",
     "nullable": true,
-    "server_default": null,
-    "type": "String(length=500)"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": "False",
     "name": "offered_to_ask",
+    "type": "Boolean()",
     "nullable": false,
-    "server_default": "<sqlalchemy.sql.elements.False_ object>",
-    "type": "Boolean()"
+    "default": "False",
+    "server_default": "<sqlalchemy.sql.elements.False_ object>"
    },
    {
-    "default": "<function list>",
     "name": "manager_groups",
+    "type": "Json()",
     "nullable": false,
-    "server_default": "'[]'",
-    "type": "Json()"
-   },
-   {
     "default": "<function list>",
+    "server_default": "'[]'"
+   },
+   {
     "name": "user_groups",
+    "type": "Json()",
     "nullable": false,
-    "server_default": "'[]'",
-    "type": "Json()"
+    "default": "<function list>",
+    "server_default": "'[]'"
    },
    {
-    "default": null,
     "name": "data_class",
+    "type": "String(length=16)",
     "nullable": true,
-    "server_default": null,
-    "type": "String(length=16)"
-   },
-   {
     "default": null,
+    "server_default": null
+   },
+   {
     "name": "data_class_declared",
+    "type": "String(length=16)",
     "nullable": true,
-    "server_default": null,
-    "type": "String(length=16)"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": "<function uuid7>",
+    "name": "available_in_spaces",
+    "type": "Boolean()",
+    "nullable": false,
+    "default": "False",
+    "server_default": "<sqlalchemy.sql.elements.False_ object>"
+   },
+   {
     "name": "id",
+    "type": "String(length=36)",
     "nullable": false,
-    "server_default": null,
-    "type": "String(length=36)"
+    "default": "<function uuid7>",
+    "server_default": null
    },
    {
-    "default": "<function utcnow>",
     "name": "created_at",
+    "type": "DateTime(timezone=True)",
     "nullable": false,
-    "server_default": "<sqlalchemy.sql.functions.now; now>",
-    "type": "DateTime(timezone=True)"
+    "default": "<function utcnow>",
+    "server_default": "<sqlalchemy.sql.functions.now; now>"
    },
    {
-    "default": "<function utcnow>",
     "name": "updated_at",
+    "type": "DateTime(timezone=True)",
     "nullable": false,
-    "server_default": "<sqlalchemy.sql.functions.now; now>",
-    "type": "DateTime(timezone=True)"
+    "default": "<function utcnow>",
+    "server_default": "<sqlalchemy.sql.functions.now; now>"
    }
+  ],
+  "primary_key": [
+   "id"
   ],
   "foreign_keys": [
    [
@@ -13977,6 +13986,16 @@
     "fk_org_connectors_outpost_id_outposts"
    ]
   ],
+  "uniques": [
+   [
+    "uq_org_connectors_org_name",
+    [
+     "org_id",
+     "name"
+    ]
+   ]
+  ],
+  "checks": [],
   "indexes": [
    [
     "ix_org_connectors_org_id",
@@ -13991,18 +14010,6 @@
      "org_connectors.outpost_id"
     ],
     false
-   ]
-  ],
-  "primary_key": [
-   "id"
-  ],
-  "uniques": [
-   [
-    "uq_org_connectors_org_name",
-    [
-     "org_id",
-     "name"
-    ]
    ]
   ]
  },
@@ -22708,6 +22715,156 @@
     "ix_conversation_interfaces_user_id",
     [
      "conversation_interfaces.user_id"
+    ],
+    false
+   ]
+  ]
+ },
+ "org_space_policies": {
+  "columns": [
+   {
+    "name": "org_id",
+    "type": "String(length=36)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "audience_groups",
+    "type": "Json()",
+    "nullable": false,
+    "default": "<function OrgSpacePolicy.<lambda>>",
+    "server_default": null
+   },
+   {
+    "name": "month_cap_usd",
+    "type": "Float()",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "run_cap_usd",
+    "type": "Float()",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "allow_domains",
+    "type": "Json()",
+    "nullable": false,
+    "default": "<function list>",
+    "server_default": null
+   },
+   {
+    "name": "deny_domains",
+    "type": "Json()",
+    "nullable": false,
+    "default": "<function list>",
+    "server_default": null
+   },
+   {
+    "name": "memory_enabled",
+    "type": "Boolean()",
+    "nullable": false,
+    "default": "True",
+    "server_default": null
+   },
+   {
+    "name": "personal_runner_allowed",
+    "type": "Boolean()",
+    "nullable": false,
+    "default": "True",
+    "server_default": null
+   },
+   {
+    "name": "lent_subscription_allowed",
+    "type": "Boolean()",
+    "nullable": false,
+    "default": "True",
+    "server_default": null
+   },
+   {
+    "name": "run_retention_days",
+    "type": "Integer()",
+    "nullable": false,
+    "default": "90",
+    "server_default": null
+   },
+   {
+    "name": "discussion_retention_days",
+    "type": "Integer()",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "frozen_retention_days",
+    "type": "Integer()",
+    "nullable": false,
+    "default": "30",
+    "server_default": null
+   },
+   {
+    "name": "updated_by",
+    "type": "String(length=320)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "id",
+    "type": "String(length=36)",
+    "nullable": false,
+    "default": "<function uuid7>",
+    "server_default": null
+   },
+   {
+    "name": "created_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": false,
+    "default": "<function utcnow>",
+    "server_default": "<sqlalchemy.sql.functions.now; now>"
+   },
+   {
+    "name": "updated_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": false,
+    "default": "<function utcnow>",
+    "server_default": "<sqlalchemy.sql.functions.now; now>"
+   }
+  ],
+  "primary_key": [
+   "id"
+  ],
+  "foreign_keys": [
+   [
+    [
+     "org_id"
+    ],
+    [
+     "organizations.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_org_space_policies_org_id_organizations"
+   ]
+  ],
+  "uniques": [
+   [
+    "uq_org_space_policies_org_id",
+    [
+     "org_id"
+    ]
+   ]
+  ],
+  "checks": [],
+  "indexes": [
+   [
+    "ix_org_space_policies_org_id",
+    [
+     "org_space_policies.org_id"
     ],
     false
    ]

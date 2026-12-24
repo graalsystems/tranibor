@@ -69,7 +69,7 @@ async def _web_warnings(
         return WebSearchPolicy()
 
     async def reaches_a_personal_space(connector: OrgConnector) -> bool:
-        return connector.availability != SELECTED_PROJECTS
+        return connector.availability != SELECTED_PROJECTS or bool(connector.available_in_spaces)
 
     backend, reasons = await web_search.backend_under(
         session, row.org_id, default_policy, reaches_a_personal_space

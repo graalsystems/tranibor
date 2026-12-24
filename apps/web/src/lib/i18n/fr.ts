@@ -184,6 +184,7 @@ export const fr: Messages = {
   "ask.failed": "L'assistant n'a pas pu répondre.", // lang: fr-ok
   "ask.turnFailed": "La réponse n'a pas pu aboutir.", // lang: fr-ok
   "ask.error.budget_exceeded": "L'enveloppe mensuelle de cet assistant est épuisée. Demandez à un administrateur de la relever, ou réessayez le mois prochain.", // lang: fr-ok
+  "ask.error.space_spend_refused": "Votre espace ne peut plus dépenser : le plafond mensuel par personne est atteint, ou la politique des espaces de l'organisation ne vous inclut pas. Demandez à un administrateur de l'organisation.", // lang: fr-ok
   "ask.error.budget_exhausted": "L'enveloppe mensuelle de cet assistant est épuisée : la question n'a pas été lancée. Demandez à un administrateur de la relever, ou réessayez le mois prochain.", // lang: fr-ok
   "ask.budget.line": "{spent} dépensés sur {cap} dans cette discussion", // lang: fr-ok
   "ask.budget.lineMonth": "{spent} dépensés sur {cap} dans cette discussion · {monthSpent} sur {monthCap} ce mois-ci", // lang: fr-ok
