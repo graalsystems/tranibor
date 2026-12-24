@@ -191,12 +191,14 @@ probe() {
   case "$phase" in Succeeded) echo open ;; Failed) echo closed ;; *) echo "undecided ($phase)" ;; esac
 }
 
-# ADR 0184, S80-07c: an agent pod reaches the API, the model gateway, the memory and the egress
-# proxy, and never the embedded PostgreSQL or Temporal. k3s enforces the chart's NetworkPolicies.
+# ADR 0184, S80-07c: an agent pod reaches the API's run port (8001, ADR 0319: never its public port),
+# the model gateway, the memory and the egress proxy, and never the embedded PostgreSQL or Temporal.
+# k3s enforces the chart's NetworkPolicies.
 isolation() {
   local failed=0 target want got
-  for target in tranibor-api:8000:open choregos-litellm:4000:open choregos-ecphoria:8432:open \
-    tranibor-egress:3128:open choregos-postgresql:5432:closed choregos-temporal:7233:closed; do
+  for target in tranibor-api:8001:open tranibor-api:8000:closed choregos-litellm:4000:open \
+    choregos-ecphoria:8432:open tranibor-egress:3128:open choregos-postgresql:5432:closed \
+    choregos-temporal:7233:closed; do
     IFS=: read -r host port want <<<"$target"
     got=$(probe "$host" "$port")
     echo "  agent pod -> $host:$port: $got (expected $want)"
@@ -226,7 +228,7 @@ if gated and gate is None:
     sys.exit("this deployment does not turn the egress gate on (runner.egressGate.enabled)")
 executor = KubernetesJobExecutor(client=SimpleNamespace(), egress_gate=gate if gated else None)
 spec = StageJobSpec(run_id=name, project_slug="proof", namespace="choregos", runner_image=image,
-                    api_url="http://tranibor-api:8000", run_token="unused")
+                    api_url="http://tranibor-api:8001", run_token="unused")
 job = executor._job(spec, name)
 pod = job["spec"]["template"]["spec"]
 runner = next(c for c in pod["containers"] if c["name"] == "runner")
