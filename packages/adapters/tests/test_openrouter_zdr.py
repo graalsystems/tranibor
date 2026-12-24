@@ -53,6 +53,9 @@ async def test_a_twin_exists_only_for_a_model_with_an_endpoint_that_keeps_nothin
         "openrouter-zdr/prime-intellect/intellect-4",
         "openrouter/google/gemini-3.7-flash",
         "openrouter/google/gemini-nano-banana-3",
+        "openrouter/google/lyria-3-clip-preview",
+        "openrouter/google/lyria-3-pro-preview",
+        "openrouter/google/lyria-4",
         "openrouter/prime-intellect/intellect-4",
         "openrouter/prime-intellect/intellect-4:free",
     ]
@@ -129,6 +132,27 @@ async def test_a_free_model_with_a_zero_retention_endpoint_has_a_free_twin_until
     assert charged.free is False and charged.input_cost_per_1k == 0.001
 
 
+@pytest.mark.parametrize("headline", ["0", "0.000001"])
+async def test_a_twin_of_a_model_billed_per_request_is_not_free(headline: str) -> None:
+    endpoints = {"data": [row("a/b", "0", "0", request="0.04")]}
+    models = await listed(endpoints, one_model("a/b", headline, headline))
+    twin = models["openrouter-zdr/a/b"]
+    assert twin.free is False
+    assert twin.input_cost_per_1k == (None if headline == "0" else 0.001)
+
+
+async def test_a_twin_of_a_music_model_has_no_token_price() -> None:
+    models = await listed({"data": [row("google/lyria-4", "0", "0")]})
+    twin = models["openrouter-zdr/google/lyria-4"]
+    assert twin.free is False and twin.input_cost_per_1k is None and twin.output_cost_per_1k is None
+
+
+async def test_the_providers_own_routers_are_never_entries_nor_twins() -> None:
+    endpoints = {"data": [row("openrouter/free", "0", "0"), row("openrouter/new-router", "0", "0")]}
+    listing = {"data": [*LIST["data"], *one_model("openrouter/new-router", "0", "0")["data"]]}
+    assert not [name for name in await listed(endpoints, listing) if "/openrouter/" in name]
+
+
 @pytest.mark.parametrize(
     "answer",
     [
@@ -146,14 +170,14 @@ async def test_a_list_that_cannot_be_read_gives_no_twin_and_does_not_fail_the_li
 ) -> None:
     wire = Wire({MODELS: (200, LIST), ZDR: answer})
     names = sorted(m.model_name for m in await gateway(wire).list_models())
-    assert len(names) == 4 and not [n for n in names if n.startswith("openrouter-zdr/")]
+    assert len(names) == 7 and not [n for n in names if n.startswith("openrouter-zdr/")]
 
 
 async def test_a_network_error_on_the_list_gives_no_twin() -> None:
     import httpx
 
     wire = Wire({MODELS: (200, LIST), ZDR: httpx.ConnectError("down")})
-    assert len(await gateway(wire).list_models()) == 4
+    assert len(await gateway(wire).list_models()) == 7
 
 
 async def test_a_row_that_is_not_the_documented_shape_is_skipped() -> None:
@@ -171,7 +195,7 @@ async def test_a_listing_error_of_the_models_is_still_an_error() -> None:
 
 async def test_the_test_counts_a_model_once() -> None:
     wire = Wire({MODELS: (200, LIST), ZDR: (200, ENDPOINTS), ("GET", "/api/v1/keys"): (200, {})})
-    assert (await gateway(wire).test())["models"] == 4
+    assert (await gateway(wire).test())["models"] == 7
 
 
 async def test_an_id_with_a_routing_suffix_is_never_an_entry() -> None:
