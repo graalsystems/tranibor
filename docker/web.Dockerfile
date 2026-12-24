@@ -60,11 +60,13 @@ ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1
 RUN apt-get update && apt-get upgrade -y --no-install-recommends && rm -rf /var/lib/apt/lists/* \
  && rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 WORKDIR /app
-# What `next start` needs, and nothing else: the build, the manifest, and the config —
-# which carries the CSP headers and the `/api/v1` relay, so it is not optional.
+# What `next start` needs, and nothing else: the build, the manifest, the config —
+# which carries the CSP headers and the `/api/v1` relay, so it is not optional — and `public/`,
+# the files served as they are (the service worker of Web Push, the web app manifest, the icon).
 COPY --from=builder --chown=1000:1000 /app/apps/web/.next ./.next
 COPY --from=builder --chown=1000:1000 /app/apps/web/package.json ./package.json
 COPY --from=builder --chown=1000:1000 /app/apps/web/next.config.mjs ./next.config.mjs
+COPY --from=builder --chown=1000:1000 /app/apps/web/public ./public
 COPY --from=deps-prod --chown=1000:1000 /app/apps/web/node_modules ./node_modules
 COPY --from=builder --chown=1000:1000 /app/packages/contracts/ts ../../packages/contracts/ts
 USER 1000
