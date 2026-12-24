@@ -6,6 +6,8 @@ from __future__ import annotations
 import argparse
 import asyncio
 import contextlib
+import signal
+from datetime import timedelta
 from typing import Any, TypedDict
 
 from tranibor_api.logging import configure_logging, get_logger
@@ -232,6 +234,7 @@ def build_workers(client: Any, queues: list[str], settings: OrchestratorSettings
             workflows=workflows if queue == "orchestrator" else [],
             activities=activities_for(queue),
             interceptors=[OutageInterceptor()],
+            graceful_shutdown_timeout=timedelta(seconds=settings.worker_graceful_shutdown_s),
             **concurrency_options(settings),
         )
         for queue in queues
@@ -243,6 +246,28 @@ async def _cancelled(task: asyncio.Task[None]) -> None:
     task.cancel()
     with contextlib.suppress(asyncio.CancelledError):
         await task
+
+
+def stop_on_signals() -> asyncio.Event:
+    """Set when the process is told to stop (`SIGTERM`, what a release sends a pod, or `SIGINT`)."""
+    stop = asyncio.Event()
+    loop = asyncio.get_running_loop()
+    for told in (signal.SIGTERM, signal.SIGINT):
+        loop.add_signal_handler(told, stop.set)
+    return stop
+
+
+async def drain_when_told(workers: list[Any], stop: asyncio.Event) -> None:
+    """Runs until `stop`, then shuts every queue's worker down at once, not one after the other: the pod's
+    grace period covers one drain, not one per queue.
+
+    A worker told to stop takes no more work, lets what runs finish for `worker_graceful_shutdown_s`, then
+    cancels it and says so to Temporal, which hands it to another worker at once. A process that dies
+    without saying anything is only noticed at the activity's heartbeat or time limit, minutes later."""
+    await stop.wait()
+    logger.info("workers draining", workers=len(workers))
+    await asyncio.gather(*(worker.shutdown() for worker in workers))
+    logger.info("workers drained")
 
 
 async def run_worker(queues: list[str]) -> None:
@@ -273,6 +298,7 @@ async def run_worker(queues: list[str]) -> None:
     security.refuse_clear_in_production(settings.env)
     client = await connect_temporal(settings.temporal_address, settings.temporal_namespace, security=security)
     workers = build_workers(client, queues, settings)
+    stop = stop_on_signals()
     logger.info(
         "workers started",
         queues=queues,
@@ -300,7 +326,7 @@ async def run_worker(queues: list[str]) -> None:
             await start_memory_loops()
             await start_knowledge_sync_loops()
             await run_start_hooks(client)
-        await asyncio.Future()
+        await drain_when_told(workers, stop)
 
 
 def main() -> None:

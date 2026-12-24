@@ -34,6 +34,7 @@ spec:
     spec:
       enableServiceLinks: false
       serviceAccountName: choregos-orchestrator
+      terminationGracePeriodSeconds: {{ int $root.Values.terminationGracePeriodSeconds }}
       {{- include "tranibor.imagePullSecrets" $ | nindent 6 }}
       {{- include "tranibor.antiAffinity" (dict "global" $root.Values.global "labels" (dict "app.kubernetes.io/component" "orchestrator" "tranibor/queue" .name)) | nindent 6 }}
       # A node that disappears (spot eviction, hardware failure) is only noticed after about
