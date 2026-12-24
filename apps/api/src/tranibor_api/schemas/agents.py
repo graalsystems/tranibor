@@ -797,6 +797,8 @@ class AgentEvaluation(Dto):
     budget_usd: float
     started_by: str | None = None
     started_at: datetime
+    #: A case ran on a model the revision's profiles no longer name in that project.
+    model_changed: bool = False
     cases: list[AgentEvaluationCase] = Field(default_factory=list)
 
 

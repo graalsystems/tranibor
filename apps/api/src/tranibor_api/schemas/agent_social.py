@@ -24,6 +24,7 @@ AgentNotificationKind = Literal[
     "suspended",
     "eval_refused",
     "now_responsible",
+    "model_changed",
 ]
 
 
