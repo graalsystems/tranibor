@@ -5,46 +5,18 @@
  * English: the keys of one area repeat their prefix from line to line; neighbours share it, and the module
  * puts the whole keys back together when it loads.
  *
- * `lib/i18n/messages/<area>.fr.ts` repeats every key of `<area>.en.ts` (about 7,000 keys, 200 kB of the
- * French chunk). The English module ships with every page anyway, and its keys are in source order, so the
- * French module can name each message by the position of its key there: this loader, run by the bundler
- * only (`next.config.mjs`, `turbopack.rules`), writes `12: "…"` where the source says `"agents.x": "…"`,
- * and rebuilds the keyed record from `Object.keys(english)` when the module loads. The source, the types,
- * the tests and the catalogue checks still read the keyed module.
+ * French: `lib/i18n/fr.ts` and `messages/<area>.fr.ts` repeat every key of their English module. The
+ * English module ships with every page anyway, and its keys are in source order, so a French module can be
+ * the list of its messages in that order: `["…", "…"]` where the source says `"agents.x": "…"`, the keyed
+ * record rebuilt from `Object.keys(english)` when the module loads.
  *
- * It refuses a module it does not recognise rather than ship a wrong catalogue: a French key the English
- * module lacks, a French module without its `export const <area>: Record<keyof typeof english, string>`.
+ * This loader is run by the bundler only (`next.config.mjs`, `turbopack.rules`): the source, the types, the
+ * tests and the catalogue checks still read the keyed module. It refuses a module it does not recognise
+ * rather than ship a wrong catalogue: a French key the English module lacks or the reverse, an entry that
+ * is neither `"key": value` nor a `...spread`.
  */
 import { readFileSync } from "node:fs";
 import ts from "typescript";
-
-const FRENCH_KEY = /^(\s*)"([^"\\]+)":/gm;
-const IMPORT = /^import type \{ (\w+) as english \} from "(\.\/[\w.]+\.en)";$/m;
-
-/** The French module's source, its keys turned into the positions of the English keys. */
-export function indexCatalogue(source, englishSource, path = "a French message module") {
-  const order = new Map();
-  for (const match of englishSource.matchAll(FRENCH_KEY)) {
-    if (!order.has(match[2])) order.set(match[2], order.size);
-  }
-  const imported = IMPORT.exec(source);
-  if (!imported) throw new Error(`${path}: no \`import type { <area> as english }\` line`);
-  const area = imported[1];
-  const head = `export const ${area}: Record<keyof typeof english, string> = {`;
-  if (!source.includes(head)) throw new Error(`${path}: no \`${head}\``);
-  const indexed = source
-    .replace(imported[0], `import { ${area} as english } from "${imported[2]}";`)
-    .replace(head, "const indexed: Record<number, string> = {")
-    .replace(FRENCH_KEY, (_, indent, key) => {
-      const index = order.get(key);
-      if (index === undefined) throw new Error(`${path}: the key "${key}" is not in the English module`);
-      return `${indent}${index}:`;
-    });
-  return (
-    `${indexed}\n` +
-    `export const ${area} = Object.fromEntries(Object.keys(english).map((key, index) => [key, indexed[index]])) as Record<keyof typeof english, string>;\n`
-  );
-}
 
 /**
  * The object literal a catalogue module declares: its parts in source order, each a `...spread` or a run of
@@ -79,6 +51,34 @@ function catalogue(source, path) {
 /** The source with its message object replaced by `members`. */
 function replaced(source, { start, end }, members) {
   return `${source.slice(0, start)}{${members.join(", ")}}${source.slice(end)}`;
+}
+
+const IMPORT = /^import type \{ (?:(\w+) as english|Messages) \} from "(\.\/(?:[\w.]+\.)?en)";$/m;
+
+/** The French module's source, its entries turned into the list of its messages in the English order. */
+export function indexCatalogue(source, englishSource, path = "a French message module") {
+  const imported = IMPORT.exec(source);
+  if (!imported) throw new Error(`${path}: no \`import type\` line naming its English module`);
+  const french = catalogue(source, path);
+  const english = catalogue(englishSource, `${path} (English)`);
+  const values = new Map(french.entries.map((entry) => [entry.key, entry.value]));
+  const list = english.entries.map(({ key }) => {
+    const value = values.get(key);
+    if (!value) throw new Error(`${path}: the key "${key}" has no French message`);
+    values.delete(key);
+    return value.getText(french.file);
+  });
+  const [extra] = values.keys();
+  if (extra !== undefined) throw new Error(`${path}: the key "${extra}" is not in the English module`);
+  // `lib/i18n/fr.ts` imports the type `Messages`; the value it needs is `en`.
+  const name = imported[1] ?? "en";
+  const spreads = french.spreads.map((name) => `...${name}`);
+  const code = replaced(source, french, ["...named([\n" + list.join(",\n") + "\n])", ...spreads]).replace(
+    imported[0],
+    `import { ${name} as english } from "${imported[2]}";${imported[1] ? "" : `\n${imported[0]}`}`,
+  );
+  // The module's own keys are the English ones that none of its spreads bring, in the English order.
+  return `${code}\nfunction named(values) {\n  const spreads = [${french.spreads.join(", ")}];\n  const keys = Object.keys(english).filter((key) => !spreads.some((spread) => key in spread));\n  if (keys.length !== values.length) throw new Error("a message catalogue does not match its English one");\n  return Object.fromEntries(values.map((value, index) => [keys[index], value]));\n}\n`;
 }
 
 /** A key is `<prefix><name>`: the prefix up to its last dot, which its neighbours share. */
@@ -127,7 +127,7 @@ export function groupCatalogue(source, path = "an English message module") {
 /** The webpack loader Turbopack runs on the message modules. */
 export default function catalogueLoader(source) {
   if (this.resourcePath.endsWith("en.ts")) return groupCatalogue(source, this.resourcePath);
-  const englishPath = this.resourcePath.replace(/\.fr\.ts$/, ".en.ts");
+  const englishPath = this.resourcePath.replace(/fr\.ts$/, "en.ts");
   this.addDependency(englishPath);
   return indexCatalogue(source, readFileSync(englishPath, "utf8"), this.resourcePath);
 }

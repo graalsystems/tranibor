@@ -79,6 +79,7 @@ describe("the French message modules without their keys", () => {
 
     const code = indexCatalogue(source, englishSource);
     expect(load(code, english)[area]).toEqual(french[area]);
+    expect(Object.keys(load(code, english)[area] as object)).toEqual(Object.keys(english[area] as object));
     for (const key of Object.keys(french[area]!)) expect(code).not.toContain(`"${key}"`);
   });
 
@@ -87,7 +88,7 @@ describe("the French message modules without their keys", () => {
     const french =
       'import type { demo as english } from "./demo.en";\n\n' +
       'export const demo: Record<keyof typeof english, string> = {\n  "demo.two": "Deux", // lang: fr-ok\n};\n';
-    expect(() => indexCatalogue(french, english)).toThrow(/demo\.two/);
+    expect(() => indexCatalogue(french, english)).toThrow(/demo\.one/);
   });
 
   it("refuses a module that is not a French message module", () => {

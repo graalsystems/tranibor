@@ -44,7 +44,7 @@ const nextConfig = {
       ? {}
       : { resolveAlias: { "@/mocks/data": "./src/mocks/absent.ts", "@/mocks/live": "./src/mocks/absent.ts" } }),
     // The message modules ship shorter than they are written (#2717, ADR 0274): the English keys share their
-    // prefix, and the French ones are the position of their key in the English module, which ships anyway.
+    // prefix, and the French ones are a list in the order of the English keys, which ship anyway.
     // `scripts/catalogue-loader.mjs`.
     rules: {
       "*.ts": {
