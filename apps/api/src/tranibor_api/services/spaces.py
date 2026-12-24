@@ -36,8 +36,11 @@ from tranibor_core import utcnow
 from ..db.models import ArtifactSchedule, EventRule, Membership, Organization, Project, TaskSubscription, User
 from ..db.session import in_platform_scope
 from ..errors import ApiError
+from ..logging import get_logger
 from ..personal_installation import sole_member
 from ..schemas.spaces import SpaceState
+
+log = get_logger("tranibor.spaces")
 
 #: The kind of a space's row, and of a team's project (`db.models.projects.PROJECT_KINDS`). Read here only.
 PERSONAL: Final = "personal"
@@ -321,14 +324,21 @@ async def space_of(session: AsyncSession, organisation: Organization, user: User
     Every member has one since S105-03 (created with the membership, and by the migration for those before),
     so this is a read. A member whose space is still missing (a membership written by an extension that does
     not call `ensure_for_membership` yet, or by a replica of the previous release during an upgrade) gets it
-    created here rather than a failure: a member is never refused their own space."""
+    created here rather than a failure: a member is never refused their own space. The warning
+    `spaces.created_on_read` names the organisation and the person, so the path that skipped it is found."""
     async with in_platform_scope(session):
         if not await _is_member(session, organisation, user):
             # A former member's space is kept frozen for the organisation's window: nothing of it starts.
             if not user.is_service and await _find(session, organisation, user) is not None:
                 raise SpaceFrozenError()
             raise NotAMemberError(organisation, user)
-        return await _read_or_create(session, organisation, user)
+        space = await _find(session, organisation, user)
+        if space is None:
+            # A membership written without `memberships.after_membership_started`: said, so that the path that
+            # skipped it is found, and the space created all the same.
+            log.warning("spaces.created_on_read", org=organisation.slug, user=user.id)
+            space = await _read_or_create(session, organisation, user)
+        return space
 
 
 # -- a space follows its member (ADR 0348 §10, S105-09) ---------------------------------------------------

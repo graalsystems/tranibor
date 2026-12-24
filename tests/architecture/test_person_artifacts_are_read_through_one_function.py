@@ -410,9 +410,9 @@ USES: dict[str, dict[str, frozenset[str]]] = {
         ),
     },
     "services/artifact_grants.py": {
-        "routers/admin.py": frozenset({"forget_member"}),
-        "routers/auth.py": frozenset({"forget_member"}),
         "routers/person_artifacts.py": frozenset({"grants_of", "publish", "share", "unshare"}),
+        # S105-16: what every ending of a membership takes with it
+        "services/memberships.py": frozenset({"forget_member"}),
         "services/org_groups.py": frozenset({"forget_group"}),
         # ADR 0313: a project erased for good is named by no grant any more
         "services/project_erasure.py": frozenset({"forget_project"}),

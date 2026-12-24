@@ -83,8 +83,7 @@ from ..services.api_tokens import api_token_dto, linked_projects
 from ..services.assistant_delegations import Consented, PendingConsent, read_consent_ticket
 from ..services.avatars import avatar_url
 from ..services.identity_relink import RESERVED_PREFIXES, normalised_issuer, placeholder, relink_candidates
-from ..services.responsibility import MEMBERSHIP_REMOVED, ROLE_LOWERED, release_after_membership
-from ..services.spaces import ensure_for_membership
+from ..services.memberships import after_membership_ended, after_membership_started, after_role_changed
 from ..tenant_host import TenantDoor, tenant_door
 from ..tenant_sign_in import OidcProvider, SignInHint, TenantSignIn, email_domain, resolve
 
@@ -954,13 +953,13 @@ async def _map_groups_to_roles(
             )
             await session.flush()
             # A member's space comes with the membership, in the same transaction (ADR 0348 §3).
-            await ensure_for_membership(session, org, user)
+            await after_membership_started(session, org, user)
         elif ecraser and existing.role != roles[org.slug]:
             # The role follows the provider, the provenance does not: a manual row stays manual.
             existing.role = str(roles[org.slug])
-            # A role that changed may take `item:control` away: what the person held where they no longer
-            # may hold it is released in the same transaction (ADR 0247 §6).
-            await release_after_membership(session, None, org.id, user.id, reason=ROLE_LOWERED)
+            # As an administrator's change does: the agents they can no longer manage handed over, what they
+            # may no longer hold released (`services.memberships`).
+            await after_role_changed(session, None, org, user.id)
     if ecraser:
         await _revoke_unmapped_memberships(session, user, set(roles), only_org=only_org)
 
@@ -1021,21 +1020,10 @@ async def _revoke_unmapped_memberships(
             canal="oidc",
             reason="no identity-provider group maps to this organisation any more",
         )
-        await release_after_membership(session, None, row.org_id, user.id, reason=MEMBERSHIP_REMOVED)
-        # As an administrator's removal does: what they shared stops being shared (ADR 0295 §7).
-        from ..services.artifact_grants import forget_member
-
-        await forget_member(session, None, row.org_id, user.id)
-        # And what they lent is withdrawn, which they could no longer do themselves (#3174).
-        from ..services.lent_subscriptions import withdraw_on_leaving
-
-        await withdraw_on_leaving(session, None, row.org_id, user.id)
-        # And their space there freezes, as on an administrator's removal (ADR 0348 §10).
         organisation = await session.get(Organization, row.org_id)
         if organisation is not None:
-            from ..services.spaces import freeze
-
-            await freeze(session, organisation, user)
+            # As an administrator's removal does, their agents included (`services.memberships`).
+            await after_membership_ended(session, None, organisation, user.id)
 
 
 async def _same_organisation(session: Any, first: str, second: str) -> bool:
