@@ -52,6 +52,7 @@ from ..temporal import (
     stop_tracker_reconciliation,
 )
 from .artifact_grants import forget_project
+from .run_audit import summarise_before_erasure
 from .spaces import capabilities
 from .task_erasure import erase_work_item_artifacts
 
@@ -189,6 +190,7 @@ async def erase_project(
     async with in_platform_scope(session):
         # The bytes first, all or nothing (ADR 0295): a file the store keeps fails the call before a row goes.
         files = await erase_work_item_artifacts(session, items, principal, why="project_erased")
+        await summarise_before_erasure(session, project.id)
         cost_lines = await _count(session, CostLedger, CostLedger.project_id == project.id)
         await session.execute(
             update(CostLedger)

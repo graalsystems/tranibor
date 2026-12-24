@@ -17,8 +17,9 @@ administrators see team totals only.
 ## Decision
 
 1. **One row per gesture**, ids and closed values in the payload: `conversation.create`, `.delete`, `.stop`,
-   `.model`, `assistant.memory.edit`, `.erase`, `.export`, `assistant.task.update`, `.delete`. Target: the
-   discussion, or the assistant installation. No title, no text, no subject.
+   `.model`, `assistant.memory.edit`, `.erase`, `.export`, `assistant.task.update`, `.delete`, and
+   `space_automation.pause`, `.resume`, `.delete` (an automation switched or removed from the person's own space,
+   ADR 0348 §8). Target: the discussion, the assistant installation or the automation. No title, no text, no subject.
 2. **No row for a rename** (a title is content, and the gesture carries no risk), a pin, an effort, a message or a
    turn (the turns are booked in the cost ledger). No row for a purge by retention: it is nobody's gesture.
 3. **One row per discussion opened**, not one per day or per person: about a hundred a month today, thousands

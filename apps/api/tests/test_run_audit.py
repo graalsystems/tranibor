@@ -159,6 +159,16 @@ async def test_a_run_longer_than_the_recent_window_is_left_to_the_retention(
         assert run is not None and run.finish_audited_at is None
 
 
+async def test_an_erasure_writes_the_runs_the_pass_had_not_written(project: dict[str, Any]) -> None:
+    fresh = await ended(project, ago=timedelta(seconds=5), spend_collected=False)
+    old = await ended(project, ago=run_audit.RECENT + timedelta(days=1))
+    open_run = await a_run(project)
+    async with session_scope(orgs="*") as session:
+        assert await run_audit.summarise_before_erasure(session, project["id"]) == 1
+    assert [e.target_id for e in await entries()] == [fresh]
+    assert old != fresh and open_run != fresh
+
+
 async def test_a_run_of_a_personal_space_names_nobody_and_nothing_of_theirs(
     project: dict[str, Any],
 ) -> None:

@@ -201,6 +201,22 @@ async def summarise_each(run_ids: list[str], *, backfilled: bool, scope: Scope =
     return written
 
 
+async def summarise_before_erasure(session: AsyncSession, project_id: str) -> int:
+    """The runs of a project or a space about to be erased that the pass has not written yet: written in the
+    erasure's own transaction, or their rows go with no entry. Within `RECENT`, as the pass."""
+    ids = (
+        await session.execute(
+            select(Run.id)
+            .where(Run.project_id == project_id, *unsummarised(), ended_at() >= utcnow() - RECENT)
+            .order_by(ended_at())
+        )
+    ).scalars()
+    written = 0
+    for run_id in ids.all():
+        written += await summarise(session, run_id)
+    return written
+
+
 async def record_finished(
     *, now: datetime | None = None, limit: int = 200, scope: Scope = session_scope
 ) -> int:

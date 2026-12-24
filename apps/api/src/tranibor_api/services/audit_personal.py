@@ -1,9 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 """Who did a personal gesture is for that person alone, at the reading layer (ADR 0359).
 
-A conversation opened or deleted, a person's memory corrected or exported: each leaves an audit row, and
-the row names its actor, because the chain is the evidence and the export to a SIEM carries it. Whoever reads
-the log through the platform and is not that person sees the gesture and not who made it.
+A conversation opened or deleted, a person's memory corrected or exported, an automation of theirs paused:
+each leaves an audit row, and the row names its actor, because the chain is the evidence and the export to a
+SIEM carries it. Whoever reads the log through the platform and is not that person sees the gesture and not
+who
+made it.
 
 This masks what the platform shows. It hides nothing from somebody who holds the database or the export."""
 
@@ -29,6 +31,10 @@ PERSONAL_ACTIONS = frozenset(
         "assistant.task.update",
         "assistant.task.delete",
         "assistant.erasure.by_user",
+        # Their own automations, switched or removed from their space (ADR 0348 §8).
+        "space_automation.pause",
+        "space_automation.resume",
+        "space_automation.delete",
     }
 )
 #: `artifact.erase` is personal when the person's deletion of a discussion took the artifact with it: its row

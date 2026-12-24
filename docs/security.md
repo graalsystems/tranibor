@@ -826,7 +826,7 @@ several organisations this ends them everywhere.
 A person's own use leaves one audit row per gesture, with ids and values from closed lists, never a title, a
 message, a file name in the payload of these rows, a memory's text or its subject: a discussion opened,
 deleted, its turn stopped, its model changed; the person's memory of an assistant corrected, erased, exported;
-their task subscriptions. A rename, a pin, an effort and each message leave none. A discussion that retention
+their task subscriptions; an automation paused, resumed or deleted in their own space. A rename, a pin, an effort and each message leave none. A discussion that retention
 purges leaves none either: it is nobody's gesture.
 
 **Who sees who.** Where the platform shows the log (`GET /audit`, one entry, the MCP tool `admin_list_audit`, a

@@ -26,7 +26,8 @@ hand. Removing it would also have removed the only account of what the run did.
 - The entry holds names, ids and figures: agent and version, work item, step, stage, model, who it acted for,
   status, duration, cost, tokens, the number of platform tool calls, and the external writes counted by
   `connector.operation` (at most 50 names). Never a prompt, an argument or a message.
-- It is written at least a minute after the end, and waits up to 15 minutes for the run's spend.
+- It is written at least a minute after the end, and waits up to 15 minutes for the run's spend. The erasure of
+  a project or of a member's space writes, in its own transaction, the entries the pass had not written yet.
 
 ### 2. Personal use is for that person alone
 
