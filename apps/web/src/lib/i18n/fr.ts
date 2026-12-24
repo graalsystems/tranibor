@@ -394,7 +394,7 @@ export const fr: Messages = {
   "ask.plusWarn": "Ajouter, {missing} à connecter", // lang: fr-ok
   "ask.plusMention": "Mentionner un objet", // lang: fr-ok
   "ask.research.off": "Retirer Recherche", // lang: fr-ok
-  "ask.attachHint": "Déposez, collez ou joignez des documents et des images (PNG, JPEG, WebP, GIF) : 10 Mo au plus chacun, 20 par discussion.", // lang: fr-ok
+  "ask.attachHint": "Déposez, collez ou joignez des documents et des images (PNG, JPEG, WebP, GIF) : 25 Mo au plus chacun, 20 par discussion.", // lang: fr-ok
   "ask.dropHere": "Déposez les fichiers pour les joindre", // lang: fr-ok
   "ask.fileUploading": "Envoi…", // lang: fr-ok
   "ask.fileReading": "Lecture…", // lang: fr-ok

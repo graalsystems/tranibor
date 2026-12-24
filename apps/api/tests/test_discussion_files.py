@@ -165,10 +165,10 @@ async def test_the_size_and_the_count_are_limited(
 
     await _agent(client)
     conversation = await _open("northwind", admin)
-    big = b"x" * (discussion_files.MAX_FILE_BYTES + 1)
+    big = b"x" * (discussion_files.max_file_bytes() + 1)
     assert (await _upload(client, conversation, "big.txt", big)).status_code == 413
     assert (
-        await _upload(client, conversation, "ok.txt", b"x" * discussion_files.MAX_FILE_BYTES)
+        await _upload(client, conversation, "ok.txt", b"x" * discussion_files.max_file_bytes())
     ).status_code in (201,)
     for number in range(discussion_files.MAX_FILES - 1):
         sent = await _upload(client, conversation, f"n{number}.txt", f"note {number}".encode())
@@ -588,3 +588,83 @@ async def test_the_retention_loop_erases_the_files_too(
 
     (erase,) = list(await _rows(AuditLog, action="conversation.file.erase"))
     assert erase.actor_kind == "system" and erase.payload["why"] == "retention"
+
+
+# ───────────────────────── tables, the size setting, what was not read ─────────────────────────
+
+
+async def test_a_csv_is_read_as_a_table_and_what_it_left_out_is_said(
+    client: AsyncClient,
+    admin: str,
+    project: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from tranibor_api.config import reset_settings_cache
+    from tranibor_api.db.models import KnowledgeDocument
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services import discussion_files
+
+    monkeypatch.setenv("TRANIBOR_KNOWLEDGE_XLSX_ROWS_PER_SHEET", "2")
+    reset_settings_cache()
+    await _agent(client)
+    conversation = await _open("northwind", admin)
+    export = "compte;libellé;montant\n601;Achats;1 250,50\n602;=SUM(A1:A9);3\n603;Autre;4\n".encode("cp1252")
+    sent = await _upload(client, conversation, "ledger.csv", export)
+    assert sent.status_code == 201, sent.text
+    (file,) = sent.json()["items"]
+    assert file["state"] == "ready", file
+    async with session_scope(orgs="*") as session:
+        document = await session.get(KnowledgeDocument, file["id"])
+        assert document is not None
+        await session.refresh(document, ["markdown"])
+        markdown, warnings = document.markdown or "", document.warnings
+        note = await discussion_files.attachment_note(session, conversation, [file["id"]])
+    assert "| compte | libellé | montant |" in markdown  # lang: fr-ok
+    assert "| 601 | Achats | 1 250,50 |" in markdown
+    assert "=SUM(A1:A9)" in markdown, "a cell is data: kept as it is written, never computed"
+    assert warnings == ["1 more rows not read (the first 2 are kept)"]
+    assert "Not read: 1 more rows not read" in note and discussion_files.NOT_READ_ASK in note
+    reset_settings_cache()
+
+
+@pytest.mark.parametrize(
+    ("name", "data"),
+    [
+        ("t.tsv", b"a\tb\n1\t2\n"),
+        ("u.csv", "a\tb\n1\t2\n".encode("utf-16")),
+        ("c.csv", b'a,b\n"1",2\n'),
+    ],
+)
+async def test_the_separator_and_the_encoding_of_an_export_are_read(name: str, data: bytes) -> None:
+    from tranibor_api.knowledge.formats import accept
+    from tranibor_api.knowledge.tables import table_to_markdown
+
+    accepted = accept(name, data, tables=True)
+    markdown, warnings = table_to_markdown(data, accepted.extension, 10)
+    assert "| a | b |" in markdown and "| 1 | 2 |" in markdown and not warnings
+
+
+async def test_a_knowledge_base_still_takes_no_csv() -> None:
+    from tranibor_api.knowledge.formats import DocumentRefusedError, accept
+
+    with pytest.raises(DocumentRefusedError):
+        accept("figures.csv", b"a,b\n1,2\n")
+
+
+async def test_the_largest_file_is_a_setting(
+    client: AsyncClient,
+    admin: str,
+    project: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from tranibor_api.config import reset_settings_cache
+
+    await _agent(client)
+    conversation = await _open("northwind", admin)
+    between = b"x" * (11 * 1024 * 1024)
+    assert (await _upload(client, conversation, "eleven.txt", between)).status_code == 201, "25 by default"
+    monkeypatch.setenv("TRANIBOR_DISCUSSION_FILE_MAX_MIB", "1")
+    reset_settings_cache()
+    refused = await _upload(client, conversation, "two.txt", b"y" * (2 * 1024 * 1024))
+    assert refused.status_code == 413 and "1 MiB" in refused.text, refused.text
+    reset_settings_cache()

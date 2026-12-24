@@ -294,7 +294,8 @@ there: `tranibor items action WORK_ITEM mark_agent_ready` says so and points to 
 
 In the workspace, `/attach PATH...` in the composer (quote a path holding spaces) adds the files to the
 **discussion**: they go with your next message, and the assistant reads them (a discussion takes `docx`,
-`pptx`, `xlsx`, `pdf`, `md`, `txt`, `html`, `yaml`, `json` and `toml` files, 10 MiB each, 20 per discussion;
+`pptx`, `xlsx`, `pdf`, `md`, `txt`, `html`, `yaml`, `json`, `toml`, `csv` and `tsv` files, 25 MiB each, 20
+per discussion;
 a file that breaks a limit is refused before anything is sent). With no discussion open yet, `/attach`
 opens one. `/attach --ticket PATH...` hands the files to a work item
 instead, or choose **Attach a file to the work item in focus** in the palette (it asks for the path). The work

@@ -7,8 +7,8 @@
 import { ApiError } from "./api";
 import type { MessageKey } from "./i18n/en";
 
-/** At most this many bytes in one file (10 MiB, ADR 0237 §1). */
-export const MAX_FILE_BYTES = 10 * 1024 * 1024;
+/** At most this many bytes in one file: the API's default (`TRANIBOR_DISCUSSION_FILE_MAX_MIB`, ADR 0237 §1). */
+export const MAX_FILE_BYTES = 25 * 1024 * 1024;
 /** At most this many files in one discussion (ADR 0237 §1). */
 export const MAX_FILES = 20;
 /**
@@ -29,6 +29,8 @@ export const DISCUSSION_EXTENSIONS = [
   "yml",
   "json",
   "toml",
+  "csv",
+  "tsv",
 ] as const;
 
 /**

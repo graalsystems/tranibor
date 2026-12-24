@@ -2982,7 +2982,7 @@ async def test_attach_refuses_at_the_drop_a_type_a_size_and_a_twenty_first_file(
     image = tmp_path / "logo.png"
     image.write_bytes(b"x")
     big = tmp_path / "big.pdf"
-    big.write_bytes(b"x" * (10 * 1024 * 1024 + 1))
+    big.write_bytes(b"x" * (25 * 1024 * 1024 + 1))
     fine = tmp_path / "fine.md"
     fine.write_bytes(b"x")
     app = make_app(conversation=CID)
