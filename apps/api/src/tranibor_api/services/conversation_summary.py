@@ -17,19 +17,21 @@ from ..config import get_settings
 from ..db.models import AgentSessionRecord
 from ..db.session import outside_the_transaction
 from ..logging import get_logger
-from .conversation_turns import SUMMARY_MODEL_CHARS, SummaryWriter
+from .conversation_turns import SUMMARY_MODEL_CHARS, TRANSCRIPT_CHARS, SummaryWriter
 
 log = get_logger(__name__)
 
 #: Named in the request, so a gateway (and a test) can tell it from the turn's own calls.
 PURPOSE = "conversation_summary"
-SUMMARY_TOKENS = 700
-TRANSCRIPT_CHARS = 24_000
+#: Room for `SUMMARY_MODEL_CHARS` in any language.
+SUMMARY_TOKENS = 2000
 INSTRUCTION = (
     "Summarise the earlier part of a conversation between a person and an assistant, so that the "
-    "conversation can go on without it. Keep what the person asked, what was decided, the identifiers, "
-    f"names and figures that were mentioned, and what is still open. At most {SUMMARY_MODEL_CHARS // 8} "
-    "words, in the language of the person. Answer with the summary only."
+    "conversation can go on without it. Keep what the person asked and every decision taken; every figure "
+    "with its unit and what it measures, every name, identifier and date, written as they were; and every "
+    "question still open. Keep all of the summary so far that still holds, and say so when a later turn "
+    f"changes it. At most {SUMMARY_MODEL_CHARS // 8} words, in the language of the person. Answer with the "
+    "summary only."
 )
 
 

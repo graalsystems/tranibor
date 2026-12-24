@@ -436,6 +436,46 @@ async def test_after_a_compression_the_next_turns_do_not_compress_again() -> Non
     assert record.messages[:2] == head, "the cached prefix did not move"
 
 
+async def test_the_summary_is_written_from_whole_messages() -> None:
+    """A figure given in the middle of a long message reaches the model that summarises."""
+    from tranibor_api.db.models import AgentSessionRecord
+    from tranibor_api.services.conversation_turns import compress_history
+
+    said: list[str] = []
+
+    async def writer(earlier: str, transcript: str) -> str | None:
+        said.append(transcript)
+        return "A summary."
+
+    record = AgentSessionRecord()
+    record.messages = _history(9, text_chars=400)
+    record.messages[1]["content"] = "context " * 100 + "the budget is 4217 euros " + "context " * 100
+    await compress_history(record, "next", threshold=200, writer=writer)
+    assert "the budget is 4217 euros" in said[0]
+    assert "characters left out" not in said[0], "nothing is cut while it all fits"
+
+
+async def test_what_the_summary_is_written_from_is_bounded_and_the_long_messages_lose_their_middle() -> None:
+    from tranibor_api.db.models import AgentSessionRecord
+    from tranibor_api.services.conversation_turns import TRANSCRIPT_CHARS, compress_history
+
+    said: list[str] = []
+
+    async def writer(earlier: str, transcript: str) -> str | None:
+        said.append(transcript)
+        return "A summary."
+
+    record = AgentSessionRecord()
+    record.messages = _history(12, text_chars=40_000)
+    record.messages[1]["content"] = "OPENING " + "q" * 40_000 + " CLOSING"
+    record.messages[2]["content"] = "A short decision: ship on Friday."
+    await compress_history(record, "next", threshold=200, writer=writer)
+    assert len(said[0]) <= TRANSCRIPT_CHARS + 2_000, "the labels and markers, no more"
+    assert "OPENING" in said[0] and "CLOSING" in said[0]
+    assert "A short decision: ship on Friday." in said[0], "a short message stays whole"
+    assert "characters left out" in said[0]
+
+
 def _make_history(turns: int, script_chars: int) -> list[dict[str, Any]]:
     messages: list[dict[str, Any]] = [{"role": "system", "content": "Be brief."}]
     for n in range(turns):

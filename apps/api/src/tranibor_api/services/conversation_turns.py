@@ -11,8 +11,10 @@ one turn at a time, and cancelling the one that runs.
   if that is not enough the oldest turns (never the last `KEEP_TURNS`) leave the history sent to the model
   and are replaced by ONE system message, the summary; they are dropped down to `COMPRESS_TARGET_SHARE` of the
   threshold, so the next turns do not compress again. The summary is written by the model, on the turn's
-  key (`conversation_summary.py`); when that call fails the DETERMINISTIC cut stands in (each message cut at
-  `LINE_CHARS`, the oldest lines dropped past `SUMMARY_CHARS`, with a marker saying so). The turns
+  key (`conversation_summary.py`), from the messages of the dropped turns, whole while they fit
+  `TRANSCRIPT_CHARS` together (past it the longest lose their middle); when that call fails the DETERMINISTIC
+  cut stands in (each message cut at `LINE_CHARS`, the oldest lines dropped past `SUMMARY_CHARS`, with a
+  marker saying so). The turns
   summarised are moved to `archived_messages`, which the person still reads and the model never sees.
 - One turn at a time: a turn takes the conversation's row (`SELECT … FOR UPDATE` on PostgreSQL), checks that
   no other turn holds the lease (`turn_lease_until`), takes the lease and the next turn number, and
@@ -81,7 +83,11 @@ RECEIPT_ARG_STRING_CHARS = 400
 KEEP_TURNS = 4
 RECEIPT_PREFIX = "[receipt:"
 RECEIPT_ARGS_CHARS = 80
-SUMMARY_MODEL_CHARS = 4000
+SUMMARY_MODEL_CHARS = 8000
+#: What the model that writes the summary is given of the dropped turns, all messages together (about
+#: 24 000 tokens): the bound on what that call costs, made every several turns (`COMPRESS_TARGET_SHARE`).
+TRANSCRIPT_CHARS = 96_000
+#: A line of the deterministic cut only; the model reads the messages whole (`_full_transcript`).
 LINE_CHARS = 200
 SUMMARY_CHARS = 2000
 SUMMARY_PREFIX = "Summary of the earlier conversation"
@@ -280,6 +286,43 @@ def _line(message: dict[str, Any]) -> str:
     return f"{message['role']}: {cut}"
 
 
+def _shares(sizes: list[int], budget: int) -> int:
+    """The length no text may pass for all of them to fit `budget` together: the short ones stay whole and
+    what they leave goes to the long ones."""
+    left = budget
+    for position, size in enumerate(ordered := sorted(sizes)):
+        each = left // (len(ordered) - position)
+        if size > each:
+            return each
+        left -= size
+    return max(sizes, default=0)
+
+
+def _without_middle(text: str, limit: int) -> str:
+    """`text` in at most about `limit` characters: its beginning and its end, what was left out said."""
+    if len(text) <= limit:
+        return text
+    head = limit * 2 // 3
+    tail = limit - head
+    return f"{text[:head]}\n[... {len(text) - limit} characters left out ...]\n{text[len(text) - tail :]}"
+
+
+def _full_transcript(turns: list[list[dict[str, Any]]], budget: int = TRANSCRIPT_CHARS) -> str:
+    """The dropped turns as the model that summarises them reads them: every message of the person and of the
+    assistant, whole while they fit `budget` together."""
+    said = [
+        (str(m["role"]), _line(m) if is_quoted(m) else str(m["content"]).strip())
+        for turn in turns
+        for m in turn
+        if m.get("role") in ("user", "assistant") and m.get("content")
+    ]
+    limit = _shares([len(text) for _, text in said], budget)
+    return "\n\n".join(
+        text if text.startswith(RECEIPT_PREFIX) else f"{role}: {_without_middle(text, limit)}"
+        for role, text in said
+    )
+
+
 def _receipt(name: str, arguments: str, size: int) -> str:
     shown = " ".join(arguments.split())
     shown = shown if len(shown) <= RECEIPT_ARGS_CHARS else shown[:RECEIPT_ARGS_CHARS] + "..."
@@ -409,7 +452,7 @@ async def compress_history(
     earlier = "\n".join(str(m["content"]).split("\n", 1)[1] for m in summaries if "\n" in str(m["content"]))
     lines = earlier.split("\n") if earlier else []
     lines.extend(_transcript(taken).split("\n"))
-    written = await writer(earlier, _transcript(taken)) if writer is not None else None
+    written = await writer(earlier, _full_transcript(taken)) if writer is not None else None
     if written and written.strip():
         content = f"{SUMMARY_PREFIX} (model-written):\n{written.strip()[:SUMMARY_MODEL_CHARS]}"
     else:
