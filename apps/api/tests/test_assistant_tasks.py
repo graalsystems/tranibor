@@ -628,14 +628,15 @@ async def test_a_run_is_refused_once_the_person_s_space_is_spent_across_installa
         # A recipe's run, booked in the space by no installation.
         session.add(CostLedger(project_id=space.id, kind="model", cost_usd=1.0, ts=utcnow()))
     before = len(await _runs())
-    refused = await mine.post(f"{TASKS}/morning_brief/run")
+    # The first run is still open: a click joins it (S105-08), so a new run is asked for with `again`.
+    refused = await mine.post(f"{TASKS}/morning_brief/run", params={"again": "true"})
     assert refused.status_code == 409 and "monthly cap across their space" in refused.text, refused.text
     assert len(await _runs()) == before
 
     assert (
         await client.put(f"{ORG}/space-policy", json={"month_cap_usd": None, "audience_groups": ["finance"]})
     ).status_code == 200
-    outside = await mine.post(f"{TASKS}/morning_brief/run")
+    outside = await mine.post(f"{TASKS}/morning_brief/run", params={"again": "true"})
     assert outside.status_code == 409 and "space policy" in outside.text, outside.text
     assert len(await _runs()) == before
 
@@ -689,7 +690,9 @@ async def test_the_spend_of_a_task_run_is_attributed_to_the_installation_and_sto
         assert (line.installation_id, line.user_id) == (installation, user.id)
         assert await month_spend(session, installation, user.id) == 1.5
         assert await month_spend(session, installation) == 1.5
-    refused = await mine.post(f"{TASKS}/morning_brief/run")
+    # The open run is answered whatever the month (it spends nothing new, ADR 0348 §9); another is refused.
+    assert (await mine.post(f"{TASKS}/morning_brief/run")).json()["work_item_id"] == run["work_item_id"]
+    refused = await mine.post(f"{TASKS}/morning_brief/run", params={"again": "true"})
     assert refused.status_code == 409 and "monthly budget" in refused.text
     other = await _subscriber(client, app, "other@northwind.dev")
     assert (await other.post(f"{TASKS}/morning_brief/run")).status_code == 201, "another person's month"
