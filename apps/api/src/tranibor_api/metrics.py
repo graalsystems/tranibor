@@ -50,6 +50,7 @@ from .metric_series import (  # noqa: F401 - the names `metrics` has always expo
     forget_series,
 )
 from .services.spaces import is_space, label
+from .usage_metrics import UsageSeries, usage_families, usage_series
 
 logger = get_logger("choregos.metrics")
 
@@ -118,6 +119,8 @@ class Snapshot:
         self.audit_checkpoint: float | None = None
         #: The runs' capacity and its occupation (ADR 0340, round 3).
         self.capacity = CapacitySeries()
+        #: The open month of each organisation (ADR 0383).
+        self.usage = UsageSeries()
         self.refreshed_at: float | None = None
         #: When the `HISTORY` fields were computed.
         self.history_at: float | None = None
@@ -253,6 +256,7 @@ class PlatformCollector(Collector):
             g.add_metric([], s.audit_checkpoint)
         yield g
         yield from capacity_families(s.capacity)
+        yield from usage_families(s.usage)
         # The series the installed extensions declared (`declare_series`), as rendered at the last refresh.
         yield from s.extension_families
 
@@ -486,6 +490,7 @@ async def refresh(history_every_s: float = 0.0) -> Snapshot:
         # The runs' capacity (ADR 0340): slots held, waits, the executors' caps, quotas and use.
         personal = {p.slug for p in everything if is_space(p)}
         fresh.capacity = await capacity_series(session, now, personal)
+        fresh.usage = await usage_series(session, now)
 
         from .audit_chain import signed_since
 
