@@ -124,7 +124,7 @@ async def test_the_switch_starts_the_research_run_and_the_list_shows_its_progres
     ((item, owner),) = await _runs()
     assert owner == PERSON and item.initiated_by == f"person:{PERSON}"
     assert item.fields["question"] == QUESTION["question"]
-    assert "restricted" not in item.fields, "no file, nothing restricted"
+    assert item.fields["restricted"] is False, "no file, nothing restricted: the input's default"
     # S63-94 (ADR 0235 §3 and ADR 0239 §2 as amended): a discussion about everything has no card, so its
     # research has no focus input; the question alone says what it is about.
     assert "focus" not in item.fields, "no focus card for a discussion about everything"
@@ -268,7 +268,11 @@ async def test_the_run_is_charged_to_the_personal_space_and_reads_nothing_as_the
         assert project is not None and project.kind == "personal" and project.owner_user_id is not None
         assert (await session.execute(select(Delegation))).scalars().all() == [], "no standing read"
     assert item.documents["task"]["delegation_id"] is None, "no delegation: never reads as the person"
-    assert set(item.fields) <= {"question", "focus"}, "all the run knows came in as inputs"
+    # The two switches nobody turned on hold the default the workflow declares (S100-06).
+    assert {name: value for name, value in item.fields.items() if name not in ("question", "focus")} == {
+        "restricted": False,
+        "check_plan": False,
+    }, "all the run knows came in as inputs"
 
 
 async def test_a_proposal_of_the_model_starts_nothing_until_the_person_confirms(
