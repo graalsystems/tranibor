@@ -292,6 +292,48 @@ async def test_the_last_notice_of_an_error_answer_reaches_the_model(
     assert read == "the tool reported an error: " + rendered, "the loop cuts nothing the server let through"
 
 
+async def test_a_tool_that_answers_too_late_is_read_as_no_answer_that_may_have_acted(
+    stage_input: StageInput, runner_settings: Any
+) -> None:
+    """#3846: a deployment's `sync` answered after 62 s, the client stopped at 30 s, and the agent read
+    `the tool failed: ` with nothing after it, as if the sync had been refused. A call without an answer
+    says so, with the wait, and that it may have acted."""
+    import httpx
+
+    def too_late(arguments: dict[str, Any]) -> dict[str, Any]:
+        raise httpx.ReadTimeout("")  # what httpx raises: no text
+
+    deploy = FakeMcpServer(tools=[{"name": "sync", "description": "", "inputSchema": {"type": "object"}}])
+    deploy.gestures["sync"] = too_late
+    model = FakeModelServer(key=KEY).call("deploy__sync", {}).say("I read the state first.")
+    stage = _prompt(stage_input, tools=ToolsRef(mcp={"deploy": McpServerRef(url=CRM)}))
+    await _run(stage, model, runner_settings, deploy)
+
+    read = model.requests[1][1]["messages"][-1]["content"]
+    assert deploy.calls == [("sync", {})], "the call went out"
+    assert read.startswith("the tool failed: no answer within 30 s (ReadTimeout)."), read
+    assert "may still have taken effect" in read and "before calling it again" in read
+
+
+async def test_a_tool_failure_without_text_still_names_what_failed(
+    stage_input: StageInput, runner_settings: Any
+) -> None:
+    """#3846: an exception whose text is empty is named by its type, never an empty failure."""
+    import httpx
+
+    def broken(arguments: dict[str, Any]) -> dict[str, Any]:
+        raise httpx.RemoteProtocolError("")
+
+    crm = FakeMcpServer(tools=[{"name": "lookup", "description": "", "inputSchema": {"type": "object"}}])
+    crm.gestures["lookup"] = broken
+    model = FakeModelServer(key=KEY).call("crm__lookup", {}).say("Nothing.")
+    stage = _prompt(stage_input, tools=ToolsRef(mcp={"crm": McpServerRef(url=CRM)}))
+    await _run(stage, model, runner_settings, crm)
+
+    read = model.requests[1][1]["messages"][-1]["content"]
+    assert read.startswith("the tool failed: RemoteProtocolError"), read
+
+
 async def test_an_answer_read_up_to_a_raised_bound_reaches_the_model_whole(
     stage_input: StageInput, runner_settings: Any
 ) -> None:
