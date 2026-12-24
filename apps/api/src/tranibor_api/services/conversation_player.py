@@ -33,6 +33,7 @@ from ..db.session import outside_the_transaction
 from ..schemas import AgentSpec
 from . import conversation_documents
 from .gateway import org_brings_its_gateway
+from .usable_skills import Usable
 
 TIMEOUT_SECONDS = 120.0
 
@@ -87,6 +88,27 @@ def gateway_complete(
 
 #: Where a played case may deliver an application: the chat lists the person's projects, a case has none.
 EVAL_CATALOGUE = "- project `apps`, workflow `dev-feature` (a feature, delivered as a pull request)"
+#: The skills a played case may use (S109-12): the chat lists the person's, a case has none.
+EVAL_SKILLS = (
+    Usable(
+        id="skl_eval_notes",
+        name="release-notes-style",
+        description="Use it whenever you write or review release notes.",
+        scope="org",
+        project=None,
+        version=3,
+        digest="",
+    ),
+    Usable(
+        id="skl_eval_expenses",
+        name="expense-check",
+        description="Use it to check an expense claim against the rules.",
+        scope="personal",
+        project=None,
+        version=1,
+        digest="",
+    ),
+)
 
 
 def suite_tools(suite: dict[str, Any], tasks: Sequence[dict[str, Any]] = ()) -> list[LoopTool]:
@@ -94,8 +116,9 @@ def suite_tools(suite: dict[str, Any], tasks: Sequence[dict[str, Any]] = ()) -> 
     `write_records` with the definition the chat gives them (S97-02), so that a case measures the artifact Ask
     would write, `propose_application` with its own (S97-10) over one project of the case's, and `run_task`
     with the one a discussion gives it over the assistant's on-demand `tasks` (S63-163: offered as a tool that
-    takes any arguments, the model sent a make's inputs at the top level, which no discussion would let it);
-    every other tool answers from the case's `tool_results`.
+    takes any arguments, the model sent a make's inputs at the top level, which no discussion would let it),
+    and `use_skill` with the one a discussion gives it, over `EVAL_SKILLS` (S109-12); every other tool answers
+    from the case's `tool_results`.
 
     A case states no organisation, so it is played as one that turned `artifacts.records` on (S97-09j): the
     chat's definitions there (`conversation_documents.TOOLS`), where `write_artifact` teaches the records
@@ -103,9 +126,11 @@ def suite_tools(suite: dict[str, Any], tasks: Sequence[dict[str, Any]] = ()) -> 
     from .conversation_applications import PROPOSE_APPLICATION, application_tool
 
     names = sorted({tool for case in suite.get("cases") or [] for _, tool in tools_named(case)})
+    from .conversation_skills import USE_SKILL, skill_tool
     from .conversation_tasks import TOOL, task_tool
 
     definitions = {**conversation_documents.TOOLS, PROPOSE_APPLICATION: application_tool(EVAL_CATALOGUE)}
+    definitions[USE_SKILL] = skill_tool(EVAL_SKILLS)
     if tasks:
         definitions[TOOL] = task_tool(tasks)
     return loop_tools(names, definitions)

@@ -77,6 +77,24 @@ def test_a_suite_names_the_task_tool_as_the_chat_does() -> None:
     assert TASK_TOOL == TOOL
 
 
+def test_a_suite_names_the_skill_tools_as_the_chat_does_and_plays_use_skill_as_a_discussion_offers_it() -> (
+    None
+):
+    """S109-12: whether Ask picks a skill depends on the names and descriptions it is told: a case offering
+    `use_skill` without them would measure a guess."""
+    from tranibor_api.services.conversation_skill_proposals import PROPOSE_SKILL
+    from tranibor_api.services.conversation_skills import FIND_SKILL, USE_SKILL
+    from tranibor_core.plugins.assistants import SKILL_TOOLS
+
+    assert {"open_object", USE_SKILL, FIND_SKILL, PROPOSE_SKILL} == SKILL_TOOLS
+    (offered,) = suite_tools(
+        {"cases": [{"name": "c", "turns": ["notes"], "assert": {"must_call": [USE_SKILL]}}]}
+    )
+    assert "- release-notes-style (organisation): Use it whenever" in offered.description
+    assert "- expense-check (yours)" in offered.description
+    assert offered.parameters["required"] == ["skill"]
+
+
 def test_a_suite_names_run_task_as_the_chat_does_and_plays_the_definition_a_discussion_gives_it() -> None:
     """S63-163: offered as a tool that takes any arguments, `run_task` let the model send a make's inputs
     at the top level, which no discussion would accept, and C20 measured that instead of what Ask does once

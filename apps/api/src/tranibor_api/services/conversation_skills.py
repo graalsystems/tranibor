@@ -197,6 +197,26 @@ async def who(session: AsyncSession, record: AgentSessionRecord) -> tuple[Princi
     return (person, organisation) if person is not None and organisation is not None else None
 
 
+def skill_tool(listed: Sequence[Usable], *, others: bool = False) -> LoopTool:
+    """`use_skill` over the skills `listed`; `others` says that `find_skill` finds more."""
+    lines = "\n".join(_line(one) for one in listed)
+    more = f"\nOthers exist: search them with `{FIND_SKILL}`." if others else ""
+    return LoopTool(
+        USE_SKILL,
+        f"{_INTRO}Skills:\n{lines}{more}",
+        {
+            "type": "object",
+            "properties": {
+                "skill": {"type": "string", "description": "Its exact name, or its id."},
+                "file": {"type": "string", "description": "A file of the skill, to read it."},
+            },
+            "required": ["skill"],
+            "additionalProperties": False,
+        },
+        tier=1,
+    )
+
+
 async def offered(
     session: AsyncSession,
     record: AgentSessionRecord,
@@ -219,24 +239,7 @@ async def offered(
         listed = (await _named(session, person, organisation, named))[:SHOWN]
     if not listed:
         return {}, named
-    lines = "\n".join(_line(one) for one in listed)
-    more = f"\nOthers exist: search them with `{FIND_SKILL}`." if others else ""
-    tools = {
-        USE_SKILL: LoopTool(
-            USE_SKILL,
-            f"{_INTRO}Skills:\n{lines}{more}",
-            {
-                "type": "object",
-                "properties": {
-                    "skill": {"type": "string", "description": "Its exact name, or its id."},
-                    "file": {"type": "string", "description": "A file of the skill, to read it."},
-                },
-                "required": ["skill"],
-                "additionalProperties": False,
-            },
-            tier=1,
-        )
-    }
+    tools = {USE_SKILL: skill_tool(listed, others=others)}
     if others:
         tools[FIND_SKILL] = LoopTool(
             FIND_SKILL,
