@@ -316,6 +316,44 @@ async def policy_for_call(
     return conditional_policy(policy, conditions, arguments)
 
 
+async def why_forbidden(
+    session: AsyncSession, project: Project, connector: str, operation: str
+) -> str | None:
+    """Why `policy_for_project` answers `forbidden` for this operation, and who changes it, in one sentence a
+    member can act on; `None` when it is not forbidden. The connectors named are the organisation's, which a
+    member already lists: nothing another project holds is told."""
+    instance = (
+        await session.execute(
+            select(OrgConnector).where(OrgConnector.org_id == project.org_id, OrgConnector.name == connector)
+        )
+    ).scalar_one_or_none()
+    if instance is None:
+        return (
+            f"the organisation has no connector `{connector}`: an organisation administrator installs it "
+            "(Admin, Connectors)"
+        )
+    if not await connector_enabled_for(session, instance, project):
+        return (
+            f"the connector `{connector}` is not turned on for this project: a project owner turns it on "
+            "(project settings, Connectors)"
+        )
+    found = (
+        await session.execute(
+            select(ConnectorOperation).where(
+                ConnectorOperation.connector_id == instance.id, ConnectorOperation.name == operation
+            )
+        )
+    ).scalar_one_or_none()
+    if found is None:
+        return f"the connector `{connector}` has no operation `{operation}`"
+    groups = {str(g) for g in ((project.config or {}).get("groups") or [])}
+    if found.groups and not groups & set(found.groups):
+        return f"`{connector}/{operation}` is reserved to groups this project does not carry"
+    if await policy_for_project(session, project, connector, operation) == "forbidden":
+        return f"the policy of the organisation or of this project forbids `{connector}/{operation}`"
+    return None
+
+
 def consent_env_reference(config: dict[str, Any] | None) -> str | None:
     """The `user_consent` client secret reference when it reads the deployment's environment."""
     from tranibor_core.secrets import is_store_reference

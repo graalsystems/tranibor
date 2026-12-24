@@ -83,7 +83,7 @@ from .definitions import active_workflow_named, policy_engine, publish_workflow
 from .handed_files import HandedFile, hand_files
 from .initiator import initiator
 from .org_groups import groups_of
-from .routing import validate_fields
+from .routing import validate_fields, with_defaults
 from .spaces import space_of
 from .task_poll import due_objects
 from .tickets import create_work_item, start_work_item
@@ -323,6 +323,7 @@ async def check_inputs(
     for inputs that could not start. Returns them."""
     inputs = _checked_fields(fields)
     workflow, _ = await _task_workflow(session, row, declared)
+    inputs = with_defaults(workflow.metadata.inputs, inputs)
     validate_fields(workflow.metadata.inputs, inputs, workflow.metadata.name)
     return inputs
 

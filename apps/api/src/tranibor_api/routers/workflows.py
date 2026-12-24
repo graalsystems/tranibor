@@ -163,8 +163,10 @@ async def validate_for_project(
 ) -> WorkflowValidation:
     """The same validation, in the context of a project: it also warns about a human actor whose group
     nobody in the project's organisation carries, or whose person is not one of its members (a step
-    addressed to them waits for an administrator), and it refuses, as saving would, an output published to
-    an audience the caller could not share with by hand (`publish.*`, S95-12)."""
+    addressed to them waits for an administrator), about an agent no run could load and a connector operation
+    this project may not call, and it refuses all that saving would refuse (`workflow_readiness`), an output
+    published to an audience the caller could not share with by hand included (`publish.*`, S95-12)."""
+    from ..services import workflow_readiness
     from ..services.human_assignee import unknown_user_warnings, users_known_in
     from ..services.human_groups import groups_known_in, unknown_group_warnings
     from ..services.workflow_publications import refusals
@@ -176,11 +178,18 @@ async def validate_for_project(
 
     source = body.yaml or yaml_lib.safe_dump(body.json_doc or {}, sort_keys=False, allow_unicode=True)
     workflow, _ = parse_workflow(source, strict=False)
-    refused = await refusals(session, ctx.principal, ctx.project, workflow, source)
+    refused = [
+        *await workflow_readiness.refusals(session, ctx.project, workflow, source),
+        *await refusals(session, ctx.principal, ctx.project, workflow, source),
+    ]
     validation.errors += [WorkflowIssue.model_validate(issue.to_dict()) for issue in refused]
     validation.valid = not validation.errors
     # Each agent step says which model, provider and effort it resolves to (S91-16): the cards draw them.
     await resolve_agent_steps(session, ctx.project.org_id, ctx.id, validation.process)
+    validation.warnings += [
+        WorkflowIssue.model_validate(issue.to_dict())
+        for issue in await workflow_readiness.warnings(session, ctx.project, workflow, source)
+    ]
     known = await groups_known_in(session, ctx.project.org_id)
     validation.warnings += [
         WorkflowIssue(**issue) for issue in unknown_group_warnings(workflow, known, ctx.project.slug)

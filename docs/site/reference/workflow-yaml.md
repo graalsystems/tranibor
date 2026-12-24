@@ -184,7 +184,7 @@ at most.
 | `version` | an integer from 1 |
 | `description` | one sentence |
 | `extends` | `template:<name>@<version>`: start from a shipped template |
-| `inputs` | the JSON Schema of a work item's fields; every door (console, CLI, REST, MCP, A2A, triggers) checks fields against it |
+| `inputs` | the JSON Schema of a work item's fields; every door (console, CLI, REST, MCP, A2A, triggers) checks fields against it. A top-level property left out when a work item is created takes its `default` |
 | `attachments` | the files a person may hand to a work item (ADR 0201): `accept` (artifact types, 1 to 20, required), `min` (0 to 50, default 0), `max` (1 to 50, default 20); a step reads them through the reserved input `attachments` |
 | `finding_types` | the finding types of this workflow, beside the platform's (`security`, `docs`, `ux`) and the plugins' (ADR 0217): a list of 30 at most of `name` (lower case, digits and hyphens, 32 characters at most, never a name the platform or a plugin owns), `title` (what the console shows, 80 characters at most) and optional `severities` (the severities a finding of this type may carry, a subset of `low`, `medium`, `high`, `critical`) and `description`; a finding of any other type is refused with a 422 naming the workflow and the allowed types |
 | `requestable` | optional boolean, `true` when absent (ADR 0158, amended): `false` hides the workflow from the proposals a discussion makes on its own; needs bound to the workflow, the console and the API still start it. The organisation setting `start_workflows: bound` stops those proposals for every workflow |
@@ -207,7 +207,8 @@ A decision question has a `type`, `instructions` (what is asked, 2,000 character
 lowest first).
 
 The roles of the core's playbooks (`triage`, `refine`, `plan`, `implement`, `verify`, `review`,
-`brief`, `deliver`, `custom`) keep their meaning. A plugin brings its own with their playbooks: the
+`brief`, `deliver`) keep their meaning. `custom` is a role without a playbook: its step names a registry
+agent (`agent: <slug>`), which brings the instructions. A plugin brings its own with their playbooks: the
 `software-delivery` plugin's `fix_ci`, `address_review`, `release_notes` and `verify_prod`. Any other
 name is yours, and its playbook comes from the deployment (`TRANIBOR_PLAYBOOKS_DIR`).
 
@@ -728,6 +729,8 @@ Each problem has a code, a line and a column. The most frequent:
 | `workflow.no_verify_before_pr` | a pull request opened without a verification step (a warning) |
 | `workflow.no_diff_gate_at_merge` | a transition that merges with no gate read on the diff (a warning) |
 | `workflow.run_scope_on_system_step` | `scope_respected` without `over: work_item` on a transition the platform takes (a warning) |
+| `actor.agent_unavailable` | an actor names an agent that does not exist, or that no run could load today (a warning) |
+| `action.connector_unavailable` | an action calls a connector operation this project may not call today; the message says who changes it (a warning) |
 | `publish.undeclared`, `publish.type` | `publish` names an output the step does not produce, or one whose type is not shared |
 | `publish.sharing_off`, `publish.author`, `publish.unknown_group`, `publish.refused` | an audience whoever publishes the workflow could not share with by hand |
 | `gate.scope_over_unknown` | an `over` of `scope_respected` that is not `work_item` |

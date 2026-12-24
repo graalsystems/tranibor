@@ -217,7 +217,8 @@ the SDK to using the agent in a workflow, is its own page:
 | Symptom | Why | Fix |
 | --- | --- | --- |
 | `422` when creating | a key the API does not know, a `backend` with a `prompt` runtime, a reserved slug (`new`) | read `errors`: each names the key |
-| the workflow is refused on publication | the actor names an agent that does not exist, or names both `agent:` and a `backend:` the agent does not allow | create the agent first; let the agent decide its backend |
+| the workflow is saved, and its first run fails | the actor names an agent that does not exist, is a draft or is retired: the check warned about it (`actor.agent_unavailable`) without refusing | create or activate the agent, then replay the step |
+| the workflow is refused on publication | the actor names a personal agent or another project's agent, or names both `agent:` and a `backend:` the agent does not allow | use an agent of the project or of the organisation; let the agent decide its backend |
 | the step fails `max_turns` | the agent needed more calls than `limits.max_turns` | raise the limit in a new version, or narrow the task |
 | the step fails `budget` | the run spent `budget.run_usd`, or the day's budget is spent | raise it in a new version, or wait for the next day |
 | a tool call answers `404` | the agent's version does not grant the tool, or the tool is closed | grant it ([Tools](tools.md)) |

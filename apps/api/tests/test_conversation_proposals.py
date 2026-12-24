@@ -433,7 +433,8 @@ async def test_confirming_creates_the_work_item_through_the_one_path_and_records
     key = body["result"]["work_item_key"]
     assert [k for k in await _items() if k not in before] == [key]
     row = await _row(body["result"]["work_item_id"])
-    assert row.tracker_key == key and row.fields == {"supplier": "Acme"}
+    # The card showed the workflow's default (2 days): the work item is born with it (S100-06).
+    assert row.tracker_key == key and row.fields == {"supplier": "Acme", "days": 2}
     assert row.reporter == ADMIN and row.initiated_by == f"person:{ADMIN}", row.initiated_by
     assert row.restricted_knowledge == ["investment-assistant-investment-policy"], (
         "the assistant's own restricted base"

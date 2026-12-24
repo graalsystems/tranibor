@@ -28,6 +28,7 @@ from tranibor_contracts import (
     ArtifactSpec,
     DecisionActor,
     HumanActor,
+    StageRole,
     SystemActor,
     Workflow,
     resolve_display,
@@ -1362,8 +1363,14 @@ def _check_known_roles(wf: Workflow, report: ValidationReport, source: Any) -> N
         except FileNotFoundError:
             report.warn(
                 "role.playbook_not_found",
-                f"no playbook for the role `{role}`: the deployment must provide "
-                f"`{role}.md` (TRANIBOR_PLAYBOOKS_DIR)",
+                (
+                    "the role `custom` has no playbook of its own: name a registry agent (`agent: <slug>`), "
+                    "which brings its instructions, or take a role that has one (`deliver` writes a "
+                    "document, `review` judges one)"
+                    if role == StageRole.CUSTOM.value
+                    else f"no playbook for the role `{role}`: the deployment must provide "
+                    f"`{role}.md` (TRANIBOR_PLAYBOOKS_DIR)"
+                ),
                 ["actors", actor_id, "role"],
                 source,
             )

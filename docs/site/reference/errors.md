@@ -137,6 +137,8 @@ When a workflow is refused, `errors` lists each problem with its `code`, `line` 
 | `parallel.competing_default`, `parallel.already_fixed_exit` | another transition without `when`, or an "already fixed" exit, leaves the group's state |
 | `action.not_system`, `action.on_fail_missing`, `action.effect_unknown`, `action.date_field_unknown`, `action.date_field_not_date` | a governed action declared on the wrong actor, without a way out, or with an unknown effect or date field |
 | `decision.output_collision`, `decision.threshold_without_human`, `decision.gateway_unsupported`, `decision.model_usage` | a decision step whose outputs collide, without a person behind a threshold, or a gateway or model that cannot decide |
+| `actor.agent_unavailable` | an actor names an agent that does not exist, or that no run could load today: a draft, a retired or an expired one (a warning) |
+| `action.connector_unavailable` | an action calls a connector the organisation lacks, one not turned on for this project, or an operation its policy forbids; the message says who changes it (a warning) |
 | `publish.undeclared`, `publish.type`, `publish.group` | `publish` names an output the step does not produce, one whose type is not shared (a level, a metric, a key-value, a diff), or a group without a name |
 | `publish.before_approval` | an output is published before a person decides on it: to publish what they approved, write `publish` on their step (a warning) |
 | `publish.sharing_off` | the organisation does not let artifacts be shared |

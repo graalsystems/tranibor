@@ -65,7 +65,7 @@ from .conversation_follow import start_following
 from .conversation_launches import person_of
 from .conversation_web import carry_mark, restricted_bases_read
 from .definitions import active_workflow_named, workflow_model
-from .routing import refuse_reserved_fields, validate_fields
+from .routing import refuse_reserved_fields, validate_fields, with_defaults
 from .start_workflows import can_propose_generic, start_workflows_of_org
 
 #: The reserved need of the platform's own proposals (the same as `conversation_platform.NEED`).
@@ -311,6 +311,7 @@ async def call(session: AsyncSession, record: AgentSessionRecord, arguments: dic
         refuse_reserved_fields(given)
     except ApiError as refused:
         return f"not proposed: {refused.detail}"
+    given = with_defaults(workflow.metadata.inputs, given)
     if problems := _problems(workflow.metadata.inputs, given, workflow.metadata.name):
         return (
             "not proposed: the fields do not match the workflow's inputs: " + "; ".join(problems) + ". "
@@ -407,6 +408,7 @@ async def confirm(
             extra={"code": "title_invalid"},
         )
     refuse_reserved_fields(values)
+    values = with_defaults(workflow.metadata.inputs, values)
     validate_fields(workflow.metadata.inputs, values, workflow.metadata.name)
     # What was read after the proposal is not in it: the mark its card announced, and the assistant's own.
     assigned = await _restricted_assigned(session, record)

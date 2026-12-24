@@ -79,12 +79,14 @@ async def action_policy(
     project (ADR 0034), and what imposes it. `forbidden` refuses the action; `approval` asks for a
     person; `allowed`: the organisation's policy is enough."""
     from ..effects import EffectRefused, effect_policy, render
-    from .connectors import RANK, policy_for_call
+    from .connectors import RANK, policy_for_call, why_forbidden
 
     worst, reasons = "allowed", []
+    refused: list[str] = []
     for spec in [*effects, *(dict(e["compensate"]) for e in effects if e.get("compensate"))]:
         name = str(spec.get("effect"))
         why: dict[str, str] | None = None
+        cause: str | None = None
         if name == "connector.call":
             try:
                 call = render(dict(spec.get("with") or {}), {"params": params, "effects": []})
@@ -100,15 +102,20 @@ async def action_policy(
                 policy, why = await policy_for_call(
                     session, project, connector, operation, arguments if isinstance(arguments, dict) else {}
                 )
+                if policy == "forbidden":
+                    cause = await why_forbidden(session, project, connector, operation)
             subject = f"{connector}/{operation}"
         else:
             policy, subject = effect_policy(name), name
         if policy != "allowed":
             said = f" ({why['level']}'s approval condition matched at {why['path']})" if why else ""
-            reasons.append(f"{subject}: {policy}{said}")
+            reasons.append(f"{subject}: {policy}{said}" + (f" ({cause})" if cause else ""))
+            if policy == "forbidden":
+                refused.append(reasons[-1])
         if RANK[policy] > RANK[worst]:
             worst = policy
-    return worst, reasons
+    # A refusal is told by what forbids it alone: the operations a person would only approve are not why.
+    return worst, refused if worst == "forbidden" else reasons
 
 
 #: Who decides a proposed action (`propose`): the rule's approvers, the policy when it allows every operation
@@ -212,8 +219,7 @@ async def propose(  # noqa: PLR0913 - a proposal is these facts, keyword-only pa
         justification = justified(justification, plan)
     worst, reasons = await action_policy(session, project, effects, body.params)
     if worst == "forbidden":
-        forbidden_ones = [m for m in reasons if m.endswith("forbidden")]
-        raise unprocessable(f"action forbidden in this project: {'; '.join(forbidden_ones)}")
+        raise unprocessable(f"action forbidden in this project: {'; '.join(reasons)}")
     if decided_by == "approvers" or (decided_by == "policy" and worst != "allowed"):
         await refuse_what_nobody_could_decide(
             session, project, body.approval.model_dump(mode="json"), proposed_by

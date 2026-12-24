@@ -312,6 +312,15 @@ def test_16_a_deployment_playbook_silences_the_warning(tmp_path: Path) -> None:
     ]
 
 
+def test_16a_the_custom_role_says_what_to_write_instead() -> None:
+    """`custom` has no playbook by design: "the deployment must provide custom.md" sent the author of a
+    workflow to an operator for a file nobody ships (S100-06)."""
+    trade = BASE.replace("dev: {{ type: agent, role: implement }}", "dev: {{ type: agent, role: custom }}")
+    _wf, report = parse_workflow(trade.format(transitions=OK_TRANSITIONS), strict=False)
+    (said,) = [i.message for i in report.warnings if i.code == "role.playbook_not_found"]
+    assert "agent: <slug>" in said and "`deliver`" in said and "TRANIBOR_PLAYBOOKS_DIR" not in said
+
+
 def test_16b_a_registry_agent_needs_no_playbook() -> None:
     """An actor that names a registry agent takes its instructions (ADR 0033): the playbook of
     its role is only a fallback, and warning about its absence would be noise (S20-07)."""
