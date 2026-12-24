@@ -706,6 +706,7 @@ export const shell = {
   "shell.newProject.stepConnectors": "connectors",
   "shell.newProject.stepSummary": "summary",
   "shell.newProject.trackerInternal": "Tranibor (requests are filed here)",
+  "shell.newProject.trackerCustom": "Custom tracker (your own tool)",
   "shell.newProject.refused": "refused",
   "shell.newProject.failedProvisioning":
     "{slug} was created, but provisioning failed: {message}",

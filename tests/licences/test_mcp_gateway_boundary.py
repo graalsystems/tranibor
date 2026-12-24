@@ -101,6 +101,9 @@ FORBIDDEN_MODULES = frozenset(
         "tranibor_api.services.plugin_servers",
         "tranibor_api.services.plugin_tracker",
         "tranibor_adapters.plugin_servers",
+        # A project's own tool, called through the generic client (ADR 0378): the same rule.
+        "tranibor_api.services.tracker_runtime",
+        "tranibor_adapters.tracker.tracker_profile",
         # The routers that hold the broker's routes: a door that imported one would hold the broker too.
         "tranibor_api.routers.internal",
         "tranibor_api.routers.agent_session_pods",

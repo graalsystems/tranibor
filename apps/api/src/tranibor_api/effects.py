@@ -610,8 +610,9 @@ async def _file_work_item(ctx: EffectContext, params: dict[str, Any]) -> dict[st
 
 async def _update_tracker_item(ctx: EffectContext, params: dict[str, Any]) -> dict[str, Any]:
     """`tracker.update` (ADR 0232): fields and a note written on the action's OWN work item, through its
-    project's tracker (Jira, GitHub, GitLab, Azure Boards, ServiceNow, a plugin's), with the adapter's own
-    rules: ServiceNow writes its updatable fields only, never `priority`, and a note is a work note.
+    project's tracker (Jira, GitHub, GitLab, Azure Boards, ServiceNow, a plugin's, an in-house
+    tool's), with the adapter's own rules: ServiceNow writes its updatable fields only, never `priority`, and
+    a note is a work note.
 
     `fields` goes through the adapter's `set_fields`, which writes the same values again harmlessly; the
     `note` through `upsert_status_comment` under a marker of the effect's key, so a replayed effect leaves
@@ -622,6 +623,7 @@ async def _update_tracker_item(ctx: EffectContext, params: dict[str, Any]) -> di
     from tranibor_contracts import ActionStatus, wire
 
     from .db.models import WorkItem
+    from .services.egress import egress_scope_for_org
     from .services.tickets import project_tracker
 
     approved = {ActionStatus.APPROVED.value, ActionStatus.RUNNING.value, ActionStatus.AWAITING_EVIDENCE.value}
@@ -638,7 +640,9 @@ async def _update_tracker_item(ctx: EffectContext, params: dict[str, Any]) -> di
     item = await ctx.session.get(WorkItem, ctx.action.work_item_id) if ctx.action.work_item_id else None
     if item is None or item.project_id != ctx.project.id or not item.tracker_key:
         raise EffectRefused("tracker.update: the action has no work item of this project to write on")
-    row, adapter = await project_tracker(ctx.session, ctx.project)
+    # An effect runs in the workers: a tracker whose address a person typed is checked as theirs.
+    async with egress_scope_for_org(ctx.session, ctx.project.org_id, "workers", "tracker.update"):
+        row, adapter = await project_tracker(ctx.session, ctx.project)
     written = {"key": item.tracker_key, "fields": sorted(str(name) for name in fields), "note": bool(note)}
     if adapter is None:
         return {**written, "tracker": "internal", "written": False}

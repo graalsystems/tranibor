@@ -984,8 +984,11 @@ export const api = {
     const q = params.toString();
     return request<ProcedureSummary[]>(`/procedures${q ? `?${q}` : ""}`);
   },
-  getProcedure: (id: string) =>
-    request<Procedure>(`/procedures/${encodeURIComponent(id)}`),
+  /** `project`, the id of the project being set up, completes the URLs that name one (ADR 0378). */
+  getProcedure: (id: string, project?: string) =>
+    request<Procedure>(
+      `/procedures/${encodeURIComponent(id)}${project ? `?project=${encodeURIComponent(project)}` : ""}`,
+    ),
   /** The URL that opens the session: the API redirects to the IdP (or, in dev, opens directly). */
   /** `tenant` picks the organisation's own identity provider, by sign-in link or by address (ADR 0108). */
   loginUrl: (

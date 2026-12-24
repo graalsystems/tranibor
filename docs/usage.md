@@ -4797,11 +4797,11 @@ project newest first with its work item, step, agent, status, duration, cost and
 item** in the list opens its own page, `/p/<slug>/items/new`, with the same form as the board's drawer.
 
 You can also file a work item yourself. On a project's board, **New work item** opens a drawer: the workflow, the inputs that workflow declares, a title, a description, a size and an optional budget (which only tightens the workflow's). MCP does the same with `create_work_item`. With
-an internal tracker (or none) the platform mints the key. With GitHub, Jira, Azure Boards, ServiceNow or GitLab it creates
+an internal tracker (or none) the platform mints the key. With GitHub, Jira, Azure Boards, ServiceNow, GitLab or [your own tool](integrations.md#your-own-ticketing-tool-as-the-board-adr-0378) it creates
 the issue there first (Azure Boards: a work item, tagged; ServiceNow: an incident, once per text, by its `correlation_id`, and without labels), labelled `source:tranibor` and never `agent-ready`, and records the work
 item under the issue's key, with its creation inputs, workflow and budget (ADR 0059). The tracker's
 credentials need the right to create issues (GitHub App: *Issues: read and write*; Jira: create
-issue on the project; Azure Boards: *Create work items* on the project; ServiceNow: `itil`, which creates incidents; GitLab: `api` scope). If the tracker refuses, you get a 502 and nothing is created.
+issue on the project; Azure Boards: *Create work items* on the project; ServiceNow: `itil`, which creates incidents; GitLab: `api` scope; a tool of your own: whatever its token allows). If the tracker refuses, you get a 502 and nothing is created.
 
 A `/tranibor approve`, `reject`, `answer` or `scope` comment on a routed ticket does nothing to the
 workflow: a decision stays in the console, after a fresh sign-in. Tranibor replies on the ticket with a

@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-"""A plugin server that serves the tracker profile, in memory (S43-07, ADR 0005).
+"""A server that serves the tracker profile, in memory (S43-07, ADR 0005): a plugin's, or a tool that serves
+the profile itself (ADR 0378).
 
 `FakePluginTrackerServer` answers MCP over HTTP through an `httpx.MockTransport`: `initialize`, `tools/list`
 (the eight profile tools) and `tools/call`. It keeps items, notes and states the way the profile says a real
@@ -17,11 +18,13 @@ from __future__ import annotations
 
 import hmac
 import json
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
 import httpx
 from tranibor_contracts.wire import read_header
+from tranibor_core.plugins import TRACKER_PROFILE
 
 CLOSED = {"Resolved", "Closed"}
 
@@ -33,6 +36,8 @@ class FakeItem:
     body: str = ""
     state: str = "New"
     revision: int = 0
+    labels: list[str] = field(default_factory=list)
+    author: str | None = None
     notes: list[dict[str, Any]] = field(default_factory=list)
 
 
@@ -47,12 +52,16 @@ class FakePluginTrackerServer:
         self.requests: list[httpx.Request] = []
         self.calls: list[tuple[str, dict[str, Any]]] = []
         self.answers: dict[str, dict[str, Any]] = {}
+        #: What `tools/list` answers; a test takes one away for a tool that serves part of the profile.
+        self.tools: list[str] = list(TRACKER_PROFILE)
         self._keys: dict[str, str] = {}
 
     # -- scripting ---------------------------------------------------------------------------------
 
-    def add(self, key: str, title: str, body: str = "", state: str = "New") -> FakeItem:
-        self.items[key] = FakeItem(key, title, body, state)
+    def add(
+        self, key: str, title: str, body: str = "", state: str = "New", labels: Sequence[str] = ()
+    ) -> FakeItem:
+        self.items[key] = FakeItem(key, title, body, state, labels=list(labels))
         return self.items[key]
 
     def delivery(self, key: str, operation: str = "update") -> bytes:
@@ -75,9 +84,7 @@ class FakePluginTrackerServer:
         if method == "initialize":
             result: dict[str, Any] = {"protocolVersion": "2025-06-18", "serverInfo": {"name": "fake-tracker"}}
         elif method == "tools/list":
-            from tranibor_core.plugins import TRACKER_PROFILE
-
-            result = {"tools": [{"name": t, "inputSchema": {"type": "object"}} for t in TRACKER_PROFILE]}
+            result = {"tools": [{"name": t, "inputSchema": {"type": "object"}} for t in self.tools]}
         elif method == "tools/call":
             params = body.get("params") or {}
             result = self._call(str(params.get("name")), dict(params.get("arguments") or {}))
@@ -108,10 +115,10 @@ class FakePluginTrackerServer:
             "body": item.body,
             "url": f"https://desk.example.com/{item.key}",
             "state": item.state,
-            "labels": [],
+            "labels": list(item.labels),
             "item_type": "incident",
             "assignees": [],
-            "author": None,
+            "author": item.author,
             "created_at": None,
             "updated_at": None,
             "closed_at": None,
@@ -133,9 +140,11 @@ class FakePluginTrackerServer:
         raw = json.loads(args.get("body") or "{}")
         events = []
         for entry in raw if isinstance(raw, list) else [raw]:
-            kind = {"insert": "tracker.item.created", "comment": "tracker.item.commented"}.get(
-                str(entry.get("operation")), "tracker.item.updated"
-            )
+            kind = {
+                "insert": "tracker.item.created",
+                "comment": "tracker.item.commented",
+                "close": "tracker.item.closed",
+            }.get(str(entry.get("operation")), "tracker.item.updated")
             key = str(entry.get("number"))
             events.append({"kind": kind, "item_key": key, "delivery_id": f"{key}:{entry.get('revision')}"})
         return {"verified": True, "events": events}

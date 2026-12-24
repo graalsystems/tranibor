@@ -300,6 +300,7 @@ WHO_IS_NOT_ASKED: dict[str, frozenset[str]] = {
             "azureDevopsWebhook",
             "gitlabWebhook",
             "pluginWebhook",
+            "trackerProfileWebhook",
             "triggerWebhook",
             "taskEventWebhook",
             "receiveChatEvent",

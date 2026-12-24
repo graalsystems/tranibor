@@ -4240,6 +4240,75 @@
     "docs_page": "connectors/tracker/servicenow"
   },
   {
+    "id": "connector.tracker.tracker-profile",
+    "title": "Use your own ticketing tool as the board",
+    "version": 1,
+    "audience": "project_owner",
+    "applies_to": {
+      "connector": "tracker/tracker-profile"
+    },
+    "link": null,
+    "reviewed": "2026-12-24",
+    "sections": [
+      {
+        "key": "before",
+        "title": "Before you start",
+        "markdown": "- A ticketing tool of your own that serves the **tracker profile** itself: eight tools over MCP, at one\n  address per project. Nothing to install in Tranibor: no plugin, no server image. If the tool cannot be\n  changed, write a plugin whose server speaks to it instead.\n- The right to create a token in that tool, for the one project Tranibor follows.\n- Your organisation's administrator, to open the tool's host in **Admin › Network**, on the port of the\n  address, for **the API and the workers**: the API answers the webhook and the test, the workers poll\n  and write each step's status."
+      },
+      {
+        "key": "at",
+        "title": "At your tool",
+        "markdown": "1. **Serve the eight tools** at one MCP address (Streamable HTTP, `POST`) per project of the tool, so that the\n   address alone says which project it is: `tracker_fetch_item`, `tracker_create_item`, `tracker_set_state`,\n   `tracker_comment`, `tracker_upsert_status`, `tracker_close`, `tracker_list_candidates` and\n   `tracker_parse_event`. Each answer is the JSON object of the profile's schema: one that does not match is\n   refused. A refusal is an MCP error whose text starts with `refused:`.\n2. **Answer at the final address.** A redirect is refused, never followed: it would hand the token to an\n   address nobody declared.\n3. **Check the token** on every call, `Authorization: Bearer <token>`, and answer `401` without it. Give it\n   the rights of one project, and an account of its own, so that what Tranibor writes is told apart.\n4. **Never write twice.** `tracker_create_item` and `tracker_comment` carry an `action_key`: the same key\n   again answers the first write (`created: false`, `written: false`). Remember a key for about a day, not\n   forever: it is a hash of the content, so a recurring ticket with the same text carries the same key.\n   `tracker_upsert_status` replaces the note of its `marker`, or adds one when the text differs.\n5. **Announce changes** by a `POST` to this project's webhook URL, `https://tranibor.example.com/api/v1/webhooks/trackers/<project id>`, at most 256 KiB,\n   in whatever form the tool likes: Tranibor hands the headers and the body back to `tracker_parse_event`,\n   which says whether the tool sent them (**its own signature**: Tranibor holds no webhook secret) and which\n   items changed: `{kind, item_key, delivery_id}`. The kinds are `tracker.item.created`,\n   `tracker.item.updated`, `tracker.item.commented` and `tracker.item.closed`. `Authorization` and cookies\n   are not handed back: sign in another header. A `delivery_id` is handled once.\n6. Do not announce what Tranibor itself wrote with the token.\n7. Without a webhook, Tranibor polls `tracker_list_candidates` every minute: it answers the keys worth a\n   look, the items labelled `agent-ready` first."
+      },
+      {
+        "key": "permissions",
+        "title": "Permissions",
+        "markdown": "What the token needs, on that one project: read an item and its comments, create an item, comment, change its\nstate and labels, close it.\n\n**What Tranibor writes, and as whom.** The workflow's bookkeeping goes through this connector, under the\ntoken's account: the state and labels, the status comment, the questions to a person, the close-out. The\ncost, size and risk Tranibor writes in other boards have no place in the profile: the status comment carries\nthem. An agent's own actions go through the MCP tools its version names, listed on its run."
+      },
+      {
+        "key": "in_choregos",
+        "title": "In Tranibor",
+        "markdown": "1. Project settings, Connectors, **Tracker**, type **Custom tracker**.\n2. `url`: the MCP address of the project of the tool. `https`, unless the tool runs in the same cluster:\n   `http` is accepted, and the egress rule then names its port.\n3. `token`: the bearer token, in the password field, sealed, shown once.\n4. Copy this project's webhook URL into the tool. Two projects of the organisation follow two projects of\n   the tool: each has its own address, its own token and its own webhook URL.\n5. Label the items Tranibor takes on **`agent-ready`**, or set a start rule (project settings, **Triggers**):\n   for example `[{\"item_type\": \"bug\", \"states\": [\"To do\"]}]`. An item with neither is left alone, even when\n   `tracker_list_candidates` answers its key."
+      },
+      {
+        "key": "test",
+        "title": "Test it",
+        "markdown": "1. Press **Test** on the connector: it checks that the egress rule covers the API and the workers, then that\n   the address answers with the token and serves the eight tools.\n2. In the tool, create an item labelled `agent-ready`: it appears on the project's board at once by the\n   webhook, within a minute by the poll. A label added to an item later is seen by the poll."
+      },
+      {
+        "key": "fails",
+        "title": "When it fails",
+        "markdown": "- `egress refused`: the host is not open to the organisation, not on that port, or not for the workers\n  (**Admin › Network**).\n- `missing`: the address answers and does not serve the tools it names.\n- `redirect … which is not followed`: give the address the tool finally answers at, often `https` instead of\n  `http`, or a trailing slash.\n- `answered outside the tracker profile`: the tool's answer breaks the schema; the message names the field.\n- `refused by the server (401)` or `(403)`: the token is wrong, or is another project's.\n- The webhook answers `404`: the URL's project does not exist, is archived, or has another tracker.\n- `401` on the webhook: `tracker_parse_event` answered `verified: false`.\n- `413`: the delivery is over 256 KiB. Send the keys of the items, not the items.\n- `502`: the tool could not be asked, or an item could not be read. Send the delivery again; Tranibor's logs\n  say `tracker_profile.webhook.failed` and why.\n- `202` and nothing starts: the item, as the tool answers it now, carries no `agent-ready` and meets no start\n  rule."
+      }
+    ],
+    "values": {
+      "tracker_webhook_url": "https://tranibor.example.com/api/v1/webhooks/trackers/<project id>"
+    },
+    "egress": [
+      "<the tool's host>"
+    ],
+    "fields": {
+      "url": "the MCP address of ONE project of the tool: https://tracker.example.com/api/projects/ACME/tracker/mcp",
+      "token": "the bearer token the tool gave for that project, typed once"
+    },
+    "vendor_docs": [
+      {
+        "title": "Writing a plugin: the tracker profile",
+        "url": "https://github.com/graalsystems/tranibor/blob/main/docs/plugins.md"
+      },
+      {
+        "title": "The profile's schema: every argument and every answer",
+        "url": "https://github.com/graalsystems/tranibor/blob/main/packages/contracts/schemas/plugin-tracker-profile.schema.json"
+      },
+      {
+        "title": "MCP: Streamable HTTP",
+        "url": "https://modelcontextprotocol.io/specification/2025-06-18/basic/transports"
+      }
+    ],
+    "origin": "shipped",
+    "docs_page": "connectors/tracker/tracker-profile"
+  },
+  {
     "id": "connector.verification.http",
     "title": "Let the deployment check sign in to your application",
     "version": 1,

@@ -23,7 +23,9 @@ function serve() {
     const params = new URLSearchParams(Object.entries(query).filter(([, v]) => v) as [string, string][]);
     return proceduresApi("GET", `/procedures?${params}`) as never;
   });
-  vi.mocked(api.getProcedure).mockImplementation(async (id) => proceduresApi("GET", `/procedures/${id}`) as never);
+  vi.mocked(api.getProcedure).mockImplementation(
+    async (id, project) => proceduresApi("GET", `/procedures/${id}${project ? `?project=${project}` : ""}`) as never,
+  );
 }
 
 const view = (ui: React.ReactElement) =>
@@ -132,6 +134,39 @@ describe("the setup procedure panel (S39-23b)", () => {
     fireEvent.click(within(box).getByRole("button", { name: /Copy/ }));
     await waitFor(() => expect(write).toHaveBeenCalledWith("https://tranibor.example.com/api/v1/webhooks/jira"));
     await within(box).findByRole("button", { name: /Copy/ }).then((b) => expect(b).toHaveTextContent("Copied"));
+  });
+
+  it("gives the project's own webhook address to an in-house tool, and says where the id goes without one (ADR 0378)", async () => {
+    const target = "connector:tracker/tracker-profile";
+    const { unmount } = view(<ProcedurePanel target={target} project="p-42" />);
+    const box = await screen.findByTestId("procedure-value-tracker_webhook_url");
+    expect(box).toHaveTextContent("https://tranibor.example.com/api/v1/webhooks/trackers/p-42");
+    expect(box).toHaveTextContent("Webhook URL of this project");
+    unmount();
+    view(<ProcedurePanel target={target} />);
+    fireEvent.click(await screen.findByRole("button", { name: "How to set this up" }));
+    expect(await screen.findByTestId("procedure-value-tracker_webhook_url")).toHaveTextContent("/trackers/<project id>");
+  });
+
+  it("a project's connector form asks for its procedure with the project's id (ADR 0378)", async () => {
+    const type = {
+      kind: "tracker",
+      type: "tracker-profile",
+      display: "Custom tracker (tracker profile)",
+      config_schema: { type: "object", properties: { url: { type: "string" } }, required: ["url"] },
+      capabilities: ["tracker"],
+      secret_fields: ["token"],
+    } as unknown as ConnectorType;
+    view(
+      <ConnectorForm
+        types={[type]}
+        project={{ id: "p-42", slug: "acme", config: {} }}
+        onSave={async () => undefined}
+        onSecret={async () => undefined}
+        onClearSecret={async () => undefined}
+      />,
+    );
+    expect(await screen.findByTestId("procedure-value-tracker_webhook_url")).toHaveTextContent("/trackers/p-42");
   });
 
   it("lists the fields, the hosts to open and the vendor's own documents as links", async () => {

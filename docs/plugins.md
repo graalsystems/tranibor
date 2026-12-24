@@ -1430,6 +1430,16 @@ one that does not match. Each answer is a JSON object (MCP `structuredContent`, 
 it); a refusal is an MCP error (`isError: true`) whose text starts with `refused:`. The first server
 written against it is ServiceNow's (`tranibor-agents`, `plugins/servicenow/server/TRACKER_PROFILE.md`).
 
+**The tool may serve the profile itself**
+([ADR 0378](adr/0378-an-in-house-tool-is-a-project-s-tracker-by-serving-the-tracker-profile-at-its-url.md)).
+Nothing in the profile needs a plugin: an in-house ticketing tool that serves these eight tools over MCP
+(Streamable HTTP), at one address per project of its own, is a project's tracker by the connector type
+`tracker-profile` (`url`, `token`), with no plugin and no image. The same schema, the same checks and the same
+starting rules apply. What differs: the project of the tool is carried by the address and the token, never by an
+argument; the calls go through the organisation's egress allowlist; deliveries arrive at
+`POST /webhooks/trackers/{project_id}`; and there is no `tracker.plugin.<tool>` audit entry, the writes being
+recorded on the work item as Jira's are. The setup is the procedure `connector.tracker.tracker-profile`.
+
 **What is proven on a real instance (S80-20).** The `servicenow` plugin's server runs against a real
 ServiceNow instance in two live suites. The plugin's own (`plugins/servicenow/server/tests/live` in
 `tranibor-agents`, its README says how to run it) drives the server through MCP. The core's
@@ -1490,6 +1500,8 @@ approval).
 - **Idempotent writes.** `action_key` is derived by the platform from the call (`platform:<hash>` of
   the tool, the key and the text): a Temporal retry replays the same key and the server answers the
   first write (`created: false`, `written: false`). The same comment twice on an item is written once.
+  The key is a hash of the content, so a server remembers it for about a day, not forever: a new item with
+  the title and text of an old one (a recurring ticket) carries the old one's key.
   `tracker_upsert_status` adds a note only when the latest one with that `marker` differs (journals that
   cannot be edited); Tranibor's markers (`<!-- tranibor:status -->`) reach the server as their bare name
   (`tranibor:status`). Until 0.34.0 the former bare name was handed instead: an item whose note still

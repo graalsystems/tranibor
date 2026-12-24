@@ -298,7 +298,7 @@
 1	apps/web/e2e/procedures.spec.ts
 3	apps/web/src/lib/outpost-install.json
 1	apps/web/src/lib/publishing.json
-85	apps/web/src/mocks/procedures.json
+86	apps/web/src/mocks/procedures.json
 1	apps/web/src/mocks/procedures.ts
 1	apps/web/tests/draft-storage-key.test.ts
 1	apps/web/tests/embedded-assistant.test.tsx

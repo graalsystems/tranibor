@@ -42,6 +42,9 @@ describe("who writes, and with which account (S42-06g, ADR 0107)", () => {
     expect(screen.getByTestId("writes-as")).toHaveTextContent("Tranibor writes as tranibor-oauth");
     rerender(<WritesAs type="servicenow" config={{ auth: "basic", username: "tranibor.integration" }} />);
     expect(screen.getByTestId("writes-as")).toHaveTextContent("Tranibor writes as tranibor.integration");
+    // An in-house tool's token names no account (ADR 0378).
+    rerender(<WritesAs type="tracker-profile" config={{ url: "https://tracker.example.com/mcp" }} />);
+    expect(screen.getByTestId("writes-as")).toHaveTextContent("Tranibor writes as the connector's credential");
     rerender(<WritesAs type="internal" />);
     expect(container).toBeEmptyDOMElement();
   });

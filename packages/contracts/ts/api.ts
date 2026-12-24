@@ -12633,6 +12633,9 @@ export interface Operations {
   testProjectNoticeDestination: { method: "POST"; path: "/projects/{id}/notice-destinations/{destination}/test"; body: never; response: NoticeDestinationTest };
   theme: { method: "GET"; path: "/theme"; body: never; response: Theme };
   tightenProjectOperation: { method: "PUT"; path: "/projects/{id}/operations/{connector}/{operation}"; body: ProjectOperationPut; response: ProjectOperation };
+  trackerProfileWebhook: { method: "POST"; path: "/webhooks/trackers/{project_id}"; body: {
+  [key: string]: unknown;
+}; response: WebhookAck };
   transferAgentOwnership: { method: "POST"; path: "/orgs/{org}/agents/{slug}/owner"; body: AgentOwnerChange; response: Agent };
   triggerWebhook: { method: "POST"; path: "/webhooks/triggers/{org}/{project}/{name}"; body: {
   [key: string]: unknown;

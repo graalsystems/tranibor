@@ -76,7 +76,10 @@ WEBHOOK_SOURCES = (
 PLACEHOLDER = re.compile(r"\{\{\s*([a-z_]+)(?::([a-z0-9_/-]+))?\s*\}\}")
 #: `{{plugin_webhook_url:<plugin>/<server>}}`: the webhook route of a plugin's server (ADR 0093, S43-05b).
 PLUGIN_SERVER = re.compile(r"^([a-z0-9][a-z0-9-]{0,62})/([a-z0-9][a-z0-9-]{0,62})$")
-PLAIN_PLACEHOLDERS = frozenset({"api_url", "public_url", "org"})
+#: `{{tracker_webhook_url}}`: the webhook route of ONE project whose tracker is an in-house tool (ADR 0378).
+PLAIN_PLACEHOLDERS = frozenset({"api_url", "public_url", "org", "tracker_webhook_url"})
+#: The project of a page that is about none: the reader puts the project's own id there.
+ANY_PROJECT = "<project id>"
 PARAMETRISED_PLACEHOLDERS = {
     "webhook_url": frozenset(WEBHOOK_SOURCES),
     "oauth_callback": frozenset({"remote", "linked-accounts"}),
@@ -201,6 +204,8 @@ class Context:
     api_url: str
     public_url: str
     org: str = ""
+    #: The id of the project the reader is setting up, for the URLs that name one.
+    project: str = ANY_PROJECT
 
 
 @dataclass(slots=True)
@@ -271,6 +276,8 @@ def resolve_placeholder(name: str, argument: str | None, ctx: Context) -> str:
         return ctx.public_url.rstrip("/")
     if name == "org":
         return ctx.org
+    if name == "tracker_webhook_url":
+        return f"{api}/api/v1/webhooks/trackers/{ctx.project}"
     if name == "webhook_url":
         return f"{api}/api/v1/webhooks/{argument}"
     if name == "plugin_webhook_url":

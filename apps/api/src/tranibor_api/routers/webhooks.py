@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
+from functools import partial
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Header, Path, Request, Response, status
@@ -26,7 +27,7 @@ from ..audit import record
 from ..config import get_settings
 from ..db.models import Connector, OrgConnector, Project, User, WebhookDelivery, WorkItem
 from ..deps import PlatformDb, principal_for_user, resolve_project
-from ..errors import ApiError, not_found, unauthorized
+from ..errors import ApiError, not_found, unauthorized, upstream
 from ..extensions import run_inbound_hooks
 from ..logging import get_logger
 from ..schemas import WebhookAck
@@ -1406,8 +1407,6 @@ async def plugin_webhook(
     organisation's server sees the delivery. 404: the organisation runs no tracker server of that
     name; 401: the server does not recognise the delivery."""
     from tranibor_adapters import build
-    from tranibor_adapters.errors import AdapterError
-    from tranibor_core.domain import TRACKER_FIELD
 
     from ..services.plugin_tracker import pin_plugin_tracker
 
@@ -1435,51 +1434,162 @@ async def plugin_webhook(
         if not verified:
             continue
         projects = await _projects_on(session, connector.org_id, plugin, server)
-        delivered = duplicates = 0
-        for found in events:
-            delivery = f"{connector.id}:{found['delivery_id']}"[:255]
-            if await already_seen(session, "plugin", delivery, found["kind"], body):
-                duplicates += 1
-                continue
-            project = await _project_of_item(session, projects, found["item_key"])
-            if project is None:
-                logger.info("plugin.webhook.unrouted", plugin=plugin, server=server, key=found["item_key"])
-                continue
-            item = await adapter.fetch_item(found["item_key"])
-            block = item.fields.get(TRACKER_FIELD)
-            event = InboundEvent(
-                type=InboundEventType(found["kind"]),
-                source=f"plugin:{plugin}/{server}",
-                delivery_id=found["delivery_id"],
-                project_slug=project.slug,
-                work_item_key=item.key,
-                payload={
-                    "title": item.title,
-                    "body": item.body,
-                    "url": item.url,
-                    "labels": list(item.labels),
-                    "item_type": item.item_type,
-                    "state": item.state,
-                    # Its assignees' ids and forge, as re-read (ADR 0247 §8): a profile event never says
-                    # the assignees changed, so they offer the item at its birth only.
-                    "assignee_ids": list(item.assignee_ids),
-                    "assignee_forge": item.assignee_forge.model_dump() if item.assignee_forge else None,
-                },
-            )
-            delivered += await dispatch(
-                session,
-                [event],
-                project_of=project,
-                tracker_of=_known(block if isinstance(block, dict) else None),
-            )
-        return WebhookAck(
-            accepted=True, events=delivered, duplicate=bool(events) and duplicates == len(events)
+        return await _act_on_profile_events(
+            session,
+            adapter,
+            events,
+            body,
+            seen_by=("plugin", str(connector.id)),
+            source=f"plugin:{plugin}/{server}",
+            project_of=partial(_project_of_item, session, projects),
         )
     raise unauthorized("no server recognised the delivery")
 
 
+# ─────────────────────── A tool that serves the tracker profile itself (ADR 0378) ───────────────────────
+
+#: A delivery is forwarded whole to the tool, before anything says who sent it: a notification of a few
+#: items is far below this, as for a trigger (`routers/triggers.py`).
+MAX_TRACKER_DELIVERY = 256 * 1024
+
+
+async def _bounded_body(request: Request, cap: int) -> bytes:
+    """The body as it was sent, or a 413 as soon as more than `cap` was read: the bytes received are
+    counted, not what a header says."""
+    received = bytearray()
+    async for chunk in request.stream():
+        received += chunk
+        if len(received) > cap:
+            raise ApiError(
+                status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                "Payload too large",
+                f"a delivery holds {cap} bytes at most",
+            )
+    return bytes(received)
+
+
+@router.post(
+    "/trackers/{project_id}",
+    response_model=WebhookAck,
+    status_code=status.HTTP_202_ACCEPTED,
+    operation_id="trackerProfileWebhook",
+)
+async def tracker_profile_webhook(
+    project_id: Annotated[str, Path(max_length=64)], request: Request, session: PlatformDb
+) -> WebhookAck:
+    """A delivery for a project whose tracker is a tool that serves the tracker profile itself (ADR 0378).
+
+    As for a plugin's server, the headers and the body go to the tool's `tracker_parse_event`, under the
+    connector's token, and the tool says whether it sent them (its own secret: Tranibor holds none). Each
+    event is de-duplicated on the tool's `delivery_id`, then its item is RE-READ with `tracker_fetch_item`:
+    nothing of the payload but the key is trusted. The URL names the project, and the delivery reaches that
+    one alone. 404: no such project, an archived one, or one with another tracker; 401: the tool does not
+    recognise the delivery; 413: a body over 256 KiB; 502: the tool could not be asked, so that its sender
+    delivers again."""
+    from tranibor_adapters.tracker.plugin import ProfileTracker
+    from tranibor_adapters.tracker.tracker_profile import TYPE
+
+    project = await session.get(Project, project_id)
+    connector = None
+    if project is not None and project.status != "archived":
+        connector = (
+            await session.execute(
+                select(Connector).where(
+                    Connector.project_id == project.id, Connector.kind == "tracker", Connector.type == TYPE
+                )
+            )
+        ).scalar_one_or_none()
+    if project is None or connector is None:
+        raise not_found("Tracker of the project", project_id)
+    body = await _bounded_body(request, MAX_TRACKER_DELIVERY)
+    headers = {k: v for k, v in request.headers.items() if k.lower() not in _NOT_FORWARDED}
+
+    async def the_project(key: str) -> Project:
+        return project
+
+    try:
+        _, adapter = await tickets.project_tracker(session, project)
+        # Under `TRANIBOR_FAKES` the tracker is the platform's fake: no tool there vouches for a delivery.
+        verified, events = (
+            await adapter.parse_event(headers, body) if isinstance(adapter, ProfileTracker) else (False, [])
+        )
+        if not verified:
+            raise unauthorized("the tracker did not recognise the delivery")
+        return await _act_on_profile_events(
+            session, adapter, events, body, seen_by=(TYPE, connector.id), source=TYPE, project_of=the_project
+        )
+    except (AdapterError, ApiError) as failed:
+        if isinstance(failed, ApiError) and failed.status_code != status.HTTP_502_BAD_GATEWAY:
+            raise
+        # The cause is for the logs: whoever posts here has proved nothing yet.
+        reason = failed.detail if isinstance(failed, ApiError) else str(failed)
+        logger.warning("tracker_profile.webhook.failed", project=project.slug, error=reason[:500])
+        raise upstream("tracker", "the delivery could not be handled now: send it again") from failed
+
+
+# ─────────────────────────── What both do with a verified delivery (S43-07) ───────────────────────────
+
+
+async def _act_on_profile_events(
+    session: Any,
+    adapter: Any,
+    events: list[dict[str, Any]],
+    body: bytes,
+    *,
+    seen_by: tuple[str, str],
+    source: str,
+    project_of: Callable[[str], Awaitable[Project | None]],
+) -> WebhookAck:
+    """The events of a delivery its own server verified: each de-duplicated (`seen_by`: the source and the
+    connector its `delivery_id` belongs to), its item re-read, then dispatched to its project.
+
+    Every item is read before any is dispatched: one that cannot be read refuses the delivery whole, and a
+    dispatch may already have started a workflow the refusal would not undo."""
+    from tranibor_core.domain import TRACKER_FIELD
+
+    read: list[tuple[Project, InboundEvent, dict[str, Any] | None]] = []
+    duplicates = 0
+    known_by, connector_id = seen_by
+    for found in events:
+        delivery = f"{connector_id}:{found['delivery_id']}"[:255]
+        if await already_seen(session, known_by, delivery, found["kind"], body):
+            duplicates += 1
+            continue
+        project = await project_of(found["item_key"])
+        if project is None:
+            logger.info("plugin.webhook.unrouted", source=source, key=found["item_key"])
+            continue
+        item = await adapter.fetch_item(found["item_key"])
+        block = item.fields.get(TRACKER_FIELD)
+        event = InboundEvent(
+            type=InboundEventType(found["kind"]),
+            source=source,
+            delivery_id=found["delivery_id"],
+            project_slug=project.slug,
+            work_item_key=item.key,
+            payload={
+                "title": item.title,
+                "body": item.body,
+                "url": item.url,
+                "labels": list(item.labels),
+                "item_type": item.item_type,
+                "state": item.state,
+                "reporter": item.author,
+                # Its assignees' ids and forge, as re-read (ADR 0247 §8): a profile event never says
+                # the assignees changed, so they offer the item at its birth only.
+                "assignee_ids": list(item.assignee_ids),
+                "assignee_forge": item.assignee_forge.model_dump() if item.assignee_forge else None,
+            },
+        )
+        read.append((project, event, block if isinstance(block, dict) else None))
+    delivered = 0
+    for project, event, known in read:
+        delivered += await dispatch(session, [event], project_of=project, tracker_of=_known(known))
+    return WebhookAck(accepted=True, events=delivered, duplicate=bool(events) and duplicates == len(events))
+
+
 def _known(block: dict[str, Any] | None) -> TrackerOf:
-    """What the tracker says, already re-read (a plugin server's `tracker_fetch_item`)."""
+    """What the tracker says, already re-read (`tracker_fetch_item`)."""
 
     async def read(project: Project, key: str) -> dict[str, Any] | None:
         return block

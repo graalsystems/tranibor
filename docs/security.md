@@ -2550,6 +2550,13 @@ migration role distinct from the API's own (each its own story).
   ServiceNow credentials (an OAuth client's secret, or the integration user's password) are sealed connector
   secrets, an OAuth token is held in memory only, until a minute before it expires, and every read names its
   fields, so a column added to the instance never leaks by default ([ADR 0228](adr/0228-servicenow-is-a-built-in-tracker.md)).
+  A tool that serves the tracker profile itself verifies its own deliveries
+  (`POST /webhooks/trackers/{project_id}`): Tranibor holds no secret for them, hands over the headers without
+  `Authorization` nor cookies, and trusts of the answer only a kind, a key and a delivery id. Anyone can make
+  the platform ask that tool, so the body is capped at 256 KiB first and the rate limit on webhooks applies; a
+  failure says nothing of the tool. Its address is typed by a project's owner: every call is checked against the
+  organisation's egress allowlist and network bounds, and a redirect is refused before the token follows it
+  ([ADR 0378](adr/0378-an-in-house-tool-is-a-project-s-tracker-by-serving-the-tracker-profile-at-its-url.md)).
 - Rotations: [`runbooks/secret-rotation.md`](runbooks/secret-rotation.md).
 
 ## Supply chain
