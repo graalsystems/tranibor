@@ -41,6 +41,7 @@ from ..schemas.agent_sessions import (
     ConversationSummary,
     ConversationUpdate,
 )
+from ..services import turn_drain
 from ..services.ask_sources import is_house, person_sources
 from ..services.assistant_conversations import conversation_budget, require_audience
 from ..services.conversation_assistant import with_assistant
@@ -301,6 +302,7 @@ async def delete_my_conversation(conversation_id: str, session: Db, principal: M
 async def send_my_conversation_message(
     conversation_id: str, body: ConversationMessageCreate, session: Db, principal: Me
 ) -> Any:
+    turn_drain.refuse_if_draining()  # before anything is written for a turn that would not run
     record = await mine(session, principal, conversation_id)
     # The audience is read again at every turn (S63-15): leaving the group cuts the next one.
     await require_audience(session, principal, record)

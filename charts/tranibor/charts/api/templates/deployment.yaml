@@ -87,6 +87,12 @@ spec:
     spec:
       enableServiceLinks: false
       serviceAccountName: tranibor-api
+      {{- $stop := .Values.shutdown }}
+      {{- $needed := add (int $stop.preStopSeconds) (int $stop.turnDrainSeconds) 45 }}
+      {{- if lt (int $stop.terminationGracePeriodSeconds) (int $needed) }}
+      {{- fail (printf "tranibor-api.shutdown.terminationGracePeriodSeconds=%d: it must be at least %d (preStopSeconds + turnDrainSeconds + 45), or the pod is killed while the answers it waits for still run." (int $stop.terminationGracePeriodSeconds) (int $needed)) }}
+      {{- end }}
+      terminationGracePeriodSeconds: {{ int $stop.terminationGracePeriodSeconds }}
       {{- include "tranibor.imagePullSecrets" $ | nindent 6 }}
       {{- include "tranibor.antiAffinity" (dict "global" .Values.global "labels" (dict "app.kubernetes.io/component" "api" "app.kubernetes.io/instance" .Release.Name)) | nindent 6 }}
       {{- with .Values.hostAliases }}
@@ -114,7 +120,15 @@ spec:
           envFrom:
             - secretRef: { name: {{ . }} }
           {{- end }}
+          {{- if gt (int $stop.preStopSeconds) 0 }}
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sleep", "{{ int $stop.preStopSeconds }}"]
+          {{- end }}
           env:
+            - name: TRANIBOR_TURN_DRAIN_S
+              value: "{{ int $stop.turnDrainSeconds }}"
             {{- /* The capacity dashboard the console's capacity card links to (ADR 0340). */}}
             {{- with (.Values.global.observability | default dict).capacityDashboardUrl }}
             - name: TRANIBOR_CAPACITY_DASHBOARD_URL

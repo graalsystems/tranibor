@@ -850,6 +850,9 @@ class Settings(BaseSettings):
     turn_spend_readback_timeout_s: float = 30.0
     #: The pause between two reads of the key's spend while the settlement waits, in seconds.
     turn_spend_readback_step_s: float = 1.5
+    #: How long a process told to stop lets the running discussion turns finish before it cancels them, in
+    #: seconds. The pod's grace period must be longer (the chart checks it). 0 cancels them at once.
+    turn_drain_s: float = Field(default=300.0, ge=0)
 
     @property
     def cookies_secure(self) -> bool:

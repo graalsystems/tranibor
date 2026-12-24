@@ -59,6 +59,7 @@ from ..schemas.agent_sessions import (
     ConversationSummary,
     MessageArtifact,
 )
+from . import turn_drain
 from .agent_sessions import (
     DEFAULT_SESSION_USD,
     ConversationTerms,
@@ -232,6 +233,7 @@ async def converse(  # noqa: PLR0913 - a turn's terms, one by one
     the model's text is handed to it chunk by chunk as the gateway streams it. `images`: the discussion's
     images the person's message attaches (S63-93), shown to the model with it; `mentions`: what it names
     (S63-170), kept with it."""
+    turn_drain.refuse_if_draining()
     task = asyncio.ensure_future(
         _turn(session, record, text, on_delta, emit, wants, replace_last, images, mentions)
     )
@@ -244,6 +246,20 @@ async def converse(  # noqa: PLR0913 - a turn's terms, one by one
         forget_turn(record.id, task)
         if watcher is not None:
             watcher.cancel()
+
+
+def _cancelled_error(conversation_id: str) -> AgentResponseError:
+    """Why a cancelled turn has no answer: a stop, or this server restarting."""
+    if turn_drain.was_interrupted(conversation_id):
+        return AgentResponseError(
+            code="cancelled", message="the server restarted during the answer: try again"
+        )
+    return AgentResponseError(code="cancelled", message="the turn was cancelled")
+
+
+def _cancelled_fact(conversation_id: str, number: int) -> dict[str, Any]:
+    restart = {"reason": "restart"} if turn_drain.was_interrupted(conversation_id) else {}
+    return {"turn": number, **restart}
 
 
 async def _project_of(session: AsyncSession, record: AgentSessionRecord) -> Project:
@@ -419,14 +435,14 @@ async def _turn(  # noqa: PLR0913 - a turn's terms and steps, in order
         booked = await _settle_turn(session, record, gateway, key.key_id, number, answer=answer, began=began)
         await _end_lease(session, record)
     if cancelled:
-        await journal(session, record, "turn.cancelled", {"turn": number})
+        await journal(session, record, "turn.cancelled", _cancelled_fact(record.id, number))
         if answer is None:  # not booked: the person's message and a note of the stop stay (finding 2)
             keep_stopped_turn(record, text, number, list(images), list(mentions))
         answer = AgentResponse(
             id=f"resp_{uuid4().hex}",
             session_id=record.id,
             status="failed",
-            error=AgentResponseError(code="cancelled", message="the turn was cancelled"),
+            error=_cancelled_error(record.id),
         )
     assert answer is not None
     answer = answer.model_copy(update={"model": record.model})  # S63-87: what answered, for the client
@@ -544,14 +560,14 @@ async def _runner_turn(  # noqa: PLR0913 - a turn's terms, one by one
         raise
     used = await runner_turns.settle(session, record, number) or {}
     if cancelled:
-        await journal(session, record, "turn.cancelled", {"turn": number})
+        await journal(session, record, "turn.cancelled", _cancelled_fact(record.id, number))
         if answer is None:  # the runner booked no answer: the person's message and a note of the stop stay
             keep_stopped_turn(record, text, number, mentions=list(mentions))
         answer = AgentResponse(
             id=f"resp_{uuid4().hex}",
             session_id=record.id,
             status="failed",
-            error=AgentResponseError(code="cancelled", message="the turn was cancelled"),
+            error=_cancelled_error(record.id),
         )
     assert answer is not None
     answer = answer.model_copy(update={"model": record.model})

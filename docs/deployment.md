@@ -3261,6 +3261,21 @@ global:
     enabled: false          # secrets come from the tenant's own vault integration
 ```
 
+## Replacing the API's pods
+
+A discussion's answer is computed by the API pod that received the message. A pod that is told to stop (a
+new version, a node drained) waits `preStopSeconds` (5) for the Service to stop sending to it, takes no new
+turn (a message that still reaches it is answered 503 `api_restarting`, and `/readyz` answers 503), and lets
+the running turns finish for `turnDrainSeconds` (300). It then stops those left: their spend is booked, the
+discussion is free at once, the person's message stays with a note that the turn stopped, and "Try again"
+runs it on another pod. These settings and `terminationGracePeriodSeconds` (360) are under
+`tranibor-api.shutdown`; the render fails when the grace period is shorter than the two waits and 45 seconds.
+
+A rolling update starts the new pods first and does not wait for the old ones to end, so it takes no longer;
+a node drain waits for them. A pod killed without being told (out of memory, a lost node) still leaves its
+discussions locked until the turn's lease ends, 30 minutes at most. A server started with `uvicorn` instead of
+`python -m tranibor_api.serve` closes its listeners before it waits.
+
 ## Database migrations
 
 Alembic runs as a Helm hook before the API starts, through `python -m tranibor_api.migrate`

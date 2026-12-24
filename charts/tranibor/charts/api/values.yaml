@@ -100,6 +100,16 @@ autoscaling:
   targetCPUUtilizationPercentage: 70
 migrations:
   enabled: true
+# What a pod told to stop does with the discussion answers it is computing. It takes no new one, lets the
+# running ones finish for `turnDrainSeconds` (`TRANIBOR_TURN_DRAIN_S`), then stops those left: their spend is
+# booked and the person can try them again, on another pod. `preStopSeconds` leaves the Service the time to
+# stop sending to the pod before it is told. The grace period covers both and at least 45 seconds more (30 to
+# settle the stopped turns, the rest to close), or the render fails. A rolling update does not wait for the old
+# pods; a node drain does, up to this long.
+shutdown:
+  preStopSeconds: 5
+  turnDrainSeconds: 300
+  terminationGracePeriodSeconds: 360
 # The nightly ledger-vs-trace comparison, rendered when `global.tracing.tempoUrl` is set (ADR 0018).
 traceDrift:
   schedule: "17 3 * * *"
