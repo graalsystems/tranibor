@@ -107,7 +107,7 @@ async def test_a_pending_ci_on_the_second_member_keeps_the_change_pending(setup:
     ci = _verdicts(await evaluate_gates(_ids(setup, gates=PR_GATES)))["ci_green"]
 
     assert ci["pending"] and not ci["passed"], ci
-    assert ci["detail"] == "CI pending in `client`"
+    assert ci["detail"] == "no check of the project's CI on the pull request yet in `client`"
 
 
 async def test_a_review_approved_on_one_member_only_is_not_approved(setup: Fixture) -> None:
@@ -412,6 +412,7 @@ async def test_a_project_with_one_repository_reads_the_facts_it_read_before(
             "diff_exclude": seen[0]["diff_exclude"],
             "file_lines": {"src/orders/total.py": 24, "tests/orders/test_total.py": 30},
             "ci_status": "success",
+            "project_ci": "success",
             "review_state": "approved",
             "scans": {"semgrep": "ok", "trivy": "ok", "gitleaks": "ok"},
             "signed": None,

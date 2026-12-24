@@ -465,6 +465,10 @@ green lets it count, red refuses it like any guarantee, and the map says which (
 2026-12-23). Only the project's own checks answer. Without a pull request, without a check within an hour or
 without an answer within the `ci_green` transition's timeout, the verdict counts and stays partial.
 
+At the merge too, `ci_green` reads the project's own checks, never the verdicts the platform posts on the pull
+request. With none after an hour, the work item goes to a person: a project without a CI removes the gate
+([ADR 0171](adr/0171-what-is-merged-is-what-was-judged.md), amendment of 2026-12-24).
+
 A drafted agent is a proposal: a model can write a first version from a description, and a person
 reads it, edits it and creates the agent.
 

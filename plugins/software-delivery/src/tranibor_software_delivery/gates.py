@@ -29,7 +29,7 @@ from tranibor_core.gates import (
     matches_any,
     unchanged_run,
 )
-from tranibor_core.run_journal import UNRUN_TESTS_MARK, UNRUN_TESTS_PARTIAL
+from tranibor_core.run_journal import NO_CHECKS_MARK, UNRUN_TESTS_MARK, UNRUN_TESTS_PARTIAL
 
 from .names import NAME
 
@@ -111,9 +111,10 @@ class DeliveryFacts:
     #: The lines (added and removed) of each file of `changed_files`; a file left out is counted in
     #: `additions` and `deletions` only, so its lines cannot be left out of the size.
     file_lines: dict[str, int] = field(default_factory=dict)
+    #: What the project's own checks say, the platform's verdicts left out; `None` when there is none.
     ci_status: str | None = None
-    #: The checks of the project's own CI, the platform's verdicts left out (S99-05): `success`, `failure`,
-    #: `pending`, `no_checks`, `merged`, `no_pr`, or `None` when the pull request could not be read.
+    #: The same, with why nothing is said (S99-05): `success`, `failure`, `pending`, `no_checks`, `merged`,
+    #: `no_pr`, or `None` when the pull request could not be read.
     project_ci: str | None = None
     review_state: str | None = None
     scans: dict[str, str] = field(default_factory=dict)
@@ -154,7 +155,7 @@ class DeliveryFacts:
         if not self.members:
             del mapping["members"]  # one repository: the facts it always had, key for key
         if self.project_ci is None:
-            del mapping["project_ci"]  # read only for a step that could not run every test (S99-05)
+            del mapping["project_ci"]  # read only when `ci_green` is asked
         return mapping
 
     def where(self, test: Callable[[Mapping[str, Any]], bool]) -> str:
@@ -609,7 +610,7 @@ def _ci_for_unrun_tests(ctx: GateContext, params: dict[str, Any]) -> GateOutcome
         "no_checks": "no check of the project's CI on the pull request",
     }.get(d.project_ci or "", "waiting for the CI of the pull request")
     if d.project_ci == "no_checks":
-        marks.append("no_checks")
+        marks.append(NO_CHECKS_MARK)
     if d.project_ci in ("no_pr", "merged") or params.get("give_up"):
         marks.append(UNRUN_TESTS_PARTIAL)
         why = f"{why}: the verdict stays partial"
@@ -624,6 +625,10 @@ def _ci_green(ctx: GateContext, params: dict[str, Any]) -> GateOutcome:
     # failure escalated a work item whose CI, green 13 s later, had not finished (#5 of the
     # dev tenant, 09/10, S22-14).
     if d.ci_status in (None, "pending"):
+        if d.project_ci == "no_checks":
+            where = d.where(lambda m: m.get("ci_status") is None)
+            why = f"no check of the project's CI on the pull request yet{where}"
+            return GateOutcome("ci_green", False, pending=True, detail=why, annotations=[NO_CHECKS_MARK])
         where = d.where(lambda m: m.get("ci_status") in (None, "pending"))
         return GateOutcome("ci_green", False, pending=True, detail=f"CI pending{where}")
     ok = d.ci_status in CI_GREEN

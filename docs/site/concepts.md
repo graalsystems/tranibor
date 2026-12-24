@@ -138,7 +138,7 @@ agent. A few examples:
 | `scope_respected` | the diff stays inside the paths the work item allows |
 | `no_secrets` | the change writes no secret |
 | `outputs_present` | the step produced every output the transition declares |
-| `ci_green` | the pull request's checks are green |
+| `ci_green` | the project's own checks on the pull request are green |
 | `docs_updated` | a change to the code also changes the documentation |
 
 **A gate that cannot see what it must check refuses.** A guarantee that passes blindly is worse than

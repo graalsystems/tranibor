@@ -180,8 +180,7 @@ async def _facts_of(  # noqa: PLR0913 - one repository's reads, with what the ev
     ci_status = review_state = None
     scans: dict[str, str] = {}
     signed: bool | None = None
-    # Asked for a step that could not run every test (S99-05): no other evaluation reads it.
-    asked = any(g["name"] == "ci_green" and g["params"].get("unrun_tests") for g in gates)
+    asked = any(g["name"] == "ci_green" for g in gates)
     project_ci = None if pr_url else "no_pr"
     if any(g["name"] in PULL_REQUEST_GATES for g in gates) and pr_url and repo_config is not None:
         ci_status, review_state, scans, signed, project_ci = await _pull_request_state(
@@ -554,11 +553,15 @@ async def _pull_request_state(
         for check in pr.checks
         if check.name in {"semgrep", "trivy", "gitleaks"}
     }
-    # The platform's own verdicts are checks of the pull request too: they say nothing of the tests.
+    # The platform's own verdicts are checks of the pull request too: they say nothing of the tests, so the
+    # CI is what the project's checks say (ADR 0171, amendment of 2026-12-24). A pull request already merged
+    # is not held for a CI that will not come: every check counts there, as before.
     ours = wire.check_name("")
     theirs = pr.model_copy(update={"checks": [c for c in pr.checks if not c.name.startswith(ours)]})
-    project_ci = "merged" if pr.merged else theirs.checks_conclusion() or "no_checks"
-    return pr.checks_conclusion(), pr.review_conclusion(), scans, provenance(pr.checks), project_ci
+    conclusion = theirs.checks_conclusion()
+    project_ci = "merged" if pr.merged else conclusion or "no_checks"
+    ci_status = conclusion or (pr.checks_conclusion() if pr.merged else None)
+    return ci_status, pr.review_conclusion(), scans, provenance(pr.checks), project_ci
 
 
 def _run_cloned(run: Any) -> bool:

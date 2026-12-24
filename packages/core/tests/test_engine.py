@@ -5,6 +5,7 @@ from __future__ import annotations
 import pytest
 from tranibor_contracts import Evidence, StageResult, StageStatus
 from tranibor_core import GateOutcome, WorkflowEngine, load_template, parse_workflow
+from tranibor_core.gates import ASKS_A_PERSON
 
 #: A transition a carrier takes (`via:`), as no shipped workflow has any more (S58-29).
 CARRIED = """apiVersion: tranibor/v1
@@ -101,6 +102,18 @@ def test_after_stage_blocking_gate_retries(simple: WorkflowEngine) -> None:
     )
     assert decision.retried
     assert "scope_respected" in decision.reason
+
+
+def test_a_verdict_that_asks_a_person_is_never_retried(simple: WorkflowEngine) -> None:
+    """No agent can add a CI to a project: neither `on_fail`'s step nor another attempt is tried."""
+    t = simple.select_transition("ready")
+    asks = GateOutcome("ci_green", False, detail="no check", annotations=[ASKS_A_PERSON])
+    for decision in (
+        simple.after_stage(t, done(), attempts=0, gate_outcomes=[asks]),
+        simple.after_gates(t, [asks], attempts=0),
+    ):
+        assert decision.next_state == "needs_human" and decision.escalated and not decision.retried
+        assert "no check" in decision.reason
 
 
 def test_after_stage_pending_gate_waits(simple: WorkflowEngine) -> None:

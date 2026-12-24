@@ -40,13 +40,22 @@ STEPS = {
 }
 
 
-def workflow(order: tuple[str, ...]) -> str:
+def workflow(order: tuple[str, ...], *, fix_ci: bool = False) -> str:
+    """`fix_ci`: a red CI at the merge goes to an agent's step, as the shipped workflows do."""
     states = ["inbox", "one", "two", "three"]
     steps = "".join(
         f"  - id: {key}\n    from: {states[n]}\n    to: {states[n + 1]}\n    "
         f"{STEPS[key].format(start=states[n])}\n"
         for n, key in enumerate(order)
     )
+    on_fail, fixing, fix = "needs_human", "", ""
+    if fix_ci:
+        on_fail = "fixing"
+        fixing = "  fixing: { display: Fixing, tracker: { status: In progress } }\n"
+        fix = (
+            "  - id: t-fix\n    from: fixing\n    to: three\n    by: dev\n"
+            "    on_fail: { to: fixing, max_attempts: 2, escalate_to: needs_human }\n"
+        )
     return f"""\
 apiVersion: tranibor/v1
 kind: Workflow
@@ -64,7 +73,7 @@ states:
   one: {{ display: One, tracker: {{ status: In progress }} }}
   two: {{ display: Two, tracker: {{ status: In progress }} }}
   three: {{ display: Three, tracker: {{ status: In review }} }}
-  merged: {{ display: Merged, terminal: true, tracker: {{ status: Done }} }}
+{fixing}  merged: {{ display: Merged, terminal: true, tracker: {{ status: Done }} }}
   needs_human: {{ display: Needs a human, kind: wait, tracker: {{ status: Blocked }} }}
   abandoned: {{ display: Abandoned, terminal: true, tracker: {{ status: Cancelled }} }}
 transitions:
@@ -75,8 +84,8 @@ transitions:
     does: merge_pr
     gates: [ci_green]
     timeout_hours: 4
-    on_fail: {{ to: needs_human, max_attempts: 1, escalate_to: needs_human }}
-  - id: t-abandon
+    on_fail: {{ to: {on_fail}, max_attempts: 3, escalate_to: needs_human }}
+{fix}  - id: t-abandon
     from: needs_human
     to: abandoned
     by: owner
@@ -101,7 +110,9 @@ def _a_result(not_run: int = 66) -> Any:
     return stage_result("tested", evidence=Evidence(facts=facts))
 
 
-async def _start(setup: Fixture, env: Any, order: tuple[str, ...], not_run: int = 66) -> tuple[Any, str]:
+async def _start(
+    setup: Fixture, env: Any, order: tuple[str, ...], not_run: int = 66, *, fix_ci: bool = False
+) -> tuple[Any, str]:
     from tranibor_api.db.models import Project, WorkItem
     from tranibor_api.db.session import session_scope
     from tranibor_api.rbac import SYSTEM
@@ -114,7 +125,7 @@ async def _start(setup: Fixture, env: Any, order: tuple[str, ...], not_run: int 
         project = await session.get(Project, project_id)
         item = await session.get(WorkItem, item_id)
         assert project is not None and item is not None
-        definition = await publish_workflow(session, SYSTEM, project, workflow(order))
+        definition = await publish_workflow(session, SYSTEM, project, workflow(order, fix_ci=fix_ci))
         item.workflow_def_id = definition.id
     branch = RepoConfig(url=f"https://github.com/{REPOSITORY}.git").branch_prefix + "14"
     setup.adapters.scm.set_diff(REPOSITORY, "main", branch, [("src/a.py", 1, 0, "+x = 1")])
@@ -140,6 +151,14 @@ async def _ci_lines(item_id: str) -> list[dict[str, Any]]:
         )
         lines = [dict(p) for p in rows.scalars()]
     return [p for p in lines if "unrun_tests" in p["annotations"]]
+
+
+async def _in_state(ticket: Any, state: str) -> None:
+    for _ in range(600):
+        if (await ticket.query("status"))["state"] == state:
+            return
+        await asyncio.sleep(0.1)
+    raise AssertionError(f"the work item never reached `{state}`")
 
 
 async def _waiting(item_id: str) -> None:
@@ -254,11 +273,9 @@ async def test_the_wait_is_bounded_and_the_verdict_stays_partial(
                 await temporal_env.sleep(timedelta(minutes=5))
                 await asyncio.sleep(0.2)
             waited = await temporal_env.get_current_time() - started
-            # `merged` for the project with no CI: the merge's own `ci_green` counts the platform's check.
-            state = (await ticket.query("status"))["state"]
-            assert state in ("three", "merged")
-            if state == "three":
-                await ticket.signal("control", {"action": "stop"})
+            # The merge's own `ci_green` waits too: the platform's check is no CI of the project's.
+            assert (await ticket.query("status"))["state"] == "three"
+            await ticket.signal("control", {"action": "stop"})
             await asyncio.wait_for(ticket.result(), timeout=90)
 
     assert timedelta(hours=hours) - timedelta(minutes=10) <= waited <= timedelta(hours=hours, minutes=30)
@@ -297,3 +314,41 @@ async def test_nothing_is_waited_for(
     assert len(said) == lines
     assert all(v["pending"] and "no pull request" in v["detail"] for v in said)
     assert len(await runs_of(item_id)) == 2
+
+
+@pytest.mark.parametrize(
+    "checks", [(), (("tranibor/evidence", "success"),)], ids=["no check", "the platform's own only"]
+)
+async def test_a_merge_without_a_ci_of_the_project_asks_a_person_after_an_hour(
+    setup: Fixture, temporal_env: Any, worker_factory: Any, checks: tuple[tuple[str, str | None], ...]
+) -> None:
+    """ADR 0171, amendment of 2026-12-24: the platform's verdicts merged a pull request nobody's CI had read,
+    and with no check at all the work item waited its whole `timeout_hours` without a word. An agent named by
+    `on_fail` is not asked: it cannot add a CI."""
+    from datetime import timedelta
+
+    from temporalio.worker import Replayer
+    from tranibor_orchestrator.extension_parts import all_workflows
+
+    args, item_id = await _start(setup, temporal_env, TESTED_AFTER_THE_PR, 0, fix_ci=True)
+    with temporal_env.auto_time_skipping_disabled():
+        async with worker_factory():
+            ticket = await start_interpreter(temporal_env, setup, *args)
+            await _in_state(ticket, "three")
+            _checks(setup, *checks)
+            started = await temporal_env.get_current_time()
+            for _ in range(40):
+                if (await ticket.query("status"))["state"] != "three":
+                    break
+                await temporal_env.sleep(timedelta(minutes=5))
+                await asyncio.sleep(0.2)
+            waited = await temporal_env.get_current_time() - started
+            assert (await ticket.query("status"))["state"] == "needs_human"
+            await ticket.signal("control", {"action": "stop"})
+            await asyncio.wait_for(ticket.result(), timeout=90)
+            history = await ticket.fetch_history()
+
+    assert timedelta(minutes=50) <= waited <= timedelta(hours=1, minutes=30)
+    assert not any(pr.merged for pr in setup.adapters.scm.prs.values())
+    assert len(await runs_of(item_id)) == 2, "no agent was sent to fix a CI that does not exist"
+    await Replayer(workflows=all_workflows()).replay_workflow(history)

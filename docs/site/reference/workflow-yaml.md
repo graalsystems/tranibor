@@ -560,7 +560,7 @@ result and the diff; the others wait for an event.
 | `markdown_sections` | the documents the branch adds carry their required sections |
 | `adr_number_free` | the number of an ADR the branch adds is not already taken |
 | `already_fixed_proven` | the fix is already on the default branch, on measured evidence |
-| `ci_green` | the pull request's CI passed (waits) |
+| `ci_green` | the project's CI passed on the pull request; with no check after an hour, a person is asked (waits) |
 | `review_approved` | the pull request was approved (waits) |
 | `scans_ok` | the security scans passed (waits) |
 | `applications_healthy` | every application the transition's `gitops.sync` deployed runs the approved revision and is healthy; `params.grace_minutes` (10) is how long one that is neither is given (waits) |

@@ -198,8 +198,9 @@ activity, with the same verdict journal: no new gate, no workflow to change.
   itself, or a workflow with no `ci_green`.
 
 Limits: the CI is read on the pull request's head when it is the branch's, as for the merge; a CI that has
-registered only some of its checks, all green, reads green; the merge's `ci_green` itself still counts the
-platform's checks.
+registered only some of its checks, all green, reads green. The merge's own `ci_green` leaves the platform's
+checks out too since the amendment of 2026-12-24 to
+[ADR 0171](0171-what-is-merged-is-what-was-judged.md).
 
 ## Not decided here
 

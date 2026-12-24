@@ -27,7 +27,7 @@ from tranibor_contracts import (
 )
 from tranibor_contracts.recorded import GUESSED_REPAIR_ROLES
 
-from ..gates import ALREADY_FIXED_GATE, ALREADY_FIXED_UNPROVEN, GateOutcome
+from ..gates import ALREADY_FIXED_GATE, ALREADY_FIXED_UNPROVEN, ASKS_A_PERSON, GateOutcome
 from .conditions import when_holds
 from .legacy import legacy_outputs
 from .when_values import item_values_needed
@@ -393,6 +393,8 @@ class WorkflowEngine:
         blocking = [g for g in gate_outcomes if g.blocking]
         if blocking:
             names = ", ".join(f"{g.name} ({g.detail})" for g in blocking)
+            if any(ASKS_A_PERSON in g.annotations for g in blocking):
+                return self._a_person_decides(transition, f"failing gates: {names}")
             return self.retry_or_escalate(transition, attempts, f"failing gates: {names}", ceiling)
         pending = [g for g in gate_outcomes if g.pending]
         if pending:
@@ -435,6 +437,10 @@ class WorkflowEngine:
         is taken only when no step a runner executes (an agent's or a job's) leaves that state: nothing would
         refuse that run, as a reservation refuses a run over budget, and it would start at once, on the same
         sign-out or the same limit. Otherwise the work item holds where it is (`transition.from_`)."""
+        return self._a_person_decides(transition, reason)
+
+    def _a_person_decides(self, transition: Transition, reason: str) -> Decision:
+        """Where a work item goes when only a person can help: see `after_subscription_stopped`."""
         retry = transition.on_fail or transition.on_changes_requested
         escalation = retry.escalate_to if retry else None
         if escalation is not None and self._runs_by_itself(escalation):
@@ -486,6 +492,10 @@ class WorkflowEngine:
     def after_gates(self, transition: Transition, outcomes: list[GateOutcome], attempts: int) -> Decision:
         """What follows a `system` transition: gates only."""
         blocking = [g for g in outcomes if g.blocking]
+        asking = [g for g in blocking if ASKS_A_PERSON in g.annotations]
+        if asking:
+            names = ", ".join(f"{g.name} ({g.detail})" for g in asking)
+            return self._a_person_decides(transition, f"failing gates: {names}")
         if blocking:
             return self.retry_or_escalate(
                 transition, attempts, "failing gates: " + ", ".join(g.name for g in blocking)

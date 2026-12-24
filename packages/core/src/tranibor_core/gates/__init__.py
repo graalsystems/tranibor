@@ -92,6 +92,10 @@ class GateOutcome:
         return not self.passed and not self.pending
 
 
+#: The annotation of a failed verdict no other attempt can change: the work item goes to a person at once,
+#: never to the step `on_fail` names (an agent cannot add a CI to a project).
+ASKS_A_PERSON = "asks_a_person"
+
 GateFn = Callable[[GateContext, dict[str, Any]], GateOutcome]
 #: What a declaration of a gate holds, in a sentence or a clause, from its params: the process view
 #: reads it (`gate(..., summary=, detail=)`).
