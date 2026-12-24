@@ -5,9 +5,13 @@ name: cancel the runs of a closed pull request
 # run (2026-11-21: 13 of 29 queued runs belonged to merged pull requests, and main had gone a day
 # without a verdict). This cancels every queued or running run of the closed pull request's head
 # commit. It runs no code from the pull request and checks nothing out.
+#
+# `pull_request`, not `pull_request_target`: GitHub refuses the latter on a public repository by default, so
+# this never started after 2026-12-02 (1 startup failure per closed pull request). The token of a fork's pull
+# request is read-only: its runs are not cancelled, and the job says so.
 
 on:
-  pull_request_target:
+  pull_request:
     types: [closed]
 
 permissions:
@@ -31,5 +35,5 @@ jobs:
           done | sort -u | while read -r id; do
             [ "$id" = "$SELF" ] && continue
             echo "cancelling run $id"
-            gh api -X POST "repos/$REPO/actions/runs/$id/cancel" >/dev/null || true
+            gh api -X POST "repos/$REPO/actions/runs/$id/cancel" >/dev/null || echo "run $id not cancelled"
           done

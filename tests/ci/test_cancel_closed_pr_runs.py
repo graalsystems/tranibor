@@ -1,9 +1,10 @@
 """A closed pull request's waiting checks are cancelled, and nothing of it runs.
 
-`.github/workflows/cancel-closed-pr-runs.yml` uses `pull_request_target`, which runs with a
-token that can write: what these checks hold is that it fires only on `closed`, checks nothing
-out, runs no action at all (so no code from the pull request or from a third party), can only
-touch Actions, and cancels runs by the closed head's commit.
+`.github/workflows/cancel-closed-pr-runs.yml` runs with a token that can write: what these checks
+hold is that it fires only on `closed`, checks nothing out, runs no action at all (so no code from
+the pull request or from a third party), can only touch Actions, and cancels runs by the closed
+head's commit. Its event is `pull_request`: GitHub refuses `pull_request_target` on a public
+repository by default, and the workflow then fails at startup without a word.
 """
 
 from __future__ import annotations
@@ -27,7 +28,7 @@ def _triggers(workflow: dict[Any, Any]) -> dict[str, Any]:
 
 
 def test_it_fires_only_when_a_pull_request_closes() -> None:
-    assert _triggers(_workflow()) == {"pull_request_target": {"types": ["closed"]}}
+    assert _triggers(_workflow()) == {"pull_request": {"types": ["closed"]}}
 
 
 def test_its_token_can_touch_actions_only() -> None:
