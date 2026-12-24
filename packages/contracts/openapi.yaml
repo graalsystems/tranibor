@@ -10517,6 +10517,10 @@ paths:
         own token on every call (`member_secret`) for a person who has not given it is 422
         `member_secret_missing`, with `connect_url`, nothing sent.
 
+        An operation the run names and has a right to, but whose server changed its definition, is a 409
+        `definition_held` until an administrator reviews the new definition and reopens it (ADR 0254 §3). An
+        operation the run does not name stays a 404, whatever closes it.
+
         The two `X-Tranibor-*` headers
         say which door the call came through (ADR 0122 §4): they
         are attribution, recorded on the call's ledger line (`group_by=origin` of the cost
