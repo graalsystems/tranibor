@@ -68,7 +68,7 @@ export const agents: Record<keyof typeof english, string> = {
   "agents.inherited": "Hérité du projet", // lang: fr-ok
   "agents.inheritedLower": "hérité du projet", // lang: fr-ok
   "agents.toolSource.catalogue": "Catalogue", // lang: fr-ok
-  "agents.toolSource.extensions": "Extensions", // lang: fr-ok
+  "agents.toolSource.extensions": "Plugins", // lang: fr-ok
   "agents.toolSource.web": "Web", // lang: fr-ok
   "agents.summary.none": "aucun", // lang: fr-ok
   "agents.summary.serversOne": "1 serveur MCP", // lang: fr-ok
@@ -444,7 +444,7 @@ export const agents: Record<keyof typeof english, string> = {
   "agents.governance.moveTo": "Déplacer vers", // lang: fr-ok
   "agents.governance.changeScope": "Changer de portée", // lang: fr-ok
   "agents.composition.missing.catalogue": "outils du catalogue", // lang: fr-ok
-  "agents.composition.missing.extensions": "extensions", // lang: fr-ok
+  "agents.composition.missing.extensions": "plugins", // lang: fr-ok
   "agents.composition.missing.web": "outils web", // lang: fr-ok
   "agents.composition.size": "Taille {sizes}", // lang: fr-ok
   "agents.composition.reasoning": "modèle de raisonnement", // lang: fr-ok
@@ -1390,10 +1390,10 @@ export const agents: Record<keyof typeof english, string> = {
     "Des noms, ou group:<nom> pour un groupe du catalogue du déploiement.", // lang: fr-ok
   "agents.builder.catalogueAria":
     "Outils du catalogue, un nom ou group:<nom> chacun", // lang: fr-ok
-  "agents.builder.extensionTools": "Outils d'extension", // lang: fr-ok
+  "agents.builder.extensionTools": "Outils de plugin", // lang: fr-ok
   "agents.builder.extensionHint":
-    "Les extensions dont l'agent utilise les outils, par nom.", // lang: fr-ok
-  "agents.builder.extensionAria": "Extensions, par nom", // lang: fr-ok
+    "Les plugins dont l'agent utilise les outils, par nom.", // lang: fr-ok
+  "agents.builder.extensionAria": "Plugins, par nom", // lang: fr-ok
   "agents.builder.webTools": "Outils web", // lang: fr-ok
   "agents.builder.webHint": "Les outils web encadrés : lecture et recherche.", // lang: fr-ok
   "agents.builder.defaultChoice": "Par défaut : {label}", // lang: fr-ok

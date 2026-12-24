@@ -209,7 +209,7 @@ export const SAME_IN_FRENCH: ReadonlySet<string> = new Set<string>([
   "shell.nav.ask",
   "shell.nav.code",
   "shell.code.title",
-  "shell.code.col.item",
+  "shell.nav.plugins",
   "shell.nav.assistants",
   "shell.nav.groupOrganisation",
   "shell.nav.workflows",
