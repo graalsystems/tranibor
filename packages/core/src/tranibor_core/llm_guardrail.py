@@ -1054,6 +1054,15 @@ def _deployment_fields() -> frozenset[str]:
 _DEPLOYMENT_FIELDS: frozenset[str] = _deployment_fields()
 
 
+def _forbidden(reason: str) -> Exception:
+    """A refusal the caller reads as one: inside the gateway a 403, which no client retries, where any other
+    exception is answered with a 500."""
+    if _Base is object:
+        return ValueError(reason)
+    refusal: Exception = importlib.import_module("fastapi").HTTPException(status_code=403, detail=reason)
+    return refusal
+
+
 class ChoregosGuardrail(_Base):  # type: ignore[misc]
     """LiteLLM's guardrail (`mode: [pre_call, post_call]`), `choregos_guardrail.ChoregosGuardrail`.
 
@@ -1069,7 +1078,7 @@ class ChoregosGuardrail(_Base):  # type: ignore[misc]
         self, user_api_key_dict: Any, cache: Any, data: dict[str, Any], call_type: Any
     ) -> Any:
         if _kind(call_type) in DIRECT_CALL_TYPES:
-            raise ValueError(
+            raise _forbidden(
                 "request stopped: the gateway's direct routes to a provider are not served; ask for a "
                 "model by its name on /v1/chat/completions, /v1/responses or /v1/messages"
             )

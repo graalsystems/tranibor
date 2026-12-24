@@ -5,7 +5,8 @@ with secrets: in the text, in the model's reasoning, and in a tool call's argume
 `/chat/completions` and `/responses` (what LiteLLM calls for an OpenAI model, whatever route the
 client used), and on Anthropic's own `/v1/messages` (S40-21d: what LiteLLM calls for an
 `anthropic/` model), streamed or not, a signed thinking block included. Streams are cut every few
-characters, so that every secret straddles chunks.
+characters, so that every secret straddles chunks. It also keeps one file and one batch, answered at
+once (`/files`, `/batches`).
 """
 
 from __future__ import annotations
@@ -26,6 +27,26 @@ REASONING = f"The file holds {SECRET}\nso I clone https://bot:{PASSWORD}@git.exa
 SIGNATURE = "sig-" + "s" * 24
 
 SEEN: list[dict[str, Any]] = []
+FILE = {
+    "id": "file-1",
+    "object": "file",
+    "bytes": 1,
+    "created_at": 1,
+    "filename": "batch.jsonl",
+    "purpose": "batch",
+    "status": "processed",
+}
+BATCH = {
+    "id": "batch_1",
+    "object": "batch",
+    "endpoint": "/v1/chat/completions",
+    "input_file_id": "file-1",
+    "output_file_id": "file-1",
+    "completion_window": "24h",
+    "status": "completed",
+    "created_at": 1,
+    "request_counts": {"total": 1, "completed": 1, "failed": 0},
+}
 
 
 def _pieces(text: str, size: int) -> list[str]:
@@ -59,15 +80,39 @@ class Handler(BaseHTTPRequestHandler):
         if self.path.endswith("/models"):
             self._json({"data": [{"id": "gpt-5.5"}]})
             return
+        SEEN.append({"path": self.path, "body": {}, "headers": list(self.headers.items())})
+        if self.path.endswith("/files"):
+            self._json({"object": "list", "data": [FILE]})
+            return
+        if self.path.endswith("/content"):
+            message = {"role": "assistant", "content": "from the batch"}
+            answer = {"choices": [{"index": 0, "message": message}], "usage": {}}
+            self._json({"custom_id": "r1", "response": {"status_code": 200, "body": answer}, "error": None})
+            return
+        if "/batches/" in self.path:
+            self._json(BATCH)
+            return
         self.send_error(404)
 
     def do_DELETE(self) -> None:
+        if self.path != "/_seen":
+            SEEN.append({"path": self.path, "body": {}, "headers": list(self.headers.items())})
+            self._json({"id": FILE["id"], "object": "file", "deleted": True})
+            return
         SEEN.clear()
         self._json({})
 
     def do_POST(self) -> None:
-        body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+        raw = self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}"
+        # An upload is a multipart form, not JSON.
+        body = {} if self.path.endswith("/files") else json.loads(raw)
         SEEN.append({"path": self.path, "body": body, "headers": list(self.headers.items())})
+        if self.path.endswith("/files"):
+            self._json(FILE)
+            return
+        if self.path.endswith("/batches"):
+            self._json(BATCH)
+            return
         model = body.get("model", "gpt-5.5")
         if self.path.endswith("/v1/messages"):
             self._anthropic(model, bool(body.get("stream")))

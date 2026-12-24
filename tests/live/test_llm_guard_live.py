@@ -33,6 +33,9 @@ from uuid import uuid4
 import httpx
 import pytest
 import yaml
+from tranibor_adapters.base import REALTIME_METADATA_KEY
+from tranibor_adapters.batch import BatchRequest, GatewayBatches
+from tranibor_adapters.gateway.litellm import LiteLlmGateway
 from tranibor_core.llm_guardrail import GUARD_METADATA_KEY, GUARD_REDACT, REDACTED
 
 from .conftest import require
@@ -493,4 +496,96 @@ def test_a_request_chooses_neither_the_provider_nor_its_account(
 def test_a_direct_route_reaches_no_provider(gateway: Gateway, route: str, model: str | None) -> None:
     body: dict[str, Any] = {"max_tokens": 50, "messages": [{"role": "user", "content": "hi"}]}
     status, asked = _asked(gateway, gateway.key({}), route, {**body, **({"model": model} if model else {})})
-    assert status >= 400 and asked == []
+    assert status == 403 and asked == []
+
+
+async def _platform_key(gateway: Gateway, **metadata: str) -> str:
+    """A key as the platform mints it for a run, with the routes it may call."""
+    adapter = LiteLlmGateway(gateway.url, MASTER)
+    try:
+        minted = await adapter.mint_key({"run_id": uuid4().hex, **metadata}, 1.0, 600, [MODEL, ANTHROPIC])
+    finally:
+        await adapter.aclose()
+    return str(minted.key)
+
+
+@pytest.mark.parametrize(
+    ("method", "route"),
+    [
+        ("GET", "/v1/files"),
+        ("POST", "/v1/files"),
+        ("GET", "/v1/files/file-1/content"),
+        ("DELETE", "/v1/files/file-1"),
+        ("GET", "/v1/batches"),
+        ("POST", "/v1/batches"),
+        ("GET", "/v1/batches/batch_1"),
+        ("POST", "/v1/vector_stores"),
+        ("POST", "/v1/realtime/client_secrets"),
+        ("POST", "/anthropic/v1/messages"),
+        ("POST", "/openai/v1/chat/completions"),
+        ("GET", "/key/info"),
+        ("GET", "/model/info"),
+    ],
+)
+async def test_a_run_s_key_reaches_only_the_routes_it_infers_on(
+    gateway: Gateway, method: str, route: str
+) -> None:
+    key = await _platform_key(gateway)
+    httpx.delete(f"{gateway.upstream}/_seen", timeout=10)
+    answer = httpx.request(
+        method,
+        f"{gateway.url}{route}",
+        headers={"Authorization": f"Bearer {key}", "x-litellm-model": MODEL},
+        json={} if method == "POST" else None,
+        timeout=60,
+    )
+    assert answer.status_code == 403, answer.text
+    assert gateway.seen() == []
+
+
+async def test_a_run_s_key_calls_every_route_an_engine_infers_on(gateway: Gateway) -> None:
+    """The routes claude-code, codex, goose, opencode and gemini-cli were seen calling, with and without
+    `/v1`: goose and codex always add it, opencode calls the base URL as it is configured."""
+    headers = {"Authorization": f"Bearer {await _platform_key(gateway)}"}
+    messages = [{"role": "user", "content": "hi"}]
+    chat = {"model": MODEL, "messages": messages}
+    contents = {"contents": [{"role": "user", "parts": [{"text": "hi"}]}]}
+    for route, body in (
+        ("/v1/chat/completions", chat),
+        ("/chat/completions", chat),
+        ("/v1/responses", {"model": MODEL, "input": "hi"}),
+        ("/responses", {"model": MODEL, "input": "hi"}),
+        ("/v1/messages?beta=true", {**chat, "max_tokens": 5}),
+        ("/v1/messages/count_tokens?beta=true", chat),
+        (f"/v1beta/models/{MODEL}:generateContent", contents),
+        (f"/v1beta/models/{MODEL.replace('/', '%2F')}%3AstreamGenerateContent?alt=sse", contents),
+    ):
+        answer = httpx.post(f"{gateway.url}{route}", headers=headers, json=body, timeout=60)
+        assert answer.status_code == 200, f"{route}: {answer.text}"
+    assert httpx.get(f"{gateway.url}/v1/models", headers=headers, timeout=60).status_code == 200
+
+
+async def test_only_a_voice_session_s_key_passes_the_realtime_door(gateway: Gateway) -> None:
+    """The fake provider has no realtime API: what is read is who LiteLLM stops at the route itself."""
+    run = await _platform_key(gateway)
+    voice = await _platform_key(gateway, **{REALTIME_METADATA_KEY: "allow"})
+    refused = [
+        "not allowed to call this route"
+        in httpx.post(
+            f"{gateway.url}/v1/realtime/client_secrets",
+            headers={"Authorization": f"Bearer {key}"},
+            json={"model": MODEL},
+            timeout=60,
+        ).text
+        for key in (run, voice)
+    ]
+    assert refused == [True, False]
+
+
+async def test_the_platform_s_own_batches_still_go_through(gateway: Gateway) -> None:
+    """What the distiller and the memory audit call, with the master key."""
+    batches = GatewayBatches(gateway.url, MASTER)
+    batch = await batches.submit(MODEL, [BatchRequest("r1", "system", "user", 50)])
+    assert (await batches.poll(batch)).state == "ended"
+    (result,) = await batches.results(batch)
+    assert (result.custom_id, result.status, result.text) == ("r1", "succeeded", "from the batch")
