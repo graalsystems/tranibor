@@ -8,13 +8,14 @@ import type { Membership } from "@/lib/types";
 
 export { ROLES, neutralRole, type Role };
 
-/** The roles a project row may carry: `org_admin` is the organisation's (S30-06; the API refuses it). */
+/** The roles a project row may carry: `org_admin` and `member` are the organisation's (the API refuses them). */
 export const PROJECT_ROLES: readonly Role[] = ROLES.filter(
-  (role) => role !== "org_admin",
+  (role) => role !== "org_admin" && role !== "member",
 );
 
 /** The message key of each role's label (ADR 0241): translated at render. */
 export const ROLE_LABEL_KEYS: Record<Role, MessageKey> = {
+  member: "partsB.members.role.member",
   viewer: "partsB.members.role.viewer",
   contributor: "partsB.members.role.contributor",
   approver: "partsB.members.role.approver",
