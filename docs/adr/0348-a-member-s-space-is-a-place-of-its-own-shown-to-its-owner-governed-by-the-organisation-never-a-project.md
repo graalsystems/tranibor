@@ -75,7 +75,12 @@ most; it must be a feature of its own, not a side effect of the features that st
    (read, control its work items, publish a workflow into it, manage what runs in their name, read its spend), given
    by the module and never by a membership row; it does not depend on the person's organisation role. Whether a
    member may spend in their space is the organisation's policy (point 6). Nobody else holds a role in a space; the
-   restrictive row-level policy of ADR 0134 is unchanged.
+   restrictive row-level policy of ADR 0134 is unchanged. A governed action of the space is therefore decided by its
+   owner alone: one whose rule they could never meet (a rank above a project owner's, more than one approver, or
+   someone other than the owner because they proposed it, own the agent that did, or are excluded) is refused when it
+   is proposed (`undecidable_in_space`, S105-14) instead of waiting for good; the installation's sole member meets
+   alone what a rule asks of other people (ADR 0242 §3), never the rank. Letting the organisation's approvers decide
+   a space's request from the request alone, without reading the space, is left to a later decision.
 
 5. **One gate between the project frame and the space.** `project_context` answers 404 for a space unless the route
    is declared able to serve one (a work item, a run, a decision, an action, a write batch: the pages a notice links
@@ -179,5 +184,5 @@ organisation's space policy and the connector flag (point 6); S105-06 what an ad
 and the gauges (point 7); S105-07 the list of what runs in a person's name, over REST and MCP (point 8); S105-08
 held runs, a single open run, the stale sweep (point 9); S105-09 the frozen space and its erasure (point 10);
 S105-10 the console's *My space* (points 1, 12 and the page above); S105-11 discussions counted for their project
-(point 11); S105-12 the documentation's *My space* page. The frame is
+(point 11); S105-12 the documentation's *My space* page; S105-14 a governed action its owner could never decide, refused when proposed (point 4). The frame is
 [the plan of 2026-12-21](../plan/PLAN-2026-12-21-my-space.md).
