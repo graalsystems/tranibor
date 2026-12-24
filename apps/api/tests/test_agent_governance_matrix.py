@@ -283,6 +283,7 @@ def test_the_new_permissions_follow_the_roles() -> None:
     project = {role for role, perms in ROLE_PERMISSIONS.items() if Permission.AGENT_PROJECT_MANAGE in perms}
     # Each renamed role under both spellings (ADR 0181 C1).
     assert personal == {
+        Role.MEMBER,  # their own agents, in their own space (ADR 0372)
         Role.CONTRIBUTOR,
         Role.CONTRIBUTOR,
         Role.APPROVER,

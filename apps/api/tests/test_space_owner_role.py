@@ -53,8 +53,9 @@ def test_the_role_in_one_s_own_space_does_not_depend_on_the_organisation_role(or
     # Another person's space: the organisation role does not reach it.
     assert principal.role_for(ORG, "personal-ba9876543210") is None
     assert principal.permissions(ORG, "personal-ba9876543210") == frozenset()
-    # A team's project keeps the organisation role, unchanged.
-    assert principal.permissions(ORG, "billing-api") == ROLE_PERMISSIONS[org_role]
+    # A team's project keeps the organisation role, unchanged; `member` reaches none (ADR 0372).
+    reached = frozenset() if org_role is Role.MEMBER else ROLE_PERMISSIONS[org_role]
+    assert principal.permissions(ORG, "billing-api") == reached
 
 
 def test_the_space_is_its_own_organisation_s_only() -> None:

@@ -26,6 +26,10 @@ def test_the_member_role_opens_no_project_and_ranks_as_none() -> None:
     for slug in (None, "billing-api"):
         assert not principal.can(Permission.PROJECT_READ, "northwind", slug)
         assert not principal.can(Permission.ITEM_CONTROL, "northwind", slug)
+    assert principal.role_for("northwind") is Role.MEMBER
+    # No role on a team project: what asks "do they belong to it?" (an agent's pins, a code session, the
+    # person responsible for an item) answers no.
+    assert principal.role_for("northwind", "billing-api") is None
     assert rank_of(Role.MEMBER) < rank_of(Role.VIEWER)
 
 

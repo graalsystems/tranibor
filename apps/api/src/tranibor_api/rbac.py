@@ -208,6 +208,9 @@ class Principal:
                 return None
             if f"{org}/{project_slug}" in self.confidential:
                 return None
+            if self.org_roles.get(org) is Role.MEMBER:
+                # `member` belongs to the organisation and to no team project (ADR 0372).
+                return None
         return self.org_roles.get(org)
 
     def permissions(self, org: str, project_slug: str | None = None) -> frozenset[Permission]:

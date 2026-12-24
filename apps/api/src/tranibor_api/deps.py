@@ -559,12 +559,12 @@ async def _project_context(
         # The project frame is not a space's (ADR 0348 §5): its members, settings, connectors, routing and
         # danger zone mean nothing there. Answered like a project that does not exist, owner included.
         raise not_found("Project", id)
-    # A `member` of the organisation with no role on it is in the same case (ADR 0372).
-    if principal.role_for(org_slug, project.slug) in (None, Role.MEMBER):
-        # No role at all on it, nor on its organisation: the project does not exist for this caller. A 403
-        # naming `org/slug` told whoever held an id (a log, a shared link) that it was a project of another
-        # organisation, and which. Row-level security hides it the same way on PostgreSQL; this holds on
-        # every backend, and for a bare slug or `org/slug` that resolved to another organisation's project.
+    if principal.role_for(org_slug, project.slug) is None:
+        # No role at all on it, nor one of its organisation that reaches it (ADR 0372): the project does not
+        # exist for this caller. A 403 naming `org/slug` told whoever held an id (a log, a shared link) that
+        # it was a project of another organisation, and which. Row-level security hides it the same way on
+        # PostgreSQL; this holds on every backend, and for a bare slug or `org/slug` that resolved to
+        # another organisation's project.
         raise not_found("Project", id)
     context.require(Permission.PROJECT_READ)
     bind(project=f"{org_slug}/{project.slug}")
