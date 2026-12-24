@@ -16,7 +16,13 @@ from tranibor_contracts import ProjectConfig
 from tranibor_contracts.delivery import ProjectDelivery, RepoConfig
 from tranibor_core import load_preset
 from tranibor_orchestrator.activities.execution import runner_environment
-from tranibor_orchestrator.gitops import EGRESS_NAME, KUBE_NS, render_project_manifests, squid_config
+from tranibor_orchestrator.gitops import (
+    EGRESS_IMAGE,
+    EGRESS_NAME,
+    KUBE_NS,
+    render_project_manifests,
+    squid_config,
+)
 
 
 def _config() -> ProjectConfig:
@@ -53,6 +59,17 @@ def test_the_proxy_runs_without_root_without_capabilities_read_only() -> None:
     assert container["securityContext"]["readOnlyRootFilesystem"] is True
     assert container["securityContext"]["capabilities"] == {"drop": ["ALL"]}
     assert container["command"][0] == "squid", "without the image's entrypoint, which wants root"
+
+
+def test_the_proxy_image_is_pinned_by_digest() -> None:
+    """A tag moves under the nightly's cluster proof and under every project: the default names a digest."""
+    files = render_project_manifests("billing", _config(), load_preset("team"))
+    deployment = next(d for d in _docs(files["egress.yaml"]) if d["kind"] == "Deployment")
+    image = deployment["spec"]["template"]["spec"]["containers"][0]["image"]
+    assert image == EGRESS_IMAGE
+    name, _, digest = image.partition("@sha256:")
+    assert name.startswith("docker.io/ubuntu/squid:")
+    assert len(digest) == 64 and all(c in "0123456789abcdef" for c in digest)
 
 
 def test_only_the_proxy_goes_out_to_the_internet() -> None:
