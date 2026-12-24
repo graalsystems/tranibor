@@ -14096,7 +14096,7 @@ components:
           type: [array, "null"]
           maxItems: 20
           items: { type: string }
-          description: "S63-69, ADR 0237. Ids of files of this discussion (`POST /me/conversations/{id}/files`) the person attaches to the message. The turn is told each one's name, title and outline, never its bytes. Optional and additive; an id that is not a file of the discussion is 422. S63-93: an image among them is shown to the model with the message when the model reads images, else the turn is refused before it starts (422, title `Model does not read images`, code `model_without_vision`); with `replace_last` and no `files`, the images of the replaced message are kept."
+          description: "S63-69, ADR 0237. Ids of files of this discussion (`POST /me/conversations/{id}/files`) the person attaches to the message. The turn is told each one's name, title and outline, never its bytes. Optional and additive; an id that is not a file of the discussion is 422. S63-93: an image among them is shown to the model with the message when the model reads images, else the turn is refused before it starts (422, title `Model does not read images`, code `model_without_vision`); S63-169: with `replace_last` and no `files`, every file of the replaced message is kept, images and documents (those the discussion no longer holds are left out) and the turn is told of them again; `[]` keeps none; an attachment note that ends `input` on a replacement is dropped, so it is never told twice."
     ConversationFeedbackCreate:
       type: object
       description: "A thumb on one answer of a session (S63-17, ADR 0140)."

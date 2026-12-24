@@ -3080,7 +3080,7 @@ export type ConversationMessageCreate = {
   replace_last?: boolean;
   /** ADR 0154 §4, G2. The turn keeps running, and is booked once, when the client that sent it goes away; its progress is read from `GET /me/conversations/{id}/events` and its answer from `GET /me/conversations/{id}`. A client that stays receives the same answer as without it. */
   detach?: boolean;
-  /** S63-69, ADR 0237. Ids of files of this discussion (`POST /me/conversations/{id}/files`) the person attaches to the message. The turn is told each one's name, title and outline, never its bytes. Optional and additive; an id that is not a file of the discussion is 422. S63-93: an image among them is shown to the model with the message when the model reads images, else the turn is refused before it starts (422, title `Model does not read images`, code `model_without_vision`); with `replace_last` and no `files`, the images of the replaced message are kept. */
+  /** S63-69, ADR 0237. Ids of files of this discussion (`POST /me/conversations/{id}/files`) the person attaches to the message. The turn is told each one's name, title and outline, never its bytes. Optional and additive; an id that is not a file of the discussion is 422. S63-93: an image among them is shown to the model with the message when the model reads images, else the turn is refused before it starts (422, title `Model does not read images`, code `model_without_vision`); S63-169: with `replace_last` and no `files`, every file of the replaced message is kept, images and documents (those the discussion no longer holds are left out) and the turn is told of them again; `[]` keeps none; an attachment note that ends `input` on a replacement is dropped, so it is never told twice. */
   files?: Array<string> | null;
 };
 

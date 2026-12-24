@@ -616,6 +616,58 @@ def with_attachments(text: str, note: str) -> str:
     return f"{text}\n\n{note}" if note else text
 
 
+def without_trailing_note(text: str) -> str:
+    """`text` without the attachment note(s) that end it: a client that sends a stored message back as it was
+    stored must not have the note twice (S63-169). A quoted opening line followed by prose stays."""
+    while True:
+        head, found, tail = text.rpartition(f"\n\n{ATTACHMENT_NOTE_OPENING}")
+        if not found or any(
+            line.strip() and not line.lstrip().startswith("- ") for line in tail.splitlines()
+        ):
+            return text
+        text = head
+
+
+async def replaced_file_ids(
+    session: AsyncSession, conversation_id: str, messages: list[dict[str, Any]]
+) -> list[str]:
+    """The files of the message a Retry or an Edit replaces, those the discussion still holds (S63-169).
+
+    A message stores the ids of its images only; its documents are named by the note the platform wrote under
+    it (`attachment_note`), in every message ever stored. A file is taken when a line of that note is its own:
+    by its id, or by its name for one the note could only call unreadable."""
+    from .conversation_turns import last_user_index  # it imports this module, through the search index
+
+    last = last_user_index(messages)
+    if last is None:
+        return []
+    replaced = messages[last]
+    lines = str(replaced.get("content") or "").partition(f"\n\n{ATTACHMENT_NOTE_OPENING}")[2].splitlines()
+    images = [str(i) for i in replaced.get(discussion_images.IMAGES_KEY) or []]
+    rows = await session.execute(
+        select(ConversationSource.document_id, ConversationSource.filename, KnowledgeDocument.status)
+        .join(KnowledgeDocument, KnowledgeDocument.id == ConversationSource.document_id)
+        .where(ConversationSource.conversation_id == conversation_id)
+        .order_by(ConversationSource.created_at, ConversationSource.id)
+    )
+    held: list[str] = []
+    named: list[str] = []
+    for file_id, filename, status in rows.all():
+        held.append(str(file_id))
+        own = [
+            f"- {filename} (id {file_id}, ",
+            f"- {filename} (id {file_id}): ",
+            f"- file {file_id} (",
+            f"- file {file_id}: ",
+        ]
+        if status != READY:
+            own.append(f"- {filename}: not readable (")
+        if any(line.startswith(tuple(own)) for line in lines):
+            named.append(str(file_id))
+    # The images first, in the order the message shows them.
+    return list(dict.fromkeys([*(i for i in images if i in held), *named]))
+
+
 async def restriction(
     session: AsyncSession, record: AgentSessionRecord
 ) -> tuple[KnowledgeBase, set[str]] | None:
