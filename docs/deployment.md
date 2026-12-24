@@ -397,6 +397,17 @@ frontier model's price used up a few-cent budget and refused the agent's other c
 budget by the calls in flight when it is reached; `true` restores the reservation, for a gateway whose
 budgets sit far above one call's worst case.
 
+**Call detail retention.** The embedded LiteLLM writes one row per model call in `LiteLLM_SpendLogs`
+(database `litellm`) and by default never deletes any. `tranibor-litellm.spendLogs.retentionDays: 30` has
+LiteLLM delete the rows older than 30 days every night (`spendLogs.cleanupCron`, UTC, default `17 3 * * *`),
+in batches; no LiteLLM licence is needed, and the new value restarts the gateway. The platform loses nothing
+by it: it reads a key's rows while the run, the turn or the session that holds the key is alive (12 hours at
+most), books the result in its own cost ledger, and the key's spend and the budgets are columns of their own,
+not sums of these rows. What goes is what only these rows hold: the per-call detail on the gateway's own
+screens, and the source of a manual backfill of a cost the ledger missed. Deleting frees the space for new
+rows but does not shrink the files on disk (`VACUUM FULL` does, and locks the table). Export first what you
+want to keep.
+
 **Price sheets.** `tranibor-litellm.models[].modelInfo` is rendered as written, with one change: a price
 `toYaml` would write as `1e-08`, which LiteLLM's YAML 1.1 reader takes for a string, is written `1.0e-08`,
 so every price of a sheet, `tiered_pricing` included, is a float. A model routed to an alias at
