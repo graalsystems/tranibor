@@ -574,8 +574,9 @@ Ask's plugin 0.3.6 carries the instructions for using them. An older Ask is offe
 know when to use them: upgrade the plugin. The runner of a person's own runner gets the same set as the
 platform's loop (both go through `turn_toolset`). The tools stay in the list whatever the discussion read (a restricted read refuses the web tools and the
 `exports_data` writes at the call, it does not remove them: [ADR 0283](adr/0283-the-prompt-cache-holds-a-stable-prefix-of-tools.md)).
-A source read does not taint the discussion (a decision of
-[ADR 0277](adr/0277-ask-uses-the-mcp-servers-an-administrator-opens-to-it-each-member-as-themselves.md) to confirm with the product owner): web search stays available in the same discussion.
+A read of a source whose data class is `secret` marks the discussion as a restricted read does
+([ADR 0373](adr/0373-a-read-of-a-secret-connector-marks-what-reads-it.md)): web search is withdrawn and what
+the discussion writes afterwards is restricted. A read of any other source marks nothing.
 
 #### Installing an assistant and binding its needs
 
