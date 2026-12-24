@@ -12,6 +12,7 @@ used for nothing else.
     tranibor-admin audit checkpoint --key-file - < audit-checkpoint.pem
     tranibor-admin audit prune --dry-run   # applies the retention rule once (ADR 0221)
     tranibor-admin data prune --dry-run    # what the data retention rules would delete (ADR 0358)
+    tranibor-admin originals move   # the documents' originals into the object store (ADR 0365), dry run
 """
 
 from __future__ import annotations
@@ -27,6 +28,8 @@ import typer
 from sqlalchemy import select
 from tranibor_core import utcnow
 
+from .originals_cli import app as originals_app
+
 app = typer.Typer(help=__doc__, no_args_is_help=True)
 tokens_app = typer.Typer(help="API tokens", no_args_is_help=True)
 orgs_app = typer.Typer(help="Organisations", no_args_is_help=True)
@@ -34,6 +37,7 @@ app.add_typer(tokens_app, name="tokens")
 app.add_typer(orgs_app, name="orgs")
 audit_app = typer.Typer(help="The audit log's hash chain (ADR 0182)", no_args_is_help=True)
 app.add_typer(audit_app, name="audit")
+app.add_typer(originals_app, name="originals")
 
 
 class PersonalRefusalError(Exception):

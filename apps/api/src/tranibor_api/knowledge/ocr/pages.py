@@ -23,6 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ...db.models import KnowledgeBase, KnowledgeDocument, KnowledgeOcrPage
 from ...db.session import session_scope
 from ...logging import get_logger
+from .. import originals
 from ..pdf_pages import NEEDS_OCR, PageCensus, unread_warning
 from . import OcrError, OcrModel, PageReading, default_model, languages_for
 
@@ -427,9 +428,16 @@ async def _unread_pages(session: AsyncSession, document: KnowledgeDocument) -> l
     """The pages without text of a document in the backlog; for one converted before OCR, counted afresh."""
     if not is_legacy(document):
         return [int(p) for p in (document.ocr or {}).get("unread_pages") or []]
-    data = (
-        await session.execute(select(KnowledgeDocument.content).where(KnowledgeDocument.id == document.id))
-    ).scalar_one_or_none()
+    d = KnowledgeDocument
+    row = (
+        await session.execute(
+            select(d.org_id, d.content, d.object_key, d.content_sha256).where(d.id == document.id)
+        )
+    ).first()
+    try:
+        data = await originals.read(*row) if row is not None else None
+    except originals.OriginalUnavailableError:
+        return []  # logged by `read`: the estimate counts no page of a file it cannot open
     return await census_apart(data or b"")
 
 

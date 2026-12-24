@@ -51,6 +51,7 @@ from .internal_api_guard import announce as announce_the_internal_api_guard
 from .internal_api_guard import install_internal_api_guard
 from .knowledge import offload
 from .knowledge.conversion import conversions
+from .knowledge.originals_move import sweep_loop
 from .logging import bind, clear, configure_logging, get_logger
 from .metrics import expose, http_requests, refresh_loop
 from .origin_guard import check_cors_origins, install_origin_guard
@@ -347,6 +348,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         for loop in (
             write_calls_forever(),
             *([outpost_rendezvous.sweep_loop()] if settings.outposts else []),
+            sweep_loop(settings.knowledge_originals_sweep_interval_s),
             # The audit's destinations an extension keeps (ADR 0360), beside the deployment's own sink.
             *([destinations_loop(settings)] if _ships_to_destinations(settings) else []),
             *_housekeeping(settings),

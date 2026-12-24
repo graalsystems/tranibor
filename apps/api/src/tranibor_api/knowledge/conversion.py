@@ -34,7 +34,7 @@ from ..config import get_settings
 from ..db.models import KnowledgeBase, KnowledgeDocument, Organization
 from ..db.session import ALL_ORGS, session_scope
 from ..logging import get_logger
-from . import okf
+from . import okf, originals
 from .formats import STRUCTURED
 from .pdf_pages import PageCensus, strip_marks, unread_warning
 
@@ -299,12 +299,17 @@ async def convert_document(org: str, document_id: str) -> str:
                 .where(KnowledgeDocument.id == document_id)
             )
         ).scalar_one()
-        data, filename = document.content or b"", document.filename
+        filename = document.filename
+        stored = (document.org_id, document.content, document.object_key, document.content_sha256)
         path = document.source_ref or filename
         base_id, digest = document.knowledge_base_id, document.digest
         override = (document.ocr or {}).get("model_override")
     extension = PurePosixPath(filename.lower()).suffix
     try:
+        try:
+            data = await originals.read(*stored) or b""
+        except originals.OriginalUnavailableError as exc:
+            raise ConversionError(f"{exc.detail}: convert it again once it is back") from exc
         result = await run_converter(
             data,
             extension,

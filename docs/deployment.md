@@ -4365,6 +4365,46 @@ person holds, and the published version of those shared with them ([integrations
 | An external agent attached to such a token (ADR 0033) | Nothing: it has neither tool, whatever patterns its version holds (`*`, `list_*`, `read_*`), and also when its version names no tool of the door. | To give them, name each in full among the door's tools in the version's `mcp_servers`: `list_my_artifacts`, `read_my_artifact`. |
 | `read_artifact` (a work item's artefact) | The same arguments and the same structured result. In the text, the tags around the content carry a marker drawn for each answer (`<artifact-9f2c…>` in place of `<artifact>`), so that the content cannot close them. | A script that cut the text at `<artifact>` reads `content` in the structured result instead. |
 
+## Documents' originals in the object store
+
+([ADR 0365](adr/0365-the-originals-of-documents-may-live-in-the-object-store.md).) A knowledge document and a
+discussion's file keep the bytes they were given. By default they are in PostgreSQL. With
+`TRANIBOR_KNOWLEDGE_ORIGINALS_IN_OBJECT_STORE=true` (the chart's `global.extraEnv`) new ones go to
+`global.objectStore`, under `knowledge/<organisation id>/`, and only their key and SHA-256 stay in the row.
+
+**Before turning it on**, in this order:
+
+1. Upgrade every replica: an older one cannot read an original that is in the store.
+2. **Back the bucket up with the database.** From then on a `pg_dump` alone does not hold these files: set
+   `backup.objectStore: true` (an S3 store), or use your cloud's versioning or replication. A database restored
+   without the bucket keeps each document's text and search and loses the files themselves: no re-conversion,
+   no OCR, no image in a discussion. Restore both together.
+3. Set the variable. The API needs `s3:DeleteObject` as for artifacts.
+
+**Moving what is already there** (from an API pod):
+
+```bash
+tranibor-admin originals move            # a dry run: documents and bytes that would move
+tranibor-admin originals move --apply    # stop it when you like, run it again
+tranibor-admin originals restore --apply # the way back, required before going down a version
+```
+
+Each object is read back and compared before its column is cleared; a document that fails is named, stays in
+PostgreSQL, and the command exits 1. The database reuses the space after autovacuum and returns it to the disk
+only after `VACUUM FULL knowledge_documents` (which locks the table); the dumps shrink at once.
+
+A deleted document's object goes within a minute (`TRANIBOR_KNOWLEDGE_ORIGINALS_SWEEP_INTERVAL_S`); a store
+that refuses is asked again (`originals.delete_failed` in the log, `object_deletions` in the database).
+`tranibor-admin originals sweep` runs one pass by hand.
+
+**When an erasure is final.** An erased original cannot be read through the platform once the erasure has
+committed, and leaves the live store within a minute. A bucket is usually copied elsewhere with versions kept
+for some time: the file is finally gone only when those versions expire, as is already true of your database
+backups. You choose that delay (30 days is a common choice): a lifecycle rule that expires noncurrent versions
+and left-over delete markers, and the retention of the copies. Restoring a copy older than an erasure brings the
+file back: replay the erasures asked since (the audit log lists them). With versioning on, nothing changes for
+the platform: a deleted key reads as absent and no key is used twice.
+
 ## Upgrading past 0.32.6: kept artifacts live in the object store, and its backup is yours to turn on
 
 ([ADR 0295](adr/0295-an-artifact-belongs-to-a-work-item-or-to-a-person-keeps-its-source-and-is-shared-by-grant.md)

@@ -63,6 +63,7 @@ async def docs() -> dict[str, tuple[str, str]]:
     from sqlalchemy.orm import undefer
     from tranibor_api.db.models import KnowledgeBase, KnowledgeDocument
     from tranibor_api.db.session import session_scope
+    from tranibor_api.knowledge import originals
 
     async with session_scope(orgs="*") as session:
         rows = (
@@ -73,7 +74,13 @@ async def docs() -> dict[str, tuple[str, str]]:
                 .where(KnowledgeBase.slug == BASE)
             )
         ).scalars()
-        return {d.filename: (d.origin, (d.content or b"").decode()) for d in rows}
+        return {
+            d.filename: (
+                d.origin,
+                (await originals.read(d.org_id, d.content, d.object_key, d.content_sha256) or b"").decode(),
+            )
+            for d in rows
+        }
 
 
 async def upgrade(client: AsyncClient, version: str) -> None:
