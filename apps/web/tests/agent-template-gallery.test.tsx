@@ -1,5 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { TemplateGallery } from "@/components/agents/template-gallery";
 import { api } from "@/lib/api";
@@ -19,6 +21,9 @@ vi.mock("@/lib/api", async (importOriginal) => {
   };
 });
 
+// The starters' file, as the console's server would answer it.
+vi.stubGlobal("fetch", vi.fn(async () => new Response(readFileSync(join(process.cwd(), "public/agent-starters.json"), "utf8"))));
+
 function show(onPick = vi.fn()) {
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
@@ -29,9 +34,10 @@ function show(onPick = vi.fn()) {
 }
 
 describe("template gallery", () => {
-  it("a starter hands over its instructions", () => {
+  it("a starter hands over its instructions, under its trade", async () => {
     const onPick = show();
-    fireEvent.click(screen.getByRole("button", { name: "Use this template: Release notes writer" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Use this template: Release notes writer" }));
+    expect(screen.getByRole("region", { name: "Finance" })).toBeTruthy();
     const picked = onPick.mock.calls[0]?.[0];
     expect(picked.kind).toBe("starter");
     expect(picked.display_name).toBe("Release notes writer");

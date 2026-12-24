@@ -4,7 +4,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Badge, Button, Card } from "@/components/ui";
 import { api } from "@/lib/api";
-import { STARTERS, type AgentTemplate } from "@/lib/agent-templates";
+import { readStarters, type AgentTemplate } from "@/lib/agent-templates";
 
 /** A catalogue entry as a template: its name and what it does. Its skills stay with the catalogue's install. */
 export function fromCatalogue(entry: { slug: string; display_name: string; summary: string; description?: string | null }): AgentTemplate {
@@ -29,10 +29,14 @@ export function TemplateGallery({ org, onPick }: { org: string; onPick: (templat
     retry: false,
   });
   const fromTheCatalogue = (catalogue.data?.items ?? []).map(fromCatalogue);
+  const starters = useQuery({ queryKey: ["agent-starters"], queryFn: readStarters, retry: false, staleTime: Infinity });
+  const trades = [...new Set((starters.data ?? []).map((s) => s.trade))];
   return (
     <Card title="Start from a template" className="max-w-3xl" data-testid="template-gallery">
       <div className="space-y-4">
-        <Group title="Starters" templates={STARTERS} onPick={onPick} />
+        {trades.map((trade) => (
+          <Group key={trade} title={trade} templates={(starters.data ?? []).filter((s) => s.trade === trade)} onPick={onPick} />
+        ))}
         {fromTheCatalogue.length > 0 && <Group title="From the catalogue" templates={fromTheCatalogue} onPick={onPick} />}
       </div>
     </Card>

@@ -1,6 +1,8 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import NewAgentPage from "@/app/agents/new/page";
 import { api, ApiError } from "@/lib/api";
 
@@ -228,6 +230,12 @@ describe("the new agent's page", () => {
 });
 
 describe("start from a template (S91-29)", () => {
+  // The starters are a file the console's server answers.
+  beforeEach(() => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(readFileSync(join(process.cwd(), "public/agent-starters.json"), "utf8"))));
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
   it("opens the builder pre-filled, saving nothing", async () => {
     show();
     fireEvent.click(await screen.findByRole("button", { name: "Use this template: Issue triager" }));
