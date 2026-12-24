@@ -32,6 +32,11 @@ keys, which `tsc` and `tests/i18n-catalogue.test.tsx` check.
 4. **The English modules and `lib/i18n/fr.ts` are not touched**: the English keys are looked up at run time,
    and `fr.ts` (about 600 keys) mixes its own keys with the spread modules.
 
+**Amended on 2026-12-24**: the same loader also reads `lib/i18n/fr.ts` and the English modules. English
+neighbours share the prefix of their keys, put back when the module loads; a French message written like its
+English one is not shipped twice. The sources, the types and the rule of point 3 are unchanged. The live build
+goes from 4,810 to 4,581 kB (about 43 kB once compressed), the demo's scripted stream left out included.
+
 ## Consequences
 
 - The build measures about 170 kB less (with the two other changes of #2717, main at 86a5f054c goes from 3949 kB to
