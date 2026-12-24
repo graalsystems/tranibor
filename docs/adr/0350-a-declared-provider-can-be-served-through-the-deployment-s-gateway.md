@@ -199,6 +199,20 @@ its value. Requests for other models are not touched.
 - **Limits**: a caller's option missing from the list is lost on these routes until it is added. The check
   reads the schema the provider publishes, not what its servers accept.
 
+## A paid model counted at nothing is said (#3593)
+
+The gateway counts 0 for a model it has no price for when the provider sends no cost, and the run key's budget is then
+not consumed. Until the real provider is checked, the activity that settles the key's spend compares what the gateway
+logged with the catalogue: tokens, no cost, a model under a provider route, and a catalogue price that is neither free
+nor zero raise a `tranibor.cost.alert` event (`reason: provider_zero_spend`), a `run.provider_zero_spend` warning and
+the organisation's notice `model.zero_spend`, once per run. It alerts; it stops nothing.
+
+- **Limits**: it looks at a run's total, so a run where only some calls were priced is silent; a spend the gateway had
+  not written when it was read is silent too; agent sessions, conversations and code sessions settle elsewhere and are
+  not compared.
+- `tests/live/test_provider_route_spend_live.py` asks the real provider, for one paid and one free model. It has not
+  run: no key was available.
+
 ## Checked against a live gateway
 
 To be filled by S106-01 (the spike), with the request and the answer for each:

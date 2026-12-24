@@ -708,6 +708,7 @@ export const project: Record<keyof typeof english, string> = {
   "project.notices.event.falsePositives": "Trop de constats sont jugés sans intérêt", // lang: fr-ok
   "project.notices.event.agentBudget": "Un agent approche ou atteint son budget mensuel", // lang: fr-ok
   "project.notices.event.memoryReport": "Le rapport hebdomadaire sur la mémoire", // lang: fr-ok
+  "project.notices.event.modelZeroSpend": "Les appels d’un modèle payant ont été comptés à coût nul", // lang: fr-ok
   "project.notices.save": "Enregistrer les destinations et les règles", // lang: fr-ok
   "project.notices.saved": "Destinations et règles enregistrées", // lang: fr-ok
   "project.notices.ownConnector": "Tant que le projet ne déclare aucune destination ci-dessus, ce connecteur porte toutes les notifications.", // lang: fr-ok

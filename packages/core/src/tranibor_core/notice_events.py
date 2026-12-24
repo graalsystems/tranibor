@@ -16,6 +16,7 @@ FINDING_RECORDED: Final = "finding.recorded"
 FINDING_FALSE_POSITIVES: Final = "finding.false_positives"
 AGENT_BUDGET: Final = "agent.budget"
 MEMORY_REPORT: Final = "memory.report"
+MODEL_ZERO_SPEND: Final = "model.zero_spend"
 
 #: Whose event it is: a project's goes to its destinations, the organisation's to its own, never a project's.
 Scope = Literal["project", "organisation"]
@@ -53,3 +54,4 @@ declare_notice_event(FINDING_RECORDED, "An agent recorded a finding")
 declare_notice_event(FINDING_FALSE_POSITIVES, "Too many findings are judged irrelevant")
 declare_notice_event(AGENT_BUDGET, "An agent nears or reaches its monthly budget", "organisation")
 declare_notice_event(MEMORY_REPORT, "The weekly report on the memory", "organisation")
+declare_notice_event(MODEL_ZERO_SPEND, "A paid model's calls were counted at no cost", "organisation")

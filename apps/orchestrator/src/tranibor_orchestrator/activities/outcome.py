@@ -19,7 +19,15 @@ import structlog
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from temporalio import activity
-from tranibor_api.db.models import Agent, AgentVersion, Project, Run, RunEvent, WorkItem
+from tranibor_api.db.models import (
+    Agent,
+    AgentVersion,
+    ModelCatalogueRow,
+    Project,
+    Run,
+    RunEvent,
+    WorkItem,
+)
 from tranibor_api.db.models import Finding as FindingRow
 from tranibor_api.services import (
     DecidedBy,
@@ -36,7 +44,7 @@ from tranibor_api.services.artifacts import record_diff, record_inline_outputs
 from tranibor_api.services.budget_alerts import unsent_month_alerts
 from tranibor_api.services.budgets import ticket_budget, ticket_spent
 from tranibor_api.services.finding_types import workflow_of
-from tranibor_api.services.model_catalogue import listed_cost, priced_spend
+from tranibor_api.services.model_catalogue import listed_cost, price_from, priced_spend
 from tranibor_api.services.receipts import produced_files
 from tranibor_contracts import CHANGE_REQUEST, EventType, StageInput, StageResult, StageStatus
 from tranibor_contracts.enums import RunCredential
@@ -47,6 +55,7 @@ from tranibor_core.domain import REPOSITORIES_DOCUMENT, DiffSummary
 from tranibor_core.finding_types import refusal
 from tranibor_core.lent_choice import ORGANISATION
 from tranibor_core.placement import PLATFORM, SUBSCRIPTION_KIND, provider_of
+from tranibor_core.provider_routes import is_under_route_prefix
 from tranibor_core.run_stop import stopped_by_a_person
 from tranibor_core.subscription_usage import MODEL_USAGE_EVENT, requests_used, tokens_used
 from tranibor_core.temporal_connection import organisation_scope
@@ -92,6 +101,79 @@ async def _tell_of_agent_alerts(session: Any, bundle: Any) -> None:
             alert.notified_at = utcnow()
 
 
+#: The `reason` of the `tranibor.cost.alert` event of a paid provider-route model counted at nothing (#3593).
+ZERO_SPEND_REASON = "provider_zero_spend"
+
+
+async def _tell_of_zero_spend(session: Any, bundle: Any, item: Any, run: Run, read: Spend) -> None:
+    """A model served through a provider route, with tokens in the gateway's logs and no cost, whose catalogue
+    price is not zero: the gateway has no price for it and the provider sent none, so the run key's budget is
+    not consumed (ADR 0350). Says so; never fails the run.
+
+    `read` is what the gateway logged, before any override. Silent for another model (an alias may rightly
+    cost 0), for a model declared free or unpriced, and for usage too small to show at six decimals.
+    Once per run segment: it is written in the transaction that claims the spend."""
+    model = run.model or ""
+    if not is_under_route_prefix(model) or read.cost_usd or not (read.tokens_in or read.tokens_out):
+        return
+    try:
+        async with session.begin_nested():
+            row = (
+                await session.execute(
+                    select(ModelCatalogueRow).where(
+                        ModelCatalogueRow.org_id == bundle.project.org_id,
+                        ModelCatalogueRow.model_name == model,
+                    )
+                )
+            ).scalar_one_or_none()
+            if row is None or (row.gateway_facts or {}).get("free") is True:
+                return
+            price = price_from(row, None)
+            expected = (
+                read.tokens_in * (price.input_per_1k or 0.0) + read.tokens_out * (price.output_per_1k or 0.0)
+            ) / 1000
+            if expected < 0.000001:
+                return
+            logger.warning(
+                "run.provider_zero_spend",
+                project=bundle.slug,
+                run_id=run.id,
+                model=model,
+                tokens_in=read.tokens_in,
+                tokens_out=read.tokens_out,
+            )
+            await persist_event(
+                session,
+                EventType.COST_ALERT,
+                project_id=bundle.project.id,
+                work_item_id=item.id,
+                project_slug=bundle.slug,
+                subject=item.tracker_key,
+                reason=ZERO_SPEND_REASON,
+                run_id=run.id,
+                model=model,
+                tokens_in=read.tokens_in,
+                tokens_out=read.tokens_out,
+                expected_usd=round(expected, 6),
+            )
+        base = await console_base(bundle)
+        await tell_organisation(
+            session,
+            bundle.project.org_id,
+            notice_events.MODEL_ZERO_SPEND,
+            run.id,
+            title=f"Model {model}: calls counted at no cost",
+            line=(
+                f"{read.tokens_in} tokens in and {read.tokens_out} out, about {expected:.6f} $ at the "
+                "catalogue price, counted 0: the run key's budget does not hold this model."
+            ),
+            url=f"{base}/p/{bundle.slug}/runs/{run.id}",
+            severity="error",
+        )
+    except Exception as error:  # an alert, never a reason to fail the run or lose its spend
+        logger.warning("run.zero_spend_check_failed", run_id=run.id, error=str(error)[:300])
+
+
 @activity.defn(name="collect_spend")
 async def collect_spend(payload: dict[str, Any]) -> dict[str, Any]:
     """Read the spend at the gateway (the cost's source of truth), book it in the ledger, revoke the key."""
@@ -117,6 +199,7 @@ async def book_spend(session: Any, bundle: Any, run: Run, settings: Any) -> dict
     gateway = bundle.adapters.gateway
     if run.gateway_key_id:
         spend, estimated = await _read_back(session, gateway, run, settings, measured=measured)
+    read = spend if measured and not estimated else Spend()  # what the gateway logged, or nothing
     # The organisation's price override (ADR 0060) replaces the gateway's figure when tokens are
     # known; a gateway that cannot read a spend back leaves the line `unmeasured`.
     spend, pricing = await priced_spend(
@@ -133,6 +216,8 @@ async def book_spend(session: Any, bundle: Any, run: Run, settings: Any) -> dict
     # remote agent, whose model calls the platform never sees.
     requests = spend.requests if measured and remote is None and not estimated else None
     item = await load_work_item(session, run.work_item_id)
+    if remote is None:
+        await _tell_of_zero_spend(session, bundle, item, run, read)
     segment = {
         "tokens_in": spend.tokens_in,
         "tokens_out": spend.tokens_out,
