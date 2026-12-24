@@ -96,6 +96,10 @@ def test_ci_green_is_pending_then_decides() -> None:
     # What `checks_conclusion` returns while a check runs: pending, not red (S22-14).
     running = evaluate("ci_green", delivery_context(DeliveryFacts(ci_status="pending")))
     assert running.pending and not running.blocking
+    # No check of the project's: pending, and marked, so the interpreter asks a person after an hour.
+    without = evaluate("ci_green", delivery_context(DeliveryFacts(project_ci="no_checks")))
+    assert without.pending and without.annotations == ["no_checks"]
+    assert "no check of the project's CI" in without.detail
 
 
 def test_review_approved() -> None:

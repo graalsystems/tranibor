@@ -26,6 +26,8 @@ GATE_OUTCOME = "gate.outcome"
 #: the map reads it; `UNRUN_TESTS_PARTIAL` with it says the CI will not be read and the verdict is partial.
 UNRUN_TESTS_MARK = "unrun_tests"
 UNRUN_TESTS_PARTIAL = "partial"
+#: Beside a pending `ci_green`: the pull request carries no check of the project's own CI.
+NO_CHECKS_MARK = "no_checks"
 
 #: A memory the platform left out of the run's context, and why.
 MEMORY_SKIPPED = "memory.skipped"

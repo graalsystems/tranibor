@@ -5,6 +5,7 @@ Methods moved as they were from `workflows/interpreter.py`; the handlers stay on
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import timedelta
 from typing import Any
 
@@ -15,7 +16,8 @@ from ..scheduling import execute_on_its_queue
 with workflow.unsafe.imports_passed_through():
     from tranibor_contracts import StageResult, StageStatus
     from tranibor_core import WorkflowEngine
-    from tranibor_core.run_journal import UNRUN_TESTS_PARTIAL
+    from tranibor_core.gates import ASKS_A_PERSON
+    from tranibor_core.run_journal import NO_CHECKS_MARK, UNRUN_TESTS_PARTIAL
 
     from ...activities import gates as gate_activities
 
@@ -30,7 +32,11 @@ CI_COMPLETES_UNRUN_TESTS = "ci-completes-unrun-tests"
 #: How long that wait lasts when no `ci_green` transition declares a `timeout_hours`, and how long it looks
 #: for a first check of the project's CI before it takes the project to have none.
 UNRUN_TESTS_CI_HOURS = 24
-UNRUN_TESTS_NO_CHECK_HOURS = 1
+NO_CHECK_HOURS = 1
+#: A transition that waits for `ci_green` on a pull request with no check of the project's CI asks a person
+#: after `NO_CHECK_HOURS` (ADR 0171, amendment of 2026-12-24): no agent can add a CI. Before this marker it
+#: waited its whole `timeout_hours`, then followed `on_fail`. Asked only once that hour has passed.
+NO_PROJECT_CI_ASKS = "no-project-ci-asks-a-person"
 
 
 class GatesMixin(InterpreterBase):
@@ -88,6 +94,7 @@ class GatesMixin(InterpreterBase):
         deadline = timedelta(hours=transition.timeout_hours or 24)
         waited = timedelta()
         step = timedelta(minutes=5)
+        started = workflow.now()
         while waited < deadline:
             received = await wait_signal(lambda: bool(self.inbox) or self.stopped, step)
             while self.inbox:
@@ -113,6 +120,21 @@ class GatesMixin(InterpreterBase):
                 )
                 for item in raw
             ]
+            unchecked = {
+                item["name"]
+                for item in raw
+                if item["pending"] and NO_CHECKS_MARK in item.get("annotations", [])
+            }
+            if (
+                unchecked
+                and not self.stopped
+                and workflow.now() - started >= timedelta(hours=NO_CHECK_HOURS)
+                and workflow.patched(NO_PROJECT_CI_ASKS)
+            ):
+                return [
+                    replace(o, pending=False, annotations=[ASKS_A_PERSON]) if o.name in unchecked else o
+                    for o in outcomes
+                ]
             if not any(o.pending for o in outcomes) or self.stopped:
                 # The condition first, `patched` next: an old history replayed here answers no
                 # without the marker being asked any earlier (S22-32).
@@ -168,12 +190,8 @@ class GatesMixin(InterpreterBase):
         verdict = await ask()
         while verdict.pending and UNRUN_TESTS_PARTIAL not in verdict.annotations:
             waited = workflow.now() - started
-            no_check = "no_checks" in verdict.annotations
-            if (
-                self.stopped
-                or waited >= bound
-                or (no_check and waited >= timedelta(hours=UNRUN_TESTS_NO_CHECK_HOURS))
-            ):
+            no_check = NO_CHECKS_MARK in verdict.annotations
+            if self.stopped or waited >= bound or (no_check and waited >= timedelta(hours=NO_CHECK_HOURS)):
                 verdict = await ask(give_up=True)
                 break
             await wait_signal(lambda: bool(self.inbox) or self.stopped, timedelta(minutes=5))

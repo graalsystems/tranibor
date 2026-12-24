@@ -210,3 +210,23 @@ guarantees do not run by themselves.
 - An SCM adapter kept outside this tree has to implement `head_of`, take the commit in
   `enqueue_merge` and declare `merge_at_commit`; until then its diff guarantees refuse and the platform
   does not merge through it.
+
+## Amendment (2026-12-24): `ci_green` reads the project's CI, not the platform's verdicts
+
+The platform publishes its own verdicts on the pull request (`tranibor/scope`, `tranibor/evidence`, decision 3).
+`ci_green` counted them with the others: in a project whose CI had not run, a pull request that carried only the
+platform's checks read "CI green" and merged. ADR 0312 (amendment of S99-05) already left them out for a step
+that could not run every test; the merge now does too.
+
+- **Only the project's own checks make the CI green or red.** `scans_ok` and `provenance_signed`, which refuse
+  when a finished CI declared no scan or no provenance, read that same CI.
+- **With no check of the project's, `ci_green` stays pending, and a person is asked after one hour.** The work
+  item goes to the workflow's `on_question` state, else to `escalate_to` when no agent works from it, with "no
+  check of the project's CI on the pull request yet" as its reason. The step `on_fail` names is not tried: an agent
+  cannot add a CI. Before, a pull request with no check at all waited its whole `timeout_hours`.
+- **A project that has no CI** removes `ci_green` from its workflow, or a person merges the pull request.
+- A pull request already merged keeps the former reading. A step with no `timeout_hours` waits as before.
+- Histories recorded before the marker `no-project-ci-asks-a-person` replay unchanged.
+
+Limit: a CI whose filters skip a change (documentation only, say) reports nothing, and reads as no CI: the
+person is asked each time. Such a CI reports a check that says it had nothing to run.
