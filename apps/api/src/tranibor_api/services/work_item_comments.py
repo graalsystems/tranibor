@@ -32,7 +32,6 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_adapters.errors import AdapterError
 from tranibor_contracts import EventType, wire
-from tranibor_core.domain import PARENT
 from tranibor_core.restricted import is_marked
 from tranibor_core.secrets import SecretNotFound
 
@@ -73,8 +72,7 @@ async def outside_tracker(session: AsyncSession, project: Project, item: WorkIte
     `None` when the platform holds it (`tracker: internal`, a fan-out's child, ADR 0199, or an imported
     work item, which has no issue there, ADR 0216)."""
     row, adapter = await tickets.project_tracker(session, project)
-    kept_here = item.imported or bool((item.documents or {}).get(PARENT))
-    if adapter is None or kept_here or not getattr(adapter, "owns_items", True):
+    if adapter is None or tickets.comments_stay_here(item) or not getattr(adapter, "owns_items", True):
         return "internal", None
     return (row.type if row is not None else "tracker"), adapter
 
