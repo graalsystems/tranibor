@@ -669,9 +669,10 @@ async def test_a_reference_a2a_client_sends_a_file_a_step_reads(
 
 
 async def _stream(
-    client: AsyncClient, token: str, method: str, params: dict[str, Any]
+    client: AsyncClient, token: str, method: str, params: dict[str, Any], *, within: float = 10
 ) -> list[dict[str, Any]]:
-    """The JSON-RPC answers of one SSE answer, in order; a stream that does not end fails the test."""
+    """The JSON-RPC answers of one SSE answer, in order; a stream that does not end `within` seconds fails
+    the test."""
     import json
 
     async def read() -> list[dict[str, Any]]:
@@ -690,7 +691,7 @@ async def _stream(
                     frames.append(json.loads(line.removeprefix("data:").strip()))
         return frames
 
-    return await asyncio.wait_for(read(), 10)
+    return await asyncio.wait_for(read(), within)
 
 
 async def _when_followed(then: Any) -> None:
