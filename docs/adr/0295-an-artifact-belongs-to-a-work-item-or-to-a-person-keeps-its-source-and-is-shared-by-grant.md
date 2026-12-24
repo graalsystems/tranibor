@@ -122,6 +122,47 @@ Claude in its public documentation):
    that ends removes the grants on what the person shared there, which nobody else could unshare, and those
    that name them; an artifact left with no grant publishes nothing. The artifacts themselves wait for point
    12.
+   **Amended 2026-12-28:** a membership that ends takes nothing from the readers for a week, and what was
+   shared is then handed over rather than unshared.
+   - **The week.** When a person holds no role on the organisation any more, whatever ended it (an
+     administrator, a sign-in whose identity provider maps the organisation no more, a directory), nothing
+     changes hands and nothing is unshared. Readers go on reading the published version, under every rule of
+     any reading (the organisation's setting, groups, confidential projects). The person has no access.
+     Their artifacts' schedules and delegations stop at once, since they run in their name, and the grants
+     that name them as a reader go at once. Back within the week, they find their artifacts and their shares
+     as they were; what was stopped stays stopped. A directory that is wrong for an hour must not move
+     anything for good, which a hand-over made at the removal would.
+   - **The date** is `artifact_heads.owner_left_at`, written each time the organisation's role ends (a role
+     in a project that ends later does not move it). The retention pass forgets it when the owner is back,
+     and dates a shared artifact whose owner is gone without one. `person_artifacts.owner_stands` is the one
+     place that says whether readers still read: seven days (`HELD_FOR_DAYS`), and one more for the daily
+     pass to reach it, so that there is no gap, and an end should no pass run.
+   - **Past it**, the retention pass (`artifact_grants.settle_departures`) applies the rules below, as they
+     stand at that moment. One transaction per owner; the heads are held before they are read, so two passes
+     settle each once. A file copied by a transaction that does not commit is deleted when it ends.
+   - **An erasure within the week** (by user, or of the frozen space) hands over first, then erases what is
+     the person's alone. The erasure of someone who is still a member is unchanged.
+   - **Who.** Someone who reads the published version at that moment, asked of `artifact_access.readable`,
+     never anyone else. Asked in this order, the oldest member first: a person named by a grant (an editor
+     first), an owner then a member of a project named, an administrator when the organisation is named,
+     anyone else. They hold a role on the organisation itself, are not a machine account, are not being
+     removed at the same moment, and hold no artifact of the same name from the same discussion. An artifact
+     written in a confidential project (ADR 0372) goes to a member of that project only. Once the discussion
+     is gone its project is unknown, and the rule of the reader alone applies.
+   - **What.** The head, its address, its grants and its shared records, with the published version alone: a
+     new revision row holding what a reader is told (no recipe, no render check, no discussion id), and for a
+     file, a copy of its bytes under the holder's own key. The leaver keeps a second head, shared with nobody,
+     with every revision they wrote, the title and the recipe's values: it is theirs on their return, and
+     erased with their data. Nothing of the holder's goes with that erasure.
+   - **The holder** is told once (`artifact_handed_over`: the title the readers are shown, withheld for a
+     restricted version). One `artifact.hand_over` audit row.
+   - **Not handed over**, and unshared at the end of the week: what no reader can hold, a copy of a work
+     item's output and a copy of an offered tool. What was shared with nobody stays as it was.
+   - **A file the store cannot copy** is tried again at each pass for seven more days (`RETRIED_FOR_DAYS`),
+     its shares kept and read by nobody once the readers' last day is over; a hand-over that succeeds gives
+     them their reading back. After that it is unshared: an outage ends, a file that is lost does not come
+     back.
+   - An administrator does not choose the holder: that takes a change of contract, left for later.
    Amended by [ADR 0314](0314-an-artifact-with-data-keeps-its-own-records-and-reaches-them-through-the-console.md)
    §3 (S97-09c): a grant's role is `viewer` or `editor`. Both read the published version and decide nothing; an
    editor also writes the shared records of an artifact with data, and the owner is an editor. The owner
@@ -136,7 +177,7 @@ Claude in its public documentation):
    decides something. A project grant covers the **members of the project**, as a knowledge grant does (ADR
    0081), not everyone whose organisation-wide role reads every project: sharing with a project names a team,
    and sharing with everyone is the organisation's grant. A reader is a member of the organisation now, at any
-   level, and so is the owner: an artifact whose owner holds no role in the organisation has no reader. The
+   level. The owner holds a role in the organisation, or lost it less than a week ago (point 7, amended). The
    organisation's setting (point 10) is read at every read as well: turning it down stops what was shared
    before. On PostgreSQL the policies of point 3 widen to match: a session whose stated subjects
    (`app.current_subjects`, set by the reader's doors as `app.current_user` is) name a grant selects that
@@ -256,8 +297,8 @@ Claude in its public documentation):
       everything went while what they shared went on being read. It is the larger of the two readings, and loses
       nothing: the work item keeps the original. The question says it before, and the answer counts the copies
       apart (`artifact_copies`, beside `artifacts`).
-    - **Once the owner left the organisation**, their copies are read by nobody (point 8) and they are answered
-      404 on them. They erase them like the rest, through an assistant; the retention erases them in any case
+    - **Once the owner left the organisation**, they are answered 404 on their copies, whose readers go on
+      reading for a week and then none (points 7 and 8). They erase them like the rest, through an assistant; the retention erases them in any case
       **thirty days after** the owner lost their role, since an organisation may have no assistant, and nobody
       could then ever do it. What a discussion wrote may be the only one, and waits for its owner; a copy is not.
       The thirty days are for a membership that ended by mistake (a wrong click, an identity provider that for a

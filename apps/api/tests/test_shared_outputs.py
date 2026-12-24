@@ -635,7 +635,7 @@ def test_the_one_function_closes_a_copy_whose_ticket_it_was_not_told_of() -> Non
 
     def reads(head: ArtifactHead, marked: bool | None, restricted: bool = False) -> Access | None:
         published = ArtifactRecord(head_id="h", version=1, restricted=restricted)
-        shared = Shared("northwind", "all", [grant], published, owner_is_member=True, source_marked=marked)
+        shared = Shared("northwind", "all", [grant], published, owner_stands=True, source_marked=marked)
         return readable(bob, head, shared)
 
     copy = ArtifactHead(**of, published_version=1, source_work_item_id="w")

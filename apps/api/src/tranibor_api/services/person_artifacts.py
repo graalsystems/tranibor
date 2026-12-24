@@ -68,9 +68,11 @@ from __future__ import annotations
 
 import inspect
 import re
+import secrets
 from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from functools import partial
 from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import (
@@ -97,6 +99,7 @@ from tranibor_contracts import (
     CHECKED_TYPES,
     DIFF_ARTIFACT,
     RESERVED_ARTIFACT_NAMES,
+    Role,
     artifact_digest,
     inline_bytes,
 )
@@ -111,6 +114,7 @@ from ..db.models import (
     AgentSessionRecord,
     ArtifactGrant,
     ArtifactHead,
+    ArtifactPageOpening,
     ArtifactRead,
     ArtifactRecord,
     ArtifactSchedule,
@@ -118,10 +122,12 @@ from ..db.models import (
     Membership,
     Organization,
     OutputPublication,
+    Project,
+    ToolOffer,
     User,
     WorkItem,
 )
-from ..db.session import in_platform_scope, name_the_subjects
+from ..db.session import ALL_ORGS, after_end, in_platform_scope, name_the_subjects, session_scope
 from ..errors import ApiError, conflict, not_found, upstream
 from ..extensions import kept_artifact_retention
 from ..keyset import keyset_page
@@ -134,9 +140,11 @@ from .artifacts import (
     SAVED_BY_ASSISTANT,
     content_or_conflict,
     is_same_revision,
+    read_content,
     record_for_head,
     sent_by_caller,
 )
+from .confidential import ALL_PROJECTS
 from .output_publications import ByWorkflow
 from .row_transfer import Tally, transfer
 
@@ -164,6 +172,16 @@ ORPHAN_AFTER_DAYS = 30
 KEPT_AT_LEAST_DAYS = 30
 #: How many such heads one pass of the retention erases.
 ORPHAN_BATCH = 500
+#: How long after its owner lost their role in the organisation a shared artifact stays as it was: readers
+#: read it, and an owner who comes back finds it unchanged. Then it is handed over, or its sharing stops
+#: (`artifact_grants.settle_departures`, ADR 0295 §7).
+HELD_FOR_DAYS = 7
+#: How much longer than that readers may still read while the retention pass, which runs daily, has not yet
+#: settled the artifact: no gap for them, and an end should no pass ever run.
+SETTLED_WITHIN_DAYS = 1
+#: How long after `HELD_FOR_DAYS` a hand-over is tried again when the file could not be copied: an outage of
+#: the object store ends, and an unsharing does not. Nobody reads meanwhile, past `SETTLED_WITHIN_DAYS`.
+RETRIED_FOR_DAYS = 7
 #: Why an erasure by subject erased: its audit rows name no artifact.
 BY_SUBJECT = "erasure by subject"
 #: Types that say what a ticket's value is, or that the platform measures: never a person's output.
@@ -956,12 +974,22 @@ def _naming(principal: Principal, organisations: dict[str, str]) -> Any:
     return or_(*by_org) if by_org else None
 
 
+def owner_stands(holds_a_role: bool, left_at: datetime | None, now: datetime) -> bool:
+    """Whether an artifact's readers may still read it, as far as its owner goes (ADR 0295 §7): they hold a
+    role in the organisation, or lost it recently enough that the artifact is not settled yet. The one place
+    that says so. An owner who is gone and says no date is not one who left recently."""
+    since = aware(left_at)
+    return holds_a_role or (
+        since is not None and now < since + timedelta(days=HELD_FOR_DAYS + SETTLED_WITHIN_DAYS)
+    )
+
+
 async def _shared(
     session: AsyncSession, principal: Principal, heads: list[ArtifactHead], organisations: dict[str, str]
 ) -> dict[str, Shared]:
     """What `artifact_access.readable` is told of each head that is not the caller's own: its
     organisation's slug and setting, the grants that name the caller, its published revision (columns
-    only, never its inline content), whether its owner still holds a role in its organisation, and for a copy
+    only, never its inline content), whether its owner stands (`owner_stands`), and for a copy
     whether its work item is marked now. A fixed number of queries, however many heads."""
     naming = _naming(principal, organisations)
     if not heads or naming is None:
@@ -1006,13 +1034,14 @@ async def _shared(
     marked = await work_item_access.marks(
         session, {head.source_work_item_id for head in heads if head.source_work_item_id}
     )
+    now = utcnow()
     return {
         head.id: Shared(
             org=slugs[head.org_id],
             sharing=artifact_sharing_of(settings.get(head.org_id)),
             grants=grants.get(head.id, ()),
             published=published.get(head.id),
-            owner_is_member=(head.owner_user_id, head.org_id) in members,
+            owner_stands=owner_stands((head.owner_user_id, head.org_id) in members, head.owner_left_at, now),
             source_marked=marked.get(head.source_work_item_id or ""),
         )
         for head in heads
@@ -2105,7 +2134,8 @@ async def _erase(
             select(ArtifactRecord.head_id, ArtifactRecord.storage_key).where(ArtifactRecord.head_id.in_(ids))
         )
     ).all()
-    # A key holds its head's id: no revision of another head, and none of a work item, names it.
+    # A key is one head's (a hand-over gives the holder a key of their own, and moves the others together): no
+    # revision of another head, and none of a work item, names it.
     files = await _delete_bytes(store, {key for _, key in revisions if key})
     for head in heads:
         named = {} if why == BY_SUBJECT else {"name": head.name}
@@ -2299,6 +2329,15 @@ async def erase_of_person(
 
     async with in_platform_scope(session):
         shared_with_them = await _hold_for_erasure(session, installation, principal, work_items)
+        # Erased before their artifacts were settled: what they shared changes hands first.
+        theirs = await session.execute(
+            select(ArtifactHead.id).where(
+                _reached_by_user(installation), ArtifactHead.owner_user_id == principal.user_id
+            )
+        )
+        await artifact_grants.hand_over_before_erasure(
+            session, principal, installation.org_id, principal.user_id, list(theirs.scalars())
+        )
     heads = list(
         (
             await session.execute(
@@ -2353,6 +2392,12 @@ async def erase_of_space(session: AsyncSession, store: ObjectStore, org_id: str,
     (`BytesNotErasedError`). A copy is withdrawn first, as `erase_of_person` withdraws it. At the platform
     scope, which the retention set; what went, in numbers. The grants that named them on other people's
     artifacts went with their membership (`artifact_grants.forget_member`)."""
+    from . import artifact_grants  # which imports this module
+
+    # A space erased before its owner's artifacts were settled: what they shared changes hands first.
+    await artifact_grants.hand_over_before_erasure(
+        session, None, org_id, user_id, await heads_held_by(session, org_id, user_id)
+    )
     heads = list(
         (
             await session.execute(
@@ -2753,9 +2798,10 @@ async def copies_held_for_their_owner(session: AsyncSession, org_id: str, user_i
 
 
 async def owner_left(session: AsyncSession, head_ids: Sequence[str], moment: datetime | None) -> None:
-    """Writes on these copies when their owner lost their role in the organisation: what
-    `purge_left_copies` counts from; `None` once they hold one again. `updated_at`, when the artifact was last
-    WRITTEN, is handed back as it was: it says nothing of the owner, and an old copy would look long left."""
+    """Writes on these artifacts when their owner lost their role in the organisation: what the hold of a
+    shared one (`owner_stands`) and `purge_left_copies` count from; `None` once they hold one again.
+    `updated_at`, when the artifact was last WRITTEN, is handed back as it was: it says nothing of the owner,
+    and an old copy would look long left."""
     if head_ids:
         await session.execute(
             update(ArtifactHead)
@@ -2808,6 +2854,106 @@ async def purge_left_copies(
     left_for_long = ArtifactHead.owner_left_at < now - timedelta(days=ORPHAN_AFTER_DAYS)
     heads = await some(left_for_long, ~still_there)
     return await _purge(session, store_of(), heads) if heads else 0
+
+
+# -- artifacts whose owner left the organisation (ADR 0295 §7) ----------------------------------------------
+
+
+def _owner_holds_a_role() -> ColumnElement[bool]:
+    return exists().where(
+        Membership.org_id == ArtifactHead.org_id,
+        Membership.user_id == ArtifactHead.owner_user_id,
+        Membership.project_id.is_(None),
+    )
+
+
+def _shared_with_somebody() -> ColumnElement[bool]:
+    return exists().where(ArtifactGrant.head_id == ArtifactHead.id)
+
+
+async def heads_held_by(session: AsyncSession, org_id: str, user_id: str) -> list[str]:
+    """The ids of every artifact the person holds in the organisation. At the platform scope."""
+    rows = await session.execute(
+        select(ArtifactHead.id).where(ArtifactHead.org_id == org_id, ArtifactHead.owner_user_id == user_id)
+    )
+    return list(rows.scalars())
+
+
+async def date_the_departures(session: AsyncSession, now: datetime) -> None:
+    """Settles the two cases `purge_left_copies` also meets, before anything is decided on the date: an owner
+    who holds a role again forgets the date they had; a shared artifact whose owner is gone and says no date
+    (a membership that ended on a path of its own, a share that committed at that very moment) is dated now,
+    so it is held for its whole time from here."""
+    for wanted, moment in (
+        ((ArtifactHead.owner_left_at.is_not(None), _owner_holds_a_role()), None),
+        ((ArtifactHead.owner_left_at.is_(None), ~_owner_holds_a_role(), _shared_with_somebody()), now),
+    ):
+        found = await session.execute(
+            select(ArtifactHead.id)
+            .where(*wanted)
+            .order_by(ArtifactHead.id)
+            .limit(ORPHAN_BATCH)
+            .with_for_update(skip_locked=True)
+        )
+        await owner_left(session, list(found.scalars()), moment)
+
+
+def _to_settle(now: datetime) -> tuple[ColumnElement[bool], ...]:
+    return (
+        ArtifactHead.owner_left_at < now - timedelta(days=HELD_FOR_DAYS),
+        ~_owner_holds_a_role(),
+        _shared_with_somebody(),
+    )
+
+
+async def owners_to_settle(session: AsyncSession, now: datetime) -> list[tuple[str, str]]:
+    """(organisation, person) for each owner who has held no role there for `HELD_FOR_DAYS` and still shares
+    something."""
+    rows = await session.execute(
+        select(ArtifactHead.org_id, ArtifactHead.owner_user_id)
+        .where(*_to_settle(now))
+        .distinct()
+        .order_by(ArtifactHead.org_id, ArtifactHead.owner_user_id)
+    )
+    return list(rows.tuples())
+
+
+async def heads_to_settle(session: AsyncSession, org_id: str, user_id: str, now: datetime) -> list[str]:
+    """The ids of what that person still shares and is due. Read it again once the heads are held: another
+    pass may have settled them."""
+    rows = await session.execute(
+        select(ArtifactHead.id).where(
+            ArtifactHead.org_id == org_id, ArtifactHead.owner_user_id == user_id, *_to_settle(now)
+        )
+    )
+    return list(rows.scalars())
+
+
+async def tried_again(session: AsyncSession, head_ids: Sequence[str], now: datetime) -> set[str]:
+    """Those of `head_ids`, whose file could not be copied, that the next pass tries again."""
+    rows = await session.execute(
+        select(ArtifactHead.id).where(
+            ArtifactHead.id.in_(head_ids),
+            ArtifactHead.owner_left_at >= now - timedelta(days=HELD_FOR_DAYS + RETRIED_FOR_DAYS),
+        )
+    )
+    return set(rows.scalars())
+
+
+async def stop_what_runs_as(session: AsyncSession, head_ids: list[str]) -> None:
+    """The schedules and delegations of these artifacts run in their owner's name: once that owner holds no
+    role, neither goes on, and coming back resumes none of them. At the platform scope."""
+    from .assistant_delegations import end_for_artifacts  # it reaches the assistants, which reach this
+
+    if not head_ids:
+        return
+    await session.execute(
+        update(ArtifactSchedule)
+        .where(ArtifactSchedule.artifact_id.in_(head_ids), ArtifactSchedule.enabled.is_(True))
+        .values(enabled=False)
+        .execution_options(synchronize_session="fetch")
+    )
+    await end_for_artifacts(session, head_ids)
 
 
 # -- erased with the work item a copy was made from (S95-11, ADR 0295 §14) -----------------------------------
@@ -2908,6 +3054,377 @@ async def _erase_versions(
         session.expunge(row)
     await session.flush()
     return Erased(revisions=len(gone), files=files)
+
+
+# -- who holds what a person shared, once they leave -------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class _Member:
+    """A person of the organisation who may be asked to hold an artifact."""
+
+    user_id: str
+    email: str
+    role: str
+
+
+async def _members_but(session: AsyncSession, org_id: str, leaving: str) -> list[_Member]:
+    """The people who hold a role on the organisation itself, the oldest first: neither `leaving` nor a
+    machine account. A role on a project alone does not open one's own artifacts (`_still_a_member`)."""
+    rows = await session.execute(
+        select(User.id, User.email, Membership.role)
+        .join(Membership, Membership.user_id == User.id)
+        .where(
+            Membership.org_id == org_id,
+            Membership.project_id.is_(None),
+            User.id != leaving,
+            User.is_service.is_(False),
+        )
+        .order_by(Membership.created_at, Membership.id)
+    )
+    return [_Member(user_id, email, role) for user_id, email, role in rows.tuples()]
+
+
+async def _in_order(
+    session: AsyncSession, org_id: str, grants: list[ArtifactGrant], members: list[_Member]
+) -> list[_Member]:
+    """`members` in the order they are asked: the people a grant names (an editor first), the owners then
+    the members of a project it names, the organisation's administrators when it is shared with the
+    organisation, then everyone else, the oldest first within each."""
+    named = {
+        grant.subject: 0 if grant.role == "editor" else 1 for grant in grants if grant.subject_type == "user"
+    }
+    slugs = [grant.subject for grant in grants if grant.subject_type == "project"]
+    of_projects: dict[str, int] = {}
+    if slugs:
+        rows = await session.execute(
+            select(Membership.user_id, Membership.role)
+            .join(Project, Project.id == Membership.project_id)
+            .where(Project.org_id == org_id, Project.slug.in_(slugs))
+            .execution_options(**ALL_PROJECTS)
+        )
+        for user_id, role in rows.tuples():
+            rank = 2 if role == str(Role.PROJECT_OWNER) else 3
+            of_projects[user_id] = min(rank, of_projects.get(user_id, rank))
+    with_the_organisation = any(grant.subject_type == "org" for grant in grants)
+
+    def rank_of(member: _Member) -> int:
+        if member.user_id in named:
+            return named[member.user_id]
+        if member.user_id in of_projects:
+            return of_projects[member.user_id]
+        return 4 if with_the_organisation and member.role == str(Role.ORG_ADMIN) else 5
+
+    return sorted(members, key=rank_of)  # stable: the oldest first within a rank
+
+
+async def _project_of(session: AsyncSession, head: ArtifactHead) -> str | None:
+    """The slug of the project of the discussion that wrote the artifact; `None` once that discussion is
+    gone, and for what a task writes."""
+    return (
+        await session.execute(
+            select(Project.slug)
+            .join(AgentSessionRecord, AgentSessionRecord.project_id == Project.id)
+            .where(AgentSessionRecord.id == head.origin, Project.org_id == head.org_id)
+            .execution_options(**ALL_PROJECTS)
+        )
+    ).scalar_one_or_none()
+
+
+async def _stays_a_member(session: AsyncSession, org_id: str, user_id: str) -> bool:
+    """Holds the person's role until the hand-over commits, so that whoever is leaving at the same moment
+    is not chosen: a role being removed or changed is skipped rather than waited for, since two people who
+    leave at once would wait for each other. A removal that comes after waits, then hands over in its turn."""
+    held = await session.execute(
+        select(Membership.id)
+        .where(Membership.org_id == org_id, Membership.user_id == user_id, Membership.project_id.is_(None))
+        .with_for_update(read=True, skip_locked=True)
+    )
+    return held.first() is not None
+
+
+async def _holder_of(
+    session: AsyncSession,
+    organisation: Organization,
+    head: ArtifactHead,
+    grants: list[ArtifactGrant],
+    published: ArtifactRecord,
+    members: list[_Member],
+    principals: dict[str, Principal | None],
+) -> str | None:
+    """The first member, in `_in_order`, who reads the published version NOW by the one function every door
+    asks (`artifact_access.readable`), so the organisation's sharing setting, groups and confidential
+    projects count as they do for a read. Never someone who does not read it already. For an artifact
+    written in a confidential project, only a member of that project (ADR 0372). Someone who already holds
+    an artifact of this name from this discussion cannot hold a second."""
+    from ..knowledge.on_behalf import principal_in_org  # it reaches the knowledge bases, which reach this
+
+    taken = set(
+        (
+            await session.execute(
+                select(ArtifactHead.owner_user_id).where(
+                    ArtifactHead.origin == head.origin, ArtifactHead.name == head.name
+                )
+            )
+        ).scalars()
+    )
+    project = await _project_of(session, head)
+    shared = Shared(
+        org=organisation.slug,
+        sharing=artifact_sharing_of(organisation.settings),
+        grants=grants,
+        published=published,
+        owner_stands=True,  # it is being handed over because they no longer are
+    )
+    for member in await _in_order(session, head.org_id, grants, members):
+        if member.user_id in taken:
+            continue
+        if member.user_id not in principals:
+            principals[member.user_id] = await principal_in_org(session, head.org_id, member.email)
+        principal = principals[member.user_id]
+        if principal is None or principal.user_id != member.user_id:
+            continue
+        if artifact_access.readable(principal, head, shared) is not Access.READER:
+            continue
+        key = f"{organisation.slug}/{project}"
+        if key in principal.confidential and principal.role_for(organisation.slug, project) is None:
+            continue
+        if await _stays_a_member(session, head.org_id, member.user_id):
+            return member.user_id
+    return None
+
+
+async def _drop_if_unheld(store: ObjectStore, key: str) -> None:
+    """Takes back a file copied for a new holder when the transaction that wrote its row did not commit:
+    nothing else would ever find it. Run once that transaction has ended, whichever way."""
+    async with session_scope(orgs=ALL_ORGS) as session:
+        held = await session.execute(select(ArtifactRecord.id).where(ArtifactRecord.storage_key == key))
+        if held.first() is None:
+            await store.delete(key)
+
+
+async def _split(
+    session: AsyncSession,
+    store: ObjectStore,
+    head: ArtifactHead,
+    published: ArtifactRecord,
+    holder: str,
+) -> ArtifactHead:
+    """Gives `holder` the head, with its address and its readers, holding the published version alone, and
+    leaves `head.owner_user_id` an artifact of their own with everything they wrote, which is returned.
+
+    No revision row changes but for the head it hangs from. The holder's revision is a new row that says
+    what a reader is told and no more: neither the recipe, nor the render check, nor the discussion's id.
+    Its bytes are a copy of their own, read and written before any row moves (`ObjectStoreError` leaves
+    everything as it was), so that erasing one person's artifact never takes the other's file."""
+    key = url = None
+    if published.storage_key is not None:
+        data = await read_content(store, published)
+        # A key of its own for each attempt: taking back one that failed never takes another's file.
+        key = f"{storage_key(head.org_id, holder, head.id, published.digest)}-{secrets.token_hex(8)}"
+        after_end(session, partial(_drop_if_unheld, store, key))
+        url = await store.put(key, data, published.media_type)
+    own = ArtifactHead(
+        org_id=head.org_id,
+        owner_user_id=head.owner_user_id,
+        name=head.name,
+        title=head.title,
+        layout=head.layout,
+        origin=head.origin,
+        installation_id=head.installation_id,
+        kept_at=head.kept_at,
+        recipe_params=head.recipe_params,
+        source_subscription_id=head.source_subscription_id,
+        created_at=head.created_at,
+        updated_at=head.updated_at,
+    )
+    mine = ArtifactRecord(
+        org_id=head.org_id,
+        head_id=head.id,
+        name=published.name,
+        version=published.version,
+        type=published.type,
+        kind=published.kind,
+        media_type=published.media_type,
+        digest=published.digest,
+        size=published.size,
+        content=published.content,
+        storage_key=key,
+        storage_url=url,
+        run_id=SAVED_BY_ASSISTANT,
+        display=published.display,
+        provenance=published.provenance,
+        restricted=published.restricted,
+        created_at=published.created_at,
+    )
+    was = published.id
+    head.owner_user_id = holder
+    head.title, head.layout = head.published_title, head.published_layout
+    head.recipe_params = head.source_subscription_id = None
+    head.owner_left_at = None
+    head.updated_at = head.published_at or published.created_at
+    # Kept: the discussion it names is not its new owner's, and retention erases what nobody kept.
+    head.kept_at = head.kept_at or utcnow()
+    await session.flush()  # first: an owner holds one head of a name per discussion
+    session.add(own)
+    await session.flush()
+    await session.execute(
+        update(ArtifactRecord)
+        .where(ArtifactRecord.head_id == head.id)
+        .values(head_id=own.id, updated_at=ArtifactRecord.updated_at)
+        .execution_options(synchronize_session=False)
+    )
+    session.expire(published)
+    session.add(mine)
+    await session.flush()
+    # The page its readers already run keeps its channel to the records (ADR 0314 §6): the same content,
+    # which the holder read, so nothing runs that did not.
+    await session.execute(
+        update(ArtifactPageOpening)
+        .where(ArtifactPageOpening.revision_id == was)
+        .values(revision_id=mine.id)
+        .execution_options(synchronize_session=False)
+    )
+    return own
+
+
+@dataclass(frozen=True, slots=True)
+class HandedOver:
+    """What `hand_over_shared` did."""
+
+    #: (artifact, new owner) for each that changed hands.
+    held: Sequence[tuple[str, str]] = ()
+    #: Those a reader could hold, had the store copied their file: as they were.
+    not_copied: Sequence[str] = ()
+
+
+async def hand_over_shared(
+    session: AsyncSession, by: Principal | None, org_id: str, leaving: str, head_ids: Sequence[str]
+) -> HandedOver:
+    """Who holds what a person shared once they have held no role on the organisation for `HELD_FOR_DAYS`,
+    or are erased before that (ADR 0295 §7, amended): each of `head_ids` that someone else reads goes to one
+    of those readers (`_holder_of`), as they read it NOW, with its grants, its address and the published
+    version, so that nobody's reading stops and there is somebody to unshare it. The person keeps an artifact
+    of their own, shared with nobody, with everything they wrote (`_split`). The holder is told
+    (`artifact_handed_over`). When no reader can hold it, or its file cannot be copied, and for a copy of a
+    work item's output or of an offered tool, nothing changes hands: the caller stops the sharing.
+
+    At the platform scope, the heads already held by the caller. The holder's own grant is left to the caller,
+    which removes it."""
+    from ..object_store import object_store
+    from .assistant_delegations import end_for_artifacts  # it reaches the assistants, which reach this
+
+    heads = list(
+        (
+            await session.execute(
+                select(ArtifactHead)
+                .where(
+                    ArtifactHead.id.in_(head_ids),
+                    ArtifactHead.owner_user_id == leaving,
+                    ArtifactHead.source_work_item_id.is_(None),
+                    ArtifactHead.taken_offer_id.is_(None),
+                    ArtifactHead.published_version.is_not(None),
+                )
+                .order_by(ArtifactHead.id)
+                .execution_options(populate_existing=True)
+            )
+        ).scalars()
+    )
+    organisation = await session.get(Organization, org_id)
+    if not heads or organisation is None:
+        return HandedOver()
+    members = await _members_but(session, org_id, leaving)
+    principals: dict[str, Principal | None] = {}
+    handed: list[tuple[str, str]] = []
+    not_copied: list[str] = []
+    for head in heads:
+        grants = list(
+            (
+                await session.execute(
+                    select(ArtifactGrant)
+                    .where(ArtifactGrant.head_id == head.id)
+                    .order_by(ArtifactGrant.created_at, ArtifactGrant.id)
+                )
+            ).scalars()
+        )
+        published = (
+            await session.execute(
+                select(ArtifactRecord).where(
+                    ArtifactRecord.head_id == head.id, ArtifactRecord.version == head.published_version
+                )
+            )
+        ).scalar_one_or_none()
+        if not grants or published is None:
+            continue
+        holder = await _holder_of(session, organisation, head, grants, published, members, principals)
+        if holder is None:
+            continue
+        restricted = bool(published.restricted)
+        version = published.version
+        try:
+            own = await _split(session, object_store(), head, published, holder)
+        except (ObjectStoreError, ApiError) as error:  # never holds back the removal of a person's access
+            log.warning("person_artifacts.not_handed_over", artifact=head.id, error=str(error)[:200])
+            not_copied.append(head.id)
+            continue
+        # A schedule and its delegation run in the name of the person who left: neither goes on.
+        await end_for_artifacts(session, [head.id])
+        await session.execute(delete(ArtifactSchedule).where(ArtifactSchedule.artifact_id == head.id))
+        # What they offered as a tool is a revision of the artifact they keep.
+        await session.execute(
+            update(ToolOffer)
+            .where(ToolOffer.artifact_id == head.id, ToolOffer.owner_user_id == leaving)
+            .values(artifact_id=own.id, updated_at=ToolOffer.updated_at)
+        )
+        for grant in grants:
+            grant.owner_user_id = holder
+            grant.created_by = None  # the leaver's address: an erasure would not find it here
+        handed.append((head.id, holder))
+        await audit(
+            session,
+            by,
+            "artifact.hand_over",
+            org_id=org_id,
+            target_type="artifact",
+            target_id=head.id,
+            name=head.name,
+            version=version,
+            before=leaving,
+            after=holder,
+            left_with_before=own.id,
+        )
+        await _tell_the_holder(session, organisation, head, holder, leaving, restricted)
+    await session.flush()
+    return HandedOver(handed, not_copied)
+
+
+async def _tell_the_holder(
+    session: AsyncSession,
+    organisation: Organization,
+    head: ArtifactHead,
+    holder: str,
+    leaving: str,
+    restricted: bool,
+) -> None:
+    """One personal notice (ADR 0246) for the new owner: which artifact, by the title its readers are shown
+    (withheld for a restricted one), and why. Never fails the departure."""
+    from ..tenant_host import org_base_url
+    from . import personal_notices  # it asks this module whether the person still reads
+
+    base = await org_base_url(organisation.slug)
+    await personal_notices.queue(
+        session,
+        org_id=head.org_id,
+        user_id=holder,
+        kind=personal_notices.ARTIFACT_HANDED_OVER,
+        reference=f"{head.id}:{leaving}",
+        payload=personal_notices.handed_over_of(
+            artifact_id=head.id,
+            url=f"{base}/artifacts/{head.id}",
+            title=published_title(head),
+            restricted=restricted,
+        ),
+    )
 
 
 async def hand_over_artifacts(session: AsyncSession, tally: Tally, source: str, target: str) -> None:
