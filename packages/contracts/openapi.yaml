@@ -17722,15 +17722,16 @@ components:
         project: { type: [string, "null"], description: "the project's slug, when the row is about a project or one of its agents" }
         data_class: { $ref: "#/components/schemas/DataClass" }
         raised_by: { type: [string, "null"], description: "the source that raises the class to this level (a connector, an operation, a knowledge base, the project's floor); null when the default class applies" }
-        model: { type: string }
+        model: { type: [string, "null"], description: "null when the row has no model: a project with no agent" }
         verdict: { $ref: "#/components/schemas/DataPolicyVerdict" }
         message: { type: string, description: "a sentence: the source that raises the class and the guarantee the model lacks, or that it is admitted" }
     DataPolicyReport:
       type: object
-      required: [mode, rows]
+      required: [mode, rows, truncated]
       properties:
         mode: { $ref: "#/components/schemas/DataPolicyMode" }
         rows: { type: array, items: { $ref: "#/components/schemas/DataPolicyReportRow" } }
+        truncated: { type: boolean, description: "true when the report was cut at its most rows: not every project is in it" }
     ModelSyncRequest:
       type: object
       additionalProperties: false

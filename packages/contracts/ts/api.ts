@@ -6771,7 +6771,8 @@ export type DataPolicyReportRow = {
   data_class: DataClass;
   /** the source that raises the class to this level (a connector, an operation, a knowledge base, the project's floor); null when the default class applies */
   raised_by?: string | null;
-  model: string;
+  /** null when the row has no model: a project with no agent */
+  model: string | null;
   verdict: DataPolicyVerdict;
   /** a sentence: the source that raises the class and the guarantee the model lacks, or that it is admitted */
   message: string;
@@ -6780,6 +6781,8 @@ export type DataPolicyReportRow = {
 export type DataPolicyReport = {
   mode: DataPolicyMode;
   rows: Array<DataPolicyReportRow>;
+  /** true when the report was cut at its most rows: not every project is in it */
+  truncated: boolean;
 };
 
 export type ModelSyncRequest = {

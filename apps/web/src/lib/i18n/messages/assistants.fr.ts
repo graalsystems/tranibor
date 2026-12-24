@@ -103,11 +103,6 @@ export const assistants: Record<keyof typeof english, string> = {
   "assistants.accounts.connector": "Connecteur à connecter", // lang: fr-ok
   "assistants.accounts.connect": "Connecter", // lang: fr-ok
   "assistants.conversations.title": "Conversations", // lang: fr-ok
-  "assistants.conversations.reading": "vos conversations", // lang: fr-ok
-  "assistants.conversations.emptyTitle": "Aucune conversation pour l'instant", // lang: fr-ok
-  "assistants.conversations.empty": "Ouvrez un assistant et commencez-en une.", // lang: fr-ok
-  "assistants.conversations.untitled": "Conversation sans titre", // lang: fr-ok
-  "assistants.conversations.turns": "{count} échanges", // lang: fr-ok
   "assistants.stop.resumeRefused": "Reprise refusée", // lang: fr-ok
   "assistants.stop.stopped": "Arrêté", // lang: fr-ok
   "assistants.stop.title": "Arrêter l'assistant", // lang: fr-ok

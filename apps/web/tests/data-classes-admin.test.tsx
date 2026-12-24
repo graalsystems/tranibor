@@ -73,7 +73,7 @@ beforeEach(() => {
   replace.mockReset();
   vi.mocked(api.dataPolicy).mockReset().mockResolvedValue(policy());
   vi.mocked(api.saveDataPolicy).mockReset().mockImplementation(async (_org, body) => structuredClone(body));
-  vi.mocked(api.dataPolicyReport).mockReset().mockResolvedValue({ mode: "report", rows });
+  vi.mocked(api.dataPolicyReport).mockReset().mockResolvedValue({ mode: "report", rows, truncated: false });
   vi.mocked(api.orgProviders).mockReset().mockResolvedValue(pageOf([{ name: "openrouter" }]) as never);
 });
 afterEach(cleanup);
@@ -325,7 +325,7 @@ describe("the report", () => {
   });
 
   it("says a verdict it has no word for as not assessed, never as a raw value", async () => {
-    vi.mocked(api.dataPolicyReport).mockResolvedValue({ mode: "report", rows: [row({ verdict: "later" as never })] });
+    vi.mocked(api.dataPolicyReport).mockResolvedValue({ mode: "report", rows: [row({ verdict: "later" as never })], truncated: false });
     show();
     const table = within(await screen.findByTestId("data-policy-report"));
     expect(table.getByText("Not assessed")).toBeInTheDocument();
@@ -353,8 +353,18 @@ describe("the report", () => {
     expect(publicOnly.queryByText("checkout-web")).toBeNull();
   });
 
+  it("says a cut report is cut, and nothing of the sort of a whole one", async () => {
+    show();
+    await screen.findByTestId("data-policy-report");
+    expect(screen.queryByText(en("partsB.dataClasses.report.cut"))).toBeNull();
+    cleanup();
+    vi.mocked(api.dataPolicyReport).mockResolvedValue({ mode: "report", rows, truncated: true });
+    show();
+    expect(await screen.findByText(en("partsB.dataClasses.report.cut"))).toBeInTheDocument();
+  });
+
   it("says there is nothing to report when no project uses a model yet", async () => {
-    vi.mocked(api.dataPolicyReport).mockResolvedValue({ mode: "report", rows: [] });
+    vi.mocked(api.dataPolicyReport).mockResolvedValue({ mode: "report", rows: [], truncated: false });
     show();
     expect(await screen.findByText("Nothing to report: no project uses a model yet")).toBeInTheDocument();
   });

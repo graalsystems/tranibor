@@ -944,6 +944,7 @@ export const partsB = {
   "partsB.dataClasses.confirm.verb": "Enforce",
   "partsB.dataClasses.confirm.cancel": "Cancel",
   "partsB.dataClasses.report.title": "Report",
+  "partsB.dataClasses.report.cut": "Cut: not every project is shown.",
   "partsB.dataClasses.report.reading": "the report",
   "partsB.dataClasses.report.col.subject": "Subject",
   "partsB.dataClasses.report.col.class": "Data class",

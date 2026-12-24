@@ -505,7 +505,7 @@ class DataPolicyReportRow(Dto):
     project: str | None = None
     data_class: str
     raised_by: str | None = None
-    model: str
+    model: str | None
     verdict: Literal["allowed", "would_refuse", "refused"]
     message: str
 
@@ -513,6 +513,7 @@ class DataPolicyReportRow(Dto):
 class DataPolicyReport(Dto):
     mode: str
     rows: list[DataPolicyReportRow]
+    truncated: bool
 
 
 class ModelCurationRefusal(Dto):
