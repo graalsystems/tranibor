@@ -22,7 +22,7 @@ from ..deps import Db, Me, Page, Pagination, ProjectCtx, resolve_project
 from ..errors import forbidden, not_found
 from ..events import get_bus, sse_format
 from ..keyset import keyset_page
-from ..knowledge.marked import readable, readable_ids, require_readable
+from ..knowledge.marked import readable_ids, require_readable
 from ..rbac import Permission
 from ..schemas import (
     ArtifactRef,
@@ -42,28 +42,12 @@ from ..schemas import (
 from ..services import run_dto, tool_connectors_of
 from ..services.context_breakdown import MEASURED_BACKENDS, breakdown_of
 from ..services.model_catalogue import max_input_tokens_of
+from ..services.run_access import readable_run
 from ..services.run_cancel import cancel_run_now
 from ..services.sensitive_reads import run_journal_read
 from ..services.step_models import configured_effort_of
 
 router = APIRouter(tags=["runs"])
-
-
-async def _run(session: Any, run_id: str, principal: Any) -> tuple[Run, Project]:
-    run = await session.get(Run, run_id)
-    if run is None:
-        raise not_found("Run", run_id)
-    project = await session.get(Project, run.project_id)
-    if project is None:
-        raise not_found("Project", run.project_id)
-    _, org_slug = await resolve_project(session, project.id)
-    if not principal.can(Permission.PROJECT_READ, org_slug, project.slug):
-        raise forbidden()
-    item = await session.get(WorkItem, run.work_item_id)
-    # Under a marked work item (ADR 0114) the run does not exist for a caller who may not read it.
-    if item is not None and not await readable(session, principal, item, project.org_id):
-        raise not_found("Run", run_id)
-    return run, project
 
 
 @router.get("/work-items/{id}/runs", response_model=RunPage, operation_id="listRuns")
@@ -149,7 +133,7 @@ async def list_project_runs(
 
 @router.get("/runs/{id}", response_model=RunDto, operation_id="getRun")
 async def get_run(id: str, session: Db, principal: Me) -> RunDto:
-    run, project = await _run(session, id, principal)
+    run, project = await readable_run(session, id, principal)
     dto = run_dto(run, project.slug, await tool_connectors_of(session, run, project))
     dto.configured_effort = await configured_effort_of(session, run, project.org_id)
     return dto
@@ -165,7 +149,7 @@ async def cancel_run(id: str, body: StopRequest, session: Db, principal: Me) -> 
     """Stop this run now, with a reason (ADR 0142 §2): its result is written as stopped by the caller
     unless one is written already (409, saying how it ended), and its executor is stopped once that
     is committed. Needs `item:control` on the run's project; audited as `run.cancel`."""
-    run, project = await _run(session, id, principal)
+    run, project = await readable_run(session, id, principal)
     stopped = await cancel_run_now(session, principal, run, body.reason)
     return run_dto(stopped, project.slug)
 
@@ -190,7 +174,7 @@ async def run_events(
     A client that follows the log (`tranibor live`, the console) passes `after_seq` for what it has not
     read and `cursor` for the rest of that read: the cursor is stable while events are appended.
     """
-    run, project = await _run(session, id, principal)
+    run, project = await readable_run(session, id, principal)
     await run_journal_read(session, principal, run, project)
     run_id = run.id
     if "text/event-stream" not in request.headers.get("accept", ""):
@@ -248,7 +232,7 @@ async def context_breakdown(id: str, session: Db, principal: Me) -> RunContextDt
     totals, read from its `context.breakdown` events, with the run's own read right. A breakdown the
     runner or the gateway left without the model's window gets it from the organisation's catalogue.
     An ACP CLI's run is measurable once the gateway's callback kept a breakdown of it (S64-08b)."""
-    run, project = await _run(session, id, principal)
+    run, project = await readable_run(session, id, principal)
     payloads = (
         (
             await session.execute(
@@ -292,7 +276,7 @@ async def run_agents(id: str, session: Db, principal: Me) -> RunAgentList:
     """The run's agent and the sub-agents it delegated to (ADR 0154 §5, G5), derived from its journal with
     the backend's own rule (`tranibor_core.agent_tree`). A backend that sends no parent id gives the run's
     agent alone, its calls flat; a surface reads these nodes and never the journal's `_meta`."""
-    run, _ = await _run(session, id, principal)
+    run, _ = await readable_run(session, id, principal)
     rows = (
         (
             await session.execute(
@@ -339,7 +323,7 @@ async def run_access(id: str, session: Db, principal: Me) -> dict[str, Any]:
     spend is part of what was touched. A place still held under the tool-call cap is not a call yet
     (S57-03): it is left out until the call answers.
     """
-    run, _ = await _run(session, id, principal)
+    run, _ = await readable_run(session, id, principal)
     rows = (
         (await session.execute(select(RunEvent).where(RunEvent.run_id == run.id).order_by(RunEvent.seq)))
         .scalars()
@@ -421,7 +405,7 @@ async def transcript(id: str, session: Db, principal: Me) -> ArtifactRef:
     batched by the runner and idempotent by `seq`; it is the transcript, so it is served
     inline. `url` names where the same lines can be read as JSON.
     """
-    run, project = await _run(session, id, principal)
+    run, project = await readable_run(session, id, principal)
     rows = (
         (await session.execute(select(RunEvent).where(RunEvent.run_id == run.id).order_by(RunEvent.seq)))
         .scalars()
@@ -448,7 +432,7 @@ async def run_logs(id: str, session: Db, principal: Me) -> RunLogsDto:
     snapshot at each poll; once the run ends it writes the final archive. Both live in
     `runs.log_archive`, under the run's row-level security like the rest of the run.
     """
-    run, project = await _run(session, id, principal)
+    run, project = await readable_run(session, id, principal)
     await run_journal_read(session, principal, run, project)
     archive: dict[str, Any] = run.log_archive or {}
     if not archive:

@@ -14,13 +14,11 @@ CONTRACT_ONLY: dict[str, str] = {
     # S105-01 (ADR 0348): the contract of a member's space lands first; each story below serves its routes and
     # removes its own entries (here and in `CONTRACT_ONLY_PATHS`). S105-05, S105-06 and S105-07 serve theirs.
     # S109-02 (ADR 0362): likewise.
-    "listMentionables": "S109-06",
     "listUsableSkills": "S109-05",
     "getAskSkillSettings": "S109-05",
     "putAskSkillSettings": "S109-05",
 }
 CONTRACT_ONLY_PATHS: set[str] = {
-    "/orgs/{org}/mentionables",
     "/orgs/{org}/usable-skills",
     "/orgs/{org}/ask-skills",
 }
