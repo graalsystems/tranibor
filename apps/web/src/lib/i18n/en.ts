@@ -605,6 +605,9 @@ export const en = {
   "next.notStarted.title": "Not started",
   "next.notStarted.detail":
     "It is in {state} and nothing runs until a person starts it: nothing is spent before.",
+  "next.platform.title": "Waiting for a platform service",
+  "next.platform.detail":
+    "{service} does not answer. It will go on by itself: nothing to do.",
   "next.waiting.title": "Waiting for its next step",
   "next.waiting.detail":
     "It is in {state}; nothing is expected from you for now.",

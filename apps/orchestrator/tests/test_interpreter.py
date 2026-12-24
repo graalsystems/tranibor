@@ -252,6 +252,8 @@ async def test_an_interpreter_that_dies_says_so(setup: Fixture, temporal_env: An
 async def test_an_error_without_a_message_still_leaves_its_type(setup: Fixture, temporal_env: Any) -> None:
     """A network error is often raised WITHOUT a message: the ticket must at least name its class.
 
+    An unreachable service is waited for before the interpreter gives up (`test_outage_waits`).
+
     Replays the incident of 2026-09-27 on the dev tenant. `start_run` raised an
     `httpx.ConnectTimeout`: the Kubernetes API was unreachable, the `executor` queue being the only one
     to which the Cilium policy opens the port. The ticket recorded `"Application error"`, the
@@ -273,7 +275,7 @@ async def test_an_error_without_a_message_still_leaves_its_type(setup: Fixture, 
 
     item = await _ticket(setup)
     assert item.failure is not None
-    assert item.failure["message"] == "ConnectTimeout", (
+    assert "(ConnectTimeout)" in item.failure["message"], (
         f"the ticket must name the error class without a message (seen: {item.failure['message']!r})"
     )
     assert item.failure["activity"] == "start_run"

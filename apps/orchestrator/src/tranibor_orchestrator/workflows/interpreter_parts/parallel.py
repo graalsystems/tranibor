@@ -16,8 +16,6 @@ from typing import TYPE_CHECKING, Any
 
 from temporalio import workflow
 
-from ..scheduling import execute_on_its_queue
-
 with workflow.unsafe.imports_passed_through():
     from tranibor_core import WorkflowEngine
     from tranibor_core.dsl.parallel import after_parallel, parallel_steps
@@ -108,7 +106,7 @@ class ParallelMixin(InterpreterBase):
             request_id for key, ids in running.requests.items() if key != decided.key for request_id in ids
         ]
         for request_id in superseded:
-            await execute_on_its_queue(
+            await self._call(
                 tracker_activities.close_human_request,
                 {
                     "request_id": request_id,

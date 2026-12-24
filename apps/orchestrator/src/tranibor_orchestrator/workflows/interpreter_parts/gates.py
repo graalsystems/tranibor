@@ -11,8 +11,6 @@ from typing import Any
 
 from temporalio import workflow
 
-from ..scheduling import execute_on_its_queue
-
 with workflow.unsafe.imports_passed_through():
     from tranibor_contracts import StageResult, StageStatus
     from tranibor_core import WorkflowEngine
@@ -60,7 +58,7 @@ class GatesMixin(InterpreterBase):
         have their verdict: a synchronous one may have changed meanwhile (#359)."""
         from tranibor_core import GateOutcome
 
-        raw = await execute_on_its_queue(
+        raw = await self._call(
             gate_activities.evaluate_gates,
             {
                 "project_id": params.project_id,
@@ -100,7 +98,7 @@ class GatesMixin(InterpreterBase):
             while self.inbox:
                 event = self.inbox.popleft()
                 self._absorb(event)
-            raw = await execute_on_its_queue(
+            raw = await self._call(
                 gate_activities.evaluate_gates,
                 {
                     "project_id": params.project_id,

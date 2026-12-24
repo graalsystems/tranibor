@@ -10,8 +10,6 @@ from typing import Any
 
 from temporalio import workflow
 
-from ..scheduling import execute_on_its_queue
-
 with workflow.unsafe.imports_passed_through():
     from tranibor_core import Decision, WorkflowEngine
 
@@ -22,7 +20,9 @@ with workflow.unsafe.imports_passed_through():
 
 from ..interpreter import (
     ANSWER_GRANTS_ONE_ATTEMPT,
+    ATTEMPTS_FROM_RUNS,
     ESCALATION_CONTEXT_AFTER_RESTART,
+    FRESH_ATTEMPTS_EACH_RECURRENCE,
     RERUN_GRANTS_ONE_ATTEMPT,
     RESUME_AFTER_ESCALATION,
     _attempts_ceiling,
@@ -33,6 +33,27 @@ from .helpers import DEFAULT_RETRY
 
 class ResumeMixin(InterpreterBase):
     """The resumption of a parked ticket."""
+
+    def _restore_attempts(self, context: dict[str, Any]) -> None:
+        """The attempts each transition spent before this interpreter, read from its runs (#550).
+
+        Only a run that ended without success counts: one still queued or running, or a last run that
+        succeeded, keeps its number, and the stage awaits it or reads its result back (ADR 0008).
+        The attempts budget counts them too, as if nothing had died.
+        """
+        spent = {str(k): int(v) for k, v in (context.get("attempts_spent") or {}).items()}
+        behind = {key: count for key, count in spent.items() if count > self.attempts[key]}
+        # The condition first, `patched` next: a history without runs behind never asks.
+        if behind and workflow.patched(ATTEMPTS_FROM_RUNS):
+            for key, count in behind.items():  # `Counter.update` would add them
+                self.attempts[key] = count
+        # A new pass (C1): its runs are numbered past the earlier passes', and those count for nothing
+        # in its budget. `max`: across a `continue_as_new`, the pass's own attempts stay counted.
+        earlier = {str(k): int(v) for k, v in (context.get("attempts_before_pass") or {}).items()}
+        if earlier and workflow.patched(FRESH_ATTEMPTS_EACH_RECURRENCE):
+            for key, count in earlier.items():
+                self.attempts[key] = max(self.attempts[key], count)
+                self.attempt_resets[key] = max(self.attempt_resets[key], count)
 
     def _note_the_resume_point(
         self, engine: WorkflowEngine, transition: Any, kind: str, decision: Any
@@ -81,7 +102,7 @@ class ResumeMixin(InterpreterBase):
         self.resume_lookup_pending = False
         if self._is_parked():
             return
-        found = await execute_on_its_queue(
+        found = await self._call(
             escalation_context,
             {"project_id": self.project_id, "work_item_id": self.work_item_id, "state": self.state},
             start_to_close_timeout=timedelta(seconds=30),
@@ -136,7 +157,7 @@ class ResumeMixin(InterpreterBase):
         _, origin, key = self.resume_point
         answer = next((d for d in requests if isinstance(d, dict)), None)
         for request_id in dict.fromkeys(d for d in requests if isinstance(d, str) and d):
-            await execute_on_its_queue(
+            await self._call(
                 tracker_activities.close_human_request,
                 {
                     "request_id": request_id,

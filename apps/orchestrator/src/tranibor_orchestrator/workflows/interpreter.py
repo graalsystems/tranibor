@@ -322,6 +322,7 @@ from .interpreter_parts.helpers import (  # noqa: E402, F401
     wait_signal,
 )
 from .interpreter_parts.humans import HumansMixin  # noqa: E402
+from .interpreter_parts.outage import OutageMixin, StopWhileWaitingError  # noqa: E402
 from .interpreter_parts.parallel import ParallelMixin  # noqa: E402
 from .interpreter_parts.refusals import RefusalsMixin  # noqa: E402
 from .interpreter_parts.resume import ResumeMixin  # noqa: E402
@@ -361,6 +362,7 @@ class WorkflowInterpreter(
     ExternalMixin,
     GatesMixin,
     HumansMixin,
+    OutageMixin,
     RefusalsMixin,
     ResumeMixin,
     StagesMixin,
@@ -448,6 +450,9 @@ class WorkflowInterpreter(
         self.prompt_documents_declared: bool = False
         #: The human transition a person took among those offered (#2110); `None` when only one was.
         self.human_choice: Any = None
+        #: The unreachable service the work item waits for, and how many activities wait (`outage`).
+        self.waiting_on: str | None = None
+        self.outage_waits: int = 0
 
     # ───────────────────────── signals and queries ─────────────────────────
 
@@ -517,6 +522,7 @@ class WorkflowInterpreter(
             "stale_decisions": list(self.stale_decisions),
             "waiting_until": self.waiting,
             "action": self.current_action,
+            "waiting_on": self.waiting_on,
         }
 
     # ───────────────────────── main loop ─────────────────────────
@@ -539,7 +545,7 @@ class WorkflowInterpreter(
                         "project_id": params.project_id,
                         "work_item_id": params.work_item_id,
                         "message": message_of(exc),
-                        "activity": activity_of(exc),
+                        "activity": activity_of(exc) or activity_of(exc.__cause__ or exc),
                         "state": self.state,
                     },
                     start_to_close_timeout=timedelta(seconds=30),
@@ -569,7 +575,23 @@ class WorkflowInterpreter(
             else workflow.patched(PROMPT_DOCUMENTS_DECLARED)
         )
 
-        context = await execute_on_its_queue(
+        # A stop while the work item waits for an unreachable service ends it as any stop does.
+        with contextlib.suppress(StopWhileWaitingError):
+            await self._play(params, payload)
+
+        await self._release_suspension()  # the work item ends: no sandbox left waiting
+        await self._call(
+            tracker_activities.close_out,
+            {"project_id": params.project_id, "work_item_id": params.work_item_id},
+            stoppable=False,  # a stopped work item closes once its service answers
+            start_to_close_timeout=timedelta(minutes=2),
+            retry_policy=DEFAULT_RETRY,
+        )
+        return {"state": self.state, "cost_usd": self.cost_usd, "stopped": self.stopped}
+
+    async def _play(self, params: InterpreterInput, payload: dict[str, Any]) -> None:
+        """The work item's workflow, played until it ends or a person stops it."""
+        context = await self._call(
             load_context,
             {"project_id": params.project_id, "work_item_id": params.work_item_id},
             start_to_close_timeout=timedelta(seconds=30),
@@ -656,15 +678,6 @@ class WorkflowInterpreter(
                     }
                 )
 
-        await self._release_suspension()  # the work item ends: no sandbox left waiting
-        await execute_on_its_queue(
-            tracker_activities.close_out,
-            {"project_id": params.project_id, "work_item_id": params.work_item_id},
-            start_to_close_timeout=timedelta(minutes=2),
-            retry_policy=DEFAULT_RETRY,
-        )
-        return {"state": self.state, "cost_usd": self.cost_usd, "stopped": self.stopped}
-
     def _start_from(self, params: InterpreterInput, engine: WorkflowEngine, context: dict[str, Any]) -> None:
         """The state, spend and fields the interpreter starts from."""
         if workflow.patched(TICKET_SPEND_FROM_LEDGER):
@@ -677,24 +690,3 @@ class WorkflowInterpreter(
         self.last_stage = params.last_stage or context.get("last_stage") or None
         if self.fields_version == 0:  # a `fields_changed` that arrived before the read is newer
             self.fields = dict(context.get("fields") or {})
-
-    def _restore_attempts(self, context: dict[str, Any]) -> None:
-        """The attempts each transition spent before this interpreter, read from its runs (#550).
-
-        Only a run that ended without success counts: one still queued or running, or a last run that
-        succeeded, keeps its number, and the stage awaits it or reads its result back (ADR 0008).
-        The attempts budget counts them too, as if nothing had died.
-        """
-        spent = {str(k): int(v) for k, v in (context.get("attempts_spent") or {}).items()}
-        behind = {key: count for key, count in spent.items() if count > self.attempts[key]}
-        # The condition first, `patched` next: a history without runs behind never asks.
-        if behind and workflow.patched(ATTEMPTS_FROM_RUNS):
-            for key, count in behind.items():  # `Counter.update` would add them
-                self.attempts[key] = count
-        # A new pass (C1): its runs are numbered past the earlier passes', and those count for nothing
-        # in its budget. `max`: across a `continue_as_new`, the pass's own attempts stay counted.
-        earlier = {str(k): int(v) for k, v in (context.get("attempts_before_pass") or {}).items()}
-        if earlier and workflow.patched(FRESH_ATTEMPTS_EACH_RECURRENCE):
-            for key, count in earlier.items():
-                self.attempts[key] = max(self.attempts[key], count)
-                self.attempt_resets[key] = max(self.attempt_resets[key], count)

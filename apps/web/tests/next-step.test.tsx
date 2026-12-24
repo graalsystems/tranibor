@@ -29,6 +29,15 @@ const journey = (fields: Partial<WorkItemJourney> = {}) =>
 const step = (fields: Partial<JourneyStep>) => ({ id: "s", kind: "agent", attempt: 1, status: "running", cost_usd: 0, evidence: {}, ...fields }) as JourneyStep;
 
 describe("nextStep", () => {
+  it("offers a restart on a ticket stopped by an error, and none while it waits for a service", () => {
+    const dead = nextStep(item({ failure: { message: "boom" } }));
+    expect(dead.action).toEqual({ kind: "restart" });
+    const waiting = nextStep(item({ platform_wait: { service: "the database" } }));
+    expect(waiting.title).toBe("Waiting for a platform service");
+    expect(waiting.detail).toContain("the database");
+    expect(waiting.action).toBeUndefined();
+  });
+
   it("names the decision, who is expected and by when, and leads to it", () => {
     const next = nextStep(
       item({

@@ -66,6 +66,7 @@ from ..tenant_host import org_base_url
 from .human_assignee import StepAssignee, assignee_of_the_request, sla_passed
 from .human_groups import members_of_group
 from .notice_words import language_of, translated
+from .work_failure import died
 
 log = get_logger("tranibor.personal_notices")
 
@@ -109,6 +110,9 @@ CODE_SESSION_EXPIRED: Final = "code_session_expired"
 #: A work item of the person's space was stopped because nothing had moved for a day (S105-08, ADR 0348 §9).
 #: Its reference is the work item's id, so it is told once.
 RUN_STALE: Final = "run_stale"
+#: A work item of the person stopped on an error and will not move until it is restarted. Its reference
+#: is the work item's id and the interpreter's run, so each stop is told once.
+WORK_STOPPED: Final = "work_stopped"
 SEVERAL: Final = "several"
 KINDS: Final = (
     HUMAN_STEP,
@@ -119,6 +123,7 @@ KINDS: Final = (
     *AUTOMATION_KINDS,
     CODE_SESSION_EXPIRED,
     RUN_STALE,
+    WORK_STOPPED,
 )
 
 TITLES: Final = {
@@ -135,6 +140,7 @@ TITLES: Final = {
     AUTOMATION_RESUMED: "An administrator resumed your automation",
     CODE_SESSION_EXPIRED: "Your code session ended",
     RUN_STALE: "A run in your space was stopped",
+    WORK_STOPPED: "Your work stopped on an error",
     SEVERAL: "Several things are waiting for you",
 }
 #: The line of an `artifact_shared` notice: the same for every artifact, since nothing of it is said.
@@ -275,6 +281,17 @@ def stale_run_of(*, url: str, tracker_key: str, hours: int, marked: bool) -> dic
     line = WITHHELD if marked else f"{tracker_key}: nothing had moved for {hours} hours."
     words = {} if marked else {"words": {"key": "run_stale", "params": {"item": tracker_key, "hours": hours}}}
     return {"kind": RUN_STALE, "title": TITLES[RUN_STALE], "line": line, "url": url, "refs": {}, **words}
+
+
+def stopped_work_of(*, url: str, tracker_key: str, work_item_id: str, marked: bool) -> dict[str, Any]:
+    """The words of a `work_stopped` notice: the closed title, the work item's key, what to do, and a link to
+    its page. It takes no content: neither the title nor the error's text have a parameter here; a marked
+    work item (ADR 0114 §6) gets `WITHHELD` as its line."""
+    line = WITHHELD if marked else f"{tracker_key}: open it and restart it."
+    refs = {"work_item_id": work_item_id}
+    words = {} if marked else {"words": {"key": "work_stopped", "params": {"item": tracker_key}}}
+    title = TITLES[WORK_STOPPED]
+    return {"kind": WORK_STOPPED, "title": title, "line": line, "url": url, "refs": refs, **words}
 
 
 def several_of(count: int, url: str) -> dict[str, Any]:
@@ -662,6 +679,9 @@ async def _still_waits(session: AsyncSession, notice: PersonalNotice, user: User
         return await _still_reads(session, notice, user, str(refs.get("artifact_id") or ""))
     if notice.kind == ARTIFACT_VERSION_READY:
         return await _still_behind(session, notice, user, refs)
+    if notice.kind == WORK_STOPPED:
+        stopped = await session.get(WorkItem, str(refs.get("work_item_id") or ""))
+        return stopped is not None and died(stopped.failure)  # restarted meanwhile: nothing to say
     if notice.kind in (BATCH_PROPOSED, BATCH_EXPIRING):
         return await _batch_waits(session, str(refs.get("batch_id") or ""), user)
     request_id = refs.get("request_id")

@@ -34,6 +34,7 @@ TITLES_FR: Final = {
     "batch_expiring": "Les écritures de votre automatisation expirent demain",  # lang: fr-ok
     "code_session_expired": "Votre session de code est terminée",  # lang: fr-ok
     "run_stale": "Une exécution de votre espace a été arrêtée",  # lang: fr-ok
+    "work_stopped": "Votre travail s'est arrêté sur une erreur",  # lang: fr-ok
     "several": "Plusieurs choses vous attendent",  # lang: fr-ok
     "test": "Avis d'essai",  # lang: fr-ok
 }
@@ -105,6 +106,7 @@ TEMPLATES_FR: Final = {
     ),
     "code_session": "{project} : sa clé et son jeton sont révoqués.",  # lang: fr-ok
     "run_stale": "{item} : rien n'avait avancé depuis {hours} heures.",  # lang: fr-ok
+    "work_stopped": "{item} : ouvrez-le et relancez-le.",  # lang: fr-ok
     "several": "{count} choses vous attendent.",  # lang: fr-ok
     "push_several": "{count} éléments vous attendent",  # lang: fr-ok
     "push_one": "1 élément vous attend",  # lang: fr-ok

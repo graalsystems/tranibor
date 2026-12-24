@@ -88,6 +88,7 @@ from ..services.artifacts import (
 from ..services.pending_requests import pending_request
 from ..services.spaces import listed
 from ..services.tickets import start_work_item
+from ..services.work_failure import died
 from ..temporal import InterpreterNotRunningError, deliver_control
 from ..tenant_host import org_base_url, request_base_url
 from . import v1
@@ -818,7 +819,7 @@ async def task_of(door: Door, item: WorkItem, project: Project) -> dict[str, Any
     waiting = await pending_request(door.session, item, workflow)
     artifacts: list[dict[str, Any]] = []
     parts: list[dict[str, Any]]
-    if item.failure:
+    if died(item.failure):
         state = "failed"
         parts = [{"kind": "text", "text": f"The work item failed in state `{item.state}`. See {link}"}]
     elif terminal:

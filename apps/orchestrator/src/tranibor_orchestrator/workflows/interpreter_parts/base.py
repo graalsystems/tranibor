@@ -12,6 +12,7 @@ from datetime import timedelta
 from typing import TYPE_CHECKING, Any
 
 from temporalio import workflow
+from temporalio.common import RetryPolicy
 from temporalio.exceptions import ActivityError
 
 with workflow.unsafe.imports_passed_through():
@@ -68,8 +69,20 @@ class InterpreterBase:
     ledger_run: str | None
     prompt_documents_declared: bool
     human_choice: Any
+    waiting_on: str | None
+    outage_waits: int
 
     if TYPE_CHECKING:
+
+        async def _call(
+            self,
+            activity: Any,
+            arg: Any,
+            *,
+            retry_policy: RetryPolicy,
+            stoppable: bool = True,
+            **options: Any,
+        ) -> Any: ...
 
         def _counted_attempts(self, key: str) -> int: ...
 

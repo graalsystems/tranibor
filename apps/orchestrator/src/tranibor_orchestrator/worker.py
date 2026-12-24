@@ -15,6 +15,7 @@ from tranibor_core import telemetry
 
 from .config import ALL_QUEUES, OrchestratorSettings, get_settings
 from .extension_parts import all_activities, all_workflows, extension_parts
+from .outage import OutageInterceptor
 from .queues import ACTIVITIES_BY_QUEUE
 
 logger = get_logger("choregos.worker")
@@ -230,6 +231,7 @@ def build_workers(client: Any, queues: list[str], settings: OrchestratorSettings
             task_queue=queue,
             workflows=workflows if queue == "orchestrator" else [],
             activities=activities_for(queue),
+            interceptors=[OutageInterceptor()],
             **concurrency_options(settings),
         )
         for queue in queues

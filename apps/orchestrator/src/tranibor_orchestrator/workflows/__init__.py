@@ -7,6 +7,7 @@ from ..activities.interpretation import (
     escalation_context,
     load_context,
     record_migration,
+    record_platform_wait,
     record_workflow_failure,
     work_item_values,
 )
@@ -52,6 +53,7 @@ WORKFLOW_ACTIVITIES = [
     load_context,
     record_workflow_failure,
     record_migration,
+    record_platform_wait,
     escalation_context,
     work_item_values,
 ]

@@ -176,7 +176,7 @@ class HumansMixin(InterpreterBase):
             return await self._resume(
                 "answered", decision.get("request_id"), decision, self.pending_request, engine=engine
             )
-        await execute_on_its_queue(
+        await self._call(
             tracker_activities.close_human_request,
             {
                 "request_id": decision.get("request_id") or self.pending_request,
@@ -266,7 +266,7 @@ class HumansMixin(InterpreterBase):
         — it judges no decision, leaves no feedback — a suspended sandbox is released, and the main
         loop migrates (`_migrate_by_definition`)."""
         by = str(self.migration.get("by") or "the platform")
-        await execute_on_its_queue(
+        await self._call(
             tracker_activities.close_human_request,
             {
                 "request_id": self.pending_request,
@@ -311,7 +311,7 @@ class HumansMixin(InterpreterBase):
     ) -> dict[str, Any]:
         # The scheduling wrapper returns an `Any` where `execute_activity` had a typed overload:
         # going through an annotated name keeps the signature's promise.
-        created: dict[str, Any] = await execute_on_its_queue(
+        created: dict[str, Any] = await self._call(
             tracker_activities.create_human_request,
             {
                 "project_id": params.project_id,

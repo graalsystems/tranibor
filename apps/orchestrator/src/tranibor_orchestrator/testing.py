@@ -101,6 +101,9 @@ async def workers_by_queue(
     """
     from temporalio.worker import Worker
 
+    from .outage import OutageInterceptor
+
+    options.setdefault("interceptors", [OutageInterceptor()])  # as `worker.build_workers`
     by_queue = group_by_queue(with_doubles(activities, replacements), workflow_queue)
     carried = list(workflows)
     # A queue without activities has no worker: Temporal refuses an empty worker, and a test that
