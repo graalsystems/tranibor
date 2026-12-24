@@ -63,7 +63,11 @@ class Named:
 
 
 class NamedKind(Protocol):
-    """A kind of object. Missing and forbidden are one answer everywhere: nothing found, or `None`."""
+    """A kind of object. Missing and forbidden are one answer everywhere: nothing found, or `None`.
+
+    Two methods are optional. `async offered(who) -> bool`: whether this person may read any of them; without
+    it, every member may. `async mark(who, record, named)`: what opening it marks the discussion with; without
+    it, `named.marks` does."""
 
     kind: str
     #: The kinds of object `find` can look inside (`Query.within`); empty: never listed inside another.

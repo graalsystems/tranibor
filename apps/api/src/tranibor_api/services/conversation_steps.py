@@ -113,6 +113,7 @@ _KNOWN: dict[str, tuple[StepKind, str, str]] = {
     "whats_waiting": ("read", "Checking what is waiting for you", "Checked what is waiting for you"),
     "whats_changed": ("read", "Checking what changed", "Checked what changed"),
     "read_artifact": ("read", "Reading {what}", "Read {what}"),
+    "open_object": ("read", "Opening {what}", "Opened {what}"),
     "search_code": ("search", "Searching the code", "Searched the code"),
     "list_code": ("read", "Looking at the code's files", "Looked at the code's files"),
     "read_code": ("read", "Reading {what}", "Read {what}"),
@@ -245,6 +246,9 @@ def _what(
     if name == "read_artifact":
         found = str(arguments.get("name") or arguments.get("artifact") or "")
         return _What(found) if found else _generic("file")
+    if name == "open_object":
+        titled = _quoted_title(result)
+        return _What(titled) if titled else _generic("something")
     if name in ("write_artifact", "edit_artifact", "write_records"):
         found = str(arguments.get("name") or arguments.get("artifact") or "").strip()[:120]
         return _What(found) if found else _generic("file")
