@@ -657,7 +657,7 @@ export const lib: Record<keyof typeof english, string> = {
   "lib.agentDiff.inherited": "hérité du projet", // lang: fr-ok
   "lib.agentDiff.closed": "aucun (fermé)", // lang: fr-ok
   "lib.agentDiff.catalogueTools": "Outils du catalogue", // lang: fr-ok
-  "lib.agentDiff.extensionTools": "Outils d'extension", // lang: fr-ok
+  "lib.agentDiff.extensionTools": "Outils de plugin", // lang: fr-ok
   "lib.agentDiff.webTools": "Outils web", // lang: fr-ok
   "lib.agentDiff.toolScripts": "Scripts d'outils", // lang: fr-ok
   "lib.agentDiff.noDefault": "aucun par défaut", // lang: fr-ok

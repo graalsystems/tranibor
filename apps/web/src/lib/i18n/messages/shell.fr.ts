@@ -15,14 +15,14 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.code.step.install": "Installer le CLI", // lang: fr-ok
   "shell.code.step.login": "Se connecter", // lang: fr-ok
   "shell.code.step.project": "Ouvrir une session sur un projet", // lang: fr-ok
-  "shell.code.step.item": "Ou reprendre un work item", // lang: fr-ok
+  "shell.code.step.item": "Ou reprendre un dossier", // lang: fr-ok
   "shell.code.copy": "Copier : {what}", // lang: fr-ok
   "shell.code.mine": "Vos sessions", // lang: fr-ok
   "shell.code.reading": "Lecture de vos sessions de code…", // lang: fr-ok
   "shell.code.none": "Vous n'avez pas encore ouvert de session de code.", // lang: fr-ok
   "shell.code.col.status": "Statut", // lang: fr-ok
   "shell.code.col.project": "Projet", // lang: fr-ok
-  "shell.code.col.item": "Work item", // lang: fr-ok
+  "shell.code.col.item": "Dossier", // lang: fr-ok
   "shell.code.col.tool": "Outil", // lang: fr-ok
   "shell.code.col.credential": "Identifiants", // lang: fr-ok
   "shell.code.col.duration": "Durée", // lang: fr-ok
@@ -37,7 +37,7 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.code.off.admin": "L'organisation n'a pas ouvert les sessions de code. Activez-les dans {link}.", // lang: fr-ok
   "shell.code.off.member": "L'organisation n'a pas ouvert les sessions de code. Un administrateur les active dans Administration > Sessions de code.", // lang: fr-ok
   "shell.code.local.title": "Travailler dessus en local", // lang: fr-ok
-  "shell.code.local.body": "Reprenez ce work item dans votre propre CLI de code : la plateforme le met en pause et vous le rend quand vous avez fini.", // lang: fr-ok
+  "shell.code.local.body": "Reprenez ce dossier dans votre propre CLI de code : la plateforme le met en pause et vous le rend quand vous avez fini.", // lang: fr-ok
   "shell.code.local.copy": "Copier la commande", // lang: fr-ok
   "shell.nav.artifacts": "Artefacts", // lang: fr-ok
   "shell.nav.projects": "Projets", // lang: fr-ok
@@ -48,7 +48,7 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.nav.memories": "Mémoires", // lang: fr-ok
   "shell.nav.mcpServers": "Serveurs MCP", // lang: fr-ok
   "shell.nav.connectorTypes": "Types de connecteurs", // lang: fr-ok
-  "shell.nav.plugins": "Extensions", // lang: fr-ok
+  "shell.nav.plugins": "Plugins", // lang: fr-ok
   "shell.nav.assistants": "Assistants", // lang: fr-ok
   "shell.nav.inbox": "Boîte de réception", // lang: fr-ok
   "shell.nav.activity": "Activité", // lang: fr-ok
@@ -149,10 +149,10 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.activity.credential.subscription": "Abonnement personnel", // lang: fr-ok
   "shell.activity.revokeBefore": "Révoquer", // lang: fr-ok
   "shell.activity.revokeAfter":
-    "maintenant ? Sa clé et son jeton cessent de fonctionner aussitôt, l'élément de travail qu'elle avait mis en pause est libéré, et l'outil de la personne l'apprend à son prochain battement.", // lang: fr-ok
+    "maintenant ? Sa clé et son jeton cessent de fonctionner aussitôt, le dossier qu'elle avait mis en pause est libéré, et l'outil de la personne l'apprend à son prochain battement.", // lang: fr-ok
   "shell.activity.revokeConfirm": "Révoquer la session", // lang: fr-ok
   "shell.activity.revoke": "Révoquer", // lang: fr-ok
-  "shell.activity.openItem": "Ouvrir l'élément de travail", // lang: fr-ok
+  "shell.activity.openItem": "Ouvrir le dossier", // lang: fr-ok
   "shell.activity.live": "En direct", // lang: fr-ok
   "shell.activity.polled": "Relu toutes les {seconds} s", // lang: fr-ok
   "shell.activity.readWhat": "ce qui tourne", // lang: fr-ok
@@ -1232,7 +1232,7 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.eventRules.fromAnyoneHint": "Le message d'un autre ne peut que vous prévenir ou proposer.", // lang: fr-ok
   "shell.eventRules.fromMeOnly": "Une tâche ou un démarrage ne suit que votre propre geste.", // lang: fr-ok
   "shell.eventRules.actionNotify": "Me prévenir", // lang: fr-ok
-  "shell.eventRules.actionPropose": "Proposer un élément de travail", // lang: fr-ok
+  "shell.eventRules.actionPropose": "Proposer un dossier", // lang: fr-ok
   "shell.eventRules.actionTask": "Lancer l'une de mes tâches", // lang: fr-ok
   "shell.eventRules.actionStart": "Démarrer un workflow dans mon espace", // lang: fr-ok
   "shell.eventRules.contains": "Contient", // lang: fr-ok
@@ -1246,14 +1246,14 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.eventRules.proposals": "Propositions qui vous attendent", // lang: fr-ok
   "shell.eventRules.proposalsReading": "vos propositions", // lang: fr-ok
   "shell.eventRules.noProposals": "Aucune proposition ne vous attend.", // lang: fr-ok
-  "shell.eventRules.proposalFor": "Élément de travail dans {project}, workflow {workflow}", // lang: fr-ok
+  "shell.eventRules.proposalFor": "Dossier dans {project}, workflow {workflow}", // lang: fr-ok
   "shell.eventRules.expires": "Expire {when}", // lang: fr-ok
   "shell.eventRules.openMessage": "Ouvrir le message", // lang: fr-ok
   "shell.eventRules.confirm": "Confirmer", // lang: fr-ok
   "shell.eventRules.refuse": "Refuser", // lang: fr-ok
   "shell.eventRules.why": "Pourquoi", // lang: fr-ok
   "shell.eventRules.whyNeeded": "Dites pourquoi vous refusez.", // lang: fr-ok
-  "shell.eventRules.confirmNote": "Confirmer crée l'élément de travail en votre nom, et demande une connexion de moins de dix minutes.", // lang: fr-ok
+  "shell.eventRules.confirmNote": "Confirmer crée le dossier en votre nom, et demande une connexion de moins de dix minutes.", // lang: fr-ok
   "shell.eventRules.fields": "Champs pris dans l'événement", // lang: fr-ok
   "shell.eventRules.fieldsHint": "Un par ligne, nom=/pointeur, par exemple text=/text. Seul le contenu de l'événement peut être visé, jamais ses personnes.", // lang: fr-ok
   "shell.eventRules.fieldsInvalid": "Chaque ligne doit s'écrire nom=/pointeur, par exemple text=/text.", // lang: fr-ok

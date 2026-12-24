@@ -55,6 +55,11 @@ describe("Ask message catalogue", () => {
     expect(broken).toEqual([]);
   });
 
+  it("says one word for one object in French: « dossier » for a work item, « plugin » for a plugin", () => {
+    const others = Object.entries(fr).filter(([, text]) => /work items?|[ée]l[ée]ments? de travail|\bextensions?\b/i.test(text));
+    expect(others.map(([key]) => key)).toEqual([]);
+  });
+
   it("has no empty message", () => {
     for (const catalogue of [en, fr])
       for (const value of Object.values(catalogue))
