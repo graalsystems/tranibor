@@ -1,12 +1,10 @@
 # Every week on main: the five native `tranibor` CLI binaries (S62-07, ADR 0151) built and
-# smoke-tested on the runners `release.yml` builds them on, with the steps of its `cli-binaries` job
-# minus the signatures and minus anything published (no release, no cosign, no secret). The pull
-# request CI builds the Linux x86_64 binary only (`ci.yml`, job `cli-binary`): without this, a change
-# that breaks Linux arm64, macOS or Windows would first be seen on a release tag. A red run of this
-# workflow on main is the signal; it stays red until a run passes.
-#
-# `tests/ci/test_cli_binary_jobs.py` holds this job in step with `release.yml`'s: same matrix, same
-# runners, same steps once the signing ones are removed. Change both together.
+# smoke-tested by the release's own build (`release-binaries.yml`, ADR 0377), without its signing secrets and
+# with nothing published. The pull request CI builds the Linux x86_64 binary only (`ci.yml`, job
+# `cli-binary`): without this, a change that breaks Linux arm64, macOS or Windows would first be seen on a
+# release. A red run of this workflow on main is the signal; it stays red until a run passes. A cache saved
+# here, on the default branch, is one a tag or a release branch can restore. A release never takes these
+# files: it takes those of `release-binaries.yml` dispatched for its commit.
 name: cli-binaries-weekly (five native CLI targets on main)
 
 on:
@@ -23,71 +21,9 @@ concurrency:
 
 jobs:
   cli-binaries:
-    name: cli binary (${{ matrix.name }})
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 90
+    name: weekly
+    uses: ./.github/workflows/release-binaries.yml
     permissions:
       contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { name: tranibor-linux-x86_64, runner: ubuntu-24.04, build: --manylinux, smoke: --container debian:bookworm-slim }
-          - { name: tranibor-linux-arm64, runner: ubuntu-24.04-arm, build: --manylinux, smoke: --container debian:bookworm-slim }
-          - { name: tranibor-macos-arm64, runner: macos-15, build: "", smoke: "" }
-          # GitHub's Intel Macs vary sixfold with the hour: their start-up time warns, it does not stop.
-          - { name: tranibor-macos-x86_64, runner: macos-15-intel, build: "", smoke: --warm-start-advisory }
-          - { name: tranibor-windows-x86_64.exe, runner: windows-2022, build: "", smoke: "" }
-    env:
-      NUITKA_CACHE_DIR: ${{ github.workspace }}/build/cli-binary/cache/nuitka
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        id: python
-        with: { python-version: "3.12" }
-      # The release's key: a cache saved here, on the default branch, is one a tag can restore.
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: build/cli-binary/cache
-          key: cli-binary-${{ matrix.name }}-${{ hashFiles('uv.lock', 'tools/cli_binary/requirements.txt') }}
-          restore-keys: cli-binary-${{ matrix.name }}-
-      - name: ccache (macOS)
-        if: runner.os == 'macOS'
-        # ccache only speeds Nuitka up. On an Intel runner Homebrew may rebuild ccache's
-        # dependencies from source (cmake alone took 29 minutes on 2026-12-11) and the job hit
-        # its 6-hour limit twice: no upgrade of what the image has, 10 minutes at most, then on.
-        continue-on-error: true
-        timeout-minutes: 10
-        env:
-          HOMEBREW_NO_AUTO_UPDATE: "1"
-          HOMEBREW_NO_INSTALL_UPGRADE: "1"
-          HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK: "1"
-        run: brew install ccache
-      - name: build
-        env:
-          PYTHON: ${{ steps.python.outputs.python-path }}
-        run: |
-          if [ -n "${{ matrix.build }}" ]; then
-            python3 tools/cli_binary/build.py ${{ matrix.build }}
-          else
-            "$PYTHON" tools/cli_binary/build.py --python "$PYTHON"
-          fi
-          test -f "dist/cli/${{ matrix.name }}"
-      - name: smoke test, where no Python is available
-        # No tag here: the version expected is the CLI package's, as in `ci.yml`.
-        env:
-          PYTHON: ${{ steps.python.outputs.python-path }}
-        run: |
-          version="$(sed -n 's/^version = "\(.*\)"$/\1/p' packages/cli/pyproject.toml)"
-          "$PYTHON" tools/cli_binary/smoke.py "dist/cli/${{ matrix.name }}" \
-            --expect-version "$version" ${{ matrix.smoke }}
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: cli-${{ matrix.name }}
-          path: dist/cli/${{ matrix.name }}
-          if-no-files-found: error
-          retention-days: 1
+    with:
+      only: cli

@@ -12,6 +12,9 @@
 # beside it for the deprecation window from 0.27.14 to 0.29.4, stopped with step (e); the versions
 # already pushed under it stay where they are. The name comes from the publishing identity
 # (`image_prefix`, ADR 0156).
+#
+# The native binaries may be built BEFORE the tag (ADR 0377, docs/release-binaries.md): this run takes those
+# that exist for exactly its commit and builds the others. Only the API image waits for them.
 name: release
 
 on:
@@ -22,139 +25,75 @@ permissions:
   contents: read
 
 jobs:
-  # The `tranibor` CLI as native binaries (S62-07): one per target, each built on a runner of its own
-  # OS and architecture (Nuitka does not cross-compile), each smoke-tested there where no Python is
-  # available. The file names are a shared contract (S62-08 serves them): `tranibor-<platform>` since
-  # ADR 0226 R5, the one name since 0.34.0 closed the window of the former `choregos-<platform>`.
-  cli-binaries:
-    name: cli binary (${{ matrix.name }})
-    runs-on: ${{ matrix.runner }}
-    permissions:
-      contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          # Linux builds in the manylinux_2_28 image (glibc 2.28: RHEL 8, Debian 10, Ubuntu 18.10 on),
-          # and the smoke test runs it again in `debian:bookworm-slim`, which has no Python.
-          - { name: tranibor-linux-x86_64, runner: ubuntu-24.04, build: --manylinux, smoke: --container debian:bookworm-slim }
-          - { name: tranibor-linux-arm64, runner: ubuntu-24.04-arm, build: --manylinux, smoke: --container debian:bookworm-slim }
-          - { name: tranibor-macos-arm64, runner: macos-15, build: "", smoke: "" }
-          # GitHub's Intel Macs vary sixfold with the hour: their start-up time warns, it does not stop.
-          - { name: tranibor-macos-x86_64, runner: macos-15-intel, build: "", smoke: --warm-start-advisory }
-          - { name: tranibor-windows-x86_64.exe, runner: windows-2022, build: "", smoke: "" }
-    env:
-      # Whether a signing secret exists, never its value: the steps that sign read the secrets
-      # themselves, and are skipped without them (docs/plan/BLOCKERS.md, the certificates).
-      HAS_WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE_PFX_BASE64 != '' }}
-      HAS_MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE_P12_BASE64 != '' }}
-      HAS_MACOS_NOTARY: ${{ secrets.MACOS_NOTARY_APPLE_ID != '' }}
-      NUITKA_CACHE_DIR: ${{ github.workspace }}/build/cli-binary/cache/nuitka
-    defaults:
-      run:
-        shell: bash
+  tag-version:
+    # Before anything is built or pushed: the images no longer wait for the binaries, whose smoke test was the
+    # first thing to refuse a tag that is not the version of its commit (`chart` checks it again).
+    name: the tag is the repository's version
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-      # macOS and Windows build with the python.org-style interpreter of setup-python; Linux with
-      # the manylinux image's own.
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        id: python
-        with: { python-version: "3.12" }
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: build/cli-binary/cache
-          key: cli-binary-${{ matrix.name }}-${{ hashFiles('uv.lock', 'tools/cli_binary/requirements.txt') }}
-          restore-keys: cli-binary-${{ matrix.name }}-
-      - name: ccache (macOS)
-        if: runner.os == 'macOS'
-        # ccache only speeds Nuitka up. On an Intel runner Homebrew may rebuild ccache's
-        # dependencies from source (cmake alone took 29 minutes on 2026-12-11) and the job hit
-        # its 6-hour limit twice: no upgrade of what the image has, 10 minutes at most, then on.
-        continue-on-error: true
-        timeout-minutes: 10
+      - run: python3 tools/bump_version.py "${GITHUB_REF_NAME#v}" --check
+
+  prebuilt-binaries:
+    # What `release-binaries.yml`, dispatched before the tag, built for exactly this commit: the files, checked
+    # and handed to this run, and the names still to build. `tools/release_binaries.py` says what it accepts;
+    # anything else is built again. The one job that may read other runs.
+    name: binaries built ahead for this commit
+    needs: tag-version
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read # the runs, jobs and artifacts of release-binaries.yml
+    outputs:
+      missing: ${{ steps.plan.outputs.missing }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: plan
         env:
-          HOMEBREW_NO_AUTO_UPDATE: "1"
-          HOMEBREW_NO_INSTALL_UPGRADE: "1"
-          HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK: "1"
-        run: brew install ccache
-      - name: import the signing certificate (macOS, when the secret exists)
-        if: runner.os == 'macOS' && env.HAS_MACOS_CERTIFICATE == 'true'
-        env:
-          MACOS_CERTIFICATE_P12_BASE64: ${{ secrets.MACOS_CERTIFICATE_P12_BASE64 }}
-          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
-          MACOS_SIGNING_IDENTITY: ${{ secrets.MACOS_SIGNING_IDENTITY }}
-        run: |
-          keychain="$RUNNER_TEMP/signing.keychain-db"
-          keychain_password="$(uuidgen)"
-          echo "$MACOS_CERTIFICATE_P12_BASE64" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
-          security create-keychain -p "$keychain_password" "$keychain"
-          security set-keychain-settings -lut 21600 "$keychain"
-          security unlock-keychain -p "$keychain_password" "$keychain"
-          security import "$RUNNER_TEMP/certificate.p12" -P "$MACOS_CERTIFICATE_PASSWORD" -A -t cert -f pkcs12 -k "$keychain"
-          security set-key-partition-list -S apple-tool:,apple: -k "$keychain_password" "$keychain"
-          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
-          rm "$RUNNER_TEMP/certificate.p12"
-          # Nuitka signs the onefile binary with it (build.py, `--macos-sign-identity`).
-          echo "TRANIBOR_MACOS_SIGN_IDENTITY=$MACOS_SIGNING_IDENTITY" >> "$GITHUB_ENV"
-      - name: build
-        env:
-          PYTHON: ${{ steps.python.outputs.python-path }}
-        run: |
-          if [ -n "${{ matrix.build }}" ]; then
-            python3 tools/cli_binary/build.py ${{ matrix.build }}
-          else
-            "$PYTHON" tools/cli_binary/build.py --python "$PYTHON"
-          fi
-          test -f "dist/cli/${{ matrix.name }}"
-      - name: Authenticode signature (Windows, when the secret exists)
-        if: runner.os == 'Windows' && env.HAS_WINDOWS_CERTIFICATE == 'true'
-        shell: pwsh
-        env:
-          WINDOWS_CERTIFICATE_PFX_BASE64: ${{ secrets.WINDOWS_CERTIFICATE_PFX_BASE64 }}
-          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
-        run: |
-          $pfx = Join-Path $env:RUNNER_TEMP "certificate.pfx"
-          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE_PFX_BASE64))
-          $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName | Select-Object -Last 1
-          & $signtool.FullName sign /f $pfx /p $env:WINDOWS_CERTIFICATE_PASSWORD /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 "dist\cli\${{ matrix.name }}"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          & $signtool.FullName verify /pa "dist\cli\${{ matrix.name }}"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Remove-Item $pfx
-      - name: notarization (macOS, when the secrets exist)
-        if: runner.os == 'macOS' && env.HAS_MACOS_CERTIFICATE == 'true' && env.HAS_MACOS_NOTARY == 'true'
-        env:
-          MACOS_NOTARY_APPLE_ID: ${{ secrets.MACOS_NOTARY_APPLE_ID }}
-          MACOS_NOTARY_TEAM_ID: ${{ secrets.MACOS_NOTARY_TEAM_ID }}
-          MACOS_NOTARY_PASSWORD: ${{ secrets.MACOS_NOTARY_PASSWORD }}
-        run: |
-          # A bare executable cannot be stapled: Gatekeeper checks the ticket online, on first run.
-          codesign --verify --strict --verbose=2 "dist/cli/${{ matrix.name }}"
-          ditto -c -k "dist/cli/${{ matrix.name }}" "$RUNNER_TEMP/notarize.zip"
-          xcrun notarytool submit "$RUNNER_TEMP/notarize.zip" --wait \
-            --apple-id "$MACOS_NOTARY_APPLE_ID" --team-id "$MACOS_NOTARY_TEAM_ID" --password "$MACOS_NOTARY_PASSWORD"
-      - name: smoke test, where no Python is available
-        # The release stops here when the binary does not start, does not validate a workflow, or
-        # cannot read a door's card; or when it is over its size or start-up budget.
-        env:
-          PYTHON: ${{ steps.python.outputs.python-path }}
-        run: |
-          "$PYTHON" tools/cli_binary/smoke.py "dist/cli/${{ matrix.name }}" \
-            --expect-version "${GITHUB_REF_NAME#v}" ${{ matrix.smoke }}
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/release_binaries.py plan --commit "$GITHUB_SHA" --out dist/prebuilt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: cli-${{ matrix.name }}
-          path: dist/cli/${{ matrix.name }}
-          if-no-files-found: error
+          name: prebuilt-cli
+          path: dist/prebuilt/cli
+          if-no-files-found: ignore
+          overwrite: true
           retention-days: 1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: prebuilt-outpost
+          path: dist/prebuilt/outpost
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 1
+
+  release-binaries:
+    # The rest, all nine when nothing was built ahead, smoke-tested with the tag's version. With nothing left it
+    # still runs, and succeeds without a macOS or Windows runner.
+    name: binaries
+    needs: prebuilt-binaries
+    uses: ./.github/workflows/release-binaries.yml
+    permissions:
+      contents: read
+    with:
+      only: ${{ needs.prebuilt-binaries.outputs.missing }}
+      tag: ${{ github.ref_name }}
+    secrets:
+      WINDOWS_CERTIFICATE_PFX_BASE64: ${{ secrets.WINDOWS_CERTIFICATE_PFX_BASE64 }}
+      WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+      MACOS_CERTIFICATE_P12_BASE64: ${{ secrets.MACOS_CERTIFICATE_P12_BASE64 }}
+      MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+      MACOS_SIGNING_IDENTITY: ${{ secrets.MACOS_SIGNING_IDENTITY }}
+      MACOS_NOTARY_APPLE_ID: ${{ secrets.MACOS_NOTARY_APPLE_ID }}
+      MACOS_NOTARY_TEAM_ID: ${{ secrets.MACOS_NOTARY_TEAM_ID }}
+      MACOS_NOTARY_PASSWORD: ${{ secrets.MACOS_NOTARY_PASSWORD }}
 
   cli-release:
     # The five binaries together: their checksums, the manifest, and a keyless cosign signature of
     # each file, as the images have (the bundle beside each file holds the certificate and the
     # transparency log entry). Then one artefact the image and the GitHub release both take.
     name: cli binaries, manifest and signatures
-    needs: cli-binaries
+    needs: [prebuilt-binaries, release-binaries]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -165,6 +104,13 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: cli-tranibor-*
+          merge-multiple: true
+          path: dist/cli
+      # Those built ahead, one after the other: two downloads never write one file at once. A pattern, since a
+      # name that does not exist is an error and nothing may have been built ahead.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: prebuilt-cli*
           merge-multiple: true
           path: dist/cli
       - name: SHA256SUMS and manifest.json
@@ -189,80 +135,13 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  # `tranibor-outpost`, a person's runner, as native binaries (S89-26b, ADR 0262): the four of Linux and macOS (no
-  # native one for Windows, ADR 0262 section 10), built and smoke-tested like the CLI's, unsigned until BLOCKERS
-  # S62-07 (its sha256 in `manifest.json`, cosign-signed with the rest, is what `tranibor local up` checks). The API
-  # image carries them in /opt/tranibor/outpost/ and serves them at `/downloads/outpost/` (`routers/outpost_downloads.py`).
-  outpost-binaries:
-    name: outpost binary (${{ matrix.name }})
-    runs-on: ${{ matrix.runner }}
-    permissions:
-      contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { name: tranibor-outpost-linux-x86_64, runner: ubuntu-24.04, build: --manylinux, smoke: --container debian:bookworm-slim }
-          - { name: tranibor-outpost-linux-arm64, runner: ubuntu-24.04-arm, build: --manylinux, smoke: --container debian:bookworm-slim }
-          - { name: tranibor-outpost-macos-arm64, runner: macos-15, build: "", smoke: "" }
-          # Its start-up budget is a warning, as the CLI's above: on this machine the number is the runner's speed.
-          - { name: tranibor-outpost-macos-x86_64, runner: macos-15-intel, build: "", smoke: --warm-start-advisory }
-    env:
-      NUITKA_CACHE_DIR: ${{ github.workspace }}/build/cli-binary/cache/nuitka
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        id: python
-        with: { python-version: "3.12" }
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: build/cli-binary/cache
-          key: outpost-binary-${{ matrix.name }}-${{ hashFiles('uv.lock', 'tools/cli_binary/requirements.txt') }}
-          restore-keys: outpost-binary-${{ matrix.name }}-
-      - name: ccache (macOS)
-        if: runner.os == 'macOS'
-        # ccache only speeds Nuitka up. On an Intel runner Homebrew may rebuild ccache's
-        # dependencies from source (cmake alone took 29 minutes on 2026-12-11) and the job hit
-        # its 6-hour limit twice: no upgrade of what the image has, 10 minutes at most, then on.
-        continue-on-error: true
-        timeout-minutes: 10
-        env:
-          HOMEBREW_NO_AUTO_UPDATE: "1"
-          HOMEBREW_NO_INSTALL_UPGRADE: "1"
-          HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK: "1"
-        run: brew install ccache
-      - name: build
-        env:
-          PYTHON: ${{ steps.python.outputs.python-path }}
-        run: |
-          if [ -n "${{ matrix.build }}" ]; then
-            python3 tools/cli_binary/build.py --target outpost ${{ matrix.build }}
-          else
-            "$PYTHON" tools/cli_binary/build.py --target outpost --python "$PYTHON"
-          fi
-          test -f "dist/outpost/${{ matrix.name }}"
-      - name: smoke test, where no Python is available
-        env:
-          PYTHON: ${{ steps.python.outputs.python-path }}
-        run: |
-          "$PYTHON" tools/cli_binary/smoke.py "dist/outpost/${{ matrix.name }}" \
-            --expect-version "${GITHUB_REF_NAME#v}" ${{ matrix.smoke }}
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: outpost-${{ matrix.name }}
-          path: dist/outpost/${{ matrix.name }}
-          if-no-files-found: error
-          retention-days: 1
-
+  # `tranibor-outpost`, a person's runner (S89-26b, ADR 0262): the API image carries its files in
+  # /opt/tranibor/outpost/ and serves them at `/downloads/outpost/` (`routers/outpost_downloads.py`).
   outpost-release:
     # The four runners together: their checksums, the manifest (`release.py --kind outpost`, the CLI's shape) and a
     # keyless cosign signature of each file. Then one artefact the image and the GitHub release both take.
     name: outpost binaries, manifest and signatures
-    needs: outpost-binaries
+    needs: [prebuilt-binaries, release-binaries]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -273,6 +152,13 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: outpost-tranibor-outpost-*
+          merge-multiple: true
+          path: dist/outpost
+      # Those built ahead, one after the other: two downloads never write one file at once. A pattern, since a
+      # name that does not exist is an error and nothing may have been built ahead.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: prebuilt-outpost*
           merge-multiple: true
           path: dist/outpost
       - name: SHA256SUMS and manifest.json
@@ -295,8 +181,8 @@ jobs:
 
   images:
     name: ${{ matrix.image }} (${{ matrix.platform }})
-    # After the CLI binaries: the API image carries them in /opt/tranibor/cli/ (S62-07, S62-08; ADR 0226 R9b).
-    needs: [cli-release, outpost-release]
+    # Every image but the API's, the one that carries the native binaries: `api-image`, below, with these steps.
+    needs: tag-version
     runs-on: ${{ matrix.platform == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
     permissions:
       contents: read
@@ -306,10 +192,9 @@ jobs:
       matrix:
         # `image` carries its own keys through `include`; `platform` is a dimension. Two
         # `include`s that add the same key to every combination would overlap.
-        image: [api, orchestrator, tools, web, runner, laya, outpost, relay, api-local, web-local, orchestrator-local]
+        image: [orchestrator, tools, web, runner, laya, outpost, relay, api-local, web-local, orchestrator-local]
         platform: [amd64, arm64]
         include:
-          - { image: api, file: docker/api.Dockerfile, target: api }
           - { image: orchestrator, file: docker/api.Dockerfile, target: worker }
           - { image: tools, file: docker/tools.Dockerfile, target: "" }
           - { image: web, file: docker/web.Dockerfile, target: "" }
@@ -337,12 +222,12 @@ jobs:
               NEXT_PUBLIC_DEV_LOGIN_NEXT=/p/demo
           # The local install's API: `api` again under its own name, so the three `-local` images come from one
           # release or none (#3219). Same Dockerfile, target and arguments as `api`: the build cache makes it free.
-          - { image: api-local, file: docker/api.Dockerfile, target: api }
+          - { image: api-local, file: docker/api.Dockerfile, target: api, args: "" }
           - { image: orchestrator-local, file: docker/api.Dockerfile, target: worker-local }
     env:
       # Pushed by digest; the manifest job gives it its tags.
       IMAGE: ghcr.io/graalsystems/tranibor-${{ matrix.image }}
-    steps:
+    steps: &image-steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # The signed CLI binaries, for the API image only: the `cli` build context replaces the empty
       # stage of the same name in `api.Dockerfile`, which copies them to /opt/tranibor/cli/.
@@ -411,6 +296,26 @@ jobs:
           path: /tmp/digests/*
           retention-days: 1
 
+  api-image:
+    # The one image that waits for the binaries: it carries them in /opt/tranibor/cli/ and
+    # /opt/tranibor/outpost/ (S62-07, S62-08, S89-26b; ADR 0226 R9b). `api-local` does not.
+    name: ${{ matrix.image }} (${{ matrix.platform }})
+    needs: [cli-release, outpost-release]
+    runs-on: ${{ matrix.platform == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [api]
+        platform: [amd64, arm64]
+        include:
+          - { image: api, file: docker/api.Dockerfile, target: api, args: "" }
+    env:
+      IMAGE: ghcr.io/graalsystems/tranibor-${{ matrix.image }}
+    steps: *image-steps
+
   manifest:
     name: manifest and signature (${{ matrix.image }})
     needs: images
@@ -422,10 +327,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        image: [api, orchestrator, tools, web, runner, laya, outpost, relay, api-local, web-local, orchestrator-local]
+        image: [orchestrator, tools, web, runner, laya, outpost, relay, api-local, web-local, orchestrator-local]
     env:
       IMAGE: ghcr.io/graalsystems/tranibor-${{ matrix.image }}
-    steps:
+    steps: &manifest-steps
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
@@ -485,6 +390,22 @@ jobs:
         run: |
           digest=$(docker buildx imagetools inspect "${IMAGE}:${VERSION}" --format '{{json .Manifest}}' | jq -r .digest)
           "$GITHUB_WORKSPACE/tools/sigstore_retry.sh" cosign sign --yes "${IMAGE}@${digest}"
+
+  api-manifest:
+    # Signed here, in this file, like the others: the certificate names the workflow that signs.
+    name: manifest and signature (${{ matrix.image }})
+    needs: api-image
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write # keyless cosign (GitHub OIDC)
+    strategy:
+      matrix:
+        image: [api]
+    env:
+      IMAGE: ghcr.io/graalsystems/tranibor-${{ matrix.image }}
+    steps: *manifest-steps
 
   job-image:
     # The `investment-research` plugin's job image (ADR 0181 O4-3, ADR 0056): the runner image this
@@ -964,8 +885,15 @@ jobs:
           "$GITHUB_WORKSPACE/tools/sigstore_retry.sh" cosign sign --yes "${IMAGE}@${digest}"
 
   chart:
-    # After the images: a published chart must never point at a missing image.
-    needs: manifest
+    # After every image, the API's and the job images included: a published chart must never point at a
+    # missing one.
+    needs:
+      - manifest
+      - api-manifest
+      - job-image-manifest
+      - procurement-job-image-manifest
+      - render-check-job-image-manifest
+      - make-job-image-manifest
     runs-on: ubuntu-latest
     permissions:
       contents: read

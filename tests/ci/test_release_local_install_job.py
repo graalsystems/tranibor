@@ -28,7 +28,7 @@ def _needed(jobs: dict[str, Any], job: str) -> set[str]:
 
 def test_it_comes_after_every_image_the_local_install_pulls_is_pushed_and_signed() -> None:
     needed = _needed(_release()["jobs"], JOB)
-    assert {"images", "manifest", "procurement-job-image-manifest"} <= needed
+    assert {"images", "manifest", "api-manifest", "procurement-job-image-manifest"} <= needed
 
 
 def test_it_proposes_to_main_and_never_pushes_it() -> None:

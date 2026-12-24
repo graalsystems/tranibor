@@ -853,5 +853,5 @@ def test_the_chart_is_linted_and_published_beside_the_platforms() -> None:
     assert f'helm push "$chart" oci://{PUBLISHING.registry}/charts' in published
     assert CHARTS["-outpost"] == "charts/tranibor-outpost"
     # After the images: a published chart never points at an image that was not pushed.
-    assert release["jobs"]["chart"]["needs"] == "manifest"
+    assert {"manifest", "api-manifest"} <= set(release["jobs"]["chart"]["needs"])
     assert "outpost" in release["jobs"]["manifest"]["strategy"]["matrix"]["image"]

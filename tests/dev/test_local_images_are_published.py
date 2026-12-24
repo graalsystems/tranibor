@@ -36,8 +36,9 @@ def _published(image: str) -> tuple[str, str]:
 
 
 def _build_entries() -> dict[str, dict[str, Any]]:
-    job = RELEASE["jobs"]["images"]
-    return {str(i["image"]): dict(i) for i in job["strategy"]["matrix"]["include"]}
+    """Both build jobs' (ADR 0377: the API's image, which waits for the binaries, has its own)."""
+    jobs = (RELEASE["jobs"][name] for name in ("images", "api-image"))
+    return {str(i["image"]): dict(i) for job in jobs for i in job["strategy"]["matrix"]["include"]}
 
 
 def test_every_platform_service_has_a_release_image_and_a_build_to_fall_back_on() -> None:
@@ -110,7 +111,7 @@ def test_the_production_images_stay_what_they_were() -> None:
     assert "args" not in entries["web"]
     assert entries["web"]["target"] == ""
     assert entries["orchestrator"]["target"] == "worker"
-    assert "args" not in entries["orchestrator"] and "args" not in entries["api"]
+    assert "args" not in entries["orchestrator"] and entries["api"]["args"] == ""
     dockerfile = (ROOT / "docker/web.Dockerfile").read_text(encoding="utf-8")
     assert "ARG NEXT_PUBLIC_DEV_LOGIN=false" in dockerfile, "the default build has no development sign-in"
     for key in ("TRANIBOR_DEV_LOGIN_ENABLED", "NEXT_PUBLIC_DEV_LOGIN"):
@@ -120,6 +121,7 @@ def test_the_production_images_stay_what_they_were() -> None:
 
 def test_the_release_passes_the_local_arguments_to_the_build() -> None:
     steps = RELEASE["jobs"]["images"]["steps"]
+    assert RELEASE["jobs"]["api-image"]["steps"] == steps
     (build,) = [s for s in steps if str(s.get("uses", "")).startswith("docker/build-push-action")]
     assert "${{ matrix.args }}" in build["with"]["build-args"], "web-local's arguments never reach the build"
     assert "REVISION=${{ github.sha }}" in build["with"]["build-args"]

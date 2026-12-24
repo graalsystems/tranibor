@@ -35,15 +35,15 @@ def test_relay_is_an_image_component() -> None:
     assert "relay" in IMAGE_COMPONENTS
 
 
-def test_every_release_matrix_builds_every_component() -> None:
-    for matrix in _matrices():
-        assert sorted(matrix["image"]) == sorted([*IMAGE_COMPONENTS, *LOCAL_IMAGE_COMPONENTS]), matrix[
-            "image"
-        ]
+def test_the_release_builds_and_signs_every_component_once() -> None:
+    """The API's image has jobs of its own (ADR 0377): with the others', they make the whole list."""
+    for building in (True, False):
+        images = [i for m in _matrices() if ("include" in m) is building for i in m["image"]]
+        assert sorted(images) == sorted([*IMAGE_COMPONENTS, *LOCAL_IMAGE_COMPONENTS]), images
 
 
 def test_the_build_matrix_names_the_relay_s_dockerfile() -> None:
-    (build,) = [m for m in _matrices() if "include" in m]
+    (build,) = [m for m in _matrices() if "include" in m and "relay" in m["image"]]
     (relay,) = [i for i in build["include"] if i["image"] == "relay"]
     assert relay["file"] == "docker/relay.Dockerfile"
     assert (ROOT / relay["file"]).is_file()
