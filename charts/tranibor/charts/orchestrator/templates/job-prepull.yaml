@@ -1,0 +1,68 @@
+{{- /*
+The job images, held on every node before a step or a check needs them (#3531): a node's first render check or
+make after a release otherwise spends its own time limit pulling a few gigabytes. Off by default
+(`tranibor-orchestrator.jobImages.prepull`). One DaemonSet: an init container per image of `global.images.jobs`,
+each running `/bin/true` over the image's entrypoint (every job image is built FROM the runner image, ADR 0056,
+which is Debian's), then a pause container that holds the pod. It schedules as the job pods do: they set no
+node selector, toleration or priority, only the RuntimeClass and the pull secrets below. No policy opens it any
+network: the pull is the node's.
+*/ -}}
+{{- if include "tranibor.jobPrepull" . }}
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: tranibor-job-prepull
+  labels: {{- include "tranibor.labels" . | nindent 4 }}
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: tranibor-job-prepull
+      app.kubernetes.io/instance: {{ .Release.Name }}
+  # Every node at once: a release's new images are pulled right away, not one node after the other. The pod
+  # serves nothing, so none of it being ready for a while costs nothing.
+  updateStrategy:
+    type: RollingUpdate
+    rollingUpdate: { maxUnavailable: "100%" }
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: tranibor-job-prepull
+        app.kubernetes.io/instance: {{ .Release.Name }}
+        app.kubernetes.io/part-of: {{ include "tranibor.labelPrefix" . }}
+    spec:
+      {{- with include "tranibor.runtimeClass" . }}
+      runtimeClassName: {{ . }}
+      {{- end }}
+      {{- include "tranibor.imagePullSecrets" . | nindent 6 }}
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 1
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile: { type: RuntimeDefault }
+      initContainers:
+        {{- range $index, $name := keys .Values.global.images.jobs | sortAlpha }}
+        # {{ $name }}
+        - name: image-{{ $index }}
+          image: {{ get $.Values.global.images.jobs $name | quote }}
+          imagePullPolicy: IfNotPresent
+          command: ["/bin/true"]
+          resources: {{- toYaml $.Values.jobImages.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+            seccompProfile: { type: RuntimeDefault }
+        {{- end }}
+      containers:
+        - name: pause
+          image: {{ .Values.jobImages.pauseImage | quote }}
+          imagePullPolicy: IfNotPresent
+          resources: {{- toYaml .Values.jobImages.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+            seccompProfile: { type: RuntimeDefault }
+{{- end }}

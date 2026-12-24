@@ -41,7 +41,7 @@ export function NeedsOkBand({ org }: { org: string }) {
           {t("home.ok.seeAll", { n: list.count })}
         </Link>
       </div>
-      <ul className="grid gap-3 md:grid-cols-3">
+      <ul className="grid grid-cols-1 gap-3 md:grid-cols-3">
         {list.items.slice(0, BAND_ITEMS).map((item) => (
           <li key={`${item.source}:${item.id}`} className="min-w-0">
             <Link href={item.open_path} className="block h-full no-underline">
@@ -52,7 +52,22 @@ export function NeedsOkBand({ org }: { org: string }) {
                 eyebrow={t(`ask.home.source.${item.source}`)}
               >
                 <p className="line-clamp-2 text-sm text-ink">{sayPhrase(t, item.what_phrase, item.what, locale)}</p>
-                <p className="mt-2 text-xs text-ink-muted">
+                {(item.where?.work_item_key || item.where?.project_slug) && (
+                  <p className="mt-2 flex min-w-0 gap-1 text-xs text-ink-muted" data-testid="needs-ok-where">
+                    {item.where.work_item_key && (
+                      <span className="max-w-[60%] shrink-0 truncate font-mono" data-verbatim>
+                        {item.where.work_item_key}
+                      </span>
+                    )}
+                    {item.where.work_item_key && item.where.project_slug && <span aria-hidden>·</span>}
+                    {item.where.project_slug && (
+                      <span className="min-w-0 truncate" title={item.where.project_slug} data-verbatim>
+                        {item.where.project_slug}
+                      </span>
+                    )}
+                  </p>
+                )}
+                <p className="mt-1 text-xs text-ink-muted">
                   {t("ask.home.since", { when: relative(item.since) })}
                 </p>
               </Card>

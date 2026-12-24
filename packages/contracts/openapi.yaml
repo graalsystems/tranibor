@@ -2117,7 +2117,7 @@ paths:
         policy, then filtered on `q` (name, display name or provider) and cut by position.
       parameters:
         - { name: role, in: query, required: false, schema: { type: string } }
-        - { name: usage, in: query, required: false, schema: { type: string, enum: [agent, embed, distill, eval, route, decide, ocr, any], default: agent }, description: "What the model is wanted for. `any`: every enabled, priced model the caller's role may use, whatever its usages, each with its `usages` (what a member's Library page lists)." }
+        - { name: usage, in: query, required: false, schema: { type: string, enum: [agent, embed, distill, eval, ocr, any], default: agent }, description: "What the model is wanted for (`route` and `decide` are the platform's own steps, not a model a person picks: 422). `any`: every enabled, priced model the caller's role may use, whatever its usages, each with its `usages` (what a member's Library page lists)." }
         - { name: project, in: query, required: false, schema: { type: string, maxLength: 100 }, description: "A project of the organisation the caller can read (404 otherwise): `allowed` and `refusal` of each model are answered for the data class that project reaches. Absent: the organisation's default class." }
         - { name: agent, in: query, required: false, schema: { type: string, maxLength: 100 }, description: "An agent of the project (with `project`): `allowed` and `refusal` are answered for the data class that agent reaches. Absent: the project's." }
         - { name: q, in: query, schema: { type: string, maxLength: 200 } }
@@ -6379,7 +6379,7 @@ paths:
     get:
       tags: [agents]
       operationId: listMyConversationModels
-      description: "S63-92, ADR 0327: the models a discussion may be given, among those the organisation allows an agent (the catalogue and, in `open` mode, what the gateway lists), chat models that call tools only, less what the permission rules refuse; each with a label, one line, a profile (`fast`, `balanced`, `most_capable`) and what it can do (images, a reasoning effort). With `conversation`, that discussion's rules apply and `default` names what its assistant version calls when nothing is chosen. Every member reads it."
+      description: "S63-92, ADR 0327: the models a discussion may be given, among those the organisation allows an agent (the catalogue and, in `open` mode, what the gateway lists), chat models that call tools only, less what the permission rules refuse; each with a label, one line, a profile (`fast`, `balanced`, `most_capable`) and what it can do (images, a reasoning effort). With `conversation`, that discussion's rules apply and `default` names what its assistant version calls when nothing is chosen; without it, `default` is the model of the assistant Ask opens, when it can be resolved. Every member reads it."
       parameters:
         - { name: org, in: query, required: false, schema: { type: string, maxLength: 100 }, description: "The organisation; optional for a person of one." }
         - { name: conversation, in: query, required: false, schema: { type: string, maxLength: 36 }, description: "A discussion of the caller's (404 otherwise)." }
@@ -6515,7 +6515,9 @@ paths:
       description: >-
         Up to four questions worth asking in Ask, computed from the caller's own state with no model call (S63-57,
         ADR 0236), as keys and parameters that the client writes in the person's language. `about` is a work item's
-        key or id, or `org:project`; absent is everything. A subject the caller cannot read is a 404.
+        key or id, or `org:project`; absent is everything. A subject the caller cannot read is a 404. About everything,
+        the work named is the item that changed state in the last seven days (`item_moved`, S63-167); an archived
+        project is never named and has no suggestion of its own.
       parameters:
         - { name: about, in: query, schema: { type: string, maxLength: 255 } }
         - { name: org, in: query, schema: { type: string, maxLength: 64 } }
@@ -7149,6 +7151,30 @@ paths:
         "204": { description: Removed }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /artifacts/{id}/schedule/rehearse:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      tags: [agents]
+      operationId: rehearseArtifactSchedule
+      description: >-
+        The owner tests the schedule now (S102-27, ADR 0338 §2): the revision the schedule runs starts as its next
+        window would, by the same path: as the owner with their rights at that moment, the organisation's
+        `automations` asked first, then the agreement to its reads in the owner's name (`delegation_required`
+        without one that holds), its initiator `subscriber:<email>`, its work item naming the delegation its reads
+        in the owner's name are made under (the delegation's sealed offline token, never the owner's session). Its
+        success proves the next window's. It is a real run: its delivery writes the artifact's next version as a
+        window's does, and its writes are proposed in its batch. It leaves the schedule as it was, on or stopped:
+        it claims no window, is never its `last_work_item_id`, and no refusal stops it or sets `last_refusal`;
+        refused before it starts, it answers the refusal and starts nothing; a call of it refused under the
+        delegation is said in its run's `failure`. Its run's `started` is `rehearsal`. The owner's own gesture,
+        from their session (403 `decision_requires_session`); 404 for anyone else. One audit row
+        (`artifact.schedule.rehearse`).
+      responses:
+        "201": { description: The rehearsal started, content: { application/json: { schema: { $ref: "#/components/schemas/ArtifactMadeAgain" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { description: "`code` is `decision_requires_session`, `input_unreadable`, `not_in_audience` or `automations_off`.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: "`code` is `not_scheduled` (the artifact has no schedule), `delegation_required` (its revision reads in the owner's name and no agreement holds for it), `no_recipe`, `revision_not_a_recipe`, `taken_tool`, `offer_revoked`, `discussion_gone`, `input_gone`, `assistant_gone`, `assistant_not_ready` or `over_budget`.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
   /artifacts/{id}/delegation:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     get:
@@ -10493,6 +10519,10 @@ paths:
         own token on every call (`member_secret`) for a person who has not given it is 422
         `member_secret_missing`, with `connect_url`, nothing sent.
 
+        An operation the run names and has a right to, but whose server changed its definition, is a 409
+        `definition_held` until an administrator reviews the new definition and reopens it (ADR 0254 §3). An
+        operation the run does not name stays a 404, whatever closes it.
+
         The two `X-Tranibor-*` headers
         say which door the call came through (ADR 0122 §4): they
         are attribution, recorded on the call's ledger line (`group_by=origin` of the cost
@@ -13676,6 +13706,7 @@ components:
         size_bytes: { type: integer, minimum: 1 }
         files: { type: array, maxItems: 2000, items: { type: string } }
         dependencies: { type: [string, "null"], pattern: "^(requirements\\.txt|pyproject\\.toml|package-lock\\.json|[^/]+\\.csproj)$", description: "the file at the root that declares the dependencies `remote_build` installs: `requirements.txt` or `pyproject.toml` (Python), `package-lock.json` beside its `package.json` (Node), the one `*.csproj` (.NET); null when there is none" }
+        digests: { type: object, additionalProperties: { type: string, pattern: "^[0-9a-f]{64}$" }, description: "each file's sha256 (hex) once uncompressed, by path (S90-25): what the Contents tab compares two versions' files by" }
     AgentSourceFile:
       type: object
       description: "One file of a hosted zip version's source, as the console's Contents tab shows it (S90-24)."
@@ -13926,6 +13957,29 @@ components:
         pinned: { type: boolean }
         effort: { oneOf: [{ $ref: "#/components/schemas/Effort" }, { type: "null" }], description: "ADR 0255: the conversation's reasoning effort, from the next turn on; null: the agent version's; left out: unchanged" }
         model: { type: [string, "null"], minLength: 1, maxLength: 200, description: "S63-92, ADR 0327: the conversation's model from the next turn on, one of `GET /me/conversations/models`; null: the agent version's; left out: unchanged" }
+    MentionKind:
+      type: string
+      enum: [project, work_item, artifact, knowledge_base]
+    ConversationMention:
+      type: object
+      description: >-
+        An object a message is about (S63-170, ADR 0361 §4). Built from a hit of `GET /orgs/{org}/search`
+        without another request: `kind` is the hit's `kind` (only these four of them can be mentioned) and
+        `ref` is the hit's `key`: a project's slug, a work item's id (its tracker key is accepted too), an
+        artifact's id, a knowledge base's slug (its id is accepted too).
+      required: [kind, ref]
+      additionalProperties: false
+      properties:
+        kind: { $ref: "#/components/schemas/MentionKind" }
+        ref: { type: string, minLength: 1, maxLength: 200 }
+    ConversationMessageMention:
+      type: object
+      description: "A mention of a stored message, `ref` as the hit's `key` gives it and the title to draw it with, as it read when the message was sent."
+      required: [kind, ref, title]
+      properties:
+        kind: { $ref: "#/components/schemas/MentionKind" }
+        ref: { type: string }
+        title: { type: string, description: "One line; a work item's begins with its tracker key." }
     ConversationMessage:
       type: object
       required: [role, content]
@@ -13941,6 +13995,7 @@ components:
         interfaces: { type: array, items: { $ref: "#/components/schemas/MessageInterface" }, description: "ADR 0353: the calls of this answer's turn whose MCP server shows an interface of its own, in call order, the last six; `POST .../interfaces/{id}/open` opens one." }
         report: { oneOf: [{ $ref: "#/components/schemas/ConversationReport" }, { type: "null" }], description: "S63-78: on the notice a finished task posted, its report (summary, numbered sources, link), read from the quoted message the transcript leaves out; null elsewhere." }
         images: { type: array, items: { type: string }, description: "S63-93: the discussion's images this message of the person attached (ids of `GET .../files`; `.../files/{id}/content` serves each)." }
+        mentions: { type: array, items: { $ref: "#/components/schemas/ConversationMessageMention" }, description: "S63-170, ADR 0361: the objects this message of the person names. `content` ends with the note the platform added for the model about them (as for attached files); a client shows what precedes it." }
         usage: { oneOf: [{ $ref: "#/components/schemas/AgentTurnUsage" }, { type: "null" }], description: "S63-87: what the turn that gave this answer cost (model, tokens, tool calls, money, time), from its `turn.usage` row; null on a question, or when the turn did not settle." }
         phrase: { oneOf: [{ $ref: "#/components/schemas/Phrase" }, { type: "null" }], description: "S63-110: on a `note` (keys `note.moved`, `note.moved_open`, params `key`, `state`; S63-148: `note.stopped`, param `turn`, a turn stopped before its answer, which also carries that turn's `steps`, `reach` and `usage`) and on the notice a finished task posted (key `notice.task_ended`, param `link`; S63-152: `notice.make_made`, param `files`, and `notice.make_failed`, no param), the sentence as a stable key and parameters, for the console's catalogue; `content` stays the English fallback. Null elsewhere." }
         at: { type: [string, "null"], format: date-time, description: "When the message was written: a question, when the person sent it; an answer, when it was complete. Read from the conversation's journal; null when unknown (a conversation older than its journal, or text the journal no longer holds)." }
@@ -14067,7 +14122,12 @@ components:
           type: [array, "null"]
           maxItems: 20
           items: { type: string }
-          description: "S63-69, ADR 0237. Ids of files of this discussion (`POST /me/conversations/{id}/files`) the person attaches to the message. The turn is told each one's name, title and outline, never its bytes. Optional and additive; an id that is not a file of the discussion is 422. S63-93: an image among them is shown to the model with the message when the model reads images, else the turn is refused before it starts (422, title `Model does not read images`, code `model_without_vision`); with `replace_last` and no `files`, the images of the replaced message are kept."
+          description: "S63-69, ADR 0237. Ids of files of this discussion (`POST /me/conversations/{id}/files`) the person attaches to the message. The turn is told each one's name, title and outline, never its bytes. Optional and additive; an id that is not a file of the discussion is 422. S63-93: an image among them is shown to the model with the message when the model reads images, else the turn is refused before it starts (422, title `Model does not read images`, code `model_without_vision`); S63-169: with `replace_last` and no `files`, every file of the replaced message is kept, images and documents (those the discussion no longer holds are left out) and the turn is told of them again; `[]` keeps none; the notes the platform adds (attached files, mentions) that end `input` on a replacement are dropped, so they are never told twice."
+        mentions:
+          type: [array, "null"]
+          maxItems: 10
+          items: { $ref: "#/components/schemas/ConversationMention" }
+          description: "S63-170, ADR 0361 §4. The objects the message is about, each read as the person in the discussion's organisation; duplicates are one. One that does not exist or cannot be read refuses the whole message with the same 422 (code `mention_unreadable`), and nothing is kept or spent. The turn is told each one's kind, reference and title, never its content. Additive and optional. With `replace_last` and no `mentions`, those of the replaced message are kept (one no longer readable is dropped); `[]`: none. An embed token names nothing (422)."
     ConversationFeedbackCreate:
       type: object
       description: "A thumb on one answer of a session (S63-17, ADR 0140)."
@@ -17697,15 +17757,16 @@ components:
         project: { type: [string, "null"], description: "the project's slug, when the row is about a project or one of its agents" }
         data_class: { $ref: "#/components/schemas/DataClass" }
         raised_by: { type: [string, "null"], description: "the source that raises the class to this level (a connector, an operation, a knowledge base, the project's floor); null when the default class applies" }
-        model: { type: string }
+        model: { type: [string, "null"], description: "null when the row has no model: a project with no agent" }
         verdict: { $ref: "#/components/schemas/DataPolicyVerdict" }
         message: { type: string, description: "a sentence: the source that raises the class and the guarantee the model lacks, or that it is admitted" }
     DataPolicyReport:
       type: object
-      required: [mode, rows]
+      required: [mode, rows, truncated]
       properties:
         mode: { $ref: "#/components/schemas/DataPolicyMode" }
         rows: { type: array, items: { $ref: "#/components/schemas/DataPolicyReportRow" } }
+        truncated: { type: boolean, description: "true when the report was cut at its most rows: not every project is in it" }
     ModelSyncRequest:
       type: object
       additionalProperties: false
@@ -18346,7 +18407,7 @@ components:
       required: [items]
       properties:
         items: { type: array, items: { $ref: "#/components/schemas/ConversationModel" } }
-        default: { type: [string, "null"], description: "the model the discussion's assistant version calls when nothing is chosen; null without `conversation`" }
+        default: { type: [string, "null"], description: "the model the discussion's assistant version calls when nothing is chosen; without `conversation`, the one the assistant Ask opens would call, when it is among `items`; null when none can be resolved" }
     ConversationSource:
       type: object
       required: [connector, title, identity, state, tools]
@@ -20776,8 +20837,8 @@ components:
       properties:
         key:
           type: string
-          enum: [waiting, project_changed, summarise_item, find_in_documents, changed_everywhere, stuck, changed_week, decisions_waiting, status_update, why_waiting, what_next, last_step, summarise_this, find_similar]
-        params: { type: object, additionalProperties: { type: [string, integer] }, description: "`count`, `project`, `key`" }
+          enum: [waiting, item_moved, project_changed, summarise_item, find_in_documents, changed_everywhere, stuck, changed_week, decisions_waiting, status_update, why_waiting, what_next, last_step, summarise_this, find_similar]
+        params: { type: object, additionalProperties: { type: [string, integer] }, description: "`count`, `project`, `key`; `item_moved` carries the work item's `key` and its project's name as `project`. `project_changed` and `find_in_documents` are no longer proposed: they stay for older servers" }
     SuggestionList:
       type: object
       required: [about, items]
@@ -22019,7 +22080,7 @@ components:
       properties:
         work_item_id: { type: string }
         key: { type: string }
-        started: { type: string, enum: [discussion, by_hand, schedule, again, replay], description: "The make the discussion asked for, its owner's hand, its schedule, its owner's hand from an earlier run's page, or a replay on a previous run's recorded answers (S102-18)." }
+        started: { type: string, enum: [discussion, by_hand, schedule, again, replay, rehearsal], description: "The make the discussion asked for, its owner's hand, its schedule, its owner's hand from an earlier run's page, a replay on a previous run's recorded answers (S102-18), or its owner's test of the schedule (S102-27), which ran as a window would and left the schedule as it was." }
         started_at: { type: string, format: date-time }
         ended_at: { type: [string, "null"], format: date-time }
         duration_s: { type: [number, "null"] }

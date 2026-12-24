@@ -42,8 +42,8 @@ x-platform-env: &platform-env
   # Each agent runs in a container of its own, as another user id, beside the runner's: the local Docker
   # executor starts it (ADR 0146 §9, ADR 0222). The workers hand it to every run, the API judges
   # `/readiness` with it. It needs a runner image that carries the launcher (0.27.17 or later): the
-  # default `TRANIBOR_RUNNER_VERSION` below does. It is the repository's release, written by
-  # `tools/bump_version.py` with every other version, and a test refuses any other one (#2086).
+  # default `TRANIBOR_RUNNER_VERSION` below does. It is the release `TRANIBOR_VERSION` defaults to, and a
+  # test refuses any other one (#2086).
   TRANIBOR_RUNNER_AGENT_ISOLATION: container
   # The plugins the image ships (ADR 0093 §6): the built-in agents, offline.
   TRANIBOR_PLUGINS_OFFLINE: /opt/choregos/plugins
@@ -76,9 +76,11 @@ x-with-run-token-key: &with-run-token-key
 # Without a `pull_policy`, Compose with build support first tries to pull the image and builds from source if the
 # registry does not have it: the quick start pulls once the release published it (a few seconds) and builds
 # before that, as it always did. `docker compose up --build` forces the build from this checkout (a contributor,
-# an unreleased change; the `local-install` CI job). The version is the repository's own (`tools/bump_version.py`
-# writes it); `TRANIBOR_VERSION=<x.y.z>` pins another. `web-local` and `orchestrator-local` are the `web` image
-# with development sign-in and the `worker-local` target: see `.github/workflows/release.yml`.
+# an unreleased change; the `local-install` CI job). The default version is the latest
+# PUBLISHED release, which may trail this checkout's: the release workflow moves it once its images exist
+# (`tools/local_install_pin.py`, #3713); `TRANIBOR_VERSION=<x.y.z>` pins another. `web-local` and
+# `orchestrator-local` are the `web` image with development sign-in and the `worker-local` target: see
+# `.github/workflows/release.yml`.
 x-pulled-by-release-tag: [TRANIBOR_VERSION]
 
 x-platform-image: &platform-image

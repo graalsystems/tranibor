@@ -134,8 +134,9 @@ export function EditButton({ onEdit }: { onEdit: () => void }) {
 /**
  * The actions under one message, in one row of small icon buttons: copy the message, retry, edit (the person's last
  * message), and a thumb up or down on an answer. The row shows on hover and on keyboard focus; `always` keeps
- * it shown (the last answer, a touch screen, a thumb being commented). A thumb opens an optional comment under
- * the row; once sent, the row says thank you instead of the thumbs.
+ * it shown (the last answer, a touch screen, a thumb being commented). Pressing a thumb records it at once, then
+ * offers an optional comment under the row, which replaces the same feedback (the API keeps one per answer);
+ * once the comment is sent, the row says thank you instead of the thumbs.
  */
 export function MessageActions({
   copy,
@@ -166,22 +167,41 @@ export function MessageActions({
   useEffect(() => {
     if (rating) field.current?.focus();
   }, [rating]);
+  // The posts go one after the other, so the last press is the one the server keeps.
+  const queue = useRef<Promise<void>>(Promise.resolve());
+  const latest = useRef(0);
+  const stored = useRef<"up" | "down" | null>(null);
 
-  async function send() {
-    if (!rating || !feedback) return;
+  /** Shows `next` as pressed and records it; a failure of the latest post shows what is stored again. */
+  function store(next: "up" | "down", text: string | null, done?: () => void) {
+    if (!feedback) return;
+    const mine = ++latest.current;
+    setRating(next);
     setError(null);
-    try {
-      await assistantsApi.conversationFeedback(feedback.conversation, {
-        rating,
-        comment: comment.trim() || null,
+    const post = () =>
+      assistantsApi.conversationFeedback(feedback.conversation, {
+        rating: next,
+        comment: text,
         ...(typeof feedback.response === "number"
           ? { response: feedback.response }
           : {}),
       });
-      setSent(true);
-    } catch {
-      setError(t("ask.feedbackFailed"));
-    }
+    queue.current = queue.current.then(post).then(
+      () => {
+        stored.current = next;
+        if (mine === latest.current) done?.();
+      },
+      () => {
+        if (mine !== latest.current) return;
+        setRating(stored.current);
+        setError(t("ask.feedbackFailed"));
+      },
+    );
+  }
+
+  /** A press on a thumb; on the one already recorded it posts nothing, so a comment is never erased. */
+  function rate(next: "up" | "down") {
+    if (next !== rating) store(next, null);
   }
 
   const shown = always || (rating !== null && !sent);
@@ -226,7 +246,7 @@ export function MessageActions({
                 <IconAction
                   label={t("ask.goodAnswer")}
                   pressed={rating === "up"}
-                  onClick={() => setRating("up")}
+                  onClick={() => rate("up")}
                 >
                   <ThumbsUp
                     size={15}
@@ -237,7 +257,7 @@ export function MessageActions({
                 <IconAction
                   label={t("ask.badAnswer")}
                   pressed={rating === "down"}
-                  onClick={() => setRating("down")}
+                  onClick={() => rate("down")}
                 >
                   <ThumbsDown
                     size={15}
@@ -258,7 +278,12 @@ export function MessageActions({
               onChange={(e) => setComment(e.target.value)}
               className="min-h-16"
             />
-            <Button size="sm" onClick={() => void send()}>
+            <Button
+              size="sm"
+              onClick={() =>
+                store(rating, comment.trim() || null, () => setSent(true))
+              }
+            >
               {t("ask.feedbackSend")}
             </Button>
           </div>

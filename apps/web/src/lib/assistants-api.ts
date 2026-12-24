@@ -533,6 +533,12 @@ export const assistantsApi = {
   /** Sets when the artifact is made again: a cron in a time zone, at most once an hour. */
   setArtifactSchedule: (id: string, body: ArtifactScheduleSet) =>
     request<ArtifactSchedule>(`/artifacts/${enc(id)}/schedule`, { method: "PUT", body: JSON.stringify(body) }),
+  /**
+   * Tests the schedule now (S102-27, ADR 0338 §2): the revision the schedule runs starts as its next window would,
+   * under the owner's agreement to its reads, and the schedule is left as it was. 409 `not_scheduled` without one,
+   * `delegation_required` when no agreement holds for that revision.
+   */
+  rehearseArtifactSchedule: (id: string) => request<ArtifactMadeAgain>(`/artifacts/${enc(id)}/schedule/rehearse`, { method: "POST" }),
   /** Removes the schedule: the artifact is no longer made again on its own. */
   deleteArtifactSchedule: (id: string) => request<void>(`/artifacts/${enc(id)}/schedule`, { method: "DELETE" }),
   /**

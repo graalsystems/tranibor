@@ -94,7 +94,7 @@ export function DataPolicyReport({ rows }: { rows: readonly DataPolicyReportRow[
       key: "model",
       header: t("partsB.dataClasses.report.col.model"),
       cell: (row) => <span data-verbatim>{row.model}</span>,
-      sortValue: (row) => row.model,
+      sortValue: (row) => row.model ?? "",
     },
     {
       key: "verdict",
@@ -114,7 +114,7 @@ export function DataPolicyReport({ rows }: { rows: readonly DataPolicyReportRow[
       rows={shown}
       columns={columns}
       rowKey={(row) => `${row.subject_kind}|${row.project ?? ""}|${row.subject}|${row.model}`}
-      searchText={(row) => `${row.subject} ${row.model} ${row.raised_by ?? ""} ${row.message}`}
+      searchText={(row) => `${row.subject} ${row.model ?? ""} ${row.raised_by ?? ""} ${row.message}`}
       searchPlaceholder={t("partsB.dataClasses.report.search")}
       empty={t("partsB.dataClasses.report.empty")}
       toolbar={

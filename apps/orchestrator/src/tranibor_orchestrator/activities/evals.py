@@ -93,7 +93,7 @@ from .. import eval_live_cases as live_cases
 from ..config import get_settings
 from ..eval_comparison import compare_cells
 from . import eval_doors
-from .base import ProjectBundle, db, project_bundle
+from .base import ProjectBundle, db, project_bundle, project_key
 from .repositories import repo_slug as _repo_slug
 
 MIN_SUCCESS_RATE = 0.7
@@ -383,7 +383,7 @@ async def _play(spec: dict[str, Any], payload: dict[str, Any]) -> dict[str, Any]
     if not repo.is_dir():
         return _skip(f"toy repository absent: {spec.get('repo')}")
     async with db() as session:
-        gateway = (await project_bundle(session, payload["project_slug"])).adapters.gateway
+        gateway = (await project_bundle(session, await project_key(session, payload))).adapters.gateway
     context = str(payload.get("context", "none"))
     model = str(payload.get("model", "platform/standard"))
     key = await gateway.mint_key(
@@ -573,7 +573,7 @@ async def _play_agent_case(name: str, payload: dict[str, Any], tools: str) -> di
     if tools not in (case.get("tools_cells") or ["mcp"]):
         return {**_skip(f"the case is not played in the {tools} cell (its tools_cells)"), **unit}
     async with db() as session:
-        gateway = (await project_bundle(session, payload["project_slug"])).adapters.gateway
+        gateway = (await project_bundle(session, await project_key(session, payload))).adapters.gateway
     context, model = str(payload.get("context", "none")), str(payload.get("model", "platform/standard"))
     key = await gateway.mint_key(
         {
@@ -626,7 +626,7 @@ async def _apply_change(spec: dict[str, Any], payload: dict[str, Any], work: Pat
     if variant is None:
         variant = scripted.get("with_memory")
     async with db() as session:
-        bundle = await project_bundle(session, payload["project_slug"])
+        bundle = await project_bundle(session, await project_key(session, payload))
         executor = bundle.adapters.executor
     result = getattr(executor, "result_for", lambda _run: None)(str(spec.get("id", "")))
     if result is not None:
@@ -730,7 +730,7 @@ async def seed_eval_ticket(payload: dict[str, Any]) -> dict[str, Any]:
     if not toy.is_dir():
         return _skip(f"toy repository missing: {spec.get('repo')}")
     async with db() as session:
-        bundle = await project_bundle(session, payload["project_slug"])
+        bundle = await project_bundle(session, await project_key(session, payload))
         depot = bundle.config.delivery_section.repo
         if depot is None:
             return _skip(f"the eval project {bundle.slug} has no repository to commit the toy one to")
@@ -879,7 +879,7 @@ async def _seed_agent_case(payload: dict[str, Any], context: str, tools: str) ->
     if name.startswith(PLUGIN_CASE):
         # A plugin's case, as the eval organisation installed it (#1372).
         async with db() as session:
-            org_id = (await project_bundle(session, payload["project_slug"])).project.org_id
+            org_id = (await project_bundle(session, await project_key(session, payload))).project.org_id
             case = await installed_agent_case(session, org_id, name)
     if case is None:
         return _skip(f"no agent case {name}")
@@ -901,7 +901,7 @@ async def _seed_agent_case(payload: dict[str, Any], context: str, tools: str) ->
     except AdapterError as unknown:
         return _skip(str(unknown))
     async with db() as session:
-        bundle = await project_bundle(session, payload["project_slug"])
+        bundle = await project_bundle(session, await project_key(session, payload))
         if not await tracker_is_internal(session, bundle.project):
             return _skip(f"the eval project {bundle.slug} has an external tracker: eval tickets stay inside")
         if bundle.engine.memory_enabled():
@@ -1623,7 +1623,7 @@ async def publish_matrix(payload: dict[str, Any]) -> dict[str, Any]:
     results: list[dict[str, Any]] = payload.get("results", [])
     comparisons = compare_cells(results)
     async with db() as session:
-        bundle = await project_bundle(session, payload["project_slug"])
+        bundle = await project_bundle(session, await project_key(session, payload))
         by_model: dict[str, list[dict[str, Any]]] = {}
         for entry in results:
             by_model.setdefault(entry["model"], []).append(entry)

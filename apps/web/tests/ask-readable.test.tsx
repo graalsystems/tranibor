@@ -151,6 +151,44 @@ describe("the messages", () => {
     expect(screen.getByLabelText("Comment")).toHaveFocus();
   });
 
+  it("records a thumb when it is pressed, and the comment replaces the same feedback (S63-168)", async () => {
+    mocks.conversationFeedback.mockResolvedValue({});
+    wrap(<AskThread id="c1" conversation={two as never} />);
+    const answer = screen.getAllByTestId("answer")[0]!;
+    fireEvent.click(within(answer).getByRole("button", { name: "Good answer" }));
+    await waitFor(() => expect(mocks.conversationFeedback).toHaveBeenCalledWith("c1", { rating: "up", comment: null, response: 1 }));
+    expect(within(answer).getByRole("button", { name: "Good answer" })).toHaveAttribute("aria-pressed", "true");
+
+    // the other thumb changes it
+    fireEvent.click(within(answer).getByRole("button", { name: "Bad answer" }));
+    await waitFor(() => expect(mocks.conversationFeedback).toHaveBeenLastCalledWith("c1", { rating: "down", comment: null, response: 1 }));
+    expect(within(answer).getByRole("button", { name: "Good answer" })).toHaveAttribute("aria-pressed", "false");
+
+    fireEvent.change(within(answer).getByLabelText("Comment"), { target: { value: " too short " } });
+    fireEvent.click(within(answer).getByRole("button", { name: "Send feedback" }));
+    expect(await within(answer).findByText("Thank you for your feedback.")).toBeInTheDocument();
+    expect(mocks.conversationFeedback).toHaveBeenLastCalledWith("c1", { rating: "down", comment: "too short", response: 1 });
+    expect(mocks.conversationFeedback).toHaveBeenCalledTimes(3);
+  });
+
+  it("un-presses a thumb that could not be stored and says so, keeping the one already stored (S63-168)", async () => {
+    mocks.conversationFeedback.mockRejectedValueOnce(new Error("down")).mockResolvedValueOnce({}).mockRejectedValue(new Error("down"));
+    wrap(<AskThread id="c1" conversation={two as never} />);
+    const answer = screen.getAllByTestId("answer")[0]!;
+    const thumb = (name: string) => within(answer).getByRole("button", { name });
+    fireEvent.click(thumb("Good answer"));
+    expect(await within(answer).findByText("Your feedback could not be sent.")).toBeInTheDocument();
+    expect(thumb("Good answer")).toHaveAttribute("aria-pressed", "false");
+
+    fireEvent.click(thumb("Good answer"));
+    await waitFor(() => expect(mocks.conversationFeedback).toHaveBeenCalledTimes(2));
+    expect(within(answer).queryByText("Your feedback could not be sent.")).toBeNull();
+    fireEvent.click(thumb("Bad answer"));
+    expect(await within(answer).findByText("Your feedback could not be sent.")).toBeInTheDocument();
+    expect(thumb("Bad answer")).toHaveAttribute("aria-pressed", "false");
+    expect(thumb("Good answer")).toHaveAttribute("aria-pressed", "true");
+  });
+
   it("shows the sources as numbered chips, with a card on hover", () => {
     wrap(<AskThread id="c1" conversation={two as never} />);
     const chips = screen.getByLabelText("Sources");

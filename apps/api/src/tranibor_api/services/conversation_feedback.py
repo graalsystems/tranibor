@@ -26,6 +26,7 @@ from ..schemas.agent_sessions import (
     ConversationFeedbackDto,
 )
 from ..schemas.base import PageMeta
+from .conversation_search import without_mention_note
 
 #: A candidate keeps the last turns of a long conversation: the schema allows 20.
 MAX_TURNS = 20
@@ -65,7 +66,8 @@ def candidate_case(
     turns: list[str] = []
     for group in groups[:seq]:
         turns.extend(
-            str(e.payload.get("text") or "")
+            # A mentioned title is the person's to read, not the agent's owners' (S63-170).
+            without_mention_note(str(e.payload.get("text") or ""))
             for e in group
             if e.type == "input.text" and e.payload.get("text")
         )

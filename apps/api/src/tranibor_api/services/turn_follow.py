@@ -120,6 +120,7 @@ def start_turn(
     images: Sequence[str] = (),
     *,
     replace_last: bool = False,
+    mentions: Sequence[dict[str, str]] = (),
 ) -> TurnRun:
     """Starts the turn as a task of its own and returns the run to read it from."""
     from .assistant_conversations import require_audience
@@ -160,6 +161,7 @@ def start_turn(
                         wants=wanted(events),
                         replace_last=replace_last,
                         images=images,
+                        mentions=mentions,
                     ),
                 )
             await run.publish(f"response.{answer.status}", answer.model_dump_json(), last=True)

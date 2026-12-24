@@ -54,8 +54,9 @@ async def test_a_requests_fallback_list_is_removed(
     assert await hook(body(model, **{field: ["other/model"]}), metadata) == plain
 
 
-@pytest.mark.parametrize("model", MODELS)
-async def test_the_lists_of_a_settings_override_are_removed_and_its_other_settings_stay(model: str) -> None:
+async def test_the_lists_of_a_settings_override_are_removed_and_its_other_settings_stay() -> None:
+    """On a provider route the whole override goes (`test_llm_guard_provider_routing.py`)."""
+    model = MODELS[0]
     override = {"num_retries": 2, **{field: [{model: ["other/model"]}] for field in FALLBACK_FIELDS}}
     before = copy.deepcopy(override)
     out = await hook(body(model, router_settings_override=override))

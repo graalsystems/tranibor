@@ -10,7 +10,7 @@
  * organisation holds (`GET /orgs/{org}/search`, every kind under the rule of its own list), and "Ask the
  * assistant" with the words typed. Arrows move, Enter opens, Ctrl+Enter asks, Escape closes. Asking opens a
  * NEW discussion about the page the search was opened on and hands the question to its page, which sends it as
- * its first turn (never in a URL). On the Ask pages, the shortcut puts the cursor in the page's own box.
+ * its first turn (never in a URL). The shortcut opens the search on every page, the Ask pages included (S63-168).
  */
 
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
@@ -76,7 +76,6 @@ export function isSearchShortcut(
 
 /** Mounted once in the layout: the shortcut listens anywhere, and the dialog is drawn above the page. */
 export function GlobalSearchProvider({ children }: { children: ReactNode }) {
-  const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const openSearch = useCallback(() => setOpen(true), []);
   const closeSearch = useCallback(() => setOpen(false), []);
@@ -84,19 +83,11 @@ export function GlobalSearchProvider({ children }: { children: ReactNode }) {
     function onKey(event: KeyboardEvent) {
       if (event.defaultPrevented || !isSearchShortcut(event)) return;
       event.preventDefault();
-      // On the Ask pages the box to write in is the page's own (a discussion's, or the home's, S63-90): the
-      // shortcut puts the cursor there. The top bar's field still opens the search.
-      const box = pathname.startsWith("/ask")
-        ? document.querySelector<HTMLTextAreaElement>(
-            '[data-testid="composer"] textarea, [data-testid="start-composer"] textarea',
-          )
-        : null;
-      if (box) box.focus();
-      else setOpen(true);
+      setOpen(true);
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [pathname]);
+  }, []);
   const value = useMemo(() => ({ open, openSearch, closeSearch }), [open, openSearch, closeSearch]);
   return (
     <GlobalSearchContext.Provider value={value}>

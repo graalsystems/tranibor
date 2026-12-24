@@ -78,7 +78,10 @@ class FindingsTriage:
                         await workflow.start_child_workflow(
                             "WorkflowInterpreter",
                             {
-                                "project_id": item.get("project_id", params.project_slug),
+                                # The activity names the finding's project (#3422): a signal of the API
+                                # carries none, and a slug may name two organisations' projects.
+                                "project_id": outcome.get("project_id")
+                                or item.get("project_id", params.project_slug),
                                 "project_slug": params.project_slug,
                                 "work_item_id": outcome["work_item_id"],
                                 "tracker_key": outcome["work_item_key"],

@@ -2129,6 +2129,16 @@ Runs, Access, Guardrails**:
   value (a credential, a connector, an image is named, never written; a hosted agent's `env` is non-secret
   by contract), but a zip holds whatever its author put in it: whoever may read the agent reads its source.
   This is what the agent is made of, **not what a run was sent**: no rendered prompt is stored.
+  **Compare with** (`&against=M`; S90-25) compares the version shown with another, the older of the two on the left
+  whichever of them the address names as `version`. The tree lists both versions' files and marks each one the newer
+  version modified (**M**), added (**A**) or deleted (**D**); an unchanged file is not marked, and a summary
+  counts them. A zip's files are compared by the sha256 of each file that `GET /orgs/{org}/hosted-sources/{sha256}`
+  lists (`digests`), so marking them reads none of them; every other file by its content. A modified file opens
+  side by side, its changed lines tinted and signed `−` and `+`, unchanged runs beyond three lines of a change
+  folded; an added or a deleted file opens on its one side; an unchanged one is said to be the same. A file
+  one side cannot read (binary, over 1 MiB, a skill you cannot read, an image's source) is said so and not
+  compared, and two texts whose differing middle would take more than four million cells to compare are not
+  either: open each version on its own.
 - **Edit** (`?tab=definition&edit=1`) opens the builder on the shown version. A third side tab,
   **Changes (n)**, lists what differs from the version you started from, field by field. **What changed
   and why** is required to **Publish**; **Discard** asks before dropping changes. If someone published
@@ -2801,7 +2811,7 @@ project's agents and sources) answers what the policy **would** do today, **in e
 it is read before a mode is chosen. It reads and records nothing.
 
 A row is one subject: an **agent** of a project (one row per distinct model its runs can be given, for example one
-per tier when it follows the size profile), a **project** with no agent (at its minimum class, with no model), or a
+per tier when it follows the size profile), a **project** with no agent (at its minimum class, `model` null), or a
 **usage** outside an agent (`embed`, `decide`, `distill`, `route`, `eval`). It says the class reached, the source that
 raises it (`raised_by`, empty when the organisation's default applies), the model and a verdict:
 
@@ -2812,8 +2822,8 @@ raises it (`raised_by`, empty when the organisation's default applies), the mode
 `embed` and `distill` read knowledge, so they take the highest class among the organisation's knowledge bases.
 A usage is **reported and never refused** (`would_refuse` in every mode), because refusing it would stop the platform's
 own functions before the organisation has seen this report; its message ends with "This usage is reported, not
-refused." Rows with a verdict other than `allowed` come first, then by project and subject. A report is cut at 2 000 rows
-(a warning is logged). Clear the report before switching to `enforce`: for each row, follow the steps above.
+refused." Rows with a verdict other than `allowed` come first, then by project and subject. A report is cut at 2 000 rows:
+it then answers `truncated: true`, the console says so, and a warning is logged. Clear the report before switching to `enforce`: for each row, follow the steps above.
 
 ### Library › Models
 
@@ -5341,6 +5351,17 @@ the newest revision a make wrote, and the page says "It runs the newest revision
 reads more than you agreed to is not started: the schedule stops and asks you to agree to its reads on the page.
 Choosing a version number again pins the schedule to it.
 
+**Test the scheduled run now.** A run you start with **Run it now** reads in your live session, so it proves nothing
+about your schedule: a scheduled run reads under your agreement, from the offline token it sealed. Beside an
+existing schedule, **Test the scheduled run now** (S102-27, `POST /artifacts/{id}/schedule/rehearse`) starts the run
+the next window would start, by the same path: the revision the schedule runs, as you with your rights now, the
+organisation's switch, then your agreement to its reads, which its reads in your name are made under. If it succeeds,
+the window will too. It is a real run: it writes the artifact's next version and proposes its writes in a batch, as
+a window does, and its runs list it as a *Test of the scheduled run*. It leaves the schedule as it was, whatever
+happens: refused before it starts (no agreement that holds: `delegation_required`), it says why and starts nothing;
+a read refused under your agreement while it runs is said on its run; neither stops the schedule nor moves its next
+run. It works on a stopped schedule too, so you can check your agreement before setting the schedule again.
+
 ### Offering a tool to groups
 
 The owner of an automation may offer it to groups of their organisation (ADR 0338 §1). Under the automation's page,
@@ -5827,7 +5848,7 @@ it simple (ADR 0139): it does not compete with claude.ai.
 
 **Users.** *Assistants* lists the assistants of your audience; *Converse* opens a conversation in
 your personal space. The answer streams in, rendered as markdown; *Cancel* stops the turn. Citations
-(`[document, version]`) show under the answer, a thumb up or down takes an optional comment, a write the
+(`[document, version]`) show under the answer, a thumb up or down counts when pressed and takes an optional comment, a write the
 assistant proposes appears as a card you *Confirm* or *Refuse* (nothing is written before), and what it
 proposes to remember appears as a card to confirm or reject. When a source needs your own account, the
 answer carries a *Connect* link. *Memory, accounts and tasks* (one page per assistant) holds:

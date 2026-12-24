@@ -11,8 +11,8 @@ named on the command line are imported before any `pytest_configure`, and they r
 The `software-delivery` plugin's extension is registered for the whole suite (`_software_delivery`).
 
 Every test also leaves structlog's configuration as it found it, its processors list the same
-instance (`kept_structlog_configuration`), and the effects an extension declared still declared
-(`kept_declared_effects`).
+instance (`kept_structlog_configuration`), and what an extension declared still declared: its effects
+(`kept_declared_effects`) and what it added to the API's seams (`kept_declared_extensions`).
 """
 
 from __future__ import annotations
@@ -20,12 +20,14 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import os
+import re
 import shutil
 import sys
 import tempfile
 from collections.abc import Callable, Iterator
 from contextlib import AbstractContextManager
 from pathlib import Path
+from typing import Any
 
 import pytest
 from tranibor_testkit.kept_yaml import keep_yaml
@@ -162,6 +164,64 @@ def _declared_effects_put_back() -> Iterator[None]:
 def declared_effects_kept() -> Callable[[], AbstractContextManager[None]]:
     """The context manager every test runs in, for a test that proves it."""
     return kept_declared_effects
+
+
+def _extension_registries() -> dict[str, list[Any] | dict[str, Any]]:
+    """The registries of `tranibor_api.extensions`: every list or dict it holds under a private constant's
+    name, found rather than listed so a new one is kept too. Nothing is imported for a test that has none."""
+    module = sys.modules.get("tranibor_api.extensions")
+    return {
+        name: value
+        for name, value in (vars(module).items() if module else ())
+        if re.fullmatch(r"_[A-Z][A-Z_]*", name) and isinstance(value, (list, dict))
+    }
+
+
+def _put_back(registry: list[Any] | dict[str, Any], before: list[Any] | dict[str, Any]) -> None:
+    """What `before` held is in `registry` again, in its order; what was added since stays."""
+    if isinstance(registry, list):
+        registry[:] = [*before, *(item for item in registry if item not in before)]
+        return
+    assert isinstance(before, dict)
+    for key, value in before.items():
+        if isinstance(value, dict):  # the gesture checks: one dict per gesture, emptied in place
+            _put_back(registry.setdefault(key, {}), value)
+        else:
+            registry.setdefault(key, value)
+
+
+@contextlib.contextmanager
+def kept_declared_extensions() -> Iterator[None]:
+    """What the extensions declared on the API's seams before is declared after, whatever ran inside (#3243).
+
+    A test of a seam ends with `extensions.reset()`, which empties every registry. The plugin's extension is
+    registered once per process, so the routers and readiness items it declared were gone for every test that
+    came later on the same worker, in some orders only.
+    """
+    before: dict[str, list[Any] | dict[str, Any]] = {
+        name: list(value)
+        if isinstance(value, list)
+        else {key: dict(held) if isinstance(held, dict) else held for key, held in value.items()}
+        for name, value in _extension_registries().items()
+    }
+    try:
+        yield
+    finally:
+        registries = _extension_registries()
+        for name, held in before.items():
+            _put_back(registries[name], held)
+
+
+@pytest.fixture(autouse=True)
+def _declared_extensions_put_back() -> Iterator[None]:
+    with kept_declared_extensions():
+        yield
+
+
+@pytest.fixture
+def declared_extensions_kept() -> Callable[[], AbstractContextManager[None]]:
+    """The context manager every test runs in, for a test that proves it."""
+    return kept_declared_extensions
 
 
 @pytest.fixture(autouse=True)

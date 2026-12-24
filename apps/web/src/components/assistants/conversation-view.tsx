@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { MemoryProposals } from "@/components/assistants/assistant-memory";
+import { AboutLink } from "@/components/ask/about-link";
 import { AskThread } from "@/components/ask/ask-thread";
 import { ArtifactPanel } from "@/components/ask/artifact-panel";
 import { useArtifactPreview } from "@/components/ask/use-artifact-preview";
@@ -56,7 +57,8 @@ export function ConversationView({ id, assistant }: { id: string; assistant?: st
         >
           <ArrowLeft size={16} aria-hidden />
         </Link>
-        <h1 className="min-w-0 flex-1 truncate text-base font-semibold text-ink">{conversation.data?.title ?? t("ask.conversation")}</h1>
+        <h1 className="min-w-0 truncate text-base font-semibold text-ink">{conversation.data?.title ?? t("ask.conversation")}</h1>
+        <AboutLink conversation={conversation.data} />
       </header>
       {conversation.data?.placement === "personal_runner" && (
         <p data-testid="conversation-placement" className="mx-auto w-full max-w-3xl text-sm text-ink-muted">

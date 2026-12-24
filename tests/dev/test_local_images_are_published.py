@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import pathlib
 import re
-import tomllib
 from typing import Any
 
 import yaml
@@ -22,7 +21,6 @@ from tranibor_core.publishing import IMAGE_COMPONENTS, LOCAL_IMAGE_COMPONENTS, P
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 COMPOSE = yaml.safe_load((ROOT / "compose.yaml").read_text(encoding="utf-8"))
 RELEASE = yaml.safe_load((ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8"))
-VERSION = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
 #: The services that run this repository's own platform code.
 PLATFORM = {"migrate", "api", "seed", "worker", "web", "keys", "litellm-config", "demo-fakes", "mcp-gateway"}
 #: The image each is, as a component of the release (the API's, unless listed).
@@ -46,16 +44,19 @@ def test_every_platform_service_has_a_release_image_and_a_build_to_fall_back_on(
     services = COMPOSE["services"]
     assert set(services) >= PLATFORM
     published = {*IMAGE_COMPONENTS, *LOCAL_IMAGE_COMPONENTS}
+    versions = set()
     for name in sorted(PLATFORM):
         service = services[name]
         component, version = _published(str(service["image"]))
         assert component == COMPONENT.get(name, "api-local"), name
         assert component in published, f"{name}: {component} is not an image the release publishes"
-        assert version == VERSION, f"{name}: defaults to {version}, the repository is {VERSION}"
+        versions.add(version)
         assert "pull_policy" not in service, f"{name}: a policy would stop the pull-then-build fallback"
         build = service.get("build")
         assert isinstance(build, dict), f"{name}: no `build:` to fall back on while the release lacks it"
         assert (ROOT / build["dockerfile"]).is_file(), name
+    # Which release, `tests/dev/test_local_install.py` says.
+    assert len(versions) == 1, f"one release for the platform's services, found {sorted(versions)}"
     assert COMPOSE["x-pulled-by-release-tag"] == ["TRANIBOR_VERSION"]
 
 

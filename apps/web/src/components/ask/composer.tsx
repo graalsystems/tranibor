@@ -1,17 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
-import { ArrowUp, FileText, Loader2, Paperclip, Square, X } from "lucide-react";
-import { useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type Ref } from "react";
+import { ArrowUp, Loader2, Paperclip, Square } from "lucide-react";
+import {
+  useEffect,
+  useId,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ComponentType,
+  type KeyboardEvent,
+  type ReactNode,
+  type Ref,
+} from "react";
 import { keepsSidePanel } from "@/components/side-panel";
 import { Textarea } from "@/components/ui";
-import { DISCUSSION_ACCEPT, fileErrorMessage, isImageName, type FileChip } from "@/lib/discussion-files";
+import { DISCUSSION_ACCEPT } from "@/lib/discussion-files";
 import { cn } from "@/lib/cn";
 import { useMessages } from "@/lib/i18n";
 import { keepUnsent, unsent } from "@/lib/unsent";
-import { ImageThumb } from "./discussion-images";
+import { FileChips } from "./composer-chips";
 import { Tip } from "./tip";
-import { useComposerFiles, type TicketTarget } from "./use-composer-files";
+import { useComposerFiles, type FileSource, type TicketTarget } from "./use-composer-files";
 
 /** The share of the window the box may take before it scrolls inside (S63-91: about 40 %). */
 export const COMPOSER_MAX_SHARE = 0.4;
@@ -38,10 +50,37 @@ export interface ComposerHandle {
   giveBack: (text: string) => void;
   /** Puts a text in an empty box, for the person to send or not (ADR 0353); false when they wrote something. */
   draft: (text: string) => boolean;
+  /**
+   * A suggestion fills the box and never sends (ADR 0361 §3): it replaces an empty box or a suggestion left as it
+   * was, and otherwise goes on a new line under what the person wrote.
+   */
+  suggest: (text: string) => void;
+}
+
+/** What travels with a message besides its text; a later kind of attachment (mentions) is one more field here. */
+export interface ComposerSendOptions {
+  /** The ids of the discussion's files the message is about (S63-70). */
+  files: string[];
+  /** Those of `files` that are images (S63-93), shown with the message on its way. */
+  images: string[];
+}
+
+/** The text being written, as an `assist` sees it. */
+export interface ComposerBox {
+  text: string;
+  /** Where the cursor is: the start of the selection. */
+  caret: number;
+  /** Writes `insert` over `[start, end)`, and leaves the cursor after it. */
+  replaceRange: (start: number, end: number, insert: string) => void;
+}
+
+/** What an `assist` answers to: true when the key was its own, so the box neither types it nor sends on it. */
+export interface ComposerAssistHandle {
+  onKeyDown: (event: KeyboardEvent<HTMLTextAreaElement>) => boolean;
 }
 
 /**
- * The box a person writes in (S63-91): one rounded box with the text, the attached files as chips, a paperclip,
+ * The box a person writes in (S63-91), the same on the Ask home and in a discussion (ADR 0361 §1): one rounded box with the text, the attached files as chips, a paperclip,
  * the discussion's own controls (`tools`: the effort chip, and a slot for more) and a round Send button. Enter
  * sends, Shift+Enter starts a new line (and Enter while an input method is composing, or on an empty box, does
  * nothing); the hint is the Send button's tooltip and the box's description for a screen reader. The box grows
@@ -61,35 +100,55 @@ export function Composer({
   onCancel,
   hint = true,
   sticky = false,
+  variant = "thread",
+  glow = false,
+  locked = false,
+  keepWhileSending = false,
+  assist: Assist,
   research,
   placeholder,
   tools,
   above,
   ref,
 }: {
-  /** `options.files`: the ids of the discussion's files the message is about (S63-70). */
   /**
-   * `options.images`: those of the files that are images (S63-93), shown with the message on its way. A promise
-   * that resolves to false says the API refused the message before its turn started: the box gets it back.
+   * `options` comes with a discussion's `files`. A promise that resolves to false says the message did not go (the
+   * API refused it before its turn started): the box gets it back.
    */
-  onSend: (text: string, options?: { files: string[]; images: string[] }) => void | boolean | Promise<boolean | void>;
-  /** Present: the box takes files (drop, paste, a button) for this discussion, and the ticket it may also copy them to. */
-  files?: { conversation: string; ticket: TicketTarget | null };
+  onSend: (text: string, options?: ComposerSendOptions) => void | boolean | Promise<boolean | void>;
+  /**
+   * Present: the box takes files (drop, paste, a button): for this discussion, with the ticket it may also copy
+   * them to, or `pending` ones the page holds until there is a discussion.
+   */
+  files?: { conversation: string; ticket: TicketTarget | null } | { pending: FileSource };
   onStop?: () => void;
   busy?: boolean;
   initial?: string;
-  /** Where what is typed and not sent is kept for the tab (`lib/unsent.ts`): the discussion's id. */
+  /** Where what is typed and not sent is kept for the tab (`lib/unsent.ts`): a discussion's id, or a start box's key. */
   kept?: string;
   focusOnMount?: boolean;
   sendLabel?: string;
   onCancel?: () => void;
   hint?: boolean;
   sticky?: boolean;
+  /** `start`: the box of a discussion not opened yet, two lines tall at rest, with its own test ids. */
+  variant?: "thread" | "start";
+  /** A soft halo around the box: the console's home, where it is the page's centre. */
+  glow?: boolean;
+  /** The message is on its way and nothing else may be: no send, no file, no switch. The text stays editable. */
+  locked?: boolean;
+  /** The text stays in the box until `onSend` resolves, then leaves it: a page that goes elsewhere to send. */
+  keepWhileSending?: boolean;
+  /**
+   * Drawn over the box with its text and cursor, with first refusal on its keys through `ref`: what completes the
+   * text being written. Pass a component defined once, never one created while rendering.
+   */
+  assist?: ComponentType<ComposerBox & { ref: Ref<ComposerAssistHandle> }>;
   /** The Research switch (S63-78): when it is on, Send starts a research job with the text instead of a turn. */
   research?: { on: boolean; onChange: (on: boolean) => void };
   /** Replaces the usual placeholder (the home's box says what Ask can be asked). */
   placeholder?: string;
-  /** Controls set in the box's bottom row, after the paperclip: the effort chip, a model chip. */
+  /** Controls set in the box's bottom row, after the paperclip and the Research switch: the page's own choices. */
   tools?: ReactNode;
   /** Shown just above the box, inside the sticky area: what waits for the person, the jump to the end. */
   above?: ReactNode;
@@ -99,6 +158,12 @@ export function Composer({
   // The server's render has no storage: what was kept is read once hydrated, and holds until the person types.
   const before = useSyncExternalStore(neverChanges, () => (kept ? unsent(kept) : ""), () => "");
   const [typed, setText] = useState<string | null>(initial || null);
+  // Another box's key (the organisation changed under the page): what was typed stays with the former one.
+  const [keptAs, setKeptAs] = useState(kept);
+  if (keptAs !== kept) {
+    setKeptAs(kept);
+    if (keptAs !== undefined) setText(null);
+  }
   const text = typed ?? before;
   useEffect(() => {
     if (kept && typed !== null) keepUnsent(kept, typed);
@@ -108,7 +173,10 @@ export function Composer({
   const hintId = useId();
   const field = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
-    if (focusOnMount) field.current?.focus();
+    const el = field.current;
+    if (!focusOnMount || !el) return;
+    el.focus();
+    el.setSelectionRange(el.value.length, el.value.length);
   }, [focusOnMount]);
 
   // Grow to the text: measure from "auto" so the box also shrinks when text is removed.
@@ -122,28 +190,76 @@ export function Composer({
     el.style.overflowY = wanted > max ? "auto" : "hidden";
   }, [text]);
 
-  const attached = useComposerFiles(files?.conversation ?? null, files?.ticket ?? null);
-  const ticket = files?.ticket ?? null;
+  // A text written for the person (a suggestion, `replaceRange`) puts the cursor where it says, once drawn.
+  const caretTo = useRef<number | null>(null);
+  const [caretAt, setCaret] = useState<number | null>(null);
+  const caret = Math.min(caretAt ?? text.length, text.length);
+  useLayoutEffect(() => {
+    const el = field.current;
+    const at = caretTo.current;
+    if (!el || at === null) return;
+    caretTo.current = null;
+    el.setSelectionRange(at, at);
+    if (at === el.value.length) el.scrollTop = el.scrollHeight;
+  }, [text]);
 
-  function submit() {
-    const value = text.trim();
-    if (!value || busy || attached.waiting) return;
-    setText("");
-    const given = files ? attached.chips.filter((c) => c.state === "ready") : [];
-    const outcome = files ? onSend(value, { files: attached.readyIds, images: attached.readyImageIds }) : onSend(value);
-    if (files) void attached.sent();
-    // A send that fails (false, or a rejection) gives the question back with its files: nobody retypes a long one.
-    if (outcome && typeof outcome === "object") {
-      const restore = () => {
-        setText((now) => (now ?? before) || value);
-        if (given.length > 0) attached.restore(given);
-      };
-      void outcome.then((ok) => (ok === false ? restore() : undefined), restore);
+  function write(value: string, at: number) {
+    const el = field.current;
+    el?.focus();
+    setCaret(at);
+    if (el?.value === value) el.setSelectionRange(at, at);
+    else {
+      caretTo.current = at;
+      setText(value);
     }
   }
 
+  const replaceRange = (start: number, end: number, insert: string) => write(text.slice(0, start) + insert + text.slice(end), start + insert.length);
+
+  // The suggestion the box holds untouched: the next one takes its place.
+  const suggested = useRef<string | null>(null);
+
+  const assisting = useRef<ComposerAssistHandle>(null);
+
+  const thread = files && "conversation" in files ? files : null;
+  const pending = files && "pending" in files ? files.pending : null;
+  const attached = useComposerFiles(thread?.conversation ?? null, thread?.ticket ?? null);
+  const source: FileSource = pending ?? attached;
+  const ticket = thread?.ticket ?? null;
+
+  function submit() {
+    const value = text.trim();
+    if (!value || locked || attached.waiting) return;
+    // The one place that decides what Enter does while an answer is being written: today, nothing.
+    if (busy) return;
+    if (!keepWhileSending) setText("");
+    const given = attached.chips.filter((c) => c.state === "ready");
+    const outcome = thread ? onSend(value, { files: attached.readyIds, images: attached.readyImageIds }) : onSend(value);
+    if (thread) void attached.sent();
+    if (!outcome || typeof outcome !== "object") return;
+    if (keepWhileSending) {
+      void outcome.then(
+        (ok) => {
+          // Gone: unless the person wrote something else meanwhile, the box and what it kept are emptied.
+          const now = field.current?.value;
+          if (ok === false || (now !== undefined && now.trim() !== value)) return;
+          if (kept) keepUnsent(kept, "");
+          setText("");
+        },
+        () => undefined,
+      );
+      return;
+    }
+    // A send that fails (false, or a rejection) gives the question back with its files: nobody retypes a long one.
+    const restore = () => {
+      setText((now) => (now ?? before) || value);
+      if (given.length > 0) attached.restore(given);
+    };
+    void outcome.then((ok) => (ok === false ? restore() : undefined), restore);
+  }
+
   function dropped(list: FileList | File[] | null) {
-    if (files && list && list.length > 0) attached.add(Array.from(list));
+    if (files && !locked && list && list.length > 0) source.add(Array.from(list));
   }
 
   useImperativeHandle(ref, () => ({
@@ -156,16 +272,27 @@ export function Composer({
       field.current?.focus();
       return true;
     },
+    suggest: (value) => {
+      const replaces = !text.trim() || text === suggested.current;
+      const next = replaces ? value : `${text.trimEnd()}\n${value}`;
+      suggested.current = replaces ? value : null;
+      write(next, next.length);
+    },
   }));
 
   const empty = !text.trim();
   const send = attached.waiting ? t("ask.fileWait") : (sendLabel ?? (research?.on ? t("ask.research.send") : t("ask.send")));
+  const testid = variant === "start" ? "start" : "composer";
+  const start = variant === "start";
+  // The start box is the page's own gesture: its paperclip and Send are 44 px under a finger.
+  const target = start ? "pointer-coarse:size-11" : "pointer-coarse:size-10";
   return (
     // Dropping is a pointer shortcut; the paperclip is the keyboard path.
     // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
     <form
       className={cn(sticky ? "sticky bottom-0 z-10 space-y-2 bg-gradient-to-t from-surface from-70% to-transparent pt-6 pb-3" : "space-y-2")}
-      data-testid="composer"
+      data-testid={start ? "start-composer" : "composer"}
+      aria-busy={locked || undefined}
       // A press in the box, its field and its buttons alike, keeps an open side panel (an artifact's preview): the
       // person writes with the preview in view, and a page running in it stays under its keyboard protection
       // (ADR 0293 §10, ADR 0301; e2e-pages/hostile-page.spec.ts). A press anywhere else still closes it.
@@ -201,23 +328,40 @@ export function Composer({
       }}
     >
       {above}
+      <div className="relative">
+      {glow && (
+        <span
+          aria-hidden
+          data-testid="start-glow"
+          className="pointer-events-none absolute -inset-1.5 rounded-panel border border-primary-line bg-primary-subtle opacity-70 blur-[2px] motion-safe:animate-pulse motion-safe:[animation-duration:5s]"
+        />
+      )}
+      {Assist && <Assist ref={assisting} text={text} caret={caret} replaceRange={replaceRange} />}
       <div
         className={cn(
-          "rounded-panel border bg-raised shadow-raised transition-colors duration-150",
+          "relative rounded-panel border bg-raised transition-colors duration-150",
+          start ? "shadow-sm" : "shadow-raised",
           dragging ? "border-dashed border-primary bg-primary-subtle" : "border-line-strong focus-within:border-ink-subtle",
         )}
       >
-        {files && <FileChips chips={attached.chips} onRemove={attached.remove} />}
+        {files && <FileChips chips={source.chips} onRemove={(chip) => source.remove(chip)} testid={testid} disabled={locked} />}
         <Textarea
           aria-label={t("ask.composerLabel")}
           aria-describedby={hint ? hintId : undefined}
           placeholder={research?.on ? t("ask.research.placeholder") : (placeholder ?? t("ask.placeholder"))}
           value={text}
           ref={field}
-          rows={1}
+          rows={start ? 2 : 1}
           // The console's field, made borderless inside the box: the box carries the border and the focus.
-          className="block min-h-0 resize-none rounded-none border-0 bg-transparent px-4 pt-3.5 pb-1.5 text-[15px] leading-6 placeholder:text-ink-placeholder hover:border-0 focus:border-0 pointer-coarse:min-h-0"
-          onChange={(event) => setText(event.target.value)}
+          className={cn(
+            "block resize-none rounded-none border-0 bg-transparent px-4 text-[15px] leading-6 placeholder:text-ink-placeholder hover:border-0 focus:border-0",
+            start ? "min-h-16 pt-3 pb-1 pointer-coarse:min-h-16" : "min-h-0 pt-3.5 pb-1.5 pointer-coarse:min-h-0",
+          )}
+          onChange={(event) => {
+            setText(event.target.value);
+            setCaret(event.target.selectionStart);
+          }}
+          onSelect={(event) => setCaret(event.currentTarget.selectionStart)}
           onPaste={
             files
               ? (event) => {
@@ -229,6 +373,10 @@ export function Composer({
               : undefined
           }
           onKeyDown={(event) => {
+            if (!event.nativeEvent.isComposing && assisting.current?.onKeyDown(event)) {
+              event.preventDefault();
+              return;
+            }
             if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
               event.preventDefault();
               submit();
@@ -253,7 +401,7 @@ export function Composer({
                   multiple
                   hidden
                   accept={DISCUSSION_ACCEPT}
-                  data-testid="composer-file-input"
+                  data-testid={`${testid}-file-input`}
                   onChange={(event) => {
                     const chosen = event.target.files;
                     dropped(chosen);
@@ -264,8 +412,9 @@ export function Composer({
                   <button
                     type="button"
                     aria-label={t("ask.attach")}
+                    disabled={locked}
                     onClick={() => picker.current?.click()}
-                    className="inline-flex size-8 items-center justify-center rounded text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink pointer-coarse:size-10"
+                    className={cn("inline-flex size-8 items-center justify-center rounded text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink disabled:opacity-40", target)}
                   >
                     <Paperclip size={17} aria-hidden />
                   </button>
@@ -277,11 +426,12 @@ export function Composer({
                 type="button"
                 role="switch"
                 aria-checked={research.on}
+                disabled={locked}
                 title={t("ask.research.switchHint")}
                 onClick={() => research.onChange(!research.on)}
                 data-testid="research-switch"
                 className={cn(
-                  "h-8 rounded border px-3 text-xs font-medium transition-colors pointer-coarse:h-10",
+                  "h-8 rounded border px-3 text-xs font-medium transition-colors disabled:opacity-40 pointer-coarse:h-10",
                   research.on ? "border-primary-line bg-primary-subtle text-primary-text" : "border-transparent text-ink-muted hover:bg-surface-muted hover:text-ink",
                 )}
               >
@@ -320,9 +470,10 @@ export function Composer({
               <button
                 type="submit"
                 aria-label={send}
-                disabled={empty || attached.waiting}
+                disabled={empty || locked || attached.waiting}
                 className={cn(
-                  "inline-flex size-8 items-center justify-center rounded transition-colors pointer-coarse:size-10",
+                  "inline-flex size-8 items-center justify-center rounded transition-colors",
+                  target,
                   "bg-inverse text-inverse-ink hover:bg-inverse-hover",
                   "disabled:cursor-not-allowed disabled:bg-surface-muted disabled:text-ink-subtle",
                 )}
@@ -333,12 +484,13 @@ export function Composer({
           )}
         </div>
       </div>
-      {attached.notes.map((note) => (
+      </div>
+      {source.notes.map((note) => (
         <p key={note} className="px-3 text-xs text-danger-text" role="alert">
           {note}
         </p>
       ))}
-      {files && ticket && attached.chips.length > 0 && (
+      {ticket && attached.chips.length > 0 && (
         <label className="flex items-start gap-2 px-3 text-xs">
           <input type="checkbox" checked={attached.alsoAdd} onChange={(event) => attached.setAlsoAdd(event.target.checked)} />
           <span>
@@ -348,101 +500,5 @@ export function Composer({
         </label>
       )}
     </form>
-  );
-}
-
-const STATE_KEY = {
-  uploading: "ask.fileUploading",
-  reading: "ask.fileReading",
-  ready: "ask.fileReady",
-  failed: "ask.fileFailed",
-} as const;
-
-/** A file's size in the units a person reads, in their language (`12 kB`, `12 ko`). */
-export function sizeOf(bytes: number, locale: string): string {
-  const [value, unit] = bytes < 1024 ? [bytes, "byte"] : bytes < 1024 * 1024 ? [bytes / 1024, "kilobyte"] : [bytes / (1024 * 1024), "megabyte"];
-  return new Intl.NumberFormat(locale, { style: "unit", unit, unitDisplay: "short", maximumFractionDigits: value < 10 ? 1 : 0 }).format(value);
-}
-
-/** The files of the message being written, each a chip with its name, size and where it stands; a failed one says why. */
-function FileChips({ chips, onRemove }: { chips: FileChip[]; onRemove: (chip: FileChip) => void }) {
-  const { t, locale } = useMessages();
-  if (chips.length === 0) return null;
-  const failures = chips.filter((chip) => chip.state === "failed" && chip.error);
-  return (
-    <div className="space-y-1.5 px-3 pt-3">
-    <ul className="flex flex-wrap gap-2" data-testid="composer-files">
-      {chips.map((chip) => {
-        const failed = chip.state === "failed";
-        const working = chip.state === "uploading" || chip.state === "reading";
-        return (
-          <li
-            key={chip.key}
-            className={cn(
-              "flex max-w-full items-center gap-2 rounded-md border py-1.5 pr-1 pl-2 text-xs",
-              failed ? "border-failed-line bg-failed-soft" : "border-line bg-surface",
-            )}
-            data-state={chip.state}
-          >
-            {isImageName(chip.file.name) && !failed ? (
-              <ChipThumb name={chip.file.name} preview={chip.preview ?? null} working={working} />
-            ) : (
-              <span
-                className={cn(
-                  "inline-flex size-7 shrink-0 items-center justify-center rounded",
-                  failed ? "bg-failed text-surface" : "bg-surface-muted text-ink-muted",
-                )}
-              >
-                {working ? <Loader2 size={14} className="motion-safe:animate-spin" aria-hidden /> : <FileText size={14} aria-hidden />}
-              </span>
-            )}
-            <span className="min-w-0">
-              <span className="block max-w-[14rem] truncate font-medium text-ink" data-verbatim title={chip.file.name}>
-                {chip.file.name}
-              </span>
-              <span className={cn("block", failed ? "text-failed-ink" : "text-ink-muted")}>
-                <span>{sizeOf(chip.file.size, locale)}</span>
-                {" · "}
-                <span>{t(STATE_KEY[chip.state])}</span>
-              </span>
-            </span>
-            <button
-              type="button"
-              className="inline-flex size-6 shrink-0 items-center justify-center rounded text-ink-muted hover:bg-surface-muted hover:text-ink"
-              aria-label={t("ask.fileRemove", { name: chip.file.name })}
-              onClick={() => onRemove(chip)}
-            >
-              <X size={13} aria-hidden />
-            </button>
-          </li>
-        );
-      })}
-    </ul>
-      {failures.map((chip) => {
-        // An image the API refused says why, in the catalogue's words (S63-93b).
-        const why = fileErrorMessage(chip.error ?? "upload");
-        return (
-          <p key={chip.key} role="alert" className="text-xs text-failed-ink" data-testid="composer-file-error">
-            <span data-verbatim>{chip.file.name}</span>
-            {": "}
-            {t(why.key, why.values)}
-          </p>
-        );
-      })}
-    </div>
-  );
-}
-
-/** An image chip's preview (S63-93): the file the person chose, read locally; a click enlarges it. */
-function ChipThumb({ name, preview, working }: { name: string; preview: string | null; working: boolean }) {
-  return (
-    <span className="relative inline-flex shrink-0" data-testid="composer-image-preview">
-      <ImageThumb src={preview} name={name} size={40} />
-      {working && (
-        <span className="pointer-events-none absolute inset-0 inline-flex items-center justify-center rounded-lg bg-surface/60">
-          <Loader2 size={14} className="text-ink motion-safe:animate-spin" aria-hidden />
-        </span>
-      )}
-    </span>
   );
 }

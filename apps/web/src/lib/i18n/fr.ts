@@ -617,6 +617,7 @@ export const fr: Messages = {
   "ask.research.reportTitle": "Rapport de recherche", // lang: fr-ok
   "ask.research.open": "Ouvrir le rapport complet", // lang: fr-ok
   "ask.research.save": "Enregistrer sur le ticket", // lang: fr-ok
+  "ask.research.saveMessage": "Enregistre le rapport de la recherche {id} sur un ticket : propose-le et je confirmerai.", // lang: fr-ok
   "item.pause": "Mettre en pause", // lang: fr-ok
   "item.resume": "Reprendre", // lang: fr-ok
   "item.start": "Démarrer", // lang: fr-ok
@@ -769,6 +770,7 @@ export const fr: Messages = {
   "ask.home.source.event_proposal": "Événement à confirmer", // lang: fr-ok
   "ask.home.since": "En attente {when}", // lang: fr-ok
   "ask.suggest.waiting": "Qu'est-ce qui attend mon accord ?", // lang: fr-ok
+  "ask.suggest.item_moved": "Où en est {key} ?", // lang: fr-ok
   "ask.suggest.project_changed": "Qu'est-ce qui a changé dans {project} cette semaine ?", // lang: fr-ok
   "ask.suggest.summarise_item": "Résume {key}", // lang: fr-ok
   "ask.suggest.find_in_documents": "Dans quels documents peux-tu chercher ?", // lang: fr-ok
@@ -782,6 +784,10 @@ export const fr: Messages = {
   "ask.suggest.last_step": "Qu'a produit la dernière étape ?", // lang: fr-ok
   "ask.suggest.summarise_this": "Résume {key}", // lang: fr-ok
   "ask.suggest.find_similar": "Trouve des tickets semblables", // lang: fr-ok
+  "ask.next.label": "Et ensuite", // lang: fr-ok
+  "ask.next.ticket": "Fais-en un ticket", // lang: fr-ok
+  "ask.next.document": "Fais-en un document", // lang: fr-ok
+  "ask.next.look": "Creuse « {title} »", // lang: fr-ok
   "proposal.safe": "Rien ne change avant votre confirmation.", // lang: fr-ok
   "proposal.notSentConnect": "Non envoyé : votre compte {name} n'est pas connecté. Connectez-le, puis confirmez à nouveau.", // lang: fr-ok
   "proposal.details": "Détails", // lang: fr-ok

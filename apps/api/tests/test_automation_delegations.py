@@ -31,6 +31,7 @@ from tranibor_adapters.fakes.identity_provider import FakeIdentityProvider
 from tranibor_adapters.token_exchange import claims_of
 
 from .kits.ask_sources import SUPPLIER
+from .kits.automation_delegations import SCRIPT_A, _agree, _forget_sign_in, _made, _the_run
 from .kits.conversations import ME
 from .kits.discussion_offers import plugins  # noqa: F401
 from .kits.make_again import API, DAILY, _next_seven, _pass, _schedule
@@ -46,13 +47,10 @@ from .kits.make_jobs import (  # noqa: F401
     store,
 )
 from .kits.recipe_tools import INTERNAL, READ
-from .kits.task_inputs import _actions
-from .kits.task_inputs import _call as propose
 from .kits.user_exchange import EMAIL, SUBJECT, _calls, idp, source  # noqa: F401
 from .kits.write_batches import TOOLS, WRITE, ready  # noqa: F401
 from .test_agent_sessions import Upstream, upstream  # noqa: F401
 
-SCRIPT_A = "open('out/totals.html', 'w').write('<h1>Totals, read in your name</h1>')\n"
 SCRIPT_B = "open('out/totals.html', 'w').write('<h1>Totals, read in your name, the other way</h1>')\n"
 #: The person's subject at a provider such as Keycloak, once their account is bound to it.
 KC_SUBJECT = "kc-0b1e3d5f"
@@ -61,33 +59,10 @@ KC_SUBJECT = "kc-0b1e3d5f"
 # ───────────────────────── the scene ─────────────────────────
 
 
-async def _made(client: AsyncClient, conversation: str, script: str) -> str:
-    """A make of `script` naming the supplier's read and write, proposed in the discussion, confirmed by the
-    person and delivered: it writes the artifact's next version. The artifact's id."""
-    before = {i.id for i in await _makes()}
-    await _read_in_discussion(conversation, READ)
-    told = await propose(
-        conversation, {"task": "make", "inputs": {"question": QUESTION, "script": script, "tools": TOOLS}}
-    )
-    assert "NOTHING was started" in told, told
-    (action,) = [a for a in await _actions(conversation) if a.status == "proposed"]
-    assert (await client.post(f"{ME}/{conversation}/actions/{action.id}/confirm")).status_code == 200
-    (item,) = [i for i in await _makes() if i.id not in before]
-    await _job(item.id, {"totals.html": ("html", PAGE)})
-    await _deliver()
-    await _deliver()
-    return str((await _revisions(conversation))["totals.html"].head_id)
-
-
 async def _state(client: AsyncClient, artifact: str, **params: Any) -> dict[str, Any]:
     read = await client.get(f"{API}/artifacts/{artifact}/delegation", params=params)
     assert read.status_code == 200, read.text
     return dict(read.json())
-
-
-async def _agree(client: AsyncClient, artifact: str, agree_to: list[str] | None = None, **extra: Any) -> Any:
-    body = {"agree_to": [READ] if agree_to is None else agree_to, **extra}
-    return await client.post(f"{API}/artifacts/{artifact}/delegation", json=body)
 
 
 async def _scheduled(client: AsyncClient, artifact: str, **extra: Any) -> dict[str, str]:
@@ -95,37 +70,6 @@ async def _scheduled(client: AsyncClient, artifact: str, **extra: Any) -> dict[s
     set_ = await client.put(f"{API}/artifacts/{artifact}/schedule", json={"cron": DAILY, **extra})
     assert set_.status_code == 200, set_.text
     return await _pass(_next_seven())
-
-
-async def _the_run(item_id: str) -> tuple[str, dict[str, str]]:
-    """The job step of a scheduled make, in the `make` image, and its run token."""
-    from tranibor_api.db.models import Project, Run, WorkItem
-    from tranibor_api.db.session import session_scope
-    from tranibor_api.security import mint_run_token
-
-    from .kits.make_jobs import MAKE_REF
-
-    run_id = f"run-scheduled-{item_id[-12:]}"
-    async with session_scope(orgs="*") as session:
-        row = await session.get(WorkItem, item_id)
-        assert row is not None
-        session.add(
-            Run(
-                id=run_id,
-                work_item_id=row.id,
-                project_id=row.project_id,
-                stage_role="make",
-                status="running",
-                backend="job",
-                initiated_by=row.initiated_by,
-                stage_input={"job": {"command": ["tranibor-make"], "image": MAKE_REF}},
-            )
-        )
-        project = await session.get(Project, row.project_id)
-        assert project is not None
-        slug, key = project.slug, row.tracker_key
-    token = mint_run_token(run_id, project_slug=slug, work_item_key=key, ttl_minutes=30)
-    return run_id, {"Authorization": f"Bearer {token}"}
 
 
 async def _scheduled_item(artifact: str) -> Any:
@@ -140,18 +84,6 @@ async def _read(client: AsyncClient, run_id: str, auth: dict[str, str]) -> dict[
     called = await client.post(f"{INTERNAL}/{run_id}/tools/{READ}", json={"numero": "42"}, headers=auth)
     assert called.status_code == 200, called.text
     return dict(called.json())
-
-
-async def _forget_sign_in() -> None:
-    """The owner is away: their sign-in token is not there any more."""
-    from tranibor_api.db.session import session_scope
-    from tranibor_api.services.identity_exchange import forget_refresh_token
-
-    from .kits.user_exchange import _person
-
-    user_id, org_id = await _person()
-    async with session_scope(orgs="*") as session:
-        await forget_refresh_token(session, [org_id], user_id)
 
 
 async def _sealed(name: str) -> str | None:

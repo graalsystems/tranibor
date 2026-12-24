@@ -16,6 +16,7 @@ from typing import Any
 import pytest
 from httpx import AsyncClient
 from sqlalchemy import select
+from tranibor_contracts import load_openapi
 from tranibor_core import GatewayModel
 from tranibor_core.data_classes import DEFAULT_RULES, ModelFacts, allowed_classes
 
@@ -349,6 +350,17 @@ async def test_usage_any_lists_every_enabled_priced_model_with_its_usages(
     assert items["vendor/embed"]["usages"] == ["agent"], "what the gateway lists, until an administrator says"
     assert "acme/off" not in items and "acme/unpriced" not in items
     assert "acme/embedder" not in await _usable(client, usage="agent")
+
+
+async def test_the_route_serves_every_usage_the_contract_declares_and_no_other(
+    client: AsyncClient, admin: str, gateway: Scripted
+) -> None:
+    operation = load_openapi()["paths"]["/orgs/{org}/models/usable"]["get"]
+    declared = next(p["schema"]["enum"] for p in operation["parameters"] if p.get("name") == "usage")
+    for usage in [*declared, "route", "decide"]:
+        status = (await client.get(USABLE, params={"usage": usage})).status_code
+        assert status == (200 if usage in declared else 422), usage
+    assert not {"route", "decide"} & set(declared)
 
 
 # ───────────────────────────── the other prices ─────────────────────────────

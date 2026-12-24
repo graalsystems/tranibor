@@ -4703,8 +4703,8 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
       about: "organisation",
       items: [
         { key: "waiting", params: { count: 2 } },
+        { key: "item_moved", params: { key: "acme/billing-api#123", project: "Billing API" } },
         { key: "changed_everywhere", params: {} },
-        { key: "find_in_documents", params: {} },
       ],
     }) as T;
   }

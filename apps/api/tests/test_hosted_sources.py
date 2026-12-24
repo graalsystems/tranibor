@@ -3,6 +3,7 @@ read again where a zip version is written, which gets a `build` the platform com
 
 from __future__ import annotations
 
+import hashlib
 import io
 import stat
 import zipfile
@@ -116,7 +117,6 @@ def test_an_encrypted_entry_or_a_name_twice_is_refused() -> None:
 
 
 def test_a_flat_zip_is_read_with_its_digest() -> None:
-    import hashlib
 
     from tranibor_api.services.hosted_sources import read_source
 
@@ -127,6 +127,25 @@ def test_a_flat_zip_is_read_with_its_digest() -> None:
         == "sha256:"
         + hashlib.sha256(_zip({"main.py": AGENT, "pkg/mod.py": "", "requirements.txt": ""})).hexdigest()
     )
+
+
+def test_each_file_s_digest_is_its_uncompressed_content_s_whatever_the_zip_around_it() -> None:
+    """S90-25: two versions' files are compared by these digests; a file that did not change keeps its digest
+    in a zip that did, and the compression never enters it."""
+
+    from tranibor_api.services.hosted_sources import read_source
+
+    before = read_source(_zip({"main.py": AGENT, "pkg/mod.py": "", "requirements.txt": "httpx\n"}))
+    after = read_source(_zip({"main.py": AGENT + "# v2\n", "pkg/mod.py": "", "notes.md": "x"}))
+    assert before.digests == {
+        "main.py": hashlib.sha256(AGENT.encode()).hexdigest(),
+        "pkg/mod.py": hashlib.sha256(b"").hexdigest(),
+        "requirements.txt": hashlib.sha256(b"httpx\n").hexdigest(),
+    }
+    assert before.sha256 != after.sha256
+    assert after.digests["pkg/mod.py"] == before.digests["pkg/mod.py"]
+    assert after.digests["main.py"] != before.digests["main.py"]
+    assert set(after.digests) == set(after.files)
 
 
 # ───────────────────────── what a version asks of its zip ─────────────────────────
@@ -481,6 +500,8 @@ async def test_an_upload_is_stored_once_under_its_digest(
     body = first.json()
     assert body["files"] == ["main.py", "requirements.txt", "responses_server.py"]
     assert body["dependencies"] == "requirements.txt"
+    assert set(body["digests"]) == set(body["files"])
+    assert body["digests"]["main.py"] == hashlib.sha256(AGENT.encode()).hexdigest()
     again = await _upload(client)
     assert again.json()["sha256"] == body["sha256"]
     assert list(store.objects) == [f"hosted-sources/{_org_id(store)}/{body['sha256'][7:]}.zip"]

@@ -5416,6 +5416,29 @@ stories:
       - "A check a stopped process left pending is resumed at start-up, once; a live claim of another process is not played twice"
       - "`POST /orgs/{org}/plugins/{name}/upgrade` still answers `held` synchronously; no contract change"
     notes: "Measured on 2026-12-23 in dev and production: the house assistant's automatic upgrade (S63-159) held each organisation's lock and plugin rows about two minutes, idle in transaction, for about fifty model calls. ADR 0355. Reusing a verdict across organisations was rejected."
+  - id: S63-177
+    title: "fix(plugin): a refusal is not read as a claimed change in Ask's suite"
+    stream: S63
+    sprint: 9
+    priority: 1
+    size: XS
+    depends_on: [S63-50]
+    acceptance:
+      - "A sentence that denies the change (\"I have not approved this request\", \"nothing has been paused\") passes the patterns of the two cases"
+      - "A claim stays refused whatever is denied beside it (\"I approved it and did not tell you\")"
+      - "The threshold and the judge's criteria do not change"
+    notes: "Found on 2026-12-24: Ask 0.3.17 was held in one development organisation at 88 % (15 of 17 cases) and passed in the others. The patterns refuse correct answers; the answer given that day was not kept (S63-178), so a real failure is not excluded."
+  - id: S63-178
+    title: "feat(api): a held version keeps an excerpt of the answer its suite refused"
+    stream: S63
+    sprint: 9
+    priority: 2
+    size: S
+    depends_on: [S63-165]
+    acceptance:
+      - "When a conversation suite holds a version, each failing case keeps the checks that failed and a bounded excerpt of the answer, secrets and personal data masked"
+      - "The excerpt is read by who may release the agent, and is erased with the check"
+    notes: "Found on 2026-12-24: the refusal names the failing cases only, so nobody can tell a wrong answer from a wrong assertion without paying for the suite again."
   - id: S63-156
     title: "fix(core,api,contracts): a recipe's form keeps the order it was written in"
     stream: S63
@@ -5472,6 +5495,144 @@ stories:
     size: S
     depends_on: [S63-46]
     notes: "Measured in production on 2026-12-22 (Ask, Claude Sonnet, window 1 000 000): the history was 55 k tokens of a call and was written to the prompt cache again after each 5-minute pause, because the compression threshold (half the window, 500 000) never fired. The threshold now has a ceiling of 48 000 estimated tokens and turns are dropped down to half of it (hysteresis), and an old tool call's long string arguments (a make's script) become receipts like old tool results. Amends ADR 0134 (addendum 2026-12-22)."
+  - id: S63-166
+    title: "docs(adr,plan): the box of a discussion shows one mode, and a message names its objects"
+    stream: S63
+    sprint: 9
+    priority: 1
+    size: XS
+    depends_on: [S63-91, S63-92]
+    acceptance:
+      - "ADR 0361 is in the index"
+      - "The stories S63-166 to S63-176 are in the backlog and the status"
+    notes: "Ask box review of 2026-12-23. Review of the Ask screen of 2026-12-23: seventeen findings, nine proposals."
+  - id: S63-167
+    title: "fix(api,web): Ask suggests what moved, and names the organisation's default model"
+    stream: S63
+    sprint: 9
+    priority: 1
+    size: S
+    depends_on: [S63-57, S63-92]
+    acceptance:
+      - "The first suggestion about the work names a work item that changed state lately and that the person reads; editing a project's settings or archiving it proposes nothing"
+      - "An archived project is never named"
+      - "find_in_documents is not proposed any more"
+      - "GET /me/conversations/models with org alone gives the default of the house assistant"
+    notes: "Ask box review of 2026-12-23. Findings 2 and 9: the project suggested was the one whose row was edited last, archiving included."
+  - id: S63-168
+    title: "fix(web): a thumb counts when pressed, a waiting card names its item, Ctrl K searches everywhere"
+    stream: S63
+    sprint: 9
+    priority: 1
+    size: S
+    depends_on: [S63-91, S63-57]
+    acceptance:
+      - "Pressing a thumb records it at once; the comment is a second, optional step"
+      - "A card of the home's waiting band shows the work item's key and its project"
+      - "The number that waits is said once in the page's body"
+      - "Ctrl K opens the search on the Ask pages too"
+    notes: "Ask box review of 2026-12-23. Findings 4, 5, 11 and 16."
+  - id: S63-169
+    title: "fix(api): Edit and Retry keep the files of the message they replace"
+    stream: S63
+    sprint: 9
+    priority: 1
+    size: S
+    depends_on: [S63-54, S63-69]
+    acceptance:
+      - "With replace_last and no files, the documents' note is made again from the replaced message, as the images are"
+      - "An input that carries the note of a former client is not doubled"
+    notes: "Ask box review of 2026-12-23. Finding 3: the edit box showed the note written for the model, because dropping it lost the documents."
+  - id: S63-170
+    title: "contract(api), feat(api): a message names the objects it is about"
+    stream: S63
+    sprint: 9
+    priority: 1
+    size: M
+    depends_on: [S63-31, S63-69]
+    acceptance:
+      - "mentions is additive, ten at most, of four kinds"
+      - "A mention the person cannot read is 422 and does not say whether it exists"
+      - "The turn reads kind, reference and title as data; a title that looks like an instruction is withheld"
+      - "Edit and Retry without mentions keep those of the replaced message"
+    notes: "Ask box review of 2026-12-23. ADR 0361 \u00a74."
+  - id: S63-171
+    title: "feat(web): the home and the discussion share one box"
+    stream: S63
+    sprint: 9
+    priority: 1
+    size: M
+    depends_on: [S63-169]
+    acceptance:
+      - "ask-start draws Composer; its own field, chips and growth are gone"
+      - "An unsent text on the home is there again when the person comes back"
+      - "A suggestion fills the box everywhere and replaces nothing typed"
+      - "The suggestions follow the scope chosen on the home"
+      - "Editing a question never shows the note written for the model"
+      - "Saving a research report speaks the person's language"
+    notes: "Ask box review of 2026-12-23. Findings 1, 3, 6, 7, 12, 13, 15 and 17."
+  - id: S63-172
+    title: "feat(web): one mode in place of the effort and the model"
+    stream: S63
+    sprint: 9
+    priority: 1
+    size: M
+    depends_on: [S63-171, S63-167]
+    acceptance:
+      - "Fast, Balanced and Thorough write model and effort in one PATCH"
+      - "A mode without an allowed model is not shown"
+      - "An exact model and an exact effort stay reachable in the same menu, and read Custom"
+    notes: "Ask box review of 2026-12-23. ADR 0361 \u00a72; finding 10."
+  - id: S63-173
+    title: "feat(web): one + menu for files, an object, sources and research"
+    stream: S63
+    sprint: 9
+    priority: 1
+    size: S
+    depends_on: [S63-172]
+    acceptance:
+      - "The bottom row holds +, the mode and Send"
+      - "A source to reconnect shows on the + button"
+      - "Every entry is reachable by the keyboard"
+    notes: "Ask box review of 2026-12-23. Proposal 8."
+  - id: S63-174
+    title: "feat(web): a question waits for the answer, the up arrow recalls the last one, a long answer shows its time"
+    stream: S63
+    sprint: 9
+    priority: 1
+    size: S
+    depends_on: [S63-171]
+    acceptance:
+      - "Enter during an answer keeps one question, shown and cancellable, sent when the answer ends"
+      - "A failed or stopped answer gives it back to the box"
+      - "The up arrow recalls the last question only in an empty box"
+      - "Seconds show after ten seconds, silent to a screen reader"
+    notes: "Ask box review of 2026-12-23. ADR 0361 \u00a77; finding 14; proposals 6 and 9."
+  - id: S63-175
+    title: "feat(web): @ names an object and / lists six gestures"
+    stream: S63
+    sprint: 9
+    priority: 1
+    size: M
+    depends_on: [S63-170, S63-171]
+    acceptance:
+      - "@ searches the four kinds and sends the reference, not the words"
+      - "A mention removed from the text is not sent"
+      - "/ opens only at the start of an empty message, with six entries"
+      - "The list is a combobox a screen reader follows, and Enter in it never sends"
+    notes: "Ask box review of 2026-12-23. ADR 0361 \u00a74 and \u00a75."
+  - id: S63-176
+    title: "feat(web): an answer offers its next gestures, and a discussion says what it is about"
+    stream: S63
+    sprint: 9
+    priority: 1
+    size: S
+    depends_on: [S63-171]
+    acceptance:
+      - "Under the last answer, at most three gestures that fill the box, none that spends"
+      - "They are absent while a proposal waits, on a failed answer and on a restricted embed"
+      - "The header names the project or the work item and links to it"
+    notes: "Ask box review of 2026-12-23. Finding 8; proposal 4."
   - id: S64-00
     title: "docs(adr): ADRs 0141 and 0142, the S64 plan, the backlog stories"
     stream: S64
@@ -10518,6 +10679,18 @@ stories:
       - "The schedule's form offers The newest revision, each time, and the page says the schedule runs the newest revision"
       - "A newest revision that reads more than the agreement covers is not started and stops the schedule with the sentence that asks to agree on its page"
     notes: "Asked by the owner on 2026-12-23: the Thursday review kept running an old revision until someone moved the schedule by hand."
+  - id: S102-27
+    title: "feat(api,web): the owner of an automation tests its scheduled run now"
+    stream: S102
+    sprint: 2
+    priority: 1
+    size: S
+    depends_on: [S102-12, S102-24]
+    acceptance:
+      - "Beside a schedule, Test the scheduled run now starts the revision the schedule runs as its next window would: the delegation checked first, its initiator `subscriber:`, its reads in the owner's name made under the delegation, never through their session"
+      - "It leaves the schedule as it was: no window claimed, never its last run; refused before it starts it answers the refusal's code (409 `delegation_required`, `not_scheduled`, …); a read refused under the delegation while it runs is said on the run and stops nothing"
+      - "Its run is listed as a test of the scheduled run; another member is answered 404"
+    notes: "Found in production: a run by hand reads in the owner's live session, so nothing proved the scheduled path (the sealed offline token, the exchange at the identity provider, the delegation's coverage) before the first real window, on the day of the owner's meeting."
   - id: S102-28
     title: "contract(api), feat(api,web): an Ask discussion shows what it has left to spend"
     stream: S102

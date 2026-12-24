@@ -3,6 +3,7 @@
 
 import { ChevronDown, ChevronRight, FileText, Folder, Info } from "lucide-react";
 import { useMemo, useRef, useState, type KeyboardEvent } from "react";
+import type { FileChange } from "@/lib/agent-compare";
 import { fileTree, type TreeNode } from "@/lib/skill-contents";
 
 /**
@@ -14,6 +15,8 @@ import { fileTree, type TreeNode } from "@/lib/skill-contents";
  */
 
 type Row = { node: TreeNode; depth: number; parent: string | null };
+
+const MARK_TONE: Record<FileChange, string> = { M: "text-waiting-ink", A: "text-succeeded-ink", D: "text-failed-ink" };
 
 /** A folder larger than this stays folded until asked, unless it holds the selected file. */
 const FOLDED_ABOVE = 40;
@@ -44,6 +47,8 @@ export function AgentFileTree({
   selected,
   onSelect,
   label,
+  marks,
+  markLabels,
 }: {
   paths: readonly string[];
   /** The paths that hold a note rather than a file (an image's source, an unreadable skill). */
@@ -51,6 +56,9 @@ export function AgentFileTree({
   selected: string | null;
   onSelect: (path: string) => void;
   label: string;
+  /** When two versions are compared (S90-25): each changed file's letter, modified, added or deleted. */
+  marks?: ReadonlyMap<string, FileChange>;
+  markLabels?: Record<FileChange, string>;
 }) {
   // The same paths in a new array are the same tree: the folders the reader folded stay folded.
   const key = paths.join("\n");
@@ -132,6 +140,7 @@ export function AgentFileTree({
         const isSelected = !folder && node.path === selected;
         const note = notes.has(node.path);
         const Icon = folder ? Folder : note ? Info : FileText;
+        const mark = folder ? undefined : marks?.get(node.path);
         return (
           <div
             key={`${folder ? "d" : "f"}:${node.path}`}
@@ -166,7 +175,13 @@ export function AgentFileTree({
               <span aria-hidden className="w-3 shrink-0" />
             )}
             <Icon aria-hidden className="size-3.5 shrink-0" />
-            <span className={`break-all ${note ? "italic" : ""}`}>{node.name}</span>
+            <span className={`break-all ${note ? "italic" : ""} ${mark === "D" ? "line-through" : ""}`}>{node.name}</span>
+            {mark && (
+              <span className={`ml-auto shrink-0 pl-2 font-semibold ${MARK_TONE[mark]}`} data-testid="tree-mark" title={markLabels?.[mark]}>
+                <span aria-hidden>{mark}</span>
+                <span className="sr-only">{markLabels?.[mark] ?? mark}</span>
+              </span>
+            )}
           </div>
         );
       })}
