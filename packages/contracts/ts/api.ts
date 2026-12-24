@@ -8664,6 +8664,14 @@ export type Link = {
   url: string;
 };
 
+/** A service the work item's interpreter cannot reach: the work item is alive, asks again by itself, and fails only after `until`. */
+export type PlatformWait = {
+  service: string;
+  activity?: string | null;
+  since?: string | null;
+  until?: string | null;
+};
+
 /** Why a ticket's interpreter died. The ticket will not move again without a restart. */
 export type WorkflowFailure = {
   message: string;
@@ -8697,6 +8705,8 @@ export type WorkItem = {
   /** The workflow's Temporal status, when requested and known. FAILED, TERMINATED or TIMED_OUT = the ticket is dead. */
   workflow_status?: string | null;
   failure?: WorkflowFailure | null;
+  /** The work item waits for an unreachable service; left out otherwise. */
+  platform_wait?: PlatformWait | null;
   paused?: boolean;
   /** A change of workflow (`migrate`, `reroute`) sent while the work item was paused (ADR 0308 §6): its interpreter applies it at the resume. Absent when none waits. */
   pending_migration?: PendingMigration | null;

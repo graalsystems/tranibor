@@ -19707,6 +19707,17 @@ components:
       properties:
         rel: { type: string, pattern: "^[a-z][a-z0-9_]{0,31}$" }
         url: { type: string }
+    PlatformWait:
+      type: object
+      description: >-
+        A service the work item's interpreter cannot reach: the work item is alive, asks again by itself, and
+        fails only after `until`.
+      required: [service]
+      properties:
+        service: { type: string }
+        activity: { type: [string, "null"] }
+        since: { type: [string, "null"], format: date-time }
+        until: { type: [string, "null"], format: date-time }
     WorkflowFailure:
       type: object
       description: Why a ticket's interpreter died. The ticket will not move again without a restart.
@@ -19746,6 +19757,9 @@ components:
           description: The workflow's Temporal status, when requested and known. FAILED, TERMINATED or TIMED_OUT = the ticket is dead.
         failure:
           oneOf: [{ $ref: "#/components/schemas/WorkflowFailure" }, { type: "null" }]
+        platform_wait:
+          oneOf: [{ $ref: "#/components/schemas/PlatformWait" }, { type: "null" }]
+          description: The work item waits for an unreachable service; left out otherwise.
         paused: { type: boolean, default: false }
         pending_migration:
           oneOf: [{ $ref: "#/components/schemas/PendingMigration" }, { type: "null" }]
