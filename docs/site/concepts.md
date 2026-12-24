@@ -18,26 +18,29 @@ project; come back to it when a word in the console is unclear.
 ## The big picture
 
 ```mermaid
-flowchart LR
-  subgraph org["Organisation"]
-    direction LR
-    subgraph project["Project billing-api"]
-      direction TB
-      wi["Work item<br/>Export invoices as CSV"] --> wf["Workflow<br/>states and transitions"]
-      wf --> stage["Stage: one transition"]
-      stage -->|agent| run["Run<br/>sandbox, budget, token"]
-      stage -->|human| decision["Decision<br/>approve, send back, answer"]
-      stage -->|system| platform["Platform action<br/>open or merge a pull request"]
-      run --> gates["Gates check the evidence"]
-      gates -->|pass| wf
-    end
-    agents["Agents<br/>skills, tools, knowledge"] -.-> run
-    connectors["Connectors<br/>GitHub, Jira, Slack"] -.-> project
-    policy["Policy and budgets"] -.-> run
-  end
-  run --> journal["Journal, evidence, cost ledger, audit"]
+flowchart TB
+  item(["Work item<br/>one request"]) --> workflow["Workflow<br/>picks the step"]
+  workflow -->|an agent's step| run["Run<br/>sandbox, budget"]
+  workflow -->|a person's step| decision["Decision<br/>approve, answer"]
+  workflow -->|a system step| action["System action<br/>open a PR, merge"]
+  run --> gates{"Gates<br/>the checks"}
+  gates -.->|fail| run
+  gates -->|pass| journal[("Journal<br/>evidence, costs")]
   decision --> journal
+  action --> journal
+  journal -->|next step| workflow
+
+  classDef agents fill:#e8eeff,stroke:#3454d1,stroke-width:2px,color:#111827
+  classDef people fill:#fff1d9,stroke:#b45309,stroke-width:2px,color:#111827
+  classDef platform fill:#dcf5ee,stroke:#0f766e,stroke-width:2px,color:#111827
+  classDef plain fill:#f6f8fb,stroke:#64748b,stroke-width:1.5px,color:#111827
+  class run agents
+  class decision people
+  class workflow,action,gates platform
+  class item,journal plain
 ```
+
+Blue is an agent's work, amber a person's, green the platform's.
 
 A **work item** enters a **project**. The project's **workflow** says which step comes next and who
 does it. An agent step is a **run**, checked by **gates**. A person's step is a **decision**. Everything
