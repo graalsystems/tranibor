@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import time
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from pathlib import Path
 from typing import Any
 
@@ -171,18 +171,42 @@ async def test_two_rechecks_at_once_share_one_read() -> None:
     assert supply.reads == ["northwind"]
 
 
+async def _until(reached: Callable[[], bool]) -> None:
+    """Waits for the rounds themselves, 30 seconds at most, and leaves the verdict to the assertion that
+    follows: a fixed wait was too short for a second round on a loaded machine."""
+    deadline = time.monotonic() + 30
+    while not reached() and time.monotonic() < deadline:
+        await asyncio.sleep(0.01)
+
+
+async def _until_read(supply: _CountingSource, expected: list[str]) -> None:
+    await _until(lambda: len(supply.reads) >= len(expected))
+    assert sorted(supply.reads) == expected
+
+
 @pytest.mark.usefixtures("remote")
-async def test_the_loop_reads_every_index_at_start_and_again_after_its_interval() -> None:
+async def test_the_loop_reads_every_index_at_start() -> None:
+    supply = _CountingSource()
+    use_plugin_supply(supply)
+    # An hour between two rounds: what is read is read by the first, at the start.
+    loop = asyncio.create_task(index_refresh_loop(Settings(), interval=3600))
+    try:
+        await _until_read(supply, ["contoso", "northwind"])
+    finally:
+        loop.cancel()
+        use_plugin_supply(None)
+
+
+@pytest.mark.usefixtures("remote")
+async def test_the_loop_reads_every_index_again_after_its_interval() -> None:
     supply = _CountingSource()
     use_plugin_supply(supply)
     loop = asyncio.create_task(index_refresh_loop(Settings(), interval=0.05))
     try:
-        await asyncio.sleep(0.01)
-        assert sorted(supply.reads) == ["contoso", "northwind"], "the first list after a start would wait"
+        await _until_read(supply, ["contoso", "northwind"])
         for source in ("northwind", "contoso"):
             supply_module._index_cache[source] = (time.monotonic() - 600, None)
-        await asyncio.sleep(0.08)
-        assert sorted(supply.reads) == ["contoso", "contoso", "northwind", "northwind"]
+        await _until_read(supply, ["contoso", "contoso", "northwind", "northwind"])
     finally:
         loop.cancel()
         use_plugin_supply(None)
@@ -199,7 +223,7 @@ async def test_the_loop_outlives_a_round_that_fails() -> None:
     use_plugin_supply(_Broken(Path("/nonexistent")))
     loop = asyncio.create_task(index_refresh_loop(Settings(), interval=0.01))
     try:
-        await asyncio.sleep(0.05)
+        await _until(lambda: _Broken.rounds >= 2 or loop.done())
         assert _Broken.rounds >= 2, "one failed round stopped the refresh for the life of the replica"
         assert not loop.done()
     finally:
