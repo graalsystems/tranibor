@@ -15,7 +15,7 @@ from httpx import AsyncClient
 from sqlalchemy import select
 
 from .agent_scopes_kit import ADMIN, ORG, add_member, as_user
-from .test_org_spaces import ADA, BOB, _space, _spend
+from .kits.org_spaces import ADA, BOB, space_of_member, spend
 
 #: Ada 1.0 + 0.5 (an automation's run) + 0.25 (a turn about the team project), Bob 2.0, what an erased space
 #: left 0.3, the administrator 0.1; the team project 4.0 (no person) + 0.6 (Ada's code session).
@@ -44,7 +44,7 @@ async def ledger(client: AsyncClient, project: dict[str, Any], admin: str) -> di
 
     await add_member(client, ADA, "viewer")
     await add_member(client, BOB, "viewer")
-    spaces = {email: await _space(email) for email in (ADA, BOB, ADMIN)}
+    spaces = {email: await space_of_member(email) for email in (ADA, BOB, ADMIN)}
     org_id = await _org_id()
     async with session_scope(orgs="*") as session:
         helper = AssistantInstallation(
@@ -57,15 +57,15 @@ async def ledger(client: AsyncClient, project: dict[str, Any], admin: str) -> di
         helper_id, item_id = helper.id, item.id
     (ada, ada_id), (bob, bob_id), (own, admin_id) = spaces[ADA], spaces[BOB], spaces[ADMIN]
     mine = {"installation_id": helper_id, "agent_slug": "ada-helper", "workflow_name": "ada-weekly"}
-    await _spend(ada, 1.0, user_id=ada_id, work_item_id=item_id, **mine)
-    await _spend(ada, 0.5, work_item_id=item_id, **mine)
-    await _spend(ada, 0.25, user_id=ada_id, subject_project_id=project["id"], installation_id=helper_id)
-    await _spend(bob, 2.0, user_id=bob_id, installation_id=helper_id)
-    await _spend(own, 0.1, user_id=admin_id, installation_id=helper_id)
+    await spend(ada, 1.0, user_id=ada_id, work_item_id=item_id, **mine)
+    await spend(ada, 0.5, work_item_id=item_id, **mine)
+    await spend(ada, 0.25, user_id=ada_id, subject_project_id=project["id"], installation_id=helper_id)
+    await spend(bob, 2.0, user_id=bob_id, installation_id=helper_id)
+    await spend(own, 0.1, user_id=admin_id, installation_id=helper_id)
     async with session_scope(orgs="*") as session:
         session.add(CostLedger(org_id=org_id, user_id=bob_id, kind="model", cost_usd=0.3, ts=utcnow()))
-    await _spend(project["id"], 4.0, agent_slug="builder")
-    await _spend(project["id"], 0.6, user_id=ada_id)
+    await spend(project["id"], 4.0, agent_slug="builder")
+    await spend(project["id"], 0.6, user_id=ada_id)
     await as_user(client, ADMIN)
     return {
         "project": project,
@@ -172,8 +172,8 @@ async def test_five_people_behind_a_value_name_it(client: AsyncClient, ledger: d
     for index in range(3):
         email = f"p{index}@northwind.dev"
         await add_member(client, email, "viewer")
-        space, user_id = await _space(email)
-        await _spend(space, 1.0, user_id=user_id, installation_id=helper)
+        space, user_id = await space_of_member(email)
+        await spend(space, 1.0, user_id=user_id, installation_id=helper)
         await as_user(client, ADMIN)
         if index == 1:
             assert (await _report(client, group_by="assistant")).get("helper") == pytest.approx(0.1)

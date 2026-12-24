@@ -20,32 +20,7 @@ from httpx import AsyncClient
 from sqlalchemy import delete, select
 
 from .agent_scopes_kit import ADMIN, ORG, add_member, as_user
-
-ADA, BOB = "ada@northwind.dev", "bob@northwind.dev"
-
-
-async def _space(email: str) -> tuple[str, str]:
-    """The person's space (created on first use) and the person's id."""
-    from tranibor_api.db.models import Organization, User
-    from tranibor_api.db.session import session_scope
-    from tranibor_api.services.spaces import space_of
-
-    async with session_scope(orgs="*") as session:
-        organisation = (await session.execute(select(Organization))).scalar_one()
-        user = (await session.execute(select(User).where(User.email == email))).scalar_one()
-        space = await space_of(session, organisation, user)
-        return space.id, user.id
-
-
-async def _spend(space_id: str, usd: float, *, user_id: str | None = None, **line: Any) -> None:
-    from tranibor_api.db.models import CostLedger
-    from tranibor_api.db.session import session_scope
-    from tranibor_core import utcnow
-
-    async with session_scope(orgs="*") as session:
-        session.add(
-            CostLedger(project_id=space_id, user_id=user_id, kind="model", cost_usd=usd, ts=utcnow(), **line)
-        )
+from .kits.org_spaces import ADA, BOB, space_of_member, spend
 
 
 @pytest.fixture
@@ -54,7 +29,7 @@ async def two_spaces(client: AsyncClient, admin: str) -> dict[str, tuple[str, st
     is the administrator."""
     await add_member(client, ADA, "viewer")
     await add_member(client, BOB, "viewer")
-    spaces = {ADA: await _space(ADA), BOB: await _space(BOB)}
+    spaces = {ADA: await space_of_member(ADA), BOB: await space_of_member(BOB)}
     (ada, ada_id), (bob, bob_id) = spaces[ADA], spaces[BOB]
     from tranibor_api.db.models import WorkItem
     from tranibor_api.db.session import session_scope
@@ -64,9 +39,9 @@ async def two_spaces(client: AsyncClient, admin: str) -> dict[str, tuple[str, st
         session.add(item)
         await session.flush()
         item_id = item.id
-    await _spend(ada, 1.0, user_id=ada_id, model="m-big", work_item_id=item_id)
-    await _spend(ada, 0.5, model="m-small")  # an automation's run: no person on the line
-    await _spend(bob, 2.0, user_id=bob_id, model="m-big")
+    await spend(ada, 1.0, user_id=ada_id, model="m-big", work_item_id=item_id)
+    await spend(ada, 0.5, model="m-small")  # an automation's run: no person on the line
+    await spend(bob, 2.0, user_id=bob_id, model="m-big")
     await as_user(client, ADMIN)
     return spaces
 
