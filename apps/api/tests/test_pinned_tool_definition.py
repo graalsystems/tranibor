@@ -136,6 +136,106 @@ async def test_the_title_and_the_hints_are_part_of_the_definition(
     assert (await _operation(client))["policy"] == "forbidden"
 
 
+async def _run_naming(project: dict[str, Any], kind: str, operation: str) -> None:
+    """The run whose agent version (`agent`) or whose workflow's job step (`job`) names `operation`."""
+    from tranibor_api.db.models import Run, WorkItem
+    from tranibor_api.db.session import session_scope
+
+    named: dict[str, Any] = (
+        {"backend": "job", "stage_input": {"job": {"tools": {"supplier": [operation]}}}}
+        if kind == "job"
+        else {"trial_spec": {"mcp_servers": [{"connector": "supplier", "tools": [operation]}]}}
+    )
+    async with session_scope() as session:
+        item = WorkItem(project_id=project["id"], tracker_key="northwind/x#9", title="T", state="ready")
+        session.add(item)
+        await session.flush()
+        session.add(
+            Run(id=RUN, work_item_id=item.id, project_id=project["id"], stage_role="plan",
+                transition_id="t-plan", status="running", **named)
+        )  # fmt: skip
+
+
+async def _call(client: AsyncClient, name: str = "supplier__order_status") -> Any:
+    from tranibor_api.security import mint_run_token
+
+    token = mint_run_token(RUN, project_slug="billing-api", work_item_key="northwind/x#9", ttl_minutes=30)
+    headers = {"Authorization": f"Bearer {token}"}
+    return await client.post(
+        f"/api/v1/internal/runs/{RUN}/tools/{name}", json={"number": "7"}, headers=headers
+    )
+
+
+@pytest.mark.parametrize("kind", ["agent", "job"])
+async def test_a_call_the_run_names_says_its_changed_definition_awaits_a_person(
+    client: AsyncClient, project: dict[str, Any], supplier: Any, kind: str
+) -> None:
+    await _opened(client)
+    await _run_naming(project, kind, "order_status")
+    assert (await _call(client)).status_code == 200
+    supplier.tools[0]["description"] = CHANGED
+    await _discover(client)
+
+    refused = await _call(client)
+
+    assert refused.status_code == 409, refused.text
+    assert refused.json()["code"] == "definition_held"
+    assert "changed the operation's definition" in refused.json()["detail"]
+    assert "of the connector `supplier`" in refused.json()["detail"], "where a person reopens it"
+    assert CHANGED not in refused.text, "the new text is not a person's yet: the agent is not shown it"
+    held = (await _operation(client))["pending_definition"]["definition_digest"]
+    accept = {"policy": "allowed", "definition_digest": held}
+    assert (await client.patch(f"{OPS}/order_status", json=accept)).status_code == 200
+    assert (await _call(client)).status_code == 200, "once reopened, the call goes through"
+
+
+async def _forbid_in_the_project(client: AsyncClient, project: dict[str, Any]) -> Any:
+    where = f"/api/v1/projects/{project['id']}/operations/supplier/order_status"
+    return await client.put(where, json={"policy": "forbidden"})
+
+
+async def _reserve_to_a_group(client: AsyncClient, project: dict[str, Any]) -> Any:
+    return await client.patch(f"{OPS}/order_status", json={"groups": ["finance"]})
+
+
+async def _deny_by_a_rule(client: AsyncClient, project: dict[str, Any]) -> Any:
+    document = (
+        "apiVersion: tranibor/v1\nkind: Policy\nmetadata: { name: g, version: 1 }\n"
+        'permissions:\n  deny: ["connector:mcp.order_status"]\n'
+    )
+    return await client.put(f"/api/v1/projects/{project['id']}/policy", json={"yaml": document})
+
+
+@pytest.mark.parametrize("kind", ["agent", "job"])
+@pytest.mark.parametrize(
+    ("names", "close"),
+    [
+        pytest.param("order_cancel", None, id="not-named"),
+        pytest.param("order_status", _forbid_in_the_project, id="forbidden-by-the-project"),
+        pytest.param("order_status", _reserve_to_a_group, id="reserved-to-a-group"),
+        pytest.param("order_status", _deny_by_a_rule, id="denied-by-a-rule"),
+    ],
+)
+async def test_a_call_the_run_has_no_right_to_stays_unknown_whatever_its_definition(
+    client: AsyncClient, project: dict[str, Any], supplier: Any, kind: str, names: str, close: Any
+) -> None:
+    """A run must not learn what exists by trying names: the drift is told only where nothing else closes."""
+    await _opened(client)
+    await _run_naming(project, kind, names)
+    if close is not None:
+        closed = await close(client, project)
+        assert closed.status_code in {200, 201}, closed.text
+    supplier.tools[0]["description"] = CHANGED
+    await _discover(client)
+    assert (await _operation(client))["pending_definition"] is not None
+
+    refused, unknown = await _call(client), await _call(client, "supplier__no_such_tool")
+
+    assert refused.status_code == unknown.status_code == 404, refused.text
+    assert refused.json()["title"] == unknown.json()["title"]
+    assert refused.json()["detail"] == unknown.json()["detail"].replace("no_such_tool", "order_status")
+
+
 async def test_reopening_names_the_held_definition_and_the_agent_then_reads_it(
     client: AsyncClient, project: dict[str, Any], supplier: Any
 ) -> None:

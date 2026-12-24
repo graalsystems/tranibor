@@ -85,6 +85,9 @@ class ToolReach:
     #: The sources the version closes (`catalogue`, `extensions`, `web`).
     closed: frozenset[str] = frozenset()
     refused: list[AgentAccessTool] = field(default_factory=list)
+    #: The operations the run would be offered but for a changed definition that awaits a person's review
+    #: (`ProfileReport.held`), less those a `deny` rule forbids.
+    held: dict[str, tuple[str, str]] = field(default_factory=dict)
 
 
 async def spec_of_run(session: AsyncSession, run: Run, project: Project) -> dict[str, Any] | None:
@@ -250,6 +253,7 @@ async def tool_reach(
         ]
     else:
         reach.brokered = await broker_tools(session, run, project, note, everyone=everyone)
+    reach.held = note.held
     reach.refused += [
         _refusal(f"profile:{profile}", "connector", f"profile.unbound: {why}")
         for profile, why in sorted(note.unbound.items())
@@ -308,6 +312,7 @@ async def _without_the_denied(
         if (found := denied(name, (tool.connector.type, tool.operation.name))) is not None:
             reach.refused.append(_refusal(name, "connector", f"denied by {found.sentence()}"))
             del reach.brokered[name]
+    reach.held = {name: about for name, about in reach.held.items() if denied(name, about) is None}
 
 
 # ───────────────────────────── the access endpoint ─────────────────────────────
