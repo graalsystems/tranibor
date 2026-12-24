@@ -340,6 +340,7 @@ describe("what moved from the members' list to the member's page (OR-1204-15)", 
       "Organisation role — Contributor",
       "Project roles — Billing API",
       "Open sessions: 2",
+      "API tokens: 3, except those that still serve in another organisation",
     ]);
     fireEvent.click(within(header).getByRole("button", { name: "Remove from the organisation" }));
     await waitFor(() => expect(api.removeMemberEverywhere).toHaveBeenCalledWith("acme", "u2"));
@@ -347,7 +348,7 @@ describe("what moved from the members' list to the member's page (OR-1204-15)", 
   });
 
   it("removes a person who holds project roles only", async () => {
-    vi.mocked(api.memberProfile).mockResolvedValue({ ...FULL, org_role: null, sessions: { open: 0, last_activity_at: null } });
+    vi.mocked(api.memberProfile).mockResolvedValue({ ...FULL, org_role: null, sessions: { open: 0, last_activity_at: null }, administration: null });
     wrap({ canManage: true });
     fireEvent.click(await screen.findByRole("button", { name: "More actions for Léa Martin" }));
     expect(screen.queryByRole("menuitem", { name: "End all their sessions" })).toBeNull(); // none is open
