@@ -314,6 +314,8 @@ export const fr: Messages = {
   "ask.step.use_skill.done": "Compétence utilisée : {what}", // lang: fr-ok
   "ask.step.find_skill.doing": "Recherche d'une compétence", // lang: fr-ok
   "ask.step.find_skill.done": "Compétences recherchées", // lang: fr-ok
+  "ask.step.propose_skill.doing": "Préparation d'une compétence", // lang: fr-ok
+  "ask.step.propose_skill.done": "Compétence préparée", // lang: fr-ok
   "ask.step.run_task.doing": "Démarrage de la tâche", // lang: fr-ok
   "ask.step.run_task.done": "Tâche lancée", // lang: fr-ok
   "ask.step.launch_status.doing": "Vérification de ce qui a été lancé", // lang: fr-ok
@@ -846,6 +848,9 @@ export const fr: Messages = {
   "proposal.formLegend": "Vérifiez ou modifiez avant de confirmer", // lang: fr-ok
   "proposal.titleField": "Titre", // lang: fr-ok
   "proposal.scriptChange": "Ce qui change", // lang: fr-ok
+  "proposal.skillOwner": "La garder pour", // lang: fr-ok
+  "proposal.skillOwnerMe": "Moi seulement", // lang: fr-ok
+  "proposal.skillOwnerProject": "Le projet {project}", // lang: fr-ok
   "proposal.scriptDiff": "Voir la modification du script", // lang: fr-ok
   "proposal.scriptDiffOf": "Modifications du script de {artifact}, version {version}", // lang: fr-ok
   "proposal.scriptDiffCut": "La modification est plus longue : seul son début est affiché.", // lang: fr-ok
@@ -863,6 +868,12 @@ export const fr: Messages = {
   "proposal.open": "Ouvrir", // lang: fr-ok
   "ask.phrase.label.where": "Où", // lang: fr-ok
   "ask.phrase.label.requester": "Demandeur", // lang: fr-ok
+  "ask.phrase.title.keep_skill": "Garder la compétence {name}", // lang: fr-ok
+  "ask.phrase.label.skill_description": "Quand s'en servir", // lang: fr-ok
+  "ask.phrase.label.skill_text": "Texte complet", // lang: fr-ok
+  "ask.phrase.label.kept_for": "Gardée pour", // lang: fr-ok
+  "ask.phrase.value.skill_happens": "Une compétence est gardée. Elle ne donne aucun droit : une discussion pourra suivre ses instructions.", // lang: fr-ok
+  "ask.phrase.receipt.skill_kept": "Compétence {name} gardée", // lang: fr-ok
   "ask.phrase.label.what_happens": "Ce qui se passe", // lang: fr-ok
   "ask.phrase.label.ticket": "Ticket", // lang: fr-ok
   "ask.phrase.label.what": "Quoi", // lang: fr-ok

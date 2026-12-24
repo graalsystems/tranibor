@@ -59,6 +59,10 @@ ACTION_CODES = {
     "workflow_inactive",
     # A stored project proposal whose repositories no longer validate (S63-103, a defence).
     "repositories_refused",
+    # Keeping a proposed skill (S109-11).
+    "own_skills_off",
+    "restricted_content",
+    "skill_exists",
 }
 
 #: Why a turn placed on the person's own runner did not go through (S89-41): named by the runner-turn service

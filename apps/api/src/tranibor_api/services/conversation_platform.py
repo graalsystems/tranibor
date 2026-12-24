@@ -280,6 +280,12 @@ async def call(
         from .conversation_project_proposals import call as propose_project
 
         return await propose_project(session, record, name, arguments)
+    from .conversation_skill_proposals import TOOLS as SKILL_TOOLS
+
+    if name in SKILL_TOOLS:  # S109-11: a skill to keep
+        from .conversation_skill_proposals import call as propose_skill
+
+        return await propose_skill(session, record, arguments)
     from .conversation_applications import TOOLS as APPLICATION_TOOLS
 
     if name in APPLICATION_TOOLS:  # S97-10: an application instead of an artifact, in a project
@@ -462,7 +468,8 @@ async def confirm(
 ) -> ConversationAction:
     """Does what was proposed, as `principal`: the conversation's owner confirming in their own request.
     The caller checked the owner, the person session and the audience; the state of the action. `edits` is
-    what the person changed on a work item's form (S63-61); the other proposals have no form."""
+    what the person changed on a work item's form (S63-61) or a skill's owner (S109-11); the other
+    proposals have no form."""
     if action.operation == WORK_ITEM_OPERATION:
         from .conversation_work_items import confirm as confirm_work_item
 
@@ -475,7 +482,12 @@ async def confirm(
             fields=edits.fields if edits else None,
         )
     from .conversation_project_proposals import OPERATIONS as PROJECT_OPERATIONS
+    from .conversation_skill_proposals import OPERATIONS as SKILL_OPERATIONS
 
+    if action.operation in SKILL_OPERATIONS:  # S109-11: its one edit is whose the skill is
+        from .conversation_skill_proposals import confirm as confirm_skill
+
+        return await confirm_skill(session, record, action, principal, edits)
     if edits is not None:
         raise conflict("this proposal has no form to edit: nothing was done", extra={"code": "no_form"})
     if action.operation in PROJECT_OPERATIONS:
