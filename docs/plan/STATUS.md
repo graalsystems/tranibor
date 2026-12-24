@@ -136,5 +136,6 @@ that follows from it. Rule since that day: nothing is ✅ without a test that fa
 | [S107](status/S107.md) | A server's own interfaces in Ask (ADR 0353) |
 | [S108](status/S108.md) | Scheduled automations: within the policy, seen by their owner and the administrators (ADR 0356) |
 | [S109](status/S109.md) | `@` names every object, `/` every skill, and a skill may belong to a project or a person (ADR 0362) |
+| [S110](status/S110.md) | An organisation's usage, month by month: people active, agents at the peak (ADR 0383) |
 | [owner review](status/owner-review.md) | The owner review of 2026-11-03 |
 | [—](status/outside-backlog.md) | Rows that are not backlog stories, named by their pull request |
