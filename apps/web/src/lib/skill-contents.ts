@@ -16,7 +16,7 @@ export interface SkillMd {
 
 /**
  * Splits a `SKILL.md`: a frontmatter between two `---` lines, whose top-level `key: value` lines are
- * kept (a folded `>` or literal `|` value, or an indented block, is joined), then the markdown body.
+ * kept (a folded `>` or literal `|` value, an indented block, or a value that goes on below is joined), then the markdown body.
  */
 export function parseSkillMd(text: string): SkillMd {
   const lines = text.replace(/\r\n/g, "\n").split("\n");
@@ -24,12 +24,14 @@ export function parseSkillMd(text: string): SkillMd {
   const end = lines.findIndex((line, index) => index > 0 && line.trim() === "---");
   if (end < 0) return { meta: [], body: text };
   const meta: [string, string][] = [];
-  let style: "folded" | "literal" | "block" | null = null;
+  let style: "folded" | "literal" | "block" | "plain" | null = null;
   let parts: string[] = [];
   const close = () => {
     const last = meta[meta.length - 1];
-    if (last && style)
-      last[1] = style === "literal" ? parts.join("\n") : parts.join(" ");
+    if (last && style) {
+      const joined = parts.join(style === "literal" ? "\n" : " ");
+      last[1] = style === "plain" ? unquote(joined) : joined;
+    }
     style = null;
     parts = [];
   };
@@ -45,7 +47,9 @@ export function parseSkillMd(text: string): SkillMd {
         style = "block";
         meta.push([top[1]!, ""]);
       } else {
-        meta.push([top[1]!, unquote(raw)]);
+        style = "plain";
+        parts.push(raw);
+        meta.push([top[1]!, ""]);
       }
     } else if (style && /^\s+\S/.test(line)) {
       parts.push(line.trim());
@@ -63,7 +67,14 @@ export function parseSkillMd(text: string): SkillMd {
 
 function unquote(value: string): string {
   const quoted = /^(["'])(.*)\1$/.exec(value);
-  return quoted ? quoted[2]! : value;
+  if (!quoted) return value;
+  if (quoted[1] === "'") return quoted[2]!.replaceAll("''", "'");
+  // A double-quoted YAML scalar reads as a JSON string; the rare escape JSON lacks is shown as written.
+  try {
+    return JSON.parse(value) as string;
+  } catch {
+    return quoted[2]!;
+  }
 }
 
 export interface TreeNode {

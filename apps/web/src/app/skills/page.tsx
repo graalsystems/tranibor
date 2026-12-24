@@ -9,7 +9,9 @@ import { DataTable, type DataColumn } from "@/components/data-table";
 import { Glossary } from "@/components/glossary";
 import { RiskBadge } from "@/components/skills/gate";
 import { SkillView } from "@/components/skills/skill-view";
+import { ShareRequests } from "@/components/skills/share-requests";
 import { SkillTabs } from "@/components/skills/tabs";
+import { OwnSkills, WhoseTabs } from "@/components/skills/whose";
 import { Empty, ErrorNote } from "@/components/ui";
 import { OrgPageHeader } from "@/components/org-page-header";
 import { api } from "@/lib/api";
@@ -39,10 +41,17 @@ export default function SkillsPage() {
 /**
  * `?skill=<slug>` shows that skill in place of the list (S55-18): the way to open a skill published
  * under a slug a console page took before S55-17, whose own page is that console page.
+ * `?scope=mine` and `?scope=project&project=<slug>` list the person's and a project's skills (ADR 0362);
+ * without either, the organisation's, as before.
  */
 function SkillsOrOne() {
-  const shown = useSearchParams().get("skill");
-  return shown ? <SkillView slug={shown} /> : <Skills />;
+  const params = useSearchParams();
+  const shown = params.get("skill");
+  if (shown) return <SkillView slug={shown} />;
+  const scope = params.get("scope");
+  if (scope === "mine" || scope === "project")
+    return <OwnSkills whose={scope} project={params.get("project") ?? ""} />;
+  return <Skills />;
 }
 
 /**
@@ -141,7 +150,9 @@ function Skills() {
         />
         <Glossary ici="skills" />
         <SkillTabs active="installed" />
+        <WhoseTabs active="org" />
       </div>
+      <ShareRequests />
       {skills.error ? (
         <ErrorNote>{String(skills.error)}</ErrorNote>
       ) : !skills.data ? (

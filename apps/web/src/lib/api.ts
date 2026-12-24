@@ -118,6 +118,7 @@ import type {
   SkillGitPreview,
   SkillGitPreviewRequest,
   SkillSources,
+  SkillFinding,
   SkillUpdate,
   SkillVersion,
   AskConnector,
@@ -579,6 +580,8 @@ export type Problem = {
   title?: string;
   detail?: string;
   errors?: unknown[];
+  /** What the gate found in a skill it refused (422, ADR 0362 §3). */
+  findings?: SkillFinding[];
   correlation_id?: string;
   /** A machine code on some 409s: `stale_base`, `no_change`, `eval_failed` (S40-12), `egress_required` on the
    * 409 of a governed "add" whose host the organisation has not opened (S39-22). */

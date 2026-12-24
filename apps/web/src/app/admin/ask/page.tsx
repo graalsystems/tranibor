@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { installationHref } from "@/components/assistants/installations-list";
 import { AskSourcesAdmin } from "@/components/ask-sources-admin";
+import { AskSkillSwitchesCard } from "@/components/skills/ask-skill-switches";
 import { Badge, Card, Empty, ErrorNote } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useMessages } from "@/lib/i18n";
@@ -171,6 +172,7 @@ export default function AskReachPage() {
     <Card title={t("admin.askSources.title")}>
       <AskSourcesAdmin org={org} />
     </Card>
+    <AskSkillSwitchesCard org={org} />
     </div>
   );
 }

@@ -83,6 +83,12 @@ const PAGES = [
   "/agents/leas-claude-code",
   "/skills",
   "/skills/library",
+  // The person's and a project's skills, writing one, one to read and one request to decide (S109-10).
+  "/skills?scope=mine",
+  "/skills?scope=project&project=billing-api",
+  "/skills/own/new",
+  "/skills/own/own-notes",
+  "/skills/requests/share-1",
   "/costs",
   "/activity",
   // What the person kept of what Ask wrote (S95-04).

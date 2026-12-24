@@ -7,6 +7,11 @@
  * chunk, about 5 kB that no reader uses (bundle budget, `scripts/bundle-budget.mjs`).
  */
 export const SAME_IN_FRENCH: ReadonlySet<string> = new Set<string>([
+  "agents.own.active",
+  "agents.own.org",
+  "agents.own.skill",
+  "agents.gate.code.script",
+  "askReach.skills.title",
   "shell.nav.notifications",
   "admin.home.agents",
   "partsA.knowledgeExternal.sources",

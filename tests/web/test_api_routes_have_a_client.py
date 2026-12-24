@@ -121,16 +121,6 @@ NOT_CALLED_BY_A_CLIENT: dict[str, str] = {
 NO_CLIENT_YET: dict[str, str] = {
     "/orgs/{org}/assistant-usage": "team totals of the assistants' discussions (ADR 0359) are API-only: "
     "the console's JavaScript budget left no room for a card",
-    # S109-02 (ADR 0362): the contract lands first; the console's story named calls it and removes the entry.
-    "/orgs/{org}/ask-skills": "S109-10 calls it from the console",
-    "/orgs/{org}/scoped-skills": "S109-10 calls it from the console",
-    "/orgs/{org}/scoped-skills/import": "S109-10 calls it from the console",
-    "/orgs/{org}/scoped-skills/{skill_id}": "S109-10 calls it from the console",
-    "/orgs/{org}/scoped-skills/{skill_id}/versions": "S109-10 calls it from the console",
-    "/orgs/{org}/scoped-skills/{skill_id}/versions/{version}": "S109-10 calls it from the console",
-    "/orgs/{org}/scoped-skills/{skill_id}/share": "S109-10 calls it from the console",
-    "/orgs/{org}/skill-share-requests": "S109-10 calls it from the console",
-    "/orgs/{org}/skill-share-requests/{request_id}": "S109-10 calls it from the console",
     "/orgs/{org}/security": "the organisation's re-authentication setting (ADR 0170, D5) is "
     "API-only in the core; the enterprise edition's console section writes it today",
     "/orgs/{org}/saml": "the organisation's SAML provider (ADR 0170, D5) is API-only in the core; the "
