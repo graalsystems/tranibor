@@ -91,7 +91,7 @@ export function GuardrailsSection({ slug }: { slug: string }) {
     queryFn: () => api.policy(slug),
   });
   const ceiling = useQuery({
-    queryKey: ["policy-ceiling"],
+    queryKey: ["policy-ceiling", org],
     queryFn: () => api.policyCeiling(org),
   });
   const { faire, notice } = useSectionWrites(slug);
