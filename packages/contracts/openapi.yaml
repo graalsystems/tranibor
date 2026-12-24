@@ -5037,7 +5037,7 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
   /orgs/{org}/search:
     parameters: [{ $ref: "#/components/parameters/Org" }]
-    get:
+    post:
       tags: [ui]
       operationId: searchOrganisation
       summary: The console's search box, every kind in one request (OR-1204-23, ADR 0266)
@@ -5050,10 +5050,12 @@ paths:
         is absent, an empty kind too. Artifacts are those the caller kept (`listMyArtifacts` with `kept`), by their
         title, and those shared with them (`listArtifactsSharedWithMe`), by the title they were published under;
         nobody else's, whatever the caller's role. Each group holds at most `limit` items and `more` says others match. A
-        stranger to the organisation gets 403 before the lookup.
-      parameters:
-        - { name: q, in: query, required: true, schema: { type: string, minLength: 1, maxLength: 200 } }
-        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 20, default: 5 } }
+        stranger to the organisation gets 403 before the lookup. What is searched travels in the body, never in the
+        address: the box searches while the person types, a question meant for the assistant included, and an
+        ingress or proxy logs the query string of every request.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/SearchQuery" } } }
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/SearchResults" } } } }
         "403": { $ref: "#/components/responses/Forbidden" }
@@ -13968,7 +13970,7 @@ components:
     ConversationMention:
       type: object
       description: >-
-        An object a message is about (S63-170, ADR 0361 §4). Built from a hit of `GET /orgs/{org}/search`
+        An object a message is about (S63-170, ADR 0361 §4). Built from a hit of `POST /orgs/{org}/search`
         without another request: `kind` is the hit's `kind` (only these four of them can be mentioned) and
         `ref` is the hit's `key`: a project's slug, a work item's id (its tracker key is accepted too), an
         artifact's id, a knowledge base's slug (its id is accepted too).
@@ -18950,6 +18952,14 @@ components:
         kind: { $ref: "#/components/schemas/SearchKind" }
         items: { type: array, items: { $ref: "#/components/schemas/SearchHit" } }
         more: { type: boolean, default: false, description: "more items of this kind match than the limit let through" }
+    SearchQuery:
+      type: object
+      required: [q]
+      additionalProperties: false
+      description: What the console's search box sends, in the body so that no access log keeps it (ADR 0266).
+      properties:
+        q: { type: string, minLength: 1, maxLength: 200, description: "a part of a name, a key, a title" }
+        limit: { type: integer, minimum: 1, maximum: 20, default: 5, description: "the most items of each kind" }
     SearchResults:
       type: object
       required: [q]

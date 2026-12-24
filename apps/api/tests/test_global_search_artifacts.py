@@ -90,7 +90,7 @@ async def _share(owner: AsyncClient, head: str, subject_type: str = "org", **bod
 
 async def _group(person: AsyncClient, q: str, *, org: str = "northwind", **params: Any) -> dict[str, Any]:
     """What the search answers `person` of artifacts for `q`; an absent kind is an empty group."""
-    answer = await person.get(f"{API}/orgs/{org}/search", params={"q": q, **params})
+    answer = await person.post(f"{API}/orgs/{org}/search", json={"q": q, **params})
     assert answer.status_code == 200, answer.text
     groups = [group for group in answer.json()["groups"] if group["kind"] == "artifact"]
     assert len(groups) <= 1 and all(group["items"] for group in groups), "an empty kind is absent"
@@ -202,7 +202,7 @@ async def test_a_reader_is_told_a_name_or_nothing_never_an_address(
     await _share(owner, await _artifact(store, "plan", None))
     async with session_scope(orgs="*") as session:
         await session.execute(update(User).where(User.email == OWNER).values(display_name=" "))
-    answer = await reader.get(f"{API}/orgs/northwind/search", params={"q": "plan"})
+    answer = await reader.post(f"{API}/orgs/northwind/search", json={"q": "plan"})
     (group,) = answer.json()["groups"]
     assert [(hit["title"], hit["detail"]) for hit in group["items"]] == [("plan", None)]
     assert OWNER not in answer.text and ORIGIN not in answer.text
@@ -231,7 +231,7 @@ async def test_an_artifact_with_no_grant_is_absent_for_everyone_else(
     head = await _artifact(store, "plan", "Launch plan")
     assert await _found(owner, "launch") == [head]
     for who, person in others.items():
-        answer = await person.get(f"{API}/orgs/northwind/search", params={"q": "launch"})
+        answer = await person.post(f"{API}/orgs/northwind/search", json={"q": "launch"})
         assert answer.json() == {"q": "launch", "groups": []}, who
 
     # One grant, to the project: its member finds it, an administrator who reads every project does not.
