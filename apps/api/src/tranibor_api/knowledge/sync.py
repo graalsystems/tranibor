@@ -52,6 +52,7 @@ from .ceilings import BEYOND, too_large, too_many_documents
 from .conflicts import resolve_gone
 from .conversion import PENDING, convert_document
 from .formats import FORMATS, Accepted, DocumentRefusedError, accept
+from .ocr.pages import forget_orphans
 
 logger = get_logger("choregos.knowledge.sync")
 
@@ -696,6 +697,8 @@ async def sync_source(
             # A conflict quoting a document this pass deleted or replaced is resolved (S88-08).
             await session.flush()
             await resolve_gone(session, base.id, utcnow())
+            # The pages read by OCR of the documents deleted or replaced leave with them (ADR 0354 §7).
+            await forget_orphans(session, base.id)
             summary["retry_pending"] = min(len(run.retry), RETRY_LIMIT)
             if len(run.retry) > RETRY_LIMIT:
                 logger.warning(

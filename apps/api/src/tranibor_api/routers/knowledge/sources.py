@@ -19,6 +19,7 @@ from ...knowledge.access import (
     KnowledgeAction,
 )
 from ...knowledge.backends import router as backends
+from ...knowledge.ocr.pages import forget_orphans
 from ...knowledge.sync import CONNECTED_KINDS, OPTIONALLY_CONNECTED
 from ...schemas.knowledge import (
     KnowledgeBaseDto,
@@ -208,6 +209,9 @@ async def delete_knowledge_source(org: str, slug: Slug, source_id: str, session:
     source = await _source(session, base, source_id)
     await session.execute(delete(KnowledgeDocument).where(KnowledgeDocument.source_id == source.id))
     await session.delete(source)
+    await session.flush()
+    # The pages read by OCR of its documents leave with them (ADR 0354 §7).
+    await forget_orphans(session, base.id)
     await record(
         session,
         principal,
