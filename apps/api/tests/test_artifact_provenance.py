@@ -14,16 +14,15 @@ not, and stays so. The whole module runs a second time on PostgreSQL under row-l
 from __future__ import annotations
 
 import json
-from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
-import pytest
 from httpx import AsyncClient
 from sqlalchemy import select
 from tranibor_adapters.fakes import FakeObjectStore
 
-from .kits.ask_sources import SUPPLIER, _open_to_ask, _told
+from .kits.artifact_provenance import API, NOTE, _artifact, _open, _turn, _version, store  # noqa: F401
+from .kits.ask_sources import SUPPLIER, _open_to_ask
 from .kits.conversations import ME, _record
 from .kits.discussion_files import BUDGET, upload
 from .kits.discussion_images import image, vision
@@ -40,7 +39,6 @@ from .kits.web_in_conversation import (  # noqa: F401
 )
 from .test_agent_sessions import Upstream, _policy, upstream  # noqa: F401
 
-API = "/api/v1"
 #: One word per source, found nowhere in what a revision records.
 IN_THE_BASE, IN_THE_RESTRICTED_BASE = "MARMOSETYAK", "NARWHALGECKO"
 IN_THE_FILE, IN_THE_ANSWER, IN_THE_ARGUMENT, IN_THE_QUESTION = (
@@ -59,22 +57,8 @@ MARKERS = (
     IN_THE_QUESTION,
     IN_THE_PAGE,
 )
-NOTE = {"name": "Note", "layout": "document", "content": "# Note\n\nFirst.\n"}
 EDIT = {"name": "Note", "old": "First.", "new": "Second."}
 NOTHING_READ = {"sources": [], "truncated": False, "tainted": False}
-
-
-@pytest.fixture(autouse=True)
-def store() -> Iterator[FakeObjectStore]:
-    from tranibor_api.object_store import use_object_store
-    from tranibor_api.services import artifact_exports
-
-    fake = FakeObjectStore()
-    use_object_store(fake)
-    artifact_exports.CACHE.clear()
-    yield fake
-    use_object_store(None)
-    artifact_exports.CACHE.clear()
 
 
 async def _base(session: Any, org_id: str, slug: str, text: str, **fields: Any) -> dict[str, str]:
@@ -131,46 +115,6 @@ async def _bases(*only: str) -> dict[str, str]:
     for ids in made.values():
         await index_document("northwind", ids["document"])
     return {slug: ids["document"] for slug, ids in made.items()}
-
-
-async def _open(client: AsyncClient) -> str:
-    opened = await client.post(ME, json={"about": {"kind": "organisation"}})
-    assert opened.status_code == 201, opened.text
-    assert opened.json()["assistant"] == "ask"
-    return str(opened.json()["id"])
-
-
-async def _turn(
-    client: AsyncClient,
-    upstream: Upstream,
-    conversation: str,
-    *calls: tuple[str, dict[str, Any]],
-    files: list[str] | None = None,
-) -> list[str]:
-    """One turn: the model makes `calls`, then answers; what each call told it."""
-    script = upstream.model
-    for tool, arguments in calls:
-        script = script.call(tool, arguments)
-    script.say(f"Done after {len(calls)} calls.")
-    body: dict[str, Any] = {"input": "Go"}
-    if files is not None:
-        body["files"] = files
-    said = await client.post(f"{ME}/{conversation}/messages", json=body)
-    assert said.status_code == 200, said.text
-    return _told(upstream)[-len(calls) :] if calls else []
-
-
-async def _artifact(client: AsyncClient, conversation: str) -> str:
-    listed = await client.get(f"{API}/me/artifacts", params={"conversation": conversation})
-    assert listed.status_code == 200, listed.text
-    (head,) = listed.json()["items"]
-    return str(head["id"])
-
-
-async def _version(client: AsyncClient, artifact: str, version: int) -> dict[str, Any]:
-    read = await client.get(f"{API}/artifacts/{artifact}/versions/{version}")
-    assert read.status_code == 200, read.text
-    return dict(read.json())
 
 
 async def _rows(artifact: str) -> list[tuple[int, Any, bool]]:

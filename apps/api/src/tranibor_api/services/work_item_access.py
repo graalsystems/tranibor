@@ -18,6 +18,7 @@ from collections.abc import Iterable
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from tranibor_core.restricted import SOURCE_PREFIX
 
 from ..db.models import KnowledgeBase, Organization, Project, WorkItem
 from ..db.session import in_platform_scope
@@ -125,4 +126,4 @@ async def bases_of_the_mark(session: AsyncSession, item: WorkItem) -> list[str]:
         )
     )
     names = {slug: name for slug, name in rows.tuples()}  # noqa: C416 - a result has `keys()`
-    return [names.get(slug) or slug for slug in slugs]
+    return [names.get(slug) or slug.removeprefix(SOURCE_PREFIX) for slug in slugs]

@@ -12,9 +12,20 @@ from collections.abc import Iterable
 from typing import Any
 
 #: What leaves the platform in place of a marked work item's content (ADR 0114, point 6 and choice A).
-WITHHELD = "withheld: this work item read a restricted knowledge base; read it in the console"
+WITHHELD = "withheld: this work item read restricted content; read it in the console"
 #: The title shown for a marked work item an agent named (a fan-out child, a finding's).
 RESTRICTED_TITLE = "Restricted work item"
+#: An entry of the mark that names a connector whose data is `secret` (ADR 0373) and not a knowledge base: a
+#: base's slug cannot hold a colon. It marks like a base and names no list of readers.
+SOURCE_PREFIX = "connector:"
+
+
+def is_source_mark(entry: str) -> bool:
+    return entry.startswith(SOURCE_PREFIX)
+
+
+def source_mark(connector: str) -> str:
+    return f"{SOURCE_PREFIX}{connector}"
 
 
 def is_marked(item: Any) -> bool:

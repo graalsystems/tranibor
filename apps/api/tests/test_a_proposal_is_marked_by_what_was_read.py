@@ -18,6 +18,7 @@ from typing import Any
 import pytest
 from httpx import AsyncClient
 from sqlalchemy import select, update
+from tranibor_api.db.models import AgentSessionRecord
 from tranibor_core import utcnow
 
 from .kits.assistant_install import offline  # noqa: F401
@@ -323,3 +324,23 @@ async def test_the_ticket_says_what_was_asked_in_words(
             "**Supplier**\n\nAcme is late:\n\n- twice in May;\n- once in June.\n\n**Days**\n\n3\n\n"
             f"Proposed in the discussion {conversation}, confirmed by {ADMIN}."
         )
+
+
+async def test_a_secret_source_that_was_read_marks_the_work_item(
+    client: AsyncClient, project: dict[str, Any], offline: Path, upstream: Upstream
+) -> None:
+    """The mark of a `secret` connector (ADR 0373) goes to what the discussion opens, under its name."""
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services.conversation_web import SECRET_SOURCE, taint
+    from tranibor_core.restricted import source_mark
+
+    await _set_up(client, project, offline)
+    conversation = await _conversation()
+    async with session_scope(orgs="*") as session:
+        record = await session.get(AgentSessionRecord, conversation)
+        assert record is not None
+        taint(record, SECRET_SOURCE, [source_mark("payroll")])
+
+    action, marks = await _filed(client, upstream, conversation)
+    assert marks == ["connector:payroll"]
+    assert action["target"]["restricted_names"] == ["payroll"]

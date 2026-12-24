@@ -1029,6 +1029,10 @@ async def answer_session_tool(
             log.warning("tool_call.not_booked", session_id=record.id, tool=tool.name, error="lease_lost")
             raise
     try:
+        if code < 400:
+            from .secret_reads import mark_discussion
+
+            await mark_discussion(session, record, tool)  # ADR 0373
         answer = await _book_the_tool_call(
             session, record, project, tool, engine, cap, code, body, acting, turn_calls
         )
