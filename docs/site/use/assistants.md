@@ -53,17 +53,51 @@ A conversation left alone for a while goes idle. Your next message reopens it wi
 **What you should see:** the answer, then under it a badge for each document the assistant used, written
 as the document's title and version.
 
-### Name an object, or start from a gesture
+### Name an object
 
-In **Message**, type `@` at the start or after a space, then a few letters: the list offers the projects, tickets,
-artifacts and knowledge bases you may read. Choose one with the arrows and **Enter** (or **Tab**, or a tap). It is
-written as `@ACME-12` or `@"Project name"`, and the assistant is told which object you mean, not only its name.
-Delete the words and it is no longer sent. A message names ten objects at most. If one can no longer be read, the
-message is refused and comes back to the box.
+In **Message**, type `@` at the start or after a space. Before you type a letter, the list shows the projects,
+tickets, artifacts, knowledge bases and discussions that changed last. Then type a few letters of a name.
 
-Type `/` as the first character of an empty message for six gestures: research (switches **Research** on), ticket,
-document, summary, blocked and waiting. The last five write a sentence you can complete; nothing is sent until you
-send it. **Escape** closes either list.
+1. Move with the arrows and choose with **Enter**, or press the line. The object is written as `@ACME-12` or
+   `@"Project name"`, and the assistant is told which one you mean, not only its name.
+2. To see one kind only, press it in the row above the list: projects, tickets, runs, workflows, artifacts, knowledge
+   bases, documents, agents, assistants, skills, connectors, members, groups, discussions, automations, decisions,
+   findings and plugins. **More** under a group does the same.
+3. To look inside a project, a ticket or a knowledge base, press **Tab** or the right arrow on its line, or its arrow at
+   the right. The left arrow goes back. The files of a project's repository are listed there, and only there.
+4. **Escape** closes the list. Delete the words from the message and the object is no longer sent.
+
+The list holds only what you may open: an object you cannot read is neither shown nor counted. A message names ten
+objects at most. If one can no longer be read when you send, the message is refused and comes back to the box.
+
+The assistant receives the name and the reference of the object, not its content. It opens the object with your rights
+when it needs it, and the step under the answer says so.
+
+### Start from a gesture or a skill
+
+Type `/` as the first character of a message. The list shows a few lines of each group, and a row of filters above it
+keeps one group whole:
+
+- **My skills**, **Project skills** and **Organisation skills**: ways of doing something, written once. A skill stays in
+  the message as `/release-notes-style`; what you write after it is your request, and Ask follows the skill for it.
+- **Gestures**: research (switches **Research** on), ticket, document, summary, blocked, waiting, explain, changes,
+  decision and skill. Except the first, each writes a sentence you complete. Nothing is sent until you send it.
+
+As you type, the list keeps what your letters begin, the gestures first. Later in a message, after a space, `/` offers
+the skills alone. If two skills have the same name, each line says whose it is. The message keeps the version of the
+skill it used.
+
+You do not have to name a skill. Ask, the house assistant, knows the name and the description of those you may use and
+picks one when it fits: a step such as **Used the skill release-notes-style** says which. Your organisation can switch
+this off; naming one still works.
+
+A skill is text to follow. It gives the assistant no right and no tool, and every change is still a card you confirm.
+
+**Keep a way of doing as a skill.** When an answer came out the way you like, choose the gesture **skill**, or ask "make
+a skill of this". Ask shows a card with the whole text and when it will be used. Choose **Me only** or the project, then
+**Confirm**. A discussion that read restricted content cannot keep one, because a skill travels to other discussions.
+To write, change or share one yourself, see
+[A skill for a project, or for you](../build/skills.md#a-skill-for-a-project-or-for-you).
 
 ### Citations
 
@@ -394,6 +428,8 @@ not need a delegation.
 | **You may not create work items** when you confirm a workflow | you have no developer role in its project | ask the project's owner for the role, or someone who has it |
 | The workflow is **now bound elsewhere** when you confirm | the owners changed where it starts since the proposal | ask the assistant again |
 | The last run of a task was refused | it needed a delegation you have not given or that is suspended | **Review and agree**, or **Agree again** |
+| **One of the objects named with @ can no longer be read** | it was removed, or you lost the right to read it, since you chose it | take it out of the message and send again |
+| `/` offers no skill of yours | you have none yet, or your organisation switched them off | choose the gesture **skill** to write one with Ask, or ask an administrator |
 | A turn is refused before it starts | a budget is spent (the conversation's, yours for the month, or the installation's) | wait for the next month, or ask the owners |
 
 ## Go further
