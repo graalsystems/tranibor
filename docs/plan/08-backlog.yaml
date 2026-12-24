@@ -10983,6 +10983,15 @@ stories:
     depends_on: [S88-23]
     acceptance:
       - "Such a run reads as not measured in the list, on the base's page and in the health report; a 0 % of a full index stays a 0 %"
+  - id: S88-33
+    title: "fix(api): the first of each ranking always has a seat among a search's answers"
+    stream: S88
+    sprint: 6
+    priority: 4
+    size: S
+    depends_on: [S88-32]
+    acceptance:
+      - "A chunk first by meaning that shares no word with the question is among the answers; the first two answers are the fusion's"
   - id: S104-00
     title: "docs(adr, plan): a code session opens a person's coding CLI on a project, under a key of its own, and hands a work item back"
     stream: S104
