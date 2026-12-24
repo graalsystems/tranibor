@@ -255,6 +255,9 @@ AGAIN: Final = "again"
 #: Who ran a recipe again: its owner's gesture, or its schedule.
 BY_HAND: Final = "by_hand"
 ON_SCHEDULE: Final = "on_schedule"
+#: Where a rehearsal of a schedule (S102-27) keeps the sentence that refused one of its calls: on its own work
+#: item, since its schedule, which it leaves as it was, does not say it.
+REHEARSAL_REFUSED: Final = "rehearsal_refused"
 #: A replay (ADR 0341 §3, S102-18): a revision run on a previous run's recorded answers. It reads no source,
 #: writes nothing, proposes nothing, and its delivery writes no version: it tells its discussion how its
 #: figures compare with that run's.
@@ -281,6 +284,10 @@ class Again:
     replay_of: str | None = None
     #: A replay's of a proposed revision: the discussion's proposal whose script it runs.
     action: str | None = None
+    #: A scheduled run its owner started now to test the schedule (S102-27, ADR 0338 §2): it runs as a window
+    #: would, under the same delegation, but never claims a window, never counts as the schedule's last run,
+    #: and a refusal of one of its calls is said on the run without stopping the schedule.
+    rehearsal: bool = False
 
     @property
     def is_replay(self) -> bool:
@@ -289,6 +296,8 @@ class Again:
     def said(self) -> str:
         if self.is_replay:
             return "as a replay on a previous run's recorded answers"
+        if self.rehearsal:
+            return "as its owner's test of its schedule"
         return "on its owner's schedule" if self.by == ON_SCHEDULE else "by its owner's hand"
 
     def kept(self) -> dict[str, Any]:
@@ -308,6 +317,8 @@ class Again:
             kept["replay_of"] = self.replay_of
         if self.action is not None:
             kept["action"] = self.action
+        if self.rehearsal:
+            kept["rehearsal"] = True
         return kept
 
 
@@ -331,6 +342,7 @@ def again_of(item: WorkItem) -> Again | None:
         delegation=str(kept["delegation"]) if kept.get("delegation") else None,
         replay_of=str(kept["replay_of"]) if by == REPLAY else None,
         action=str(kept["action"]) if by == REPLAY and kept.get("action") else None,
+        rehearsal=by == ON_SCHEDULE and kept.get("rehearsal") is True,
     )
 
 
@@ -747,6 +759,7 @@ __all__ = [
     "HANDED",
     "ON_SCHEDULE",
     "PARAMS_REFUSED",
+    "REHEARSAL_REFUSED",
     "REPLAY",
     "TASK",
     "WAIT_CHECKS",

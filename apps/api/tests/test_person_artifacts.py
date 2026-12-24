@@ -354,6 +354,8 @@ async def test_every_route_asks_the_one_function(
         ("/runs/{run_id}/calls", "GET"): (404, None),
         # S102-18: a replay, of an artifact no make wrote.
         ("/replay", "POST"): (409, "no_recipe"),
+        # S102-27: a test of the schedule, of an artifact that has none.
+        ("/schedule/rehearse", "POST"): (409, "not_scheduled"),
     }
 
     async def grant_of(artifact: str) -> str:

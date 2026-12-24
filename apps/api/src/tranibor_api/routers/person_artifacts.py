@@ -4,13 +4,14 @@
 `/export` (S95-03); and how one is shared (S95-06): `GET|POST /artifacts/{id}/grants`,
 `DELETE /artifacts/{id}/grants/{grant_id}`, `POST /artifacts/{id}/publish`, `GET /me/artifacts/shared`;
 and where one that runs is opened (S95-15, ADR 0301): `POST /artifacts/{id}/versions/{version}/page`;
-and how one a make wrote is made again from its recipe (S97-11, ADR 0309 §5): `POST /artifacts/{id}/again`,
-by its owner's hand, and `GET|PUT|DELETE /artifacts/{id}/schedule`, on its owner's schedule
-(`services.make_again`); its recipe as its owner manages it (S102-06, ADR 0334): `GET /artifacts/{id}/recipe`
-(`services.automations`); and the form of its recipe (S102-05, ADR 0334 §5): `GET|PUT
-/artifacts/{id}/recipe/params`, and `GET /artifacts/{id}/recipe/options` for a table column's values
-(`services.recipe_params`); and the agreement to its reads in its owner's name on its schedule (S102-12, ADR
-0338 §2, §4): `GET|POST|DELETE /artifacts/{id}/delegation` (`services.automation_delegations`).
+and how one a make wrote is made again from its recipe (S97-11, ADR 0309 §5): `POST /artifacts/{id}/again`, by
+its owner's hand, and `GET|PUT|DELETE /artifacts/{id}/schedule`, on its owner's schedule
+(`services.make_again`), which `POST /artifacts/{id}/schedule/rehearse` tests now (S102-27); its recipe as its
+owner manages it (S102-06, ADR 0334): `GET /artifacts/{id}/recipe` (`services.automations`); and the form of
+its recipe (S102-05, ADR 0334 §5): `GET|PUT /artifacts/{id}/recipe/params`, and `GET
+/artifacts/{id}/recipe/options` for a table column's values (`services.recipe_params`); and the agreement to
+its reads in its owner's name on its schedule (S102-12, ADR 0338 §2, §4): `GET|POST|DELETE
+/artifacts/{id}/delegation` (`services.automation_delegations`).
 
 A ticket's output is shared here too (S95-11, ADR 0295 §14): `POST /work-items/{id}/artifacts/{ref}/share`
 copies it to an artifact the caller owns, and everything after it goes through the routes above
@@ -486,6 +487,22 @@ async def delete_artifact_schedule(id: str, session: Db, principal: Me) -> Respo
     """The owner removes the schedule: the artifact is no longer made again by itself."""
     await make_again.delete_schedule(session, principal, id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post(
+    "/artifacts/{id}/schedule/rehearse",
+    response_model=ArtifactMadeAgain,
+    status_code=status.HTTP_201_CREATED,
+    operation_id="rehearseArtifactSchedule",
+)
+async def rehearse_artifact_schedule(id: str, session: Db, principal: Me) -> ArtifactMadeAgain:
+    """The owner tests the schedule now (S102-27, ADR 0338 §2): the revision it runs starts as its next window
+    would, under the owner's delegation of its reads, so that its success proves the window's. It leaves the
+    schedule as it was, and a refusal of one of its calls is said on its run, never by stopping the schedule.
+    Their session only (403 `decision_requires_session`); 404 for anyone else; 409 `not_scheduled` without a
+    schedule; refused before it starts as the window would be (409 `delegation_required`, …)."""
+    item = await make_again.rehearse(session, principal, id)
+    return ArtifactMadeAgain(work_item_id=item.id, key=item.tracker_key, budget_usd=item.budget_usd)
 
 
 @router.get(

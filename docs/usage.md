@@ -5351,6 +5351,17 @@ the newest revision a make wrote, and the page says "It runs the newest revision
 reads more than you agreed to is not started: the schedule stops and asks you to agree to its reads on the page.
 Choosing a version number again pins the schedule to it.
 
+**Test the scheduled run now.** A run you start with **Run it now** reads in your live session, so it proves nothing
+about your schedule: a scheduled run reads under your agreement, from the offline token it sealed. Beside an
+existing schedule, **Test the scheduled run now** (S102-27, `POST /artifacts/{id}/schedule/rehearse`) starts the run
+the next window would start, by the same path: the revision the schedule runs, as you with your rights now, the
+organisation's switch, then your agreement to its reads, which its reads in your name are made under. If it succeeds,
+the window will too. It is a real run: it writes the artifact's next version and proposes its writes in a batch, as
+a window does, and its runs list it as a *Test of the scheduled run*. It leaves the schedule as it was, whatever
+happens: refused before it starts (no agreement that holds: `delegation_required`), it says why and starts nothing;
+a read refused under your agreement while it runs is said on its run; neither stops the schedule nor moves its next
+run. It works on a stopped schedule too, so you can check your agreement before setting the schedule again.
+
 ### Offering a tool to groups
 
 The owner of an automation may offer it to groups of their organisation (ADR 0338 §1). Under the automation's page,

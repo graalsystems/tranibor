@@ -1016,6 +1016,12 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.automation.schedule.set": "Planifier", // lang: fr-ok
   "shell.automation.schedule.save": "Enregistrer la planification", // lang: fr-ok
   "shell.automation.schedule.remove": "Retirer la planification", // lang: fr-ok
+  "shell.automation.schedule.rehearse": "Tester l'exécution planifiée maintenant", // lang: fr-ok
+  "shell.automation.schedule.rehearsing": "Lancement du test…", // lang: fr-ok
+  "shell.automation.schedule.rehearseHint": "Il exécute la révision de la planification, exactement comme sa prochaine exécution : sous votre accord à ses lectures, pas votre session. La planification reste telle quelle.", // lang: fr-ok
+  "shell.automation.schedule.rehearsed": "Test lancé ({key}) : s'il réussit, l'exécution planifiée réussira aussi.", // lang: fr-ok
+  "shell.automation.schedule.rehearsalRun": "Ouvrir son exécution", // lang: fr-ok
+  "shell.automation.schedule.rehearsalLeft": "La planification est restée telle quelle.", // lang: fr-ok
   "shell.automation.reach.title": "Ce qu'une exécution planifiée atteint ({revision})", // lang: fr-ok
   "shell.automation.reach.operation": "{operation} de {connector}", // lang: fr-ok
   "shell.automation.reach.reaches": "Lu sur planification", // lang: fr-ok
@@ -1056,6 +1062,7 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.automation.refusal.owner_gone": "Son propriétaire ne détient plus cet artefact.", // lang: fr-ok
   "shell.automation.refusal.automations_off": "Votre organisation a désactivé les automatisations : une recette qui appelle des connecteurs n'est ni lancée ni planifiée.", // lang: fr-ok
   "shell.automation.refusal.batch_decided": "Ce lot a déjà été confirmé ou refusé.", // lang: fr-ok
+  "shell.automation.refusal.not_scheduled": "Cette automatisation n'est pas planifiée : planifiez-la, puis testez-la.", // lang: fr-ok
   "shell.automation.refusal.connect": "Connecter le compte", // lang: fr-ok
   "shell.automation.batch.title": "Son dernier lot d'écritures", // lang: fr-ok
   "shell.automation.batch.state.waiting": "Vous attend", // lang: fr-ok
@@ -1075,6 +1082,7 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.automation.runs.started.schedule": "Lancée par sa planification", // lang: fr-ok
   "shell.automation.runs.started.again": "Relancée après une exécution précédente", // lang: fr-ok
   "shell.automation.runs.started.replay": "Rejouée sur les réponses enregistrées d'une exécution précédente", // lang: fr-ok
+  "shell.automation.runs.started.rehearsal": "Test de l'exécution planifiée", // lang: fr-ok
   "shell.automation.runs.state.running": "En cours", // lang: fr-ok
   "shell.automation.runs.state.succeeded": "Réussie", // lang: fr-ok
   "shell.automation.runs.state.failed": "Échouée", // lang: fr-ok

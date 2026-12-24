@@ -10541,6 +10541,18 @@ stories:
       - "The schedule's form offers The newest revision, each time, and the page says the schedule runs the newest revision"
       - "A newest revision that reads more than the agreement covers is not started and stops the schedule with the sentence that asks to agree on its page"
     notes: "Asked by the owner on 2026-12-23: the Thursday review kept running an old revision until someone moved the schedule by hand."
+  - id: S102-27
+    title: "feat(api,web): the owner of an automation tests its scheduled run now"
+    stream: S102
+    sprint: 2
+    priority: 1
+    size: S
+    depends_on: [S102-12, S102-24]
+    acceptance:
+      - "Beside a schedule, Test the scheduled run now starts the revision the schedule runs as its next window would: the delegation checked first, its initiator `subscriber:`, its reads in the owner's name made under the delegation, never through their session"
+      - "It leaves the schedule as it was: no window claimed, never its last run; refused before it starts it answers the refusal's code (409 `delegation_required`, `not_scheduled`, …); a read refused under the delegation while it runs is said on the run and stops nothing"
+      - "Its run is listed as a test of the scheduled run; another member is answered 404"
+    notes: "Found in production: a run by hand reads in the owner's live session, so nothing proved the scheduled path (the sealed offline token, the exchange at the identity provider, the delegation's coverage) before the first real window, on the day of the owner's meeting."
   - id: S102-28
     title: "contract(api), feat(api,web): an Ask discussion shows what it has left to spend"
     stream: S102
