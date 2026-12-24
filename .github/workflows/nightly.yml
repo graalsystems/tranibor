@@ -607,28 +607,22 @@ jobs:
         run: docker compose down -v --remove-orphans
 
   alerte:
+    # One issue says the nightly is red, which jobs and since when, and closes on the first green night
+    # (`tools/nightly_alert.py`). A whole night on `main` only: one job re-run by hand says nothing of the others.
     needs: [e2e, cluster, conformance, evals, replay, provider-schema, core-without-plugins, dependencies, secrets-all-branches, live, purchasing-live, servicenow-live, personal-install, quickstart]
-    if: failure()
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/main'
+      && (github.event_name == 'schedule' || inputs.job == 'all')
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+      actions: read # the earlier nights, for the date of the first bad one
     steps:
-      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
-        with:
-          script: |
-            // A nightly failure opens an issue: it does not get lost in the logs.
-            const title = `nightly failed — ${new Date().toISOString().slice(0, 10)}`;
-            const existing = await github.rest.issues.listForRepo({
-              owner: context.repo.owner, repo: context.repo.repo,
-              state: "open", labels: "nightly",
-            });
-            const body = `The nightly CI failed: ${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
-            if (existing.data.length === 0) {
-              await github.rest.issues.create({
-                owner: context.repo.owner, repo: context.repo.repo,
-                title, body, labels: ["nightly", "needs-triage"],
-              });
-            } else {
-              await github.rest.issues.createComment({
-                owner: context.repo.owner, repo: context.repo.repo,
-                issue_number: existing.data[0].number, body,
-              });
-            }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: open, update or close the nightly's issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NEEDS: ${{ toJSON(needs) }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: python3 tools/nightly_alert.py --repository "$GITHUB_REPOSITORY" --run-url "$RUN_URL"
