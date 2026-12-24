@@ -1531,3 +1531,57 @@ async def test_an_organisation_viewer_controls_their_space_and_nobody_else_reads
     finally:
         for client in clients.values():
             await client.aclose()
+
+
+async def test_usage_stays_in_its_organisation(pg_app: Any, two_organisations: dict[str, str]) -> None:
+    """ADR 0383: who was active is a list of people, and a month's figures are the organisation's own. The
+    upsert of an action, the pass that closes a month and the two reports run under the forced policy."""
+    from sqlalchemy.exc import ProgrammingError
+    from tranibor_api.db.models import Organization, UsageActivity, User
+    from tranibor_api.db.models.usage import UsageMonthRow
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services.usage_activity import record_activity, state_door
+    from tranibor_api.services.usage_months import usage_pass
+
+    june = datetime(2026, 6, 1, tzinfo=UTC)
+    async with session_scope(orgs="*") as session:
+        orgs = {o.slug: o for o in (await session.execute(select(Organization))).scalars()}
+        person = User(email="both@a.test", display_name="Both")
+        session.add(person)
+        await session.flush()
+        for org in orgs.values():
+            org.created_at = datetime(2025, 1, 1, tzinfo=UTC)
+        ids, person_id = {slug: org.id for slug, org in orgs.items()}, person.id
+    await usage_pass(june, 25)
+
+    async def acts(session: Any, slug: str, door: str) -> None:
+        state_door(session, person_id, door)
+        assert await record_activity(session, ids[slug], person_id)
+
+    for _ in range(2):  # the insert, then the conflict: both pass the policy of their own organisation
+        async with session_scope(orgs=["a"]) as session:
+            await acts(session, "a", "console")
+    async with session_scope(orgs=["b"]) as session:
+        await acts(session, "b", "mcp")
+    with pytest.raises(ProgrammingError):
+        async with session_scope(orgs=["a"]) as session:
+            await acts(session, "b", "console")
+
+    async with session_scope() as session:
+        assert (await session.execute(select(UsageActivity))).scalars().all() == []
+        assert (await session.execute(select(UsageMonthRow))).scalars().all() == []
+    async with session_scope(orgs=["a"]) as session:
+        (row,) = (await session.execute(select(UsageActivity))).scalars()
+        assert (row.org_id, row.door, row.actions) == (ids["a"], "console", 2)
+        assert {m.org_id for m in (await session.execute(select(UsageMonthRow))).scalars()} == {ids["a"]}
+
+    done = await usage_pass(datetime(2026, 7, 5, tzinfo=UTC), 25)
+    assert (done["opened"], done["closed"]) == (2, 2), "a pass with no request sees every organisation"
+
+    async with AsyncClient(transport=ASGITransport(app=pg_app), base_url="http://test") as client:
+        await login(client, "admin@a.test")
+        mine = await client.get("/api/v1/orgs/a/usage", params={"months": 1})
+        assert mine.status_code == 200, mine.text
+        figures = mine.json()["months"][0]["figures"]
+        assert (figures["active_people"], figures["active_by_door"]["console"]) == (1, 1)
+        assert (await client.get("/api/v1/orgs/b/usage")).status_code in {403, 404}

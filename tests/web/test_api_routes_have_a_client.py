@@ -139,6 +139,11 @@ NO_CLIENT_YET: dict[str, str] = {
     # calls the person's routes and the handoff, the console (S104-08) the organisation's.
     "/me/code-sessions/{session_id}": "no `tranibor code` command reads one session alone yet: `code list` "
     "has its row; S104-02 serves it",
+    # S110-01 (ADR 0383): the usage reports; their console page is S110-05.
+    "/orgs/{org}/usage": "the organisation's usage page (S110-05) shows it; S110-04 serves it",
+    "/orgs/{org}/usage.csv": "the organisation's usage page (S110-05) exports it; S110-04 serves it",
+    "/platform/usage": "the platform's usage page (S110-05) shows it; S110-04 serves it",
+    "/platform/usage.csv": "the platform's usage page (S110-05) exports it; S110-04 serves it",
     # S105-17 (ADR 0348 §13): a personal agent's promotion; the console's request and review are S105-18's.
     "/orgs/{org}/agents/{slug}/promotion-requests": "S105-18: the owner asks from the agent's page",
     "/orgs/{org}/agent-promotion-requests": "S105-18: the review in the agents registry",

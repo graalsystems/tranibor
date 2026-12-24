@@ -769,6 +769,11 @@ class Settings(BaseSettings):
     action_relay_interval_s: float = 30.0
     #: Seconds between two passes of the assistants' retention purge (S63-16): daily.
     assistant_retention_interval_s: float = 86400.0
+    #: Seconds between two passes that open, close and purge the months of usage (ADR 0383): hourly.
+    usage_interval_s: float = 3600.0
+    #: How many finished months the named activity rows of usage are kept (ADR 0383). The closed figures name
+    #: nobody and are kept whatever this says.
+    usage_activity_retention_months: int = Field(default=25, ge=1)
     #: The SIEM export of the audit log (S80-05b, ADR 0207): off by default. On, every API replica runs one
     #: loop that ships each audit chain, in order of `seq` and at least once, to the one sink below.
     audit_export: bool = False

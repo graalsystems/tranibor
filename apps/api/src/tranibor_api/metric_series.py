@@ -52,6 +52,11 @@ CURRENT_NAMES = frozenset(
         "tranibor_runner_namespace_quota",
         "tranibor_runner_usage",
         "tranibor_runner_report_timestamp_seconds",
+        # The open month's usage per organisation (ADR 0383).
+        "tranibor_usage_active_people",
+        "tranibor_usage_active_people_by_door",
+        "tranibor_usage_peak_agents",
+        "tranibor_usage_agent_hours",
     }
 )
 #: The inventory: what `/metrics` can produce. The dashboards test refers to it.
