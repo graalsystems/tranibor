@@ -531,3 +531,105 @@ async def test_an_asset_field_with_details_and_download_starts_and_is_served_as_
     (section,) = (await client.get("/api/v1/ui/admin-sections")).json()
     badge = section["blocks"][0]["schema"]["properties"]["badge"]
     assert {key: badge[key] for key in ASSET_DETAILS} == ASSET_DETAILS
+
+
+def _with_a_platform_choice(permission: str = "platform:admin") -> dict[str, Any]:
+    section = copy.deepcopy(SCIM)
+    reach = {
+        "type": "string",
+        "oneOf": [
+            {"const": "organisation", "title": "this organisation"},
+            {"const": "instance", "title": "the whole instance", "x-permission": permission},
+        ],
+    }
+    section["blocks"][0]["schema"]["properties"]["reach"] = copy.deepcopy(reach)
+    section["blocks"][1]["create"] = {
+        "kind": "action",
+        "label": "add a token",
+        "path": "/orgs/{org}/scim/tokens",
+        "params": {"type": "object", "properties": {"reach": copy.deepcopy(reach)}},
+    }
+    return section
+
+
+def _choices(section: dict[str, Any]) -> list[list[str]]:
+    schemas = [section["blocks"][0]["schema"], section["blocks"][1]["create"]["params"]]
+    return [[branch["const"] for branch in s["properties"]["reach"]["oneOf"]] for s in schemas]
+
+
+@pytest.fixture
+def extension_with_a_platform_choice() -> Iterator[Any]:
+    from tranibor_api import extensions
+
+    extensions.declare_router(_scim_router())
+    extensions.declare_admin_section(_with_a_platform_choice())
+    yield extensions
+    extensions.reset()
+
+
+async def test_a_choice_limited_to_platform_administrators_is_not_served_to_others(
+    extension_with_a_platform_choice: Any, client: AsyncClient, admin: str
+) -> None:
+    from tranibor_api.db.models import Organization
+    from tranibor_api.db.session import session_scope
+
+    (platform,) = (await client.get("/api/v1/ui/admin-sections?org=northwind")).json()
+    assert _choices(platform) == [["organisation", "instance"]] * 2
+    # A second organisation the person does not administer: an organisation administrator, no longer
+    # the platform's.
+    async with session_scope() as session:
+        session.add(Organization(slug="other", name="Other"))
+    (organisation,) = (await client.get("/api/v1/ui/admin-sections?org=northwind")).json()
+    assert _choices(organisation) == [["organisation"]] * 2
+    # What was declared is untouched: the next administrator of the platform is offered both.
+    from tranibor_api.extensions import declared_sections
+
+    assert _choices(declared_sections()[0]) == [["organisation", "instance"]] * 2
+
+
+def test_an_unknown_choice_permission_stops_the_start() -> None:
+    from tranibor_api import extensions
+    from tranibor_api.main import create_app
+
+    extensions.declare_router(_scim_router())
+    extensions.declare_admin_section(_with_a_platform_choice("org:everything"))
+    try:
+        with pytest.raises(RuntimeError, match="unknown choice permission"):
+            create_app()
+    finally:
+        extensions.reset()
+
+
+def test_the_core_announces_option_permission() -> None:
+    from tranibor_api.extensions import SECTION_FEATURES
+
+    assert "option_permission" in SECTION_FEATURES
+
+
+def test_the_core_announces_and_accepts_where_a_row_action_applies() -> None:
+    from jsonschema import Draft202012Validator
+    from tranibor_api.extensions import SECTION_FEATURES
+
+    assert "action_when" in SECTION_FEATURES
+    validator = Draft202012Validator(contracts.load_schema("ui-manifest.schema.json"))
+    section = copy.deepcopy(SCIM)
+    action = section["blocks"][1]["row_actions"][0]
+    action["when"] = {"key": "paused", "equals": False}
+    assert not list(validator.iter_errors(section))
+    action["when"] = {"key": "paused"}
+    assert list(validator.iter_errors(section))
+
+
+def test_the_core_announces_and_accepts_what_a_row_action_starts_from() -> None:
+    from jsonschema import Draft202012Validator
+    from tranibor_api.extensions import SECTION_FEATURES
+
+    assert "action_prefill" in SECTION_FEATURES
+    validator = Draft202012Validator(contracts.load_schema("ui-manifest.schema.json"))
+    section = copy.deepcopy(SCIM)
+    action = section["blocks"][1]["row_actions"][0]
+    action["prefill"] = {"name": "settings.name"}
+    assert not list(validator.iter_errors(section))
+    for wrong in ({}, {"name": 1}, {"name": ""}):
+        action["prefill"] = wrong
+        assert list(validator.iter_errors(section)), wrong

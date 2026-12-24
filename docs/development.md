@@ -767,12 +767,13 @@ section's permission still applies first; `GET /api/v1/ui/admin-sections` then l
 caller lacks, and lists the section only if at least one block remains. Start-up stops on an unknown
 block permission, as on a section's. Nested `row_actions`, `bulk_actions` and `create` have no permission of their own. An extension
 detects the feature without parsing versions: `tranibor_api.extensions.SECTION_FEATURES` is a frozenset,
-currently `{"block_permission", "asset_upload", "section_icon", "theme_preview", "table_list", "form_facts", "form_excludes", "section_page", "section_texts", "asset_details"}` (S42-13: a form property of `format: "asset"` uploads its file to its `x-upload` path; S95-21: it may also declare `x-details` and `x-download`, below; S42-15: a section names its navigation `icon` from the schema's closed vocabulary, see ADR 0032; OR-1204A, below).
+currently `{"block_permission", "asset_upload", "section_icon", "theme_preview", "table_list", "form_facts", "form_excludes", "section_page", "section_texts", "asset_details", "option_permission", "action_when", "action_prefill"}` (S42-13: a form property of `format: "asset"` uploads its file to its `x-upload` path; S95-21: it may also declare `x-details` and `x-download`, below; S42-15: a section names its navigation `icon` from the schema's closed vocabulary, see ADR 0032; OR-1204A, below).
 
 A `table` block is the console's list ([ADR 0265](adr/0265-a-list-page-is-a-table-with-search-pages-bulk-gestures-and-a-create-page.md),
 announced as `table_list`): a search box over every column, 25 rows a page, every column sortable, and a
 row opens a page of its own (`/admin/x/{section}/{block}/rows/{key}`) that shows every field the list
-returned for it, with its `row_actions`. Two optional fields complete it: `create`, an `action` without a
+returned for it, with its `row_actions` (on a phone the list leaves them to that page, rather than scroll
+sideways). Two optional fields complete it: `create`, an `action` without a
 row key, becomes a Create button above the table that opens a page of its own
 (`/admin/x/{section}/{block}/new`) with the action's parameters and returns to the list once done — declare
 it there rather than as a sibling `action` block; `bulk_actions`, `action`s shown above the table once rows
@@ -781,6 +782,20 @@ once for the whole selection. A bulk action never carries `reauth` (the schema r
 would otherwise stand for a gesture on every row. Their paths are checked at start-up like the others. An
 extension declares them only when the core announces `table_list`: an older core refuses the unknown fields. Give a block a `description` ("this organisation", "the whole
 instance") to say which level it edits; every block kind renders it.
+
+A row action that edits its row says what its form starts from, once the core announces `action_prefill`:
+`"prefill": {"name": "name", "url": "settings.url", "token": "secrets.token"}` fills each named parameter with
+the row's value at that key (dots walk into objects). A `format: "password"` parameter is never filled: where
+the row says `set`, the field says so and may be left empty, and nothing is sent for it. Any other parameter
+filled this way and then emptied is sent as `null`. It is read on `row_actions` only.
+
+A row action may say where it applies, once the core announces `action_when`: `"when": {"key": "paused",
+"equals": false}` offers it only on the rows that hold that value (dots walk into objects). It is read on
+`row_actions` only, and the route stays the judge. Once the core announces `option_permission`, a choice (a
+branch of a `oneOf` or `anyOf`, in `params` or in a form's `schema`) may carry `"x-permission":
+"platform:admin"`, or any permission of the section's vocabulary: `GET /api/v1/ui/admin-sections` leaves it
+out for whoever does not hold it, and start-up stops on an unknown one. Leave at least one choice open to
+everyone who sees the block.
 
 A section may complete a page of the core, once the core announces `section_page`
 ([ADR 0032](adr/0032-admin-sections-by-manifest.md), addendum S95-18): `"page": "artifacts"` draws its blocks on

@@ -19,6 +19,9 @@ from ..rbac import Permission
 
 router = APIRouter(tags=["ui"])
 
+#: The keywords of a JSON Schema whose branches are the choices a form offers.
+_CHOICES = ("oneOf", "anyOf")
+
 
 @router.get("/ui/admin-sections", response_model=list[dict[str, Any]], operation_id="listAdminSections")
 async def admin_sections(
@@ -52,8 +55,45 @@ async def admin_sections(
         # each block the caller lacks is left out, and a section with no block left is not listed.
         blocks = [b for b in section["blocks"] if "permission" not in b or await holds(b["permission"])]
         if blocks:
-            visible.append({**section, "blocks": blocks})
+            held = {permission: await holds(permission) for permission in choice_permissions(blocks)}
+            visible.append({**section, "blocks": _without_the_choices_not_held(blocks, held)})
     return visible
+
+
+def choice_permissions(node: Any) -> set[str]:
+    """The permissions the choices of a manifest ask for: the `x-permission` of a `oneOf`/`anyOf` branch."""
+    if isinstance(node, list):
+        return set().union(*(choice_permissions(item) for item in node))
+    if not isinstance(node, dict):
+        return set()
+    found = {
+        str(branch["x-permission"])
+        for key in _CHOICES
+        for branch in node.get(key) or []
+        if isinstance(branch, dict) and "x-permission" in branch
+    }
+    return found.union(*(choice_permissions(value) for value in node.values()))
+
+
+def _without_the_choices_not_held(node: Any, held: dict[str, bool]) -> Any:
+    """A copy of `node` without the choices whose permission the caller lacks: not served, so not drawn."""
+    if isinstance(node, list):
+        return [_without_the_choices_not_held(item, held) for item in node]
+    if not isinstance(node, dict):
+        return node
+    return {
+        key: _without_the_choices_not_held(_offered(key, value, held), held) for key, value in node.items()
+    }
+
+
+def _offered(key: str, value: Any, held: dict[str, bool]) -> Any:
+    if key not in _CHOICES or not isinstance(value, list):
+        return value
+    return [
+        branch
+        for branch in value
+        if not (isinstance(branch, dict) and "x-permission" in branch) or held[str(branch["x-permission"])]
+    ]
 
 
 async def _is_platform_admin(session: Any, principal: Any) -> bool:

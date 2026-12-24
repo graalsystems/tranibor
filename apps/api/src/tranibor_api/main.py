@@ -515,6 +515,7 @@ def _check_the_sections(served: set[tuple[str, str]]) -> None:
 
     from .extensions import declared_sections, section_paths
     from .rbac import Permission
+    from .routers.ui import choice_permissions
 
     def shape(path: str) -> str:
         return re.sub(r"\{[^}]*\}", "{}", path)
@@ -535,6 +536,9 @@ def _check_the_sections(served: set[tuple[str, str]]) -> None:
         for block in section["blocks"]:
             if "permission" in block and block["permission"] not in known_permissions:
                 raise RuntimeError(f"section `{name}` : unknown block permission `{block['permission']}`")
+        unknown = sorted(choice_permissions(section["blocks"]) - known_permissions)
+        if unknown:
+            raise RuntimeError(f"section `{name}` : unknown choice permission `{unknown[0]}`")
         forms = [b for b in section["blocks"] if b["kind"] == "form"]
         for block in forms:
             fields = set(block.get("schema", {}).get("properties", {}))

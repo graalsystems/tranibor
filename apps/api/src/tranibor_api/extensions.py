@@ -108,6 +108,10 @@ _SECTIONS: list[dict[str, Any]] = []
 # its current file: name, size, media type, when and by whom it was uploaded) and `x-download` (a GET path
 # that answers the file's bytes), each with `{org}` and `{ref}` filled in by the console; the console sends
 # the chosen file's name in an `X-File-Name` header (UTF-8, percent-encoded) when it uploads.
+# `action_prefill`: a row action may declare `prefill`, the parameters that start with the row's values.
+# `action_when`: a row action may declare `when`, the value of the row it applies to.
+# `option_permission`: a choice of a `oneOf`/`anyOf` may carry `x-permission`, and is served only to a
+# caller who holds it.
 SECTION_FEATURES: frozenset[str] = frozenset(
     {
         "block_permission",
@@ -120,6 +124,9 @@ SECTION_FEATURES: frozenset[str] = frozenset(
         "section_page",
         "section_texts",
         "asset_details",
+        "option_permission",
+        "action_when",
+        "action_prefill",
     }
 )
 

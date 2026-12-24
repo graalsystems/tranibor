@@ -41,7 +41,7 @@ from ..db.session import ALL_ORGS, session_scope
 from ..logging import get_logger
 from ..metrics import registry
 from .events import ExportEvent
-from .sinks import FakeSink, HttpJsonSink, Sink, SinkError, SyslogSink
+from .sinks import FakeSink, HttpJsonSink, Sink, SinkError, SyslogSink, quoted
 
 log = get_logger("choregos.audit.export")
 
@@ -226,9 +226,11 @@ class Exporter:
                 shipped = await self.ship_chain(chain, label)
             except SinkError as error:
                 result.failed += 1
-                result.errors.append((label, str(error)[:300]))
+                # Another sink's words are not trusted to be clean or short.
+                said = quoted(str(error), 300)
+                result.errors.append((label, said))
                 failures_total.labels(self.sink.kind).inc()
-                log.warning("audit.export.failed", sink=self.name, org=label, error=str(error)[:300])
+                log.warning("audit.export.failed", sink=self.name, org=label, error=said)
                 continue
             if shipped is None:
                 result.skipped += 1
@@ -261,7 +263,7 @@ async def export_loop(settings: Settings, exporter: Exporter | None = None) -> N
                 raise
             except Exception as error:  # including a slug of the filter that is no organisation (yet)
                 failures += 1
-                log.warning("audit.export.pass_failed", sink=exporter.name, error=str(error)[:200])
+                log.warning("audit.export.pass_failed", sink=exporter.name, error=quoted(str(error)))
             wait = min(MAX_BACKOFF_S, interval * 2 ** min(failures, 8)) if failures else interval
             await asyncio.sleep(wait)
     finally:

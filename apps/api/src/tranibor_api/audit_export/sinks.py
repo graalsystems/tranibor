@@ -27,6 +27,7 @@ from urllib.parse import urlsplit
 
 import httpx
 from tranibor_core import utcnow
+from tranibor_core.redaction import redact, remember_secret
 
 from .. import __version__
 from ..audit_chain import timestamp
@@ -38,6 +39,12 @@ PRI = 13 * 8 + 6
 #: documentation; an operator that holds its own sets `sd_id`.
 SD_ID = "choregos-audit@32473"
 TIMEOUT_S = 15.0
+
+
+def quoted(said: str, limit: int = 200) -> str:
+    """What a receiver wrote, as an error may repeat it: its credentials masked, THEN cut, so that no half
+    of one is left at the edge."""
+    return redact(said)[:limit]
 
 
 class SinkError(Exception):
@@ -124,6 +131,7 @@ class HttpJsonSink:
         self.index = index
         self.source = source
         self._headers = {**_auth(header, scheme, token)}
+        remember_secret(token)  # a receiver may repeat it in a refusal, whatever its shape
         self._client = httpx.AsyncClient(
             timeout=TIMEOUT_S,
             verify=ca_file or True,
@@ -167,9 +175,9 @@ class HttpJsonSink:
                 headers={"Content-Type": content_type, **self._headers},
             )
         except httpx.HTTPError as error:
-            raise SinkError(f"{type(error).__name__}: {error}"[:300]) from error
+            raise SinkError(quoted(f"{type(error).__name__}: {error}", 300)) from error
         if not response.is_success:
-            raise SinkError(f"the receiver answered {response.status_code}: {response.text[:200]}")
+            raise SinkError(f"the receiver answered {response.status_code}: {quoted(response.text)}")
         self._read_verdict(response)
 
     def _read_verdict(self, response: httpx.Response) -> None:
@@ -183,7 +191,8 @@ class HttpJsonSink:
         if not isinstance(answer, dict):
             return
         if self.format == "splunk-hec" and answer.get("code", 0) != 0:
-            raise SinkError(f"Splunk refused the batch: {answer.get('text')} (code {answer.get('code')})")
+            said = quoted(str(answer.get("text")))
+            raise SinkError(f"Splunk refused the batch: {said} (code {quoted(str(answer.get('code')), 20)})")
         if self.format == "elastic-bulk" and answer.get("errors"):
             failed = next(
                 (
@@ -193,7 +202,7 @@ class HttpJsonSink:
                 ),
                 None,
             )
-            raise SinkError(f"the bulk request had errors: {json.dumps(failed)[:200]}")
+            raise SinkError(f"the bulk request had errors: {quoted(json.dumps(failed))}")
 
     async def close(self) -> None:
         await self._client.aclose()
@@ -251,7 +260,7 @@ class SyslogSink:
             opened.write(payload)
             await asyncio.wait_for(opened.drain(), TIMEOUT_S)
         except (OSError, ssl.SSLError, TimeoutError) as error:
-            raise SinkError(f"{type(error).__name__}: {error}"[:300]) from error
+            raise SinkError(quoted(f"{type(error).__name__}: {error}", 300)) from error
         finally:
             if writer is not None:
                 writer.close()

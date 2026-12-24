@@ -21,6 +21,13 @@ import { api, ApiError } from "@/lib/api";
 import { shortDate } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
 import { excludingBlocks, formStatus } from "@/lib/identity";
+import {
+  actionsOf,
+  formOf,
+  prefillOf,
+  sentBy,
+  type SectionRow,
+} from "@/lib/section-actions";
 import { storedName } from "@/lib/stored-names";
 import type {
   AdminAction,
@@ -275,8 +282,7 @@ function BlocFormulaire({
   );
 }
 
-/** A row of a section's list, as the extension's route returns it. */
-export type SectionRow = Record<string, unknown>;
+export type { SectionRow };
 
 /** The page of a section's table block: its creation page and its rows' pages hang under it. */
 export function sectionBlockHref(sectionId: string, index: number): string {
@@ -372,6 +378,8 @@ export function BlocTable({
   if (rowActions.length > 0)
     columns.push({
       key: "__row_actions",
+      // A phone has no room for them beside the columns: the row opens its own page, which offers them.
+      className: "max-sm:hidden",
       header: (
         <span className="sr-only">{t("admin.sectionBlocks.actions")}</span>
       ),
@@ -383,12 +391,13 @@ export function BlocTable({
           className="inline-flex flex-wrap gap-2"
           onClick={(event) => event.stopPropagation()}
         >
-          {rowActions.map((action) => (
+          {actionsOf(rowActions, row).map((action) => (
             <BoutonDAction
               key={action.label}
               action={action}
               org={org}
               itemKey={keyOf(row)}
+              row={row}
               onDone={() => void rows.refetch()}
             />
           ))}
@@ -589,6 +598,7 @@ export function BoutonDAction({
   action,
   org,
   itemKey,
+  row,
   onDone,
   onCancel,
   openAtFirst = false,
@@ -596,6 +606,8 @@ export function BoutonDAction({
   action: AdminAction;
   org: string;
   itemKey?: string;
+  /** The row a row action acts on: what its `prefill` reads. */
+  row?: SectionRow;
   onDone?: () => void;
   /** Cancel leaves (a creation page goes back to its list) instead of closing the form. */
   onCancel?: () => void;
@@ -611,9 +623,13 @@ export function BoutonDAction({
     action.reauth ? pendingActionValues(method, path) : null,
   );
   const [ouvert, setOuvert] = useState(openAtFirst || resumed !== null);
+  const prefill = prefillOf(action, row);
   const [valeurs, setValeurs] = useState<Record<string, unknown>>(
-    resumed ?? {},
+    resumed ?? prefill.values,
   );
+  const form =
+    params &&
+    formOf(params, prefill.kept, t("admin.sectionBlocks.secretKept"));
   const [message, setMessage] = useState<string | null>(
     resumed !== null ? t("admin.sectionBlocks.refreshed") : null,
   );
@@ -633,9 +649,10 @@ export function BoutonDAction({
     setMessage(null);
     setRefus(null);
     setEnCours(true);
-    if (action.reauth) keepPendingAction(method, path, params ? valeurs : {});
+    const body = params ? sentBy(valeurs, prefill) : undefined;
+    if (action.reauth) keepPendingAction(method, path, body ?? {});
     try {
-      await api.sectionCall(method, path, params ? valeurs : undefined);
+      await api.sectionCall(method, path, body);
       if (action.reauth) dropPendingAction();
       setOuvert(false);
       setValeurs({});
@@ -663,7 +680,12 @@ export function BoutonDAction({
         <Button
           size="sm"
           tone={action.danger ? "danger" : "default"}
-          onClick={() => (aConfirmer ? setOuvert(true) : void agir())}
+          onClick={() => {
+            if (!aConfirmer) return void agir();
+            // The row as it is now, not as it was when the button was drawn.
+            if (action.prefill) setValeurs(prefill.values);
+            setOuvert(true);
+          }}
           disabled={enCours}
           aria-busy={enCours || undefined}
         >
@@ -696,9 +718,9 @@ export function BoutonDAction({
           {t("admin.sectionBlocks.reauth")}
         </p>
       )}
-      {params && (
+      {form && (
         <SchemaForm
-          schema={params}
+          schema={form}
           value={valeurs}
           onChange={setValeurs}
           org={org}
@@ -711,7 +733,7 @@ export function BoutonDAction({
           onClick={() => void agir()}
           disabled={
             enCours ||
-            (params ? missingFields(params, valeurs).length > 0 : false)
+            (form ? missingFields(form, valeurs).length > 0 : false)
           }
           aria-busy={enCours || undefined}
         >

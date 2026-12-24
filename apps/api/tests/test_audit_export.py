@@ -23,6 +23,7 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import NameOID
 from sqlalchemy import select
+from tranibor_api.audit_export import exporter as exporter_module
 from tranibor_api.audit_export.events import SCHEMA
 from tranibor_api.audit_export.exporter import Exporter, build_sink, export_loop
 from tranibor_api.audit_export.sinks import FakeSink, HttpJsonSink, SinkError, SyslogSink
@@ -152,6 +153,57 @@ async def test_a_failing_chain_does_not_hold_back_the_others(orgs: dict[str, str
     assert result.failed == 1 and result.shipped == 2
     assert {event.org for event in sink.delivered} == {"b"}
     assert (await cursors())[orgs["a"]][0] == 0
+
+
+async def test_a_failure_is_said_without_credentials_and_cut(
+    orgs: dict[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Whatever the sink put in its refusal: the log and the result hold neither a credential nor a page."""
+    await write_chain(orgs["a"], 1)
+    logged: list[dict[str, Any]] = []
+    monkeypatch.setattr(exporter_module.log, "warning", lambda event, **kw: logged.append(kw))
+
+    class Talkative(FakeSink):
+        async def send(self, events: Any) -> None:
+            raise SinkError("403 Authorization: Bearer not-a-real-credential " + "x" * 2000)
+
+    result = await Exporter(Talkative()).run_pass()
+
+    for said in (result.errors[0][1], logged[0]["error"]):
+        assert said.startswith("403 Authorization: Bearer ")
+        assert "not-a-real-credential" not in said and len(said) == 300
+
+
+@pytest.mark.parametrize(
+    ("format", "status", "body"),
+    [
+        pytest.param("webhook", 403, "x" * 190 + " the-fake-token-of-this-test is refused", id="status"),
+        pytest.param("splunk-hec", 200, {"text": "bad the-fake-token-of-this-test", "code": 4}, id="splunk"),
+        pytest.param(
+            "elastic-bulk",
+            200,
+            {"errors": True, "items": [{"index": {"error": "bad the-fake-token-of-this-test"}}]},
+            id="elastic",
+        ),
+    ],
+)
+async def test_a_receiver_that_repeats_the_token_is_quoted_without_it(
+    orgs: dict[str, str], format: str, status: int, body: Any
+) -> None:
+    def answer(request: httpx.Request) -> httpx.Response:
+        if isinstance(body, str):
+            return httpx.Response(status, text=body)
+        return httpx.Response(status, json=body)
+
+    sink = HttpJsonSink(
+        "https://siem.example/in",
+        format=format,
+        token="the-fake-token-of-this-test",
+        transport=httpx.MockTransport(answer),
+    )
+    with pytest.raises(SinkError) as refused:
+        await sink.send(await batch_of(orgs, 1))
+    assert "the-fake" not in str(refused.value)
 
 
 async def test_the_filter_names_organisations_and_can_leave_the_platform_out(orgs: dict[str, str]) -> None:
