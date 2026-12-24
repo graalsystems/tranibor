@@ -451,6 +451,11 @@ evals:  ## Evals of the playbooks and of the catalogue agents
 	$(UV) run python tools/knowledge_audit.py seeded --judge gateway  # S88-12: says so and measures nothing without a gateway key
 	$(UV) run python tools/knowledge_audit.py disputed  # S88-13: a disputed answer cites both documents
 
+.PHONY: evals-answers
+evals-answers:  ## Grade agents' answers on a real model, by hand (spends money): PLUGINS=<dir> [ARGS=…]
+	@test -n '$(PLUGINS)' || { echo "usage: make evals-answers PLUGINS=<directory of plugins> [ARGS='--model <m> --max-usd 2']"; exit 2; }
+	$(UV) run python -m tranibor_playbooks.evals.answers --plugins '$(PLUGINS)' $(ARGS)
+
 .PHONY: clean
 clean:  ## Clean the local artefacts
 	rm -rf .pytest_cache .mypy_cache .ruff_cache htmlcov coverage.xml
