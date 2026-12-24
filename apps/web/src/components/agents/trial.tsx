@@ -303,7 +303,7 @@ export function TrialBench({
   const [sending, setSending] = useState(false);
   const chosen = project || projects.data?.[0]?.slug || "";
   const cap = useQuery({
-    queryKey: ["trial-conversation", conversation],
+    queryKey: ["trial-conversation", conversation, org],
     queryFn: () => api.agentTrialConversation(org, conversation),
     enabled: turns.length > 0,
     retry: false,

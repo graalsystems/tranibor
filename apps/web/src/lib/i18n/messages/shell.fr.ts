@@ -1291,4 +1291,13 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.schedule.cron": "Cron (minute heure jour mois jour de la semaine)", // lang: fr-ok
   "shell.schedule.custom": "Ce cron n'est pas de ceux que font les jours et l'heure ci-dessus : les changer le remplace.", // lang: fr-ok
   "shell.schedule.withNext": "{schedule} ; prochaine exécution {when}", // lang: fr-ok
+  "shell.pair.title": "Appairage de ce téléphone", // lang: fr-ok
+  "shell.pair.subtitle": "Le code affiché par votre ordinateur connecte ce téléphone à votre installation. Sans mot de passe.", // lang: fr-ok
+  "shell.pair.checking": "Vérification du code d'appairage…", // lang: fr-ok
+  "shell.pair.missing": "Cette page a besoin du lien que porte le code d'appairage de l'ordinateur. Sur l'ordinateur, ouvrez Mon compte › Devices et scannez le code affiché.", // lang: fr-ok
+  "shell.pair.refused": "Ce code d'appairage a expiré ou a déjà servi. Sur l'ordinateur, affichez-en un nouveau sous Mon compte › Devices, et scannez-le dans les cinq minutes.", // lang: fr-ok
+  "shell.pair.elsewhere": "Un code d'appairage s'ouvre sur le téléphone, par le relais : scannez-le avec l'appareil photo du téléphone.", // lang: fr-ok
+  "shell.notFound.title": "Page introuvable", // lang: fr-ok
+  "shell.notFound.description": "Aucune page à cette adresse. Elle a pu être déplacée, ou le lien est mal saisi.", // lang: fr-ok
+  "shell.notFound.home": "Aller à l'accueil", // lang: fr-ok
 };

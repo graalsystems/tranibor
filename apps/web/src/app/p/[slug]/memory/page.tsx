@@ -87,7 +87,7 @@ export default function MemoryPage({
   const ready = chosen !== "own" || agent !== "";
 
   const results = useQuery({
-    queryKey: ["memory", slug, chosen, agent, submitted],
+    queryKey: ["memory", slug, chosen, agent, submitted, org],
     queryFn: () =>
       isGlobal
         ? api.searchGlobalMemory(org, globalSlug, submitted)

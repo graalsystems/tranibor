@@ -33,6 +33,7 @@ import {
 } from "@/lib/integrations";
 import type { ApiTokenCreated } from "@/lib/types";
 import { useMessages } from "@/lib/i18n";
+import { useHydrated } from "@/lib/use-hydrated";
 import { rich } from "@/components/assistants/rich";
 import { CliDownload } from "./cli-download";
 
@@ -375,8 +376,8 @@ export function Extrait({
 }) {
   const { t } = useMessages();
   const [copie, setCopie] = useState(false);
-  const pressePapier =
-    typeof navigator !== "undefined" ? navigator.clipboard : undefined;
+  const hydrated = useHydrated();
+  const pressePapier = hydrated ? navigator.clipboard : undefined;
   return (
     <div className="relative">
       {/* Lines wrap rather than scroll: a block that scrolls would have to be

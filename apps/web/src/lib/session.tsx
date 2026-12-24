@@ -119,8 +119,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }
 
   // No organisation to wait for: nobody is signed in, or the organisations cannot be read. What waits
-  // goes with the default, as before.
-  if (me.isError || orgs.isError) releaseOrganisation();
+  // goes with the default, as before; a person signed out has no organisation to read at all.
+  if (me.isError || orgs.isError)
+    releaseOrganisation({
+      signedOut: me.error instanceof ApiError && me.error.status === 401,
+    });
 
   function chooseOrg(slug: string) {
     setOrg(slug);

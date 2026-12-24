@@ -8,15 +8,19 @@ import { Button, Card, Code, ErrorNote, Input, Select } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useMessages, type MessageKey } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
+import { useHydrated } from "@/lib/use-hydrated";
 import type { Org } from "@/lib/types";
 
 /** The currencies the ledger holds itself: they need no declared rate (ADR 0214). */
 const LEDGER = ["EUR", "USD"];
 
-/** Every currency this browser knows, the ledger's two first; the API is the judge of a code (ISO 4217). */
-function currencyCodes(selected: string): string[] {
+/**
+ * Every currency this browser knows, the ledger's two first; the API is the judge of a code (ISO 4217).
+ * The server's list is not the browser's (their ICU data differ), so the full one waits for hydration.
+ */
+function currencyCodes(selected: string, hydrated: boolean): string[] {
   const known =
-    typeof Intl.supportedValuesOf === "function"
+    hydrated && typeof Intl.supportedValuesOf === "function"
       ? Intl.supportedValuesOf("currency")
       : [];
   return [...new Set([...LEDGER, selected, ...known])];
@@ -159,6 +163,7 @@ export function OrgSettings({
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
+  const hydrated = useHydrated();
   const draft: Draft = { ...stored, ...picked };
   // Spend is measured in USD: any other currency is shown at the rate the organisation declares (ADR 0214).
   const declares = !LEDGER.includes(draft.currency);
@@ -237,7 +242,7 @@ export function OrgSettings({
               onChange={(event) => set("currency")(event.target.value)}
               className="w-full"
             >
-              {currencyCodes(draft.currency).map((code) => (
+              {currencyCodes(draft.currency, hydrated).map((code) => (
                 <option key={code} value={code}>
                   {code}
                 </option>
