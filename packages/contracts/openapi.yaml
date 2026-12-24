@@ -3808,6 +3808,35 @@ paths:
         - { name: assistant, in: query, schema: { type: string, minLength: 1, maxLength: 64 }, description: "only the lines of this assistant installation (its id; ADR 0141 §1): its conversations' turns and its tasks" }
       responses:
         "200": { description: "Cost report as CSV. Columns, by position: the grouping key, cost_usd, cost_eur, tokens_in, tokens_out, tokens_cached (the cache reads), runs, then tokens_cache_write (S4-13, appended last so a consumer that reads by position keeps working), imported_usd (ADR 0216), then cost_<currency> when the organisation declared a display currency (ADR 0214). The total line leaves the runs cell empty; a daily_budget_usd line follows it when a budget is set. The file is named costs-<project or organisation>-<grouping>-<yyyymmdd>.csv. Up to 0.32.9 the header named cost_usd, cost_eur, tokens_cached and daily_budget_usd in French (#1601).", content: { text/csv: { schema: { type: string } } } }
+  /orgs/{org}/usage:
+    parameters: [{ $ref: "#/components/parameters/Org" }]
+    get:
+      tags: [costs]
+      operationId: getOrgUsage
+      summary: The organisation's usage, month by month (ADR 0383)
+      description: >-
+        Per UTC month, the oldest first: how many people were active, by which doors, the peak of agents working at the
+        same instant, their hours, how the work that ended was delivered, and the model spend. Counts only: no name, no
+        address. A finished month is frozen (`state: closed`); the current one is computed when it is read. A month
+        nobody recorded is `unknown` and carries no figure, never a zero. The organisation's administrators only.
+      parameters:
+        - { name: months, in: query, schema: { type: integer, minimum: 1, maximum: 36, default: 12 }, description: "how many months, the current one included and last" }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/UsageReport" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /orgs/{org}/usage.csv:
+    parameters: [{ $ref: "#/components/parameters/Org" }]
+    get:
+      tags: [costs]
+      operationId: exportOrgUsageCsv
+      summary: The organisation's usage as CSV
+      parameters:
+        - { name: months, in: query, schema: { type: integer, minimum: 1, maximum: 36, default: 12 }, description: "how many months, the current one included and last" }
+      responses:
+        "200": { description: "Usage as CSV (`;` separator, UTF-8 BOM), one line per month. Columns, by position: month (YYYY-MM), state, people_partial, active_people, active_<door> for each door (console, embed, cli, editor, code_session, api, mcp), peak_agents, peak_agents_at, agent_hours, resumed_runs, then <ending>_<origin> for each ending (delivered, declined, cancelled) and origin (finding, digest, person, automation, derived, other), and spend_usd. An unknown month has empty cells, never 0. The departments are in the JSON answer only. The file is named usage-<organisation>-<yyyymmdd>.csv.", content: { text/csv: { schema: { type: string } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
   /orgs/{org}/egress:
     parameters: [{ $ref: "#/components/parameters/Org" }]
     get:
@@ -4160,6 +4189,30 @@ paths:
         settings (`scope: organisations`, `executors` empty). Anyone else is refused.
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/PlatformCapacity" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /platform/usage:
+    get:
+      tags: [admin]
+      operationId: getPlatformUsage
+      summary: Every organisation's usage, month by month (ADR 0383)
+      description: >-
+        The usage report of each organisation of the instance, by slug. The figures of two organisations do not add up:
+        a person active in both is counted in each, and their peaks are not at the same instant. The platform's
+        administrators only.
+      parameters:
+        - { name: months, in: query, schema: { type: integer, minimum: 1, maximum: 36, default: 12 }, description: "how many months, the current one included and last" }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/PlatformUsage" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /platform/usage.csv:
+    get:
+      tags: [admin]
+      operationId: exportPlatformUsageCsv
+      summary: Every organisation's usage as CSV
+      parameters:
+        - { name: months, in: query, schema: { type: integer, minimum: 1, maximum: 36, default: 12 }, description: "how many months, the current one included and last" }
+      responses:
+        "200": { description: "Usage as CSV (`;` separator, UTF-8 BOM), one line per month. Columns, by position: organisation (its slug), month (YYYY-MM), state, people_partial, active_people, active_<door> for each door (console, embed, cli, editor, code_session, api, mcp), peak_agents, peak_agents_at, agent_hours, resumed_runs, then <ending>_<origin> for each ending (delivered, declined, cancelled) and origin (finding, digest, person, automation, derived, other), and spend_usd. An unknown month has empty cells, never 0. The departments are in the JSON answer only. The file is named usage-platform-<yyyymmdd>.csv.", content: { text/csv: { schema: { type: string } } } }
         "403": { $ref: "#/components/responses/Forbidden" }
   /platform/executors:
     get:
@@ -21854,6 +21907,84 @@ components:
         jobs_running: { type: integer, default: 0 }
         queued: { type: integer, default: 0 }
         oldest_queued_at: { type: [string, "null"], format: date-time }
+    UsageDoors:
+      type: object
+      description: >-
+        How many people were active through each door in a month (ADR 0383). A person who used two doors is in both, so
+        these do not add up to `active_people`.
+      properties:
+        console: { type: integer, default: 0, description: "the console, Ask included" }
+        embed: { type: integer, default: 0, description: "an assistant embedded in another page" }
+        cli: { type: integer, default: 0, description: "the `tranibor` command, under the person's own session" }
+        editor: { type: integer, default: 0, description: "the editor extension" }
+        code_session: { type: integer, default: 0, description: "a code session they opened (ADR 0344)" }
+        api: { type: integer, default: 0, description: "the REST API, with a personal API token" }
+        mcp: { type: integer, default: 0, description: "the MCP door, from their own client" }
+    UsageDepartment:
+      type: object
+      required: [department, people]
+      properties:
+        department: { type: [string, "null"], description: "as the identity provider names it; null for the people it names none for" }
+        people: { type: integer }
+    UsageDepartments:
+      type: object
+      description: >-
+        The active people per department, for the departments with at least `minimum` of them; the smaller ones are one
+        line, `other`. When that line is itself under `minimum`, its count is withheld (`other` null, `other_withheld`
+        true).
+      required: [minimum]
+      properties:
+        minimum: { type: integer }
+        shown: { type: array, items: { $ref: "#/components/schemas/UsageDepartment" }, description: "the most people first" }
+        other: { type: [integer, "null"], description: "the active people of every smaller department together; null when withheld" }
+        other_withheld: { type: boolean, default: false }
+    UsageWork:
+      type: object
+      description: How the work items that ended in a month ended, each by the origin of the work item (the definitions of ADR 0347).
+      properties:
+        delivered: { $ref: "#/components/schemas/HealthOrigins" }
+        declined: { $ref: "#/components/schemas/HealthOrigins" }
+        cancelled: { $ref: "#/components/schemas/HealthOrigins" }
+    UsageFigures:
+      type: object
+      description: One month's figures (ADR 0383). Counts and sums only, never a name.
+      properties:
+        active_people: { type: integer, default: 0, description: "the people who wrote to an assistant or started work, each counted once" }
+        active_by_door: { $ref: "#/components/schemas/UsageDoors" }
+        departments: { $ref: "#/components/schemas/UsageDepartments" }
+        peak_agents: { type: integer, default: 0, description: "the most agents that held a slot at the same instant; a `job` step and a decision step are not agents" }
+        peak_agents_at: { type: [string, "null"], format: date-time, description: "when that peak was first reached; null when no agent worked" }
+        agent_hours: { type: number, default: 0, description: "the hours agents held a slot, summed, within the month" }
+        resumed_runs: { type: integer, default: 0, description: "among the runs counted, those resumed after a person's answer: the time their sandbox waited is not recorded, so it is counted in `peak_agents` and `agent_hours`, which are upper bounds when this is not 0" }
+        work: { $ref: "#/components/schemas/UsageWork" }
+        spend_usd: { type: number, default: 0, description: "what models cost, tool calls left out" }
+    UsageMonth:
+      type: object
+      required: [month, start, end, state]
+      description: One UTC month of an organisation.
+      properties:
+        month: { type: string, description: "YYYY-MM" }
+        start: { type: string, format: date }
+        end: { type: string, format: date, description: "the first day after the month (exclusive)" }
+        state: { type: string, enum: [unknown, open, closing, closed], description: "`unknown`: activity was not recorded then, no figure; `open`: the current month, computed now; `closing`: over, computed now, frozen within days; `closed`: frozen, it changes no more" }
+        recorded_from: { type: [string, "null"], format: date-time, description: "since when the month's activity was recorded; null when `unknown`" }
+        people_partial: { type: boolean, default: false, description: "the recording began during the month: `active_people` and its breakdowns miss who was active before `recorded_from`" }
+        closed_at: { type: [string, "null"], format: date-time }
+        figures: { oneOf: [{ $ref: "#/components/schemas/UsageFigures" }, { type: "null" }], description: "null when `unknown`" }
+    UsageReport:
+      type: object
+      required: [org, name, read_at, months]
+      properties:
+        org: { type: string }
+        name: { type: string }
+        read_at: { type: string, format: date-time }
+        months: { type: array, items: { $ref: "#/components/schemas/UsageMonth" }, description: "the oldest first, the current month last" }
+    PlatformUsage:
+      type: object
+      required: [read_at, organisations]
+      properties:
+        read_at: { type: string, format: date-time }
+        organisations: { type: array, items: { $ref: "#/components/schemas/UsageReport" } }
     PlatformCapacity:
       type: object
       description: >-
