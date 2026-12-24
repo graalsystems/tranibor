@@ -34,8 +34,11 @@ neither means.
 
 - A dashboard is seen when it is drawn with HTML, CSS and inline SVG, which Ask is told. A page that draws with
   a script still shows an empty frame; a chart library does not run on a person's file.
-- **Not proven in a browser.** Point 4 is checked by unit tests on the served bytes, not by the three-browser
-  measurement of ADR 0301. That measurement is what would justify accepting this record.
+- **Measured on a page made for it, not yet a test.** On 2026-12-24 a hostile page, served with the bytes,
+  headers and shell of this decision, was opened in Chromium 159, Firefox 159 and WebKit 27: its text, table,
+  CSS and inline SVG showed, and nothing it held reached a server, on loading or on a click on its form and
+  links. The same page without these walls reached it by 23 to 25 ways. The suite of ADR 0301 does not play
+  it yet.
 
 ## Alternatives discarded
 
