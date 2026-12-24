@@ -33,6 +33,8 @@ export const partsB: Record<keyof typeof english, string> = {
   "partsB.memberProfile.lastSignInWhen": "Dernière connexion {when}", // lang: fr-ok
   "partsB.memberProfile.neverSignedIn": "Jamais connecté", // lang: fr-ok
   "partsB.memberProfile.openSessionsCount": "Sessions ouvertes : {n}", // lang: fr-ok
+  "partsB.memberProfile.apiTokensGo":
+    "Jetons d'API : {n}, sauf ceux qui servent encore dans une autre organisation", // lang: fr-ok
   "partsB.memberProfile.lastActivity": "dernière activité {when}", // lang: fr-ok
   "partsB.memberProfile.moreActions": "Autres actions pour {name}", // lang: fr-ok
   "partsB.memberProfile.access": "Accès", // lang: fr-ok

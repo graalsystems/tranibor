@@ -27,6 +27,8 @@ export const partsB = {
   "partsB.memberProfile.lastSignInWhen": "Last sign-in {when}",
   "partsB.memberProfile.neverSignedIn": "Never signed in",
   "partsB.memberProfile.openSessionsCount": "Open sessions: {n}",
+  "partsB.memberProfile.apiTokensGo":
+    "API tokens: {n}, except those that still serve in another organisation",
   "partsB.memberProfile.lastActivity": "last activity {when}",
   "partsB.memberProfile.moreActions": "More actions for {name}",
   "partsB.memberProfile.access": "Access",

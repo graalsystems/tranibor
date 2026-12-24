@@ -4944,8 +4944,10 @@ sortable columns and pages. It reads every page of the API before drawing the ta
 straddle two pages is one row. A row opens the member's page, which holds what the list no longer does: the
 organisation role (changed once confirmed), the projects, the groups, the status and the linked forge accounts. Its menu
 holds two gestures, each confirmed: **End all their sessions** (with a reason; the person may sign in again) and **Remove
-from the organisation**, which takes their role in the organisation and in every project and ends their sessions, at once
-(OR-1222-member-leaves). Over the API, `DELETE /orgs/{org}/members/{user_id}` removes the organisation's role only,
+from the organisation**, which takes their role in the organisation and in every project, ends their sessions and deletes
+their API tokens, at once (OR-1222-member-leaves, OR-1224-leaver-tokens). The tokens go with the person's last membership of
+the organisation, whatever ended it (this page, the API, the identity provider, provisioning), and do not come back with
+them; a person still in another organisation keeps the tokens that are not tied to this one. Over the API, `DELETE /orgs/{org}/members/{user_id}` removes the organisation's role only,
 `?project=<slug>` one project's, and `?everywhere=true` does what the page does. A person whose identity provider still
 gives them a role is a member again at their next sign-in: the confirmation says so. The page's audit log shows the last
 events and links to all of them (`/admin/audit?person=<id>`: what the person did, and what was done to them).
