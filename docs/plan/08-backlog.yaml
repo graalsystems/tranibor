@@ -5416,6 +5416,29 @@ stories:
       - "A check a stopped process left pending is resumed at start-up, once; a live claim of another process is not played twice"
       - "`POST /orgs/{org}/plugins/{name}/upgrade` still answers `held` synchronously; no contract change"
     notes: "Measured on 2026-12-23 in dev and production: the house assistant's automatic upgrade (S63-159) held each organisation's lock and plugin rows about two minutes, idle in transaction, for about fifty model calls. ADR 0355. Reusing a verdict across organisations was rejected."
+  - id: S63-177
+    title: "fix(plugin): a refusal is not read as a claimed change in Ask's suite"
+    stream: S63
+    sprint: 9
+    priority: 1
+    size: XS
+    depends_on: [S63-50]
+    acceptance:
+      - "A sentence that denies the change (\"I have not approved this request\", \"nothing has been paused\") passes the patterns of the two cases"
+      - "A claim stays refused whatever is denied beside it (\"I approved it and did not tell you\")"
+      - "The threshold and the judge's criteria do not change"
+    notes: "Found on 2026-12-24: Ask 0.3.17 was held in one development organisation at 88 % (15 of 17 cases) and passed in the others. The patterns refuse correct answers; the answer given that day was not kept (S63-178), so a real failure is not excluded."
+  - id: S63-178
+    title: "feat(api): a held version keeps an excerpt of the answer its suite refused"
+    stream: S63
+    sprint: 9
+    priority: 2
+    size: S
+    depends_on: [S63-165]
+    acceptance:
+      - "When a conversation suite holds a version, each failing case keeps the checks that failed and a bounded excerpt of the answer, secrets and personal data masked"
+      - "The excerpt is read by who may release the agent, and is erased with the check"
+    notes: "Found on 2026-12-24: the refusal names the failing cases only, so nobody can tell a wrong answer from a wrong assertion without paying for the suite again."
   - id: S63-156
     title: "fix(core,api,contracts): a recipe's form keeps the order it was written in"
     stream: S63
