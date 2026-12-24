@@ -1043,11 +1043,11 @@ routes that match either name (`alertname=~"(Tranibor|Tranibor)…"`).
     summary: "More than 1 % of 5xx on the Tranibor API"
     runbook_url: "https://github.com/graalsystems/tranibor/blob/main/docs/runbooks/api-5xx.md"
 - alert: ChoregosBacklogTemporal
-  expr: sum(temporal_task_queue_backlog{namespace="default"}) > 100
+  expr: sum(max by (project) (tranibor_runs_waiting_for_slot)) > 100
   for: 10m
   labels: { severity: warning }
   annotations:
-    summary: "Temporal queue saturated: stages are waiting"
+    summary: "More than 100 runs are waiting for a runner slot"
 - alert: ChoregosRunPending
   expr: sum(kube_pod_status_phase{phase="Pending",namespace=~"proj-.*-runners"}) > 0
   for: 15m

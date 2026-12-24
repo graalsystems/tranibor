@@ -17,6 +17,7 @@ import re
 from typing import Any
 
 import pytest
+import yaml
 from httpx import AsyncClient
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
@@ -56,6 +57,53 @@ def test_the_dashboards_and_the_alerts_only_cite_emitted_metrics() -> None:
     assert not any(former.values()), f"the chart reads the new series (ADR 0226, R9b): {former}"
 
 
+def test_an_alert_reads_nothing_nobody_exports() -> None:
+    """A rule on a series no one serves never fires: the Temporal backlog one never did. Beside the
+    platform's own series, only the API's HTTP counter and kube-state-metrics are assumed."""
+    from tranibor_api.metrics import NAMES
+
+    rules = [chunk for chunk in HELPERS.read_text().split("{{- define ") if ALERT_RULES.match(chunk)]
+    queries = [
+        rule["expr"]
+        for chunk in rules
+        for rule in yaml.safe_load(
+            chunk.split("-}}\n", 1)[1]
+            .split("{{- end }}", 1)[0]
+            .replace('{{ "{{" }}', "")
+            .replace('{{ "}}" }}', "")
+        )
+    ]
+    assert len(queries) >= 8, "the rules were not read"
+    cited = {
+        _base(name)
+        for query in queries
+        # A label matcher, a grouping and a duration hold no series.
+        for name in re.findall(
+            r"\b[a-z]+(?:_[a-z]+)+\b",
+            re.sub(r"\{[^}]*\}|\b(?:by|on)\s*\([^)]*\)", "", query),
+        )
+    }
+    functions = {"clamp_min", "histogram_quantile"}
+    assert not {n for n in cited - NAMES - functions if not n.startswith("kube_")}
+
+
+def test_a_run_that_ended_badly_has_one_of_a_few_causes() -> None:
+    from tranibor_api.failure_cause import CAUSES, cause_of
+
+    assert cause_of("succeeded", None, None) == ""
+    assert cause_of("failed", "platform_error", "failed") == "platform"
+    assert cause_of("failed", "decision_unreachable", "failed") == "model"
+    assert cause_of("failed", "budget", "failed") == "budget"
+    assert cause_of("failed", "tests", "failed") == "agent"
+    assert cause_of("failed", "what the agent wrote", "failed") == "agent"
+    assert cause_of("failed", None, "needs_human") == "person"
+    assert cause_of("cancelled", None, None) == "person"
+    assert cause_of("timed_out", "queue_timeout", "failed") == "platform"
+    assert cause_of("timed_out", None, None) == "budget"
+    assert cause_of("failed", None, None) == "unknown"
+    assert {"platform", "model", "agent", "budget", "person", "unknown"} == set(CAUSES)
+
+
 async def test_metrics_exposes_the_series_from_the_database(
     client: AsyncClient, project: dict[str, Any]
 ) -> None:
@@ -87,6 +135,19 @@ async def test_metrics_exposes_the_series_from_the_database(
             )
         )
         session.add(
+            Run(
+                id="northwind-billing-api-9-t-implement-0",
+                work_item_id=item.id,
+                project_id=project["id"],
+                transition_id="t-implement",
+                stage_role="implement",
+                attempt=0,
+                status="failed",
+                result={"status": "failed", "reason": "platform_error", "summary": "no"},
+                stage_input={},
+            )
+        )
+        session.add(
             CostLedger(
                 project_id=project["id"],
                 work_item_id=item.id,
@@ -113,6 +174,8 @@ async def test_metrics_exposes_the_series_from_the_database(
     for name in emitted_names():
         assert name in body, f"series missing from /metrics: {name}"
     assert "tranibor_runs_active 1.0" in body
+    assert 'tranibor_runs_total{cause="platform",status="failed"} 1.0' in body
+    assert 'tranibor_runs_total{cause="",status="running"} 1.0' in body
     labels = 'model="platform/standard",project="billing-api",stage="implement"'
     assert f"tranibor_cost_usd_total{{{labels}}} 0.5" in body
     assert 'tranibor_project_daily_cost_usd{project="billing-api"} 0.5' in body

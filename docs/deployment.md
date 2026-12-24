@@ -1040,6 +1040,11 @@ project's oldest queued run has waited 15 minutes; `TraniborCapacityReportStale`
 reported for 30. Set `global.observability.capacityDashboardUrl` to that dashboard's address in your
 Grafana and the card links to it.
 
+`tranibor_runs_total` counts the runs by `status`, and by `cause` for one that did not succeed: `platform`,
+`model`, `agent`, `budget`, `person` or `unknown` (the label is empty, hence absent, for the others). The
+Temporal backlog alert, which keeps its name so that routes still match it, fires on more than 100 runs
+waiting for a slot; it used to query a series nothing exported.
+
 **What a project may pick.** The API knows the executor (`TRANIBOR_EXECUTOR_KIND`) and the
 allowed list (`TRANIBOR_EXECUTORS_ALLOWED`, from `global.runner.allowedExecutors`). `GET
 /platform/executors` answers from them, and `PUT /projects/{id}/connectors/runtime` refuses (422)
