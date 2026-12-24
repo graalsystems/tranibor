@@ -22,8 +22,8 @@ export type AgentFile =
   | { path: string; kind: "text"; text: string }
   /** A file of the hosted zip, read through `getAgentSourceFile` when it is opened. */
   | { path: string; kind: "source"; sourcePath: string }
-  /** A file the console holds as bytes only (a skill's image or font): its size, never base64. */
-  | { path: string; kind: "binary"; label: string }
+  /** A file the console holds as bytes only (a skill's image or font): its size is shown, never its base64. */
+  | { path: string; kind: "binary"; label: string; content: string }
   | { path: string; kind: "note"; note: AgentFileNote };
 
 /** What the explorer knows of the version's zip: its file list once read, or why it could not be. */
@@ -112,7 +112,7 @@ export function agentFiles({
       out.push(
         label === null
           ? { path: `${at}/${file}`, kind: "text", text: content }
-          : { path: `${at}/${file}`, kind: "binary", label },
+          : { path: `${at}/${file}`, kind: "binary", label, content },
       );
     }
   }

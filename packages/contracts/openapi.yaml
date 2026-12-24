@@ -13676,6 +13676,7 @@ components:
         size_bytes: { type: integer, minimum: 1 }
         files: { type: array, maxItems: 2000, items: { type: string } }
         dependencies: { type: [string, "null"], pattern: "^(requirements\\.txt|pyproject\\.toml|package-lock\\.json|[^/]+\\.csproj)$", description: "the file at the root that declares the dependencies `remote_build` installs: `requirements.txt` or `pyproject.toml` (Python), `package-lock.json` beside its `package.json` (Node), the one `*.csproj` (.NET); null when there is none" }
+        digests: { type: object, additionalProperties: { type: string, pattern: "^[0-9a-f]{64}$" }, description: "each file's sha256 (hex) once uncompressed, by path (S90-25): what the Contents tab compares two versions' files by" }
     AgentSourceFile:
       type: object
       description: "One file of a hosted zip version's source, as the console's Contents tab shows it (S90-24)."

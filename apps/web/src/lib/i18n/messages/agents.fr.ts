@@ -1152,6 +1152,22 @@ export const agents: Record<keyof typeof english, string> = {
   "agents.contents.codeNote": "Cette version exécute l'image {image} de l'opérateur avec la commande {command}. Ses fichiers sont dans l'image et ne se lisent pas depuis la console.", // lang: fr-ok
   "agents.contents.sourceUnreadable": "Le zip source de cette version ne peut pas être lu ({reason}).", // lang: fr-ok
   "agents.contents.skillUnreadable": "Vous ne pouvez pas lire cette compétence ({reason}).", // lang: fr-ok
+  "agents.contents.compare.with": "Comparer avec", // lang: fr-ok
+  "agents.contents.compare.none": "Rien (cette version seule)", // lang: fr-ok
+  "agents.contents.compare.files": "Fichiers de v{older} et v{newer}", // lang: fr-ok
+  "agents.contents.compare.summary": "De v{older} à v{newer} : {modified} modifiés, {added} ajoutés, {deleted} supprimés.", // lang: fr-ok
+  "agents.contents.compare.noChange": "Aucun fichier n'a changé entre v{older} et v{newer}.", // lang: fr-ok
+  "agents.contents.compare.mark.M": "modifié", // lang: fr-ok
+  "agents.contents.compare.mark.A": "ajouté", // lang: fr-ok
+  "agents.contents.compare.mark.D": "supprimé", // lang: fr-ok
+  "agents.contents.compare.same": "Ce fichier est le même en v{older} et en v{newer}.", // lang: fr-ok
+  "agents.contents.compare.unreadable": "v{version} : {reason} Les deux versions de ce fichier ne sont pas comparées.", // lang: fr-ok
+  "agents.contents.compare.tooLarge": "Trop de lignes diffèrent pour les comparer ici : ouvrez chaque version seule.", // lang: fr-ok
+  "agents.contents.compare.folded": "{count} lignes inchangées", // lang: fr-ok
+  "agents.contents.compare.caption": "{path} : v{older} à gauche, v{newer} à droite", // lang: fr-ok
+  "agents.contents.compare.removed": "supprimé :", // lang: fr-ok
+  "agents.contents.compare.added": "ajouté :", // lang: fr-ok
+  "agents.contents.compare.absent": "Absent de v{version}", // lang: fr-ok
   "agents.contents.explorer": "Explorateur", // lang: fr-ok
   "agents.contents.goToFile": "Aller au fichier", // lang: fr-ok
   "agents.contents.openFiles": "Fichiers ouverts", // lang: fr-ok

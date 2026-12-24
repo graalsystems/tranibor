@@ -257,6 +257,7 @@ export default function AgentPage({
           agent={a}
           version={askedVersion(search)}
           file={search.get("file")}
+          against={askedVersion(search, "against")}
         />
       )}
       {onglet === "forks" && <ForksPanel org={org} agent={a} />}
@@ -716,8 +717,8 @@ function AcpDefinition({ org, agent }: { org: string; agent: Agent }) {
 }
 
 /** The version `?version=` names, when it is a positive whole number; null otherwise (the current one). */
-function askedVersion(search: Pick<URLSearchParams, "get">): number | null {
-  const asked = Number(search.get("version"));
+function askedVersion(search: Pick<URLSearchParams, "get">, key = "version"): number | null {
+  const asked = Number(search.get(key));
   return Number.isInteger(asked) && asked > 0 ? asked : null;
 }
 
