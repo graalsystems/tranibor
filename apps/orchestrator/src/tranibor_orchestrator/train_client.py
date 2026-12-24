@@ -8,6 +8,7 @@ server, and the content of the signals stays checkable.
 
 from __future__ import annotations
 
+import asyncio
 from collections import defaultdict
 from typing import Any
 
@@ -36,12 +37,33 @@ def fake_restarts() -> list[str]:
     return list(_FAKE_RESTARTS)
 
 
+#: The process's client and what it was opened for: an event loop, a server, the data keys installed then.
+_CLIENT: dict[tuple[Any, ...], asyncio.Future[Any]] = {}
+
+
 async def _connect() -> Any:
-    """A client the deployment's way: TLS and the payload codec when configured (ADR 0183)."""
-    from tranibor_core.temporal_connection import connect_temporal
+    """The process's client, the deployment's way: TLS and the payload codec when configured (ADR 0183).
+
+    One connection for all the starts and signals: the catch-up makes one per open work item, every
+    minute. The organisation a payload is sealed under is read when it is encoded, not here. A
+    connection that failed is not kept."""
+    from tranibor_core.temporal_connection import connect_temporal, installed_data_keys
 
     settings = get_settings()
-    return await connect_temporal(settings.temporal_address, settings.temporal_namespace)
+    key = (
+        asyncio.get_running_loop(),
+        settings.temporal_address,
+        settings.temporal_namespace,
+        installed_data_keys(),
+    )
+    opening = _CLIENT.get(key)
+    if opening is None or (opening.done() and (opening.cancelled() or opening.exception() is not None)):
+        _CLIENT.clear()
+        opening = _CLIENT[key] = asyncio.ensure_future(
+            connect_temporal(settings.temporal_address, settings.temporal_namespace)
+        )
+    # Shielded: one caller cancelled must not cancel the connection the others await.
+    return await asyncio.shield(opening)
 
 
 def _memo() -> dict[str, str] | None:
