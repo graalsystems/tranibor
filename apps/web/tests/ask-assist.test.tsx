@@ -2,12 +2,14 @@
 /** `@` names any object and `/` lists gestures and skills (S63-175, S109-08 and S109-09; ADR 0361, ADR 0362). */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ComposerAssist } from "@/components/ask/assist/composer-assist";
 import { AskThread } from "@/components/ask/ask-thread";
 import { AskStart } from "@/components/ask/ask-start";
 import { Composer } from "@/components/ask/composer";
 import { handOver, takeHandOver } from "@/lib/ask-handoff";
+import { LOCALE_KEY } from "@/lib/i18n";
 import { mentionsIn, tokenOf, type Mention } from "@/lib/mentions";
 
 vi.mock("@/lib/session", () => ({ useSession: () => ({ org: "acme", me: { id: "u1", memberships: [] } }) }));
@@ -372,6 +374,172 @@ describe("@", () => {
     wrap(<Composer onSend={onSend} assist={ComposerAssist} kept="c9" />);
     press("Enter");
     expect(onSend).toHaveBeenCalledWith('@"Billing API"', { files: [], images: [], mentions: [project] });
+  });
+});
+
+describe("/", () => {
+  function Box({ onSend = vi.fn() }: { onSend?: (text: string) => void }) {
+    const [on, setOn] = useState(false);
+    return <Composer onSend={onSend} assist={ComposerAssist} research={{ on, onChange: setOn }} />;
+  }
+
+  it("lists the skills by owner, then the gestures, a few of each, filtered as one types", async () => {
+    mocks.skills.mockResolvedValue(groups(skill("s0", "mine-one", "personal"), skill("s2", "release-notes", "project"), skill("s1", "bug-triage", "org", "Sorts the incoming reports")));
+    wrap(<Box />);
+    type("/");
+    await waitFor(() => expect(results()).toHaveLength(9));
+    const named = within(screen.getByRole("listbox")).getAllByRole("group").map((g) => g.getAttribute("aria-label"));
+    expect(named).toEqual(["Filter", "My skills", "Project skills", "Organisation skills", "Gestures", "More"]);
+    // The beginning of a name first, then a word of a description; accents apart.
+    type("/r");
+    expect(options().filter((o) => !o!.startsWith("/research")).map((o) => o!.split(/(?=[A-Z])/)[0])).toEqual(["/release-notes", "/bug-triage", "Manage my skills"]);
+    type("/s");
+    await waitFor(() => expect(options()).toEqual(["/summarySummarise ", "/skillCreate a skill that ", "/bug-triageSorts the incoming reports", "Manage my skills"]));
+    expect(mocks.skills).toHaveBeenCalledTimes(1);
+  });
+
+  it("opens in no path, address, date or fraction, and lists skills only after a space", async () => {
+    wrap(<Box />);
+    for (const text of ["/home/x", "see http://acme.test/", "on 12/", "1 / ", "see a/b"]) {
+      type(text);
+      expect(screen.queryByRole("listbox")).toBeNull();
+    }
+    type("please /");
+    await waitFor(() => expect(options()).toHaveLength(2));
+    expect(screen.queryByRole("group", { name: "Gestures" })).toBeNull();
+  });
+
+  it("takes a skill within a sentence by its name alone, so that Enter sends a sentence ending in a path", async () => {
+    const onSend = vi.fn();
+    wrap(<Box onSend={onSend} />);
+    type("/reports");
+    await waitFor(() => expect(options()[0]).toContain("/bug-triage"));
+    type("why is /reports");
+    expect(screen.queryByRole("listbox")).toBeNull();
+    press("Enter");
+    expect(onSend).toHaveBeenCalledTimes(1);
+    type("sort it with /triage");
+    expect(options()[0]).toContain("/bug-triage");
+  });
+
+  it("says that the skills could not be read, the gestures still there", async () => {
+    mocks.skills.mockRejectedValue(new Error("down"));
+    wrap(<Box />);
+    type("/");
+    await waitFor(() => expect(screen.getByTestId("assist-status")).toHaveTextContent("The skills could not be read."));
+    expect(options()).toHaveLength(11);
+  });
+
+  it("writes a skill in the text, sends it by its id, and forgets it once removed", async () => {
+    const onSend = vi.fn();
+    wrap(<Box onSend={onSend} />);
+    type("/bug");
+    await waitFor(() => expect(results()).toHaveLength(2));
+    press("Enter");
+    expect(field()).toHaveValue("/bug-triage ");
+    expect(screen.queryByRole("listbox")).toBeNull();
+    type("/bug-triage the new ones");
+    press("Enter");
+    expect(onSend).toHaveBeenLastCalledWith("/bug-triage the new ones", { files: [], images: [], mentions: [{ kind: "skill", ref: "s1", title: "bug-triage" }] });
+    type("the new ones");
+    press("Enter");
+    expect(onSend).toHaveBeenLastCalledWith("the new ones");
+  });
+
+  it("shows a few of each group and keeps one whole, by keys or by a press", async () => {
+    mocks.skills.mockResolvedValue(groups(...Array.from({ length: 6 }, (_, i) => skill(`o${i}`, `org-${i}`, "org")), skill("s0", "mine-one", "personal")));
+    wrap(<Box />);
+    type("/");
+    await waitFor(() => expect(options()[0]).toBe("/mine-one"));
+    expect(options().filter((o) => o!.startsWith("/org-"))).toHaveLength(4);
+    fireEvent.click(screen.getByRole("option", { name: "More: Organisation skills" }));
+    expect(options()).toEqual([...Array.from({ length: 6 }, (_, i) => `/org-${i}`), "Manage my skills"]);
+    // Up from the first line, the row of filters; the kept one, chosen again, lets go.
+    press("ArrowUp");
+    press("Enter");
+    expect(options()[0]).toBe("/mine-one");
+    fireEvent.click(screen.getByRole("option", { name: "Gestures" }));
+    expect(options()).toHaveLength(11);
+    expect(field()).toHaveValue("/");
+  });
+
+  it("holds Enter until the skills are there, for the first line would change under it", async () => {
+    let come!: (value: unknown) => void;
+    mocks.skills.mockReturnValue(new Promise((resolve) => (come = resolve)));
+    const onSend = vi.fn();
+    wrap(<Box onSend={onSend} />);
+    type("/");
+    press("Enter");
+    expect(field()).toHaveValue("/");
+    expect(onSend).not.toHaveBeenCalled();
+    come(groups(skill("s0", "mine-one", "personal")));
+    await waitFor(() => expect(options()[0]).toBe("/mine-one"));
+    press("Enter");
+    expect(field()).toHaveValue("/mine-one ");
+  });
+
+  it("says the owner of a name two owners have, and sends the one chosen", async () => {
+    const onSend = vi.fn();
+    mocks.skills.mockResolvedValue(groups(skill("mine", "tone", "personal"), skill("theirs", "tone", "org")));
+    wrap(<Box onSend={onSend} />);
+    type("say it /ton");
+    await waitFor(() => expect(results()).toHaveLength(3));
+    expect(options().slice(0, 2)).toEqual(["/toneMine", "/toneOrganisation"]);
+    fireEvent.click(results()[1]!);
+    press("Enter");
+    expect(onSend).toHaveBeenCalledWith("say it /tone", { files: [], images: [], mentions: [{ kind: "skill", ref: "theirs", title: "tone" }] });
+  });
+
+  it("says what a skill is when there is none, and leads to the person's skills", async () => {
+    mocks.skills.mockResolvedValue({ groups: [] });
+    wrap(<Box />);
+    type("/");
+    fireEvent.click(await screen.findByRole("button", { name: "Create one with Ask" }));
+    expect(field()).toHaveValue("Create a skill that ");
+    type("/");
+    fireEvent.click(screen.getByRole("option", { name: "Manage my skills" }));
+    expect(mocks.push).toHaveBeenCalledWith("/skills?scope=mine");
+    expect(field()).toHaveValue("");
+  });
+
+  it("writes a gesture about an object up to the @, where the list opens", async () => {
+    wrap(<Box />);
+    type("/expl");
+    press("Enter");
+    expect(field()).toHaveValue("Explain @");
+    await waitFor(() => expect(results()).toHaveLength(2));
+  });
+
+  it("stays plain text for a path, an unknown command, or later in a message", () => {
+    const onSend = vi.fn();
+    wrap(<Box onSend={onSend} />);
+    for (const text of ["/home/x", "/nothing", "see /ticket"]) {
+      type(text);
+      expect(screen.queryByRole("listbox")).toBeNull();
+    }
+    type("/home/x");
+    press("Enter");
+    expect(onSend).toHaveBeenCalledWith("/home/x");
+  });
+
+  it("writes a sentence without sending it, and Research only turns its switch on", () => {
+    const onSend = vi.fn();
+    wrap(<Box onSend={onSend} />);
+    type("/blo");
+    press("Enter");
+    expect(field()).toHaveValue("What is blocked, and why?");
+    expect(onSend).not.toHaveBeenCalled();
+    type("/res");
+    press("Enter");
+    expect(field()).toHaveValue("");
+    expect(screen.getByRole("button", { name: "Remove Research" })).toBeInTheDocument();
+  });
+
+  it("is said in the person's language, and an accent need not be typed", () => {
+    localStorage.setItem(LOCALE_KEY, "fr");
+    wrap(<Box />);
+    type("/resu");
+    expect(options()).toEqual(["/résuméRésume "]); // lang: fr-ok
   });
 });
 
