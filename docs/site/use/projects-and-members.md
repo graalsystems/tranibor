@@ -142,6 +142,11 @@ A project role **adds** to the organisation role: someone who is a developer of 
 at least a developer on every project. To give someone less on one project, give them less on the
 organisation.
 
+To open nothing by default, give a person **Member, no project** on the organisation: they have their space
+and their discussions, read the knowledge bases open to the whole organisation, and see no team project.
+Then give them a role on each project they work on. Roles on a project are given one by one: an identity
+provider's groups do not give them.
+
 ### Groups
 
 People also carry groups from your identity provider, read at each sign-in. Workflows address their

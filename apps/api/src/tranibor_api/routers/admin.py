@@ -369,6 +369,9 @@ async def add_member(org: str, body: MembershipUpsert, session: Db, principal: M
     # read as a project-scoped administrator, which RBAC does not have (S30-06).
     if body.project_slug and body.role == Role.ORG_ADMIN:
         raise unprocessable("`org_admin` is a role of the organisation, not of a project")
+    # `member` says a person belongs to the organisation: on a project it would open nothing (ADR 0372).
+    if body.project_slug and body.role == Role.MEMBER:
+        raise unprocessable("`member` is a role of the organisation, not of a project")
     # A member's space gives `space_owner`; no membership holds it (ADR 0348 §4).
     if body.role == Role.SPACE_OWNER:
         raise unprocessable("`space_owner` is given by a member's own space, never by a membership")

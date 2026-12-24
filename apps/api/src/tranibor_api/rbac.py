@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""RBAC: five roles, an explicit permission matrix (`contributor` and `approver` since ADR 0181 C1)."""
+"""RBAC: six roles, an explicit permission matrix (`contributor` and `approver` since ADR 0181 C1)."""
 
 from __future__ import annotations
 
@@ -66,6 +66,10 @@ class Permission(StrEnum):
 
 
 ROLE_PERMISSIONS: dict[Role, frozenset[Permission]] = {
+    # Belongs to the organisation and to no team project (ADR 0372): their own space and discussions, which
+    # `space_owner` and the audiences give, and whatever a role on a project opens. Held on the organisation
+    # only; without `project:read`, so it opens no project.
+    Role.MEMBER: frozenset({Permission.MEMBER_READ, Permission.AGENT_CREATE_PERSONAL}),
     Role.VIEWER: frozenset({Permission.PROJECT_READ, Permission.MEMBER_READ}),
     Role.CONTRIBUTOR: frozenset(
         {

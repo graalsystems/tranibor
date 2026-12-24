@@ -26,6 +26,8 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any
 
+from tranibor_contracts import Role
+
 from ..rbac import Permission, Principal
 from ..services.human_groups import groups_for_org
 
@@ -84,16 +86,22 @@ def _member_of(principal: Principal, org: str) -> bool:
     return org in principal.org_roles or any(key.startswith(f"{org}/") for key in principal.project_roles)
 
 
+def _belongs(principal: Principal, org: str) -> bool:
+    """Who a base open to the whole organisation is for: whoever reads it, and a `member`, who belongs to
+    the organisation and to no project (ADR 0372)."""
+    return principal.can(Permission.PROJECT_READ, org) or principal.org_roles.get(org) is Role.MEMBER
+
+
 def _reaches(principal: Principal, org: str, base: Any) -> bool:
     """Reading through the base's reach (scope), which `restricted` withdraws."""
     if getattr(base, "restricted", False):
         return False
     if base.scope == "org":
-        return principal.can(Permission.PROJECT_READ, org)
+        return _belongs(principal, org)
     if base.scope == "projects":
         return any(principal.can(Permission.PROJECT_READ, org, project) for project in base.projects or [])
     if base.scope == "groups":
-        return principal.can(Permission.PROJECT_READ, org) and bool(
+        return _belongs(principal, org) and bool(
             groups_for_org(principal.groups, org) & set(base.groups or [])
         )
     return False
