@@ -1,0 +1,109 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 992 636" width="992" height="636" role="img" aria-labelledby="title desc">
+  <title id="title">The architecture of Tranibor</title>
+  <desc id="desc">Trackers, people and other systems reach the API. The API stores state and evidence in PostgreSQL and an object store, and signals the orchestrator, which runs on Temporal and never calls a model. The orchestrator starts one disposable sandbox per step. In it the runner drives the agent over ACP, holds the keys, sends model calls to the LiteLLM gateway under a capped key, and tool calls, results and evidence to the API. The agent holds no credential.</desc>
+  <style>
+    /* One file for both themes: the drawing paints its own ground, so it stays readable whichever applies. */
+    svg {
+      --ground: #ffffff; --line: #d5dbe5; --ink: #111827; --soft: #566074; --flow: #64748b; --card: #ffffff;
+      --people: #b45309; --people-bg: #fff7ea; --agents: #3454d1; --agents-bg: #f0f4ff;
+      --platform: #0f766e; --platform-bg: #ecfaf6; --plain-bg: #f6f8fb;
+    }
+    @media (prefers-color-scheme: dark) {
+      svg {
+        --ground: #0d1220; --line: #2b3448; --ink: #eef2fa; --soft: #a4afc3; --flow: #8995ab; --card: #161d2e;
+        --people: #f5b04c; --people-bg: #201a14; --agents: #8caeff; --agents-bg: #131b33;
+        --platform: #4fd1b5; --platform-bg: #0f2023; --plain-bg: #121829;
+      }
+    }
+    text { font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; fill: var(--ink); }
+    .ground { fill: var(--ground); stroke: var(--line); }
+    .title { font-size: 16px; font-weight: 650; }
+    .sub { font-size: 13.5px; fill: var(--soft); }
+    .head { font-size: 16px; font-weight: 700; }
+    .label { font-size: 13px; fill: var(--soft); }
+    .card { fill: var(--card); stroke-width: 1.5; }
+    .flow { fill: none; stroke: var(--flow); stroke-width: 2; stroke-linejoin: round; }
+    .back { stroke-dasharray: 5 5; }
+    .tip { fill: var(--flow); }
+    .rule { stroke: var(--line); stroke-dasharray: 2 5; stroke-linecap: round; stroke-width: 1.5; }
+    .icon { fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    .people { stroke: var(--people); } .agents { stroke: var(--agents); } .platform { stroke: var(--platform); } .plain { stroke: var(--line); }
+    .on-people { fill: var(--people); } .on-agents { fill: var(--agents); } .on-platform { fill: var(--platform); }
+    .bg-people { fill: var(--people-bg); } .bg-agents { fill: var(--agents-bg); } .bg-platform { fill: var(--platform-bg); } .bg-plain { fill: var(--plain-bg); }
+  </style>
+  <defs>
+    <marker id="tip" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path class="tip" d="M0 0 10 5 0 10z"/></marker>
+    <symbol id="person" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 20.5c.8-4 4-6 8-6s7.2 2 8 6"/></symbol>
+    <symbol id="agent" viewBox="0 0 24 24"><rect x="4" y="8" width="16" height="12" rx="3.5"/><path d="M12 8V4M9 13v2M15 13v2M1.5 13v3M22.5 13v3"/><circle cx="12" cy="3" r="1"/></symbol>
+    <symbol id="shield" viewBox="0 0 24 24"><path d="M12 2.5 20 5.5V11c0 5.2-3.300 8.700-8 10.5C7.300 19.700 4 16.2 4 11V5.5zM8.5 11.800l2.5 2.5 4.600-4.800"/></symbol>
+  </defs>
+  <rect class="ground" x=".5" y=".5" width="991" height="635" rx="16"/>
+  <rect class="bg-platform platform" x="24" y="178" width="944" height="166" rx="16" stroke-opacity=".45"/>
+  <text class="head on-platform" x="44" y="208">Tranibor</text>
+  <text class="label" x="948" y="208" text-anchor="end">always on</text>
+  <rect class="bg-agents agents" x="352" y="430" width="616" height="182" rx="16" stroke-opacity=".45"/>
+  <text class="head on-agents" x="372" y="460">Sandbox</text>
+  <text class="label" x="948" y="460" text-anchor="end">one per step, then thrown away</text>
+
+  <rect class="card plain" x="44" y="24" width="248" height="84" rx="12"/>
+  <text class="title" x="64" y="62">Trackers</text>
+  <text class="sub" x="64" y="83">GitHub, Jira, GitLab</text>
+  <rect class="card people" x="372" y="24" width="248" height="84" rx="12"/>
+  <rect class="on-people" x="372" y="38" width="4" height="56" rx="2"/>
+  <text class="title" x="392" y="52.5">People</text>
+  <text class="sub" x="392" y="73.5">console, terminal, phone,</text>
+  <text class="sub" x="392" y="92.5">coding assistant</text>
+  <rect class="card plain" x="700" y="24" width="248" height="84" rx="12"/>
+  <text class="title" x="720" y="62">Other systems</text>
+  <text class="sub" x="720" y="83">REST API, agent to agent (A2A)</text>
+  <rect class="card platform" x="44" y="224" width="248" height="96" rx="12"/>
+  <rect class="on-platform" x="44" y="238" width="4" height="68" rx="2"/>
+  <text class="title" x="64" y="258.5">State and evidence</text>
+  <text class="sub" x="64" y="279.5">PostgreSQL</text>
+  <text class="sub" x="64" y="298.5">object store for files</text>
+  <rect class="card platform" x="372" y="224" width="248" height="96" rx="12"/>
+  <rect class="on-platform" x="372" y="238" width="4" height="68" rx="2"/>
+  <text class="title" x="392" y="258.5">API</text>
+  <text class="sub" x="392" y="279.5">identity, decisions, tools,</text>
+  <text class="sub" x="392" y="298.5">costs, live follow-up</text>
+  <rect class="card platform" x="700" y="224" width="248" height="96" rx="12"/>
+  <rect class="on-platform" x="700" y="238" width="4" height="68" rx="2"/>
+  <text class="title" x="720" y="258.5">Orchestrator</text>
+  <text class="sub" x="720" y="279.5">Temporal: picks the next step,</text>
+  <text class="sub" x="720" y="298.5">never calls a model</text>
+  <rect class="card plain" x="44" y="476" width="248" height="112" rx="12"/>
+  <text class="title" x="64" y="518.5">Model gateway</text>
+  <text class="sub" x="64" y="539.5">LiteLLM: one capped key</text>
+  <text class="sub" x="64" y="558.5">per run, any provider</text>
+  <rect class="card agents" x="372" y="476" width="248" height="112" rx="12"/>
+  <rect class="on-agents" x="372" y="490" width="4" height="84" rx="2"/>
+  <text class="title" x="392" y="509">Runner</text>
+  <text class="sub" x="392" y="530">holds the keys and the token,</text>
+  <text class="sub" x="392" y="549">applies the guard rails,</text>
+  <text class="sub" x="392" y="568">runs the tests itself</text>
+  <rect class="card agents" x="700" y="476" width="248" height="112" rx="12"/>
+  <rect class="on-agents" x="700" y="490" width="4" height="84" rx="2"/>
+  <text class="title" x="720" y="509">Agent</text>
+  <text class="sub" x="720" y="530">Claude Code, Codex, Goose,</text>
+  <text class="sub" x="720" y="549">or your own;</text>
+  <text class="sub" x="720" y="568">holds no credential</text>
+
+  <path class="flow" d="M168 108V144H824V108"/>
+  <path class="flow" d="M496 108V222" marker-end="url(#tip)"/>
+  <text class="label" x="180" y="132">webhooks</text>
+  <text class="label" x="508" y="132">requests, decisions</text>
+  <text class="label" x="812" y="132" text-anchor="end">requests</text>
+  <path class="flow" d="M372 272H294" marker-end="url(#tip)"/>
+  <text class="label" x="332" y="262" text-anchor="middle">stores</text>
+  <path class="flow" d="M620 272H698" marker-end="url(#tip)"/>
+  <text class="label" x="660" y="262" text-anchor="middle">signals</text>
+  <path class="flow" d="M824 320V428" marker-end="url(#tip)"/>
+  <text class="label" x="812" y="392" text-anchor="end">starts a sandbox</text>
+  <path class="flow" d="M496 476V322" marker-end="url(#tip)"/>
+  <text class="label" x="484" y="392" text-anchor="end">tool calls, results, evidence</text>
+  <path class="flow" d="M622 532H698" marker-start="url(#tip)" marker-end="url(#tip)"/>
+  <text class="label" x="660" y="522" text-anchor="middle">ACP</text>
+  <path class="flow" d="M372 532H294" marker-end="url(#tip)"/>
+  <text class="label" x="322" y="506" text-anchor="middle">model</text>
+  <text class="label" x="322" y="522" text-anchor="middle">calls</text>
+</svg>
