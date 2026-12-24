@@ -39,6 +39,7 @@ administrators see team totals only.
 - An administrator can count how often personal gestures happen, not who made them, through the platform.
 - It is a mask, not a secret: the database, the SIEM export, the hash of a chained entry, and rows about shared
   things that name a discussion can all say who. The cost report grouped by `person` (ADR 0344 §9) still names
-  people and their spend; this decision does not change it.
+  people and their spend; this decision does not change it, nor the list of members' spaces with each one's
+  amounts and counts (ADR 0348 §7).
 - A discussion has no sharing and no switch for its tools, so there is no row for either.
 - The guard does not prove that a row is written on every path, nor that it says enough.

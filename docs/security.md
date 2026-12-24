@@ -844,7 +844,8 @@ erased with it are personal too, and their names are not shown to anybody else.
 - a gesture that changes something shared keeps its author (an action confirmed, an artifact shared), and some of
   those rows name the discussion they came from;
 - the cost report grouped by `person` (ADR 0344) still shows each person's spend to whoever reads the
-  organisation's costs. The team totals below name nobody; that report does.
+  organisation's costs. The list of members' spaces (ADR 0348 §7) shows the organisation's administrator each member's
+  amounts and counts, never content. The team totals below name nobody; those two do.
 
 `GET /orgs/{org}/assistant-usage` (`audit:read`) gives team totals of the discussions, per month and per group or
 project: discussions, turns, how many people, cost. A figure about fewer than five people is withheld, and so is
