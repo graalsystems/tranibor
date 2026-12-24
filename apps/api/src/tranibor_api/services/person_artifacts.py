@@ -2897,3 +2897,42 @@ async def hand_over_artifacts(session: AsyncSession, tally: Tally, source: str, 
         key=("work_item_id", "name"),
         conflict_keeps=True,
     )
+
+
+#: (person, artifact, when): nothing of an artifact but who did what with one, and on what day.
+Gesture = tuple[str, str, datetime]
+
+
+async def gestures_since(
+    session: AsyncSession, org_id: str, since: datetime
+) -> tuple[list[Gesture], list[Gesture], list[Gesture]]:
+    """For the organisation's totals only (`services.adoption`), read in the platform scope: the artifacts
+    made since `since`, those written again on a later day than they were made, and those first read by
+    someone other than their owner. Ids and dates: no title, no name, no content, and no caller may give one
+    of these rows to a person."""
+    made = await session.execute(
+        select(ArtifactHead.owner_user_id, ArtifactHead.id, ArtifactHead.created_at).where(
+            ArtifactHead.org_id == org_id, ArtifactHead.created_at >= since
+        )
+    )
+    revisions = await session.execute(
+        select(
+            ArtifactHead.owner_user_id, ArtifactHead.id, ArtifactRecord.created_at, ArtifactHead.created_at
+        )
+        .join(ArtifactRecord, ArtifactRecord.head_id == ArtifactHead.id)
+        .where(ArtifactHead.org_id == org_id, ArtifactRecord.version > 1, ArtifactRecord.created_at >= since)
+    )
+    reads = await session.execute(
+        select(ArtifactRead.reader_user_id, ArtifactRead.head_id, ArtifactRead.created_at)
+        .join(ArtifactHead, ArtifactHead.id == ArtifactRead.head_id)
+        .where(
+            ArtifactRead.org_id == org_id,
+            ArtifactRead.created_at >= since,
+            ArtifactRead.reader_user_id != ArtifactHead.owner_user_id,
+        )
+    )
+    return (
+        [(owner, head, at) for owner, head, at in made.tuples()],
+        [(owner, head, at) for owner, head, at, born in revisions.tuples() if at.date() > born.date()],
+        [(reader, head, at) for reader, head, at in reads.tuples()],
+    )

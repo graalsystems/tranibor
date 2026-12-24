@@ -2639,6 +2639,23 @@ the currency and its declared rate, the console's language, who a discussion may
 accounts in projects and tool scripts. A save sends only what changed. The slug is under it. The caps are on
 `/admin/policy-ceiling` (**Administration → Policy ceiling**); `/admin#policy-ceiling` leads there.
 
+### How many people use it
+
+`GET /api/v1/orgs/{org}/adoption` (owners and administrators, `audit:read`) says whether people use the
+platform and come back, **as totals only**: no name and no id, and a figure about fewer than five people is
+`null`, withheld. Nothing new is tracked; it adds up what is already recorded.
+
+- **Active**: a person who did something the audit log holds, or had a turn in a discussion, per day (14),
+  week (12) and month (6), UTC. A sign-in alone is not activity; a member who left is no longer counted.
+- **Cohorts**: by the week people joined (the last eight), how many did something one to four weeks later.
+  A cohort where one to four people did not come back is withheld for that week.
+- **Per month**: answers rated up and down, personal artifacts made, written again on a later day, and first
+  read by someone other than their owner, agents used by someone other than their owner, and steps decided.
+
+What it cannot say: how often an artifact is reopened by its owner (no read is recorded for them), and what
+was pruned from the audit log or erased with a discussion is no longer counted. Totals of overlapping periods
+can be compared with each other; the threshold does not prevent that.
+
 ### Platform
 
 `/admin/platform` (**Administration → Platform**) shows what the deployment can run, in two cards, then lists the gateway keys.
