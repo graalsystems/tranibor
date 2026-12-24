@@ -541,7 +541,7 @@ async def consented_token(session: AsyncSession, connector: OrgConnector, user_i
         except ConsentFailure as refused:
             if refused.code != "invalid_grant":
                 raise IdentityUnavailable(
-                    "the source's authorization server did not renew the person's token"
+                    f"the source's authorization server did not renew the person's token ({refused.code})"
                 ) from refused
             # A concurrent call may have rotated the token while this one waited on the source: the refusal
             # then concerns a token already replaced, not the person's consent. Read what is sealed NOW.
