@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import json
 
+import pytest
 import respx
 from httpx import Response
+from tranibor_adapters.errors import UpstreamError
 from tranibor_adapters.fakes import BudgetExceededError, FakeGateway
 from tranibor_adapters.gateway.litellm import LiteLlmGateway
 
@@ -34,6 +36,27 @@ async def test_litellm_ensure_team_creates_then_updates() -> None:
     assert not update.called
     await gateway.ensure_team("choregos-p1", 40.0)  # exists: the budget is updated, not an error
     assert json.loads(update.calls[0].request.content)["max_budget"] == 40.0
+
+
+@respx.mock
+async def test_litellm_a_team_created_by_another_run_meanwhile_is_updated() -> None:
+    """Seen on LiteLLM 1.108.12: three work items started together, one run failed on this answer."""
+    message = "Unique constraint failed on the fields: (`team_id`)"
+    respx.post(f"{LITELLM}/team/new").mock(return_value=Response(500, json={"error": {"message": message}}))
+    update = respx.post(f"{LITELLM}/team/update").mock(return_value=Response(200, json={}))
+    assert await LiteLlmGateway(LITELLM, "sk").ensure_team("p1", 50.0) == "p1"
+    assert json.loads(update.calls[0].request.content)["max_budget"] == 50.0
+
+
+@respx.mock
+async def test_litellm_another_failure_of_the_team_is_not_hidden() -> None:
+    respx.post(f"{LITELLM}/team/new").mock(
+        return_value=Response(500, json={"error": {"message": "no database"}})
+    )
+    update = respx.post(f"{LITELLM}/team/update").mock(return_value=Response(200, json={}))
+    with pytest.raises(UpstreamError):
+        await LiteLlmGateway(LITELLM, "sk").ensure_team("p1", 50.0)
+    assert not update.called
 
 
 async def test_the_fake_team_cuts_every_key_of_the_project() -> None:
