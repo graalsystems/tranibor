@@ -125,6 +125,7 @@ _KNOWN: dict[str, tuple[StepKind, str, str]] = {
     "write_records": ("file", "Working on the records of {what}", "Worked on the records of {what}"),
     "use_skill": ("read", "Reading a skill", "Used the skill {what}"),
     "find_skill": ("search", "Looking for a skill", "Looked for a skill"),
+    "propose_skill": ("propose", "Preparing a skill", "Prepared a skill"),
     "run_task": ("research", "Starting the task", "Started the task"),
     "launch_status": ("read", "Checking what was started", "Checked what was started"),
 }

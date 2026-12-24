@@ -18,7 +18,7 @@ import type { ConversationAction } from "@/lib/assistants-api";
 
 /** What the person changed on the form, as the confirm route takes it (`ConversationActionConfirmation`). */
 export interface ProposalEdits {
-  title: string;
+  title?: string;
   fields: Record<string, unknown>;
 }
 
@@ -264,6 +264,12 @@ function ReplayOnLastRun({ action }: { action: ConversationAction }) {
   );
 }
 
+/** The project a proposed skill may be kept for, instead of its person alone (S109-11): `target.project`. */
+function skillProject(action: ConversationAction): string | null {
+  const project = action.operation === "create_skill" ? action.target?.project : null;
+  return typeof project === "string" && project !== "" ? project : null;
+}
+
 export function ProposalCard({
   action,
   onConfirm,
@@ -289,6 +295,8 @@ export function ProposalCard({
   const [asking, setAsking] = useState(false);
   const [other, setOther] = useState(false);
   const [text, setText] = useState("");
+  const forProject = skillProject(action);
+  const [scope, setScope] = useState(String(action.arguments?.scope ?? "personal"));
 
   const restricted = preview?.restricted === true || action.tainted_restricted === true;
   const title = preview ? sayTitle(t, locale, preview) : sayPhrase(t, action.summary_phrase, unmarked(action.summary, action.tainted_restricted), locale);
@@ -310,7 +318,11 @@ export function ProposalCard({
   const confirm = () =>
     run(() =>
       onConfirm(
-        form ? { title: formTitle.trim(), fields: Object.fromEntries(Object.entries(values).filter(([, v]) => !isEmpty(v))) } : undefined,
+        form
+          ? { title: formTitle.trim(), fields: Object.fromEntries(Object.entries(values).filter(([, v]) => !isEmpty(v))) }
+          : forProject
+            ? { fields: { scope } }
+            : undefined,
       ),
     );
   const cancel = (reason: string) => run(() => onCancel(reason));
@@ -340,6 +352,18 @@ export function ProposalCard({
       )}
       {preview?.script_change && <ScriptChangeView change={preview.script_change} />}
       {preview?.recipe && <RecipeViewBlock recipe={preview.recipe} />}
+      {forProject && (
+        <div className="mt-3">
+          <Field label={t("proposal.skillOwner")}>
+            {(props) => (
+              <Select {...props} value={scope} disabled={busy} onChange={(e) => setScope(e.target.value)}>
+                <option value="personal">{t("proposal.skillOwnerMe")}</option>
+                <option value="project">{t("proposal.skillOwnerProject", { project: forProject })}</option>
+              </Select>
+            )}
+          </Field>
+        </div>
+      )}
       {form && (
         <fieldset className="mt-3 space-y-2" disabled={busy}>
           <legend className="text-xs text-ink-muted">{t("proposal.formLegend")}</legend>
