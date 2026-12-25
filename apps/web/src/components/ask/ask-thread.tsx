@@ -15,11 +15,12 @@ import { useMessages } from "@/lib/i18n";
 import { hasReport, isResearchProposal } from "@/lib/research";
 import { sayPhrase } from "./phrase";
 import { carriesFiles, Composer, type ComposerHandle } from "./composer";
-import { ComposerAssist, MentionOrg } from "./assist/composer-assist";
+import { ComposerAssist, MentionAbout, MentionOrg } from "./assist/composer-assist";
 import { Mentioned } from "./assist/mentioned";
 import { mentionsIn, type Mention, MENTIONS_MAX } from "@/lib/mentions";
 import { isModelRefusal, ModeChip, useConversationModels, type Choice } from "./mode-chip";
 import { SuggestionChips, useDiscussionSuggestions } from "./suggestions";
+import { focusOfConversation } from "@/lib/ask-focus";
 import { useFocusTicket } from "./use-focus-ticket";
 import { PrepareAnswer } from "./prepare-answer";
 import { DecisionInline } from "./decision-inline";
@@ -459,6 +460,7 @@ export function AskThread({
 
   return (
     <MentionOrg.Provider value={conversation?.org ?? undefined}>
+    <MentionAbout.Provider value={focusOfConversation(conversation)}>
     {/* Dropping and pasting files on the thread are shortcuts; the box's + menu is the keyboard path. */}
     {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions */}
     <div
@@ -657,6 +659,7 @@ export function AskThread({
         }
       />
     </div>
+    </MentionAbout.Provider>
     </MentionOrg.Provider>
   );
 }

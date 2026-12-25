@@ -1,33 +1,35 @@
 // SPDX-License-Identifier: Apache-2.0
-/** `@` names an object and `/` lists six gestures (S63-175, ADR 0361 §4 and §5). */
+/** `@` names any object and `/` lists gestures and skills (S63-175, S109-08 and S109-09; ADR 0361, ADR 0362). */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ComposerAssist } from "@/components/ask/assist/composer-assist";
 import { AskThread } from "@/components/ask/ask-thread";
 import { AskStart } from "@/components/ask/ask-start";
 import { Composer } from "@/components/ask/composer";
 import { handOver, takeHandOver } from "@/lib/ask-handoff";
-import { LOCALE_KEY } from "@/lib/i18n";
 import { mentionsIn, tokenOf, type Mention } from "@/lib/mentions";
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }), usePathname: () => "/ask" }));
 vi.mock("@/lib/session", () => ({ useSession: () => ({ org: "acme", me: { id: "u1", memberships: [] } }) }));
 
 const mocks = vi.hoisted(() => ({
-  search: vi.fn(),
+  mentionables: vi.fn(),
+  skills: vi.fn(),
+  push: vi.fn(),
+  run: vi.fn(),
   workItem: vi.fn(),
   openDiscussion: vi.fn(),
   conversation: vi.fn(),
   conversationActions: vi.fn(),
   streamTurn: vi.fn(),
 }));
-vi.mock("@/lib/search-api", async (original) => ({ ...(await original<typeof import("@/lib/search-api")>()), searchOrganisation: mocks.search }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: mocks.push }), usePathname: () => "/ask" }));
+vi.mock("@/lib/mentionables-api", () => ({ listMentionables: mocks.mentionables }));
+vi.mock("@/lib/usable-skills-api", () => ({ listUsableSkills: mocks.skills }));
 vi.mock("@/lib/ask-api", async (original) => ({ ...(await original<typeof import("@/lib/ask-api")>()), openDiscussion: mocks.openDiscussion }));
 vi.mock("@/lib/api", async (original) => {
   const real = await original<typeof import("@/lib/api")>();
-  return { ...real, api: { ...real.api, workItem: mocks.workItem } };
+  return { ...real, api: { ...real.api, workItem: mocks.workItem, run: mocks.run } };
 });
 vi.mock("@/lib/assistants-api", async (original) => {
   const real = await original<typeof import("@/lib/assistants-api")>();
@@ -40,14 +42,25 @@ vi.mock("@/lib/assistants-api", async (original) => {
 
 const item: Mention = { kind: "work_item", ref: "w1", title: "ACME-12 Export the ledger" };
 const project: Mention = { kind: "project", ref: "billing", title: "Billing API" };
-const found = {
-  q: "ac",
-  groups: [
-    { kind: "project", items: [{ kind: "project", key: "billing", title: "Billing API", detail: "billing" }], more: false },
-    { kind: "work_item", items: [{ kind: "work_item", key: "w1", title: "Export the ledger", detail: "ACME-12 · Open", project: "billing" }], more: false },
-    { kind: "agent", items: [{ kind: "agent", key: "acme-bot", title: "Acme bot" }], more: false },
-  ],
-};
+type Choice = { kind: string; ref: string; title: string; detail?: string; opens?: boolean; project?: string };
+const billing: Choice = { kind: "project", ref: "billing", title: "Billing API", detail: "billing", opens: true };
+const ledger: Choice = { kind: "work_item", ref: "w1", title: "ACME-12 Export the ledger", detail: "Open", project: "billing" };
+const bot: Choice = { kind: "agent", ref: "acme-bot", title: "Acme bot" };
+const file: Choice = { kind: "file", ref: "billing:src/export.py", title: "src/export.py", project: "billing" };
+const CHOICES = [billing, ledger];
+
+/** The route, as far as these scenes need it: names holding the words, one group a kind, files inside a project. */
+function answer(choices: Choice[] = CHOICES) {
+  return async (_org: string, { q, kind, within }: { q: string; kind?: string | null; within?: string | null }) => {
+    const here = within ? [ledger, file] : choices;
+    const held = here.filter((c) => c.title.toLowerCase().includes(q.toLowerCase()) && (!kind || c.kind === kind));
+    const kinds = [...new Set(here.map((c) => c.kind))];
+    return { q, kinds, groups: [...new Set(held.map((c) => c.kind))].map((k) => ({ kind: k, items: held.filter((c) => c.kind === k), more: false })) };
+  };
+}
+
+const skill = (id: string, name: string, scope: "personal" | "project" | "org", description = "") => ({ id, name, scope, description, version: 1, ...(scope === "project" ? { project: "billing" } : {}) });
+const groups = (...skills: ReturnType<typeof skill>[]) => ({ groups: (["personal", "project", "org"] as const).filter((s) => skills.some((k) => k.scope === s)).map((s) => ({ scope: s, items: skills.filter((k) => k.scope === s) })) });
 
 function wrap(ui: React.ReactNode) {
   return render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{ui}</QueryClientProvider>);
@@ -62,13 +75,17 @@ function type(value: string) {
 }
 
 const press = (key: string, more: Record<string, unknown> = {}) => fireEvent.keyDown(field(), { key, ...more });
-const options = () => within(screen.queryByTestId("composer-assist") ?? document.createElement("div")).queryAllByRole("option").map((o) => o.textContent);
+/** The results of the list, the row of kinds left out. */
+const results = () => within(screen.queryByTestId("composer-assist") ?? document.createElement("div")).queryAllByRole("option").filter((o) => !o.hasAttribute("aria-checked"));
+const options = () => results().map((o) => o.textContent);
 
 beforeEach(() => {
   vi.clearAllMocks();
   sessionStorage.clear();
   localStorage.clear();
-  mocks.search.mockResolvedValue(found);
+  mocks.mentionables.mockImplementation(answer());
+  mocks.skills.mockResolvedValue(groups(skill("s1", "bug-triage", "org", "Sorts the incoming reports")));
+  mocks.run.mockResolvedValue({ id: "r1", project_slug: "billing" });
   mocks.conversationActions.mockResolvedValue({ items: [] });
   mocks.workItem.mockResolvedValue({ id: "w1", project_slug: "billing", tracker_key: "ACME-12" });
   mocks.streamTurn.mockResolvedValue(undefined);
@@ -86,23 +103,24 @@ describe("mention tokens", () => {
 describe("@", () => {
   const box = (onSend = vi.fn()) => wrap(<Composer onSend={onSend} assist={ComposerAssist} />);
 
-  it("searches the four kinds, and sends the reference with a readable token", async () => {
+  it("lists what was used last, shows the server's order, and sends the reference with a readable token", async () => {
     const onSend = vi.fn();
+    mocks.mentionables.mockImplementation(answer([bot, ledger, billing]));
     box(onSend);
     type("status of @");
-    expect(screen.getByRole("status")).toHaveTextContent("Type a name");
+    await waitFor(() => expect(results()).toHaveLength(3));
+    expect(mocks.mentionables).toHaveBeenCalledWith("acme", expect.objectContaining({ q: "", limit: 5 }), expect.any(AbortSignal));
     type("status of @ac");
-    await waitFor(() => expect(options()).toHaveLength(2));
-    expect(mocks.search).toHaveBeenCalledWith("acme", "ac", 5, expect.any(AbortSignal));
-    expect(screen.queryByText("Acme bot")).toBeNull();
+    await waitFor(() => expect(results()).toHaveLength(2));
+    expect(options()[0]).toContain("Acme bot");
     expect(screen.getByText("Results: 2")).toHaveAttribute("aria-live", "polite");
     // The text field announces the list, and the arrows move in it.
-    expect(field()).toHaveAttribute("role", "combobox");
-    expect(field()).toHaveAttribute("aria-expanded", "true");
+    expect(field()).not.toHaveAttribute("role");
+    expect(field()).toHaveAttribute("aria-haspopup", "listbox");
     expect(field()).toHaveAttribute("aria-autocomplete", "list");
     expect(field()).toHaveAttribute("aria-controls", screen.getByRole("listbox").id);
     press("ArrowDown");
-    const chosen = within(screen.getByRole("listbox")).getAllByRole("option")[1]!;
+    const chosen = results()[1]!;
     expect(chosen).toHaveAttribute("aria-selected", "true");
     expect(field()).toHaveAttribute("aria-activedescendant", chosen.id);
     press("Enter");
@@ -114,13 +132,121 @@ describe("@", () => {
     expect(onSend).toHaveBeenCalledWith("status of @ACME-12", { files: [], images: [], mentions: [item] });
   });
 
+  it("keeps one kind from the row, by the keys or a press, and from the entry for more", async () => {
+    mocks.mentionables.mockImplementation(async (org: string, query: { q: string; kind?: string }) => {
+      const found = await answer([billing, ledger, bot])(org, query);
+      return { ...found, groups: found.groups.map((g) => ({ ...g, more: g.kind === "agent" && !query.kind })) };
+    });
+    box();
+    type("@");
+    await waitFor(() => expect(results()).toHaveLength(4));
+    // Up from the first result enters the row, left and right move along it, Enter keeps the kind.
+    press("ArrowUp");
+    press("ArrowRight");
+    press("ArrowRight");
+    expect(screen.getByRole("option", { name: "Work items" })).toHaveAttribute("aria-selected", "true");
+    press("Enter");
+    await waitFor(() => expect(results()).toHaveLength(1));
+    expect(mocks.mentionables).toHaveBeenLastCalledWith("acme", expect.objectContaining({ kind: "work_item", limit: 20 }), expect.any(AbortSignal));
+    fireEvent.click(screen.getByRole("option", { name: "All" }));
+    await waitFor(() => expect(results()).toHaveLength(4));
+    fireEvent.click(screen.getByRole("option", { name: "More: Agents" }));
+    await waitFor(() => expect(screen.getByRole("option", { name: "Agents" })).toHaveAttribute("aria-checked", "true"));
+    expect(field()).toHaveValue("@");
+  });
+
+  it("looks inside an object by Tab, the right arrow or its button, and comes back", async () => {
+    box();
+    for (const way of [() => press("Tab"), () => press("ArrowRight"), () => fireEvent.click(screen.getByTestId("look-inside"))]) {
+      type("@bil");
+      await waitFor(() => expect(options()[0]).toContain("Billing API"));
+      way();
+      expect(field()).toHaveValue("@");
+      await waitFor(() => expect(results()).toHaveLength(2));
+      expect(mocks.mentionables).toHaveBeenLastCalledWith("acme", expect.objectContaining({ within: "project:billing", q: "" }), expect.any(AbortSignal));
+      expect(screen.getByRole("option", { name: "Files" })).toBeInTheDocument();
+      expect(screen.getByText(/^Inside Billing API/, { selector: "[aria-live]" })).toBeInTheDocument();
+      press(way.toString().includes("Tab") ? "Backspace" : "ArrowLeft");
+      await waitFor(() => expect(screen.queryByText("Inside Billing API")).toBeNull());
+      type("");
+    }
+    type("@bil");
+    await waitFor(() => expect(options()[0]).toContain("Billing API"));
+    press("Tab");
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    await waitFor(() => expect(screen.queryByText("Inside Billing API")).toBeNull());
+    press("Escape");
+    expect(screen.queryByTestId("composer-assist")).toBeNull();
+  });
+
+  it("follows a name over its spaces while something holds the words", async () => {
+    const onSend = vi.fn();
+    box(onSend);
+    type("@Billing A");
+    await waitFor(() => expect(options()).toHaveLength(1));
+    press("Enter");
+    expect(field()).toHaveValue('@"Billing API" ');
+    expect(onSend).not.toHaveBeenCalled();
+  });
+
+  it("never takes a sentence written after @: Enter sends it, at once and once the answer is there", async () => {
+    const onSend = vi.fn();
+    box(onSend);
+    type("@bil");
+    await waitFor(() => expect(options()).toHaveLength(1));
+    // Before the answer to these words, with the former results still held.
+    type("@bil is this the right one");
+    expect(screen.queryByRole("listbox")).toBeNull();
+    press("Enter");
+    expect(onSend).toHaveBeenLastCalledWith("@bil is this the right one");
+    type("@ledger please");
+    await waitFor(() => expect(mocks.mentionables).toHaveBeenLastCalledWith("acme", expect.objectContaining({ q: "ledger please" }), expect.any(AbortSignal)));
+    await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
+    // Nothing longer is asked for.
+    const calls = mocks.mentionables.mock.calls.length;
+    type("@ledger please check it");
+    await new Promise((done) => setTimeout(done, 400));
+    expect(mocks.mentionables).toHaveBeenCalledTimes(calls);
+    press("Enter");
+    expect(onSend).toHaveBeenLastCalledWith("@ledger please check it");
+  });
+
+  it("leaves Enter to the box after a space, unless the arrows chose", async () => {
+    const onSend = vi.fn();
+    box(onSend);
+    type("@Billing ");
+    await waitFor(() => expect(options()).toHaveLength(1));
+    press("Enter");
+    expect(onSend).toHaveBeenLastCalledWith("@Billing");
+    type("@Billing ");
+    await waitFor(() => expect(options()).toHaveLength(1));
+    press("ArrowDown");
+    press("Enter");
+    expect(field()).toHaveValue('@"Billing API" ');
+    expect(onSend).toHaveBeenCalledTimes(1);
+  });
+
+  it("writes a second object of one name with its kind, so the two never mix", async () => {
+    const onSend = vi.fn();
+    mocks.mentionables.mockImplementation(answer([{ kind: "run", ref: "r1", title: "ACME-12 second attempt" }]));
+    wrap(<Composer onSend={onSend} assist={ComposerAssist} initialMentions={[item]} initial="see @ACME-12 " focusOnMount />);
+    type("see @ACME-12 and @second");
+    // Enter waits for the answer to these words, then picks.
+    await waitFor(() => {
+      press("Enter");
+      expect(field()).toHaveValue("see @ACME-12 and @run:ACME-12 ");
+    });
+    press("Enter");
+    expect(onSend).toHaveBeenCalledWith("see @ACME-12 and @run:ACME-12", { files: [], images: [], mentions: [item, { kind: "run", ref: "r1", title: "ACME-12 second attempt" }] });
+  });
+
   it("does not send a mention whose token was removed", async () => {
     const onSend = vi.fn();
     box(onSend);
     type("@ac");
-    await waitFor(() => expect(options()).toHaveLength(2));
+    await waitFor(() => expect(results()).toHaveLength(1));
     press("Tab");
-    expect(field()).toHaveValue('@"Billing API" ');
+    expect(field()).toHaveValue("@ACME-12 ");
     type("never mind");
     press("Enter");
     expect(onSend).toHaveBeenCalledWith("never mind");
@@ -131,21 +257,21 @@ describe("@", () => {
     type("write to jo@ac");
     expect(screen.queryByTestId("composer-assist")).toBeNull();
     type("@ac");
-    await waitFor(() => expect(options()).toHaveLength(2));
+    await waitFor(() => expect(options()).toHaveLength(1));
     press("Escape");
     expect(screen.queryByTestId("composer-assist")).toBeNull();
     expect(field()).toHaveValue("@ac");
     type("@acm");
     expect(screen.queryByTestId("composer-assist")).toBeNull();
     type("@ac and @ac");
-    await waitFor(() => expect(options()).toHaveLength(2));
-    fireEvent.click(within(screen.getByRole("listbox")).getAllByRole("option")[0]!);
-    expect(field()).toHaveValue('@ac and @"Billing API" ');
+    await waitFor(() => expect(results()).toHaveLength(1));
+    fireEvent.click(results()[0]!);
+    expect(field()).toHaveValue("@ac and @ACME-12 ");
   });
 
   it("never sends on Enter while the list is being filled", () => {
     const onSend = vi.fn();
-    mocks.search.mockReturnValue(new Promise(() => undefined));
+    mocks.mentionables.mockReturnValue(new Promise(() => undefined));
     box(onSend);
     type("@ac");
     press("Enter");
@@ -155,23 +281,41 @@ describe("@", () => {
   it("never sends on Enter while it waits for a name, and never picks a result of the former words", async () => {
     const onSend = vi.fn();
     box(onSend);
+    mocks.mentionables.mockImplementation(answer([]));
     type("ping @");
     press("Enter");
     expect(onSend).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.getByTestId("assist-status")).toHaveTextContent("Type a name"));
+    mocks.mentionables.mockImplementation(answer());
     type("ping @ac");
-    await waitFor(() => expect(options()).toHaveLength(2));
+    await waitFor(() => expect(options()).toHaveLength(1));
     type("ping @acz");
     press("Enter");
     expect(field()).toHaveValue("ping @acz");
+    press("Tab");
+    expect(field()).toHaveValue("ping @acz");
     expect(onSend).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["nothing to list", answer([]), "Type a name"],
+    ["a failed search", async () => Promise.reject(new Error("down")), "The search failed. Keep typing"],
+  ])("gives Enter back to the box on %s", async (_what, served, said) => {
+    const onSend = vi.fn();
+    box(onSend);
+    mocks.mentionables.mockImplementation(served);
+    type("mail me @");
+    await waitFor(() => expect(screen.getByTestId("assist-status")).toHaveTextContent(said));
+    press("Enter");
+    expect(onSend).toHaveBeenCalledTimes(1);
   });
 
   it("sends one object of a name when another of the same name left the text", async () => {
     const onSend = vi.fn();
     const base: Mention = { kind: "knowledge_base", ref: "kb", title: "Billing API" };
     wrap(<Composer onSend={onSend} assist={ComposerAssist} initialMentions={[base]} initial="" />);
-    type("@ac");
-    await waitFor(() => expect(options()).toHaveLength(2));
+    type("@bil");
+    await waitFor(() => expect(options()).toHaveLength(1));
     press("Enter");
     press("Enter");
     expect(onSend).toHaveBeenCalledWith('@"Billing API"', { files: [], images: [], mentions: [project] });
@@ -180,7 +324,7 @@ describe("@", () => {
   it("leaves the keys to an input method while it composes", async () => {
     box();
     type("@ac");
-    await waitFor(() => expect(options()).toHaveLength(2));
+    await waitFor(() => expect(options()).toHaveLength(1));
     press("Enter", { isComposing: true });
     expect(field()).toHaveValue("@ac");
   });
@@ -190,9 +334,9 @@ describe("@", () => {
     wrap(<Composer onSend={vi.fn()} assist={ComposerAssist} initialMentions={many} initial={many.map(tokenOf).join(" ")} />);
     const text = `${field().value} @ac`;
     type(text);
-    await waitFor(() => expect(options()).toHaveLength(2));
+    await waitFor(() => expect(options()).toHaveLength(1));
     press("Enter");
-    expect(screen.getByRole("status")).toHaveTextContent("ten objects at most");
+    expect(screen.getByTestId("assist-status")).toHaveTextContent("ten objects at most");
     expect(field()).toHaveValue(text);
   });
 
@@ -214,67 +358,20 @@ describe("@", () => {
     fireEvent.click(screen.getByRole("menuitem", { name: "Mention an object" }));
     return waitFor(() => {
       expect(field()).toHaveValue("about @");
-      expect(screen.getByRole("status")).toHaveTextContent("Type a name");
+      expect(results()).toHaveLength(2);
     });
   });
 
   it("keeps its mentions with the unsent text, and takes them back with a refused message", async () => {
     const onSend = vi.fn();
     const first = wrap(<Composer onSend={onSend} assist={ComposerAssist} kept="c9" />);
-    type("@ac");
-    await waitFor(() => expect(options()).toHaveLength(2));
+    type("@bil");
+    await waitFor(() => expect(options()).toHaveLength(1));
     press("Enter");
     first.unmount();
     wrap(<Composer onSend={onSend} assist={ComposerAssist} kept="c9" />);
     press("Enter");
     expect(onSend).toHaveBeenCalledWith('@"Billing API"', { files: [], images: [], mentions: [project] });
-  });
-});
-
-describe("/", () => {
-  function Box({ onSend = vi.fn() }: { onSend?: (text: string) => void }) {
-    const [on, setOn] = useState(false);
-    return <Composer onSend={onSend} assist={ComposerAssist} research={{ on, onChange: setOn }} />;
-  }
-
-  it("lists six gestures at the start of an empty message, filtered as one types", () => {
-    wrap(<Box />);
-    type("/");
-    expect(within(screen.getByRole("listbox")).getAllByRole("option")).toHaveLength(6);
-    type("/s");
-    expect(options()).toEqual(["/summarySummarise "]);
-  });
-
-  it("stays plain text for a path, an unknown command, or later in a message", () => {
-    const onSend = vi.fn();
-    wrap(<Box onSend={onSend} />);
-    for (const text of ["/home/x", "/nothing", "see /ticket"]) {
-      type(text);
-      expect(screen.queryByRole("listbox")).toBeNull();
-    }
-    type("/home/x");
-    press("Enter");
-    expect(onSend).toHaveBeenCalledWith("/home/x");
-  });
-
-  it("writes a sentence without sending it, and Research only turns its switch on", () => {
-    const onSend = vi.fn();
-    wrap(<Box onSend={onSend} />);
-    type("/blo");
-    press("Enter");
-    expect(field()).toHaveValue("What is blocked, and why?");
-    expect(onSend).not.toHaveBeenCalled();
-    type("/res");
-    press("Enter");
-    expect(field()).toHaveValue("");
-    expect(screen.getByRole("button", { name: "Remove Research" })).toBeInTheDocument();
-  });
-
-  it("is said in the person's language, and an accent need not be typed", () => {
-    localStorage.setItem(LOCALE_KEY, "fr");
-    wrap(<Box />);
-    type("/resu");
-    expect(options()).toEqual(["/résuméRésume "]); // lang: fr-ok
   });
 });
 
@@ -298,6 +395,27 @@ describe("in a discussion", () => {
     await waitFor(() => expect(bubble.querySelector('a[href="/p/billing/items/w1"]')).toHaveTextContent("@ACME-12"));
     expect(bubble).not.toHaveTextContent("Objects this message");
     expect(screen.getByTestId("answer").querySelector("a")).toBeNull();
+  });
+
+  it("links a kind with a page, draws a skill with its version, and leaves the others plain", async () => {
+    const mentions = [
+      { kind: "run", ref: "r1", title: "ACME-12 again" },
+      { kind: "skill", ref: "s1", title: "bug-triage", version: 3 },
+      { kind: "workflow", ref: "billing/delivery", title: "delivery" },
+      { kind: "discussion", ref: "c7", title: "Plan" },
+      { kind: "plugin", ref: "coaching", title: "coaching" },
+      { kind: "finding", ref: "f1", title: "Gap" },
+      { kind: "not_yet_known", ref: "z", title: "Later" },
+    ];
+    const content = "/bug-triage on @ACME-12 @delivery @Plan @coaching @Gap @Later";
+    wrap(<AskThread id="c1" conversation={{ ...(said as object), messages: [{ role: "user", content, mentions }] } as never} />);
+    await waitFor(() => expect(screen.getByRole("link", { name: "@ACME-12" })).toHaveAttribute("href", "/p/billing/runs/r1"));
+    expect(screen.getByRole("link", { name: "@delivery" })).toHaveAttribute("href", "/p/billing/workflows/delivery");
+    expect(screen.getByRole("link", { name: "@Plan" })).toHaveAttribute("href", "/ask/c7");
+    expect(screen.getByRole("link", { name: "@coaching" })).toHaveAttribute("href", "/library/plugins/coaching");
+    expect(screen.queryByRole("link", { name: "@Gap" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "@Later" })).toBeNull();
+    expect(screen.getByTestId("skill-chip")).toHaveTextContent("/bug-triagev3");
   });
 
   it("leaves a plain token when the work item cannot be read", async () => {
@@ -365,12 +483,40 @@ describe("in a discussion", () => {
   });
 });
 
+describe("the addresses asked for", () => {
+  // The real clients, not the doubles above: an ingress logs every address, so what is typed goes in the body.
+  it("never hold a word the person typed", async () => {
+    const real = {
+      mentionables: (await vi.importActual<typeof import("@/lib/mentionables-api")>("@/lib/mentionables-api")).listMentionables,
+      skills: (await vi.importActual<typeof import("@/lib/usable-skills-api")>("@/lib/usable-skills-api")).listUsableSkills,
+    };
+    const sent = vi.fn(async (url: string, init?: RequestInit) => {
+      void url;
+      void init;
+      return new Response(JSON.stringify({ groups: [], kinds: [] }), { headers: { "content-type": "application/json" } });
+    });
+    vi.stubGlobal("fetch", sent);
+    try {
+      await real.mentionables("acme", { q: "salary review", project: "billing", within: "project:billing" });
+      await real.skills("acme", { q: "salary", project: "billing" });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(sent).toHaveBeenCalledTimes(2);
+    for (const [url, init] of sent.mock.calls) {
+      expect(url).not.toMatch(/salary|billing|\?/);
+      expect(init).toMatchObject({ method: "POST" });
+      expect(init?.body).toContain("salary");
+    }
+  });
+});
+
 describe("on the home", () => {
   it("hands the mentions over to the discussion's first message", async () => {
     mocks.openDiscussion.mockResolvedValue({ id: "c3", messages: [] });
     wrap(<AskStart />);
-    type("@ac");
-    await waitFor(() => expect(options()).toHaveLength(2));
+    type("@bil");
+    await waitFor(() => expect(options()).toHaveLength(1));
     press("Enter");
     press("Enter");
     await waitFor(() => expect(mocks.openDiscussion).toHaveBeenCalled());

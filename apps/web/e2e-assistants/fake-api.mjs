@@ -236,6 +236,38 @@ createServer(async (req, res) => {
       ],
     });
   }
+  // `@` and `/` in the box of a discussion (ADR 0362): as the API, names holding the words, grouped by kind.
+  // Both are reads sent as a POST, so that no typed word is in an address: a GET is refused.
+  if (/^\/orgs\/[^/]+\/(mentionables|usable-skills)$/.test(path) && req.method !== "POST") return json(res, 405, { detail: "method not allowed" });
+  if (/^\/orgs\/[^/]+\/mentionables$/.test(path)) {
+    const q = payload?.q ?? "";
+    const kind = payload?.kind;
+    const offered = [
+      { kind: "project", ref: "billing", title: "Acme billing", detail: "billing", opens: true },
+      { kind: "work_item", ref: "w-7", title: "HR-7 Review of Ada", detail: "doing", project: "people" },
+      { kind: "run", ref: "r-7", title: "HR-7 second attempt", project: "people" },
+      { kind: "workflow", ref: "people/review", title: "review", project: "people" },
+      { kind: "artifact", ref: "art-1", title: "Acme month-end report", layout: "document" },
+      { kind: "knowledge_base", ref: "handbook", title: "Acme handbook", opens: true },
+      { kind: "document", ref: "doc-1", title: "Leave policy" },
+      { kind: "agent", ref: "coach-agent", title: "Coach agent", detail: "Prepares one-to-ones" },
+      { kind: "assistant", ref: "coach", title: "Coach" },
+      { kind: "skill", ref: "sk-1", title: "release-notes" },
+      { kind: "connector", ref: "acme-jira", title: "acme-jira" },
+      { kind: "member", ref: "u-ada", title: "Ada Acme" },
+      { kind: "group", ref: "g-1", title: "Acme finance" },
+      { kind: "discussion", ref: "c1", title: "Credit notes plan" },
+      { kind: "automation", ref: "schedule:a1", title: "Weekly check" },
+      { kind: "decision", ref: "d-1", title: "Approve the export" },
+      { kind: "finding", ref: "f-1", title: "Missing test" },
+      { kind: "plugin", ref: "coaching", title: "coaching" },
+    ].filter((c) => c.title.toLowerCase().includes(q.toLowerCase()) && (!kind || c.kind === kind));
+    return json(res, 200, { q, kinds: [...new Set(offered.map((c) => c.kind))], groups: offered.map((c) => ({ kind: c.kind, items: [c], more: false })) });
+  }
+  if (/^\/orgs\/[^/]+\/usable-skills$/.test(path)) {
+    const skill = (scope, id, name, more = {}) => ({ scope, items: [{ id, name, scope, description: `The ${name} of ${scope}`, version: 1, ...more }] });
+    return json(res, 200, { groups: [skill("personal", "sk-my-summary", "weekly-summary"), skill("project", "sk-1", "release-notes", { project: "billing" }), skill("org", "sk-tone", "house-tone")] });
+  }
   if (path === "/orgs/acme/plugins") return json(res, 200, { items: [{ name: "coaching", version: "1.0.0" }] });
   if (path === "/orgs/acme/plugins/coaching/assistants") return json(res, 200, shipped);
   if (path === "/me/conversations/c1/messages") {

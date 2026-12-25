@@ -122,8 +122,6 @@ NO_CLIENT_YET: dict[str, str] = {
     "/orgs/{org}/assistant-usage": "team totals of the assistants' discussions (ADR 0359) are API-only: "
     "the console's JavaScript budget left no room for a card",
     # S109-02 (ADR 0362): the contract lands first; the console's story named calls it and removes the entry.
-    "/orgs/{org}/mentionables": "S109-08 calls it from the console",
-    "/orgs/{org}/usable-skills": "S109-09 calls it from the console",
     "/orgs/{org}/ask-skills": "S109-10 calls it from the console",
     "/orgs/{org}/scoped-skills": "S109-10 calls it from the console",
     "/orgs/{org}/scoped-skills/import": "S109-10 calls it from the console",

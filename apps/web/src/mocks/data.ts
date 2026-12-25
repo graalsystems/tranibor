@@ -10,6 +10,7 @@ import devComplex from "./dev-complex.json";
 import { agentSocialApi } from "./agent-social";
 import { pageOf } from "./paging";
 import { agentReleasesApi, applyPolicy, decorateAgent, savedRevision, touchAgent } from "./agent-releases";
+import { mockMentionables, mockUsableSkills } from "./mentionables";
 import type {
   Action,
   Agent,
@@ -4608,6 +4609,9 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
   const method = (init.method ?? "GET").toUpperCase();
   await new Promise((resolve) => setTimeout(resolve, 40));
   const body: unknown = typeof init.body === "string" ? JSON.parse(init.body) : undefined;
+  // `@` and `/` in the box of a discussion (ADR 0362): reads sent as a POST, what is typed in the body.
+  const offered = /^\/orgs\/[^/]+\/(mentionables|usable-skills)$/.exec(path);
+  if (method === "POST" && offered) return (offered[1] === "mentionables" ? mockMentionables(body ?? {}) : mockUsableSkills(body ?? {})) as T;
   if (method !== "GET") recordWrite(method, path, body);
   const procedures = proceduresApi(method, path);
   if (procedures !== undefined) return procedures as T;

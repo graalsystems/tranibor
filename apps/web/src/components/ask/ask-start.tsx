@@ -14,7 +14,7 @@ import type { ConversationUpdate } from "@tranibor/contracts/api";
 import { isModelRefusal, ModeChip, useConversationModels, type Choice } from "./mode-chip";
 import { SuggestionChips } from "./suggestions";
 import { Composer, type ComposerHandle, type ComposerSendOptions } from "./composer";
-import { ComposerAssist } from "./assist/composer-assist";
+import { ComposerAssist, MentionAbout } from "./assist/composer-assist";
 import { usePendingFiles } from "./use-pending-files";
 import { useMessages, type MessageKey } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
@@ -142,27 +142,29 @@ export function AskStart({ variant = "page", focus = EVERYTHING, controls }: Ask
           {name ? t("ask.home.hello", { name }) : t("ask.home.helloAnonymous")}
         </h1>
       )}
-      <Composer
-        ref={composer}
-        variant="start"
-        assist={ComposerAssist}
-        glow={hero}
-        focusOnMount
-        kept={org ? `start.${hero ? "home" : "ask"}:${org}` : undefined}
-        keepWhileSending
-        locked={opening}
-        files={{ pending: files }}
-        research={{ on: research, onChange: setResearch }}
-        sources={{ disabled: opening }}
-        placeholder={t("ask.home.placeholder")}
-        onSend={start}
-        tools={
-          <>
-            <ModeChip models={models.data} {...choice} disabled={opening} onChange={(change) => setChoice((now) => ({ ...now, ...change }))} />
-            {controls}
-          </>
-        }
-      />
+      <MentionAbout.Provider value={focus}>
+        <Composer
+          ref={composer}
+          variant="start"
+          assist={ComposerAssist}
+          glow={hero}
+          focusOnMount
+          kept={org ? `start.${hero ? "home" : "ask"}:${org}` : undefined}
+          keepWhileSending
+          locked={opening}
+          files={{ pending: files }}
+          research={{ on: research, onChange: setResearch }}
+          sources={{ disabled: opening }}
+          placeholder={t("ask.home.placeholder")}
+          onSend={start}
+          tools={
+            <>
+              <ModeChip models={models.data} {...choice} disabled={opening} onChange={(change) => setChoice((now) => ({ ...now, ...change }))} />
+              {controls}
+            </>
+          }
+        />
+      </MentionAbout.Provider>
       {opening && (
         <p role="status" className="text-center text-sm text-ink-muted">
           {t("ask.home.opening")}
