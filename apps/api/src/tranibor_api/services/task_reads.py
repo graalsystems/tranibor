@@ -31,6 +31,10 @@ person's mode too: called in its own identity FOR the owner, their token on the 
 it only under a delegation, whose person's token then travels. An operation an administrator granted to the
 owner's automations (`automation_grants`, ADR 0334 §10) is called in the connector's own identity, by hand or
 on the schedule: the grant, checked before the call (`recipe_tools.check_grant`), is the standing permission.
+
+A run its schedule started also stays within the organisation's policy (S108-02, ADR 0356,
+`scheduled_reads`): a read in the person's name that is `forbidden`, or of a connector kept off schedules, is
+refused `forbidden_by_policy` or `connector_off_schedule` and the schedule stops.
 """
 
 from __future__ import annotations
@@ -54,6 +58,7 @@ from ..db.models import (
     User,
     WorkItem,
 )
+from ..schemas.delegations import ScheduleRefusedRead
 from . import assistant_delegations, member_secrets
 from .assistant_delegations import DelegationRefused
 from .assistant_memory import subjects_in
@@ -295,6 +300,40 @@ async def _stop_subscription(session: AsyncSession, item: WorkItem, sentence: st
     return True
 
 
+async def _off_schedule(
+    session: AsyncSession, item: WorkItem | None, tool: BrokerTool
+) -> list[ScheduleRefusedRead]:
+    from . import make_jobs, scheduled_reads
+
+    again = make_jobs.again_of(item) if item is not None else None
+    if item is None or again is None or again.by != make_jobs.ON_SCHEDULE:
+        return []
+    project = await session.get(Project, item.project_id)
+    return await scheduled_reads.refused_reads(session, project, [tool.name]) if project else []
+
+
+async def off_schedule(session: AsyncSession, run: Run, tool: BrokerTool) -> bool:
+    """Whether `run`, started by its schedule, may not make this read: it is then refused by the read's own
+    path (`acting_for_read`), never turned into a proposal by a rule that asks a person first."""
+    item = await session.get(WorkItem, run.work_item_id) if run.work_item_id else None
+    return bool(await _off_schedule(session, item, tool))
+
+
+async def _refuse_off_schedule(session: AsyncSession, found: TaskRun, tool: BrokerTool) -> None:
+    """A run its schedule started never makes, in the person's name, a read the organisation forbids or keeps
+    off schedules (S108-02, ADR 0356 §1, §2), judged at each call, delegated or not: refused with its code
+    before anything leaves, and the schedule stops saying why. A run by hand, `again` and `replay` included,
+    is not concerned."""
+    refused = await _off_schedule(session, found.item, tool)
+    if not refused:
+        return
+    from . import scheduled_reads
+    from .make_again import stop_for  # `make_again` reaches the task loop, which reaches the broker
+
+    await stop_for(session, found.item, scheduled_reads.summary(refused))
+    raise DelegationRefused(refused[0].code, refused[0].sentence)
+
+
 async def acting_for_read(
     session: AsyncSession, run: Run, tool: BrokerTool, *, recipe: bool = False, granted: bool = False
 ) -> tuple[Acting | None, TaskRun | None, str]:
@@ -314,6 +353,7 @@ async def acting_for_read(
                 "found: it was not called under the connector's own account either"
             )
         return None, None, ""
+    await _refuse_off_schedule(session, found, tool)
     binding = await _binding(session, found.installation.id, tool.connector.id)
     need = binding.need if binding is not None else tool.connector.name
     # A run nobody started by hand (`subscriber:`: ADR 0334 §3 for a recipe, ADR 0137 point 5 for any other

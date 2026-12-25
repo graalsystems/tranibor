@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import Field, model_validator
+from pydantic import ConfigDict, Field, model_validator
 
 from .base import Dto
 
@@ -51,6 +51,19 @@ class AskConnector(Dto):
     #: The groups the connector's tools are restricted to (ADR 0279); empty: every member. Ask offers a
     #: restricted connector only to the discussions of a member of one of them.
     user_groups: list[str] = Field(default_factory=list)
+    #: Whether members' scheduled automations may read it in their owner's name (S108-02, ADR 0356 §2).
+    scheduled_reads: bool = True
+    #: Of its read operations, those the organisation's policy forbids: Ask and a run by hand still make them,
+    #: a scheduled automation does not.
+    forbidden_reads: int = 0
+
+
+class AskConnectorScheduledReads(Dto):
+    """The body of `setAskConnectorScheduledReads` (S108-02, ADR 0356 §2)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    allowed: bool
 
 
 class AskConnectorList(Dto):

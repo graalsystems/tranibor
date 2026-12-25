@@ -8,7 +8,12 @@ from typing import Annotated
 from fastapi import APIRouter, Path, Response, status
 
 from ..deps import Db, Me
-from ..schemas.ask_sources import AskConnector, AskConnectorList, AskConnectorOffer
+from ..schemas.ask_sources import (
+    AskConnector,
+    AskConnectorList,
+    AskConnectorOffer,
+    AskConnectorScheduledReads,
+)
 from ..services import ask_sources as service
 from ..services.org_connector_access import require_connector_admin
 from ..services.organisations import organisation_by_slug
@@ -38,6 +43,21 @@ async def offer_ask_connector(
     it with a `reason`; 502 `probe_failed` when it cannot be asked."""
     require_connector_admin(principal, org)
     return await service.offer(session, principal, await organisation_by_slug(session, org), name, body)
+
+
+@router.put(
+    "/orgs/{org}/ask/connectors/{name}/scheduled-reads",
+    response_model=AskConnector,
+    operation_id="setAskConnectorScheduledReads",
+)
+async def set_ask_connector_scheduled_reads(
+    org: str, name: Connector, body: AskConnectorScheduledReads, session: Db, principal: Me
+) -> AskConnector:
+    """Whether members' scheduled automations may read this connector in their owner's name (idempotent, ADR
+    0356 §2). Ask, runs by hand and a grant of the connector's own identity are untouched."""
+    require_connector_admin(principal, org)
+    organisation = await organisation_by_slug(session, org)
+    return await service.set_scheduled_reads(session, principal, organisation, name, body.allowed)
 
 
 @router.delete(

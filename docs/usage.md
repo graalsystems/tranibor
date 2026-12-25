@@ -5513,6 +5513,24 @@ happens: refused before it starts (no agreement that holds: `delegation_required
 a read refused under your agreement while it runs is said on its run; neither stops the schedule nor moves its next
 run. It works on a stopped schedule too, so you can check your agreement before setting the schedule again.
 
+### What a schedule may read
+
+A schedule runs with nobody there, for up to the length of your agreement, so it stays within the organisation's
+policy (ADR 0356). Two reads that you still get in Ask and in a run you start by hand are not made by a scheduled
+run: an operation the policy marks `forbidden` (the organisation's, or the project's narrowing), and any read of a
+connector an administrator keeps off schedules. While the revision names one, the automation's page lists it with
+why, and neither the agreement nor the schedule is accepted (409 `not_on_schedule`, naming each operation).
+Ask an administrator to allow it, then set the schedule again. A schedule that meets one later stops at its next
+window and you are told; a run already started is refused at that call (`forbidden_by_policy`,
+`connector_off_schedule`), and the schedule stops. A newly discovered operation is born `forbidden`, so an
+administrator allows it before a schedule reads it. A read an administrator granted to your automations in the
+connector's own identity (above) runs whatever these say, and writes are proposed in a batch as before.
+
+An organisation administrator keeps a connector opened to Ask off schedules, or lets it back, with
+`PUT /orgs/{org}/ask/connectors/{name}/scheduled-reads` (`{"allowed": false}`), audited as
+`ask.connector.scheduled_reads`; `GET /orgs/{org}/ask/connectors` says each connector's `scheduled_reads` and how
+many of its reads the organisation forbids (`forbidden_reads`). Closing and reopening it to Ask leave the value.
+
 ### Suspending an automation
 
 The organisation's administrators (`tools:grant`) list its members' scheduled automations and suspend or resume one

@@ -67,7 +67,7 @@ from .connected_accounts import CONNECTED, RECONNECT, connect_url, consent_setti
 from .connected_accounts import account_state as consent_account_state
 from .connector_persons import groups_of_user
 from .connector_view import title_of, website_of
-from .connectors import held_back
+from .connectors import held_back, human_floor
 from .egress import egress_scope
 from .identity_exchange import USER_CONSENT, USER_EXCHANGE, refresh_secret_name, supports_identity
 from .mcp_gateway import GATEWAY_TYPE, OUTPOST_TYPE
@@ -220,6 +220,29 @@ async def _org_operations(
             continue
         (writes if operation.access == "write" else reads)[connector.name].append(operation.name)
     return reads, writes
+
+
+async def _forbidden_reads(
+    session: AsyncSession, connectors: list[OrgConnector], reads: dict[str, list[str]]
+) -> dict[str, int]:
+    """connector name -> how many of its `reads` the organisation's policy forbids: what a schedule does not
+    read (S108-02, ADR 0356 §1), counted before any project's narrowing."""
+    if not connectors:
+        return {}
+    by_id = {c.id: c for c in connectors}
+    rows = (
+        await session.execute(
+            select(ConnectorOperation).where(ConnectorOperation.connector_id.in_(list(by_id)))
+        )
+    ).scalars()
+    counted: dict[str, int] = {}
+    for operation in rows:
+        connector = by_id[operation.connector_id]
+        if operation.name in reads[connector.name] and (
+            human_floor(connector, operation.name, operation.policy) == "forbidden"
+        ):
+            counted[connector.name] = counted.get(connector.name, 0) + 1
+    return counted
 
 
 async def shared_definition_tokens(session: AsyncSession, org_id: str) -> int:
@@ -536,6 +559,7 @@ async def admin_view(
     )
     offerable = [c for c in connectors if not_offerable(c) is None]
     reads, writes = await _org_operations(session, offerable)
+    forbidden_reads = await _forbidden_reads(session, offerable, reads)
     cap = get_settings().ask_source_tool_cap
     # What every open connector gets of the cap; a closed one is offered nothing. A write takes a slot after
     # its connector's reads; `read_operations` and `offered_operations` count reads only.
@@ -566,6 +590,8 @@ async def admin_view(
                 ),
                 left_out=now.left_out.get(connector.name, []) if offered else [],
                 user_groups=list(connector.user_groups or []),
+                scheduled_reads=connector.scheduled_reads,
+                forbidden_reads=forbidden_reads.get(connector.name, 0),
             )
         )
     return AskConnectorList(
@@ -714,6 +740,39 @@ async def _identity_enforced(
         "and lists publicly by design, an administrator can open it anyway, saying why.",
         extra={"code": "identity_not_enforced", "reason": verdict.reason},
     )
+
+
+async def set_scheduled_reads(
+    session: AsyncSession, principal: Principal, organisation: Organization, name: str, allowed: bool
+) -> AskConnector:
+    """Whether members' scheduled automations may read `name` in their owner's name (S108-02, ADR 0356 §2,
+    idempotent): the right to open a connector to Ask; 422 `not_offerable` for one that cannot call as the
+    person. Closing and opening it to Ask leave the value."""
+    _require_decider(principal, organisation)
+    connector = await _connector(session, organisation, name)
+    reason = not_offerable(connector)
+    if reason is not None:
+        raise ApiError(
+            422,
+            "Not offerable to Ask",
+            f"`{name}` is not one Ask can use: {_WHY[reason]}",
+            extra={"code": "not_offerable", "reason": reason},
+        )
+    if connector.scheduled_reads != allowed:
+        connector.scheduled_reads = allowed
+        await session.flush()
+        await audit(
+            session,
+            principal,
+            "ask.connector.scheduled_reads",
+            org_id=organisation.id,
+            target_type="org_connector",
+            target_id=connector.id,
+            connector=name,
+            allowed=allowed,
+        )
+    shown = await admin_view(session, principal, organisation)
+    return next(item for item in shown.items if item.name == name)
 
 
 async def withdraw(

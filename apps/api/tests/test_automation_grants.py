@@ -22,6 +22,18 @@ from tranibor_adapters.fakes.identity_provider import FakeIdentityProvider
 from tranibor_core import utcnow
 
 from .agent_scopes_kit import add_member, as_user
+from .kits.automation_grants import (  # noqa: F401
+    GRANTS,
+    LEDGER,
+    ONE_ORDER,
+    ORG,
+    READ,
+    TOOLS,
+    _body,
+    _granted,
+    _granted_run,
+    _ledger,
+)
 from .kits.discussion_offers import plugins  # noqa: F401
 from .kits.make_jobs import QUESTION, SCRIPT, _makes, checker, store  # noqa: F401
 from .kits.recipe_tools import CLAIMED, INTERNAL, _ready, _recipe_run
@@ -29,53 +41,7 @@ from .kits.task_inputs import _actions, _call
 from .kits.user_exchange import EMAIL, _calls, idp, source  # noqa: F401
 from .test_agent_sessions import Upstream, upstream  # noqa: F401
 
-ORG = "/api/v1/orgs/northwind"
-GRANTS = f"{ORG}/automation-grants"
-LEDGER = "ledger"
-READ = f"{LEDGER}__suivi_commande"
-TOOLS = [{"connector": LEDGER, "operations": ["suivi_commande"]}]
-#: One order only: the grant's argument constraint (ADR 0128), on the argument the fake supplier declares.
-ONE_ORDER = {"properties": {"numero": {"const": "42"}}, "required": ["numero"]}
 CAROL = "carol@northwind.dev"
-
-
-async def _ledger(client: AsyncClient) -> None:
-    """A connector that answers under its own identity only (one organisation key), discovered: Ask never
-    offers it."""
-    body = {"name": LEDGER, "type": "mcp",
-            "config": {"url": "https://ledger.test/mcp", "identity_modes": ["service"]},
-            "secret_refs": {"token": "env:CONNECTOR_TEST_SUPPLIER_KEY"}}  # fmt: skip
-    created = await client.post(f"{ORG}/connectors", json=body)
-    assert created.status_code == 201, created.text
-    assert (await client.post(f"{ORG}/connectors/{LEDGER}/discover")).status_code == 200
-
-
-def _body(**changes: Any) -> dict[str, Any]:
-    body: dict[str, Any] = {
-        "connector": LEDGER,
-        "operations": [{"name": "suivi_commande", "arguments": ONE_ORDER}],
-        "members": [EMAIL],
-        "expires_at": (utcnow() + timedelta(days=30)).isoformat(),
-        "reason": "the weekly reconciliation",
-    }
-    return {**body, **changes}
-
-
-async def _granted(client: AsyncClient, **changes: Any) -> dict[str, Any]:
-    made = await client.post(GRANTS, json=_body(**changes))
-    assert made.status_code == 201, made.text
-    return dict(made.json())
-
-
-async def _granted_run(
-    client: AsyncClient, monkeypatch: pytest.MonkeyPatch, *, initiated_by: str | None = None
-) -> tuple[str, dict[str, str], dict[str, Any]]:
-    """The ledger granted to the person's automations (one order), and a recipe's run that names it."""
-    conversation = await _ready(client, monkeypatch)
-    await _ledger(client)
-    grant = await _granted(client)
-    run_id, auth = await _recipe_run(client, conversation, initiated_by=initiated_by, tools=TOOLS)
-    return run_id, auth, grant
 
 
 async def _read(client: AsyncClient, run_id: str, auth: dict[str, str], number: str) -> dict[str, Any]:

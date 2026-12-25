@@ -1189,7 +1189,10 @@ the call claims, and a recipe's run makes 2,000 tool calls at most (`429` after)
 of a recipe's reads ([security](security.md#a-recipes-calls-adr-0334-3-4-s102-03)): as the person who
 started the run, in Ask's identity mode for that connector; a run nobody started by hand (a schedule's)
 reaches only what needs no person (`identity_unavailable` otherwise, and its schedule stops), never under the
-connector's own identity. A recipe that names no tools runs exactly as before: no socket, no client, no
+connector's own identity. A schedule's run also never makes, in the person's name, a read the policy forbids
+or one of a connector kept off schedules ([usage](usage.md#what-a-schedule-may-read), ADR 0356): after an
+upgrade, a schedule that reads such an operation stops at its next window, and a newly discovered operation is
+born `forbidden`. A recipe that names no tools runs exactly as before: no socket, no client, no
 variable.
 
 A recipe names tools only where the organisation's administrator turned the setting **`automations`** on (ADR

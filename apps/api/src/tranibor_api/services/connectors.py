@@ -254,11 +254,15 @@ def verify_secrets(
             raise unprocessable(str(refus)) from refus
 
 
-async def policy_for_project(session: AsyncSession, project: Project, connector: str, operation: str) -> str:
+async def policy_for_project(
+    session: AsyncSession, project: Project, connector: str, operation: str, *, as_ask: bool = False
+) -> str:
     """The policy of an operation for THIS project (ADR 0034): the organisation's, tightened by
     the project. An unknown operation, or one whose groups do not meet the project's, is
-    forbidden: what the broker hides from a run, an action does not play either."""
-    policy, _why = await policy_for_call(session, project, connector, operation, None)
+    forbidden: what the broker hides from a run, an action does not play either. `as_ask`: the policy alone,
+    for a read Ask makes (ADR 0282, ADR 0356 §1): availability by project and the operation's groups, which
+    Ask lifts for a person's own space, do not count."""
+    policy, _why = await policy_for_call(session, project, connector, operation, None, as_ask=as_ask)
     return policy
 
 
@@ -268,6 +272,8 @@ async def policy_for_call(
     connector: str,
     operation: str,
     arguments: dict[str, Any] | None,
+    *,
+    as_ask: bool = False,
 ) -> tuple[str, dict[str, str] | None]:
     """The policy of ONE call of an operation for this project (ADR 0250 §4): `policy_for_project`'s, raised
     to `approval` when a level's condition — the plugin's or the type's floor, the organisation's rule, the
@@ -288,10 +294,10 @@ async def policy_for_call(
     if found_row is None:
         return "forbidden", None
     found, instance = found_row
-    if not await connector_enabled_for(session, instance, project):
+    if not as_ask and not await connector_enabled_for(session, instance, project):
         return "forbidden", None
     groups = {str(g) for g in ((project.config or {}).get("groups") or [])}
-    if found.groups and not groups & set(found.groups):
+    if not as_ask and found.groups and not groups & set(found.groups):
         return "forbidden", None
     rule = (
         await session.execute(

@@ -1035,6 +1035,11 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.automation.reach.needs_you": "Vous attend", // lang: fr-ok
   "shell.automation.reach.not_offered": "Pas appelé", // lang: fr-ok
   "shell.automation.reach.not_on_schedule": "À la main seulement", // lang: fr-ok
+  "shell.automation.offSchedule.revision": "La planification ne peut pas passer à cette révision : une de ses lectures n'est pas faite sur planification. Demandez à un administrateur de l'autoriser.", // lang: fr-ok
+  "shell.automation.offSchedule.title": "Sa planification ne peut pas faire ces lectures", // lang: fr-ok
+  "shell.automation.offSchedule.forbidden_by_policy": "{operation} de {connector} : la politique de votre organisation l'interdit.", // lang: fr-ok
+  "shell.automation.offSchedule.connector_off_schedule": "{operation} de {connector} : un administrateur tient ce connecteur à l'écart des planifications.", // lang: fr-ok
+  "shell.automation.offSchedule.next": "Une exécution que vous lancez à la main les fait toujours. Pour la planifier, demandez à un administrateur de les autoriser.", // lang: fr-ok
   "shell.automation.delegation.title": "Au nom de qui lit une exécution planifiée", // lang: fr-ok
   "shell.automation.delegation.inYourName": "{operations} : en votre nom, sous votre accord", // lang: fr-ok
   "shell.automation.delegation.asTheConnector": "{operations} : avec le compte propre du connecteur", // lang: fr-ok
@@ -1071,6 +1076,7 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.automation.refusal.automation_suspended": "Un administrateur a suspendu cette automatisation : lui seul peut la reprendre. Rechargez la page pour lire pourquoi.", // lang: fr-ok
   "shell.automation.refusal.batch_decided": "Ce lot a déjà été confirmé ou refusé.", // lang: fr-ok
   "shell.automation.refusal.not_scheduled": "Cette automatisation n'est pas planifiée : planifiez-la, puis testez-la.", // lang: fr-ok
+  "shell.automation.refusal.not_on_schedule": "Une exécution planifiée ne peut pas faire certaines de ses lectures. À la main, elles se font ; pour la planifier, demandez à un administrateur de les autoriser.", // lang: fr-ok
   "shell.automation.refusal.connect": "Connecter le compte", // lang: fr-ok
   "shell.automation.batch.title": "Son dernier lot d'écritures", // lang: fr-ok
   "shell.automation.batch.state.waiting": "Vous attend", // lang: fr-ok

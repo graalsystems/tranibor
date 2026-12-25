@@ -40,7 +40,8 @@ proposal` is met by it and nobody rewrites the script in between; its run's init
 ADR 0338 §2, `automation_delegations`): without one that holds, the window is not started and the schedule
 stops saying "agree to the reads on its page"; the run's work item names the delegation, under which each of
 its reads in their name is judged. Moving the schedule to a revision the delegation does not cover asks for a
-new agreement first.
+new agreement first. A revision that names a read the organisation's policy forbids, or one of a connector
+kept off schedules, is neither scheduled nor started (409 `not_on_schedule`, S108-02, ADR 0356 §3).
 
 **Testing the schedule now.** `rehearse` (S102-27, ADR 0338 §2): the owner, in their session, starts now the
 run the schedule would start at its next window, by the same path (the revision the schedule runs, as the
@@ -69,7 +70,7 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_core import utcnow
 from tranibor_core.cron import min_gap, next_fire
-from tranibor_core.make import TASK, Recipe
+from tranibor_core.make import TASK, Recipe, tool_names
 from tranibor_core.make import recipe_tools as tools_of
 
 from ..audit import record as audit
@@ -86,7 +87,7 @@ from ..decision_session import require_person_session
 from ..errors import ApiError, not_found, unprocessable
 from ..logging import get_logger
 from ..rbac import Permission, Principal
-from . import assistants, discussion_files, make_jobs, person_artifacts, recipe_tools
+from . import assistants, discussion_files, make_jobs, person_artifacts, recipe_tools, scheduled_reads
 from .assistant_access import holds
 from .assistant_tasks import ON_DEMAND, latest_window, over_budget, start_run, task_declaration
 from .conversation_web import is_tainted
@@ -117,6 +118,9 @@ NOT_A_RUN: Final = "not_a_run"
 #: A scheduled run of a revision that reads in its owner's name with no delegation that holds for it (S102-12,
 #: ADR 0338 §2): not started, and its schedule stops ("agree to the reads on its page").
 DELEGATION_REQUIRED: Final = "delegation_required"
+#: A revision that names a read a scheduled run cannot make (S108-02, ADR 0356 §3): not scheduled, not
+#: started, and a schedule that meets it stops.
+NOT_ON_SCHEDULE: Final = scheduled_reads.NOT_ON_SCHEDULE
 #: A replay (ADR 0341 §3) with no previous run to answer its calls, or of a proposal that is not a revision of
 #: this artifact's recipe proposed in its discussion.
 NO_RUN_TO_REPLAY: Final = "no_run_to_replay"
@@ -147,6 +151,7 @@ STOPS: Final = frozenset(
         OWNER_GONE,
         NOT_A_RECIPE,
         DELEGATION_REQUIRED,
+        NOT_ON_SCHEDULE,
     }
 )
 
@@ -580,6 +585,14 @@ async def put_schedule(  # noqa: PLR0913 - the schedule's fields, one by one
     if ready.recipe.tools:
         # An automation is scheduled only where the organisation turned `automations` on (ADR 0334 §8).
         await recipe_tools.refuse_when_off(session, ready.organisation.id)
+    if enabled:
+        # A schedule that would stop at its first window is not set (ADR 0356 §3), whether or not the
+        # revision needs an agreement. Turning one off is never refused.
+        refused = await scheduled_reads.refused_for_owner(
+            session, ready.organisation, ready.user, tool_names(list(ready.recipe.tools))
+        )
+        if refused:
+            raise scheduled_reads.not_on_schedule(refused)
     if (
         found is not None
         and (version is not None or following)
@@ -914,6 +927,7 @@ __all__ = [
     "MIN_GAP",
     "NOT_A_RECIPE",
     "NOT_A_RUN",
+    "NOT_ON_SCHEDULE",
     "NOT_SCHEDULED",
     "OFFER_REVOKED",
     "STOPS",
