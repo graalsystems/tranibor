@@ -214,6 +214,12 @@ async def put_connector(
     # ADR 0089) is kept like its field. Another type keeps none: two types may name a field alike
     # (`token`), and the secret of one tool would then be sent to the address of another (ADR 0378).
     same_type = row.type == body.type
+    carried = [] if same_type else sorted(f for f, r in body.secret_refs.items() if r.startswith("store:"))
+    if carried:
+        raise unprocessable(
+            f"{', '.join(carried)}: the value sealed for the `{row.type}` connector is not kept for "
+            f"`{body.type}`: type it again in `secret_values`"
+        )
     kept = {f: r for f, r in before.items() if same_type and r.startswith("store:") and a_field_of(spec, f)}
     after = refs_with_values({**kept, **body.secret_refs}, prefix, body.secret_values)
     metas = await put_values(

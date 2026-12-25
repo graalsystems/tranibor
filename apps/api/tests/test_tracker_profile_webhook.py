@@ -135,7 +135,20 @@ async def test_the_token_of_the_tracker_before_is_not_sent_to_the_tool(
     assert gitlab.status_code == 200, gitlab.text
     assert [s["field"] for s in gitlab.json()["secrets"]] == ["token"]
 
-    moved = await client.put(url, json={"type": "tracker-profile", "config": {"url": tool.url("ACME")}})
+    # Nor by naming it: the reference is the connector's own, and it still holds GitLab's token.
+    body = {"type": "tracker-profile", "config": {"url": tool.url("ACME")}}
+    named = await client.put(
+        url, json={**body, "secret_refs": {"token": "store:project/inhouse/tracker/token"}}
+    )
+    assert named.status_code == 422 and "type it again" in named.text, named.text
+    (kept,) = [
+        c
+        for c in (await client.get(f"/api/v1/projects/{project_id}/connectors")).json()
+        if c["kind"] == "tracker"
+    ]
+    assert kept["type"] == "gitlab-issues" and [s["field"] for s in kept["secrets"]] == ["token"]
+
+    moved = await client.put(url, json=body)
     assert moved.status_code == 200, moved.text
     assert moved.json()["secrets"] == [], "the token typed for GitLab is gone"
     assert moved.json()["status"] != "ok", "the tool, which would have accepted that value, never got it"
