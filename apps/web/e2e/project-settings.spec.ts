@@ -107,6 +107,8 @@ test("a project with everything ready reads one line, and its ready items open o
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/after-readiness-folded.png`, fullPage: true });
   await ready.getByText(/Show the ready items/).click();
   await expect(ready.getByTestId("readiness-item-provisioned")).toBeVisible();
+  // The browser opens the list at once and says so a moment later: the choice is kept once the words have changed.
+  await expect(ready.getByText(/Hide the ready items/)).toBeVisible();
   await page.reload();
   await expect(ready).toHaveAttribute("open", "");
   await ready.getByText(/Hide the ready items/).click();
