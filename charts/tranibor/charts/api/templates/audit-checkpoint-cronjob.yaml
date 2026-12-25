@@ -21,6 +21,8 @@ spec:
   jobTemplate:
     spec:
       backoffLimit: 1
+      # A pod whose Secret is missing waits for ever, and `Forbid` then blocks every later run.
+      activeDeadlineSeconds: 3600
       template:
         metadata:
           labels:

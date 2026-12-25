@@ -2685,7 +2685,7 @@ for line in open(sys.argv[2]):
     anchor = json.loads(line)
     signed = {k: anchor[k] for k in ("at", "chain", "hash", "seq", "v")}
     public.verify(b64(anchor["signature"]), json.dumps(signed, sort_keys=True, separators=(",", ":")).encode())
-    print("signed:", anchor["org"], anchor["seq"], anchor["hash"])
+    print("signed:", anchor["chain"], anchor["seq"], anchor["hash"])  # `org` is a label, not signed
 ```
 
 Then the entry at that `seq` of the chain (from the SIEM, or from an export) must have that `hash`, and every entry
