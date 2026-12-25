@@ -34,6 +34,7 @@ from urllib.parse import urlsplit, urlunsplit
 import httpx
 from tranibor_adapters.http.egress import guarded
 from tranibor_adapters.mcp.client import McpClient, McpError
+from tranibor_adapters.plugin_servers import PluginServerClient
 from tranibor_core.egress import EgressRefusedError
 
 from ..config import Settings
@@ -384,13 +385,25 @@ class Listing:
     tools: int = 0
 
 
-async def list_tools_with(url: str, settings: Settings, *, token: str = "", timeout_s: float = 10) -> Listing:
+async def list_tools_with(
+    url: str, settings: Settings, *, token: str = "", timeout_s: float = 10, plugin_server: bool = False
+) -> Listing:
     """Lists the tools of the server at `url` sending `token` as its bearer (none when empty), and nothing
     else: no `tools/call`, no discovery of a sign-in. A server that cannot be asked (network, timeout, a 5xx,
-    another HTTP error, an unreadable answer) is `ProbeFailure`: it says nothing of its rights."""
-    mcp = McpClient(
-        url, token=token, transport=_transport(settings), timeout_s=timeout_s, user_agent="Tranibor-probe"
-    )
+    another HTTP error, an unreadable answer) is `ProbeFailure`: it says nothing of its rights.
+
+    `plugin_server`: `url` is the Service of a plugin's server, which the platform wrote and runs. It is asked
+    the way its operations are called (`PluginServerClient`): not an egress of the organisation (ADR 0066)."""
+    if plugin_server:
+        from .plugin_servers import transport
+
+        mcp: McpClient = PluginServerClient(
+            url, token=token, transport=transport(), timeout_s=timeout_s, user_agent="Tranibor-probe"
+        )
+    else:
+        mcp = McpClient(
+            url, token=token, transport=_transport(settings), timeout_s=timeout_s, user_agent="Tranibor-probe"
+        )
     try:
         listed = await mcp.list_tools()
     except EgressRefusedError as refusal:
