@@ -107,6 +107,7 @@ export default function McpCataloguePage() {
     queryFn: () => api.mcpCatalogue(org),
   });
   const client = useQueryClient();
+  const router = useRouter();
   const requests = useQuery({
     queryKey: ["mcp-requests", org],
     queryFn: () => api.mcpRequests(org, "all"),
@@ -167,6 +168,11 @@ export default function McpCataloguePage() {
   // Approve: the install form opens ready to fill, on the server asked for.
   function approve(request: McpRequest) {
     setRequestError(null);
+    // A plugin is installed on its own page, which answers the request (S100-12).
+    if (request.plugin) {
+      router.push(`/library/plugins/${encodeURIComponent(request.plugin)}`);
+      return;
+    }
     if (!request.entry_id) {
       setApproving(request);
       setAddingCustom(true);

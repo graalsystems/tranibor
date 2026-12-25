@@ -80,6 +80,7 @@ export function usePluginsRefresh(org: string): () => Promise<void> {
         "plugin-profiles",
         "plugin-instances",
         "org-connectors",
+        "mcp-requests",
       ].map((key) => client.invalidateQueries({ queryKey: [key, org] })),
     );
   };

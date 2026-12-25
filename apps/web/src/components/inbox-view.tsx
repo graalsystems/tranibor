@@ -523,7 +523,7 @@ function kindLabel(entry: InboxEntry): string {
   if (entry.kind === "ticket") return requestLabel(entry.waiting.request.kind);
   if (entry.kind === "action") return "action";
   if (entry.kind === "egress") return "network access";
-  if (entry.kind === "mcp") return "MCP server";
+  if (entry.kind === "mcp") return entry.request.plugin ? "plugin" : "MCP server";
   return "budget";
 }
 
@@ -905,7 +905,9 @@ function EntryDetail({
           </Heading>
         </div>
         <p className="max-w-3xl text-sm text-ink-muted">
-          {t("assistants.mcp.request.inboxIntro")}
+          {request.plugin
+            ? t("assistants.plugins.request.inboxIntro")
+            : t("assistants.mcp.request.inboxIntro")}
         </p>
         <dl className="grid grid-cols-1 gap-x-8 gap-y-3 sm:grid-cols-2">
           <Fact label="Why">
@@ -921,7 +923,11 @@ function EntryDetail({
         <DecisionZone>
           <div className="flex flex-wrap gap-2">
             <Link
-              href={`/connectors/mcp-servers?request=${encodeURIComponent(request.id)}`}
+              href={
+                request.plugin
+                  ? `/library/plugins/${encodeURIComponent(request.plugin)}`
+                  : `/connectors/mcp-servers?request=${encodeURIComponent(request.id)}`
+              }
               className={buttonClasses("primary", "md", "no-underline")}
             >
               {t("assistants.mcp.request.approve")}

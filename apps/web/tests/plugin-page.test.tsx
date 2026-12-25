@@ -12,7 +12,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import PluginPage from "@/app/library/plugins/[name]/page";
 import InstalledPluginAlias from "@/app/library/plugins/installed/page";
 import { ApiError } from "@/lib/api";
-import type { MeDto, PluginApproval } from "@/lib/types";
+import type { McpRequest, MeDto, PluginApproval } from "@/lib/types";
 import { proceduresApi } from "@/mocks/procedures";
 import {
   ADMIN,
@@ -48,6 +48,9 @@ const { api, session, push, search } = vi.hoisted(() => ({
     uninstallPlugin: vi.fn(),
     approvePlugin: vi.fn(),
     getProcedure: vi.fn(),
+    mcpRequests: vi.fn(),
+    requestMcpServer: vi.fn(),
+    refuseMcpRequest: vi.fn(),
   },
   session: { me: null as MeDto | null },
   push: vi.fn(),
@@ -74,6 +77,21 @@ const EARLIER: PluginApproval = {
   decided_by: "second@acme.dev",
 };
 
+const asks = (items: McpRequest[], canDecide: boolean) => ({
+  items,
+  meta: { has_more: false, next_cursor: null },
+  can_decide: canDecide,
+});
+const ASKED: McpRequest = {
+  id: "mr-9",
+  plugin: "hello",
+  title: "hello",
+  status: "requested",
+  reason: "to greet",
+  requested_by: "marc@acme.dev",
+  requested_at: "2026-12-24T09:00:00Z",
+};
+
 beforeEach(() => {
   search.value = "";
   for (const fn of Object.values(api)) fn.mockReset();
@@ -83,6 +101,7 @@ beforeEach(() => {
   api.pluginApprovals.mockResolvedValue({ items: [WAITING, EARLIER] });
   api.pluginProfiles.mockResolvedValue({ items: [PROFILE] });
   api.pluginServerInstances.mockResolvedValue({ items: [DEFAULT_INSTANCE] });
+  api.mcpRequests.mockResolvedValue(asks([], true));
   push.mockReset();
   api.getProcedure.mockImplementation(async (id: string) =>
     proceduresApi("GET", `/procedures/${id}`),
@@ -409,6 +428,70 @@ describe("a plugin's page", () => {
     expect(
       await screen.findByRole("link", { name: "View its connector" }),
     ).toBeInTheDocument();
+  });
+});
+
+describe("asking for a plugin that is not installed (S100-12, ADR 0267)", () => {
+  it("a member asks an administrator, with a reason, then reads that it waits", async () => {
+    session.me = MEMBER;
+    api.mcpRequests.mockResolvedValue(asks([], false));
+    api.requestMcpServer.mockResolvedValue(ASKED);
+    await pluginPage("hello");
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Ask an administrator for it" }),
+    );
+    fireEvent.change(screen.getByLabelText("Why you need it (optional)"), {
+      target: { value: "to greet" },
+    });
+    api.mcpRequests.mockResolvedValue(asks([ASKED], false));
+    fireEvent.click(screen.getByRole("button", { name: "Send the request" }));
+    await screen.findByTestId("request-sent");
+    expect(api.requestMcpServer).toHaveBeenCalledWith("acme", {
+      plugin: "hello",
+      reason: "to greet",
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(await screen.findByTestId("plugin-request")).toHaveTextContent(
+      "Your request: Waiting",
+    );
+    expect(
+      screen.queryByRole("button", { name: "Ask an administrator for it" }),
+    ).toBeNull();
+  });
+
+  it("a member who was refused reads why and may ask again", async () => {
+    session.me = MEMBER;
+    api.mcpRequests.mockResolvedValue(
+      asks([{ ...ASKED, status: "refused", decision_note: "later" }], false),
+    );
+    await pluginPage("hello");
+    expect(await screen.findByTestId("plugin-request")).toHaveTextContent(
+      "Refused: later",
+    );
+    expect(
+      screen.getByRole("button", { name: "Ask an administrator for it" }),
+    ).toBeEnabled();
+  });
+
+  it("an administrator sees who asked and why, and may refuse", async () => {
+    api.mcpRequests.mockResolvedValue(asks([ASKED], true));
+    api.refuseMcpRequest.mockResolvedValue({});
+    await pluginPage("hello");
+    const asked = await screen.findByTestId("plugin-request");
+    expect(asked).toHaveTextContent("asked by marc@acme.dev");
+    expect(asked).toHaveTextContent("to greet");
+    fireEvent.click(within(asked).getByRole("button", { name: "Refuse" }));
+    await waitFor(() =>
+      expect(api.refuseMcpRequest).toHaveBeenCalledWith("acme", "mr-9"),
+    );
+  });
+
+  it("an installed plugin is not asked for", async () => {
+    session.me = MEMBER;
+    api.mcpRequests.mockResolvedValue(asks([], false));
+    await pluginPage("servicenow");
+    await screen.findByTestId("installed-servicenow");
+    expect(screen.queryByTestId("plugin-request")).toBeNull();
   });
 });
 

@@ -806,6 +806,13 @@ export const assistants: Record<keyof typeof english, string> = {
   "assistants.profile.default": "Par défaut", // lang: fr-ok
   "assistants.profile.connector": "Connecteur", // lang: fr-ok
   "assistants.plugins.refused": "refusé", // lang: fr-ok
+  "assistants.plugins.request.kind": "un plugin", // lang: fr-ok
+  "assistants.plugins.request.ask": "Le demander à un administrateur", // lang: fr-ok
+  "assistants.plugins.request.intro": "Seul un administrateur installe un plugin. Votre demande attend dans la boîte de réception des personnes qui le peuvent ; rien n'est installé avant leur décision.", // lang: fr-ok
+  "assistants.plugins.request.sent": "Demandé. Les personnes qui peuvent installer des plugins le verront dans leur boîte de réception ; la réponse s'affiche sur cette page.", // lang: fr-ok
+  "assistants.plugins.request.yours": "Votre demande :", // lang: fr-ok
+  "assistants.plugins.request.adminHint": "Installer le plugin ci-dessous répond à cette demande.", // lang: fr-ok
+  "assistants.plugins.request.inboxIntro": "Un plugin qu'un membre a demandé. Approuver ouvre la page du plugin : l'installer répond à la demande.", // lang: fr-ok
   "assistants.plugins.title": "Plugins", // lang: fr-ok
   "assistants.plugins.intro":
     "Un plugin regroupe des agents et ce dont ils ont besoin : compétences, modèles, évaluations, procédures d'installation et serveurs MCP que la plateforme exécute. Il provient d'une source que le déploiement déclare et à laquelle il se fie par sa signature. Un plugin qui apporte un serveur ou une compétence à haut risque attend un second administrateur avant toute installation.", // lang: fr-ok

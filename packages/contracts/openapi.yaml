@@ -3932,10 +3932,11 @@ paths:
       tags: [connectors]
       operationId: requestMcpServer
       description: >-
-        A member asks an administrator to install an MCP server: an entry of the library (`entry_id`) or an https
-        address the library does not list (`url`), never both. It waits in the inbox of those who can install; asking
-        again for the same server answers with the request already waiting. 409 when the server is already installed,
-        or when the caller installs servers themselves. At most 20 open requests per person. Audited (`mcp.request.create`).
+        A member asks an administrator to install an MCP server, an entry of the library (`entry_id`) or an https
+        address the library does not list (`url`), or a plugin one of the sources offers (`plugin`): exactly one of
+        the three. It waits in the inbox of those who can install; asking
+        again for the same one answers with the request already waiting. 409 when it is already installed, when no
+        version of the plugin runs on this core, or when the caller installs servers themselves. At most 20 open requests per person. Audited (`mcp.request.create`).
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: "#/components/schemas/McpRequestCreate" } } }
@@ -3950,7 +3951,7 @@ paths:
       tags: [connectors]
       operationId: listMcpRequests
       description: >-
-        The requests for an MCP server, newest first, one page at a time (ADR 0206). An administrator reads every
+        The requests for an MCP server or a plugin, newest first, one page at a time (ADR 0206). An administrator reads every
         request of the organisation, a member their own; `can_decide` says whether the caller may approve and refuse.
       parameters:
         - { name: status, in: query, schema: { type: string, enum: [requested, approved, refused, all], default: requested } }
@@ -3969,7 +3970,7 @@ paths:
       operationId: approveMcpRequest
       description: >-
         Mark a request approved, once the administrator installed the server (`connector` names the connector they made
-        of it). It installs nothing itself. `tools:grant`, from the person's own session. Audited (`mcp.request.approve`).
+        of it). It installs nothing itself; a request for a plugin closes by itself when the plugin is installed. `tools:grant`, from the person's own session. Audited (`mcp.request.approve`).
       requestBody:
         content: { application/json: { schema: { $ref: "#/components/schemas/McpRequestDecision" } } }
       responses:
@@ -20933,10 +20934,11 @@ components:
     McpRequestCreate:
       type: object
       additionalProperties: false
-      description: One server, named by exactly one of `entry_id` and `url`.
+      description: One server or one plugin, named by exactly one of `entry_id`, `url` and `plugin`.
       properties:
         entry_id: { type: [string, "null"], pattern: "^[a-z][a-z0-9-]{1,62}$", description: "an entry of the MCP library" }
         url: { type: [string, "null"], maxLength: 500, description: "an https address the library does not list; kept without credentials, query or fragment" }
+        plugin: { type: [string, "null"], pattern: "^[a-z0-9][a-z0-9-]{0,62}$", description: "a plugin one of the sources offers (`listPluginSources`)" }
         reason: { type: string, maxLength: 500, default: "" }
     McpRequestDecision:
       type: object
@@ -20951,7 +20953,8 @@ components:
         id: { type: string }
         entry_id: { type: [string, "null"] }
         url: { type: [string, "null"] }
-        title: { type: string, description: "the entry's title, or the address's host" }
+        plugin: { type: [string, "null"], description: "the plugin asked for" }
+        title: { type: string, description: "the entry's title, the address's host, or the plugin's name" }
         status: { type: string, enum: [requested, approved, refused] }
         reason: { type: string, default: "" }
         requested_by: { type: string }

@@ -15,6 +15,7 @@ import {
   why,
   type Outcome,
 } from "@/components/plugins/installed-plugin";
+import { PluginRequest } from "@/components/plugins/plugin-request";
 import { rich } from "@/components/assistants/rich";
 import {
   Badge,
@@ -185,6 +186,13 @@ export function PluginView({ name }: { name: string }) {
                 ? t("assistants.plugins.versionsSection")
                 : t("assistants.plugins.installSection")}
             </h2>
+            {!plugin && (
+              <PluginRequest
+                org={org}
+                name={row.name}
+                available={inFilter(row, "available")}
+              />
+            )}
             {sources.data === undefined && !sources.error && (
               <PluginsSkeleton
                 label={t("assistants.plugins.sourcesReading")}

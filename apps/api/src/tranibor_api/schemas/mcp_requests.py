@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""A member's request for an MCP server, and an administrator's answer (ADR 0267)."""
+"""A member's request for an MCP server or a plugin, and an administrator's answer (ADR 0267)."""
 
 from __future__ import annotations
 
@@ -32,10 +32,12 @@ def normalised_address(raw: str) -> str:
 
 
 class McpRequestCreate(Dto):
-    """One server: an entry of the library, or an address the library does not list."""
+    """One server (an entry of the library, or an address the library does not list), or one plugin."""
 
     entry_id: str | None = Field(default=None, pattern=r"^[a-z][a-z0-9-]{1,62}$")
     url: str | None = Field(default=None, max_length=500)
+    #: a plugin one of the deployment's sources offers (S100-12)
+    plugin: str | None = Field(default=None, pattern=r"^[a-z0-9][a-z0-9-]{0,62}$")
     reason: str = Field(default="", max_length=500)
 
     @field_validator("url")
@@ -45,8 +47,8 @@ class McpRequestCreate(Dto):
 
     @model_validator(mode="after")
     def _one_target(self) -> McpRequestCreate:
-        if (self.entry_id is None) == (self.url is None):
-            raise ValueError("name one server: an entry of the library, or an address")
+        if sum(target is not None for target in (self.entry_id, self.url, self.plugin)) != 1:
+            raise ValueError("name one server (an entry of the library, or an address) or one plugin")
         return self
 
 
@@ -60,6 +62,7 @@ class McpRequest(Dto):
     id: str
     entry_id: str | None = None
     url: str | None = None
+    plugin: str | None = None
     title: str
     status: McpRequestStatus
     reason: str = ""

@@ -5,6 +5,7 @@ refusals are the route's, and the audit rows carry `canal: mcp`."""
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -13,6 +14,7 @@ from httpx import AsyncClient
 from .agent_scopes_kit import add_member
 from .kits.mcp_admin_kit import audit_rows, mint_token, rpc
 
+HELLO = Path(__file__).resolve().parents[3] / "tests" / "fixtures" / "plugins" / "hello"
 OWNER, MEMBER = "owner@northwind.dev", "lea@northwind.dev"
 PROJECT = "northwind:billing-api"
 WRITES = {"set_project_connector", "save_agent", "update_project", "deactivate_workflow"}
@@ -125,6 +127,21 @@ async def test_the_library_says_what_is_installed_and_how_to_ask_for_the_rest(
     assert (await _done(app, owner, "browse_library", kind="plugins"))["kind"] == "plugins"
     wrong = await _call(app, owner, "browse_library", kind="everything")
     assert wrong["isError"]
+
+
+async def test_a_plugin_that_is_not_installed_is_found_and_asked_for(
+    app: Any, client: AsyncClient, owner: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from tranibor_api.config import reset_settings_cache
+    from tranibor_core.plugins import pack
+
+    pack(HELLO, tmp_path / "hello-1.0.0.tar.gz")
+    monkeypatch.setenv("TRANIBOR_PLUGINS_OFFLINE", str(tmp_path))
+    reset_settings_cache()
+    (offered,) = (await _done(app, owner, "browse_library", kind="plugins", query="hello"))["found"]
+    assert not offered["available"] and "request_mcp_server, `plugin: hello`" in offered["use_it"]
+    asked = await _done(app, owner, "request_mcp_server", plugin="hello", reason="to greet")
+    assert (asked["status"], asked["plugin"]) == ("requested", "hello")
 
 
 async def test_an_owner_renames_the_project_and_retires_a_workflow(

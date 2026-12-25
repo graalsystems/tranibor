@@ -9678,12 +9678,14 @@ export type KnowledgeDocumentPage = {
   meta: PageMeta;
 };
 
-/** One server, named by exactly one of `entry_id` and `url`. */
+/** One server or one plugin, named by exactly one of `entry_id`, `url` and `plugin`. */
 export type McpRequestCreate = {
   /** an entry of the MCP library */
   entry_id?: string | null;
   /** an https address the library does not list; kept without credentials, query or fragment */
   url?: string | null;
+  /** a plugin one of the sources offers (`listPluginSources`) */
+  plugin?: string | null;
   reason?: string;
 };
 
@@ -9697,7 +9699,9 @@ export type McpRequest = {
   id: string;
   entry_id?: string | null;
   url?: string | null;
-  /** the entry's title, or the address's host */
+  /** the plugin asked for */
+  plugin?: string | null;
+  /** the entry's title, the address's host, or the plugin's name */
   title: string;
   status: "requested" | "approved" | "refused";
   reason?: string;

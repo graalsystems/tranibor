@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+import shutil
+from pathlib import Path
 from typing import Any
 
+import pytest
+import yaml
 from httpx import AsyncClient
 
 from .egress_support import ORG, as_person
@@ -11,6 +15,25 @@ from .egress_support import ORG, as_person
 BASE = f"{ORG}/mcp-requests"
 ALICE = "alice@northwind.dev"
 BOB = "bob@northwind.dev"
+HELLO = Path(__file__).resolve().parents[3] / "tests" / "fixtures" / "plugins" / "hello"
+
+
+@pytest.fixture
+def sources(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """One source, offering `hello` without its server: a single administrator installs it."""
+    from tranibor_api.config import reset_settings_cache
+    from tranibor_core.plugins import pack
+
+    plugin, offline = tmp_path / "hello", tmp_path / "offline"
+    shutil.copytree(HELLO, plugin)
+    shutil.rmtree(plugin / "servers")
+    manifest = yaml.safe_load((plugin / "plugin.yaml").read_text(encoding="utf-8"))
+    manifest["contents"].pop("servers")
+    (plugin / "plugin.yaml").write_text(yaml.safe_dump(manifest, sort_keys=False), encoding="utf-8")
+    offline.mkdir()
+    pack(plugin, offline / "hello-1.0.0.tar.gz")
+    monkeypatch.setenv("TRANIBOR_PLUGINS_OFFLINE", str(offline))
+    reset_settings_cache()
 
 
 async def _audit() -> list[str]:
@@ -164,3 +187,60 @@ async def test_a_pasted_token_decides_nothing(client: AsyncClient, app: Any, adm
         for verb in ("approve", "refuse"):
             refused = await machine.post(f"{BASE}/{asked['id']}/{verb}")
             assert refused.status_code == 403 and refused.json()["code"] == CODE, refused.text
+
+
+async def test_a_member_asks_for_a_plugin_and_installing_it_answers_them(
+    client: AsyncClient, admin: str, sources: None
+) -> None:
+    async with as_person(client, ALICE, "contributor") as alice:
+        assert (await alice.post(BASE, json={"plugin": "no-such-plugin"})).status_code == 404
+        both = await alice.post(BASE, json={"plugin": "hello", "entry_id": "notion"})
+        assert both.status_code == 422
+        asked = await alice.post(BASE, json={"plugin": "hello", "reason": "to greet"})
+        assert asked.status_code == 201, asked.text
+        request = asked.json()
+        assert (request["plugin"], request["title"], request["entry_id"], request["url"]) == (
+            "hello",
+            "hello",
+            None,
+            None,
+        )
+        again = await alice.post(BASE, json={"plugin": "hello"})
+        assert again.json()["id"] == request["id"], "the same plugin, the same request"
+        assert (await alice.post(BASE, json={"entry_id": "notion"})).json()["plugin"] is None
+
+        refused = await alice.post(
+            f"{ORG}/plugins/install", json={"source": "offline", "name": "hello", "version": "^1"}
+        )
+        assert refused.status_code == 403, "asking gives no right to install"
+        done = await client.post(
+            f"{ORG}/plugins/install", json={"source": "offline", "name": "hello", "version": "^1"}
+        )
+        assert done.status_code == 201, done.text
+        mine = {r["title"]: r for r in (await alice.get(BASE, params={"status": "all"})).json()["items"]}
+        assert mine["hello"]["status"] == "approved" and mine["hello"]["decided_by"]
+        assert mine["Notion"]["status"] == "requested", "only the request for this plugin is answered"
+        assert (await alice.post(BASE, json={"plugin": "hello"})).status_code == 409
+    assert await _audit() == ["mcp.request.create", "mcp.request.create", "mcp.request.approve"]
+
+
+async def test_an_administrator_refuses_a_plugin_and_the_member_may_ask_again(
+    client: AsyncClient, admin: str, sources: None
+) -> None:
+    async with as_person(client, ALICE, "contributor") as alice:
+        first = (await alice.post(BASE, json={"plugin": "hello"})).json()
+        refused = await client.post(f"{BASE}/{first['id']}/refuse", json={"note": "not this quarter"})
+        assert refused.status_code == 200 and refused.json()["plugin"] == "hello"
+        second = await alice.post(BASE, json={"plugin": "hello"})
+        assert second.status_code == 201 and second.json()["id"] != first["id"]
+
+
+async def test_a_plugin_no_version_of_which_runs_here_is_not_requested(
+    client: AsyncClient, admin: str, sources: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from tranibor_api.services import plugin_sources
+
+    monkeypatch.setattr(plugin_sources, "core_version", lambda: "0.0.1")
+    async with as_person(client, ALICE, "contributor") as alice:
+        refused = await alice.post(BASE, json={"plugin": "hello"})
+    assert refused.status_code == 409 and "runs on this version" in refused.text

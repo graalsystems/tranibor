@@ -2,7 +2,7 @@
 """What a person needs to build their own workflow without an administrator beside them (S100-08, ADR 0311).
 
 `browse_library` finds what a step can use (the agents, the MCP servers of the catalogue, the installed
-plugins); `list_connectors` says which connectors a project may call, operation by operation, and
+plugins and those on offer); `list_connectors` says which connectors a project may call, by operation, and
 `set_project_connector` turns one on; `save_agent` writes a project's own agent; `request_mcp_server` asks an
 administrator for a server the organisation lacks; `update_project` and `deactivate_workflow` tidy up.
 
@@ -145,9 +145,11 @@ async def _plugins(ctx: Context, org: str, query: str | None) -> tuple[list[dict
     listed = await call_route(
         ctx, lambda: router.list_plugins(org, ctx.session, ctx.caller.principal, get_settings())
     )
-    needle = (query or "").casefold()
-    kept = [p for p in listed.items if needle in f"{p.name} {p.description}".casefold()]
-    return [
+    offers = _router("plugin_sources")
+    offered = await call_route(
+        ctx, lambda: offers.list_plugin_sources(org, ctx.session, ctx.caller.principal)
+    )
+    found = [
         {
             "name": p.name,
             "title": p.name,
@@ -155,8 +157,25 @@ async def _plugins(ctx: Context, org: str, query: str | None) -> tuple[list[dict
             "available": True,
             "version": p.version,
         }
-        for p in kept[:SHOWN]
-    ], len(kept)
+        for p in listed.items
+    ]
+    names = {p["name"] for p in found}
+    for entry in (e for source in offered.sources for e in source.plugins):
+        if entry.name in names or not any(v.admissible for v in entry.versions):
+            continue
+        names.add(entry.name)
+        found.append(
+            {
+                "name": entry.name,
+                "title": entry.name,
+                "description": entry.description,
+                "available": False,
+                "use_it": f"not installed: ask for it with {REQUEST_MCP_SERVER}, `plugin: {entry.name}`",
+            }
+        )
+    needle = (query or "").casefold()
+    kept = [p for p in found if needle in f"{p['name']} {p['description'] or ''}".casefold()]
+    return kept[:SHOWN], len(kept)
 
 
 _KINDS: dict[str, Callable[[Any, str, str | None], Awaitable[tuple[list[dict[str, Any]], int]]]] = {
@@ -194,7 +213,7 @@ async def _request_mcp_server(ctx: Context, arguments: dict[str, Any]) -> tuple[
     from ..schemas.mcp_requests import McpRequestCreate
 
     org = _organisation(ctx, arguments)
-    keys = ("entry_id", "url", "reason")
+    keys = ("entry_id", "url", "plugin", "reason")
     body = body_of(McpRequestCreate, {k: arguments[k] for k in keys if arguments.get(k)})
     router = _router("mcp_requests")
     asked = await call_route(
@@ -407,8 +426,8 @@ def builder_tools(ctx: Context) -> list[Tool]:
             "Search what a workflow can use",
             "Search the organisation's library: `agents` (those you may use and those the catalogue offers), "
             "`mcp_servers` (the catalogue of servers, and which are installed as connectors) or `plugins` "
-            "(installed). Each entry says whether it is available and how a workflow names it. Search before "
-            "writing an agent or saying something is missing.",
+            "(installed, and those the sources offer). Each entry says whether it is available and "
+            "how a workflow names it. Search before writing an agent or saying something is missing.",
             schema(
                 {
                     **organisation,
@@ -480,15 +499,17 @@ def builder_tools(ctx: Context) -> list[Tool]:
         ),
         Tool(
             REQUEST_MCP_SERVER,
-            "Ask for an MCP server",
-            "Ask the organisation's administrators for an MCP server it lacks: `entry_id` of the catalogue "
-            "(browse_library), or the `url` of one it does not list, with a `reason`. They approve or refuse "
+            "Ask for an MCP server or a plugin",
+            "Ask the organisation's administrators for an MCP server or a plugin it lacks: `entry_id` of the "
+            "catalogue or `plugin` by its name (both from browse_library), or the `url` of a server the "
+            "catalogue does not list, with a `reason`. They approve or refuse "
             "it in their inbox; nothing is installed before. An administrator installs it instead.",
             schema(
                 {
                     **organisation,
                     "entry_id": {"type": "string", "maxLength": 64},
                     "url": {"type": "string", "maxLength": 500},
+                    "plugin": {"type": "string", "maxLength": 63},
                     "reason": {"type": "string", "maxLength": 500},
                 },
                 [],

@@ -34,3 +34,17 @@ shape: a member asks, those who can decide see the request in their inbox, one g
 - A refusal carries an optional note shown to the member; there is no notification outside the inbox and the tab.
 - Requests are never deleted; the tab shows answered ones after the waiting ones.
 - Not decided here: notifying the requester by mail, and a request for a change of scope of an installed server.
+
+## Addition, 2026-12-24: a plugin is asked for the same way (S100-12)
+
+A member met the same wall on a plugin: its page showed a disabled Install. The request takes a third target.
+
+- `plugin`, the name of a plugin one of the deployment's sources offers, in place of `entry_id` or `url`. The
+  source and the version stay the administrator's choice. 404 when no source offers it (or its source cannot be
+  read), 409 when it is installed or when none of its versions runs on this core. No new table: the target is
+  `plugin:<name>`.
+- Installing the plugin, by whatever route, approves the waiting request, in the installer's name and audited: an
+  install that needs a second administrator answers it when the second one approves.
+- The plugin's page carries the gesture (a member asks, an administrator reads who asked and why, installs below
+  or refuses); the inbox's Approve opens that page. On the MCP door, `browse_library` lists the plugins the
+  sources offer and `request_mcp_server` takes `plugin`.

@@ -58,6 +58,14 @@ describe("the inbox's MCP server requests (ADR 0267)", () => {
     expect(screen.queryByTestId("mcp-request-mr-2")).toBeNull();
   });
 
+  it("a plugin asked for opens on its own page, where installing it answers the request", async () => {
+    vi.mocked(api.mcpRequests).mockResolvedValue(page([ask({ entry_id: null, plugin: "social-x", title: "social-x" })], true));
+    view();
+    const row = await screen.findByTestId("mcp-request-mr-1");
+    expect(within(row).getByRole("link", { name: "Approve" })).toHaveAttribute("href", "/library/plugins/social-x");
+    expect(row.textContent).toContain("A plugin a member asked for");
+  });
+
   it("an installer can refuse", async () => {
     vi.mocked(api.mcpRequests).mockResolvedValue(page([ask()], true));
     view();

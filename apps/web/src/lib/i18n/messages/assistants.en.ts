@@ -782,6 +782,13 @@ export const assistants = {
   "assistants.profile.default": "Default",
   "assistants.profile.connector": "Connector",
   "assistants.plugins.refused": "refused",
+  "assistants.plugins.request.kind": "a plugin",
+  "assistants.plugins.request.ask": "Ask an administrator for it",
+  "assistants.plugins.request.intro": "Only an administrator installs a plugin. Your request waits in the inbox of the people who can; nothing is installed until they decide.",
+  "assistants.plugins.request.sent": "Requested. The people who can install plugins will see it in their inbox; the answer shows on this page.",
+  "assistants.plugins.request.yours": "Your request:",
+  "assistants.plugins.request.adminHint": "Installing the plugin below answers this request.",
+  "assistants.plugins.request.inboxIntro": "A plugin a member asked for. Approve opens the plugin's page: installing it there answers the request.",
   "assistants.plugins.title": "Plugins",
   "assistants.plugins.intro":
     "A plugin packages agents and what they need: skills, templates, evals, setup procedures and MCP servers the platform runs. It comes from a source the deployment declares and trusts by its signature. A plugin that brings a server or a high-risk skill waits for a second administrator before anything is installed.",
