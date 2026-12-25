@@ -187,6 +187,8 @@ export type Problem = {
   code?: string;
   /** On the `required_plugin*` 422s of `installPlugin` and `upgradePlugin`: every required plugin the organisation lacks, dependencies first */
   required_plugins?: Array<PluginRequirement>;
+  /** On the 422 of a project's or a person's skill found `high` (S109-03): what was found, line by line */
+  findings?: Array<SkillFinding>;
   /** On `stale_base` and `no_change`: the agent's latest version */
   latest_version?: number;
   /** On `stale_base` from `updateProject`: the project's current `config_revision` */
@@ -2913,9 +2915,182 @@ export type ConversationUpdate = {
   model?: string | null;
 };
 
-export type MentionKind = "project" | "work_item" | "artifact" | "knowledge_base";
+/** What `@` looks for; every field may be left out. */
+export type MentionQuery = {
+  q?: string;
+  kind?: MentionKind | null;
+  /** `<kind>:<ref>` of a choice whose `opens` is true */
+  within?: string | null;
+  /** the project the discussion is about: its objects come first */
+  project?: string | null;
+  /** the most choices of each kind */
+  limit?: number;
+};
 
-/** An object a message is about (S63-170, ADR 0361 §4). Built from a hit of `POST /orgs/{org}/search` without another request: `kind` is the hit's `kind` (only these four of them can be mentioned) and `ref` is the hit's `key`: a project's slug, a work item's id (its tracker key is accepted too), an artifact's id, a knowledge base's slug (its id is accepted too). */
+/** What `/` looks for; every field may be left out. */
+export type UsableSkillQuery = {
+  /** a part of the name or the description */
+  q?: string;
+  /** the project the discussion is about */
+  project?: string | null;
+  /** the most skills of each group */
+  limit?: number;
+};
+
+/** An object `@` offers. `kind`, `ref` and `title` are the mention the message sends. */
+export type MentionChoice = {
+  kind: MentionKind;
+  ref: string;
+  /** One line; a work item's begins with its tracker key. */
+  title: string;
+  /** a second line: a state, a description, an e-mail */
+  detail?: string | null;
+  /** the project the object lives in */
+  project?: string | null;
+  /** an artifact of the caller's own: its layout, to name in the reader's language */
+  layout?: "document" | "slides" | "sheet" | "page" | "diagram" | null;
+  /** `within=<kind>:<ref>` lists what is inside */
+  opens?: boolean;
+};
+
+export type MentionGroup = {
+  kind: MentionKind;
+  items: Array<MentionChoice>;
+  /** others match */
+  more?: boolean;
+};
+
+export type MentionChoices = {
+  q: string;
+  groups: Array<MentionGroup>;
+  /** the kinds `kind` may take here for the caller, in the order the groups follow */
+  kinds: Array<MentionKind>;
+};
+
+export type SkillScope = "personal" | "project" | "org";
+
+/** The owner of a skill kept apart from the organisation's library (ADR 0362 §2). */
+export type ScopedSkillScope = "personal" | "project";
+
+export type UsableSkill = {
+  /** the `ref` of a mention of kind `skill` */
+  id: string;
+  name: string;
+  description?: string | null;
+  scope: SkillScope;
+  /** a project's skill: its slug */
+  project?: string | null;
+  version: number;
+};
+
+export type UsableSkillGroup = {
+  scope: SkillScope;
+  items: Array<UsableSkill>;
+  more?: boolean;
+};
+
+export type UsableSkills = {
+  groups: Array<UsableSkillGroup>;
+};
+
+export type AskSkillSwitches = {
+  /** projects and people may have skills of their own */
+  own_skills: boolean;
+  /** Ask may pick a skill by itself; off, only a skill the person names is used */
+  automatic: boolean;
+};
+
+export type AskSkillSettings = {
+  own_skills: boolean;
+  automatic: boolean;
+  /** how many personal skills exist, to an administrator; never whose or what */
+  personal_count?: number | null;
+  project_count?: number | null;
+};
+
+export type ScopedSkill = {
+  id: string;
+  name: string;
+  description?: string | null;
+  scope: ScopedSkillScope;
+  project?: string | null;
+  status: "active" | "archived";
+  latest_version: number;
+  /** the caller may publish, archive, delete and share it */
+  may_edit: boolean;
+  updated_at?: string | null;
+  /** on the read of one skill, newest first, without files */
+  versions?: Array<SkillVersion> | null;
+  /** the pending request, to whoever may edit the skill */
+  share_request?: SkillShareRequest | null;
+};
+
+export type ScopedSkillPage = {
+  items: Array<ScopedSkill>;
+  meta: PageMeta;
+};
+
+export type ScopedSkillCreate = {
+  scope: ScopedSkillScope;
+  /** for, and only for, `scope: project` */
+  project?: string | null;
+  /** relative path -> text; `SKILL.md` at least */
+  files: {
+    [key: string]: string;
+  };
+};
+
+export type ScopedSkillUpdate = {
+  status: "active" | "archived";
+};
+
+export type SkillShareStatus = "pending" | "accepted" | "refused" | "withdrawn";
+
+export type SkillShareAsk = {
+  scope: "org" | "project";
+  /** for, and only for, a project */
+  project?: string | null;
+  /** what the caller says of it to whoever decides */
+  message?: string | null;
+};
+
+export type SkillShareDecision = {
+  status: "accepted" | "refused" | "withdrawn";
+  /** required to refuse */
+  reason?: string | null;
+};
+
+export type SkillShareRequest = {
+  id: string;
+  skill_id?: string | null;
+  skill_name: string;
+  version: number;
+  scope: "org" | "project";
+  project?: string | null;
+  /** a name, never an address */
+  asked_by?: string | null;
+  message?: string | null;
+  status: SkillShareStatus;
+  asked_at: string;
+  decided_by?: string | null;
+  decided_at?: string | null;
+  reason?: string | null;
+  may_decide: boolean;
+  /** on the read of one request */
+  files?: {
+    [key: string]: string;
+  } | null;
+};
+
+export type SkillShareRequestPage = {
+  items: Array<SkillShareRequest>;
+  meta: PageMeta;
+};
+
+/** What `@` names (ADR 0362 §8). A client that does not know a kind shows the title without a link. */
+export type MentionKind = "project" | "work_item" | "artifact" | "knowledge_base" | "run" | "workflow" | "document" | "agent" | "assistant" | "skill" | "connector" | "member" | "group" | "discussion" | "automation" | "decision" | "finding" | "plugin" | "file";
+
+/** An object a message is about (S63-170, ADR 0361 §4, ADR 0362 §8). `kind` and `ref` are those of a choice of `POST /orgs/{org}/mentionables`: a project's slug, a work item's id (its tracker key is accepted too), a knowledge base's slug (its id is accepted too), a workflow's `project/name`, an agent's or an assistant's slug, a connector's or a plugin's name, a member's user id, a file's `project:path`, and the id of anything else (an automation's is `<kind>:<id>`). A `skill` is one of a person, of a project or of the organisation, by its id: the message carries its `SKILL.md`, where any other object gives its reference and title alone. */
 export type ConversationMention = {
   kind: MentionKind;
   ref: string;
@@ -2927,6 +3102,8 @@ export type ConversationMessageMention = {
   ref: string;
   /** One line; a work item's begins with its tracker key. */
   title: string;
+  /** a skill's version, the one the message followed; null for any other kind (S109-05) */
+  version?: number | null;
 };
 
 export type ConversationMessage = {
@@ -11769,6 +11946,7 @@ export interface Operations {
   createProjectKnowledgeBase: { method: "POST"; path: "/projects/{id}/knowledge"; body: ProjectKnowledgeBaseCreate; response: KnowledgeBase };
   createProjectMemory: { method: "POST"; path: "/projects/{id}/memories"; body: ProjectMemoryCreate; response: MemoryStore };
   createRemoteCredential: { method: "POST"; path: "/orgs/{org}/remote-credentials"; body: RemoteCredentialCreate; response: RemoteCredential };
+  createScopedSkill: { method: "POST"; path: "/orgs/{org}/scoped-skills"; body: ScopedSkillCreate; response: ScopedSkill };
   createSkill: { method: "POST"; path: "/orgs/{org}/skills"; body: SkillFiles; response: Skill };
   createTemplate: { method: "POST"; path: "/templates"; body: TemplateUpsert; response: TemplateSummary };
   createWorkItem: { method: "POST"; path: "/projects/{id}/work-items"; body: WorkItemCreate; response: WorkItem };
@@ -11781,6 +11959,7 @@ export interface Operations {
   decideGlobalPendingMemory: { method: "POST"; path: "/orgs/{org}/memories/{slug}/pending"; body: MemoryDecision; response: void };
   decideKnowledgeConflict: { method: "POST"; path: "/orgs/{org}/knowledge/{slug}/conflicts/{conflict_id}/decision"; body: KnowledgeConflictDecision; response: KnowledgeConflict };
   decidePendingMemory: { method: "POST"; path: "/projects/{id}/memory/pending"; body: MemoryDecision; response: void };
+  decideSkillShareRequest: { method: "PATCH"; path: "/orgs/{org}/skill-share-requests/{request_id}"; body: SkillShareDecision; response: SkillShareRequest };
   declareMemberLinkedAccount: { method: "POST"; path: "/orgs/{org}/members/{user_id}/linked-accounts"; body: LinkedAccountDeclare; response: LinkedAccount };
   deleteAgent: { method: "DELETE"; path: "/orgs/{org}/agents/{slug}"; body: never; response: void };
   deleteArtifact: { method: "DELETE"; path: "/artifacts/{id}"; body: never; response: void };
@@ -11814,6 +11993,7 @@ export interface Operations {
   deletePlatformModelProvider: { method: "DELETE"; path: "/platform/providers/{name}"; body: never; response: void };
   deletePluginServerInstance: { method: "DELETE"; path: "/orgs/{org}/plugins/{name}/servers/{server}/instances/{instance}"; body: never; response: void };
   deleteProject: { method: "DELETE"; path: "/projects/{id}"; body: never; response: void };
+  deleteScopedSkill: { method: "DELETE"; path: "/orgs/{org}/scoped-skills/{skill_id}"; body: never; response: void };
   deleteTeamsDelivery: { method: "DELETE"; path: "/orgs/{org}/assistants/{slug}/delivery/teams"; body: never; response: void };
   deleteTrackerIdentity: { method: "DELETE"; path: "/orgs/{org}/members/{user_id}/tracker-identities/{tracker}"; body: never; response: void };
   describeBuiltinAgent: { method: "GET"; path: "/projects/{id}/builtin-agent"; body: never; response: BuiltinAgent };
@@ -11904,6 +12084,7 @@ export interface Operations {
   getArtifactVersion: { method: "GET"; path: "/artifacts/{id}/versions/{version}"; body: never; response: Artifact };
   getArtifactVersionContent: { method: "GET"; path: "/artifacts/{id}/versions/{version}/content"; body: never; response: void };
   getAskKnowledge: { method: "GET"; path: "/orgs/{org}/ask/knowledge"; body: never; response: AskKnowledge };
+  getAskSkillSettings: { method: "GET"; path: "/orgs/{org}/ask-skills"; body: never; response: AskSkillSettings };
   getAssistant: { method: "GET"; path: "/orgs/{org}/assistants/{slug}"; body: never; response: Assistant };
   getAssistantDefaults: { method: "GET"; path: "/orgs/{org}/assistant-defaults"; body: never; response: AssistantDefaults };
   getAssistantEmbed: { method: "GET"; path: "/public/assistants/{org}/{slug}/embed"; body: never; response: AssistantEmbed };
@@ -12055,7 +12236,10 @@ export interface Operations {
   tools?: Array<RunTool>;
 } };
   getRunTranscript: { method: "GET"; path: "/runs/{id}/transcript"; body: never; response: ArtifactRef };
+  getScopedSkill: { method: "GET"; path: "/orgs/{org}/scoped-skills/{skill_id}"; body: never; response: ScopedSkill };
+  getScopedSkillVersion: { method: "GET"; path: "/orgs/{org}/scoped-skills/{skill_id}/versions/{version}"; body: never; response: SkillVersion };
   getSkill: { method: "GET"; path: "/orgs/{org}/skills/{slug}"; body: never; response: Skill };
+  getSkillShareRequest: { method: "GET"; path: "/orgs/{org}/skill-share-requests/{request_id}"; body: never; response: SkillShareRequest };
   getSkillSources: { method: "GET"; path: "/orgs/{org}/skill-sources"; body: never; response: SkillSources };
   getSkillVersion: { method: "GET"; path: "/orgs/{org}/skills/{slug}/versions/{version}"; body: never; response: SkillVersion };
   getSpacePolicy: { method: "GET"; path: "/orgs/{org}/space-policy"; body: never; response: SpacePolicy };
@@ -12086,6 +12270,7 @@ export interface Operations {
   giveMyConversationFeedback: { method: "POST"; path: "/me/conversations/{conversation_id}/feedback"; body: ConversationFeedbackCreate; response: ConversationFeedback };
   healthz: { method: "GET"; path: "/healthz"; body: never; response: void };
   importDemoHistory: { method: "POST"; path: "/projects/{id}/demo-history"; body: DemoHistory; response: DemoHistoryImport };
+  importScopedSkill: { method: "POST"; path: "/orgs/{org}/scoped-skills/import"; body: void; response: ScopedSkill };
   importSkill: { method: "POST"; path: "/orgs/{org}/skills/import"; body: void; response: Skill };
   importSkillsFromGit: { method: "POST"; path: "/orgs/{org}/skills/import-git"; body: SkillGitImport; response: Array<Skill> };
   installAssistant: { method: "POST"; path: "/orgs/{org}/assistants"; body: AssistantInstall; response: Assistant };
@@ -12153,6 +12338,7 @@ export interface Operations {
   listMemberLinkedAccounts: { method: "GET"; path: "/orgs/{org}/members/{user_id}/linked-accounts"; body: never; response: LinkedAccountPage };
   listMembers: { method: "GET"; path: "/orgs/{org}/members"; body: never; response: MembershipPage };
   listMemories: { method: "GET"; path: "/orgs/{org}/memories"; body: never; response: MemoryStorePage };
+  listMentionables: { method: "POST"; path: "/orgs/{org}/mentionables"; body: MentionQuery; response: MentionChoices };
   listMyArtifacts: { method: "GET"; path: "/me/artifacts"; body: never; response: ArtifactHeadPage };
   listMyAssistants: { method: "GET"; path: "/me/assistants"; body: never; response: MyAssistantList };
   listMyCodeSessions: { method: "GET"; path: "/me/code-sessions"; body: never; response: CodeSessionPage };
@@ -12219,7 +12405,9 @@ export interface Operations {
   listRemoteCredentials: { method: "GET"; path: "/orgs/{org}/remote-credentials"; body: never; response: RemoteCredentialPage };
   listRunAgents: { method: "GET"; path: "/runs/{id}/agents"; body: never; response: RunAgentList };
   listRuns: { method: "GET"; path: "/work-items/{id}/runs"; body: never; response: RunPage };
+  listScopedSkills: { method: "GET"; path: "/orgs/{org}/scoped-skills"; body: never; response: ScopedSkillPage };
   listSkillCatalogue: { method: "GET"; path: "/orgs/{org}/skill-catalogue"; body: never; response: SkillCatalogue };
+  listSkillShareRequests: { method: "GET"; path: "/orgs/{org}/skill-share-requests"; body: never; response: SkillShareRequestPage };
   listSkills: { method: "GET"; path: "/orgs/{org}/skills"; body: never; response: SkillPage };
   listTaskEvents: { method: "GET"; path: "/orgs/{org}/assistants/{slug}/task-events"; body: never; response: TaskEventList };
   listTemplates: { method: "GET"; path: "/templates"; body: never; response: Array<TemplateSummary> };
@@ -12229,6 +12417,7 @@ export interface Operations {
   listTrackerIdentities: { method: "GET"; path: "/orgs/{org}/members/{user_id}/tracker-identities"; body: never; response: Array<TrackerIdentity> };
   listTriggers: { method: "GET"; path: "/projects/{id}/triggers"; body: never; response: TriggerPage };
   listUsableModels: { method: "GET"; path: "/orgs/{org}/models/usable"; body: never; response: UsableModelPage };
+  listUsableSkills: { method: "POST"; path: "/orgs/{org}/usable-skills"; body: UsableSkillQuery; response: UsableSkills };
   listWorkItemArtifacts: { method: "GET"; path: "/work-items/{id}/artifacts"; body: never; response: WorkItemArtifactPage };
   listWorkItemResponsibility: { method: "GET"; path: "/work-items/{id}/responsibility"; body: never; response: WorkItemResponsibilityPage };
   listWorkItems: { method: "GET"; path: "/projects/{id}/work-items"; body: never; response: WorkItemPage };
@@ -12309,8 +12498,10 @@ export interface Operations {
   publishAgentVersion: { method: "POST"; path: "/orgs/{org}/agents/{slug}/versions"; body: AgentSpec; response: AgentVersion };
   publishAgentVersionWithMessage: { method: "POST"; path: "/orgs/{org}/agents/{slug}/versions/publish"; body: AgentVersionPublish; response: AgentVersion };
   publishArtifact: { method: "POST"; path: "/artifacts/{id}/publish"; body: ArtifactPublish; response: ArtifactHead };
+  publishScopedSkillVersion: { method: "POST"; path: "/orgs/{org}/scoped-skills/{skill_id}/versions"; body: SkillFiles; response: SkillVersion };
   publishSkillVersion: { method: "POST"; path: "/orgs/{org}/skills/{slug}/versions"; body: SkillFiles; response: SkillVersion };
   putArtifactRecord: { method: "PUT"; path: "/artifacts/{id}/records/{collection}/{record}"; body: ArtifactDataRecordWrite; response: ArtifactDataRecord };
+  putAskSkillSettings: { method: "PUT"; path: "/orgs/{org}/ask-skills"; body: AskSkillSwitches; response: AskSkillSettings };
   putBackend: { method: "PUT"; path: "/platform/backends"; body: AgentBackendUpdate; response: AgentBackendInfo };
   putConnector: { method: "PUT"; path: "/projects/{id}/connectors/{kind}"; body: ConnectorUpsert; response: Connector };
   putDataPolicy: { method: "PUT"; path: "/orgs/{org}/data-policy"; body: DataPolicy; response: DataPolicy };
@@ -12431,6 +12622,7 @@ export interface Operations {
   setTrackerIdentity: { method: "PUT"; path: "/orgs/{org}/members/{user_id}/tracker-identities/{tracker}"; body: TrackerIdentityPut; response: TrackerIdentity };
   settleAction: { method: "POST"; path: "/projects/{id}/actions/{action_id}/settlement"; body: ActionSettlementRequest; response: Action };
   shareArtifact: { method: "POST"; path: "/artifacts/{id}/grants"; body: ArtifactGrantCreate; response: ArtifactGrants };
+  shareScopedSkill: { method: "POST"; path: "/orgs/{org}/scoped-skills/{skill_id}/share"; body: SkillShareAsk; response: SkillShareRequest };
   shareWorkItemArtifact: { method: "POST"; path: "/work-items/{id}/artifacts/{ref}/share"; body: ArtifactGrantCreate; response: SharedOutput };
   shareWorkflow: { method: "POST"; path: "/orgs/{org}/workflow-catalogue"; body: WorkflowShare; response: WorkflowCatalogueEntry };
   shredTemporalKeys: { method: "POST"; path: "/orgs/{org}/temporal-keys/shredding"; body: TemporalKeyShredding; response: TemporalKeysShredded };
@@ -12506,6 +12698,7 @@ export interface Operations {
   updatePlatformModelProvider: { method: "PATCH"; path: "/platform/providers/{name}"; body: ModelProviderUpdate; response: ModelProvider };
   updateProject: { method: "PATCH"; path: "/projects/{id}"; body: ProjectUpdate; response: Project };
   updateProjectMemory: { method: "PATCH"; path: "/projects/{id}/memories/{slug}"; body: MemoryStorePatch; response: MemoryStore };
+  updateScopedSkill: { method: "PATCH"; path: "/orgs/{org}/scoped-skills/{skill_id}"; body: ScopedSkillUpdate; response: ScopedSkill };
   updateTemplate: { method: "PUT"; path: "/templates/{name}"; body: TemplateUpsert; response: TemplateSummary };
   updateWorkItem: { method: "PATCH"; path: "/work-items/{id}"; body: WorkItemUpdate; response: WorkItem };
   upgradePlugin: { method: "POST"; path: "/orgs/{org}/plugins/{name}/upgrade"; body: PluginUpgrade; response: PluginUpgradeResult };
