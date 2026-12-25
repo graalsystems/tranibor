@@ -23,56 +23,24 @@ from tranibor_core.domain import aware
 from tranibor_testkit.orchestrator import ON_POSTGRES
 
 from .conftest import Fixture
+from .kits.agent_places import (
+    Organisations,
+    _count,
+    _ends,
+    _item,
+    _plan,
+    _prepare,
+    _run,
+    _set_run,
+    limited_organisations,
+)
 
 pytestmark = pytest.mark.asyncio
 
 
-class Organisations:
-    """What an extension holds of each organisation: its limit, and whether it is suspended."""
-
-    def __init__(self) -> None:
-        self.limits: dict[str, int | None] = {}
-        self.suspended: set[str] = set()
-
-
 @pytest.fixture
 def organisations() -> Iterator[Organisations]:
-    from tranibor_core.admission import (
-        AdmissionRefused,
-        declare_admission,
-        declare_concurrency_limit,
-        reset,
-    )
-
-    held = Organisations()
-
-    async def active(request: Any) -> None:
-        if request.org in held.suspended:
-            raise AdmissionRefused(f"organisation {request.org} is suspended")
-
-    declare_admission("suspension", active)
-    declare_concurrency_limit("caps", held.limits.get)
-    yield held
-    reset()
-
-
-def _plan(setup: Fixture, item: str, attempt: int = 1) -> dict[str, Any]:
-    return {
-        "project_id": setup.project_id,
-        "work_item_id": item,
-        "transition_id": "t-implement",
-        "role": "implement",
-        "actor": "dev",
-        "from_state": "ready",
-        "to_state": "in_progress",
-        "attempt": attempt,
-    }
-
-
-async def _prepare(setup: Fixture, item: str | None = None, attempt: int = 1) -> dict[str, Any]:
-    from tranibor_orchestrator.activities import stage
-
-    return await stage.prepare_stage(_plan(setup, item or setup.work_item_id, attempt))
+    yield from limited_organisations()
 
 
 async def _ask(run_id: str) -> dict[str, Any] | ApplicationError:
@@ -84,25 +52,6 @@ async def _ask(run_id: str) -> dict[str, Any] | ApplicationError:
     except ApplicationError as error:
         assert error.type == NO_PLACE_YET and not error.non_retryable
         return error
-
-
-async def _item(setup: Fixture, number: int, **values: Any) -> str:
-    from tranibor_api.db.models import WorkItem
-    from tranibor_api.db.session import session_scope
-
-    async with session_scope(orgs="*") as session:
-        item = WorkItem(
-            project_id=setup.project_id,
-            tracker_key=f"northwind/billing-api#{number}",
-            title=f"Work item {number}",
-            state="ready",
-            size="M",
-            risk="low",
-            **values,
-        )
-        session.add(item)
-        await session.flush()
-        return str(item.id)
 
 
 async def _another_project(setup: Fixture) -> Fixture:
@@ -124,36 +73,6 @@ async def _another_project(setup: Fixture) -> Fixture:
         project_id = str(other.id)
     there = replace(setup, project_id=project_id, project_slug="orders-api")
     return replace(there, work_item_id=await _item(there, 200))
-
-
-async def _run(run_id: str) -> Any:
-    from tranibor_api.db.models import Run
-    from tranibor_api.db.session import session_scope
-
-    async with session_scope(orgs="*") as session:
-        return await session.get(Run, run_id)
-
-
-async def _set_run(run_id: str, **values: Any) -> None:
-    from tranibor_api.db.models import Run
-    from tranibor_api.db.session import session_scope
-
-    async with session_scope(orgs="*") as session:
-        run = await session.get(Run, run_id)
-        assert run is not None
-        for name, value in values.items():
-            setattr(run, name, value)
-
-
-async def _ends(run_id: str) -> None:
-    await _set_run(run_id, status="succeeded", ended_at=utcnow())
-
-
-async def _count(model: Any) -> int:
-    from tranibor_api.db.session import session_scope
-
-    async with session_scope(orgs="*") as session:
-        return int((await session.execute(select(func.count()).select_from(model))).scalar_one())
 
 
 async def _at_work(setup: Fixture) -> int:

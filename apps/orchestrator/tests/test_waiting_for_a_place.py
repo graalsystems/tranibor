@@ -12,6 +12,7 @@ import asyncio
 import json
 import pathlib
 import time
+from collections.abc import Iterator
 from datetime import timedelta
 from typing import Any
 
@@ -22,8 +23,8 @@ from temporalio.worker import Replayer
 from tranibor_testkit.interpreter import scripted, start, ticket, wait_state, wait_until
 
 from .conftest import Fixture, recording_history, refine_result
-from .test_agent_places import Organisations, _count, _ends, _item, _prepare, _run, organisations  # noqa: F401
-from .test_run_stopped_by_a_person import stop_as_the_api_does
+from .kits.agent_places import Organisations, _ends, _item, _prepare, _run, limited_organisations
+from .kits.stopped_run import stop_as_the_api_does
 
 pytestmark = pytest.mark.asyncio
 
@@ -46,6 +47,11 @@ def _scheduled(history: Any) -> list[str]:
         for event in history.events
         if event.HasField("activity_task_scheduled_event_attributes")
     ]
+
+
+@pytest.fixture
+def organisations() -> Iterator[Organisations]:
+    yield from limited_organisations()
 
 
 @pytest.fixture
@@ -73,7 +79,7 @@ async def _waiting_run(setup: Fixture) -> Any:
 
 async def test_a_work_item_at_the_limit_waits_then_goes_on(
     setup: Fixture,
-    organisations: Organisations,  # noqa: F811
+    organisations: Organisations,
     temporal_env: Any,
     worker_factory: Any,
     asks_often: None,
@@ -112,7 +118,7 @@ async def test_a_work_item_at_the_limit_waits_then_goes_on(
 
 async def test_a_run_stopped_while_it_waits_goes_to_a_person(
     setup: Fixture,
-    organisations: Organisations,  # noqa: F811
+    organisations: Organisations,
     temporal_env: Any,
     worker_factory: Any,
     asks_often: None,
