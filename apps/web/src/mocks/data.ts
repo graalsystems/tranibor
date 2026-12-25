@@ -9,6 +9,7 @@
 import devComplex from "./dev-complex.json";
 import { agentSocialApi } from "./agent-social";
 import { pageOf } from "./paging";
+import { libraryModels, modelRequestsApi } from "./model-requests";
 import { agentReleasesApi, applyPolicy, decorateAgent, savedRevision, touchAgent } from "./agent-releases";
 import type {
   Action,
@@ -2470,9 +2471,12 @@ function searched<T>(rows: readonly T[], path: string, texts: (row: T) => (strin
 
 /** What an agent may be given: the enabled entries, for the role and usage asked, searched and paged. */
 export function usableModelsOf(path: string) {
+  const query = new URLSearchParams(path.split("?")[1] ?? "");
+  // S106-44: `include=all` adds the entries that are not enabled, and every model says its state.
+  const rows = query.get("include") === "all" ? libraryModels(usableModelsAll(path), modelCatalogue, query.get("project")) : usableModelsAll(path);
   return pageOf(
-    searched(usableModelsAll(path), path, (m) => [m.model_name, m.display_name, m.provider, m.vendor, m.description]),
-    path.split("?")[1] ?? "",
+    searched(rows, path, (m) => [m.model_name, m.display_name, m.provider, m.vendor, m.description]),
+    query,
   );
 }
 
@@ -5980,6 +5984,9 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
     if (at >= 0) proposedToGlobal.splice(at, 1);
     return { status: "accepted" } as T;
   }
+  // S106-44: a member's requests for a model (ADR 0384).
+  const modelRequest = modelRequestsApi(method, path, body, modelCatalogue);
+  if (modelRequest !== undefined) return modelRequest as T;
   // The re-import is scheduled, as the API's 202 says (S47-17): no body.
   if (method === "POST" && /^\/projects\/[^/]+\/memory\/reimport$/.test(path.split("?")[0] ?? path)) return undefined as T;
   // The console's search (OR-1204-23, ADR 0266): the demo's own fixtures, grouped by kind like the API; a

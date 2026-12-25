@@ -26,7 +26,7 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/lib/session", () => ({ useSession: () => ({ org: "acme", me: { email: "ada@acme.dev" } }) }));
 vi.mock("@/lib/api", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/api")>();
-  return { ...real, api: { ...real.api, usableModels: vi.fn(), dataPolicy: vi.fn() } };
+  return { ...real, api: { ...real.api, usableModels: vi.fn(), dataPolicy: vi.fn(), allProjects: vi.fn(), myModelRequests: vi.fn() } };
 });
 const policy = (mode: "off" | "report" | "enforce") =>
   vi.mocked(api.dataPolicy).mockResolvedValue({ mode, default_class: "internal", rules: { public: [{}], internal: [{}], secret: [] } });
@@ -38,6 +38,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   search.current = "";
   vi.mocked(api.usableModels).mockResolvedValue(demo());
+  vi.mocked(api.allProjects).mockResolvedValue([]);
+  vi.mocked(api.myModelRequests).mockResolvedValue([]);
   policy("enforce");
 });
 afterEach(cleanup);
@@ -105,7 +107,7 @@ describe("the list of the models", () => {
   it("is one row per usable model, asked for every usage", async () => {
     page();
     const t = await table();
-    expect(api.usableModels).toHaveBeenCalledWith("acme", { usage: "any" });
+    expect(api.usableModels).toHaveBeenCalledWith("acme", { usage: "any", include: "all" });
     for (const name of ["platform/strong", "platform/standard", "platform/cheap", "aggregator/free-llama", "aggregator/image-maker"])
       expect(row(t, name)).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Models" })).toBeInTheDocument();
@@ -281,6 +283,8 @@ describe("the filters, kept in the address", () => {
       reads: "audio",
       price: "paid",
       dataClass: "public",
+      state: "usable",
+      project: "",
     });
     expect(filtersOf(new URLSearchParams("price=cheap&class=top"))).toEqual(NO_FILTERS);
     expect(modelsListHref({})).toBe("/library/models");

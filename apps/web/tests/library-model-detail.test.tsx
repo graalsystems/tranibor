@@ -17,7 +17,7 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/lib/session", () => ({ useSession: () => ({ org: "acme", me: { email: "ada@acme.dev" } }) }));
 vi.mock("@/lib/api", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/api")>();
-  return { ...real, api: { ...real.api, usableModels: vi.fn(), dataPolicy: vi.fn() } };
+  return { ...real, api: { ...real.api, usableModels: vi.fn(), dataPolicy: vi.fn(), allProjects: vi.fn(), myModelRequests: vi.fn() } };
 });
 
 const demo = () => usableModelsOf("/orgs/acme/models/usable").items.map((m) => ({ ...m, usages: ["agent"] }));
@@ -28,6 +28,8 @@ const base: UsableModel = { model_name: "x/model", display_name: "Model", provid
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(api.usableModels).mockResolvedValue(demo());
+  vi.mocked(api.allProjects).mockResolvedValue([]);
+  vi.mocked(api.myModelRequests).mockResolvedValue([]);
   policy("enforce");
 });
 afterEach(cleanup);
@@ -278,7 +280,7 @@ describe("a policy that is off or reports (S106-26)", () => {
 
   it("asks for every usage", async () => {
     await open(["platform", "strong"]);
-    expect(api.usableModels).toHaveBeenCalledWith("acme", { usage: "any" });
+    expect(api.usableModels).toHaveBeenCalledWith("acme", { usage: "any", include: "all" });
   });
 
   it("shows the card in report and in enforce, and reads the policy as off while it cannot be read", async () => {

@@ -2854,8 +2854,23 @@ it then answers `truncated: true`, the console says so, and a warning is logged.
 
 `/library/models` (**Models**, in the Library group of the sidebar) is the page every member reads: the models they may
 give an agent in this organisation, one row each, searchable and sortable
-([ADR 0265](adr/0265-a-list-page-is-a-table-with-search-pages-bulk-gestures-and-a-create-page.md)). It changes nothing:
-there is no tick and no Create button; the administrator's choices are made in `/admin/models`.
+([ADR 0265](adr/0265-a-list-page-is-a-table-with-search-pages-bulk-gestures-and-a-create-page.md)). It changes nothing
+in the catalogue: there is no tick and no Create button; the administrator's choices are made in `/admin/models`. A
+member may ask for a model from it (below).
+
+**Seeing is not using** ([ADR 0384](adr/0384-a-model-may-be-enabled-for-some-projects-and-asked-for.md)). The page reads
+the whole catalogue and gives each model one **State** for the project chosen in the **Project** picker (none by
+default): *Usable*; *On request* (not enabled here, it can be asked for); *Refused by the data policy* (the data the
+project reaches forbids it); *Unavailable* (it could not run even if granted: its provider is off or in error, it has
+no price, or the gateway no longer lists it). Only the usable models are shown until another state, or *Every state*,
+is chosen; the state and the project are kept in the address. A model granted to the project alone says so.
+
+**Ask for a model.** On its page, *Ask for this model* opens a dialog: the project and why you need it (500 characters
+at most), both required. You must be a member of the project. While the request waits, the page shows it with
+*Withdraw*; a request someone else of the project made is shown as waiting. When the model cannot be asked for, the
+page says why. **My requests**, under the list, gives each of yours with its status (*Waiting*, *Approved* for the
+project or for the whole organisation, *Refused*, *Withdrawn*) and the administrator's reason. At most 20 of your
+requests may wait at once.
 
 - **Model, Vendor, Served by**: the model as its maker names it, with the maker's mark and, when the name you give an
   agent is an alias, that alias (the same naming as `/admin/models`), who makes it, and the provider that serves it
@@ -2884,11 +2899,12 @@ In **report** and **enforce** the column, the filter and the card are shown. The
 in *Used for*, what each model is enabled for (agents, embeddings, and so on).
 
 **One model** (`/library/models/<name>`; the name keeps its slashes, so a link reads `/library/models/openrouter/google/some-model%3Afree`)
-leads with the model it really is. A model the organisation does not offer (an administrator may have disabled it) says
-so, with a link back to the list. From top to bottom:
+leads with the model it really is. A model the catalogue does not hold says it is not available, with a link back to the
+list. From top to bottom:
 
 - **Header**: the maker and its mark, the model as its maker names it, the name to use in an agent (with a button that
   copies it) and, when that name is an alias, the fact that it is one. The administrator's tags show under it.
+- **State**: what you may do with it in the project chosen, and *Ask for this model* (above).
 - **Verdict**: one sentence on the data the model may be given (*Usable for all your data*, *Public data only*, …) and
   one chip per class saying *Yes* or *No*. With the policy off, the sentence that nothing is restricted stands here.
 - **Figures**: price per million tokens (or *Free*, with the warning that a free model shares a daily quota across the

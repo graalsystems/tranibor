@@ -188,6 +188,9 @@ import type {
   UserMergeReport,
   GatewayModel,
   ModelCatalogue,
+  ModelRequest,
+  ModelRequestCreate,
+  ModelRequestPage,
   ModelCatalogueEntry,
   ModelCatalogueEntryCreate,
   ModelCataloguePatch,
@@ -2277,10 +2280,11 @@ export const api = {
       usage?: string;
       project?: string;
       agent?: string;
+      include?: "usable" | "all";
     } = {},
   ) =>
     request<UsableModelPage>(
-      `/orgs/${org}/models/usable${pageQuery(params, { role: params.role, usage: params.usage, project: params.project, agent: params.agent })}`,
+      `/orgs/${org}/models/usable${pageQuery(params, { role: params.role, usage: params.usage, project: params.project, agent: params.agent, include: params.include })}`,
     ),
   /** Every model the agent may be given for a role and usage: a picker needs the whole set. */
   usableModels: (
@@ -2290,10 +2294,28 @@ export const api = {
       usage?: string;
       project?: string;
       agent?: string;
+      include?: "usable" | "all";
     } = {},
   ): Promise<UsableModel[]> =>
     everyRow((cursor) =>
       api.usableModelsPage(org, { ...query, cursor, limit: 200 }),
+    ),
+  // S106-44: a member's own requests for a model (ADR 0384).
+  createModelRequest: (org: string, body: ModelRequestCreate) =>
+    request<ModelRequest>(`/orgs/${org}/models/requests`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  myModelRequests: (org: string): Promise<ModelRequest[]> =>
+    everyRow((cursor) =>
+      request<ModelRequestPage>(
+        `/orgs/${org}/models/requests${pageQuery({ cursor, limit: 200 }, { mine: "true" })}`,
+      ),
+    ),
+  withdrawModelRequest: (org: string, id: string) =>
+    request<ModelRequest>(
+      `/orgs/${org}/models/requests/${encodeURIComponent(id)}/withdraw`,
+      { method: "POST" },
     ),
   putModelCatalogueSettings: (org: string, body: ModelCatalogueSettings) =>
     request<ModelCatalogueSettings>(`/orgs/${org}/models/settings`, {
