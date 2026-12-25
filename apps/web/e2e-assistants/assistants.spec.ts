@@ -160,6 +160,9 @@ test("Enter on an effort level chooses it and never sends the message being writ
   const box = page.getByLabel("Message", { exact: true });
   await box.fill("half-written draft");
   await openEffort(page);
+  // The list takes the focus in the frame after it opens. A focus set before that is lost: Enter then took the
+  // level already in force, the list closed and nothing was saved (#3854).
+  await expect(page.getByRole("menuitemradio", { name: "Default (Claude Sonnet)" })).toBeFocused();
   // The levels are opened from the composer's <form>: in Chromium, Enter on a control of a form can submit it
   // (implicit submission), which jsdom does not do. Only a real browser proves the draft stays.
   await page.getByRole("menuitemradio", { name: "High" }).focus();
