@@ -30,6 +30,7 @@ from tranibor_adapters.base import llm_guard_plan
 from tranibor_adapters.errors import ConfigurationError
 from tranibor_api.db.models import GatewayKeyRow, Run, RunEvent
 from tranibor_api.services.data_class_check import run_refusal
+from tranibor_api.services.model_catalogue import load_policy
 from tranibor_contracts import Budget, StageInput
 from tranibor_core import utcnow
 from tranibor_core.domain import aware
@@ -146,6 +147,15 @@ async def mint_run_key(session: Any, bundle: Any, run: Run, stage_input: StageIn
             f"`{stage_input.model.provider_name}` through the deployment's gateway, and this project's "
             "gateway is its own, which holds no route for it"
         )
+    # The catalogue may have changed since the step was prepared: a model no longer enabled, or granted to
+    # this project (ADR 0384), stops the run before a key exists.
+    catalogue = await load_policy(session, bundle.project.org_id, project=bundle.project.slug)
+    if (
+        closed := catalogue.admission_refusal(
+            stage_input.model.litellm_model, stage_input.model.provider_model
+        )
+    ) is not None:
+        raise ConfigurationError(closed)
     # The model gateway answers to the permission rules too (ADR 0257): a `model(...)` rule that forbids the
     # step's model stops the run before a key exists.
     if (

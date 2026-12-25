@@ -1,6 +1,5 @@
 """A model granted to projects and asked for, the foundation (S106-40, ADR 0384): the service that writes
-the grants and its audit lines, what a deletion takes with it, and the inputs the contract declares before
-the API serves them."""
+the grants and its audit lines, what a deletion takes with it, and the contract's fields."""
 
 from __future__ import annotations
 
@@ -8,7 +7,6 @@ from typing import Any
 
 import pytest
 import tranibor_contracts as contracts
-from httpx import AsyncClient
 from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from tranibor_api import schemas
@@ -20,7 +18,6 @@ from tranibor_api.rbac import Principal
 from tranibor_api.services import model_grants, spaces
 
 BY = Principal(user_id="u-admin", email="admin@northwind.dev")
-BASE = "/api/v1/orgs/northwind/models"
 
 
 async def _entry(org_id: str, name: str = "acme/large") -> str:
@@ -195,27 +192,6 @@ async def test_a_deletion_takes_the_grants_and_the_requests(
     async with session_scope() as session:
         await session.execute(delete(deleted).where(deleted.id == target))
     assert (await _rows(ModelCatalogueGrantRow), await _rows(ModelRequestRow)) == (0, 0)
-
-
-async def test_the_inputs_declared_first_are_refused_and_nothing_else_changes(
-    client: AsyncClient, admin: str
-) -> None:
-    """S106-41 serves `include` and `granted_projects`: until then a 422, not a silent success."""
-    created = await client.post(BASE, json={"model_name": "acme/large"})
-    assert created.status_code == 201, created.text
-    assert created.json()["granted_projects"] == []
-    entry_id = created.json()["id"]
-    refused = await client.patch(f"{BASE}/{entry_id}", json={"enabled": False, "granted_projects": []})
-    assert refused.status_code == 422 and "granted_projects" in refused.text
-    [entry] = (await client.get(BASE)).json()["entries"]
-    assert entry["enabled"] is True
-    refused = await client.get(f"{BASE}/usable", params={"include": "all"})
-    assert refused.status_code == 422 and "include=all" in refused.text
-    answered = await client.get(f"{BASE}/usable", params={"include": "usable"})
-    assert answered.status_code == 200
-    for item in answered.json()["items"]:
-        assert not {"availability", "availability_reason", "requestable", "granted"} & set(item)
-        assert "pending_request_id" not in item
 
 
 def test_the_dtos_and_the_contract_name_the_same_fields() -> None:

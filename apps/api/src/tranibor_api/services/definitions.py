@@ -245,7 +245,7 @@ async def _check_decision_steps(session: AsyncSession, project: Project, workflo
         )
         gateway = None
     refusal = decision_route_refusal(gateway) if gateway is not None else None
-    catalogue = await load_policy(session, project.org_id)
+    catalogue = await load_policy(session, project.org_id, project=project.slug)
     for name, actor in decisions.items():
         if refusal is not None:
             errors.append(

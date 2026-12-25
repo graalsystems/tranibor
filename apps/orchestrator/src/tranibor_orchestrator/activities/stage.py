@@ -245,7 +245,7 @@ async def prepare_stage(plan_data: dict[str, Any]) -> dict[str, Any]:
             agent,
             StepAsks(remote=remote_runtime is not None, hosted=hosted is not None),
             settings=settings,
-            catalogue=await load_policy(session, bundle.project.org_id),
+            catalogue=await load_policy(session, bundle.project.org_id, project=bundle.project.slug),
         )
         # An agent's daily and monthly budgets are what its runs spend on the organisation's gateway: a run
         # on its work owner's own subscription spends none of it, and no USD cap bounds it (ADR 0264 §7).
@@ -608,7 +608,7 @@ async def _model_resolver(session: Any, bundle: Any, settings: Any, placement: P
     """The organisation's model catalogue (ADR 0060): a model it disabled after the agent was published
     stops the stage, before any key is minted. A subscription run's model is the provider's own id, and no
     gateway is asked (ADR 0264 §3)."""
-    catalogue = await load_policy(session, bundle.project.org_id)
+    catalogue = await load_policy(session, bundle.project.org_id, project=bundle.project.slug)
     if placement.subscription:
         return subscription_resolver(placement, catalogue)
     return ModelResolver(

@@ -21,7 +21,7 @@ from tranibor_core.provider_routes import is_under_route_prefix
 from ..db.models import Agent, AgentVersion, ModelCatalogueRow, Organization, Project
 from ..errors import unprocessable
 from ..schemas.agents import AgentSpec
-from . import spaces
+from . import model_grants, spaces
 
 MODES = ("open", "curated")
 #: The `ref` of a refusal in a member's space: which space is not said (ADR 0348 §3), only the tier.
@@ -41,7 +41,10 @@ def save_settings(organisation: Organization, *, mode: str, tiers: dict[str, str
     }
 
 
-async def load_policy(session: AsyncSession, org_id: str) -> ModelPolicy:
+async def load_policy(session: AsyncSession, org_id: str, *, project: str | None) -> ModelPolicy:
+    """The catalogue as a policy, read for one context: `project` is the slug of the project **row** (never of
+    its configuration, which the project writes), `None` outside any project, where a grant opens nothing
+    (ADR 0384). It has no default: a caller says which context it is in."""
     organisation = await session.get(Organization, org_id)
     if organisation is None:
         return ModelPolicy()
@@ -54,7 +57,9 @@ async def load_policy(session: AsyncSession, org_id: str) -> ModelPolicy:
     from .model_providers import provider_standing
 
     standing = await provider_standing(session, org_id, {r.provider_name for r in rows if r.provider_name})
+    grants = await model_grants.grants_of(session, org_id)
     return ModelPolicy(
+        project=project,
         mode=settings["mode"],
         entries={
             row.model_name: CatalogueEntry(
@@ -67,6 +72,7 @@ async def load_policy(session: AsyncSession, org_id: str) -> ModelPolicy:
                 served_through_gateway=_standing(row, standing)[0],
                 provider_state=_standing(row, standing)[1],
                 served_prefixes=_standing(row, standing)[2],
+                granted_projects=tuple(grants.get(row.id, ())),
             )
             for row in rows
         },
@@ -350,6 +356,10 @@ def models_named_by(spec: AgentSpec, policy: ModelPolicy) -> list[str]:
     return names
 
 
+def _named_through_a_tier(spec: AgentSpec) -> bool:
+    return (spec.model or "").startswith("profile:")
+
+
 def refusal_for_spec(policy: ModelPolicy, spec: AgentSpec) -> str | None:
     """Why an agent version may not name its model, or `None`. A project may remap a profile
     (checked where the project's profiles are written)."""
@@ -360,7 +370,7 @@ def refusal_for_spec(policy: ModelPolicy, spec: AgentSpec) -> str | None:
                 f"the model `{name}` is a decision model (ADR 0121): it answers a workflow's decision steps "
                 "and cannot run an agent"
             )
-        refusal = policy.check(name, None, usage="agent")
+        refusal = policy.check(name, None, usage="agent", default=_named_through_a_tier(spec))
         if refusal is not None:
             return refusal
     return None
@@ -374,6 +384,7 @@ async def preview_curation(session: AsyncSession, organisation: Organization) ->
         .scalars()
         .all()
     )
+    grants = await model_grants.grants_of(session, organisation.id)
     policy = ModelPolicy(
         mode="curated",
         entries={
@@ -383,6 +394,7 @@ async def preview_curation(session: AsyncSession, organisation: Organization) ->
                 usages=tuple(r.usages or ()),
                 disabled_by=r.updated_by or "",
                 priced=price_from(r, None).usable,
+                granted_projects=tuple(grants.get(r.id, ())),
             )
             for r in entries
         },
@@ -391,20 +403,22 @@ async def preview_curation(session: AsyncSession, organisation: Organization) ->
     refused: list[dict[str, str]] = []
     latest = (
         await session.execute(
-            select(Agent.slug, AgentVersion.version, AgentVersion.spec)
+            select(Agent.slug, AgentVersion.version, AgentVersion.spec, Project.slug)
             .join(AgentVersion, AgentVersion.agent_id == Agent.id)
+            .outerjoin(Project, Project.id == Agent.project_id)
             .where(Agent.org_id == organisation.id, Agent.status == "active")
             .order_by(Agent.slug, AgentVersion.version.desc())
         )
     ).all()
     done: set[str] = set()
-    for slug, _version, raw in latest:
+    for slug, _version, raw, home in latest:
         if slug in done:
             continue
         done.add(slug)
         spec = AgentSpec.model_validate(raw)
         for name in models_named_by(spec, policy):
-            if policy.check(name, None, usage="agent") is not None:
+            through_tier = _named_through_a_tier(spec)
+            if policy.for_project(home).check(name, None, usage="agent", default=through_tier) is not None:
                 refused.append({"kind": "agent", "ref": slug, "model": name})
     projects = (await session.execute(select(Project).where(Project.org_id == organisation.id))).scalars()
     in_spaces: set[tuple[str, str]] = set()
@@ -412,7 +426,8 @@ async def preview_curation(session: AsyncSession, organisation: Organization) ->
         profiles = ((project.config or {}).get("models") or {}).get("profiles") or {}
         for tier, profile in sorted(profiles.items()):
             profile_model = (profile or {}).get("litellm_model") if isinstance(profile, dict) else None
-            if not profile_model or policy.check(profile_model, None, usage="agent") is None:
+            here = policy.for_project(project.slug)
+            if not profile_model or here.check(profile_model, None, usage="agent") is None:
                 continue
             if spaces.is_space(project):
                 # A member's space is theirs (ADR 0348 §3): the administrator learns that some space would

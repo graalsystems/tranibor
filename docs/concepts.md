@@ -553,7 +553,9 @@ the step's ([ADR 0127](adr/0127-an-agent-is-a-closed-set.md), amended 2026-12-17
 the **project's** profiles, the **organisation's tier** (`/admin/models`), the **platform** aliases
 (`platform/<tier>`); then it checks the result against the gateway's list, the backend, the eval
 matrix and, last, the **organisation's model catalogue** for the stage's role (a disabled model, or a
-model without an entry in `curated` mode, is refused, and `allow_unvalidated` does not bypass it). See
+model without an entry in `curated` mode, is refused, and `allow_unvalidated` does not bypass it; a model
+that is not enabled serves the projects it is granted to and no other, and never behind a tier,
+[ADR 0384](adr/0384-a-model-may-be-enabled-for-some-projects-and-asked-for.md)). See
 [ADR 0060](adr/0060-a-gateway-agnostic-model-catalogue.md). `/admin/models` shows, for each name, the
 provider's model behind it ("Claude Opus 5.5", with the name as its alias), who makes that model (the
 Provider column: Anthropic, OpenAI), and what serves it (the organisation's gateway or a declared

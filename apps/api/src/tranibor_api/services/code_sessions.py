@@ -500,7 +500,7 @@ async def _model(
     resolver = ModelResolver(
         gateway_url=await org_gateway_url(session, organisation.id) or get_settings().gateway_url,
         gateway_models=await gateway.list_models(),
-        catalogue=await load_policy(session, organisation.id),
+        catalogue=await load_policy(session, organisation.id, project=project.slug),
         gateway_carries_routes=not await org_brings_its_gateway(session, organisation.id),
     )
     config = ProjectConfig.model_validate(project.config or {})

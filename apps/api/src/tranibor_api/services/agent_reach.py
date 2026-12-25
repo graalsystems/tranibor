@@ -13,6 +13,7 @@ the version names (`mcp_servers`, already closed by the broker) are not touched 
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
+from copy import copy
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -374,7 +375,7 @@ async def access_resolver(session: AsyncSession, org_id: str) -> ModelResolver:
         gateway_url="",
         gateway_models=[],
         validated_backends={r.litellm_model: list(r.validated_backends or []) for r in rows},
-        catalogue=await load_policy(session, org_id),
+        catalogue=await load_policy(session, org_id, project=None),  # `model_with` says which
     )
 
 
@@ -389,6 +390,10 @@ def model_with(
     sizes apart; a named model does not)."""
     from .definitions import project_config
 
+    if resolver.catalogue is not None:  # the one resolver of a report, read for this project (ADR 0384)
+        catalogue = resolver.catalogue.for_project(project.slug)
+        resolver = copy(resolver)
+        resolver.catalogue = catalogue
     requested = spec.model or BY_SIZE
     origin = "agent" if spec.model else "project"
     config = project_config(project)

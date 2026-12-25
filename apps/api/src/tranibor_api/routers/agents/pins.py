@@ -284,7 +284,7 @@ async def describe_builtin_agent(  # noqa: PLR0913 - the actor's own fields, as 
         gateway_url="",
         gateway_models=await _gateway_catalogue(),
         validated_backends={row.litellm_model: list(row.validated_backends or []) for row in rows},
-        catalogue=await load_policy(session, ctx.project.org_id),
+        catalogue=await load_policy(session, ctx.project.org_id, project=ctx.project.slug),
     )
     choices: list[BuiltinModelChoice] = []
     for size in _SIZES if model == BY_SIZE else (None,):

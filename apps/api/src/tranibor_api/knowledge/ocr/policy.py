@@ -53,7 +53,8 @@ async def refusal(session: AsyncSession, base: KnowledgeBase, model: str) -> str
             f"`{model}` is not an OCR model: the models that read pages are `{LOCAL_MODEL}` and the "
             "catalogue's models enabled for `ocr` (/admin/models)"
         )
-    why = (await load_policy(session, base.org_id)).check(model, usage="ocr")
+    # A base is the organisation's, not one project's: only an enabled model reads it (ADR 0384).
+    why = (await load_policy(session, base.org_id, project=None)).check(model, usage="ocr")
     if why:
         return why
     if (row.gateway_facts or {}).get("supports_vision") is not True:

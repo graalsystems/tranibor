@@ -31,8 +31,6 @@ VERBS = {"get", "post", "put", "patch", "delete"}
 #: refuses it (422) rather than ignore it. The story that serves it removes the entry and the refusal.
 CONTRACT_ONLY_INPUTS: dict[tuple[str, str], str] = {
     ("listMyArtifacts", "scheduled"): "S108-04 (ADR 0356 §5)",
-    ("listUsableModels", "include"): "S106-41 (ADR 0384)",
-    ("updateModelCatalogueEntry", "granted_projects"): "S106-41 (ADR 0384)",
 }
 
 

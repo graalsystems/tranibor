@@ -625,7 +625,7 @@ class UsableModel(Dto):
     #: Why not, when `allowed` is false; null when no context was asked, or when the policy is `off`.
     refusal: str | None = None
     #: The state of the model for the context asked (ADR 0384), why it is not usable, whether it can be asked
-    #: for, the request already waiting and whether a grant makes it usable. Left out until S106-41.
+    #: for, the request already waiting and whether a grant makes it usable.
     availability: ModelAvailability | None = Field(default=None, exclude_if=absent)
     availability_reason: str | None = Field(default=None, exclude_if=absent)
     requestable: bool | None = Field(default=None, exclude_if=absent)

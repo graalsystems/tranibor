@@ -33,11 +33,14 @@ async def _grants_bound(session: AsyncSession, organisation: Organization, spec:
     await check_agent_grants(session, organisation.id, spec)
 
 
-async def _model_allowed(session: AsyncSession, organisation: Organization, spec: AgentSpec) -> None:
-    """A version may not name a model the organisation's catalogue does not allow (ADR 0060)."""
+async def _model_allowed(
+    session: AsyncSession, organisation: Organization, spec: AgentSpec, *, project: str | None
+) -> None:
+    """A version may not name a model the organisation's catalogue does not allow (ADR 0060); `project` is
+    the slug of the project the version belongs to or is tried in, whose grants it may name (ADR 0384)."""
     from ...services.model_catalogue import load_policy, refusal_for_spec
 
-    refusal = refusal_for_spec(await load_policy(session, organisation.id), spec)
+    refusal = refusal_for_spec(await load_policy(session, organisation.id, project=project), spec)
     if refusal is not None:
         raise unprocessable(refusal, [{"loc": ["spec", "model"], "msg": refusal}])
 

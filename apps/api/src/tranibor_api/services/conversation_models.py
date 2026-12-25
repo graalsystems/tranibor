@@ -181,14 +181,17 @@ def _tier_model(tier: str, tiers: dict[str, Any]) -> str:
     return str(tiers.get(tier) or (platform.litellm_model if platform else ""))
 
 
-async def _candidates(session: AsyncSession, organisation: Organization) -> list[_Candidate]:
+async def _candidates(
+    session: AsyncSession, organisation: Organization, project: Project | None
+) -> list[_Candidate]:
+    """What a discussion may name, in `project` (its grants among them, ADR 0384) or outside any."""
     from tranibor_core.models import TIERS
 
     from .agent_sessions import session_gateway
     from .model_catalogue import facts_of
 
     settings = org_settings(organisation)
-    policy = await load_policy(session, organisation.id)
+    policy = await load_policy(session, organisation.id, project=project.slug if project else None)
     rows = {
         r.model_name: r
         for r in (
@@ -291,7 +294,12 @@ async def choosable(
     """What a discussion of the organisation may be given; with `record`, what that discussion may be given
     (its levels' rules too) and which one its assistant version calls when nothing is chosen. Without it,
     `default` is what a discussion `principal` opens would call, when it is among the models listed."""
-    candidates = await _candidates(session, organisation)
+    project: Project | None = None
+    spec: Any = None
+    levels: list[Any] = []
+    if record is not None:
+        project, spec, levels = await _levels(session, record)
+    candidates = await _candidates(session, organisation, project)
     policy = data_policy.load_policy(organisation)
     default: str | None = None
     reach: Reach | None = None
@@ -300,7 +308,6 @@ async def choosable(
         if default not in {c.name for c in candidates}:
             default = None
     if record is not None:
-        project, spec, levels = await _levels(session, record)
         candidates = [c for c in candidates if model_refusal(levels, c.name) is None]
         if project is not None and spec is not None:
             default = await _version_model(session, record.org_id, project, spec)
@@ -355,6 +362,7 @@ async def _version_model(session: AsyncSession, org_id: str, project: Project, s
             await session_gateway(session, org_id),
             spec,
             ProjectConfig.model_validate(project.config or {}),
+            project=project.slug,
         )
     except ApiError:
         return None
@@ -385,7 +393,7 @@ async def still_choosable(
         )
     ).scalar_one_or_none()
     upstream = (row.gateway_facts or {}).get("upstream_model") if row is not None else None
-    policy = await load_policy(session, record.org_id)
+    policy = await load_policy(session, record.org_id, project=project.slug)
     if policy.check(name, upstream, usage="agent") is not None:
         raise not_choosable(name, "the organisation no longer allows it: choose another model")
     usages = (row.usages or ()) if row is not None else ()
@@ -474,7 +482,7 @@ async def choose(
     if organisation is None or project is None or spec is None:
         raise not_choosable(name or "default", "the discussion has no project")
     if name is not None:
-        listed = {c.name for c in await _candidates(session, organisation)}
+        listed = {c.name for c in await _candidates(session, organisation, project)}
         if name not in listed:
             raise not_choosable(name, "the organisation does not allow it for an assistant")
         if (refused := model_refusal(levels, name)) is not None:
@@ -486,6 +494,7 @@ async def choose(
             await session_gateway(session, record.org_id),
             spec,
             ProjectConfig.model_validate(project.config or {}),
+            project=project.slug,
             chosen=name,
         )
     except ApiError as refusal:

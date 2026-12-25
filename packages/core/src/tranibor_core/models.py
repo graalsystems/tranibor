@@ -9,7 +9,7 @@ then validates the result (model listed at the gateway, tool calling, compatible
 from __future__ import annotations
 
 from collections.abc import Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from tranibor_contracts import ApiFormat, ModelProfile, ModelRef, ProjectConfig, Size
@@ -19,6 +19,7 @@ from .domain import GatewayModel
 from .effort import EffortDecision
 from .effort import resolve as resolve_effort
 from .errors import ModelResolutionError
+from .model_access import admits, not_admitted
 from .provider_routes import PROVIDER_ROUTE_PREFIXES, all_route_prefixes
 
 PROFILE_PREFIX = "profile:"
@@ -194,6 +195,8 @@ class CatalogueEntry:
     #: the platform read them. `None`: not told, and only the first prefix is then taken as served, so a
     #: second route (the zero-retention one) is never assumed (S106-21). Read only for a gateway-served entry.
     served_prefixes: tuple[str, ...] | None = None
+    #: The slugs of the projects the entry is granted to (ADR 0384): where it is usable without being enabled.
+    granted_projects: tuple[str, ...] = ()
 
 
 #: What a provider's state says to do, for each one that makes its models unusable (ADR 0258 §5).
@@ -245,11 +248,60 @@ class ModelPolicy:
     `open` (the default) lets through anything the gateway lists, unless an entry says it is
     disabled; `curated` lets through only what an entry enables. Roles and usages restrict an
     entry that exists; a model without entry is free in `open` and refused in `curated`.
+
+    A policy is read for one context: `project`, the slug of the project row a run is in, `None` outside any
+    project. An entry that is not enabled is let through in the projects it is granted to and nowhere else
+    (ADR 0384, `model_access.admits`).
     """
 
     mode: str = "open"
     entries: dict[str, CatalogueEntry] = field(default_factory=dict)
     tiers: dict[str, str | None] = field(default_factory=dict)
+    project: str | None = None
+
+    def for_project(self, project: str | None) -> ModelPolicy:
+        """The same catalogue read for another context."""
+        return replace(self, project=project)
+
+    def admission_refusal(
+        self, name: str, provider_model: str | None = None, *, default: bool = False
+    ) -> str | None:
+        """Why the organisation does not open the model to this policy's context, or `None`: the part of
+        `check` that reads `enabled` and the grants. `default` says the model was reached through a tier,
+        which only an enabled entry may back: a grant never makes a model a default."""
+        for candidate in dict.fromkeys(n for n in (name, provider_model) if n):
+            entry = self.entries.get(candidate)
+            if entry is not None and (refused := self._closed(candidate, entry, default)) is not None:
+                return refused
+        return None
+
+    def _closed(self, name: str, entry: CatalogueEntry, default: bool) -> str | None:
+        project = None if default else self.project
+        if admits(enabled=entry.enabled, granted_projects=entry.granted_projects, project=project):
+            return None
+        if entry.granted_projects:
+            if default:
+                return (
+                    f"the model `{name}` backs a tier and is enabled for some projects only: a tier names a "
+                    "model enabled for the organisation (/admin/models)"
+                )
+            return not_admitted(name, granted_projects=entry.granted_projects, project=project)
+        who = f" by {entry.disabled_by}" if entry.disabled_by else ""
+        return f"the model `{name}` is disabled{who} in the organisation's model catalogue"
+
+    def unusable(self, name: str) -> str | None:
+        """Why an entry could not run even where it is admitted: its provider, or no price."""
+        entry = self.entries.get(name)
+        if entry is None:
+            return None
+        if (refused := provider_refusal(name, entry)) is not None:
+            return refused
+        if not entry.priced:
+            return (
+                f"the model `{name}` has no price: an administrator must set a price for it "
+                "in the model catalogue (/admin/models) before it can be used"
+            )
+        return None
 
     def check_decision(self, name: str) -> str | None:
         """The refusal for a decision step's model (ADR 0121 §3), or `None` when it may serve one.
@@ -267,7 +319,13 @@ class ModelPolicy:
         return self.check(name, usage="decide")
 
     def check(
-        self, name: str, provider_model: str | None = None, *, role: str | None = None, usage: str = "agent"
+        self,
+        name: str,
+        provider_model: str | None = None,
+        *,
+        role: str | None = None,
+        usage: str = "agent",
+        default: bool = False,
     ) -> str | None:
         """The text of the refusal, or `None` when the model may be used for this role and usage."""
         # The alias first, then the model behind it: disabling either one refuses.
@@ -280,16 +338,10 @@ class ModelPolicy:
                         "(curated mode: ask an administrator to enable it in /admin/models)"
                     )
                 continue
-            if not entry.enabled:
-                who = f" by {entry.disabled_by}" if entry.disabled_by else ""
-                return f"the model `{candidate}` is disabled{who} in the organisation's model catalogue"
-            if (unusable := provider_refusal(candidate, entry)) is not None:
+            if (closed := self._closed(candidate, entry, default)) is not None:
+                return closed
+            if (unusable := self.unusable(candidate)) is not None:
                 return unusable
-            if not entry.priced:
-                return (
-                    f"the model `{candidate}` has no price: an administrator must set a price for it "
-                    "in the model catalogue (/admin/models) before it can be used"
-                )
             if usage not in entry.usages:
                 return (
                     f"the model `{candidate}` is not enabled for the usage `{usage}` "
@@ -413,7 +465,7 @@ class ModelResolver:
         if permissive is None:
             permissive = project.models.allow_unvalidated if project else False
         self._validate(resolved, backend=backend, allow_unvalidated=permissive)
-        self._check_catalogue(resolved, role=role, usage=usage)
+        self._check_catalogue(resolved, role=role, usage=usage, default=self._is_tier(profile_name, project))
         resolved.effort = resolve_effort(effort, supports_reasoning=resolved.supports_reasoning)
         return resolved
 
@@ -450,6 +502,14 @@ class ModelResolver:
             return ModelProfile(litellm_model=name)
         return None
 
+    def _is_tier(self, name: str, project: ProjectConfig | None) -> bool:
+        """Whether `_lookup` answers `name` with the organisation's tier or the platform's: a default, which a
+        grant never widens (ADR 0384)."""
+        if project is not None and name in project.models.profiles:
+            return False
+        tier = self.catalogue.tier_model(name) if self.catalogue is not None else None
+        return tier is not None or name in self.platform_profiles
+
     def _platform_defaults(self, name: str) -> dict[str, Any]:
         platform = self.platform_profiles.get(name)
         return (
@@ -458,13 +518,15 @@ class ModelResolver:
             else {}
         )
 
-    def _check_catalogue(self, resolved: ResolvedModel, *, role: str | None, usage: str) -> None:
+    def _check_catalogue(
+        self, resolved: ResolvedModel, *, role: str | None, usage: str, default: bool
+    ) -> None:
         """The organisation's catalogue: never bypassed by `allow_unvalidated`, which is about the
         eval matrix and the gateway, not about what the organisation allows."""
         if self.catalogue is None:
             return
         refusal = self.catalogue.check(
-            resolved.litellm_model, resolved.provider_model, role=role, usage=usage
+            resolved.litellm_model, resolved.provider_model, role=role, usage=usage, default=default
         )
         if refusal is not None:
             raise ModelResolutionError(refusal)
@@ -620,7 +682,13 @@ class SubscriptionResolver(ModelResolver):
         )
         if self.catalogue is not None:
             under_route = f"{PROVIDER_ROUTES.get(self.provider, '')}{provider_id}"
-            refusal = self.catalogue.check(profile.litellm_model, under_route, role=role, usage=usage)
+            refusal = self.catalogue.check(
+                profile.litellm_model,
+                under_route,
+                role=role,
+                usage=usage,
+                default=self._is_tier(profile_name, project),
+            )
             if refusal is not None:
                 raise ModelResolutionError(refusal)
         resolved.effort = resolve_effort(effort, supports_reasoning=resolved.supports_reasoning)

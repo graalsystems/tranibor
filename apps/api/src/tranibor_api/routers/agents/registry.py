@@ -175,7 +175,8 @@ async def create_agent(
     body.spec = await pin_remote_runtime(session, organisation.id, body.spec)
     body.spec = await pin_hosted_runtime(session, organisation.id, body.spec)
     await _skills_usable(session, organisation, body.spec)
-    await _model_allowed(session, organisation, body.spec)
+    home = project_row.slug if body.scope == "project" and project_row is not None else None
+    await _model_allowed(session, organisation, body.spec, project=home)
     await _grants_bound(session, organisation, body.spec)
     await check_bindings_at_publish(
         session,

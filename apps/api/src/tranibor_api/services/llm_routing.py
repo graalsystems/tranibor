@@ -359,7 +359,7 @@ class RoutingModel:
 async def _model_for(session: AsyncSession, org_id: str, settings: Settings) -> RoutingModel:
     """The first entry (by name) the catalogue enables for both `route` and `decide`, asked as a
     decision model; else the organisation's `cheap` tier, else the deployment's, asked as a chat model."""
-    policy = await load_policy(session, org_id)
+    policy = await load_policy(session, org_id, project=None)  # the routing model is a default
     deciders = sorted(
         name
         for name, entry in policy.entries.items()
