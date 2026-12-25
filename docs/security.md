@@ -821,6 +821,15 @@ end and older cookies stop being accepted, from the person's next request
 (`user.sessions.revoke`). A person's sessions are not scoped to an organisation, so in an instance with
 several organisations this ends them everywhere.
 
+A person's API tokens are deleted in the transaction that ends their last membership of an organisation: an
+administrator's removal, a role the identity provider no longer grants, a de-provisioning. A token with no role
+behind it already opened nothing; kept, it would have worked again the day the person was added back. Somebody
+still in another organisation loses only what is tied to the one they left: the tokens bound to its projects and
+the credentials of its external agents. What a token carried goes with it (an external agent's credential, an A2A
+client's push registrations). Audited as `user.tokens.revoke`, with their number
+(`services.api_tokens.revoke_on_leaving`). Tokens of people who left before this version are not looked for: they
+hold no right, and stop being accepted `TRANIBOR_API_TOKEN_IDP_MAX_AGE_DAYS` after the person's last sign-in (ADR 0321).
+
 ## What is recorded of personal use, and who sees it ([ADR 0359](adr/0359-personal-gestures-are-audited-and-only-their-person-learns-who-made-them.md))
 
 A person's own use leaves one audit row per gesture, with ids and values from closed lists, never a title, a

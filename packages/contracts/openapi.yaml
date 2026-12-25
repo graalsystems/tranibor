@@ -5135,7 +5135,9 @@ paths:
         Remove a person's membership of the organisation — or of the single project named by
         `project`. With `everywhere`, a person leaves: their role in the organisation and in each of its
         projects goes, and every browser session they have is ended, in one transaction (its `org_admin`
-        only). The organisation's last administrator cannot be removed (409).
+        only). The organisation's last administrator cannot be removed (409). When their last membership of the
+        organisation goes, so do their API tokens: all of them, or, for a person still in another
+        organisation, those tied to this one (a project's token, an external agent's credential).
       parameters:
         - { name: project, in: query, required: false, schema: { type: string } }
         - { name: everywhere, in: query, required: false, schema: { type: boolean, default: false }, description: "every membership of the organisation and its projects, and the sessions; not with `project` (422)" }

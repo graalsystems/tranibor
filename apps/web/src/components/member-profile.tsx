@@ -336,6 +336,13 @@ function WhatLeaves({
             })}
           </li>
         )}
+        {p.administration && p.administration.api_tokens > 0 && (
+          <li>
+            {t("partsB.memberProfile.apiTokensGo", {
+              n: p.administration.api_tokens,
+            })}
+          </li>
+        )}
       </ul>
       <p className="text-ink-muted">{t("partsB.memberProfile.removeAlso")}</p>
       {p.provider_role && (

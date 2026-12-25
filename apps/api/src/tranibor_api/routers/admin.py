@@ -451,6 +451,7 @@ async def remove_member(
 ) -> Response:
     """Remove a membership — from the organisation, or from the one named project — or, with `everywhere`,
     every one the person holds in the organisation and its projects, their open sessions ended with them.
+    Their API tokens go with the last one (`services.api_tokens.revoke_on_leaving`).
 
     The last `org_admin` cannot be removed: an organisation without an administrator can then
     only be managed through the database. An administrator may remove themselves if another remains.
