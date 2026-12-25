@@ -7,7 +7,7 @@ sidebar_position: 5
 # Use assistants from claude.ai, MCP clients and your own application
 
 An [assistant](../use/assistants.md) your organisation installed for you is not limited to the console.
-Two doors open the same conversations, in your personal space: the **MCP door**, for claude.ai, Claude
+Two doors open the same conversations, in [My space](../use/my-space.md): the **MCP door**, for claude.ai, Claude
 Code and any other MCP client, and an **embedded component**, for a panel inside an internal web
 application. The assistant, its sources and its budget stay on the Tranibor side. At `acme`, the
 billing assistant is reachable from claude.ai and from the finance team's intranet.
