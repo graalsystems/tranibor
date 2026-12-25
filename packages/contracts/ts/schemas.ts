@@ -3092,14 +3092,17 @@ export type UiManifestFact = {
   key: string;
   label: string;
   description?: string;
-  /** `url` and `code` are copyable; `state` draws a `set` / `missing` value as a badge. */
-  format?: "text" | "code" | "url" | "state";
+  /** `url` and `code` are copyable; `state` draws a `set` / `missing` value as a badge; `link` is an address the person opens in a new tab (`http`, `https`, or a path of this instance; anything else is shown as text), copyable too. `link` is announced by `link_format` in `SECTION_FEATURES`. */
+  format?: "text" | "code" | "url" | "state" | "link";
+  /** optional: draws the value as a badge of this tone, whatever its `format`. A word of a closed list, never a colour; the label says what it means, never the tone alone. Announced by `fact_tone` in `SECTION_FEATURES`. */
+  tone?: "neutral" | "info" | "ok" | "warn" | "danger";
 };
 
 export type UiManifestColumn = {
   key: string;
   label: string;
-  format?: "text" | "date" | "badge" | "code";
+  /** `link` is an address the person opens in a new tab, as for a fact. Announced by `link_format` in `SECTION_FEATURES`. */
+  format?: "text" | "date" | "badge" | "code" | "link";
 };
 
 export type UiManifestTable = {
