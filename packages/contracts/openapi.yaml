@@ -11854,10 +11854,10 @@ components:
         has_more: { type: boolean }
     Role:
       type: string
-      enum: [org_admin, project_owner, contributor, approver, viewer, space_owner]
+      enum: [org_admin, project_owner, contributor, approver, viewer, member, space_owner]
       description: >-
         `contributor` does the project's work and decides its work items; `approver` also approves what
-        leaves for production (ADR 0181 C1). `space_owner` is the role of a member in their own space (ADR 0348
+        leaves for production (ADR 0181 C1). `member` belongs to the organisation and reads no team project: its own space and discussions, and each project a role of its own opens (ADR 0372); it is held on the organisation only (422 on a project). `space_owner` is the role of a member in their own space (ADR 0348
         §4): the space gives it, never a membership, so a membership that asks for it is refused (422).
     Size: { type: string, enum: [S, M, L, XL] }
     Risk: { type: string, enum: [low, medium, high, critical] }
@@ -12087,6 +12087,7 @@ components:
         workflow_name: { type: [string, "null"] }
         policy_name: { type: [string, "null"] }
         stats: { $ref: "#/components/schemas/ProjectStats" }
+        confidential: { type: boolean, description: "Only the project's own members open it: the organisation role alone does not (ADR 0372)" }
         assistant_notes: { type: [string, "null"], maxLength: 4000, description: "The notes the project's owners wrote for Ask (markdown, at most 4000 characters); null when there are none. A discussion reads them as data, never as instructions." }
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
@@ -12120,6 +12121,7 @@ components:
         name: { type: string }
         config: { $ref: "./schemas/project.schema.json" }
         base_revision: { type: [string, "null"], description: "The `config_revision` the client read; when it is no longer current, the PATCH answers 409 `stale_base` and writes nothing; absent, the last write wins" }
+        confidential: { type: [boolean, "null"], description: "Keep the project to its own members, or open it again to the organisation's roles (ADR 0372): needs `project:write` and a role of the caller's own on the project (409 `no_role_of_your_own` otherwise). Absent leaves it as it is" }
         assistant_notes: { type: [string, "null"], maxLength: 4000, description: "The notes for Ask: absent leaves them as they are, a blank text clears them; only whoever may edit the project's settings writes them" }
     ProvisionRequest:
       type: object

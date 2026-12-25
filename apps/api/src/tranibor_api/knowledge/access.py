@@ -26,6 +26,8 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any
 
+from tranibor_contracts import Role
+
 from ..rbac import Permission, Principal
 from ..services.human_groups import groups_for_org
 
@@ -68,11 +70,20 @@ def can_manage(principal: Principal, org: str) -> bool:
     return principal.can(Permission.AGENT_MANAGE, org)
 
 
+def _kept_from(principal: Principal, org: str, base: Any) -> bool:
+    """A base of a confidential project the caller has no role on: the organisation administrator's
+    shortcut does not open it (ADR 0372)."""
+    owner = getattr(base, "owner_project", None)
+    if not owner or f"{org}/{owner}" not in principal.confidential:
+        return False
+    return principal.role_for(org, owner) is None
+
+
 def can_curate(principal: Principal, org: str, base: Any) -> bool:
     """Whether this caller is an implicit owner: an organisation administrator, or the owner of the
     project that owns the base (S39-14). Grants are not looked at here; see `decide`. Nobody is one of a
     personal base (ADR 0237): not even an organisation administrator."""
-    if is_personal(base):
+    if is_personal(base) or _kept_from(principal, org, base):
         return False
     if can_manage(principal, org):
         return True
@@ -84,16 +95,22 @@ def _member_of(principal: Principal, org: str) -> bool:
     return org in principal.org_roles or any(key.startswith(f"{org}/") for key in principal.project_roles)
 
 
+def _belongs(principal: Principal, org: str) -> bool:
+    """Who a base open to the whole organisation is for: whoever reads it, and a `member`, who belongs to
+    the organisation and to no project (ADR 0372)."""
+    return principal.can(Permission.PROJECT_READ, org) or principal.org_roles.get(org) is Role.MEMBER
+
+
 def _reaches(principal: Principal, org: str, base: Any) -> bool:
     """Reading through the base's reach (scope), which `restricted` withdraws."""
     if getattr(base, "restricted", False):
         return False
     if base.scope == "org":
-        return principal.can(Permission.PROJECT_READ, org)
+        return _belongs(principal, org)
     if base.scope == "projects":
         return any(principal.can(Permission.PROJECT_READ, org, project) for project in base.projects or [])
     if base.scope == "groups":
-        return principal.can(Permission.PROJECT_READ, org) and bool(
+        return _belongs(principal, org) and bool(
             groups_for_org(principal.groups, org) & set(base.groups or [])
         )
     return False
@@ -150,7 +167,7 @@ def visible_to(principal: Principal, org: str, base: Any, grants: Iterable[Any] 
     route."""
     if is_personal(base):
         return role_of(principal, org, base, grants) is not None
-    if can_manage(principal, org):
+    if can_manage(principal, org) and not _kept_from(principal, org, base):
         return True
     return _reaches(principal, org, base) or role_of(principal, org, base, grants) is not None
 

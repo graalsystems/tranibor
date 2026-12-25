@@ -141,6 +141,9 @@ class Role(StrEnum):
     #: A contributor who also approves what leaves the project for production.
     APPROVER = "approver"
     VIEWER = "viewer"
+    #: Belongs to the organisation and to no team project (ADR 0372): their own space and discussions; each
+    #: project is opened by a role on that project.
+    MEMBER = "member"
     #: A member in their own space (ADR 0348 §4): the space gives it, never a membership row.
     SPACE_OWNER = "space_owner"
 

@@ -64,7 +64,7 @@ export function canControlItems(
   org: string,
   project: string,
 ): boolean {
-  return memberships.some((m) => m.org === org && m.role !== "viewer" && (!m.project_slug || m.project_slug === project));
+  return memberships.some((m) => m.org === org && m.role !== "viewer" && m.role !== "member" && (!m.project_slug || m.project_slug === project));
 }
 
 /**

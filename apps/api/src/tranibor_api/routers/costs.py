@@ -52,7 +52,7 @@ from ..schemas import (
     ProjectHealth,
 )
 from ..schemas.assistant_usage import AssistantUsage, UsageDimension
-from ..services import effective_policy, space_automations
+from ..services import confidential, effective_policy, space_automations
 from ..services.assistant_usage import assistant_usage
 from ..services.cost_rows import cost_rows, merged_rows
 from ..services.definitions import ceiling_of
@@ -312,7 +312,8 @@ async def org_assistant_usage(
     named or ranked, and a figure about fewer than five people is withheld (ADR 0359). `audit:read`."""
     if not principal.can(Permission.AUDIT_READ, org):
         raise forbidden("the usage of the assistants is read by owners and administrators")
-    return await assistant_usage(await organisation_by_slug(session, org), by, months)
+    unnamed = confidential.unnamed_to(principal, org)
+    return await assistant_usage(await organisation_by_slug(session, org), by, months, unnamed)
 
 
 @router.get("/projects/{id}/costs", response_model=CostReport, operation_id="getProjectCosts")
@@ -414,6 +415,7 @@ async def org_costs(  # noqa: PLR0913 - the report's period and filters, as quer
         raise not_found("Organisation", org)
     if not principal.can(Permission.PROJECT_READ, org):
         raise forbidden()
+    confidential.for_administrator(session, principal, org)
     project_ids = (
         (await session.execute(select(Project.id).where(Project.org_id == organization.id))).scalars().all()
     )

@@ -76,7 +76,7 @@ from ..schemas.delegations import AutomationDelegationCreate, DelegationCreate, 
 from ..schemas.delegations import Delegation as DelegationView
 from ..secret_store import SecretStoreUnavailable, get_secret_store
 from ..security import read_session, sign_session
-from . import assistants
+from . import assistants, confidential
 from .assistant_access import holds
 from .assistant_conversations import audience_installation
 from .assistant_erasure import USER_ERASERS
@@ -750,6 +750,7 @@ async def _reason(session: AsyncSession, delegation: Delegation, now: datetime) 
         user_id=user.id,
         email=user.email,
         org_roles={organisation.slug: Role(membership.role)},
+        confidential=await confidential.marked(session, {organisation.id: organisation.slug}),
         groups=await groups_of(session, user),
     )
     if not holds(principal, Permission.ASSISTANT_USE, organisation.slug, row):

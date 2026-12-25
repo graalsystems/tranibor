@@ -49,7 +49,7 @@ from ..errors import ApiError, conflict
 from ..rbac import Permission, Principal
 from ..schemas.tickets import WorkItemCreate
 from ..tenant_host import org_base_url, org_base_url_of_id
-from . import assistant_launches, assistants
+from . import assistant_launches, assistants, confidential
 from .agent_sessions import journal
 from .conversation_follow import start_following
 from .conversation_web import carry_mark
@@ -154,8 +154,11 @@ async def person_of(session: AsyncSession, record: AgentSessionRecord) -> Princi
         org_roles=org_roles,
         project_roles=project_roles,
         spaces=await held_by(session, user, {organisation.id: organisation.slug}),
+        confidential=await confidential.marked(session, {organisation.id: organisation.slug}),
         groups=[str(g) for g in (user.groups or [])],
     )
+    # What this discussion's tools list and total is read as the person (ADR 0372 §4).
+    confidential.arm(session, person)
     # S63-48: a discussion opened through a project-bound token stays within that project (never wider).
     from .conversation_origin import narrowed
 

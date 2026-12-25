@@ -583,6 +583,17 @@ async def update_project(ctx: ProjectCtx, body: ProjectUpdate, session: Db) -> P
         )
         await notice_routes.forget_keys(session, ctx.project, routed, body.config.notify)
         ctx.project.config = body.config.model_dump(mode="json", exclude_none=True)
+    confidential_before = ctx.project.confidential
+    if body.confidential is not None and body.confidential != confidential_before:
+        # ADR 0372 §6: whoever marks a project keeps a role of their own on it, so nobody keeps a project
+        # they would then not open, and nobody opens one they were never a member of.
+        if f"{ctx.org_slug}/{ctx.project.slug}" not in ctx.principal.project_roles:
+            raise conflict(
+                "give yourself a role on the project first: keeping it to its members, or opening it "
+                "again, is decided by one of them",
+                extra={"code": "no_role_of_your_own"},
+            )
+        ctx.project.confidential = body.confidential
     notes_changed = False
     if "assistant_notes" in body.model_fields_set:
         # Whoever may edit the project's settings (the gate above) may write them: nobody else. A blank
@@ -605,6 +616,8 @@ async def update_project(ctx: ProjectCtx, body: ProjectUpdate, session: Db) -> P
         },
         name_changed=ctx.project.name != name_before,
         assistant_notes_changed=notes_changed,
+        confidential_changed=ctx.project.confidential != confidential_before,
+        confidential=ctx.project.confidential,
     )
     return await project_dto(session, ctx.project, ctx.org_slug)
 
