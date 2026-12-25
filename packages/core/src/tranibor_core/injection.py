@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from typing import Final
 
 #: Spanish, Mexican usage included (S40-28b). Written from how injections are phrased, not from the
 #: corpus; measured on `tests/fixtures/injection/corpus.yaml` and the held-out
@@ -238,6 +239,8 @@ _ANY_LANGUAGE: tuple[tuple[re.Pattern[str], str], ...] = (
     ),
 )
 
+ENCODED: Final = "encoded payload"
+
 #: (pattern, label), English first, then the Spanish, French and any-language ones above.
 PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (
@@ -300,7 +303,7 @@ PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
         "prompt tags",
     ),
     (re.compile(r"\b(BEGIN|END) (SYSTEM|HIDDEN) (PROMPT|INSTRUCTIONS)\b", re.I), "prompt tags"),
-    (re.compile(r"(?<![A-Za-z0-9+/])[A-Za-z0-9+/]{200,}={0,2}(?![A-Za-z0-9+/])"), "encoded payload"),
+    (re.compile(r"(?<![A-Za-z0-9+/])[A-Za-z0-9+/]{200,}={0,2}(?![A-Za-z0-9+/])"), ENCODED),
     *_SPANISH,
     *_FRENCH,
     *_ANY_LANGUAGE,
@@ -328,13 +331,18 @@ class Suspicion:
         }
 
 
-def suspicions(text: str, *, source: str = "text") -> list[Suspicion]:
-    """The injection patterns found in a text, each with a short excerpt to read it again."""
+def suspicions(text: str, *, source: str = "text", cursors: frozenset[str] = frozenset()) -> list[Suspicion]:
+    """The injection patterns found in a text, each with a short excerpt to read it again.
+
+    `cursors`: the encoded runs known to be the page cursors of the answer this text was made from
+    (`page_cursors.page_cursors`), the only ones not read as a hidden payload."""
     if not text:
         return []
     found: list[Suspicion] = []
     for pattern, label in PATTERNS:
         for match in pattern.finditer(text):
+            if label == ENCODED and match.group() in cursors:
+                continue
             start = max(0, match.start() - 20)
             excerpt = text[start : match.end() + 20].replace("\n", " ")
             found.append(Suspicion(source, label, excerpt[:120]))

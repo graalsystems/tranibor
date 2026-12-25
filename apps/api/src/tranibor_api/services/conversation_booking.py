@@ -95,6 +95,7 @@ async def book_call(  # noqa: PLR0913 - one call, fact by fact
     has it, `guard_mode` a mode that can only tighten it; `journal=False` when the callee writes a line
     of its own."""
     from tranibor_core.injection import suspicions as find
+    from tranibor_core.page_cursors import page_cursors
 
     if project is None:
         project = await session.get(Project, record.project_id)
@@ -106,7 +107,9 @@ async def book_call(  # noqa: PLR0913 - one call, fact by fact
     if guard_mode == "block":
         mode = "block"
     stopped = refused_by_network(body)
-    found = [] if mode == "ignore" or stopped else find(text, source=f"tool.{tool}")
+    # Only a connector's answer has cursors known by their place: a page's author writes its structure too.
+    cursors = page_cursors(body) if connector is not None and status < 400 else frozenset()
+    found = [] if mode == "ignore" or stopped else find(text, source=f"tool.{tool}", cursors=cursors)
     if found:
         await persist_event(
             session,
