@@ -134,5 +134,6 @@ that follows from it. Rule since that day: nothing is ✅ without a test that fa
 | [S105](status/S105.md) | My space: a member's space as a place of its own, shown to its owner and governed by the organisation (ADR 0348) |
 | [S106](status/S106.md) | Models and data classes: providers served through the gateway, and what a model may see (ADRs 0350, 0351) |
 | [S107](status/S107.md) | A server's own interfaces in Ask (ADR 0353) |
+| [S108](status/S108.md) | Scheduled automations: within the policy, seen by their owner and the administrators (ADR 0356) |
 | [owner review](status/owner-review.md) | The owner review of 2026-11-03 |
 | [—](status/outside-backlog.md) | Rows that are not backlog stories, named by their pull request |

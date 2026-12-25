@@ -270,7 +270,7 @@ function Rehearse({ artifact }: { artifact: string }) {
   );
 }
 
-const REACH_TONES: Record<ArtifactRecipeReach["on_schedule"], Tone> = { reaches: "ok", proposes: "accent", needs_you: "warn", not_offered: "danger" };
+const REACH_TONES: Record<ArtifactRecipeReach["on_schedule"], Tone> = { reaches: "ok", proposes: "accent", needs_you: "warn", not_offered: "danger", not_on_schedule: "warn" };
 
 /** What a scheduled run does with each operation of the revision the schedule runs (the newest without one). */
 function Reaches({ artifact, recipe }: { artifact: string; recipe: ArtifactRecipe }) {

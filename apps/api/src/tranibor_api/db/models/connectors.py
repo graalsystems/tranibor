@@ -20,6 +20,7 @@ from sqlalchemy import (
     UniqueConstraint,
     false,
     text,
+    true,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -82,6 +83,9 @@ class OrgConnector(Base, PkMixin, TimestampMixin):
     #: Opened to the house assistant by an organisation administrator (ADR 0277): Ask offers the connector's
     #: read operations to every member's discussion, each calling as themselves.
     offered_to_ask: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    #: Whether members' scheduled automations may read it in their owner's name (ADR 0356 §2). It counts only
+    #: while the connector is opened to Ask; an administrator keeps one off schedules by turning it off.
+    scheduled_reads: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
     #: Slugs of the groups whose members may configure THIS connector (ADR 0279): its settings, secrets,
     #: description and discovery. Empty: the organisation's administrator only. Names, not rows, so a
     #: group from the identity provider's claim counts as one of the organisation's table.
