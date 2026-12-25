@@ -61,6 +61,7 @@ from ..db.models import (
     User,
     WorkItem,
 )
+from ..db.models.gateway import ModelRequestRow
 from ..db.models.notices import MOOT, QUEUED, SENT, UNDELIVERED
 from ..db.session import in_platform_scope, release_connection, session_scope
 from ..extensions import declared_notice_kind
@@ -135,6 +136,10 @@ PROMOTION_KINDS: Final = (AGENT_PROMOTION_ASKED, AGENT_PROMOTION_ACCEPTED, AGENT
 #: which was kept: its reference is the membership and the month, so a lasting doubt is told again.
 NO_ADMINISTRATOR_LEFT: Final = "no_administrator_left"
 LAST_ADMINISTRATOR_KEPT: Final = "last_administrator_kept"
+#: A member asked for a model in a project, told to the organisation's administrators; and their request was
+#: approved or refused, told to them (S106-42, ADR 0384). The reference of both is the request's id.
+MODEL_REQUESTED: Final = "model_requested"
+MODEL_REQUEST_DECIDED: Final = "model_request_decided"
 SEVERAL: Final = "several"
 KINDS: Final = (
     HUMAN_STEP,
@@ -150,6 +155,8 @@ KINDS: Final = (
     *PROMOTION_KINDS,
     NO_ADMINISTRATOR_LEFT,
     LAST_ADMINISTRATOR_KEPT,
+    MODEL_REQUESTED,
+    MODEL_REQUEST_DECIDED,
 )
 
 TITLES: Final = {
@@ -174,6 +181,8 @@ TITLES: Final = {
     AGENT_PROMOTION_REFUSED: "Your agent's promotion was refused",
     NO_ADMINISTRATOR_LEFT: "An organisation has no administrator left",
     LAST_ADMINISTRATOR_KEPT: "The last administrator of an organisation is in doubt",
+    MODEL_REQUESTED: "A model was asked for",
+    MODEL_REQUEST_DECIDED: "Your request for a model was decided",
     SEVERAL: "Several things are waiting for you",
 }
 #: The line of an `artifact_shared` notice: the same for every artifact, since nothing of it is said.
@@ -392,6 +401,34 @@ def stopped_work_of(*, url: str, tracker_key: str, work_item_id: str, marked: bo
     words = {} if marked else {"words": {"key": "work_stopped", "params": {"item": tracker_key}}}
     title = TITLES[WORK_STOPPED]
     return {"kind": WORK_STOPPED, "title": title, "line": line, "url": url, "refs": refs, **words}
+
+
+def model_requested_of(*, url: str, project_slug: str, request_id: str) -> dict[str, Any]:
+    """The words of a `model_requested` notice (S106-42): the closed title, the project and a link. It takes
+    no content: not the reason, not who asks. `refs` holds the request, which the delivery reads to ask
+    whether it still waits."""
+    return {
+        "kind": MODEL_REQUESTED,
+        "title": TITLES[MODEL_REQUESTED],
+        "line": f"{project_slug}: a request for a model waits for your decision.",
+        "url": url,
+        "refs": {"model_request_id": request_id},
+    }
+
+
+def model_request_decided_of(
+    *, url: str, project_slug: str, model_name: str, approved: bool
+) -> dict[str, Any]:
+    """The words of a `model_request_decided` notice (S106-42): the closed title, the project, the model and
+    what was decided. The administrator's reason has no parameter: it is read in the console."""
+    said = "approved" if approved else "refused"
+    return {
+        "kind": MODEL_REQUEST_DECIDED,
+        "title": TITLES[MODEL_REQUEST_DECIDED],
+        "line": f"{project_slug} · {model_name}: {said}.",
+        "url": url,
+        "refs": {},
+    }
 
 
 def several_of(count: int, url: str) -> dict[str, Any]:
@@ -826,6 +863,9 @@ async def _still_waits(session: AsyncSession, notice: PersonalNotice, user: User
         from .agent_promotions import still_told
 
         return await still_told(session, notice.kind, str(refs.get("promotion_id") or ""), user)
+    if notice.kind == MODEL_REQUESTED:
+        asked = await session.get(ModelRequestRow, str(refs.get("model_request_id") or ""))
+        return asked is not None and asked.status == "pending"
     request_id = refs.get("request_id")
     if not request_id:
         return True
