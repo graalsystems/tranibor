@@ -47,6 +47,31 @@ class ArtifactTicketSource(Dto):
     suspended: bool = False
 
 
+ScheduleState = Literal["on", "off", "stopped", "suspended"]
+ScheduleAttention = Literal[
+    "suspended", "stopped", "agreement_required", "last_run_failed", "agreement_ends", "to_publish"
+]
+
+
+class ArtifactHeadSchedule(Dto):
+    """When an artifact is made again on its own, as its owner's list and home show it (S108-04, ADR 0356
+    §5)."""
+
+    cron: str
+    timezone: str
+    #: `off` by its owner, `stopped` by itself (its page says why), `suspended` by an administrator.
+    state: ScheduleState
+    #: Null unless `on`.
+    next_run_at: datetime | None = None
+    last_run_at: datetime | None = None
+    #: Of the last run the schedule started; null before the first.
+    last_run_state: Literal["running", "succeeded", "failed"] | None = None
+    #: When the owner's agreement to its reads ends; null when it needs none or none holds.
+    agreement_ends_at: datetime | None = None
+    #: The first thing its page has for its owner to do, in the order of `ScheduleAttention`.
+    attention: ScheduleAttention | None = None
+
+
 class ArtifactHeadDto(Dto):
     """A named output a person holds, with what its latest revision is; never a content."""
 
@@ -88,6 +113,8 @@ class ArtifactHeadDto(Dto):
     created_at: datetime
     #: When it was last written.
     updated_at: datetime
+    #: Its schedule and what it asks of its owner; null without one (S108-04).
+    schedule: ArtifactHeadSchedule | None = None
 
 
 class ArtifactHeadPage(Dto):

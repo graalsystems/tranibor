@@ -385,6 +385,43 @@ async def test_an_owner_who_read_it_before_the_suspension_does_not_delete_it(
     assert (await _schedule(artifact)).suspended_at is not None
 
 
+async def test_five_automations_of_one_owner_read_what_they_reach_once(
+    client: AsyncClient, ready: str
+) -> None:
+    """What an owner reaches in Ask is the costly part of a row: a page reads it once per owner."""
+    from sqlalchemy import event
+    from tranibor_api.db.session import get_engine
+
+    from .kits.automation_delegations import (
+        _clones,
+        _scheduled,
+    )
+
+    artifact = await _made(client, ready, SCRIPT_A)
+    assert (await _agree(client, artifact)).status_code == 201
+    assert await _scheduled(client, artifact)
+    seen: list[str] = []
+
+    def count(conn: Any, cursor: Any, statement: str, *rest: Any) -> None:
+        seen.append(statement)
+
+    async def read(rows: int) -> tuple[int, int]:
+        seen.clear()
+        assert len((await _listed(client))["items"]) == rows
+        return len(seen), sum("FROM automation_grants" in statement for statement in seen)
+
+    event.listen(get_engine().sync_engine, "before_cursor_execute", count)
+    try:
+        one, reach = await read(1)
+        await _clones(artifact, 4)
+        five, reach_of_five = await read(5)
+    finally:
+        event.remove(get_engine().sync_engine, "before_cursor_execute", count)
+
+    assert reach == reach_of_five == 1, "read once, whatever the number of rows"
+    assert (five - one) / 4 <= 30, f"{one} queries for one automation, {five} for five"
+
+
 async def test_my_space_neither_switches_nor_deletes_a_suspended_one_and_says_who_holds_it(
     client: AsyncClient, org: str, plugins: Path, upstream: Upstream, checker: FakeRenderChecker
 ) -> None:

@@ -26,6 +26,7 @@ const mocks = vi.hoisted(() => ({
   suggestions: vi.fn(),
   myConversations: vi.fn(),
   updateConversation: vi.fn(),
+  myArtifacts: vi.fn(),
 }));
 vi.mock("@/lib/assistants-api", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/assistants-api")>();
@@ -55,6 +56,7 @@ beforeEach(() => {
   mocks.waiting.mockResolvedValue({ count: 0, items: [] });
   mocks.suggestions.mockResolvedValue({ about: "organisation", items: [{ key: "decisions_waiting", params: { count: 3 } }] });
   mocks.myConversations.mockResolvedValue({ items: [], meta: { has_more: false } });
+  mocks.myArtifacts.mockResolvedValue({ items: [], meta: { has_more: false } });
   apiMocks.activity.mockResolvedValue({ in_flight: [], finished: [] });
   apiMocks.projects.mockResolvedValue({ items: [], meta: { has_more: false } });
   // Every page is the first page here: the same rows.
@@ -403,5 +405,57 @@ describe("asking from the home", () => {
     fireEvent.keyDown(box, { key: "Enter" });
     expect(await screen.findByText(en["ask.home.openFailed"])).toBeInTheDocument();
     expect(nav.push).not.toHaveBeenCalled();
+  });
+});
+
+describe("the home: the person's automations (S108-04)", () => {
+  const automation = (id: string, title: string, schedule: Record<string, unknown> = {}) => ({
+    id,
+    name: title.toLowerCase(),
+    title,
+    schedule: { cron: "0 7 * * 1", timezone: "UTC", state: "on", next_run_at: "2026-12-28T07:00:00Z", last_run_state: "succeeded", attention: null, ...schedule },
+  });
+  const listed = (...items: unknown[]) => ({ items, meta: { has_more: false } });
+  const block = () => screen.queryByRole("region", { name: "Automations" });
+
+  it("shows at most five, those that ask something first, then the next to run", async () => {
+    mocks.myArtifacts.mockResolvedValue(
+      listed(
+        automation("late", "Late", { next_run_at: "2026-12-31T07:00:00Z" }),
+        automation("soon", "Soon", { next_run_at: "2026-12-24T07:00:00Z" }),
+        automation("b", "Bravo", { next_run_at: "2026-12-25T07:00:00Z" }),
+        automation("c", "Charlie", { next_run_at: "2026-12-26T07:00:00Z" }),
+        automation("d", "Delta", { next_run_at: "2026-12-27T07:00:00Z" }),
+        automation("asks", "Asks", { state: "stopped", next_run_at: null, last_run_state: "failed", attention: "stopped" }),
+      ),
+    );
+    wrap(<HomePage />);
+    const section = await screen.findByRole("region", { name: "Automations" });
+    expect(mocks.myArtifacts).toHaveBeenCalledTimes(1);
+    expect(mocks.myArtifacts).toHaveBeenCalledWith({ scheduled: true, limit: 25 });
+    const links = within(section).getAllByRole("listitem").map((item) => within(item).getByRole("link"));
+    expect(links.map((link) => link.getAttribute("href"))).toEqual(["/artifacts/asks", "/artifacts/soon", "/artifacts/b", "/artifacts/c", "/artifacts/d"]);
+    expect(links[0]).toHaveTextContent("Stopped");
+    expect(links[0]).toHaveTextContent("Last run: Failed");
+    expect(links[0]).toHaveTextContent("It stopped. Open it to see why, then set it again.");
+    expect(links[1]).toHaveTextContent("Next: Thursday 24 December at 07:00");
+    expect(links[1]).toHaveTextContent("Last run: Succeeded");
+    expect(within(section).getByRole("link", { name: "See all: Automations" })).toHaveAttribute("href", "/artifacts?tab=automations");
+  });
+
+  it("is absent when the person has none", async () => {
+    wrap(<HomePage />);
+    await waitFor(() => expect(mocks.myArtifacts).toHaveBeenCalled());
+    await screen.findByRole("region", { name: "Projects" });
+    expect(block()).not.toBeInTheDocument();
+  });
+
+  it("is absent, with no error on the home, when the read fails", async () => {
+    mocks.myArtifacts.mockRejectedValue(new Error("the list is down"));
+    wrap(<HomePage />);
+    await waitFor(() => expect(mocks.myArtifacts).toHaveBeenCalled());
+    await screen.findByRole("region", { name: "Projects" });
+    expect(block()).not.toBeInTheDocument();
+    expect(screen.queryByText("the list is down")).not.toBeInTheDocument();
   });
 });

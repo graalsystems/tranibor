@@ -5513,6 +5513,15 @@ happens: refused before it starts (no agreement that holds: `delegation_required
 a read refused under your agreement while it runs is said on its run; neither stops the schedule nor moves its next
 run. It works on a stopped schedule too, so you can check your agreement before setting the schedule again.
 
+### Finding your automations
+
+The **Automations** tab of the Artifacts page (`/artifacts?tab=automations`) lists every artifact of yours that has a
+schedule, on, turned off, stopped or suspended: when it runs, the next run, how the last scheduled run ended and what
+it asks of you. A row opens the artifact's page. The home shows up to five of them, those that ask something first,
+once you have one (ADR 0356 §5). The API is `GET /me/artifacts?scheduled=true`; each item's `schedule.attention` is
+the first of: suspended, stopped, an agreement to give, the last run failed, the agreement ending soon, a newer version
+to publish. One you turned off asks only for a publication.
+
 ### What a schedule may read
 
 A schedule runs with nobody there, for up to the length of your agreement, so it stays within the organisation's

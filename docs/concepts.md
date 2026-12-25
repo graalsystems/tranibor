@@ -65,7 +65,7 @@ is still read, exported and listed, with what it was made from, until its owner 
 (`DELETE /artifacts/{id}`); `origin` then names a discussion that no longer exists, which
 `origin_exists` says. Stopping to keep it at that point is refused (409): it would belong to
 nothing, and nothing would ever erase it. `GET /me/artifacts?kept=true` is what the console's
-Artifacts page lists. Keeping is the owner's alone and stays so when an artifact is shared: a
+Artifacts page lists, and `?scheduled=true` its Automations tab, kept or not (ADR 0356 §5). Keeping is the owner's alone and stays so when an artifact is shared: a
 reader reads, and decides nothing about how long it lives (`artifact_access.owns`).
 
 A revision an assistant writes in a discussion records what it was made from (ADR 0295 §10): its

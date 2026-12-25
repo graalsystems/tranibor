@@ -619,24 +619,50 @@ async def _run_of(
 async def last_run_states(
     session: AsyncSession, schedules: list[ArtifactSchedule]
 ) -> dict[str, Literal["running", "succeeded", "failed"]]:
-    """The state of the run each schedule last started, by schedule id, judged as its owner's page judges it;
-    a schedule that started none, or whose run is gone, has none. The caller holds the platform scope and
-    has established who may know it (S108-03: the state only, never why)."""
-    wanted = [s.last_work_item_id for s in schedules if s.last_work_item_id]
-    if not wanted:
+    """How the last run each schedule started ended, by schedule id, judged as `_run_of` judges it, in
+    queries whose number does not grow with the schedules (S108-04). Nothing for one that has not started a
+    run, or whose run is gone. The caller has established who may know it: the owner, or an administrator
+    under the platform scope (S108-03: the state only, never why)."""
+    last = {s.last_work_item_id: s for s in schedules if s.last_work_item_id}
+    if not last:
         return {}
-    rows = await session.execute(select(WorkItem).where(WorkItem.id.in_(wanted)))
-    items = {item.id: item for item in rows.scalars()}
-    events, batches = await _calls(session, list(items)), await _batches(session, list(items))
-    states: dict[str, Literal["running", "succeeded", "failed"]] = {}
-    for schedule in schedules:
-        item = items.get(schedule.last_work_item_id or "")
-        if item is None:
+    rows = await session.execute(select(WorkItem).where(WorkItem.id.in_(sorted(last))))
+    items = list(rows.scalars())
+    closed = [item for item in items if item.closed_at is not None]
+    ids = [item.id for item in closed]
+    calls = await _calls(session, ids)
+    batches = await _batches(session, ids)
+    made = await _made_documents(session, ids)
+    from .definitions import work_item_workflows, workflow_model
+
+    workflows = await work_item_workflows(session, closed)
+    models = {row.id: workflow_model(row) for row in workflows.values() if row is not None}
+    found: dict[str, Literal["running", "succeeded", "failed"]] = {}
+    for item in items:
+        schedule = last[item.id]
+        if item.closed_at is None:
+            found[schedule.id] = "running"
             continue
-        of = _Of(schedule.artifact_id, [], schedule, [item])
-        run, _ = await _run_of(session, of, item, events.get(item.id, []), batches.get(item.id), {})
-        states[schedule.id] = run.state
-    return states
+        row = workflows.get(item.id)
+        state = models[row.id].states.get(item.state) if row is not None else None
+        outcome = str(state.outcome) if state is not None and state.terminal else "cancelled"
+        failure = _failure(
+            item, outcome, made.get(item.id, {}), batches.get(item.id), schedule, calls.get(item.id, [])
+        )
+        found[schedule.id] = "failed" if failure else "succeeded"
+    return found
+
+
+async def _made_documents(session: AsyncSession, item_ids: list[str]) -> dict[str, dict[str, object]]:
+    """`_made_document` of several runs, in one query."""
+    if not item_ids:
+        return {}
+    rows = await session.execute(
+        select(ArtifactRecord.work_item_id, ArtifactRecord.content)
+        .where(ArtifactRecord.work_item_id.in_(item_ids), ArtifactRecord.name == "made")
+        .order_by(ArtifactRecord.version)
+    )
+    return {str(item): dict(c) for item, c in rows.tuples() if isinstance(c, dict)}
 
 
 async def runs(session: AsyncSession, principal: Principal, artifact_id: str) -> list[Run]:

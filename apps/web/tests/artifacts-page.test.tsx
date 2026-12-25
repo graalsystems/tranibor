@@ -216,7 +216,7 @@ describe("the two lists of the Artifacts page", () => {
   it("opens on the person's own, and asks for what is shared with them only when they choose that tab", async () => {
     view();
     expect(screen.getByRole("tablist", { name: "Whose artifacts" })).toBeInTheDocument();
-    expect(screen.getAllByRole("tab").map((each) => each.textContent)).toEqual(["Mine", "Shared with me"]);
+    expect(screen.getAllByRole("tab").map((each) => each.textContent)).toEqual(["Mine", "Shared with me", "Automations"]);
     expect(tab("Mine")).toHaveAttribute("aria-selected", "true");
     expect(await table()).toBeInTheDocument();
     expect(mocks.sharedArtifacts).not.toHaveBeenCalled();
@@ -286,5 +286,57 @@ describe("the two lists of the Artifacts page", () => {
     view();
     fireEvent.click(tab("Shared with me"));
     expect(await screen.findByText(/the list is down/)).toBeInTheDocument();
+  });
+});
+
+describe("the Automations tab (S108-04, ADR 0356 §5)", () => {
+  const schedule = (more: Record<string, unknown> = {}) => ({
+    cron: "0 7 * * 1",
+    timezone: "UTC",
+    state: "on",
+    next_run_at: "2026-12-28T07:00:00Z",
+    last_run_state: "succeeded",
+    attention: null,
+    ...more,
+  });
+  const WEEKLY = kept("a1", "Plan", { schedule: schedule() });
+  const BROKEN = kept("a2", "Deck", { schedule: schedule({ state: "stopped", next_run_at: null, last_run_state: "failed", attention: "stopped" }) });
+  const automations = () => screen.findByRole("table", { name: "Your automations" });
+
+  it("lists the scheduled ones with when, the next run, the last outcome and what each asks", async () => {
+    mocks.myArtifacts.mockResolvedValue(page(WEEKLY, BROKEN));
+    view();
+    fireEvent.click(tab("Automations"));
+    expect(tab("Automations")).toHaveAttribute("aria-selected", "true");
+    expect(window.location.search).toBe("?tab=automations");
+    const table = await automations();
+    expect(mocks.myArtifacts).toHaveBeenCalledWith({ scheduled: true, cursor: undefined, limit: 50 });
+    const weekly = within(table).getByTestId("automation-a1");
+    expect(weekly).toHaveTextContent("Every Monday at 7:00 (UTC)");
+    expect(weekly).toHaveTextContent("Monday 28 December at 07:00");
+    expect(weekly).toHaveTextContent("Succeeded");
+    expect(weekly).toHaveTextContent("Nothing");
+    const broken = within(table).getByTestId("automation-a2");
+    expect(broken).toHaveTextContent("Stopped");
+    expect(broken).toHaveTextContent("Failed");
+    expect(broken).toHaveTextContent("It stopped. Open it to see why, then set it again.");
+  });
+
+  it("opens the artifact's page from anywhere on the row", async () => {
+    window.history.replaceState(null, "", "/artifacts?tab=automations");
+    mocks.myArtifacts.mockResolvedValue(page(WEEKLY));
+    view();
+    const weekly = within(await automations()).getByTestId("automation-a1");
+    fireEvent.click(within(weekly).getByText("Succeeded"));
+    expect(router.push).toHaveBeenCalledWith("/artifacts/a1");
+  });
+
+  it("says what an automation is and how to make one when there is none", async () => {
+    window.history.replaceState(null, "", "/artifacts?tab=automations");
+    mocks.myArtifacts.mockResolvedValue(page());
+    view();
+    expect(await screen.findByText("You have no automation yet.")).toBeInTheDocument();
+    expect(screen.getByText(/a report that is made again on a schedule/)).toHaveTextContent("schedule it from the artifact's page");
+    expect(screen.getByRole("link", { name: "Go to Ask" })).toHaveAttribute("href", "/ask");
   });
 });

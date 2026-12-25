@@ -36,8 +36,11 @@ the run reaches:
 from __future__ import annotations
 
 import hashlib
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Final
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -50,6 +53,7 @@ from ..errors import ApiError
 from . import make_jobs, scheduled_reads
 from .broker import BrokerTool, is_job_step
 from .network import made_by_a_script
+from .spaces import space_of
 
 #: The origin a recipe's calls are journaled with (the ledger's `origin`, the `tool.called` event's).
 ORIGIN = "recipe"
@@ -76,7 +80,9 @@ __all__ = [
     "names_tools",
     "needs_a_grant",
     "owner_reach",
+    "owner_space",
     "reach_of_run",
+    "reach_read_once",
     "recipe_of_run",
     "refusal_of",
     "refuse_when_off",
@@ -264,9 +270,48 @@ async def _offered(session: AsyncSession, project: Project, found: dict[str, Bro
     return not tool.is_write or not await _forbidden(session, project, tool)
 
 
+#: The reaches already read inside `reach_read_once`, by space and person; `None` outside it.
+_READ_ONCE: Final[ContextVar[dict[tuple[str, str], dict[str, BrokerTool]] | None]] = ContextVar(
+    "owner_reach_read_once", default=None
+)
+#: The spaces already read inside it, by organisation and person; `None` outside it.
+_SPACES_ONCE: Final[ContextVar[dict[tuple[str, str], Project] | None]] = ContextVar(
+    "owner_space_read_once", default=None
+)
+
+
+@contextmanager
+def reach_read_once() -> Iterator[None]:
+    """Within it, `owner_reach` and `owner_space` read each owner's reach and space once: for a page that
+    judges several automations of one owner at one instant. Never around a call that leaves, which judges the
+    reach as it is then."""
+    token, spaces = _READ_ONCE.set({}), _SPACES_ONCE.set({})
+    try:
+        yield
+    finally:
+        _READ_ONCE.reset(token)
+        _SPACES_ONCE.reset(spaces)
+
+
+async def owner_space(session: AsyncSession, organisation: Organization, user: User) -> Project:
+    """`spaces.space_of`, read once per owner inside `reach_read_once`. Refused as it refuses."""
+    known = _SPACES_ONCE.get()
+    if known is None:
+        return await space_of(session, organisation, user)
+    key = (organisation.id, user.id)
+    if key not in known:
+        known[key] = await space_of(session, organisation, user)
+    return known[key]
+
+
 async def owner_reach(session: AsyncSession, space: Project, user_id: str) -> dict[str, BrokerTool]:
     """What a recipe of `user_id` may name now, writes included: what they reach in Ask from their space."""
-    return await _reads(session, space, user_id)
+    known = _READ_ONCE.get()
+    if known is None:
+        return await _reads(session, space, user_id)
+    if (space.id, user_id) not in known:
+        known[space.id, user_id] = await _reads(session, space, user_id)
+    return dict(known[space.id, user_id])
 
 
 async def refusal_of(

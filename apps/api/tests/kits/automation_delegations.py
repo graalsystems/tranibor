@@ -5,6 +5,7 @@ run's job step, the owner's sign-in forgotten, and what S108's tests read of a s
 
 from __future__ import annotations
 
+import uuid
 from collections.abc import Iterator
 from typing import Any
 
@@ -177,3 +178,49 @@ def keycloak(monkeypatch: pytest.MonkeyPatch, idp: FakeIdentityProvider) -> Iter
     idp.signed_in = KC_SUBJECT
     yield idp
     reset_settings_cache()
+
+
+async def _clones(artifact: str, count: int) -> None:
+    """`count` more automations like `artifact`: its head, its revisions, its schedule and its last run."""
+    from tranibor_api.db.models import (
+        ArtifactHead,
+        ArtifactRecord,
+        ArtifactSchedule,
+        Delegation,
+        WorkItem,
+    )
+    from tranibor_api.db.session import session_scope
+
+    def copy(row: Any, **changed: Any) -> Any:
+        values = {c.key: getattr(row, c.key) for c in type(row).__table__.columns if c.key != "id"}
+        return type(row)(**{**values, "id": str(uuid.uuid4()), **changed})
+
+    async with session_scope(orgs="*") as session:
+        head = await session.get(ArtifactHead, artifact)
+        assert head is not None
+        schedule = (
+            await session.execute(select(ArtifactSchedule).where(ArtifactSchedule.artifact_id == artifact))
+        ).scalar_one()
+        item = await session.get(WorkItem, schedule.last_work_item_id)
+        assert item is not None
+        revisions = list(
+            (
+                await session.execute(select(ArtifactRecord).where(ArtifactRecord.head_id == artifact))
+            ).scalars()
+        )
+        delegation = (
+            await session.execute(select(Delegation).where(Delegation.artifact_id == artifact))
+        ).scalar_one()
+        for n in range(count):
+            other = copy(head, name=f"{head.name}-{n}")
+            run = copy(item, tracker_key=f"{item.tracker_key}-{n}")
+            session.add_all([other, run])
+            await session.flush()
+            # Half follow the newest revision, half are pinned to the first.
+            session.add(
+                copy(schedule, artifact_id=other.id, last_work_item_id=run.id, version=None if n % 2 else 1)
+            )
+            session.add(copy(delegation, artifact_id=other.id))
+            session.add_all(
+                [copy(r, head_id=other.id, name=f"{r.name}-{n}", work_item_id=None) for r in revisions]
+            )
