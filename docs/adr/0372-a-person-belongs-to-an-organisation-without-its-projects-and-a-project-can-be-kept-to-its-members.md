@@ -27,8 +27,9 @@ space without giving them every project, nor to keep one project to the people w
    of the project, and a journal with holes would prove nothing.
 4. **Enforced in two places.** `Principal.role_for` gives no role on a confidential project without a project
    role: every check of one project goes through it. And the session of a principal that reads filters, in one
-   ORM criterion, every row keyed on a confidential project it has no role on: a listing, a search or a total
-   computed for the whole organisation leaves it out without each query having to remember. The filter is armed
+   ORM criterion, every row that belongs to a confidential project it has no role on, by its project's id, by a
+   chain of foreign keys that leads to one, or by its slug (a knowledge base, a budget alert): a listing, a search
+   or a total computed for the whole organisation leaves it out without each query having to remember. The filter is armed
    for reads (`GET`, the MCP and A2A doors, a discussion's tools), not for the writes that maintain the
    organisation (ending a membership, stopping a suspended agent's runs), which must reach every project.
 5. **Who may start a workflow in it** is who holds `item:control` from a role on the project: its
@@ -41,7 +42,11 @@ space without giving them every project, nor to keep one project to the people w
 - Existing people keep their roles and existing projects are not confidential: nothing changes until someone
   decides it.
 - Row-level security is unchanged: it separates organisations and spaces. This filter is the application's, so
-  it holds on SQLite too, and a query written outside the ORM would not be filtered.
+  it holds on SQLite too. It does not see SQL written as text, nor a session opened beside the request's:
+  `test_confidential_reach.py` lists each of them with the reason it is safe, and a new one, like a new table
+  nothing ties to a project, fails until someone judges it.
+- What a person keeps under their own name (an artifact they made from the project) stays theirs, and is not
+  hidden with the project.
 - A process acting for the platform (a run, the orchestrator, a webhook) is not filtered: a run of a
   confidential project works as before, and what it publishes outside (a tracker, a message, a shared artifact)
   is where its authors send it.

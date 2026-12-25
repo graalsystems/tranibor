@@ -443,6 +443,110 @@ async def test_the_listing_the_search_and_the_totals_leave_it_out(
         assert (await session.execute(select(WorkItem.title))).scalars().all() == [f"{MARK} bonus"]
 
 
+async def _hold_what_carries_no_project_id(ids: dict[str, str]) -> None:
+    """Rows that belong to the project through another row, or by its slug."""
+    from tranibor_api.db.models import (
+        AgentSessionEvent,
+        AgentSessionRecord,
+        ArtifactRecord,
+        BudgetAlert,
+        KnowledgeBase,
+        KnowledgeChunk,
+        KnowledgeDocument,
+        RunEvent,
+    )
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope(orgs="*") as session:
+        base = (await session.execute(select(KnowledgeBase).where(KnowledgeBase.slug == SLUG))).scalar_one()
+        org = base.org_id
+        document = KnowledgeDocument(
+            org_id=org,
+            knowledge_base_id=base.id,
+            filename=f"{MARK}.md",
+            title=MARK,
+            mime="text/markdown",
+            size_bytes=1,
+            digest="sha256:0",
+        )
+        talk = AgentSessionRecord(
+            org_id=org,
+            project_id=ids["project"],
+            agent_slug="helper",
+            agent_version=1,
+            user_id=ids["person"],
+            expires_at=utcnow(),
+        )
+        session.add_all([document, talk])
+        await session.flush()
+        made = ArtifactRecord(
+            org_id=org,
+            work_item_id=ids["item"],
+            run_id=ids["run"],
+            name=MARK,
+            version=1,
+            type="document",
+            kind="file",
+            media_type="text/plain",
+            digest="sha256:0",
+            size=1,
+        )
+        chunk = KnowledgeChunk(
+            org_id=org, knowledge_base_id=base.id, document_id=document.id, ordinal=0, body=MARK, text=MARK
+        )
+        alert = BudgetAlert(
+            org_id=org,
+            scope="project",
+            subject=SLUG,
+            period_key="2026-12-25",
+            threshold=80,
+            spent_usd=9.0,
+            budget_usd=10.0,
+        )
+        said = AgentSessionEvent(org_id=org, session_id=talk.id, seq=1, type="turn.started", ts=utcnow())
+        line = RunEvent(run_id=ids["run"], seq=1, type="log", ts=utcnow())
+        session.add_all([made, chunk, alert, said, line])
+
+
+async def test_a_row_tied_to_the_project_by_another_row_is_left_out_too(
+    clients: dict[str, AsyncClient], payroll: dict[str, str]
+) -> None:
+    from tranibor_api.db import models as m
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.rbac import Principal
+    from tranibor_api.services import confidential
+
+    await _hold_what_carries_no_project_id(payroll)
+    outsider = Principal(
+        user_id="u",
+        email="u@n.dev",
+        org_roles={ORG: Role.PROJECT_OWNER},
+        confidential={KEY: payroll["project"]},
+    )
+    rows: list[Any] = [m.RunEvent, m.AgentSessionEvent, m.ArtifactRecord, m.KnowledgeDocument]
+    rows += [m.KnowledgeChunk, m.BudgetAlert]
+
+    async def count(session: Any) -> dict[str, int]:
+        return {row.__name__: len((await session.execute(select(row))).scalars().all()) for row in rows}
+
+    async with session_scope(orgs="*") as session:
+        whole = await count(session)
+        confidential.arm(session, outsider)
+        read = await count(session)
+    assert min(whole.values()) >= 1, whole
+    assert set(read.values()) == {0}, read
+
+
+async def test_a_budget_alert_names_it_to_its_people_only(
+    clients: dict[str, AsyncClient], payroll: dict[str, str]
+) -> None:
+    await _hold_what_carries_no_project_id(payroll)
+    path = f"/api/v1/orgs/{ORG}/budget-alerts"
+    assert SLUG in (await clients[KEEPER].get(path)).text
+    for email in (ADMIN, OWNER, CONTRIBUTOR):
+        assert SLUG not in (await clients[email].get(path)).text
+
+
 @pytest.mark.parametrize("org_role", [r for r in Role if r is not Role.SPACE_OWNER])
 def test_no_organisation_role_counts_in_a_confidential_project(org_role: Role) -> None:
     from tranibor_api.rbac import ROLE_PERMISSIONS, Principal

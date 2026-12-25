@@ -62,6 +62,8 @@ NAMES_THE_MODEL: dict[str, frozenset[str]] = {
     "db/models/artifact_records.py": frozenset({MODEL}),
     # S102-12: a delegation of an automation points at its head (a foreign key); the model names no head model
     "db/models/tasks.py": frozenset({MODEL}),
+    # ADR 0372: the filter of confidential projects names the table to leave it out; it reads none
+    "services/confidential.py": frozenset({MODEL}),
 }
 #: Where `head_id` may be named: `None` for a whole module, else the functions that may.
 NAMES_THE_COLUMN: dict[str, frozenset[str] | None] = {

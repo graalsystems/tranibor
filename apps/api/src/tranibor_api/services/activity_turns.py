@@ -38,6 +38,7 @@ from ..db.models import (
 from ..db.session import session_scope
 from ..rbac import Permission
 from ..schemas.activity import ActivityEntry, SpendSoFar
+from . import confidential
 from .assistant_access import holds
 from .initiator import initiator
 
@@ -160,6 +161,8 @@ async def turn_entries(
 
     now = utcnow()
     async with session_scope(orgs="*") as platform:  # every person's space, narrowed below in SQL
+        # Its own session: without this it would name the turns about a confidential project (ADR 0372).
+        confidential.arm(platform, reader.principal)
         query = _visible(reader, await _audited(platform, reader))
         if only is not None:
             query = query.where(AgentSessionRecord.id == only)
