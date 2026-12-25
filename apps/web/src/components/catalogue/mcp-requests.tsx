@@ -22,16 +22,18 @@ export const openOf = (requests: McpRequest[]): McpRequest[] =>
 
 /**
  * A member asks an administrator for a server (ADR 0267): one of the library's (`entry`), or an address the
- * library does not list. Nothing is installed and no secret is typed here: the request waits in the inbox of
+ * library does not list; or for a plugin, by its name (S100-12). Nothing is installed and no secret is typed here: the request waits in the inbox of
  * those who can install, and is answered there.
  */
 export function RequestForm({
   org,
   entry,
+  plugin,
   onDone,
 }: {
   org: string;
   entry?: McpCatalogueEntry;
+  plugin?: string;
   onDone: () => void;
 }) {
   const { t } = useMessages();
@@ -46,7 +48,11 @@ export function RequestForm({
     setBusy(true);
     try {
       await api.requestMcpServer(org, {
-        ...(entry ? { entry_id: entry.id } : { url: url.trim() }),
+        ...(plugin
+          ? { plugin }
+          : entry
+            ? { entry_id: entry.id }
+            : { url: url.trim() }),
         reason: reason.trim(),
       });
       await client.invalidateQueries({ queryKey: ["mcp-requests", org] });
@@ -62,7 +68,11 @@ export function RequestForm({
   if (sent)
     return (
       <div className="space-y-4 text-sm" data-testid="request-sent">
-        <p role="status">{t("assistants.mcp.request.sent")}</p>
+        <p role="status">
+          {plugin
+            ? t("assistants.plugins.request.sent")
+            : t("assistants.mcp.request.sent")}
+        </p>
         <Button onClick={onDone}>{t("assistants.mcp.request.close")}</Button>
       </div>
     );
@@ -74,8 +84,12 @@ export function RequestForm({
         void send();
       }}
     >
-      <p className="text-ink-muted">{t("assistants.mcp.request.intro")}</p>
-      {entry ? (
+      <p className="text-ink-muted">
+        {plugin
+          ? t("assistants.plugins.request.intro")
+          : t("assistants.mcp.request.intro")}
+      </p>
+      {plugin ? null : entry ? (
         <p className="text-ink-muted" data-verbatim>
           {entry.description}
         </p>
@@ -109,7 +123,9 @@ export function RequestForm({
         <Button
           type="submit"
           tone="accent"
-          disabled={busy || (!entry && !url.trim().startsWith("https://"))}
+          disabled={
+            busy || (!plugin && !entry && !url.trim().startsWith("https://"))
+          }
         >
           {t("assistants.mcp.request.send")}
         </Button>
@@ -168,6 +184,9 @@ export function RequestsList({
             <span className="font-medium" data-verbatim>
               {request.title}
             </span>
+            {request.plugin && (
+              <Badge tone="neutral">{t("assistants.plugins.request.kind")}</Badge>
+            )}
             {request.url && (
               <code className="text-xs text-ink-muted">{request.url}</code>
             )}

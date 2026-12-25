@@ -307,11 +307,11 @@ class OrgEgressRule(Base, PkMixin, TimestampMixin):
 
 
 class McpServerRequest(Base, PkMixin, TimestampMixin):
-    """A member's request that an administrator install an MCP server (ADR 0267).
+    """A member's request that an administrator install an MCP server or a plugin (ADR 0267).
 
-    `target` is `entry:<id>` for a server of the library and `url:<address>` for one that is not listed;
-    `status` is `requested`, `approved` or `refused`. At most one `requested` row per target in an
-    organisation: asking again for the same server is the same request."""
+    `target` is `entry:<id>` for a server of the library, `url:<address>` for one that is not listed and
+    `plugin:<name>` for a plugin (S100-12); `status` is `requested`, `approved` or `refused`. At most one
+    `requested` row per target in an organisation: asking again for the same one is the same request."""
 
     __tablename__ = "mcp_server_requests"
     __table_args__ = (
@@ -342,3 +342,9 @@ class McpServerRequest(Base, PkMixin, TimestampMixin):
     decision_note: Mapped[str | None] = mapped_column(String(500), nullable=True)
     #: the connector the administrator made of it, when they approved and installed
     connector: Mapped[str | None] = mapped_column(String(63), nullable=True)
+
+    @property
+    def plugin(self) -> str | None:
+        """The plugin asked for, when the request is for one."""
+        kind, _, name = self.target.partition(":")
+        return name if kind == "plugin" else None

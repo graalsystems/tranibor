@@ -10,15 +10,14 @@ never waits for a registry read a minute ago (OR-1204-13).
 
 from __future__ import annotations
 
-from fastapi import APIRouter, status
+from fastapi import APIRouter
 
 from ..deps import Db, Me
-from ..errors import ApiError, forbidden
+from ..errors import forbidden
 from ..rbac import Permission
 from ..schemas.plugin_sources import PluginSourcesDto
 from ..services.organisations import organisation_by_slug
-from ..services.plugin_sources import SourceError, list_sources, plugins_config
-from ..services.plugin_supply import SourcesSupply
+from ..services.plugin_offers import every_source
 
 router = APIRouter(tags=["agents"])
 
@@ -28,13 +27,4 @@ async def list_plugin_sources(org: str, session: Db, principal: Me) -> PluginSou
     if not principal.can(Permission.PROJECT_READ, org):
         raise forbidden(f"reading the plugin sources of {org} requires being a member of it")
     await organisation_by_slug(session, org)
-    try:
-        config = plugins_config()
-    except SourceError as exc:
-        raise ApiError(
-            status.HTTP_500_INTERNAL_SERVER_ERROR, "The plugins configuration is invalid", exc.message
-        ) from exc
-    supply = SourcesSupply()
-    return PluginSourcesDto.model_validate(
-        {"sources": await list_sources(config, remote=lambda source: supply.source_index(source.name))}
-    )
+    return PluginSourcesDto.model_validate({"sources": await every_source()})

@@ -69,7 +69,7 @@ from ..errors import conflict, not_found, unprocessable
 from ..rbac import SYSTEM, Principal
 from ..schemas.agents import MAX_TAGS, AgentCreate, AgentEvalCase
 from ..schemas.plugins import InstalledPlugin, PluginContents, PluginHeldAgent
-from . import plugin_servers
+from . import mcp_requests, plugin_servers
 from .agent_catalogue import DIVERGE, kept_knowledge, kept_note
 from .agent_evals import evaluate as evaluate_cases
 from .agent_releases import after_publish
@@ -764,6 +764,7 @@ async def install(  # noqa: PLR0913
                  version=plugin.version, source=source, digest=plugin.digest, publisher=meta.get("publisher"),
                  skipped=details["skipped"], servers=contents.servers,
                  **({"approval": approval} if approval else {}))  # fmt: skip
+    await mcp_requests.plugin_installed(session, org_id, plugin.name, who)
     return row, True
 
 

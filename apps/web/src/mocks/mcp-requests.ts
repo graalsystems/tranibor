@@ -39,15 +39,16 @@ export function mcpRequestsApi(method: string, route: string, query: string, bod
   if (method === "POST" && rest === undefined) {
     const entryId = typeof payload.entry_id === "string" ? payload.entry_id : null;
     const url = typeof payload.url === "string" ? payload.url : null;
+    const plugin = typeof payload.plugin === "string" ? payload.plugin : null;
     const entry = (mcpCatalogueFile.entries as { id: string; title: string }[]).find((e) => e.id === entryId);
     if (entryId && !entry) throw new ApiError(404, { title: "MCP server not found" });
-    const title = entry?.title ?? (url ? new URL(url).hostname : "");
-    const same = mcpRequests.find((r) => r.status === "requested" && (entryId ? r.entry_id === entryId : r.url === url));
+    const title = plugin ?? entry?.title ?? (url ? new URL(url).hostname : "");
+    const same = mcpRequests.find((r) => r.status === "requested" && (plugin ? r.plugin === plugin : entryId ? r.entry_id === entryId : r.url === url));
     if (same) return structuredClone(same);
     if (mcpRequests.filter((r) => r.status === "requested" && r.requested_by === "lea@acme.dev").length >= PER_PERSON) {
       throw new ApiError(429, { title: "Too many requests", detail: `${PER_PERSON} requests are already waiting` });
     }
-    const created: McpRequest = { id: `mr-${++counter}`, entry_id: entryId, url, title, status: "requested", reason: String(payload.reason ?? ""), requested_by: "lea@acme.dev", requested_at: iso(0) };
+    const created: McpRequest = { id: `mr-${++counter}`, entry_id: entryId, url, plugin, title, status: "requested", reason: String(payload.reason ?? ""), requested_by: "lea@acme.dev", requested_at: iso(0) };
     mcpRequests.push(created);
     return structuredClone(created);
   }

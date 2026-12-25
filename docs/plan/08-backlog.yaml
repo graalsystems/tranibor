@@ -10234,6 +10234,17 @@ stories:
       - "describe_project and validate_workflow are among Ask's platform readers, with their step labels"
       - "save_workflow, set_workflow_routing, control_work_item and update_work_item are proposals the person confirms (ADR 0158)"
     notes: "ADR 0311, 'Consequences'."
+  - id: S100-12
+    title: "feat(api, web): a member asks an administrator for a plugin"
+    stream: S100
+    sprint: 2
+    priority: 1
+    size: S
+    depends_on: [S100-08]
+    acceptance:
+      - "`requestMcpServer` takes `plugin`; one waiting request per plugin; installing the plugin approves it"
+      - "The plugin's page, the inbox and the MCP door carry the request"
+    notes: "ADR 0267, addition of 2026-12-24."
   - id: S100-07
     title: "fix(runner): five edits of one file are not one call made five times"
     stream: S100
