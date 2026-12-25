@@ -19,7 +19,8 @@ page shows how to create one and who can do what in it.
 
 ## Before you start
 
-- To create a project: the **Organisation admin** role.
+- To create a project: the **Organisation admin** role, or any role in the organisation once an administrator set
+  **Admin → Settings → Who creates projects** to **Every member**. Whoever creates a project owns it.
 - To invite people to a project or change its settings: the **Project owner** role on it.
 
 ## Create a project
@@ -110,7 +111,7 @@ workflows. It does not call the outside systems. Press **Test** on a connector t
 | **Agents** | The backend and models agents run on, the tools they may call, A2A, knowledge and memory |
 | **Guardrails** | The policy, and the hosts a run may reach |
 | **People** | Who works on the project, and the applications that call it |
-| **Danger zone** | Suspend or archive the project |
+| **Danger zone** | Suspend or archive the project (its owner may); erase it for good (an administrator) |
 
 Each section saves on its own. If someone else saved the same settings in between, the console reads
 them again and merges; if it cannot, it asks you to reload the page.

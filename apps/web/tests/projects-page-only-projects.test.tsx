@@ -10,7 +10,7 @@ import ProjectsPage from "@/app/projects/page";
  */
 vi.mock("next/navigation", () => ({ usePathname: () => "/projects", useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }));
 vi.mock("@/lib/session", () => ({
-  useSession: () => ({ org: "acme", me: { id: "u1", display_name: "Vincent Devillers", email: "v@acme.dev", memberships: [] } }),
+  useSession: () => ({ org: "acme", orgs: [{ slug: "acme", role: "org_admin" }], me: { id: "u1", display_name: "Vincent Devillers", email: "v@acme.dev", memberships: [] } }),
 }));
 vi.mock("@/lib/api", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/api")>();

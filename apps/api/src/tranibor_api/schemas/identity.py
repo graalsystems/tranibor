@@ -15,6 +15,7 @@ from tranibor_core.artifact_records_setting import ArtifactRecords
 from tranibor_core.artifact_sharing import ArtifactSharing
 from tranibor_core.automations_setting import Automations
 from tranibor_core.code_sessions_setting import CodeSessions
+from tranibor_core.project_creation import ProjectCreation
 from tranibor_core.project_subscriptions_switch import OrgProjectSubscriptions
 from tranibor_core.start_workflows import StartWorkflows
 from tranibor_core.tool_scripts_switch import OrgToolScripts
@@ -232,6 +233,9 @@ class OrgDto(Dto):
     code_session_budget_usd: float = Field(default=20, gt=0, le=500)
     #: How long a code session lasts at most, in hours (ADR 0344).
     code_session_max_hours: int = Field(default=8, ge=1, le=12)
+    #: Who creates a project (ADR 0382): `admins` (the default) or `members`, every person of the
+    #: organisation, who owns what they create. Its administrator changes it.
+    project_creation: ProjectCreation = "admins"
 
 
 class OrgPage(Dto):
@@ -290,6 +294,9 @@ class OrgUpdate(Dto):
     code_session_budget_usd: float | None = Field(default=None, gt=0, le=500)
     #: Absent: unchanged. `null`: back to the default (8).
     code_session_max_hours: int | None = Field(default=None, ge=1, le=12)
+    #: Absent: unchanged. `admins` or `members`: who creates a project (ADR 0382). `null`: back to the
+    #: default (`admins`).
+    project_creation: ProjectCreation | None = None
 
 
 class OAuthClientDto(Dto):

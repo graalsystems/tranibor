@@ -76,6 +76,7 @@ and `2025-03-26`.
 | `request_mcp_server` | asks the administrators for an MCP server the organisation lacks (`requestMcpServer`, ADR 0267); installs nothing | `mcp:write` |
 | `update_project` | renames a project, or writes the notes its assistant reads (`updateProject`); the slug never changes | `mcp:write` and the right to change the project |
 | `deactivate_workflow` | retires a workflow: it receives no more work items (`deactivateWorkflow`) | `mcp:write` and the right to write workflows |
+| `archive_project` | retires a project you own (`deleteProject`), its slug repeated in `confirm`; its history stays readable and nothing is erased | `mcp:write` and the right to archive the project |
 | `control_work_item` | starts (`mark_agent_ready`), pauses, resumes, stops, replays a stage of a work item, or moves it to another workflow (`reroute`) or version (`migrate`); a refusal is the API's own sentence; when the work item waits for a person, it says where and what to press | `mcp:write` and the right to control work items |
 | `update_work_item` | changes a work item's fields, checked by its workflow; `null` removes one | `mcp:write` and the right to control work items |
 | `comment_work_item` | posts a comment on a work item through its project's tracker, open or **ended** (leave the commit or the test as evidence without reopening it); signed with your address and public to whoever reads the tracker; the same text of yours is posted once, unless you give a new `idempotency_key` | `mcp:write` and the right to control work items |

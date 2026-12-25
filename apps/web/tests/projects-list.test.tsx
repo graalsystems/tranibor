@@ -10,7 +10,8 @@ import type { ProjectDto } from "@/lib/types";
  * project on its own page, and Suspend and Archive on the ticked projects, each confirmed first.
  */
 vi.mock("next/navigation", () => ({ usePathname: () => "/projects", useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }));
-vi.mock("@/lib/session", () => ({ useSession: () => ({ org: "acme", me: null }) }));
+const session = vi.hoisted(() => ({ org: {} as Record<string, unknown> }));
+vi.mock("@/lib/session", () => ({ useSession: () => ({ org: "acme", orgs: [session.org], me: null }) }));
 vi.mock("@/lib/api", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/api")>();
   return { ...real, api: { ...real.api, allProjects: vi.fn(), suspendProject: vi.fn(), deleteProject: vi.fn(), eraseProject: vi.fn() } };
@@ -29,6 +30,7 @@ function page() {
 const tick = (slug: string) => fireEvent.click(within(screen.getByTestId(`project-${slug}`)).getByRole("checkbox"));
 
 beforeEach(() => {
+  session.org = { slug: "acme", role: "org_admin", project_creation: "admins" };
   vi.mocked(api.allProjects).mockReset().mockResolvedValue([
     project("billing", { workflow_name: "software", stats: { active_work_items: 3, cost_month_eur: 12 } }),
     project("people", { workflow_name: "joiners-leavers", stats: { active_work_items: 9 } }),
@@ -54,6 +56,18 @@ describe("the projects list (ADR 0265)", () => {
     fireEvent.change(screen.getByRole("searchbox", { name: "Search" }), { target: { value: "software" } });
     await waitFor(() => expect(screen.queryByTestId("project-people")).toBeNull());
     expect(screen.getByTestId("project-billing")).toBeInTheDocument();
+  });
+
+  it("offers New project to a member only when the organisation lets its members create (ADR 0382)", async () => {
+    session.org = { slug: "acme", role: "viewer", project_creation: "admins" };
+    vi.mocked(api.allProjects).mockResolvedValue([]);
+    const { unmount } = page();
+    expect(await screen.findByText(/An administrator of the organisation creates projects/)).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "New project" })).toBeNull();
+    unmount();
+    session.org = { slug: "acme", role: "viewer", project_creation: "members" };
+    page();
+    expect(await screen.findByRole("link", { name: "New project" })).toHaveAttribute("href", "/projects/new");
   });
 
   it("suspends the ticked active projects once confirmed, and only those", async () => {

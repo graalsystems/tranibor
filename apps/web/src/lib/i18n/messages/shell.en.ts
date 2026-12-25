@@ -361,6 +361,8 @@ export const shell = {
   "shell.home.loading": "Loading…",
   "shell.home.noProject": "No project",
   "shell.home.createFirst": "Create the first one",
+  "shell.home.askForAProject":
+    "An administrator of the organisation creates projects, or lets every member create theirs in the organisation's settings.",
   "shell.home.emptyBody":
     "A project brings together its workflows, the tools they need and the people who decide. Provisioning does the rest.",
   "shell.home.ticketsInFlight": "Tickets in flight",

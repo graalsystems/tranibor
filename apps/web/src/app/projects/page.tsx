@@ -31,7 +31,12 @@ import type { ProjectDto } from "@/lib/types";
  * Archive confirmation promises it leaves the project lists, and the figures on top count what the table shows.
  */
 export default function ProjectsPage() {
-  const { org } = useSession();
+  const { org, orgs } = useSession();
+  const mine = orgs.find((o) => o.slug === org);
+  // The API decides (ADR 0382); a button that would only be refused is not shown.
+  const mayCreate =
+    mine?.role === "org_admin" ||
+    (mine?.project_creation === "members" && Boolean(mine.role));
   const { t } = useMessages();
   const client = useQueryClient();
   // Every page (ADR 0265 §6): the table searches, sorts and pages what it holds.
@@ -259,7 +264,7 @@ export default function ProjectsPage() {
           searchPlaceholder={t("shell.home.search")}
           rowHref={(project) => `/p/${encodeURIComponent(project.slug)}`}
           bulkActions={bulkActions}
-          createHref="/projects/new"
+          createHref={mayCreate ? "/projects/new" : undefined}
           createLabel={t("shell.home.newProject")}
           caption={t("shell.home.title")}
           testId="projects"
@@ -281,10 +286,16 @@ export default function ProjectsPage() {
           empty={
             <>
               <strong className="block">{t("shell.home.noProject")}</strong>
-              {t("shell.home.emptyBody")}{" "}
-              <Link href="/projects/new" className="underline">
-                {t("shell.home.createFirst")}
-              </Link>
+              {mayCreate ? (
+                <>
+                  {t("shell.home.emptyBody")}{" "}
+                  <Link href="/projects/new" className="underline">
+                    {t("shell.home.createFirst")}
+                  </Link>
+                </>
+              ) : (
+                t("shell.home.askForAProject")
+              )}
             </>
           }
         />

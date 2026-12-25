@@ -54,6 +54,20 @@ const START_WORKFLOWS: Option[] = [
   },
 ];
 
+/** Who creates a project (ADR 0382). */
+const PROJECT_CREATION: Option[] = [
+  {
+    value: "admins",
+    label: "admin.projectCreation.option.admins",
+    meaning: "admin.projectCreation.meaning.admins",
+  },
+  {
+    value: "members",
+    label: "admin.projectCreation.option.members",
+    meaning: "admin.projectCreation.meaning.members",
+  },
+];
+
 /** The projects a member's own AI subscription may serve (ADR 0303 §3); "" is none, the default. */
 const PERSONAL_ACCOUNTS: Option[] = [
   {
@@ -98,6 +112,7 @@ interface Draft {
   rate: string;
   language: string;
   start_workflows: string;
+  project_creation: string;
   project_subscriptions: string;
   tool_scripts: string;
 }
@@ -109,6 +124,7 @@ function draftOf(org: Org | undefined): Draft {
     rate: org?.fx_rate ? String(org.fx_rate) : "",
     language: org?.language ?? "",
     start_workflows: org?.start_workflows ?? "person",
+    project_creation: org?.project_creation ?? "admins",
     project_subscriptions: org?.project_subscriptions ?? "",
     tool_scripts: org?.tool_scripts ?? "",
   };
@@ -131,8 +147,8 @@ export function changes(stored: Draft, draft: Draft): Patch {
     patch.currency = draft.currency;
     if (declares) patch.fx_rate = Number(draft.rate);
   }
-  if (draft.start_workflows !== stored.start_workflows)
-    patch.start_workflows = draft.start_workflows;
+  for (const key of ["start_workflows", "project_creation"] as const)
+    if (draft[key] !== stored[key]) patch[key] = draft[key];
   for (const key of [
     "language",
     "project_subscriptions",
@@ -285,6 +301,12 @@ export function OrgSettings({
         />
       </Card>
       <Card title={t("admin.settings.runRules")}>
+        <ChoiceRow
+          label={t("admin.projectCreation.label")}
+          about={t("admin.projectCreation.intro")}
+          testid="org-project-creation-meaning"
+          {...choice("project_creation", PROJECT_CREATION)}
+        />
         <ChoiceRow
           label={t("admin.startWorkflows.label")}
           about={

@@ -15,7 +15,7 @@ from .kits.mcp_admin_kit import audit_rows, mint_token, rpc
 
 OWNER, MEMBER = "owner@northwind.dev", "lea@northwind.dev"
 PROJECT = "northwind:billing-api"
-WRITES = {"set_project_connector", "save_agent", "update_project", "deactivate_workflow"}
+WRITES = {"set_project_connector", "save_agent", "update_project", "deactivate_workflow", "archive_project"}
 WORKFLOW = """
 apiVersion: tranibor/v1
 kind: Workflow

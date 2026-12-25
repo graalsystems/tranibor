@@ -30,6 +30,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_contracts import Role
 from tranibor_core import utcnow
+from tranibor_core.project_creation import project_creation_of
 from tranibor_core.prompt_loop import LoopTool
 
 from ..audit import record as audit
@@ -154,6 +155,9 @@ async def person_of(session: AsyncSession, record: AgentSessionRecord) -> Princi
         org_roles=org_roles,
         project_roles=project_roles,
         spaces=await held_by(session, user, {organisation.id: organisation.slug}),
+        creates_projects_in=frozenset(
+            [organisation.slug] if project_creation_of(organisation.settings) == "members" else []
+        ),
         groups=[str(g) for g in (user.groups or [])],
     )
     # S63-48: a discussion opened through a project-bound token stays within that project (never wider).

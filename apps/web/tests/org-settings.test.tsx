@@ -65,6 +65,16 @@ describe("the organisation's settings", () => {
     expect(await screen.findByText("Settings saved")).toBeTruthy();
   });
 
+  it("opens the creation of projects to the members (ADR 0382)", async () => {
+    wrap();
+    const choice = (await screen.findByLabelText("Who creates projects")) as HTMLSelectElement;
+    expect(choice.value).toBe("admins");
+    await user.selectOptions(choice, "members");
+    expect(screen.getByTestId("org-project-creation-meaning").textContent).toContain("repositories");
+    await user.click(screen.getByRole("button", { name: "Save the settings" }));
+    await waitFor(() => expect(api.updateOrg).toHaveBeenCalledWith("northwind", { project_creation: "members" }));
+  });
+
   it("refuses an empty name without calling the API, and shows a refusal inline", async () => {
     wrap();
     const name = await screen.findByLabelText("Display name");

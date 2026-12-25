@@ -18,6 +18,7 @@ from starlette.requests import HTTPConnection
 from tranibor_contracts import SIGNATURE_HEADER, Role
 from tranibor_contracts.wire import read_header
 from tranibor_core import utcnow
+from tranibor_core.project_creation import project_creation_of
 from tranibor_core.run_closure import run_is_closed
 
 from . import embed_frame, idp_recheck
@@ -126,7 +127,7 @@ async def _principal_from_user(session: AsyncSession, user: User, *, narrow: boo
     await limit_to_organisations(session, ALL_ORGS)
     rows = (
         await session.execute(
-            select(Membership, Organization.slug, Project.slug)
+            select(Membership, Organization.slug, Project.slug, Organization.settings)
             .join(Organization, Membership.org_id == Organization.id)
             .outerjoin(Project, Membership.project_id == Project.id)
             .where(Membership.user_id == user.id)
@@ -135,7 +136,10 @@ async def _principal_from_user(session: AsyncSession, user: User, *, narrow: boo
     org_roles: dict[str, Role] = {}
     project_roles: dict[str, Role] = {}
     member_of: dict[str, str] = {}
-    for membership, org_slug, project_slug in rows:
+    creates_in: set[str] = set()
+    for membership, org_slug, project_slug, org_settings in rows:
+        if project_creation_of(org_settings) == "members":
+            creates_in.add(org_slug)
         try:
             role = Role(membership.role)
         except ValueError:
@@ -164,6 +168,7 @@ async def _principal_from_user(session: AsyncSession, user: User, *, narrow: boo
         org_roles=org_roles,
         project_roles=project_roles,
         spaces={member_of[org_id]: slug for org_id, slug in owned.items()},
+        creates_projects_in=frozenset(creates_in),
         # The identity provider's claim, then the organisation's own groups as
         # `tranibor:<org>:<group>` (ADR 0160): one more query, in the platform scope set above.
         groups=await groups_of(session, user),

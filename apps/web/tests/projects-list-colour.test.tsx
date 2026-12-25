@@ -9,7 +9,7 @@ import { hueOf } from "@/lib/workflow-hue";
  * its slug, the same on every visit; the figures above carry their icons.
  */
 vi.mock("next/navigation", () => ({ usePathname: () => "/projects", useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }));
-vi.mock("@/lib/session", () => ({ useSession: () => ({ org: "acme", me: null }) }));
+vi.mock("@/lib/session", () => ({ useSession: () => ({ org: "acme", orgs: [{ slug: "acme", role: "org_admin" }], me: null }) }));
 vi.mock("@/lib/api", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/api")>();
   return {

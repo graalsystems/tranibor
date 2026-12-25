@@ -551,6 +551,7 @@ paths:
     post:
       tags: [projects]
       operationId: createProject
+      description: "Create a project; its creator owns it. `project:create`: the organisation administrator, and every member when `Org.project_creation` is `members` (ADR 0382)."
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: "#/components/schemas/ProjectCreate" } } }
@@ -578,6 +579,7 @@ paths:
     delete:
       tags: [projects]
       operationId: deleteProject
+      description: Archive the project, its history kept. `project:archive`, held by its owner and by the organisation administrator (ADR 0382).
       responses: { "204": { description: Archived }, "409": { $ref: "#/components/responses/Conflict" } }
   /projects/{id}/provision:
     parameters: [{ $ref: "#/components/parameters/Id" }]
@@ -18303,6 +18305,7 @@ components:
         automations: { type: string, enum: ["on", "off"], default: "off", description: "whether the recipes of its members may name tools, the operations of their connectors their script calls through the tool bridge (S102-10, ADR 0334 §8), the organisation setting `automations`: `off` (the default: a make, a run again or a schedule whose recipe names `tools` is refused with 403 `automations_off` before anything starts, the house assistant is told not to propose one, and an administrator's automation grants take effect only once it is on) or `on`. A make without tools is the same either way. A stored value that is not `on` is `off`." }
         code_sessions: { type: string, enum: ["on", "off"], default: "off", description: "whether a person may open a code session on the organisation's projects (ADR 0344), the organisation setting `code_sessions`: `off` (the default: opening one is refused with 403 `code_sessions_off`) or `on`. A stored value that is not `on` is `off`." }
         code_session_budget_usd: { type: number, exclusiveMinimum: 0, maximum: 500, default: 20, description: "the cap, in USD, of the model key a code session mints (ADR 0344); the project's and the organisation's own caps still apply" }
+        project_creation: { type: string, enum: [admins, members], default: admins, description: "who creates a project (ADR 0382): `admins` (the default), its administrators; `members`, every person of the organisation, who owns what they create. Its administrator changes it." }
         code_session_max_hours: { type: integer, minimum: 1, maximum: 12, default: 8, description: "how long a code session lasts at most, in hours, whatever its heartbeats (ADR 0344)" }
         language: { type: [string, "null"], enum: [en, fr, null], default: null, description: "the language the console speaks to a person of the organisation who chose none (ADR 0241); null follows each person's browser. A person's own choice always wins." }
         connector_discovery_interval_s: { type: [integer, "null"], default: null, description: "how often the organisation's MCP connectors are discovered again without a person, in seconds, when it chose longer than the deployment (ADR 0254 §4); null follows the deployment's `TRANIBOR_CONNECTOR_DISCOVERY_INTERVAL_S`." }
@@ -18330,6 +18333,7 @@ components:
         automations: { type: [string, "null"], enum: ["on", "off", null], description: "whether a recipe may name tools (S102-10, ADR 0334 §8); org_admin only (403 otherwise). Absent: unchanged; `on` or `off`: the choice; null: back to the default, `off`. Audited in `org.update`." }
         code_sessions: { type: [string, "null"], enum: ["on", "off", null], description: "whether a person may open a code session (ADR 0344); org_admin only (403 otherwise). Absent: unchanged; `on` or `off`: the choice; null: back to the default, `off`. Audited in `org.update`." }
         code_session_budget_usd: { type: [number, "null"], exclusiveMinimum: 0, maximum: 500, description: "the cap of a code session's model key, in USD (ADR 0344); org_admin only (403 otherwise). Absent: unchanged; null: back to the default, 20. Audited in `org.update`." }
+        project_creation: { type: [string, "null"], enum: [admins, members, null], description: "who creates a project (ADR 0382); org_admin only (403 otherwise). Absent: unchanged; `admins` or `members`: the choice; null: back to the default, `admins`. Audited in `org.update`." }
         code_session_max_hours: { type: [integer, "null"], minimum: 1, maximum: 12, description: "how long a code session lasts at most, in hours (ADR 0344); org_admin only (403 otherwise). Absent: unchanged; null: back to the default, 8. Audited in `org.update`." }
         language: { type: [string, "null"], enum: [en, fr, null], description: "the console's language for a person who chose none (ADR 0241). Absent: unchanged; `en` or `fr`: the organisation's choice; null: back to each person's browser. Audited in `org.update`." }
         connector_discovery_interval_s: { type: [integer, "null"], minimum: 900, description: "how often its MCP connectors are discovered again without a person, in seconds (ADR 0254 §4); org_admin only (403 otherwise). Shorter than the deployment's interval changes nothing: the deployment's holds. Absent: unchanged; null: back to the deployment's. Audited in `org.update`." }

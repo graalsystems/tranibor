@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """The one path that creates a project: `POST /orgs/{org}/projects` and Ask's confirmed `propose_project`.
 
-Both go through `create_project_as`, so the right (`project:create`, org admin), the reserved slugs, the
+Both go through `create_project_as`, so the right (`project:create`), the reserved slugs, the
 gesture check, the template defaults and the owner's membership are the same whoever asks."""
 
 from __future__ import annotations
@@ -54,10 +54,14 @@ def with_deployment_defaults(config: ProjectConfig) -> dict[str, Any]:
 async def create_project_as(
     session: AsyncSession, principal: Principal, org: str, body: ProjectCreate
 ) -> ProjectDto:
-    """Creates the project (status `draft`) in `org` as `principal`, who must be its admin."""
+    """Creates the project (status `draft`) in `org` as `principal`: its administrator, or a
+    member when it lets its members create (ADR 0382). Whoever creates it owns it."""
     organization = await organisation_by_slug(session, org)
     if not principal.can(Permission.PROJECT_CREATE, org):
-        raise forbidden("creating a project needs the org_admin role")
+        raise forbidden(
+            "creating a project needs the org_admin role: an administrator of the organisation may let every "
+            "member create one, in its settings"
+        )
     if is_reserved_slug(body.slug):
         # A personal space's slug (ADR 0134): its row is invisible to the caller, so the unique key would
         # be the only refusal, as a 500.

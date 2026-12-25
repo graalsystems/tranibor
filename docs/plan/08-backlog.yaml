@@ -10256,6 +10256,18 @@ stories:
       - "A work item is born with the defaults of its workflow's inputs"
       - "The door shows the governed actions beside the requests, and a refusal names its field"
     notes: "Found on 2026-12-24 by setting up a publishing workflow through the door alone, with a member's rights."
+  - id: S100-11
+    title: "feat(api, web): an organisation lets its members create projects, and an owner archives theirs"
+    stream: S100
+    sprint: 2
+    priority: 1
+    size: M
+    depends_on: [S100-08]
+    acceptance:
+      - "`project_creation` is `admins` by default; `members` lets every person with a role in the organisation create a project they own, from the console, the API, the door and a discussion"
+      - "A project's owner archives it; erasing stays the administrator's"
+      - "The console shows New project only to who may create one"
+    notes: "ADR 0382."
   - id: S100-08
     title: "feat(api): a project's owner builds a workflow through the door without an administrator"
     stream: S100
