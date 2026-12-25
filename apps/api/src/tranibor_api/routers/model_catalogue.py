@@ -8,6 +8,7 @@ whatever the gateway is. Reads are for every member; changes need `model:catalog
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Path, Query, Response, status
@@ -16,10 +17,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_core import utcnow
 from tranibor_core.data_classes import ModelFacts, allowed_classes
 from tranibor_core.data_classes import refusal as refusal_of
+from tranibor_core.model_access import access_of
 from tranibor_core.models import DECISION_MODE, PLATFORM_PROFILES, TIERS, is_decision_model
 
 from ..audit import record
 from ..db.models import ModelCatalogueRow, Organization, Project
+from ..db.models.gateway import ModelRequestRow
 from ..deps import Db, Me, Pagination, require_platform_admin
 from ..errors import ApiError, conflict, forbidden, not_found, unprocessable
 from ..keyset import matches, position_page
@@ -46,7 +49,7 @@ from ..schemas.definitions import (
     UsableModelPage,
 )
 from ..secret_store import SecretStoreUnavailable
-from ..services import data_policy
+from ..services import data_policy, model_grants, spaces
 from ..services import model_catalogue as service
 from ..services.agent_access import agent_in_org, project_in_org
 from ..services.agent_governance import Action, decide, subject_of, usable_in_project
@@ -55,6 +58,7 @@ from ..services.agents import AgentUnavailable, resolve_agent
 from ..services.data_reach import Reach, project_reach, reach_of
 from ..services.definitions import project_config
 from ..services.gateway import org_brings_its_gateway, org_gateway, org_gateway_and_type
+from ..services.model_requests import project_data_reach
 from ..services.organisations import organisation_by_slug
 from ..services.profile_changes import ProjectChange, tell_authors
 
@@ -97,7 +101,9 @@ def _set_multipliers(row: ModelCatalogueRow, own: CacheMultipliers | None) -> No
     row.cache_write_1h_multiplier = own.write_1h if own else None
 
 
-def _dto(row: ModelCatalogueRow, policy: dict[str, Any]) -> ModelCatalogueEntry:
+def _dto(
+    row: ModelCatalogueRow, policy: dict[str, Any], granted_to: Sequence[str] = ()
+) -> ModelCatalogueEntry:
     effective, set_by = service.effective_data_handling(row)
     facts = row.gateway_facts or {}
     override = (
@@ -111,6 +117,7 @@ def _dto(row: ModelCatalogueRow, policy: dict[str, Any]) -> ModelCatalogueEntry:
         display_name=row.display_name or row.model_name,
         source=row.source,
         enabled=row.enabled,
+        granted_projects=list(granted_to),
         provider_name=row.provider_name,
         allowed_roles=list(row.allowed_roles or []),
         usages=list(row.usages or []),
@@ -200,11 +207,12 @@ async def get_catalogue(org: str, session: Db, principal: Me) -> ModelCatalogue:
     organisation = await organisation_by_slug(session, org)
     settings = service.org_settings(organisation)
     policy = data_policy.load_policy(organisation)
+    grants = await model_grants.grants_of(session, organisation.id)
     return ModelCatalogue(
         mode=settings["mode"],
         gateway=await _gateway_info(session, organisation, principal),
         tiers=ModelTiers.model_validate({t: settings["tiers"].get(t) for t in TIERS}),
-        entries=[_dto(r, policy) for r in await _rows(session, organisation)],
+        entries=[_dto(r, policy, grants.get(r.id, ())) for r in await _rows(session, organisation)],
     )
 
 
@@ -225,7 +233,9 @@ async def put_settings(
         if not name:
             continue
         row = rows.get(name)
-        if body.mode == "curated" and (row is None or not row.enabled):
+        # A tier only points at an enabled entry, in either mode: a grant never makes a model a default
+        # (ADR 0384). A name with no entry is refused in `curated` only.
+        if (row is not None and not row.enabled) or (row is None and body.mode == "curated"):
             raise unprocessable(
                 f"the tier `{tier}` names `{name}`, which is not an enabled model of the catalogue",
                 [{"loc": ["tiers", tier], "msg": "model not enabled"}],
@@ -414,10 +424,12 @@ def _attest(row: ModelCatalogueRow, body: ModelCataloguePatch) -> dict[str, Any]
     }
 
 
-def _refuse_declared_first(body: ModelCataloguePatch) -> None:
-    """A field the contract declares before the platform honours it (ADR 0384): refused, never ignored."""
-    if body.granted_projects is not None:
-        raise unprocessable("`granted_projects` is not served yet (S106-41)")
+async def _replace_grants(
+    session: AsyncSession, row: ModelCatalogueRow, slugs: list[str] | None, principal: Me
+) -> None:
+    """The grants a patch names, if any (`None` is no change); each one added or removed is audited."""
+    if slugs is not None:
+        await model_grants.replace(session, row, slugs, principal)
 
 
 @router.patch(
@@ -431,7 +443,6 @@ async def update_entry(
     _manage(principal, org)
     organisation = await organisation_by_slug(session, org)
     row = await _row(session, organisation, entry_id)
-    _refuse_declared_first(body)
     changes = body.model_dump(
         exclude_unset=True,
         exclude={
@@ -443,6 +454,7 @@ async def update_entry(
         },
     )
     attested = _attest(row, body)
+    await _replace_grants(session, row, body.granted_projects, principal)
     if body.display_name is not None:
         row.display_name = body.display_name
     if body.enabled is not None:
@@ -483,7 +495,8 @@ async def update_entry(
             session, principal, "model.catalogue.attested", org_id=organisation.id, target_type="model",
             target_id=row.id, model=row.model_name, by=principal.email, **attested,
         )  # fmt: skip
-    return _dto(row, data_policy.load_policy(organisation))
+    grants = await model_grants.grants_of(session, organisation.id)
+    return _dto(row, data_policy.load_policy(organisation), grants.get(row.id, ()))
 
 
 @router.delete(
@@ -537,24 +550,29 @@ async def _context_reach(
     agent_slug: str | None,
     *,
     compute: bool = True,
-) -> Reach | None:
-    """The data class the caller's context reaches (`project`, and `agent` within it), computed once; None
-    when no context was asked. A project the caller cannot read, or an agent they cannot see, is a 404.
-    With `compute=False` (a policy that is `off`) the context is still checked, and nothing is reached."""
+    with_agents: bool = False,
+) -> tuple[Project | None, Reach | None]:
+    """The caller's context: its project, and the data class it reaches (`project`, and `agent` within it),
+    computed once; both None when no context was asked. A project the caller cannot read, or an agent they
+    cannot see, is a 404.
+    With `compute=False` (a policy that is `off`) the context is still checked, and nothing is reached.
+    With no agent, `with_agents` reaches what the project's pinned agents do too, as a request is judged."""
     if project_slug is None:
         if agent_slug is not None:
             raise unprocessable(
                 "`agent` is read within a `project`: name the project too",
                 [{"loc": ["query", "agent"], "msg": "needs `project`"}],
             )
-        return None
+        return None, None
     project = await project_in_org(session, organisation, project_slug)
     if not principal.can(Permission.PROJECT_READ, organisation.slug, project.slug):
         raise not_found("Project", f"{organisation.slug}/{project_slug}")
     if agent_slug is None:
         if not compute:
-            return None
-        return project_reach(organisation, project)
+            return project, None
+        if with_agents:
+            return project, await project_data_reach(session, organisation, project)
+        return project, project_reach(organisation, project)
     agent = await agent_in_org(session, organisation, agent_slug)
     subject = await subject_of(session, agent)
     if (
@@ -563,12 +581,27 @@ async def _context_reach(
     ):
         raise not_found("Agent", f"{organisation.slug}/{agent_slug}")
     if not compute:
-        return None
+        return project, None
     try:
         resolved = await resolve_agent(session, organisation.id, project.id, agent.slug)
     except AgentUnavailable as refusal:
         raise unprocessable(str(refusal), [{"loc": ["query", "agent"], "msg": str(refusal)}]) from refusal
-    return await reach_of(session, organisation, project, agent, version=resolved.version, spec=resolved.spec)
+    reach = await reach_of(
+        session, organisation, project, agent, version=resolved.version, spec=resolved.spec
+    )
+    return project, reach
+
+
+async def _waiting(session: AsyncSession, project: Project) -> dict[str, str]:
+    """`entry id → the request waiting for it` in `project` (ADR 0384): at most one of each."""
+    rows = await session.execute(
+        select(ModelRequestRow.entry_id, ModelRequestRow.id).where(
+            ModelRequestRow.org_id == project.org_id,
+            ModelRequestRow.project_id == project.id,
+            ModelRequestRow.status == "pending",
+        )
+    )
+    return dict(rows.tuples().all())
 
 
 @router.get("/orgs/{org}/models/usable", response_model=UsableModelPage, operation_id="listUsableModels")
@@ -594,21 +627,34 @@ async def usable_models(  # noqa: PLR0913 - the route's own inputs
     admit it for the data that context reaches: a read, never a decision, so no security event is
     recorded. With the policy `off` (the default) nothing is said about it.
 
+    `include=all` (ADR 0384) lists every catalogue entry the role may use, whatever its usages and whether or
+    not the context may use it, each with its `availability`; `include=usable` keeps to what may be used,
+    grants to the project included. With `include=all`, a `project` and no `agent`, the data reached is the
+    highest of the project's floor and what its pinned agents reach (`project_data_reach`), as a request
+    reads it.
+
     By name, one page at a time (ADR 0206). The list merges catalogue rows with the gateway's live list
     and is cut by the organisation's policy: none of that is one SQL table, so it is built whole, then
     filtered on `q` (name, display name or provider) and cut by position."""
     _read(principal, org)
-    if include != "usable":  # declared first (ADR 0384, S106-40): refused rather than ignored
-        raise unprocessable("`include=all` is not served yet (S106-41)")
     organisation = await organisation_by_slug(session, org)
     rules = data_policy.load_policy(organisation)
     # A policy that is `off` changes nothing a member sees: no reach is computed, nothing is said about
     # `allowed` (S106-26).
-    reach = await _context_reach(
-        session, principal, organisation, project, agent, compute=rules["mode"] != "off"
+    context, reach = await _context_reach(
+        session,
+        principal,
+        organisation,
+        project,
+        agent,
+        compute=rules["mode"] != "off",
+        with_agents=include == "all",
     )
     settings = service.org_settings(organisation)
-    policy = await service.load_policy(session, organisation.id)
+    slug = context.slug if context is not None else None
+    policy = await service.load_policy(session, organisation.id, project=slug)
+    grantable = context is None or spaces.capabilities(context).project_grants
+    waiting = await _waiting(session, context) if context is not None else {}
     rows = {r.model_name: r for r in await _rows(session, organisation)}
     live: dict[str, ModelGatewayFacts] = {}
     if settings["mode"] == "open":
@@ -645,13 +691,18 @@ async def usable_models(  # noqa: PLR0913 - the route's own inputs
             if row is not None
             else ["decide" if facts is not None and facts.mode == DECISION_MODE else "agent"]
         )
-        # `any`: the usage check is for the entry's own usages, whichever they are.
-        if usage == "any":
+        # `include=all` keeps every entry, whatever its usages (a synced one that is not enabled often has
+        # none): only a role it does not allow leaves it out. `any`: the usage check is for the entry's own
+        # usages, whichever they are.
+        if include == "all" and row is not None:
+            if role is not None and row.allowed_roles and role not in row.allowed_roles:
+                continue
+        elif usage == "any":
             if not usages or policy.check(name, None, role=role, usage=usages[0]) is not None:
                 continue
         elif policy.check(name, None, role=role, usage=usage) is not None:
             continue
-        if usage == "agent" and not _runs_an_agent(name, row, facts):
+        if include == "usable" and usage == "agent" and not _runs_an_agent(name, row, facts):
             continue
         entry = _dto(row, rules) if row else None
         price = service.price_from(
@@ -664,8 +715,9 @@ async def usable_models(  # noqa: PLR0913 - the route's own inputs
             if facts is not None
             else None,
         )
-        # An unknown price is not a free price: the entry stays in the administrator's list (S106-09).
-        if not price.usable:
+        # An unknown price is not a free price: the entry stays in the administrator's list (S106-09), and in
+        # `include=all` it is `unavailable`. A model with no row and no price is no entry: left out.
+        if not price.usable and (include == "usable" or row is None):
             continue
         # A model with no row has no facts the rules can read: every one is unknown (ADR 0324).
         model_facts = service.model_facts(row) if row is not None else ModelFacts(model_name=name)
@@ -674,6 +726,21 @@ async def usable_models(  # noqa: PLR0913 - the route's own inputs
         if reach is not None:
             refusal = refusal_of(model_facts, reach.data_class, reach.raised_by, rules["rules"])
             allowed = refusal is None
+        unusable = policy.unusable(name)
+        if unusable is None and not price.usable:
+            unusable = f"the model `{name}` has no price: an administrator must set one in /admin/models"
+        if unusable is None and row is not None and row.missing_since is not None:
+            unusable = f"the model `{name}` is no longer listed by the source it came from"
+        access = access_of(
+            name,
+            enabled=row is None or row.enabled,
+            granted_projects=policy.entries[name].granted_projects if row is not None else (),
+            project=slug,
+            grantable=grantable,
+            unusable=unusable,
+            data_refusal=refusal,
+            enforced=rules["mode"] == "enforce",
+        )
         out.append(
             UsableModel(
                 model_name=name,
@@ -713,6 +780,11 @@ async def usable_models(  # noqa: PLR0913 - the route's own inputs
                 usages=usages if usage == "any" else None,
                 allowed=allowed,
                 refusal=refusal,
+                availability=access.availability.value,
+                availability_reason=access.reason,
+                requestable=access.requestable,
+                pending_request_id=waiting.get(row.id) if row is not None else None,
+                granted=access.granted,
             )
         )
     kept = [m for m in out if matches(q, m.model_name, m.display_name, m.provider)]
