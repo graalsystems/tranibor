@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
+import { PlaceName } from "@/components/space/place-name";
 import { useRecordVisit } from "@/lib/use-recents";
 import { ImportedBadge } from "@/components/imported-badge";
 import {
@@ -766,7 +767,7 @@ function Runs({ org, slug }: { org: string; slug: string }) {
                 {run.started_at ? shortDate(run.started_at) : "—"}
               </TD>
               <TD>
-                <span data-verbatim>{run.project_slug}</span>
+                <PlaceName slug={run.project_slug} />
               </TD>
               <TD>
                 <Link

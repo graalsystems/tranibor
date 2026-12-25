@@ -722,6 +722,7 @@ export const fr: Messages = {
   "inbox.fixTitle": "Une étape est bloquée par sa configuration", // lang: fr-ok
   "inbox.openTicket": "Ouvrir le dossier", // lang: fr-ok
   "inbox.fact.project": "Projet", // lang: fr-ok
+  "inbox.fact.where": "Où", // lang: fr-ok
   "inbox.fact.ticket": "Dossier", // lang: fr-ok
   "inbox.fact.asked": "Demandé", // lang: fr-ok
   "inbox.fact.due": "Échéance", // lang: fr-ok

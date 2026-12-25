@@ -237,7 +237,7 @@ async def _event_proposals(
                 due_at=_utc(proposal.expires_at),
                 decision=PendingDecision(
                     path=f"/me/event-proposals/{proposal.id}/confirm",
-                    url=await _console(org_slug, f"/me/pending?proposal={proposal.id}"),
+                    url=await _console(org_slug, f"/space?proposal={proposal.id}"),
                 ),
             )
         )

@@ -283,7 +283,9 @@ export function AssistantWorkspace({
     queryFn: assistantsApi.myAssistants,
   });
   const [tab, setTab] = useState<Tab>(
-    TABS.find((name) => name === initialTab) ?? "Memory",
+    // `?tab=tasks` as My space's automations link it (ADR 0348 §8) opens the same tab as `?tab=Tasks`.
+    TABS.find((name) => name.toLowerCase() === initialTab?.toLowerCase()) ??
+      "Memory",
   );
   const [erased, setErased] = useState<string | null>(null);
   const assistant = (mine.data?.items ?? []).find(

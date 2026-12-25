@@ -466,11 +466,11 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.lentSubscription.withdrawQuestion":
     "Retirer votre abonnement {subscription} ? Plus aucune de vos exécutions ne démarrera dessus.", // lang: fr-ok
   "shell.aiAccounts.serves.legend": "L'utiliser pour", // lang: fr-ok
-  "shell.aiAccounts.serves.personal": "Mon espace personnel seulement", // lang: fr-ok
-  "shell.aiAccounts.serves.projects": "Mon espace personnel et les projets que je choisis", // lang: fr-ok
+  "shell.aiAccounts.serves.personal": "Mon espace seulement", // lang: fr-ok
+  "shell.aiAccounts.serves.projects": "Mon espace et les projets que je choisis", // lang: fr-ok
   "shell.aiAccounts.serves.all": "Toutes mes exécutions", // lang: fr-ok
   "shell.aiAccounts.serves.mine":
-    "Une exécution est la vôtre dans votre espace personnel et, dans un projet, quand vous êtes responsable de sa tâche.", // lang: fr-ok
+    "Une exécution est la vôtre dans Mon espace et, dans un projet, quand vous êtes responsable de sa tâche.", // lang: fr-ok
   "shell.aiAccounts.projectsOff":
     "Votre organisation n'autorise pas les comptes IA personnels dans les projets. Un administrateur le change dans Administration, Comptes IA personnels.", // lang: fr-ok
   "shell.aiAccounts.projects": "Projets", // lang: fr-ok
@@ -478,7 +478,7 @@ export const shell: Record<keyof typeof english, string> = {
     "Non utilisé dans {projects} : les secrets ou les données personnelles y sont masqués par la passerelle de l'organisation, que votre compte n'emprunte pas.", // lang: fr-ok
   "shell.aiAccounts.ask.label": "Répondre aussi à mes questions dans Ask", // lang: fr-ok
   "shell.aiAccounts.ask.help":
-    "Pour les discussions dont le modèle est un modèle {subscription}, dans votre espace personnel et là où votre choix ci-dessus lui permet de servir. La plateforme masque ce que votre organisation masque avant tout envoi, et une réponse met quelques secondes de plus à commencer. Les autres discussions, et un message avec une image, utilisent les modèles de votre organisation.", // lang: fr-ok
+    "Pour les discussions dont le modèle est un modèle {subscription}, dans Mon espace et là où votre choix ci-dessus lui permet de servir. La plateforme masque ce que votre organisation masque avant tout envoi, et une réponse met quelques secondes de plus à commencer. Les autres discussions, et un message avec une image, utilisent les modèles de votre organisation.", // lang: fr-ok
   "shell.aiAccounts.check.do": "Vérifier", // lang: fr-ok
   "shell.aiAccounts.check.helpLabel": "Comment se fait le test", // lang: fr-ok
   "shell.aiAccounts.check.help":
@@ -989,7 +989,7 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.toolOffers.followed": "Passée à la révision {n} : vos valeurs sont gardées.", // lang: fr-ok
   "shell.toolOffers.followedFix": "Passée à la révision {n}. Son formulaire a changé : {problem}. Ses valeurs proposées tournent jusqu'à ce que vous fixiez les vôtres.", // lang: fr-ok
   "shell.offeredTools.title": "Outils qui vous sont proposés", // lang: fr-ok
-  "shell.offeredTools.lead": "Des automatisations que des collègues ont proposées à vos groupes, approuvées par un administrateur. En prendre une crée une automatisation à vous dans votre espace personnel : elle tourne avec vos connecteurs, sans planification tant que vous n'en fixez pas.", // lang: fr-ok
+  "shell.offeredTools.lead": "Des automatisations que des collègues ont proposées à vos groupes, approuvées par un administrateur. En prendre une crée une automatisation à vous dans Mon espace : elle tourne avec vos connecteurs, sans planification tant que vous n'en fixez pas.", // lang: fr-ok
   "shell.offeredTools.by": "{owner}, révision {n}", // lang: fr-ok
   "shell.offeredTools.take": "La prendre", // lang: fr-ok
   "shell.offeredTools.open": "Ouvrir la vôtre", // lang: fr-ok
@@ -1307,4 +1307,96 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.notFound.title": "Page introuvable", // lang: fr-ok
   "shell.notFound.description": "Aucune page à cette adresse. Elle a pu être déplacée, ou le lien est mal saisi.", // lang: fr-ok
   "shell.notFound.home": "Aller à l'accueil", // lang: fr-ok
+  "shell.nav.mySpace": "Mon espace", // lang: fr-ok
+  "shell.nav.spaces": "Espaces", // lang: fr-ok
+  "shell.space.title": "Mon espace", // lang: fr-ok
+  "shell.space.description": "Ce que vous faites pour votre propre compte ici : vos discussions, ce qui tourne en votre nom, ses exécutions, et ce que tout cela coûte.", // lang: fr-ok
+  "shell.space.reading": "votre espace", // lang: fr-ok
+  "shell.space.tabs": "Sections de Mon espace", // lang: fr-ok
+  "shell.space.tab.overview": "Vue d'ensemble", // lang: fr-ok
+  "shell.space.tab.discussions": "Discussions", // lang: fr-ok
+  "shell.space.tab.automations": "Tourne en mon nom", // lang: fr-ok
+  "shell.space.tab.runs": "Exécutions", // lang: fr-ok
+  "shell.space.tab.artifacts": "Artefacts", // lang: fr-ok
+  "shell.space.tab.files": "Fichiers", // lang: fr-ok
+  "shell.space.tab.memory": "Mémoire", // lang: fr-ok
+  "shell.space.tab.connections": "Connexions", // lang: fr-ok
+  "shell.space.tab.spend": "Dépenses", // lang: fr-ok
+  "shell.space.frozenTitle": "Lecture seule", // lang: fr-ok
+  "shell.space.frozenBody": "Votre appartenance à cette organisation a pris fin : plus rien ne tourne dans votre espace et rien ne peut y être modifié. Son contenu est effacé après la durée de conservation de l'organisation.", // lang: fr-ok
+  "shell.space.monthNoCap": "Ce mois-ci {spent}", // lang: fr-ok
+  "shell.space.monthOfCap": "Ce mois-ci {spent} / {cap}", // lang: fr-ok
+  "shell.space.monthMeter": "Dépenses du mois par rapport au plafond mensuel", // lang: fr-ok
+  "shell.space.automationsReading": "ce qui tourne en votre nom", // lang: fr-ok
+  "shell.space.automationsNone": "Rien ne tourne en votre nom : un artefact planifié, une tâche d'assistant à laquelle vous êtes abonné ou une règle d'événement apparaîtrait ici.", // lang: fr-ok
+  "shell.space.automationsLead": "Tout ce qui tourne en votre nom, quelle qu'en soit l'origine : mettez-le en pause, reprenez-le ou arrêtez-le pour de bon. Ses exécutions passées et leurs dépenses restent.", // lang: fr-ok
+  "shell.space.more": "Afficher plus", // lang: fr-ok
+  "shell.space.refused": "Cela n'a pas abouti.", // lang: fr-ok
+  "shell.space.kind.recipe": "Artefact planifié", // lang: fr-ok
+  "shell.space.kind.task": "Tâche d'assistant", // lang: fr-ok
+  "shell.space.kind.event_rule": "Règle d'événement", // lang: fr-ok
+  "shell.space.state.active": "Active", // lang: fr-ok
+  "shell.space.state.paused": "En pause", // lang: fr-ok
+  "shell.space.state.failing": "En échec", // lang: fr-ok
+  "shell.space.state.stopped": "Arrêtée", // lang: fr-ok
+  "shell.space.lastRun": "Dernière exécution {when}", // lang: fr-ok
+  "shell.space.outcome.running": "en cours", // lang: fr-ok
+  "shell.space.outcome.succeeded": "réussie", // lang: fr-ok
+  "shell.space.outcome.failed": "échouée", // lang: fr-ok
+  "shell.space.outcome.stopped": "arrêtée", // lang: fr-ok
+  "shell.space.neverRan": "Jamais exécutée", // lang: fr-ok
+  "shell.space.nextRun": "Prochaine {when}", // lang: fr-ok
+  "shell.space.monthSpent": "{amount} ce mois-ci", // lang: fr-ok
+  "shell.space.pause": "Mettre en pause", // lang: fr-ok
+  "shell.space.resume": "Reprendre", // lang: fr-ok
+  "shell.space.delete": "Supprimer", // lang: fr-ok
+  "shell.space.deleteQuestion": "Arrêter {title} pour de bon ? Ses exécutions passées et leurs dépenses restent.", // lang: fr-ok
+  "shell.space.runsReading": "les exécutions de votre espace", // lang: fr-ok
+  "shell.space.runsNone": "Aucune exécution dans votre espace pour l'instant.", // lang: fr-ok
+  "shell.space.runTitle": "Exécution", // lang: fr-ok
+  "shell.space.runState": "État", // lang: fr-ok
+  "shell.space.runStarted": "Démarrée", // lang: fr-ok
+  "shell.space.runCost": "Coût", // lang: fr-ok
+  "shell.space.runsShow": "Afficher", // lang: fr-ok
+  "shell.space.runsAll": "Toutes", // lang: fr-ok
+  "shell.space.runsOpen": "Ouvertes", // lang: fr-ok
+  "shell.space.runsEnded": "Terminées", // lang: fr-ok
+  "shell.space.spendTitle": "Dépenses du mois", // lang: fr-ok
+  "shell.space.spendBy": "Par", // lang: fr-ok
+  "shell.space.spendGroup.day": "Jour", // lang: fr-ok
+  "shell.space.spendGroup.automation": "Ce qui tourne en mon nom", // lang: fr-ok
+  "shell.space.spendGroup.assistant": "Assistant", // lang: fr-ok
+  "shell.space.spendReading": "les dépenses de votre espace", // lang: fr-ok
+  "shell.space.spendNone": "Rien de dépensé dans votre espace ce mois-ci.", // lang: fr-ok
+  "shell.space.spendNoAutomation": "Discussions et lancements", // lang: fr-ok
+  "shell.space.about": "à propos de {project}", // lang: fr-ok
+  "shell.space.spendTotal": "Total : {amount}", // lang: fr-ok
+  "shell.space.spendTotalCap": "Total : {amount}, plafond mensuel {cap}", // lang: fr-ok
+  "shell.space.waitingTitle": "En attente de vous ({n})", // lang: fr-ok
+  "shell.space.waitingAll": "Tout voir dans la boîte de réception", // lang: fr-ok
+  "shell.space.waitingProposal": "Événement à confirmer", // lang: fr-ok
+  "shell.space.waitingReading": "ce qui vous attend", // lang: fr-ok
+  "shell.space.waitingNone": "Rien ne vous attend.", // lang: fr-ok
+  "shell.space.statMonth": "Dépensé ce mois-ci", // lang: fr-ok
+  "shell.space.statMonthCap": "Dépensé ce mois-ci, sur {cap}", // lang: fr-ok
+  "shell.space.statAutomations": "Actives en mon nom", // lang: fr-ok
+  "shell.space.statRunsOpen": "Exécutions ouvertes", // lang: fr-ok
+  "shell.space.statDiscussions": "Discussions", // lang: fr-ok
+  "shell.space.automationsTitle": "Tourne en mon nom", // lang: fr-ok
+  "shell.space.seeAll": "Tout voir", // lang: fr-ok
+  "shell.space.recentRuns": "Exécutions récentes", // lang: fr-ok
+  "shell.space.artifactsShared": "Artefacts que d'autres vous ont partagés", // lang: fr-ok
+  "shell.space.discussionsTitle": "Mes discussions", // lang: fr-ok
+  "shell.space.filesTitle": "Les fichiers appartiennent à leur discussion", // lang: fr-ok
+  "shell.space.filesBody": "Un fichier que vous donnez à une discussion est listé, lu et retiré dans cette discussion, et conservé aussi longtemps qu'elle.", // lang: fr-ok
+  "shell.space.filesOpen": "Ouvrir mes discussions", // lang: fr-ok
+  "shell.space.memoryOff": "Votre organisation a désactivé la mémoire dans les espaces des membres : les assistants ne retiennent rien de nouveau.", // lang: fr-ok
+  "shell.space.memoryReading": "vos assistants", // lang: fr-ok
+  "shell.space.memoryNone": "Aucun assistant de cette organisation ne retient quoi que ce soit de vous.", // lang: fr-ok
+  "shell.space.memoryTitle": "Ce dont vos assistants se souviennent", // lang: fr-ok
+  "shell.space.memoryOpen": "Ouvrir sa mémoire", // lang: fr-ok
+  "shell.space.connectionsMore": "Aussi à vous", // lang: fr-ok
+  "shell.space.connectionsAiAccount": "Mon compte IA", // lang: fr-ok
+  "shell.costs.discussionsAboutOne": "Discussions à propos de ce projet : {amount}, {count} discussion, payée par l'espace de sa personne et hors du total.", // lang: fr-ok
+  "shell.costs.discussionsAboutMany": "Discussions à propos de ce projet : {amount}, {count} discussions, payées par les espaces de leurs personnes et hors du total.", // lang: fr-ok
 };

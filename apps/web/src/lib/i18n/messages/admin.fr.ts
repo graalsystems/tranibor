@@ -293,7 +293,7 @@ export const admin: Record<keyof typeof english, string> = {
     "Indique si une discussion peut proposer de lancer une tâche d'elle-même, ou seulement via les besoins associés à un workflow. Un workflow peut se retirer des propositions avec", // lang: fr-ok
   "admin.startWorkflows.label": "Pour qui une discussion peut lancer", // lang: fr-ok
   "admin.personalAccounts.intro":
-    "Indique si l'abonnement IA qu'un membre a connecté dans son compte peut servir à ses propres exécutions dans les projets. Il sert toujours dans son espace personnel, et jamais aux exécutions d'une autre personne.", // lang: fr-ok
+    "Indique si l'abonnement IA qu'un membre a connecté dans son compte peut servir à ses propres exécutions dans les projets. Il sert toujours dans son propre espace (Mon espace), et jamais aux exécutions d'une autre personne.", // lang: fr-ok
   "admin.personalAccounts.label": "Comptes personnels dans les projets", // lang: fr-ok
   "admin.personalAccounts.option.off": "Pas dans les projets", // lang: fr-ok
   "admin.personalAccounts.option.unmasked":
@@ -2019,6 +2019,7 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.home.about.remoteAgents": "Agents hébergés ailleurs", // lang: fr-ok
   "admin.home.about.ask": "Qui peut l'utiliser, et ses sources", // lang: fr-ok
   "admin.home.about.automations": "Ce que les recettes planifiées peuvent faire", // lang: fr-ok
+  "admin.home.about.spaces": "Les espaces des membres : ce qu'ils peuvent dépenser et joindre", // lang: fr-ok
   "admin.home.about.codeSessions": "Coder depuis un poste ou un éditeur", // lang: fr-ok
   "admin.home.about.artifacts": "Partage et pages publiées", // lang: fr-ok
   "admin.home.about.notifications": "Canaux et règles d'envoi", // lang: fr-ok
@@ -2053,4 +2054,49 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.retention.kind.assistantReads": "Lectures d’outils des assistants", // lang: fr-ok
   "admin.retention.compactionOn": "Le détail des runs terminés est compacté après {hours} h.", // lang: fr-ok
   "admin.retention.compactionOff": "La compaction du détail des runs terminés est désactivée.", // lang: fr-ok
+  "admin.spaces.policyTitle": "Règles des espaces des membres", // lang: fr-ok
+  "admin.spaces.adminOnly": "Seul un administrateur de l'organisation lit et règle ceci.", // lang: fr-ok
+  "admin.spaces.policyReading": "les règles des espaces", // lang: fr-ok
+  "admin.spaces.notAnAmount": "Un montant en USD, ou vide pour aucun.", // lang: fr-ok
+  "admin.spaces.notDays": "Un nombre entier de jours, au moins 1.", // lang: fr-ok
+  "admin.spaces.notSaved": "Les règles n'ont pas été enregistrées.", // lang: fr-ok
+  "admin.spaces.audience": "Qui peut dépenser dans son espace", // lang: fr-ok
+  "admin.spaces.audienceHint": "Les groupes dont les membres le peuvent ; Tous les membres désigne chacun. Aucun : rien de payant ne démarre dans aucun espace.", // lang: fr-ok
+  "admin.spaces.monthCap": "Plafond mensuel par personne (USD)", // lang: fr-ok
+  "admin.spaces.monthCapHint": "Sur l'ensemble des assistants, tâches et automatisations de la personne. Vide : aucun plafond.", // lang: fr-ok
+  "admin.spaces.runCap": "Plafond d'une exécution (USD)", // lang: fr-ok
+  "admin.spaces.runCapHint": "Vide : celui de la tâche ou de l'artefact.", // lang: fr-ok
+  "admin.spaces.allow": "Hôtes qu'une exécution peut joindre", // lang: fr-ok
+  "admin.spaces.allowHint": "Un par ligne ; example.com inclut ses sous-domaines. Vide : pas d'internet. Le plafond réseau de l'organisation s'applique toujours.", // lang: fr-ok
+  "admin.spaces.deny": "Hôtes qu'aucune exécution ne peut joindre", // lang: fr-ok
+  "admin.spaces.denyHint": "Un par ligne : un refus l'emporte toujours.", // lang: fr-ok
+  "admin.spaces.allowed": "Autorisé dans un espace", // lang: fr-ok
+  "admin.spaces.memory": "Les assistants gardent une mémoire", // lang: fr-ok
+  "admin.spaces.runner": "Le poste d'un membre peut servir ses exécutions", // lang: fr-ok
+  "admin.spaces.lent": "L'abonnement IA prêté par un membre peut servir son espace", // lang: fr-ok
+  "admin.spaces.runRetention": "Conserver les exécutions terminées (jours)", // lang: fr-ok
+  "admin.spaces.discussionRetention": "Conserver les discussions (jours)", // lang: fr-ok
+  "admin.spaces.discussionRetentionHint": "Vide : le réglage de l'installation.", // lang: fr-ok
+  "admin.spaces.frozenRetention": "Conserver l'espace d'un membre parti (jours)", // lang: fr-ok
+  "admin.spaces.frozenRetentionHint": "Ensuite son contenu est effacé ; ses dépenses restent dans les rapports.", // lang: fr-ok
+  "admin.spaces.saved": "Enregistré : l'espace de chaque membre s'y conforme.", // lang: fr-ok
+  "admin.spaces.save": "Enregistrer", // lang: fr-ok
+  "admin.spaces.tableTitle": "Espaces des membres", // lang: fr-ok
+  "admin.spaces.tableLead": "Montants et nombres seulement : ce qu'il y a dans l'espace d'un membre reste à lui.", // lang: fr-ok
+  "admin.spaces.search": "Rechercher par nom ou e-mail", // lang: fr-ok
+  "admin.spaces.stateFilter": "État", // lang: fr-ok
+  "admin.spaces.stateAny": "Tous les états", // lang: fr-ok
+  "admin.spaces.state.active": "Actif", // lang: fr-ok
+  "admin.spaces.state.frozen": "Gelé", // lang: fr-ok
+  "admin.spaces.tableReading": "les espaces des membres", // lang: fr-ok
+  "admin.spaces.noMatch": "Aucun espace ne correspond à cette recherche.", // lang: fr-ok
+  "admin.spaces.none": "Aucun membre n'a encore d'espace.", // lang: fr-ok
+  "admin.spaces.member": "Membre", // lang: fr-ok
+  "admin.spaces.stateColumn": "État", // lang: fr-ok
+  "admin.spaces.monthColumn": "Ce mois-ci", // lang: fr-ok
+  "admin.spaces.automationsColumn": "Automatisations actives", // lang: fr-ok
+  "admin.spaces.lastActivity": "Dernière activité", // lang: fr-ok
+  "admin.spaces.spentOfCap": "{spent} / {cap}", // lang: fr-ok
+  "admin.spaces.never": "Jamais", // lang: fr-ok
+  "admin.spaces.more": "Afficher plus", // lang: fr-ok
 };

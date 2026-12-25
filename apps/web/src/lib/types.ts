@@ -472,6 +472,22 @@ export type {
   KnowledgeSourcePatch,
 } from "@tranibor/contracts/api";
 
+/** A member's space (ADR 0348): what its owner sees, what runs in their name, and the organisation's policy of spaces. */
+export type {
+  MySpace,
+  MySpaceCounts,
+  MySpacePolicy,
+  OrgSpace,
+  OrgSpacePage,
+  SpaceAutomation,
+  SpaceAutomationKind,
+  SpaceAutomationPage,
+  SpaceAutomationState,
+  SpaceNetwork,
+  SpacePolicy,
+  SpaceState,
+} from "@tranibor/contracts/api";
+
 /** The agents' lists, one page at a time (ADR 0206). */
 export type {
   AgentCredentialPage,

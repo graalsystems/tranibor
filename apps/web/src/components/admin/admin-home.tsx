@@ -44,6 +44,7 @@ const ABOUT: Record<string, MessageKey> = {
   "/admin/remote-agents": "admin.home.about.remoteAgents",
   "/admin/ask": "admin.home.about.ask",
   "/admin/automations": "admin.home.about.automations",
+  "/admin/spaces": "admin.home.about.spaces",
   "/admin/code-sessions": "admin.home.about.codeSessions",
   "/admin/artifacts": "admin.home.about.artifacts",
   "/admin/notifications": "admin.home.about.notifications",

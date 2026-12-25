@@ -137,7 +137,7 @@ export const assistants = {
     "Not bound yet: the assistant cannot use this source until its owners bind it.",
   "assistants.workspace.bindingOff": "Switched off by the assistant's owners.",
   "assistants.workspace.unreachable":
-    "Your conversations cannot reach this connector yet: an administrator turns it on for your personal space.",
+    "Your conversations cannot reach this connector yet: an administrator makes it available in members' spaces.",
   "assistants.workspace.operationsOne": "1 operation",
   "assistants.workspace.operations": "{count} operations",
   "assistants.workspace.operationsClosed": "{count} not callable",
@@ -977,9 +977,9 @@ export const assistants = {
   "assistants.madeOf.guardrails": "Guardrails",
   "assistants.madeOf.locked": "set by the organisation",
   "assistants.madeOf.noSpace":
-    "Shown once you have a personal space: open a conversation with the assistant first.",
+    "Shown once you have opened a conversation with the assistant.",
   "assistants.madeOf.readIn":
-    "The model and the guardrails are read in your personal space, where your conversations run.",
+    "The model and the guardrails are read in My space, where your conversations run.",
   "assistants.madeOf.wherePlugin": "Changed by a new plugin version",
   "assistants.madeOf.whereHere": "Changed on this page",
   "assistants.madeOf.wherePolicy": "Changed in the organisation's policy",

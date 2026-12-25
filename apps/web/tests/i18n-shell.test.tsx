@@ -153,6 +153,11 @@ describe("the shell in French (ADR 0241)", () => {
       "shell.eventRules.action",
       "shell.eventRules.installation",
       "shell.eventRules.workflow",
+      // My space (S105-10): the same words in French.
+      "shell.space.tab.discussions",
+      "shell.space.statDiscussions",
+      "shell.space.state.active",
+      "shell.space.spendGroup.assistant",
     ]);
     const keys = (Object.keys(en) as Key[]).filter((key) =>
       key.startsWith("shell."),

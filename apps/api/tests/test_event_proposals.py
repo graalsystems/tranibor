@@ -43,6 +43,7 @@ from .test_event_rules import (  # noqa: F401
 on_postgres = pytest.mark.skipif(not SUITE_ON_POSTGRES, reason="row locks exist on PostgreSQL only")
 PENDING = "/api/v1/me/pending"
 PROPOSALS = "/api/v1/me/event-proposals"
+WAITING = "/api/v1/me/waiting"
 PROPOSE = {"project": "billing-api", "workflow": "review", "fields": {"portfolio": "/where/channel"}}
 ANN, BOB = "ann@northwind.dev", "bob@northwind.dev"
 
@@ -152,8 +153,12 @@ async def test_a_propose_rule_files_a_proposal_that_waits_in_my_pending_list(
     [mine] = [i for i in pending if i["kind"] == "event_proposal"]
     assert mine["id"] == held.id and mine["where"]["project_slug"] == "billing-api"
     assert mine["decision"]["path"] == f"/me/event-proposals/{held.id}/confirm"
-    assert mine["decision"]["url"].endswith(f"/me/pending?proposal={held.id}")
+    assert mine["decision"]["url"].endswith(f"/space?proposal={held.id}"), "the console page that answers it"
     assert mine["due_at"] is not None
+    # The waiting list opens it where it is answered: My space's waiting band (ADR 0348), a real page.
+    waiting = (await ann.get(WAITING)).json()["items"]
+    [band] = [i for i in waiting if i["source"] == "event_proposal"]
+    assert band["open_path"] == f"/space?proposal={held.id}"
     assert [i for i in (await bob.get(PENDING)).json()["items"] if i["kind"] == "event_proposal"] == []
     await add_member(client, BOB, "contributor", "billing-api")  # he could confirm one, still not hers
     assert [i for i in (await bob.get(PENDING)).json()["items"] if i["kind"] == "event_proposal"] == []
