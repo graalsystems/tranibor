@@ -23,7 +23,7 @@ and `2025-03-26`.
 | Tool | What it does | Needs |
 | :-- | :-- | :-- |
 | `list_projects` | The projects you can read, with their repositories and console links; `query` matches a slug, name, organisation or repository | `mcp:read` |
-| `describe_workflow` | A project's workflow (its default, or `name`): states, transitions, and who performs each one | `mcp:read` |
+| `describe_workflow` | A project's workflow (its default, or `name`): states, transitions, and who performs each one; `source: true` adds its YAML and the version to give `save_workflow` as `base_version` | `mcp:read` |
 | `list_workflows` | A project's named workflows and the platform's templates; `query` searches workflow names across the projects you can read | `mcp:read` |
 | `search_work_items` | Work items by text, by state, or only those waiting for a person | `mcp:read` |
 | `get_work_item` | A work item's state, recent timeline and pending decision, the governed actions it proposed (status, what failed and why, the page where one is approved), its runs (workflow, state, stage, waiting since), its artefacts and handed files (name, kind, size), with its link | `mcp:read` |
@@ -44,6 +44,13 @@ and `2025-03-26`.
 | `create_project` | Creates a draft project you own, with its repositories and the internal tracker (ADR 0311, see below); on `/mcp` only; an external agent has it only when its version names it in full | `mcp:write` and `project:create` in the organisation (its administrator) |
 | `save_workflow` | Checks a workflow as `validate_workflow` does, then publishes it (`putNamedWorkflow`): `activate`, `create_only`, `base_version` (a version published since answers 409); with an error, nothing is saved and the errors are returned | `mcp:write` and the right to write workflows |
 | `set_workflow_routing` | The default workflow and the rules that choose a new work item's workflow (`putWorkflowRouting`); the rules given replace the project's | `mcp:write` and the right to write workflows |
+| `browse_library` | Searches the library: the agents you may use or the catalogue offers, the catalogue's MCP servers and which are installed, the installed plugins; each says whether it is available and how a workflow names it | `mcp:read` |
+| `list_connectors` | The organisation's connectors as a project sees them: on or off, whether you may switch them, each operation open to it with its policy | `mcp:read` |
+| `set_project_connector` | Turns an organisation connector on or off for a project (`enableOrgConnector`, `disableOrgConnector`) | `mcp:write` and the right to change the project |
+| `save_agent` | Writes an agent of the project, or its next version, what is left out being kept (`createAgent`, `publishAgentVersion`) | `mcp:write` and the right to manage the project's agents |
+| `request_mcp_server` | Asks the administrators for an MCP server the organisation lacks (`requestMcpServer`, ADR 0267); installs nothing | `mcp:write` |
+| `update_project` | Renames a project, or writes the notes its assistant reads (`updateProject`); the slug never changes | `mcp:write` and the right to change the project |
+| `deactivate_workflow` | Retires a workflow: it receives no more work items (`deactivateWorkflow`) | `mcp:write` and the right to write workflows |
 | `control_work_item` | `postWorkItemAction`: `mark_agent_ready` (start), `pause`, `resume`, `stop`, `rerun_stage`, `reroute` (another workflow) and `migrate` (another version, by `workflow` and `version`); the route's refusals are relayed word for word; when the work item waits for a person, the answer gives the console link and the buttons to press | `mcp:write` and the right to control work items |
 | `update_work_item` | `updateWorkItem`: replaces fields, `null` removes one; checked by the work item's workflow | `mcp:write` and the right to control work items |
 | `comment_work_item` | `createWorkItemComment`: a markdown comment through the project's tracker, on an open or an **ended** work item (to leave evidence without reopening it), signed with your address, public to whoever reads the tracker, on the work item's timeline; with the internal tracker the timeline holds it. A line starting `/word` is refused for a tracker outside, which may run it as a command. The same text of yours on the same work item is posted once (`idempotency_key`, the text by default), so a call whose answer was lost is sent again as it was | `mcp:write` and the right to control work items |

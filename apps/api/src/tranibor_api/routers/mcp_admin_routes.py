@@ -9,13 +9,32 @@ them with the door when the application starts."""
 from __future__ import annotations
 
 from ..mcp.admin_tools import register_routes
-from . import admin, org_connectors, plugins, work_item_handoff, workflows, workitems
+from . import (
+    admin,
+    mcp_catalogue,
+    mcp_requests,
+    org_connectors,
+    plugins,
+    projects,
+    work_item_handoff,
+    workflows,
+    workitems,
+)
+from .agents import catalogue as agents_catalogue
+from .agents import registry as agents_registry
+from .agents import versions as agents_versions
 
 register_routes(
     {
         "admin": admin,
+        "agents_catalogue": agents_catalogue,
+        "agents_registry": agents_registry,
+        "agents_versions": agents_versions,
+        "mcp_catalogue": mcp_catalogue,
+        "mcp_requests": mcp_requests,
         "org_connectors": org_connectors,
         "plugins": plugins,
+        "projects": projects,
         "work_item_handoff": work_item_handoff,
         "workflows": workflows,
         "workitems": workitems,
