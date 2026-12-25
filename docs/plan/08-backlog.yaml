@@ -10223,6 +10223,17 @@ stories:
       - "When the work item waits for a decision, the answer gives the console link and the buttons to press"
       - "With S96-02 and S96-03 on main: blocked_by on update_work_item and force on control_work_item"
     notes: "ADR 0311 points 1, 6 and 7; top_up_usd is not carried (point 6)."
+  - id: S100-10
+    title: "fix(api): two calls at once no longer cost a person their connected account"
+    stream: S100
+    sprint: 2
+    priority: 1
+    size: S
+    depends_on: []
+    acceptance:
+      - "Two calls at once on an account whose source retires each refresh token both succeed, and a failed call keeps the new token"
+      - "A source that takes the client's secret by HTTP Basic alone can be connected"
+    notes: "Amends how ADR 0135 point 4 is carried out. Found while writing a connector for a social network."
   - id: S100-05
     title: "feat(api): Ask reads a project's settings, checks a workflow, and proposes the setup writes"
     stream: S100

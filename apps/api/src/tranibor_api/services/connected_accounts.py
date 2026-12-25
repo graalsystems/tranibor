@@ -32,7 +32,7 @@ import time
 from dataclasses import dataclass
 from datetime import timedelta
 from typing import Any, Final
-from urllib.parse import urlencode, urlparse
+from urllib.parse import quote_plus, urlencode, urlparse
 
 import httpx
 from sqlalchemy import select
@@ -46,10 +46,12 @@ from tranibor_core.secrets import SecretNotFound, is_store_reference
 from ..audit import record
 from ..config import Settings, get_settings
 from ..db.models import ConnectedAccount, Organization, OrgConnector
+from ..db.session import name_the_user, outside_the_transaction, session_scope
 from ..errors import conflict, not_found, unprocessable
 from ..rbac import Principal
 from ..secret_store import SecretStoreUnavailable, derived_org_name, get_secret_store, store_ref
 from ..security import read_session, sign_session
+from .budgets import lock_budget_scopes
 from .egress import egress_scope, egress_scope_for_org
 from .identity_exchange import USER_EXCHANGE, IdentityUnavailable, supports_identity
 
@@ -229,12 +231,17 @@ async def _client_secret(
 
 
 async def _post(url: str, form: dict[str, str], client_secret: str, *, check: bool = True) -> dict[str, Any]:
-    data = dict(form)
-    if client_secret:
-        data["client_secret"] = client_secret
+    """A request to the source's authorization server. The client's secret goes in the form; a server that
+    answers 401 to it is asked once more with HTTP Basic, which RFC 6749 §2.3.1 makes every server accept and
+    some accept alone. A client refused at the door has consumed neither its code nor its refresh token."""
+    data = {**form, "client_secret": client_secret} if client_secret else dict(form)
+    headers = {"Accept": "application/json"}
     try:
         async with httpx.AsyncClient(timeout=10, transport=guarded(_transport(get_settings()))) as http:
-            response = await http.post(url, data=data, headers={"Accept": "application/json"})
+            response = await http.post(url, data=data, headers=headers)
+            if client_secret and response.status_code == 401:
+                basic = httpx.BasicAuth(quote_plus(form["client_id"]), quote_plus(client_secret))
+                response = await http.post(url, data=form, headers=headers, auth=basic)
     except httpx.HTTPError as failure:
         raise ConsentFailure("unreachable") from failure
     try:
@@ -540,71 +547,98 @@ async def consented_token(session: AsyncSession, connector: OrgConnector, user_i
             f"the settings of `{connector.name}` changed since you connected: reconnect at {url}",
             url,
         )
-    name = refresh_secret_name(user_id, connector.name)
-    sealed = await _sealed(session, org_id, name)
-    if not sealed:
-        raise AccountNotConnected(
-            connector.name, f"your `{connector.name}` account is not connected: open {url}", url
-        )
     secret = await _client_secret(session, org_id, declared, connector.name)
-    used = sealed
-    for attempt in (1, 2):
-        try:
-            body = await _post(
-                declared.token_endpoint,
-                {
-                    "grant_type": "refresh_token",
-                    "refresh_token": used,
-                    "client_id": declared.client_id,
-                    **_resource(declared),
-                },
-                secret,
-            )
-            break
-        except ConsentFailure as refused:
-            if refused.code != "invalid_grant":
-                raise IdentityUnavailable(
-                    f"the source's authorization server did not renew the person's token ({refused.code})"
+    # The caller's connection goes back to the pool while the source answers, when its owner allows it.
+    async with outside_the_transaction(session):
+        return await _renewed(org, user_id, connector.name, row.id, declared, secret, url)
+
+
+async def _renewed(
+    org: Organization | None,
+    user_id: str,
+    connector: str,
+    account_id: str,
+    declared: ConsentSettings,
+    secret: str,
+    url: str,
+) -> str:
+    """Draws the access token, in a transaction of its own that one call at a time holds per account.
+
+    A source may give a new refresh token at each use and refuse the former one. Two calls at once then used
+    the same token: the second was refused while the first had not committed, took it for the person's refusal
+    and deleted the token. And the new token was written in the caller's transaction, which a failed call
+    rolls back, although the source had already retired the former one."""
+    gone = AccountNotConnected(connector, f"your `{connector}` account is not connected: open {url}", url)
+    if org is None:
+        raise gone
+    org_id = org.id
+    name = refresh_secret_name(user_id, connector)
+    async with session_scope(orgs=[org.slug]) as session:
+        await name_the_user(session, user_id)
+        await lock_budget_scopes(session, [f"consent:{account_id}"])
+        used = await _sealed(session, org_id, name)
+        if not used:
+            raise gone
+        for attempt in (1, 2):
+            try:
+                body = await _post(
+                    declared.token_endpoint,
+                    {
+                        "grant_type": "refresh_token",
+                        "refresh_token": used,
+                        "client_id": declared.client_id,
+                        **_resource(declared),
+                    },
+                    secret,
+                )
+                break
+            except ConsentFailure as refused:
+                if refused.code != "invalid_grant":
+                    raise IdentityUnavailable(
+                        f"the source's authorization server did not renew the person's token ({refused.code})"
+                    ) from refused
+                # The person may have connected again while the source answered: the refusal then concerns a
+                # token already replaced, not their consent. Read what is sealed NOW.
+                latest = await _sealed(session, org_id, name)
+                if attempt == 1 and latest and latest != used:
+                    used = latest
+                    continue
+                if latest == used:
+                    row = await _locked(session, account_id)
+                    if row is not None:
+                        row.status = RECONNECT
+                    await get_secret_store().delete(session, org_id, name)
+                    await session.commit()  # before the refusal below, which would roll it back
+                raise AccountNotConnected(
+                    connector,
+                    f"the source no longer honours your `{connector}` consent: reconnect at {url}",
+                    url,
                 ) from refused
-            # A concurrent call may have rotated the token while this one waited on the source: the refusal
-            # then concerns a token already replaced, not the person's consent. Read what is sealed NOW.
-            latest = await _sealed(session, org_id, name)
-            if attempt == 1 and latest and latest != used:
-                used = latest
-                continue
-            if latest == used:
-                row.status = RECONNECT
-                await get_secret_store().delete(session, org_id, name)
-                await session.flush()
-            raise AccountNotConnected(
-                connector.name,
-                f"the source no longer honours your `{connector.name}` consent: reconnect at {url}",
-                url,
-            ) from refused
-    # The person may have disconnected while the source answered: the row is read again under a lock, and a
-    # rotated token is never sealed for an account that is gone (it would outlive its revocation).
-    still = (
+        # The person may have disconnected while the source answered: the row is read again under a lock, and
+        # a rotated token is never sealed for an account that is gone (it would outlive its revocation).
+        still = await _locked(session, account_id)
+        if still is None or still.status != CONNECTED:
+            raise gone
+        rotated = body.get("refresh_token")
+        if isinstance(rotated, str) and rotated and rotated != used:
+            await get_secret_store().put(session, org_id, name, rotated, user_id)
+        still.last_used_at = utcnow()
+        expires = body.get("expires_in")
+        still.expires_at = utcnow() + timedelta(seconds=int(expires)) if expires else None
+    access = str(body["access_token"])
+    remember_secret(access)
+    return access
+
+
+async def _locked(session: AsyncSession, account_id: str) -> ConnectedAccount | None:
+    return (
         await session.execute(
             select(ConnectedAccount)
-            .where(ConnectedAccount.id == row.id)
+            .where(ConnectedAccount.id == account_id)
             .with_for_update()
             .execution_options(populate_existing=True)
         )
     ).scalar_one_or_none()
-    if still is None or still.status != CONNECTED:
-        raise AccountNotConnected(
-            connector.name, f"your `{connector.name}` account is not connected: open {url}", url
-        )
-    rotated = body.get("refresh_token")
-    if isinstance(rotated, str) and rotated and rotated != used:
-        await get_secret_store().put(session, org_id, name, rotated, user_id)
-    still.last_used_at = utcnow()
-    expires = body.get("expires_in")
-    still.expires_at = utcnow() + timedelta(seconds=int(expires)) if expires else None
-    await session.flush()
-    access = str(body["access_token"])
-    remember_secret(access)
-    return access
 
 
 async def _sealed(session: AsyncSession, org_id: str, name: str) -> str | None:
