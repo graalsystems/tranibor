@@ -117,9 +117,7 @@ async def _models_of(session: AsyncSession, resolver: Any, spec: AgentSpec, proj
     return found
 
 
-async def _served_spec(
-    session: AsyncSession, agent: Agent, pin: ProjectAgent
-) -> tuple[int, AgentSpec] | None:
+async def served_spec(session: AsyncSession, agent: Agent, pin: ProjectAgent) -> tuple[int, AgentSpec] | None:
     """The version a project's pin serves (what the project's agents list shows) and its effective spec."""
     version, _, _ = served(agent, pin=pin, project_channel="stable", work_item_id=None)
     query = select(AgentVersion).where(AgentVersion.agent_id == agent.id)
@@ -146,7 +144,7 @@ async def _agent_rows(
 ) -> list[dict[str, Any]]:
     rows: list[dict[str, Any]] = []
     for pin, agent in pins:
-        found = await _served_spec(session, agent, pin)
+        found = await served_spec(session, agent, pin)
         if found is None:
             continue
         version, spec = found
