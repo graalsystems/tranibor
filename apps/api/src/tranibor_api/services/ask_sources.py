@@ -76,6 +76,7 @@ from .mcp_probe import EgressNeeded, ProbeFailure
 from .member_secrets import MEMBER_SECRET
 from .org_connector_access import may_use
 from .platform_network import PlatformNetworkRefused, enforce_connector_call, refusal_error
+from .plugin_servers import server_endpoint
 
 #: A tool name the model APIs accept.
 _PORTABLE = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-")
@@ -668,8 +669,13 @@ async def _identity_enforced(
     cannot be asked, 422 `identity_not_enforced` (audited and committed first) when it does not and the
     administrator did not accept that; otherwise answers the verdict."""
     settings = get_settings()
-    url = str((connector.config or {}).get("url") or "")
     try:
+        # A plugin's server has no address in its configuration (a `url` there is the application's behind
+        # it): the platform wrote it when it declared the server.
+        served = await server_endpoint(session, connector)
+        url = served[0] if served else str((connector.config or {}).get("url") or "")
+        if not url:
+            raise ProbeFailure("the connector has no address")
         async with egress_scope(session, organisation, "api", f"org-connector:{connector.name}"):
             await enforce_connector_call(session, connector, polite=False)
             verdict = await check_identity(connector, settings, url=url)

@@ -12,12 +12,14 @@ removed once turns a case below red. The connectors and the data are invented.
 
 from __future__ import annotations
 
+import json
 from types import SimpleNamespace
 from typing import Any
 
-import pytest
+import httpx
 from httpx import AsyncClient
 from sqlalchemy import select
+from tranibor_api.services.plugin_servers import use_plugin_transport
 
 from .kits.recipe_identity import CALL, _recipe, _schedule, seeded  # noqa: F401
 from .kits.spaces import make_space
@@ -44,11 +46,40 @@ async def _requires_the_member_token(owner: str) -> None:
 
     async with session_scope(orgs=ALL_ORGS) as session:
         connector = (await session.execute(select(OrgConnector))).scalar_one()
-        connector.plugin_server = {**(connector.plugin_server or {}), "member_secret_fields": REQUIRED}
+        # As the platform declares it: the server's address is there, and nowhere in the configuration.
+        connector.plugin_server = {
+            **(connector.plugin_server or {}),
+            "url": "http://fournisseur.test/mcp",
+            "member_secret_fields": REQUIRED,
+        }
+        connector.config = {k: v for k, v in (connector.config or {}).items() if k != "url"}
         (run,) = (await session.execute(select(Run))).scalars().all()
         project = await session.get(Project, run.project_id)
         assert project is not None
         await make_space(session, project, owner)
+
+
+class _Guarded:
+    """A plugin's server as the platform runs it: it answers whoever holds `token`, anyone when it is None."""
+
+    def __init__(self, token: str | None = "platform-token") -> None:
+        self.token = token
+        self.sent: list[tuple[str, str]] = []
+        self.bearers: list[str] = []
+
+    def handle(self, request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        bearer = request.headers.get("authorization", "")
+        self.sent.append((str(request.url), body["method"]))
+        self.bearers.append(bearer)
+        if self.token is not None and bearer != f"Bearer {self.token}":
+            return httpx.Response(401, json={"error": "unauthorized"})
+        if body["method"] == "notifications/initialized":
+            return httpx.Response(202)
+        result: dict[str, Any] = {"protocolVersion": "2025-06-18", "serverInfo": {"name": "s"}}
+        if body["method"] == "tools/list":
+            result = {"tools": [{"name": "read_it", "inputSchema": {"type": "object"}}]}
+        return httpx.Response(200, json={"jsonrpc": "2.0", "id": body["id"], "result": result})
 
 
 def test_a_required_member_secret_is_a_person_s_mode_and_an_optional_one_is_not() -> None:
@@ -70,15 +101,9 @@ async def test_the_administrators_page_shows_it_offerable_and_a_member_is_told_w
     client: AsyncClient,
     seeded: tuple[str, dict[str, str]],
     server: Server,
-    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from tranibor_api.services import ask_sources
-    from tranibor_api.services.ask_identity_probe import IdentityVerdict
-
-    async def enforced(*_: Any, **__: Any) -> IdentityVerdict:
-        return IdentityVerdict(None, ())
-
-    monkeypatch.setattr(ask_sources, "check_identity", enforced)
+    guarded_by = _Guarded()
+    use_plugin_transport(httpx.MockTransport(guarded_by.handle))
     found = await _recipe(client, initiated_by=f"person:{ADMIN}", member_secrets=False)
     await _requires_the_member_token(found["owner"])
 
@@ -88,6 +113,8 @@ async def test_the_administrators_page_shows_it_offerable_and_a_member_is_told_w
     assert (row["identity"], row["not_offerable"]) == ("member_secret", None), row
     opened = await client.put(f"{ORG}/ask/connectors/fournisseur")
     assert opened.status_code == 200 and opened.json()["offered"] is True, opened.text
+    assert guarded_by.sent and set(guarded_by.sent) == {("http://fournisseur.test/mcp", "initialize")}
+    assert "platform-token" not in " ".join(guarded_by.bearers), "the server's own token is no probe"
 
     sources = await client.get("/api/v1/me/conversations/sources", params={"org": "northwind"})
     (source,) = sources.json()["items"]
@@ -97,6 +124,23 @@ async def test_the_administrators_page_shows_it_offerable_and_a_member_is_told_w
     sources = await client.get("/api/v1/me/conversations/sources", params={"org": "northwind"})
     (source,) = sources.json()["items"]
     assert (source["state"], source["connect_url"]) == ("ready", None), "the token given, the source is ready"
+
+
+async def test_a_plugin_s_server_that_answers_anyone_is_not_opened_and_one_that_is_down_is_a_502(
+    client: AsyncClient, seeded: tuple[str, dict[str, str]], server: Server
+) -> None:
+    found = await _recipe(client, initiated_by=f"person:{ADMIN}", member_secrets=False)
+    await _requires_the_member_token(found["owner"])
+    use_plugin_transport(httpx.MockTransport(_Guarded(token=None).handle))
+    refused = await client.put(f"{ORG}/ask/connectors/fournisseur")
+    assert (refused.status_code, refused.json()["code"]) == (422, "identity_not_enforced"), refused.text
+    assert refused.json()["reason"] == "unauthenticated_listing"
+
+    use_plugin_transport(httpx.MockTransport(lambda request: httpx.Response(503, text="down")))
+    down = await client.put(f"{ORG}/ask/connectors/fournisseur")
+    assert (down.status_code, down.json()["code"]) == (502, "probe_failed"), down.text
+    listed = await client.get(f"{ORG}/ask/connectors")
+    assert [c["offered"] for c in listed.json()["items"] if c["name"] == "fournisseur"] == [False]
 
 
 async def test_a_call_for_a_member_who_gave_no_token_is_refused_before_it_leaves(

@@ -45,6 +45,9 @@ platform would have removed its own per-operation filter on the strength of a gu
 6. **Not proven by this**: a server that checks the signature but not the audience, or that lists only to
    some valid callers, passes the probe. The probe lowers the risk, it does not replace the server's own
    review.
+7. **A plugin's server (S63-180).** It is asked at its own Service, which the platform wrote when it declared
+   the server, and not at an address of the connector's configuration. It must refuse a request without the
+   platform's token, which the probe never sends.
 
 ## Consequences
 
