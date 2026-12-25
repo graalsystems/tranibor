@@ -11831,3 +11831,55 @@ stories:
     depends_on: [S108-02, S108-03, S108-04, S108-05, S108-06, S108-07]
     acceptance:
       - "A page of the user documentation, found by searching `automations`, says how to make, schedule, share and renew one, and which of the three locks lets a connector through"
+  - id: S106-40
+    title: "contract(api), feat(api): a model may be granted to projects and asked for, the foundation"
+    stream: S106
+    sprint: 8
+    priority: 1
+    size: M
+    depends_on: [S106-02]
+    acceptance:
+      - "ADR 0384, the contract of section 3 of the plan and its types, one migration for `model_catalogue_grants` and `model_requests` (up and down), the ORM models and the pydantic schemas"
+      - "`services/model_grants.py` grants idempotently, revokes and replaces, each change with its audit line; a deleted project or entry takes its grants and requests"
+      - "No behaviour changes: the request routes are not mounted, and `include=all` and `granted_projects` are refused with a 422"
+  - id: S106-41
+    title: "feat(core,api,orchestrator): a model granted to a project runs there and nowhere else"
+    stream: S106
+    sprint: 9
+    priority: 1
+    size: L
+    depends_on: [S106-40]
+    acceptance:
+      - "The model policy takes the project: an entry not enabled is usable in the projects it is granted to and refused elsewhere, before any key, with a sentence that says it can be asked for; tiers refuse a non-enabled entry"
+      - "Every caller passes the project, with a test that fails if one forgets it"
+      - "`PATCH` accepts `granted_projects`; `GET /orgs/{org}/models/usable` serves `include=all`, `availability`, `availability_reason`, `requestable`, `granted` and `pending_request_id`"
+  - id: S106-42
+    title: "feat(api): a member asks for a model, an administrator decides"
+    stream: S106
+    sprint: 9
+    priority: 1
+    size: M
+    depends_on: [S106-40]
+    acceptance:
+      - "Create, list, approve for the project or the organisation, refuse with a reason, withdraw; 409 in `enforce` for a model the data forbids, `data_warning` in `report` and `off`; one pending per entry and project, 429 past 20 per person"
+      - "Administrators are told of a request and the asker of its decision through the personal notices (ADR 0364); every transition is audited"
+  - id: S106-43
+    title: "feat(web): the administrator grants a model to projects and answers the requests"
+    stream: S106
+    sprint: 9
+    priority: 1
+    size: M
+    depends_on: [S106-40]
+    acceptance:
+      - "A model's entry says who it is enabled for (everyone or a list of projects), and the catalogue has a column and a filter for it"
+      - "`/admin/models` has a Requests tab: approve for the project or everyone, refuse with a reason, the data warning, history behind a status filter"
+  - id: S106-44
+    title: "feat(web): the Library shows every model and lets a member ask for one"
+    stream: S106
+    sprint: 9
+    priority: 1
+    size: M
+    depends_on: [S106-40]
+    acceptance:
+      - "The Library lists every model with its state for a chosen project, `usable` by default"
+      - "A member asks for a model with a reason, sees the waiting request and withdraws it, and reads the decision's reason; 409 and 429 are said in words"
