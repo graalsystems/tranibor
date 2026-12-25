@@ -2,6 +2,8 @@
 "use client";
 
 import type { ConversationBudget } from "@tranibor/contracts/api";
+import { useState } from "react";
+import { Button } from "@/components/ui";
 import { cn } from "@/lib/cn";
 import { useMessages } from "@/lib/i18n";
 import type { MessageKey } from "@/lib/i18n/en";
@@ -11,7 +13,8 @@ import type { MessageKey } from "@/lib/i18n/en";
  * 50 $ this month". The figures are the API's, read by the code that refuses a turn (`budget` of the conversation),
  * so the line reaches its cap when the turn is refused. From 80 % of a cap it turns to a warning that says what to
  * do; a refused turn names its cap (`budgetRefusalKey`). Found in production: a person had spent 3.85 $ of a 5 $
- * discussion without it ever saying so.
+ * discussion without it ever saying so. Near the discussion's own cap, a button adds to it (S102-29): the discussion
+ * goes on with its history, and the person's month still binds.
  */
 
 /** From this share of a cap on, the line warns. */
@@ -28,7 +31,7 @@ function near(spent: number | null | undefined, cap: number | null | undefined):
   return cap != null && spent != null && (cap <= 0 || spent / cap >= NEAR_SHARE);
 }
 
-/** The warning the budget calls for, the discussion's first (a new discussion is the person's own remedy). */
+/** The warning the budget calls for, the discussion's first (extending it is the person's own remedy). */
 export function budgetWarning(budget: ConversationBudget | null | undefined): MessageKey | null {
   if (!budget) return null;
   if (near(budget.conversation_spent_usd, budget.conversation_cap_usd)) return "ask.budget.nearConversation";
@@ -50,8 +53,17 @@ export function budgetRefusalKey(cap: string | null | undefined, budget: Convers
   return left < 0.01 ? REFUSED.conversation! : null;
 }
 
-export function BudgetLine({ budget }: { budget: ConversationBudget | null | undefined }) {
+export function BudgetLine({
+  budget,
+  onExtend,
+}: {
+  budget: ConversationBudget | null | undefined;
+  /** Adds to the discussion's cap, given the cap shown; without it no button is offered. */
+  onExtend?: (seenCap: number) => Promise<unknown>;
+}) {
   const { t, locale } = useMessages();
+  const [extending, setExtending] = useState(false);
+  const [failed, setFailed] = useState(false);
   if (!budget) return null;
   const money = new Intl.NumberFormat(locale, { style: "currency", currency: "USD", minimumFractionDigits: 0, maximumFractionDigits: 2 });
   const monthly = budget.month_cap_usd != null && budget.month_spent_usd != null;
@@ -64,14 +76,38 @@ export function BudgetLine({ budget }: { budget: ConversationBudget | null | und
       })
     : t("ask.budget.line", { spent: money.format(budget.conversation_spent_usd), cap: money.format(budget.conversation_cap_usd) });
   const warning = budgetWarning(budget);
+  const step = warning === "ask.budget.nearConversation" ? budget.extension_usd : null;
+  async function extend() {
+    setExtending(true);
+    setFailed(false);
+    try {
+      await onExtend!(budget!.conversation_cap_usd);
+    } catch {
+      setFailed(true);
+    } finally {
+      setExtending(false);
+    }
+  }
   return (
-    <p
-      data-testid="budget-line"
-      role={warning ? "status" : undefined}
-      className={cn("px-3 text-xs", warning ? "text-warn" : "text-ink-muted")}
-    >
-      <span>{line}</span>
-      {warning && <span className="block font-medium">{t(warning)}</span>}
-    </p>
+    <div className="flex flex-wrap items-center justify-between gap-2 px-3">
+      <p
+        data-testid="budget-line"
+        role={warning ? "status" : undefined}
+        className={cn("text-xs", warning ? "text-warn" : "text-ink-muted")}
+      >
+        <span>{line}</span>
+        {warning && <span className="block font-medium">{t(warning)}</span>}
+      </p>
+      {onExtend && step != null && (
+        <Button size="sm" disabled={extending} onClick={() => void extend()}>
+          {t("ask.budget.extend", { amount: money.format(step) })}
+        </Button>
+      )}
+      {failed && (
+        <p role="alert" className="w-full text-xs text-danger-text">
+          {t("ask.budget.extendFailed")}
+        </p>
+      )}
+    </div>
   );
 }

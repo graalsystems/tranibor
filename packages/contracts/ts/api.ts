@@ -3071,12 +3071,19 @@ export type Conversation = ConversationSummary & {
 /** S102-28: read by the code that refuses a turn (409 `budget_exhausted`, whose `cap` names `conversation`, `person_month` or `installation_month`): a figure here is the one that refuses it. */
 export type ConversationBudget = {
   conversation_spent_usd: number;
-  /** The discussion's `max_usd`, set at the opening, lowered by its installation's current `per_conversation_usd`. Always set: a discussion whose installation names no cap has the platform's default. */
+  /** The discussion's `max_usd`, set at the opening, lowered by its installation's current `per_conversation_usd`, plus what the person added (S102-29). Always set: a discussion whose installation names no cap has the platform's default. */
   conversation_cap_usd: number;
   /** The person's month on the installation, from the first of the month (UTC), with what their turns running now reserved; null when the installation sets no `per_user_month_usd`. */
   month_spent_usd?: number | null;
   /** The installation's `per_user_month_usd`; null when it sets none, or the discussion is no assistant's. */
   month_cap_usd?: number | null;
+  /** S102-29: what `POST /me/conversations/{conversation_id}/extend` would add to the discussion's cap; null when the person's month is spent, which extending would not change. */
+  extension_usd?: number | null;
+};
+
+export type ConversationExtend = {
+  /** The `budget.conversation_cap_usd` the person was shown. */
+  seen_cap_usd: number;
 };
 
 export type ConversationPage = {
@@ -12029,6 +12036,7 @@ export interface Operations {
   exportOrgCostsCsv: { method: "GET"; path: "/orgs/{org}/costs.csv"; body: never; response: void };
   exportProjectCostsCsv: { method: "GET"; path: "/projects/{id}/costs.csv"; body: never; response: void };
   exportWorkItemArtifact: { method: "GET"; path: "/work-items/{id}/artifacts/{ref}/export"; body: never; response: void };
+  extendMyConversation: { method: "POST"; path: "/me/conversations/{conversation_id}/extend"; body: ConversationExtend; response: Conversation };
   fireTrigger: { method: "POST"; path: "/projects/{id}/triggers/{name}/fire"; body: {
   [key: string]: unknown;
 }; response: TriggerAck };

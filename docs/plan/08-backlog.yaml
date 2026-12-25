@@ -10748,6 +10748,18 @@ stories:
       - "Near the box, a discreet line says it (2.54 $ of 5 $ spent in this discussion · 12 $ of 50 $ this month), and turns to a warning from 80 % of a cap"
       - "A turn refused for its budget names the cap (`cap` on the 409 and on the stream's `error` event), and the discussion says what to do: a new discussion, or next month and an administrator"
     notes: "Found in production: a person building a tool with Ask in one long discussion had spent 3.85 $ of its 5 $ without the discussion ever saying so; the next long turns would have been refused mid-work."
+  - id: S102-29
+    title: "contract(api), feat(api,web): a person extends their Ask discussion instead of starting a new one"
+    stream: S102
+    sprint: 2
+    priority: 1
+    size: S
+    depends_on: [S102-28]
+    acceptance:
+      - "Near the discussion's own cap, a button adds one more of the installation's `per_conversation_usd`, and the next turn runs with the discussion's history"
+      - "The person's month and the installation's month still refuse a turn; with the person's month spent, nothing is offered and the call is refused"
+      - "A gesture sent twice adds once, only the discussion's own person may make it, and it is audited"
+    notes: "Asked by the owner on 2026-12-25: at 4.33 $ of 5 $, the only way on was a new discussion, which lost the history and gave the same money."
   - id: S90-23
     title: "feat(web): an agent's Contents tab shows everything a version is made of, as text"
     stream: S90

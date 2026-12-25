@@ -32,6 +32,7 @@ from ..keyset import keyset_page
 from ..schemas.agent_sessions import (
     AgentResponse,
     Conversation,
+    ConversationExtend,
     ConversationFeedbackCreate,
     ConversationFeedbackDto,
     ConversationMessageCreate,
@@ -43,7 +44,7 @@ from ..schemas.agent_sessions import (
 )
 from ..services import turn_drain
 from ..services.ask_sources import is_house, person_sources
-from ..services.assistant_conversations import conversation_budget, require_audience
+from ..services.assistant_conversations import conversation_budget, extend_conversation, require_audience
 from ..services.conversation_assistant import with_assistant
 from ..services.conversation_feedback import feedback_dto, give_feedback
 from ..services.conversation_follow import append_notes
@@ -268,6 +269,25 @@ async def update_my_conversation(
     conversation = conversation_of(record)
     await attach_to_messages(session, conversation, principal)
     conversation.budget = await conversation_budget(session, record)  # the client replaces its copy with this
+    return (await with_assistant(session, principal, [record], [conversation]))[0]
+
+
+@router.post(
+    "/me/conversations/{conversation_id}/extend",
+    response_model=Conversation,
+    operation_id="extendMyConversation",
+)
+async def extend_my_conversation(
+    conversation_id: str, body: ConversationExtend, session: Db, principal: Me
+) -> Conversation:
+    """Adds one more of the installation's `per_conversation_usd` to the caller's discussion (S102-29); the
+    person's month still binds. Sent twice with the same `seen_cap_usd`, it adds once."""
+    record = await mine(session, principal, conversation_id)
+    await extend_conversation(session, principal, record, body.seen_cap_usd)
+    await session.flush()
+    conversation = conversation_of(record)
+    await attach_to_messages(session, conversation, principal)
+    conversation.budget = await conversation_budget(session, record)
     return (await with_assistant(session, principal, [record], [conversation]))[0]
 
 

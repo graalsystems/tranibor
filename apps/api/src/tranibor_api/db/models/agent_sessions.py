@@ -100,6 +100,8 @@ class AgentSessionRecord(Base, PkMixin, TimestampMixin):
     turns: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     #: The conversation's own cap (`per_conversation` USD): its turns are reserved from what is left of it.
     max_usd: Mapped[float | None] = mapped_column(Float, nullable=True)
+    #: What its person added to that cap (S102-29), over the installation's `per_conversation_usd` too.
+    extended_usd: Mapped[float] = mapped_column(Float, default=0.0, server_default="0")
     #: Minutes of inactivity after which it is `idle`; null is the default (240).
     idle_close_minutes: Mapped[int | None] = mapped_column(Integer, nullable=True)
     #: Turns a conversation may take in all; null is the default (200). The turn past it is refused (S63-04b).

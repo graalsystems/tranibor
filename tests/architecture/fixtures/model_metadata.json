@@ -1799,6 +1799,13 @@
     "type": "Float()"
    },
    {
+    "default": "0.0",
+    "name": "extended_usd",
+    "nullable": false,
+    "server_default": "'0'",
+    "type": "Float()"
+   },
+   {
     "default": null,
     "name": "idle_close_minutes",
     "nullable": true,

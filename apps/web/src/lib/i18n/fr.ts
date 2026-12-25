@@ -219,9 +219,11 @@ export const fr: Messages = {
   "ask.error.budget_exhausted": "L'enveloppe mensuelle de cet assistant est épuisée : la question n'a pas été lancée. Demandez à un administrateur de la relever, ou réessayez le mois prochain.", // lang: fr-ok
   "ask.budget.line": "{spent} dépensés sur {cap} dans cette discussion", // lang: fr-ok
   "ask.budget.lineMonth": "{spent} dépensés sur {cap} dans cette discussion · {monthSpent} sur {monthCap} ce mois-ci", // lang: fr-ok
-  "ask.budget.nearConversation": "Cette discussion approche de sa limite : ouvrez-en une nouvelle pour continuer.", // lang: fr-ok
+  "ask.budget.nearConversation": "Cette discussion approche de sa limite : prolongez-la pour continuer.", // lang: fr-ok
   "ask.budget.nearMonth": "Votre mois avec cet assistant approche de sa limite : un administrateur peut la relever, sinon elle repart le 1er.", // lang: fr-ok
-  "ask.budget.refused.conversation": "Cette discussion a atteint sa limite de dépense : la question n'a pas été lancée. Ouvrez une nouvelle discussion pour continuer.", // lang: fr-ok
+  "ask.budget.refused.conversation": "Cette discussion a atteint sa limite de dépense : la question n'a pas été lancée. Prolongez-la ci-dessous, puis renvoyez votre question.", // lang: fr-ok
+  "ask.budget.extend": "Ajouter {amount} à cette discussion", // lang: fr-ok
+  "ask.budget.extendFailed": "La limite n'a pas pu être relevée. Réessayez dans un instant.", // lang: fr-ok
   "ask.budget.refused.person_month": "Vous avez atteint votre limite mensuelle pour cet assistant : la question n'a pas été lancée. Attendez le mois prochain, ou demandez à un administrateur de la relever.", // lang: fr-ok
   "ask.budget.refused.installation_month": "Cet assistant a atteint sa limite mensuelle pour l'organisation : la question n'a pas été lancée. Attendez le mois prochain, ou demandez à un administrateur de la relever.", // lang: fr-ok
   "ask.error.model_error": "L'assistant n'a pas pu terminer cette réponse. Réessayez dans un instant ; si cela continue, prévenez un administrateur.", // lang: fr-ok

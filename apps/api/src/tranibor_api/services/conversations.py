@@ -190,8 +190,9 @@ async def open_conversation(  # noqa: PLR0913 - the terms of a conversation, one
 
 
 def conversation_cap(record: AgentSessionRecord) -> float:
-    """What the conversation may spend in all, as its turn checks it first: its `max_usd`, set at opening."""
-    return record.max_usd if record.max_usd is not None else DEFAULT_SESSION_USD
+    """What the conversation may spend in all, as its turn checks it first: its `max_usd`, set at opening, and
+    what its person added since (`extended_usd`, S102-29)."""
+    return (record.max_usd if record.max_usd is not None else DEFAULT_SESSION_USD) + record.extended_usd
 
 
 def last_activity(record: AgentSessionRecord) -> datetime:
@@ -337,7 +338,7 @@ async def _turn(  # noqa: PLR0913 - a turn's terms and steps, in order
             409,
             "Budget exhausted",
             f"the conversation's cap of ${cap:.2f} is spent (${record.cost_usd:.4f}): no turn is taken",
-            # S102-28: the cap is named, so the person is told what to do (a new discussion).
+            # S102-28: the cap is named, so the person is told what to do (extend it).
             extra={"code": "budget_exhausted", "cap": "conversation"},
         )
     if record.installation_id is not None:

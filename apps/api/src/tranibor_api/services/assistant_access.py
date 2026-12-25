@@ -151,15 +151,20 @@ async def person_month(session: AsyncSession, installation_id: str, user_id: str
 
 
 async def turn_caps(
-    session: AsyncSession, row: AssistantInstallation, user_id: str, conversation_spent: float
+    session: AsyncSession,
+    row: AssistantInstallation,
+    user_id: str,
+    conversation_spent: float,
+    extended_usd: float = 0.0,
 ) -> dict[str, float]:
-    """What is left under each of the three caps, named as `reserve_budget` reports them."""
+    """What is left under each of the three caps, named as `reserve_budget` reports them; `extended_usd` is
+    what the person added to this conversation's (S102-29), never to a month's."""
     from .assistants import manifest
 
     caps = caps_of(await manifest(session, row), row)
     left: dict[str, float] = {}
     if "per_conversation_usd" in caps:
-        left["assistant_conversation"] = caps["per_conversation_usd"] - conversation_spent
+        left["assistant_conversation"] = caps["per_conversation_usd"] + extended_usd - conversation_spent
     if "per_user_month_usd" in caps:
         left["assistant_user_month"] = caps["per_user_month_usd"] - await person_month(
             session, row.id, user_id

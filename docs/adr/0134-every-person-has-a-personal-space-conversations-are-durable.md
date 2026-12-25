@@ -43,7 +43,9 @@ conversation leaves behind: the transcript, the memory, the accounts they connec
    at the smallest of: what is left of the conversation's cap (`per_conversation_usd` minus what it spent),
    of the person's month on this installation (`per_user_month_usd`), of the installation's month, and the
    caps ADR 0047 already applies. The key is revoked when the turn ends and its spend booked with the
-   conversation. A turn the cap refuses is refused before the model is called.
+   conversation. A turn the cap refuses is refused before the model is called. *Amended on 2026-12-25
+   (S102-29):* the person may add one more `per_conversation_usd` to their conversation, as many times as they
+   ask; the two months' caps, which a new conversation would meet too, still bind.
 4. **A conversation closes on inactivity, and reopens on demand.** `idle_close_minutes` (240 by default)
    after its last activity a conversation is `idle`; a new message reopens it with its history. The
    one-hour expiry of sessions (`SESSION_TTL_S`) goes, for assistants and for `/responses` alike, because

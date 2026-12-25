@@ -395,6 +395,9 @@ export const assistantsApi = {
   updateConversation: (id: string, change: ConversationUpdate) =>
     request<Conversation>(`/me/conversations/${enc(id)}`, { method: "PATCH", body: JSON.stringify(change) }),
   conversation: (id: string) => request<Conversation>(`/me/conversations/${enc(id)}`),
+  /** Adds one more of the assistant's cap to a discussion (S102-29); `seenCap` is the cap shown, so a double click adds once. */
+  extendConversation: (id: string, seenCap: number) =>
+    request<Conversation>(`/me/conversations/${enc(id)}/extend`, { method: "POST", body: JSON.stringify({ seen_cap_usd: seenCap }) }),
   /**
    * The models a discussion may be given (S63-92, ADR 0327): what the organisation allows, with a label, a line
    * and what each can do; with `conversation`, its rules apply and `default` names its assistant version's.

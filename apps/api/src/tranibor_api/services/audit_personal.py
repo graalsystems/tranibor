@@ -20,6 +20,7 @@ PERSONAL_ACTIONS = frozenset(
     {
         "conversation.create",
         "conversation.delete",
+        "conversation.extend",
         "conversation.stop",
         "conversation.model",
         "conversation.file.upload",
