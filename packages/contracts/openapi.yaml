@@ -2120,6 +2120,7 @@ paths:
         - { name: usage, in: query, required: false, schema: { type: string, enum: [agent, embed, distill, eval, ocr, any], default: agent }, description: "What the model is wanted for (`route` and `decide` are the platform's own steps, not a model a person picks: 422). `any`: every enabled, priced model the caller's role may use, whatever its usages, each with its `usages` (what a member's Library page lists)." }
         - { name: project, in: query, required: false, schema: { type: string, maxLength: 100 }, description: "A project of the organisation the caller can read (404 otherwise): `allowed` and `refusal` of each model are answered for the data class that project reaches. Absent: the organisation's default class." }
         - { name: agent, in: query, required: false, schema: { type: string, maxLength: 100 }, description: "An agent of the project (with `project`): `allowed` and `refusal` are answered for the data class that agent reaches. Absent: the project's." }
+        - { name: include, in: query, required: false, schema: { type: string, enum: [usable, all], default: usable }, description: "`usable`: the models usable in the context asked. `all`: every entry that runs an agent or a conversation, each with its `availability` for `project` and `agent` (ADR 0384)." }
         - { name: q, in: query, schema: { type: string, maxLength: 200 } }
         - { $ref: "#/components/parameters/Cursor" }
         - { $ref: "#/components/parameters/Limit" }
@@ -2127,6 +2128,96 @@ paths:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/UsableModelPage" } } } }
         "403": { $ref: "#/components/responses/Forbidden" }
         "422": { $ref: "#/components/responses/ValidationError" }
+  /orgs/{org}/models/requests:
+    parameters: [{ $ref: "#/components/parameters/Org" }]
+    get:
+      tags: [models]
+      operationId: listModelRequests
+      description: >-
+        The requests for a model (ADR 0384), the newest first, one page at a time. With `mine`, the caller's own, which
+        every member may read; without it, every request of the organisation, for `model:catalogue:manage` only (403).
+      parameters:
+        - { name: status, in: query, required: false, schema: { $ref: "#/components/schemas/ModelRequestStatus" } }
+        - { name: project, in: query, required: false, schema: { type: string, maxLength: 100 } }
+        - { name: mine, in: query, required: false, schema: { type: boolean, default: false } }
+        - { $ref: "#/components/parameters/Cursor" }
+        - { $ref: "#/components/parameters/Limit" }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/ModelRequestPage" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+    post:
+      tags: [models]
+      operationId: createModelRequest
+      description: >-
+        A member of a project asks for a model in it (ADR 0384). Asking again for the same model and project answers
+        with the request already waiting (200). 409 when the organisation's data policy, in `enforce`, forbids the model
+        to the data the project reaches, or when the model could not run even if granted. At most 20 pending requests
+        per person. Audited (`model.request.created`).
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/ModelRequestCreate" } } }
+      responses:
+        "200": { description: Already waiting, content: { application/json: { schema: { $ref: "#/components/schemas/ModelRequest" } } } }
+        "201": { description: Requested, content: { application/json: { schema: { $ref: "#/components/schemas/ModelRequest" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "429": { description: Too many requests waiting }
+  /orgs/{org}/models/requests/{request_id}/approve:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { name: request_id, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [models]
+      operationId: approveModelRequest
+      description: >-
+        Give the model to the project of the request (`scope: project`, a grant) or to the whole organisation
+        (`scope: organisation`, the entry is enabled); `model:catalogue:manage`. 409 when the request is no longer
+        pending. Audited (`model.request.approved`).
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/ModelRequestApprove" } } }
+      responses:
+        "200": { description: Approved, content: { application/json: { schema: { $ref: "#/components/schemas/ModelRequest" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /orgs/{org}/models/requests/{request_id}/refuse:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { name: request_id, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [models]
+      operationId: refuseModelRequest
+      description: >-
+        Refuse a request, with a reason its asker reads; `model:catalogue:manage`. 409 when the request is no longer
+        pending. Audited (`model.request.refused`).
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/ModelRequestRefuse" } } }
+      responses:
+        "200": { description: Refused, content: { application/json: { schema: { $ref: "#/components/schemas/ModelRequest" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /orgs/{org}/models/requests/{request_id}/withdraw:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { name: request_id, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [models]
+      operationId: withdrawModelRequest
+      description: >-
+        The asker takes a pending request back. 409 when it is no longer pending. Audited (`model.request.withdrawn`).
+      responses:
+        "200": { description: Withdrawn, content: { application/json: { schema: { $ref: "#/components/schemas/ModelRequest" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
   /orgs/{org}/models/{entry_id}:
     parameters:
       - { $ref: "#/components/parameters/Org" }
@@ -18121,6 +18212,7 @@ components:
         data_handling: { oneOf: [{ $ref: "#/components/schemas/ModelDataHandling" }, { type: "null" }], description: "the effective facts: the override over what the provider says" }
         data_handling_set_by: { type: [string, "null"], enum: [provider, administrator, null], description: "who stands behind `data_handling`; null when nothing is known" }
         allowed_classes: { type: array, items: { $ref: "#/components/schemas/DataClass" }, description: "the classes of data the organisation's policy admits this model for" }
+        granted_projects: { type: array, items: { type: string }, default: [], description: "the slugs of the projects a model that is not enabled is granted to (ADR 0384), sorted; empty by default" }
         updated_by: { type: [string, "null"] }
         updated_at: { type: [string, "null"], format: date-time }
     ModelCatalogueEntryCreate:
@@ -18158,6 +18250,7 @@ components:
         tags: { type: [array, "null"], items: { type: string, maxLength: 80 }, maxItems: 50, description: "null is no change; a list replaces the tags" }
         data_handling_override: { oneOf: [{ $ref: "#/components/schemas/ModelDataHandling" }, { type: "null" }], description: "null is no change, `clear_data_handling_override` removes it" }
         clear_data_handling_override: { type: boolean, default: false }
+        granted_projects: { type: [array, "null"], items: { type: string }, description: "null is no change; a list of project slugs replaces the grants (ADR 0384), an unknown slug is a 422" }
     ModelTiers:
       type: object
       properties:
@@ -18249,6 +18342,65 @@ components:
         usages: { type: array, items: { type: string }, description: "what the model is enabled for; present with `usage=any`" }
         allowed: { type: [boolean, "null"], description: "whether the data policy's rules admit the model for the context asked (`project`, `agent`): in `report` it says what `enforce` would do. Null when no context was asked, or when the organisation's data policy is `off`" }
         refusal: { type: [string, "null"], description: "a sentence saying which source raises the class and what the model lacks; null when it is allowed, when no context was asked, or when the organisation's data policy is `off`" }
+        availability: { $ref: "#/components/schemas/ModelAvailability" }
+        availability_reason: { type: [string, "null"], description: "a sentence saying why the model is not usable in the context asked; null when it is" }
+        requestable: { type: boolean, description: "whether a member of the project may ask for it (ADR 0384)" }
+        pending_request_id: { type: [string, "null"], description: "the request already waiting for this model in the project asked" }
+        granted: { type: boolean, description: "usable in the project asked through a grant, the entry not being enabled" }
+    ModelAvailability:
+      type: string
+      enum: [usable, on_request, refused_by_data, unavailable]
+      description: >-
+        The state of a model for a context (ADR 0384): usable; to be asked for; forbidden by the data policy to what the
+        context reaches; or unable to run even if granted (its provider is disabled or in error, it has no price, or
+        the gateway no longer lists it).
+    ModelRequestStatus:
+      type: string
+      enum: [pending, approved, refused, withdrawn]
+    ModelRequest:
+      type: object
+      required: [id, entry_id, model_name, display_name, project, requested_by, reason, status, created_at]
+      properties:
+        id: { type: string }
+        entry_id: { type: string }
+        model_name: { type: string }
+        display_name: { type: string }
+        project: { type: string, description: "the project's slug" }
+        requested_by: { type: string }
+        reason: { type: string, maxLength: 500 }
+        status: { $ref: "#/components/schemas/ModelRequestStatus" }
+        data_warning: { type: [string, "null"], description: "in `report` and `off`, what `enforce` would have refused the request with" }
+        created_at: { type: string, format: date-time }
+        decided_by: { type: [string, "null"] }
+        decided_at: { type: [string, "null"], format: date-time }
+        decision_reason: { type: [string, "null"] }
+        decision_scope: { type: [string, "null"], enum: [project, organisation, null] }
+    ModelRequestCreate:
+      type: object
+      required: [entry_id, project, reason]
+      additionalProperties: false
+      properties:
+        entry_id: { type: string, minLength: 1, maxLength: 36 }
+        project: { type: string, minLength: 1, maxLength: 100 }
+        reason: { type: string, minLength: 1, maxLength: 500 }
+    ModelRequestApprove:
+      type: object
+      required: [scope]
+      additionalProperties: false
+      properties:
+        scope: { type: string, enum: [project, organisation] }
+    ModelRequestRefuse:
+      type: object
+      required: [reason]
+      additionalProperties: false
+      properties:
+        reason: { type: string, minLength: 1, maxLength: 500 }
+    ModelRequestPage:
+      type: object
+      required: [items, meta]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/ModelRequest" } }
+        meta: { $ref: "#/components/schemas/PageMeta" }
     ProjectModels:
       type: object
       required: [profiles]

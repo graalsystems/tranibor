@@ -414,6 +414,12 @@ def _attest(row: ModelCatalogueRow, body: ModelCataloguePatch) -> dict[str, Any]
     }
 
 
+def _refuse_declared_first(body: ModelCataloguePatch) -> None:
+    """A field the contract declares before the platform honours it (ADR 0384): refused, never ignored."""
+    if body.granted_projects is not None:
+        raise unprocessable("`granted_projects` is not served yet (S106-41)")
+
+
 @router.patch(
     "/orgs/{org}/models/{entry_id}",
     response_model=ModelCatalogueEntry,
@@ -425,6 +431,7 @@ async def update_entry(
     _manage(principal, org)
     organisation = await organisation_by_slug(session, org)
     row = await _row(session, organisation, entry_id)
+    _refuse_declared_first(body)
     changes = body.model_dump(
         exclude_unset=True,
         exclude={
@@ -575,6 +582,7 @@ async def usable_models(  # noqa: PLR0913 - the route's own inputs
     usage: Annotated[str, Query(pattern="^(agent|embed|distill|eval|ocr|any)$")] = "agent",
     project: Annotated[str | None, Query(max_length=100)] = None,
     agent: Annotated[str | None, Query(max_length=100)] = None,
+    include: Annotated[Literal["usable", "all"], Query()] = "usable",
 ) -> UsableModelPage:
     """The models an agent may be given: what the catalogue enables for this role and usage, plus,
     in `open` mode, what the gateway lists that the catalogue does not mention. For the usage `agent`,
@@ -590,6 +598,8 @@ async def usable_models(  # noqa: PLR0913 - the route's own inputs
     and is cut by the organisation's policy: none of that is one SQL table, so it is built whole, then
     filtered on `q` (name, display name or provider) and cut by position."""
     _read(principal, org)
+    if include != "usable":  # declared first (ADR 0384, S106-40): refused rather than ignored
+        raise unprocessable("`include=all` is not served yet (S106-41)")
     organisation = await organisation_by_slug(session, org)
     rules = data_policy.load_policy(organisation)
     # A policy that is `off` changes nothing a member sees: no reach is computed, nothing is said about
