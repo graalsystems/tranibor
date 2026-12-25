@@ -59,17 +59,12 @@ from .web_caller import WebCaller
 if TYPE_CHECKING:
     from ..schemas.agents import AgentSpec
 
-#: What first tainted the conversation: `restricted_passage`, `marked_work_item`, `secret_source` or
-#: `discussion_file`.
+#: What first tainted the conversation: `restricted_passage`, `marked_work_item` or `discussion_file`.
 TAINTED_BY = "tainted_by"
-#: A read of a connector whose data class is `secret` (ADR 0373).
-SECRET_SOURCE = "secret_source"  # noqa: S105 - the name of a reason
-#: Those reads, `[[names of the connector], operation]`: what a revision's provenance flags as restricted.
-SECRET_SOURCE_READS = "secret_source_reads"  # noqa: S105 - a context key
 #: The reasons that are a restricted read (ADR 0114), the one that is not, and the key that remembers a
 #: restricted read made after a file had already marked the discussion (S95-05): `tainted_by` names the first
 #: reason only.
-RESTRICTED_REASONS = frozenset({"restricted_passage", "marked_work_item", SECRET_SOURCE})
+RESTRICTED_REASONS = frozenset({"restricted_passage", "marked_work_item"})
 FILE_REASON = "discussion_file"
 RESTRICTED_READ = "restricted_read"
 #: The slugs of the restricted bases the discussion was served content of, directly or through a work item
@@ -84,8 +79,7 @@ MAX_KEPT_RESULTS = 200
 
 _WITHDRAWN = (
     "{tool} is withdrawn from this discussion: it already read restricted content "
-    "(a restricted knowledge passage, a restricted work item, a sensitive source or a file of the person's), "
-    "and what is read "
+    "(a restricted knowledge passage, a restricted work item or a file of the person's), and what is read "
     "there must never reach {where}. Answer from what you have read."
 )
 #: The web tools sit last in the list (`LoopTool.tier`, ADR 0283): they depend on policy that can change
@@ -94,7 +88,7 @@ WEB_TIER = 2
 #: Said in both tools' descriptions, which never change with the taint (ADR 0283): the refusal is at the call.
 _AFTER_RESTRICTED = (
     "Once this discussion has read restricted content (a restricted knowledge passage, a restricted work "
-    "item, a sensitive source or a file of the person's) the tool is refused for the rest of it."
+    "item or a file of the person's) the tool is refused for the rest of it."
 )
 WITHDRAWN = _WITHDRAWN.format(tool="web_search", where="a search query")
 WITHDRAWN_FETCH = _WITHDRAWN.format(tool="web_fetch", where="the web")

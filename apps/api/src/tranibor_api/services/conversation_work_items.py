@@ -43,7 +43,6 @@ from tranibor_contracts import Workflow
 from tranibor_core import parse_workflow, utcnow
 from tranibor_core.domain import TRACKER_FIELD
 from tranibor_core.prompt_loop import LoopTool
-from tranibor_core.restricted import SOURCE_PREFIX
 from tranibor_core.start_workflows import StartWorkflows
 
 from ..audit import record as audit
@@ -263,9 +262,8 @@ async def _restricted_served(session: AsyncSession, record: AgentSessionRecord) 
             KnowledgeBase.org_id == record.org_id, KnowledgeBase.slug.in_(slugs)
         )
     )
-    # A base deleted since keeps its mark, under its slug; a secret connector's entry is said by its name.
-    named = {slug: slug.removeprefix(SOURCE_PREFIX) for slug in slugs}
-    return {**assigned, **named, **{row.slug: row.name for row in rows}}
+    # A base deleted since keeps its mark, under its slug.
+    return {**assigned, **{slug: slug for slug in slugs}, **{row.slug: row.name for row in rows}}
 
 
 async def call(session: AsyncSession, record: AgentSessionRecord, arguments: dict[str, Any]) -> str:

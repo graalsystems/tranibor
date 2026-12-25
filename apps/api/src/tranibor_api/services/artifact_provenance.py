@@ -20,8 +20,7 @@ already keeps, and adds no recording of its own:
   a line only for a search that was booked.
 
 Each source says whether it is restricted: a `knowledge` source whose base is restricted now (ADR 0114 reads a
-mark against the bases as they are), a `connector` read as `secret` data (ADR 0373), and every read of a
-project's code (ADR 0300). The revision is
+mark against the bases as they are), and every read of a project's code (ADR 0300). The revision is
 `restricted` when the discussion made a restricted read (`conversation_web.read_restricted`: a restricted
 passage or a marked work item, whichever marked the discussion first) or when one of its sources is
 restricted. A work item marked by a restricted base makes the revision restricted without flagging a source:
@@ -52,12 +51,7 @@ from ..db.models import (
 from .conversation_code import CODE_SOURCES
 from .conversation_signals import CITED
 from .conversation_steps import JOURNAL_SOURCE, JOURNAL_STEP, WEB_SEARCHED, connector_read_of
-from .conversation_web import (
-    DISCUSSION_FILES_PREFIX,
-    SECRET_SOURCE_READS,
-    is_tainted,
-    read_restricted,
-)
+from .conversation_web import DISCUSSION_FILES_PREFIX, is_tainted, read_restricted
 
 #: How many sources one revision names, and how long a label or a reference may be.
 MAX_SOURCES = 100
@@ -178,17 +172,7 @@ async def _image_names(session: AsyncSession, record: AgentSessionRecord, ids: s
 async def _mark_restricted(
     session: AsyncSession, record: AgentSessionRecord, found: list[dict[str, Any]]
 ) -> None:
-    """A `knowledge` source is restricted when its base is, as the base is now; a `connector` source when
-    the discussion read it as `secret` data (ADR 0373), which is not taken back."""
-    secret = {
-        (name, operation)
-        for names, operation in (record.context or {}).get(SECRET_SOURCE_READS) or []
-        for name in names
-    }
-    for source in found:
-        ref = source["ref"]
-        if source["kind"] == "connector" and (ref.get("connector"), ref.get("operation")) in secret:
-            source["restricted"] = True
+    """A `knowledge` source is restricted when its base is, as the base is now."""
     slugs = sorted({s["ref"].get("base", "") for s in found if s["kind"] == "knowledge"} - {""})
     if not slugs:
         return

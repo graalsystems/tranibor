@@ -4,12 +4,10 @@
 
 `pin` serves a restricted base only on behalf of a person who reads it (ADR 0097); what the run then
 writes lands under the work item. The work item records the base's slug in `restricted_knowledge`
-(only ever added to; a read of a `secret` connector adds an entry too, ADR 0373, which names no base
-and closes the work item to nobody), and every route that serves the work item or anything under it
-(its runs, their transcript, logs and diff, its artefacts, receipts, timeline, journey, pending
-question) asks `readable` first: the caller must read every base it names, by the console's rule
-(`visible_to`), evaluated against the bases as they are now. A base that no longer exists keeps the work
-item closed
+(only ever added to), and every route that serves the work item or anything under it (its runs, their
+transcript, logs and diff, its artefacts, receipts, timeline, journey, pending question) asks
+`readable` first: the caller must read every base it names, by the console's rule (`visible_to`),
+evaluated against the bases as they are now. A base that no longer exists keeps the work item closed
 to everyone but administrators.
 """
 
@@ -20,7 +18,7 @@ from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from tranibor_core.restricted import RESTRICTED_TITLE, WITHHELD, is_marked, is_source_mark, mark
+from tranibor_core.restricted import RESTRICTED_TITLE, WITHHELD, is_marked, mark
 
 from ..db.models import KnowledgeBase, KnowledgeGrant, Organization, WorkItem
 from ..errors import not_found
@@ -74,9 +72,7 @@ def _unread(
     return [
         slug
         for slug in slugs
-        # A secret connector's entry (ADR 0373) has no readers of its own: the project's role decides.
-        if not is_source_mark(slug)
-        and (slug not in bases or not visible_to(principal, org_slug, bases[slug], grants[bases[slug].id]))
+        if slug not in bases or not visible_to(principal, org_slug, bases[slug], grants[bases[slug].id])
     ]
 
 

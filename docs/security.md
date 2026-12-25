@@ -1457,10 +1457,9 @@ declares neither `user_consent` nor `user_exchange`, a connector at an outpost, 
 a non-MCP connector cannot be opened (422 `not_offerable`), so no member's discussion ever reads through the
 bot's own credential. Only reads the organisation's policy allows are offered; booking, the per-turn cap, the
 injection guard, egress and the network policy are those of every tool call (`answer_session_tool`). A text
-a source returns is data, never an instruction. Reading a source taints the
-discussion only when its data class is `secret` (ADR 0373): the web tools and `exports_data` writes are then
-refused, and the revisions and work items made afterwards are restricted. A run's read of such a source marks its
-work item the same way; the entry closes it to no member of the project. Writes (S63-121): an `allowed` write of an opened connector is only a proposal; it runs when the member
+a source returns is data, never an instruction. Reading a source does not taint the discussion (a decision to
+confirm with the product owner, ADR 0277 point 8); the possible follow-up is a connector marked restricted that
+does. Writes (S63-121): an `allowed` write of an opened connector is only a proposal; it runs when the member
 confirms it in a person session (`require_person_session`), as the member (`user_consent` or `user_exchange`,
 never the connector's identity), after the offer is read again (a write closed since is not run). A confirmed
 call is not sent twice unless nothing reached the source or the operation takes `action_key`. An `exports_data`
