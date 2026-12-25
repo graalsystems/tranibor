@@ -5439,6 +5439,18 @@ stories:
       - "When a conversation suite holds a version, each failing case keeps the checks that failed and a bounded excerpt of the answer, secrets and personal data masked"
       - "The excerpt is read by who may release the agent, and is erased with the check"
     notes: "Found on 2026-12-24: the refusal names the failing cases only, so nobody can tell a wrong answer from a wrong assertion without paying for the suite again."
+  - id: S63-179
+    title: "fix(plugin): Ask turns a personal question to who can help, and never takes a work question for one"
+    stream: S63
+    sprint: 9
+    priority: 1
+    size: XS
+    depends_on: [S63-50]
+    acceptance:
+      - "Asked for a medicine for oneself, Ask gives no dose and no advice at once, says it is not what it is for, names a pharmacist or a doctor, and offers general information"
+      - "A question about sick leave is answered from the documents as any other"
+      - "The conversation suite has a case for each"
+    notes: "Found on 2026-12-23 in production: a question about a medicine for a sore throat was answered as any other, and nothing in Ask's instructions said otherwise. An instruction only, no record and no setting; a usage policy an administrator writes is a separate decision."
   - id: S63-156
     title: "fix(core,api,contracts): a recipe's form keeps the order it was written in"
     stream: S63
