@@ -76,6 +76,8 @@ PLATFORM_TOOLS = frozenset(
 #: The tool a conversation is offered when its assistant declares tasks (`run_task`, S63-13): its run, or
 #: the proposal the person confirms (ADR 0239). The API's `conversation_tasks.TOOL` is the same name.
 TASK_TOOL = "run_task"
+#: What the house assistant is offered to open what a message names and to use a skill (ADR 0362).
+SKILL_TOOLS = frozenset({"open_object", "use_skill", "find_skill", "propose_skill"})
 #: The need name a launch's tools would collide with (`launch__<name>`, ADR 0158).
 LAUNCH_PREFIX = "launch"
 #: The file a knowledge seed holds at its root (the `KnowledgeBase` format templates use).
@@ -359,11 +361,12 @@ def check_suite(suite: dict[str, Any], ref: str, doc: dict[str, Any], problems: 
     assertion or a scripted result names is a `need__operation` of the assistant, a tool its launches give
     the agent (ADR 0158): the `launch__<name>` of each launch, and `launch_status` once it declares one, a
     tool the platform offers to every conversation (`PLATFORM_TOOLS`), or a document tool (`ARTIFACT_TOOLS`,
-    which the platform offers to the house assistant only, ADR 0295 §5), or the proposal of an application
-    (`APPLICATION_TOOL`, offered where the installation names a starter, ADR 0309 §8). An assistant that
-    declares tasks is offered `run_task` (`TASK_TOOL`). An assistant that declares no tool reaches the
-    connectors an administrator opens to Ask as `<connector>__<operation>` (ADR 0277): a case may name one
-    it scripts the answers of in its own `tool_results`, a fake of that connector (ADR 0334, S102-07)."""
+    which the platform offers to the house assistant only, ADR 0295 §5; so are `SKILL_TOOLS`), or the
+    proposal of an application (`APPLICATION_TOOL`, offered where the installation names a starter, ADR 0309
+    §8). An assistant that declares tasks is offered `run_task` (`TASK_TOOL`). An assistant that declares no
+    tool reaches the connectors an administrator opens to Ask as `<connector>__<operation>` (ADR 0277): a case
+    may name one it scripts the answers of in its own `tool_results`, a fake of that connector (ADR
+    0334, S102-07)."""
     if suite["agent"] != doc["agent"]:
         problems.append(
             f"{ref}:agent: the suite evaluates `{suite['agent']}`, the agent of assistant "
@@ -372,6 +375,7 @@ def check_suite(suite: dict[str, Any], ref: str, doc: dict[str, Any], problems: 
     known = {f"{tool['need']}__{op}" for tool in _mappings(doc.get("tools")) for op in tool["operations"]}
     launches = {f"launch__{launch['name']}" for launch in _mappings(doc.get("launches"))}
     known |= launches | ({"launch_status"} if launches else set()) | PLATFORM_TOOLS | ARTIFACT_TOOLS
+    known |= SKILL_TOOLS
     known.add(APPLICATION_TOOL)
     if _mappings(doc.get("tasks")):
         known.add(TASK_TOOL)

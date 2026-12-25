@@ -12,11 +12,12 @@ a folder with a `SKILL.md` that says when to use it, and the files it brings. An
 the skill reads it when the task calls for it.
 
 **What you will be able to do:** write a skill, add it to your organisation from a zip or a git
-repository, publish its next versions, and give it to an agent.
+repository, publish its next versions, and give it to an agent; keep a skill for a project or for yourself, and share it.
 
 **Before you start:**
 
-- the right to manage your organisation's library (an organisation administrator);
+- for the organisation's library, the right to manage it (an organisation administrator). A skill of your own needs no
+  right, and an owner of a project writes its skills;
 - an agent to give the skill to: see [Build an agent](agents.md).
 
 :::note A skill grants nothing
@@ -112,6 +113,43 @@ In the agent's page, section **Skills**, add `release-notes-style`; or in the ag
 Add `"version": 2` to pin one version. At run time the runner lays the skill's files where the
 agent's backend reads skills (for Claude Code, `.claude/skills/`) and checks their digest first.
 
+## A skill for a project, or for you
+
+The library is your organisation's. A skill can also belong to a project or to one person. Ask uses it in a discussion
+([Start from a gesture or a skill](../use/assistants.md#start-from-a-gesture-or-a-skill)); an agent cannot carry it until it is
+shared with the organisation.
+
+| Whose | Who reads it | Who writes it |
+| --- | --- | --- |
+| **Mine** | you alone: an administrator sees how many personal skills exist, never what they hold | you |
+| **A project's** | whoever reads the project. `/` lists it in every discussion; Ask picks it by itself only in one about that project | an owner of the project |
+| **Organisation** | every member | an organisation administrator |
+
+**Write one:**
+
+1. In the sidebar, **Skills**, choose **Mine** or **A project's**, then **New skill**.
+2. Give its **Name** and **When to use it**. Ask reads that sentence to decide whether the skill fits, so name the
+   occasion: "Use it whenever you write or review release notes".
+3. Write the **Instructions**, then press **Create the skill**. You can also write the `SKILL.md` file yourself, or upload
+   a zip.
+4. Press **Try it in Ask**: a new discussion opens with the skill named in the box.
+
+**New version** publishes the next one; versions never change. **Archive** keeps the skill and stops offering it.
+
+The review gate is the same, with one difference: a version rated `high` is **refused** and the page shows what was
+found. Nobody reviews it. An administrator may publish such a skill in the library, where a second administrator reads it.
+
+**Share one:** on its page, under **Share**, choose the organisation or a project. If you may write skills there, it is
+shared at once. Otherwise your request waits under **Requests to share**, and somebody who may write there accepts it, or
+refuses it with a reason. Sharing copies the latest version: yours stays yours, and a later change is shared again.
+
+A personal skill is deleted thirty days after its owner leaves the organisation: nobody reads it meanwhile, and an owner
+who comes back finds it. A project's is deleted with the project. A copy already shared stays.
+
+**Decide for your organisation:** an administrator opens **Admin** > **Ask**, card **Skills**. One switch says whether
+projects and people have their own skills, the other whether Ask picks a skill by itself. Both are on. Switched off,
+what exists is kept and no longer offered.
+
 ## What can go wrong
 
 | Message | Why | Fix |
@@ -121,6 +159,7 @@ agent's backend reads skills (for Claude Code, `.claude/skills/`) and checks the
 | `a skill declares no permission (allowed-tools)` | the front matter has `allowed-tools` | remove it; grant tools on the agent |
 | `` SKILL.md is named `x`, the skill `y` `` | a new version whose `name` differs | keep the same `name` |
 | `422` with `skill.slug_reserved` | `library` and `catalogue` are reserved names | rename the skill |
+| **Not published**, with a list | a version of a project's or a personal skill was rated `high` | remove what the list names, or ask an administrator to publish it in the library |
 | `409`, *already exists* | creating a skill whose name is taken | publish its next version instead |
 | `409`, `egress_required` (git import) | the repository's host is not open | an administrator allows it in the same step |
 
