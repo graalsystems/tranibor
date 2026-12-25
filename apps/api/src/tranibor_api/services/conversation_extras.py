@@ -168,12 +168,14 @@ async def conversation_extras(
     from .conversation_documents import offered as offered_artifacts
     from .conversation_platform import offered as offered_platform
     from .conversation_project_proposals import offered as offered_project_proposals
+    from .conversation_skill_proposals import offered as offered_skill_proposal
     from .conversation_work_items import offered as offered_work_item
 
     extras.platform = {
         **offered_platform(record),
         **await offered_work_item(session, record),
         **await offered_project_proposals(session, record),
+        **await offered_skill_proposal(session, record),
         **await offered_drafts(session, record),
         **await offered_applications(session, record),
     }
