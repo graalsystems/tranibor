@@ -1873,14 +1873,53 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.automationGrants.stateValue.expired": "Expirée", // lang: fr-ok
   "admin.automationGrants.stateValue.revoked": "Révoquée", // lang: fr-ok
   "admin.automationGrants.revoke": "Révoquer", // lang: fr-ok
-  "admin.automationGrants.constrained": "{name} (arguments bornés)", // lang: fr-ok
   "admin.automationGrants.noneGrantable":
     "Aucun connecteur ne répond sous sa seule identité : il n'y a rien à accorder.", // lang: fr-ok
   "admin.automationGrants.formTitle": "Accorder des lectures", // lang: fr-ok
   "admin.automationGrants.pickConnector": "Choisir un connecteur", // lang: fr-ok
   "admin.automationGrants.constraintFor": "Contrainte d'arguments de {name}", // lang: fr-ok
-  "admin.automationGrants.constraintHint":
-    "Schéma JSON facultatif que les arguments doivent aussi respecter (arguments : {names})", // lang: fr-ok
+  "admin.automationGrants.search": "Rechercher une opération", // lang: fr-ok
+  "admin.automationGrants.noMatch": "Aucune opération ne correspond.", // lang: fr-ok
+  "admin.automationGrants.noDescription": "Sans description", // lang: fr-ok
+  "admin.automationGrants.undescribed": "Cette opération n'a pas de description : demandez à qui gère le connecteur ce qu'elle renvoie", // lang: fr-ok
+  "admin.automationGrants.limits.title": "Limiter ce qu'on peut lui demander", // lang: fr-ok
+  "admin.automationGrants.limits.leftOut": "Un appel qui omet un argument limité est refusé. Un argument sans limite peut prendre n'importe quelle valeur.", // lang: fr-ok
+  "admin.automationGrants.limits.reading": "Lecture des arguments…", // lang: fr-ok
+  "admin.automationGrants.limits.unreadable": "Les arguments n'ont pas pu être lus. Limitez-les sous Avancé, ou choisissez de nouveau le connecteur.", // lang: fr-ok
+  "admin.automationGrants.limits.noArgument": "Cette opération ne déclare aucun argument.", // lang: fr-ok
+  "admin.automationGrants.limits.advancedOnly": "Ne peut être limité que sous Avancé.", // lang: fr-ok
+  "admin.automationGrants.limits.modeOf": "Limite de {name} pour {operation}", // lang: fr-ok
+  "admin.automationGrants.limits.modeNone": "Aucune limite", // lang: fr-ok
+  "admin.automationGrants.limits.modeValues": "Exactement ces valeurs", // lang: fr-ok
+  "admin.automationGrants.limits.modeRange": "Entre un minimum et un maximum", // lang: fr-ok
+  "admin.automationGrants.limits.modeTrue": "Doit être vrai", // lang: fr-ok
+  "admin.automationGrants.limits.modeFalse": "Doit être faux", // lang: fr-ok
+  "admin.automationGrants.limits.valuesOf": "Valeurs de {name} pour {operation}", // lang: fr-ok
+  "admin.automationGrants.limits.onePerLine": "Une valeur par ligne", // lang: fr-ok
+  "admin.automationGrants.limits.min": "Minimum", // lang: fr-ok
+  "admin.automationGrants.limits.max": "Maximum", // lang: fr-ok
+  "admin.automationGrants.limits.minOf": "Minimum de {name} pour {operation}", // lang: fr-ok
+  "admin.automationGrants.limits.maxOf": "Maximum de {name} pour {operation}", // lang: fr-ok
+  "admin.automationGrants.limits.advanced": "Avancé : la règle en JSON Schema", // lang: fr-ok
+  "admin.automationGrants.limits.handWritten": "La règle sous Avancé a été écrite à la main : les champs ne peuvent pas la montrer. Elle est gardée telle quelle. Videz-la pour utiliser les champs.", // lang: fr-ok
+  "admin.automationGrants.limits.badJson": "La règle sous Avancé n'est pas un JSON valide. Corrigez-la ou videz-la.", // lang: fr-ok
+  "admin.automationGrants.limits.warning": "Aucune limite : ils peuvent lire tout ce que cette opération renvoie.", // lang: fr-ok
+  "admin.automationGrants.limits.noValue": "{name} : donnez une valeur pour {argument}, ou choisissez « Aucune limite ».", // lang: fr-ok
+  "admin.automationGrants.limits.notNumber": "{name} : {argument} attend un nombre, avec un point pour les décimales.", // lang: fr-ok
+  "admin.automationGrants.limits.notInteger": "{name} : {argument} attend un nombre entier.", // lang: fr-ok
+  "admin.automationGrants.limits.emptyRange": "{name} : le minimum de {argument} dépasse son maximum.", // lang: fr-ok
+  "admin.automationGrants.limits.none": "aucune limite", // lang: fr-ok
+  "admin.automationGrants.limits.custom": "une règle particulière", // lang: fr-ok
+  "admin.automationGrants.limits.showRule": "Voir la règle de {name}", // lang: fr-ok
+  "admin.automationGrants.limits.only": "uniquement {limits}", // lang: fr-ok
+  "admin.automationGrants.limits.and": " et ", // lang: fr-ok
+  "admin.automationGrants.limits.or": " ou ", // lang: fr-ok
+  "admin.automationGrants.limits.equals": "{name} = {values}", // lang: fr-ok
+  "admin.automationGrants.limits.between": "{name} entre {min} et {max}", // lang: fr-ok
+  "admin.automationGrants.limits.atLeast": "{name} au moins {min}", // lang: fr-ok
+  "admin.automationGrants.limits.atMost": "{name} au plus {max}", // lang: fr-ok
+  "admin.automationGrants.limits.true": "vrai", // lang: fr-ok
+  "admin.automationGrants.limits.false": "faux", // lang: fr-ok
   "admin.automationGrants.members": "Membres", // lang: fr-ok
   "admin.automationGrants.groups": "Groupes", // lang: fr-ok
   "admin.automationGrants.reason": "Pourquoi", // lang: fr-ok

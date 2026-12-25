@@ -9,6 +9,9 @@
 export const SAME_IN_FRENCH: ReadonlySet<string> = new Set<string>([
   "shell.nav.notifications",
   "admin.home.agents",
+  "admin.automationGrants.limits.equals",
+  "admin.automationGrants.limits.min",
+  "admin.automationGrants.limits.max",
   "partsA.knowledgeExternal.sources",
   "partsA.knowledgeHealth.eval.questions.one",
   "partsA.knowledgeHealth.eval.questions.many",
