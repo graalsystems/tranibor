@@ -14,6 +14,7 @@ import { AgentCatalogue } from "@/components/agents/catalogue";
 import { ChannelBadges } from "@/components/agents/channels";
 import { LifecycleBadges } from "@/components/agents/lifecycle";
 import { ScopeBadge, ScopeFilter } from "@/components/agents/governance";
+import { PromotionsWaiting } from "@/components/agents/promotion";
 import {
   versionSummary,
   scopeLabel,
@@ -402,6 +403,7 @@ function Agents() {
         }
       />
       <Glossary ici="agents" />
+      <PromotionsWaiting org={org} />
       {outcome && <BulkOutcomeNote outcome={outcome} testId="agents-bulk-outcome" />}
       {agents.error ? (
         <ErrorNote>{String(agents.error)}</ErrorNote>

@@ -25,6 +25,9 @@ export const SAME_IN_FRENCH: ReadonlySet<string> = new Set<string>([
   "partsA.knowledgeExternal.documents",
   "partsA.knowledgeExternal.sections",
   "partsA.picker.suggestions",
+  // A personal agent's promotion (S105-18, ADR 0348 §13): the same words in French.
+  "agents.promotion.title",
+  "agents.promotion.message",
   "agents.page.runtimeKind.code",
   "agents.page.runtimeKind.prompt",
   "agents.rules.level.agent",

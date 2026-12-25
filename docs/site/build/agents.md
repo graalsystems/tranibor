@@ -212,6 +212,19 @@ the SDK to using the agent in a workflow, is its own page:
   Console: **New agent**, *Or a hosted agent (image or zip)*. See the
   [hosted agents reference](../../hosted-agents.md).
 
+## Share a personal agent
+
+A personal agent is yours: others do not run it, and an organisation administrator reads it only for
+audit, each read recorded. To share it, ask for its promotion from its page (**Promotion**,
+*Promote to*): to the organisation, or to a project, with a message for whoever decides. The request
+is for its latest version.
+
+An organisation administrator decides a promotion to the organisation or to any project; a project's
+owner decides one to their project. The request waits on the agent's page, and the agents registry
+lists the ones that wait for you. Whoever decides reads the agent first, accepts (the agent moves) or
+refuses with a reason the owner sees on the page. A new version published while the request waits makes
+it stale: accepting it is refused, ask again. Until it is decided, you may withdraw it.
+
 ## What can go wrong
 
 | Symptom | Why | Fix |

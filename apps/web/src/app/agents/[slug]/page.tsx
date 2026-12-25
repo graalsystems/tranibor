@@ -32,6 +32,7 @@ import { AgentComposition } from "@/components/agents/composition";
 import { AgentContents } from "@/components/agents/contents-view";
 import { DefinitionView } from "@/components/agents/definition-view";
 import { AgentDetailsCard } from "@/components/agents/details";
+import { PromotionPanel } from "@/components/agents/promotion";
 import { History } from "@/components/agents/history";
 import {
   BUILD_POLL_MS,
@@ -243,6 +244,7 @@ export default function AgentPage({
               </Card>
             </div>
           )}
+          <PromotionPanel org={org} agent={a} />
           <AgentMetrics org={org} slug={slug} />
           {/* The organisation's report narrowed to this agent, in every project (S64-07). */}
           <TokensAndCostPanel

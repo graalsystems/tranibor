@@ -68,6 +68,10 @@ import type {
   AgentWatchPut,
   AgentNotificationList,
   AgentNotificationsRead,
+  AgentPromotionAsk,
+  AgentPromotionRefusal,
+  AgentPromotionRequest,
+  AgentPromotionRequestList,
   AgentScopeChange,
   RemoteAgentDiscovery,
   RemoteCredential,
@@ -1384,6 +1388,28 @@ export const api = {
     request<Agent>(`/orgs/${org}/agents/${slug}/scope`, {
       method: "POST",
       body: JSON.stringify(body),
+    }),
+  /** The owner of a personal agent asks for it to be promoted (ADR 0348 §13). */
+  askAgentPromotion: (org: string, slug: string, body: AgentPromotionAsk) =>
+    request<AgentPromotionRequest>(`/orgs/${org}/agents/${slug}/promotion-requests`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  /** The promotions the caller asked for, decided, or decides now. */
+  agentPromotionRequests: (org: string, status?: AgentPromotionRequest["status"]) =>
+    request<AgentPromotionRequestList>(
+      `/orgs/${org}/agent-promotion-requests${status ? `?status=${status}` : ""}`,
+    ),
+  acceptAgentPromotion: (org: string, id: string) =>
+    request<Agent>(`/orgs/${org}/agent-promotion-requests/${id}/accept`, { method: "POST" }),
+  refuseAgentPromotion: (org: string, id: string, body: AgentPromotionRefusal) =>
+    request<AgentPromotionRequest>(`/orgs/${org}/agent-promotion-requests/${id}/refuse`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  withdrawAgentPromotion: (org: string, id: string) =>
+    request<AgentPromotionRequest>(`/orgs/${org}/agent-promotion-requests/${id}/withdraw`, {
+      method: "POST",
     }),
   updateAgent: (org: string, slug: string, body: AgentPatch) =>
     request<Agent>(`/orgs/${org}/agents/${slug}`, {
