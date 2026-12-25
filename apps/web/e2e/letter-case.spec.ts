@@ -57,6 +57,7 @@ const PAGES = [
   "/account",
   "/admin",
   "/admin/settings",
+  "/admin/models/requests",
   "/admin/policy-ceiling",
   "/admin/artifacts",
   "/connectors/installed",

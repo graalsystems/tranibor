@@ -54,6 +54,12 @@ When the gateway refuses the key because it is spent, the run ends with the reas
 item goes to a person (the workflow's `on_budget_exceeded` state, usually **Needs a human**). A stage
 stopped on budget is **never retried on its own**: a retry would mint a fresh key.
 
+## Who may use a model
+
+An organisation administrator enables a model for everyone, or for some projects only, on the model's page
+(**Administration > Models**, *Enabled for*). Members' requests for a model wait in the **Requests** tab of the
+same page: approve one for its project or for everyone, or refuse it with a reason.
+
 ## Change a project's policy
 
 1. Open the project's **Settings › Guardrails**.

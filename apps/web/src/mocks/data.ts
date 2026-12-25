@@ -131,6 +131,7 @@ import { parseRule, type PermissionsIn, ruleText } from "@/lib/permission-rules"
 import { readSandboxNetwork } from "@/lib/policy-network";
 import { journeyInProgress, journeyFinished, journeyOf } from "./journey";
 import { egressApi } from "./egress";
+import { adminModelRequestsApi } from "./admin-model-requests";
 import { mcpRequestsApi } from "./mcp-requests";
 import { lentSubscriptionsApi } from "./lent-subscriptions";
 import { codeSessionsApi, mockCodeSessionCosts } from "./code-sessions";
@@ -2375,6 +2376,8 @@ const CATALOGUE_EXTRA: ModelCatalogue["entries"] = [
   },
   {
     id: "mc-agg-2",
+    // S106-43: not enabled, granted to one project.
+    granted_projects: ["billing-api"],
     model_name: "openrouter/acme/bare-model",
     display_name: "Bare model",
     source: "gateway",
@@ -5988,6 +5991,9 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
     const asked = (body ?? {}) as { q?: string; limit?: number };
     return mockSearch(asked.q ?? "", asked.limit ?? 5) as T;
   }
+  // S106-43: the requests for a model and their decisions (ADR 0384).
+  const modelAsks = adminModelRequestsApi(method, path, body, modelCatalogue);
+  if (modelAsks !== undefined) return modelAsks as T;
   if (method !== "GET") return { ok: true } as T;
   const [route] = path.split("?");
   if (/^\/orgs\/[^/]+\/models$/.test(route ?? "")) return modelCatalogue as T;
