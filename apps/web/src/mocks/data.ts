@@ -134,6 +134,7 @@ import { egressApi } from "./egress";
 import { mcpRequestsApi } from "./mcp-requests";
 import { lentSubscriptionsApi } from "./lent-subscriptions";
 import { codeSessionsApi, mockCodeSessionCosts } from "./code-sessions";
+import { usageApi } from "./usage";
 import { dataPolicyApi, demoDataPolicyMode } from "./data-policy";
 import { providersApi } from "./providers";
 import { MOCK_INSTALLATIONS, activityApi } from "./activity";
@@ -1215,7 +1216,7 @@ type MockLine = {
   assistant?: string;
 };
 const FX_EUR = 0.92;
-export const mockLedger: MockLine[] = Array.from({ length: 45 }, (_, i) => i).flatMap((daysAgo) => [
+const mockLedgerDay = (daysAgo: number): MockLine[] => [
   { daysAgo, usd: 1.5 + (daysAgo % 5) * 0.4, kind: "model" as const, model: "claude-sonnet", agent: "coordinator", workflow: "delivery", item: "BILL-12", project: "billing-api", stage: "implement" },
   { daysAgo, usd: 0.8 + (daysAgo % 3) * 0.3, kind: "model" as const, model: "claude-haiku", agent: "reviewer", workflow: "delivery", item: "BILL-14", project: "billing-api", stage: "review" },
   ...(daysAgo % 4 === 0
@@ -1245,7 +1246,18 @@ export const mockLedger: MockLine[] = Array.from({ length: 45 }, (_, i) => i).fl
   ...(daysAgo % 5 === 0
     ? [{ daysAgo, usd: 0.7, kind: "model" as const, model: "claude-sonnet", agent: "analyst-agent", workflow: "—", item: "—", project: "—", stage: "—", assistant: "inst-analyst" }]
     : []),
-]);
+];
+export const mockLedger: MockLine[] = Array.from({ length: 45 }, (_, i) => i).flatMap(mockLedgerDay);
+
+/** What the demo's models cost from `start` to `end`, days counted in UTC as the spend page does (ADR 0383). */
+export function mockModelSpend(start: Date, end: Date): number {
+  const day = 86_400_000;
+  const last = Math.floor(now.getTime() / day);
+  let total = 0;
+  for (let at = Math.floor(start.getTime() / day); at * day < end.getTime() && at <= last; at += 1)
+    for (const line of mockLedgerDay(last - at)) if (line.kind === "model") total += line.usd;
+  return Math.round(total * 100) / 100;
+}
 
 export function mockCostReport(path: string): CostReport {
   const query = new URLSearchParams(path.split("?")[1] ?? "");
@@ -4963,6 +4975,9 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
   // The organisation's code sessions and their revocation (ADR 0344).
   const codeSessions = codeSessionsApi(method, path, body);
   if (codeSessions !== undefined) return codeSessions as T;
+  // The organisation's usage by month, and every organisation's (ADR 0383).
+  const usage = method === "GET" ? usageApi(path, mockOrg, mockModelSpend) : undefined;
+  if (usage !== undefined) return usage as T;
   // What is running, and stopping it (S64-06): the list, a run's cancel, an agent's stop.
   const activity = activityApi(method, path, body);
   if (activity !== undefined) return activity as T;

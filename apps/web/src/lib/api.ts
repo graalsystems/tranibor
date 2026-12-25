@@ -261,6 +261,8 @@ import type {
   CrossBackendReport,
   DoraReport,
   ProjectHealth,
+  PlatformUsage,
+  UsageReport,
   Edition,
   Integrations,
   Procedure,
@@ -3821,6 +3823,16 @@ export const api = {
     }),
   orgCostsCsvUrl: (org: string, groupBy = "day", filtre: CostFilter = {}) =>
     `${API_BASE}/orgs/${org}/costs.csv${query({ group_by: groupBy, ...compact(filtre) })}`,
+  /** People active and agents at work, by UTC month (ADR 0383): the organisation's administrators only. */
+  orgUsage: (org: string, months: number) =>
+    request<UsageReport>(`/orgs/${org}/usage${query({ months: String(months) })}`),
+  orgUsageCsvUrl: (org: string, months: number) =>
+    `${API_BASE}/orgs/${org}/usage.csv${query({ months: String(months) })}`,
+  /** The same report for every organisation: platform administrators only. */
+  platformUsage: (months: number) =>
+    request<PlatformUsage>(`/platform/usage${query({ months: String(months) })}`),
+  platformUsageCsvUrl: (months: number) =>
+    `${API_BASE}/platform/usage.csv${query({ months: String(months) })}`,
   dora: (id: string, env = "prod") =>
     request<DoraReport>(
       `/projects/${qualify(id)}/metrics/dora${query({ env })}`,

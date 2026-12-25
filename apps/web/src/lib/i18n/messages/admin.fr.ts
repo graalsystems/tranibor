@@ -1910,6 +1910,77 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.home.about.dataRetention": "Ce qui est gardé dans la base, et combien de temps", // lang: fr-ok
   "admin.home.about.githubApp": "L'application au nom de laquelle l'instance agit", // lang: fr-ok
   "admin.home.about.edition": "Licence et fonctions incluses", // lang: fr-ok
+  "admin.usage.intro":
+    "Combien de personnes ont été actives et combien d'agents ont travaillé en même temps, par mois UTC. Une personne est active quand elle écrit à un assistant ou lance un travail ; lire, approuver et se connecter ne comptent pas. Des nombres seulement, jamais un nom.", // lang: fr-ok
+  "admin.usage.thisOrg": "Cette organisation", // lang: fr-ok
+  "admin.usage.everyOrg": "Toutes les organisations", // lang: fr-ok
+  "admin.usage.forbidden": "Seul un administrateur de cette organisation peut lire son usage.", // lang: fr-ok
+  "admin.usage.period": "Période", // lang: fr-ok
+  "admin.usage.lastMonths": "{n} derniers mois", // lang: fr-ok
+  "admin.usage.csv": "Télécharger le CSV", // lang: fr-ok
+  "admin.usage.reading": "l'usage", // lang: fr-ok
+  "admin.usage.back": "Retour à toutes les organisations", // lang: fr-ok
+  "admin.usage.noOrg": "Organisation introuvable.", // lang: fr-ok
+  "admin.usage.byMonth": "Mois par mois", // lang: fr-ok
+  "admin.usage.month": "Mois", // lang: fr-ok
+  "admin.usage.organisation": "Organisation", // lang: fr-ok
+  "admin.usage.detail": "Détail d'un mois", // lang: fr-ok
+  "admin.usage.state.open": "En cours", // lang: fr-ok
+  "admin.usage.state.closing": "Clôture en cours", // lang: fr-ok
+  "admin.usage.state.closed": "Définitif", // lang: fr-ok
+  "admin.usage.state.unknown": "Non enregistré", // lang: fr-ok
+  "admin.usage.partial": "Partiel", // lang: fr-ok
+  "admin.usage.unknownNote": "L'activité n'était pas enregistrée ce mois-là : il n'y a pas de chiffre. Cela ne veut pas dire que personne n'était actif.", // lang: fr-ok
+  "admin.usage.unborn": "L'organisation n'existait pas encore.", // lang: fr-ok
+  "admin.usage.closingNote": "Le mois est terminé ; ses chiffres deviennent définitifs deux jours après sa fin.", // lang: fr-ok
+  "admin.usage.since.partial":
+    "Les personnes sont enregistrées depuis le {date} : celles qui n'ont été actives qu'avant cette date manquent. Les agents, le travail et les dépenses couvrent tout le mois.", // lang: fr-ok
+  "admin.usage.since.born": "L'organisation a été créée le {date}.", // lang: fr-ok
+  "admin.usage.boundOne":
+    "{n} exécution a attendu la réponse d'une personne. Cette attente n'est pas enregistrée à part : le pic et les heures d'agent sont donc des maximums.", // lang: fr-ok
+  "admin.usage.boundMany":
+    "{n} exécutions ont attendu la réponse d'une personne. Cette attente n'est pas enregistrée à part : le pic et les heures d'agent sont donc des maximums.", // lang: fr-ok
+  "admin.usage.people": "Personnes actives", // lang: fr-ok
+  "admin.usage.peakLong": "Agents en même temps, au pic", // lang: fr-ok
+  "admin.usage.peak": "Pic d'agents", // lang: fr-ok
+  "admin.usage.peakAt": "Pic atteint", // lang: fr-ok
+  "admin.usage.reached": "Atteint le {when}", // lang: fr-ok
+  "admin.usage.noAgent": "Aucun agent n'a travaillé", // lang: fr-ok
+  "admin.usage.hours": "Heures d'agent", // lang: fr-ok
+  "admin.usage.spend": "Dépenses de modèles", // lang: fr-ok
+  "admin.usage.doors": "Personnes actives par porte d'entrée", // lang: fr-ok
+  "admin.usage.doorsNoteOne":
+    "Une personne passée par deux portes compte dans les deux : leur somme ne fait pas le total de {n} personne active. Les messages écrits dans un canal de discussion ne sont pas comptés.", // lang: fr-ok
+  "admin.usage.doorsNoteMany":
+    "Une personne passée par deux portes compte dans les deux : leur somme ne fait pas le total de {n} personnes actives. Les messages écrits dans un canal de discussion ne sont pas comptés.", // lang: fr-ok
+  "admin.usage.door.console": "Console", // lang: fr-ok
+  "admin.usage.door.embed": "Assistant intégré à un site", // lang: fr-ok
+  "admin.usage.door.cli": "Ligne de commande", // lang: fr-ok
+  "admin.usage.door.editor": "Éditeur", // lang: fr-ok
+  "admin.usage.door.code_session": "Session de code", // lang: fr-ok
+  "admin.usage.door.api": "Jeton d'API", // lang: fr-ok
+  "admin.usage.door.mcp": "Son propre assistant IA (MCP)", // lang: fr-ok
+  "admin.usage.departments": "Personnes actives par service", // lang: fr-ok
+  "admin.usage.noDepartment": "Sans service", // lang: fr-ok
+  "admin.usage.otherDepartments": "Services plus petits, ensemble", // lang: fr-ok
+  "admin.usage.departmentsNote": "Un service de moins de {n} personnes actives n'est pas nommé.", // lang: fr-ok
+  "admin.usage.withheld": "Les personnes des services plus petits sont moins de {n} au total : leur nombre n'est pas donné.", // lang: fr-ok
+  "admin.usage.nobody": "Personne n'a été actif.", // lang: fr-ok
+  "admin.usage.work": "Tâches terminées, par origine", // lang: fr-ok
+  "admin.usage.origin": "Origine", // lang: fr-ok
+  "admin.usage.origin.finding": "Un constat", // lang: fr-ok
+  "admin.usage.origin.digest": "Une synthèse de constats", // lang: fr-ok
+  "admin.usage.origin.person": "Une personne", // lang: fr-ok
+  "admin.usage.origin.automation": "Une automatisation", // lang: fr-ok
+  "admin.usage.origin.derived": "Une autre tâche", // lang: fr-ok
+  "admin.usage.origin.other": "Autre", // lang: fr-ok
+  "admin.usage.ending.delivered": "Livrées", // lang: fr-ok
+  "admin.usage.ending.declined": "Refusées", // lang: fr-ok
+  "admin.usage.ending.cancelled": "Annulées", // lang: fr-ok
+  "admin.usage.total": "Total", // lang: fr-ok
+  "admin.usage.noTotal":
+    "Pas de total : une personne peut être active dans deux organisations, et leurs pics n'ont pas lieu au même instant.", // lang: fr-ok
+  "admin.home.about.usage": "Personnes actives et agents au travail, par mois", // lang: fr-ok
   "admin.settings.runRules": "Règles des exécutions", // lang: fr-ok
   "admin.settings.identifier": "Identifiant", // lang: fr-ok
   "admin.settings.save": "Enregistrer les réglages", // lang: fr-ok
