@@ -67,7 +67,7 @@ async def test_issue_agent_ready_becomes_a_green_pr(platform: Platform, worker: 
     platform.adapters.scm.set_diff(
         "northwind/billing-api",
         "main",
-        "choregos/123",
+        "tranibor/123",
         [("src/orders/total.py", 24, 6), ("tests/orders/test_total.py", 38, 0)],
     )
     for result in (
@@ -85,7 +85,7 @@ async def test_issue_agent_ready_becomes_a_green_pr(platform: Platform, worker: 
         StageResult(
             status=StageStatus.DONE,
             summary="credit notes deducted from the total",
-            artifacts={"branch": "choregos/123", "commits": ["fix(orders): credit notes"]},
+            artifacts={"branch": "tranibor/123", "commits": ["fix(orders): credit notes"]},
             evidence=evidence(),
             findings=[
                 {

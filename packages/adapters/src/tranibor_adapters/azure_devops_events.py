@@ -8,15 +8,16 @@ reference is silent on a field (where the commit of a run-state event sits), sev
 
 A delivery's `project_slug` is the lower-cased team project, as the Boards route's is without a
 connector; the API routes a delivery to the project whose Azure Repos or Pipelines connector holds that
-team project. The work item is `choregos/<id>` in the branch name, the id of the Azure Boards work item.
+team project. The work item is `tranibor/<id>` in the branch name (`work_item_number`), the id of the
+Azure Boards work item.
 """
 
 from __future__ import annotations
 
-import re
 from typing import Any
 
 from tranibor_contracts import InboundEvent
+from tranibor_contracts.delivery import work_item_number
 
 from .forge_events import (
     CI_FAILED,
@@ -30,7 +31,6 @@ from .forge_events import (
 )
 
 SOURCE = "azure-devops"
-BRANCH_KEY_RE = re.compile(r"choregos/(?P<number>\d+)")
 _REF = "refs/heads/"
 
 
@@ -52,8 +52,7 @@ def branch_of(ref: Any) -> str:
 
 
 def work_item_of(branch: str) -> str | None:
-    match = BRANCH_KEY_RE.search(branch or "")
-    return match.group("number") if match else None
+    return work_item_number(branch)
 
 
 def _at(obj: Any, *path: str) -> Any:

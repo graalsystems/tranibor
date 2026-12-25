@@ -23,7 +23,7 @@ async def test_a_number_taken_on_the_default_branch_is_refused(setup: Any) -> No
 
     payload = {"project_id": setup.project_id, "work_item_id": setup.work_item_id, "gates": [RULE]}
     scm = setup.adapters.scm
-    scm.set_diff(REPOSITORY, "main", "choregos/123", [("docs/adr/0042-rls.md", 16, 0)])
+    scm.set_diff(REPOSITORY, "main", "tranibor/123", [("docs/adr/0042-rls.md", 16, 0)])
     [free] = await evaluate_gates(payload)
     assert free["passed"] is True, free["detail"]
 
@@ -42,7 +42,7 @@ async def test_without_the_repository_listing_the_guard_refuses(setup: Any, monk
         raise RuntimeError("GitHub unreachable")
 
     monkeypatch.setattr(setup.adapters.scm, "list_files", down)
-    setup.adapters.scm.set_diff(REPOSITORY, "main", "choregos/123", [("docs/adr/0042-rls.md", 16, 0)])
+    setup.adapters.scm.set_diff(REPOSITORY, "main", "tranibor/123", [("docs/adr/0042-rls.md", 16, 0)])
     payload = {"project_id": setup.project_id, "work_item_id": setup.work_item_id, "gates": [RULE]}
     [blind] = await evaluate_gates(payload)
     assert blind["passed"] is False and "default branch unavailable" in blind["detail"]

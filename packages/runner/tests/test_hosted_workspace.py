@@ -26,7 +26,7 @@ from .test_hosted_step import IMAGE, _events, _hosted, _run
 
 pytestmark = pytest.mark.asyncio
 
-BRANCH = "choregos/1-total"
+BRANCH = "tranibor/1-total"
 
 
 def _working(stage_input: StageInput, workspace: str, **update: Any) -> StageInput:

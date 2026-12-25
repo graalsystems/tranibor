@@ -504,7 +504,7 @@ def test_a_closed_pr_is_merged_or_not_and_names_its_ticket_by_its_branch() -> No
     base = {"repository": {"full_name": REPO}, "sender": {"login": "bot"}}
     pr = {
         "number": 8,
-        "head": {"ref": "choregos/12-avoirs", "sha": "s"},
+        "head": {"ref": "tranibor/12-avoirs", "sha": "s"},
         "base": {"ref": "main"},
         "labels": [],
     }
@@ -543,7 +543,7 @@ def test_a_completed_check_suite_comes_up_with_its_prs() -> None:
         "check_suite": {
             "conclusion": "failure",
             "head_sha": "s",
-            "head_branch": "choregos/12-x",
+            "head_branch": "tranibor/12-x",
             "pull_requests": [{"number": 8}],
         },
     }
@@ -557,13 +557,13 @@ def test_without_the_software_delivery_plugin_a_pull_request_or_a_run_is_not_del
     """Their types are the plugin's (ADR 0181, C2 closed on 2026-11-23): where its extension is absent the
     webhook still delivers the issue events, and none of a pull request, a check suite or a workflow run."""
     base = {"repository": {"full_name": REPO}, "sender": {"login": "bot"}}
-    pr = {"number": 8, "head": {"ref": "choregos/12-x", "sha": "s"}, "base": {"ref": "main"}, "labels": []}
+    pr = {"number": 8, "head": {"ref": "tranibor/12-x", "sha": "s"}, "base": {"ref": "main"}, "labels": []}
     assert parse_github_event("pull_request", "d", {**base, "action": "opened", "pull_request": pr}) == []
     reviewed = {**base, "review": {"state": "approved"}, "pull_request": pr}
     assert parse_github_event("pull_request_review", "d", reviewed) == []
-    suite = {"conclusion": "success", "head_branch": "choregos/12-x", "pull_requests": []}
+    suite = {"conclusion": "success", "head_branch": "tranibor/12-x", "pull_requests": []}
     assert parse_github_event("check_suite", "d", {**base, "action": "completed", "check_suite": suite}) == []
-    run = {"id": 1, "conclusion": "success", "head_branch": "choregos/12-x"}
+    run = {"id": 1, "conclusion": "success", "head_branch": "tranibor/12-x"}
     assert parse_github_event("workflow_run", "d", {**base, "action": "completed", "workflow_run": run}) == []
     issue = {"number": 12, "title": "t", "labels": [], "state": "open"}
     (opened,) = parse_github_event("issues", "d", {**base, "action": "opened", "issue": issue})

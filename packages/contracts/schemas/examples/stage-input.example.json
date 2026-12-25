@@ -15,7 +15,7 @@
   "transition": { "id": "t-implement", "role": "implement", "from": "ready", "to": "in_progress",
     "outputs": ["branch", "commits"], "inputs": ["spec", "allowed_paths"] },
   "delivery": { "repo": { "url": "https://github.com/acme/billing-api.git", "base_branch": "main",
-    "work_branch": "choregos/123-avoirs-total", "clone_depth": 50 }, "commands": { "test": "make test" } },
+    "work_branch": "tranibor/123-avoirs-total", "clone_depth": 50 }, "commands": { "test": "make test" } },
   "agent": { "backend": "claude-code", "launch": { "command": ["claude-code-acp"], "env": {}, "files": {} } },
   "model": { "litellm_model": "anthropic/claude-sonnet-5", "base_url": "http://litellm.choregos-gateway:4000",
     "api_format": "openai", "params": { "temperature": 0 } },

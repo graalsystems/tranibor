@@ -94,7 +94,7 @@ def test_only_one_named_cilium_policy_is_proposed() -> None:
 
 
 def test_the_branch_names_the_work_item_only_in_its_own_repository() -> None:
-    assert branch_for("acme/gitops", "0123456789abcdef", "acme/gitops#42") == "choregos/42-netops-01234567"
+    assert branch_for("acme/gitops", "0123456789abcdef", "acme/gitops#42") == "tranibor/42-netops-01234567"
     assert branch_for("acme/gitops", "0123456789abcdef", "acme/billing#42") == "netops/0123456789ab"
     assert branch_for("acme/gitops", "0123456789abcdef", None) == "netops/0123456789ab"
 

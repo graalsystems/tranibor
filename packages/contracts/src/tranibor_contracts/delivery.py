@@ -29,11 +29,26 @@ from pydantic import (
     model_validator,
 )
 
+from . import wire
 from .approval import ApprovalRule
 from .workflow import Slug
 
 #: The plugin that owns the sections of this module.
 PLUGIN = "software-delivery"
+
+#: The prefix of the branch a work item's agents push to, when the repository's configuration states none.
+BRANCH_PREFIX = f"{wire.NAME}/"
+#: The work item's number in the name of its branch (`tranibor/123-slug`), for the trackers whose keys are
+#: numbers. The former `choregos/123-slug` stays read: a project keeps the prefix its configuration states,
+#: and every project created before the default moved states the former one.
+WORK_ITEM_BRANCH = re.compile(rf"(?:{wire.NAME}|{wire.FORMER_NAME})/(?P<number>\d+)")
+
+
+def work_item_number(branch: str | None) -> str | None:
+    """`123` for `tranibor/123-slug`, `None` for a branch that names no work item by its number."""
+    match = WORK_ITEM_BRANCH.search(branch or "")
+    return match.group("number") if match else None
+
 
 #: The most repositories one work item's scope holds (ADR 0275 §1): a stage input that lists more is refused.
 MAX_SCOPE = 10
@@ -348,7 +363,7 @@ class RepoConfig(_Section):
     #: The Git LFS objects a run downloads into its workspace (#3254): path patterns as `git lfs fetch
     #: --include` reads them, `*` for every one. Absent: none, the LFS files stay pointers.
     lfs_fetch: LfsPatterns | None = Field(default=None, exclude_if=_is_none)
-    branch_prefix: str = "choregos/"
+    branch_prefix: str = BRANCH_PREFIX
     test_command: str | None = None
     lint_command: str | None = None
     typecheck_command: str | None = None
@@ -740,6 +755,7 @@ def refuse_former_policy(data: Any) -> Any:
 
 
 __all__ = [
+    "BRANCH_PREFIX",
     "CEILING_FIELDS",
     "CHANGED_OUTPUTS",
     "CHANGE_KINDS",
@@ -750,6 +766,7 @@ __all__ = [
     "PLUGIN",
     "POLICY_FIELDS",
     "PROJECT_FIELDS",
+    "WORK_ITEM_BRANCH",
     "Access",
     "AppliedBound",
     "CeilingDelivery",
@@ -786,4 +803,5 @@ __all__ = [
     "repository_of",
     "stage_section",
     "without_commands",
+    "work_item_number",
 ]

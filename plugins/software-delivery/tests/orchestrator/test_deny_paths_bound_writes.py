@@ -60,7 +60,7 @@ async def test_scope_respected_fails_on_a_denied_path_inside_the_work_items_scop
     from tranibor_software_delivery.source_control import check_scope_violations
 
     setup.adapters.scm.set_diff(
-        REPOSITORY, "main", "choregos/123", [("src/orders/total.py", 20, 4), (GENERATED, 400, 0)]
+        REPOSITORY, "main", "tranibor/123", [("src/orders/total.py", 20, 4), (GENERATED, 400, 0)]
     )
     payload = {
         "project_id": setup.project_id,

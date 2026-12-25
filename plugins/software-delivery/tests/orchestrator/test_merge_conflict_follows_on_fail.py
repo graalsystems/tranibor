@@ -27,7 +27,7 @@ from tranibor_testkit.workers import worker_with
 pytestmark = pytest.mark.asyncio
 
 REPOSITORY = "northwind/billing-api"
-BRANCH = "choregos/123"
+BRANCH = "tranibor/123"
 
 
 def _ids(setup: Fixture) -> dict[str, Any]:

@@ -364,7 +364,7 @@
             },
             "branch_prefix": {
               "type": "string",
-              "default": "choregos/"
+              "default": "tranibor/"
             },
             "test_command": {
               "type": "string"
@@ -433,7 +433,7 @@
               },
               "branch_prefix": {
                 "type": "string",
-                "default": "choregos/"
+                "default": "tranibor/"
               },
               "test_command": {
                 "type": "string"

@@ -102,7 +102,7 @@ def _push(setup: Fixture) -> Any:
     """The fixer pushes: as on GitHub, the checks of the new commit go back to pending."""
     for pr in setup.adapters.scm.prs.values():
         pr.checks = []
-    return stage_result("flaky import fixed", artifacts={"branch": "choregos/123"})
+    return stage_result("flaky import fixed", artifacts={"branch": "tranibor/123"})
 
 
 def _outputs(**outputs: Any) -> Callable[[], Any]:
@@ -117,7 +117,7 @@ async def test_full_auto_a_red_ci_goes_through_the_fixer_then_merges(
         {
             "t-triage": _outputs(size="M", risk="low"),
             "t-refine": _outputs(spec_markdown="## Spec", allowed_paths=["src/orders/**", "tests/orders/**"]),
-            "t-implement": lambda: stage_result("done", artifacts={"branch": "choregos/123"}),
+            "t-implement": lambda: stage_result("done", artifacts={"branch": "tranibor/123"}),
             "t-verify": _outputs(),
             "t-review": _outputs(review_markdown="Fine.", verdict="approve"),
             "t-fix-ci": lambda: _push(setup),
@@ -149,7 +149,7 @@ async def test_advanced_writes_its_release_notes_before_the_pr_and_merges_withou
             "t-triage": _outputs(size="M", risk="low"),
             "t-refine": _outputs(spec_markdown="## Spec", allowed_paths=["src/orders/**", "tests/orders/**"]),
             "t-plan": _outputs(plan_markdown="1. credits"),
-            "t-implement": lambda: stage_result("done", artifacts={"branch": "choregos/123"}),
+            "t-implement": lambda: stage_result("done", artifacts={"branch": "tranibor/123"}),
             "t-verify": _outputs(),
             "t-agent-review": _outputs(review_markdown="Fine.", verdict="approve"),
             "t-release-notes": _outputs(release_notes_markdown="- Credits are deducted from the total."),

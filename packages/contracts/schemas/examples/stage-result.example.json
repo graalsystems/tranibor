@@ -5,7 +5,7 @@
   "summary": "Le total de facture tient compte des avoirs ; 3 tests ajoutés.",
   "outputs": { "size": "M", "risk": "low", "allowed_paths": ["src/orders/**", "tests/orders/**"] },
   "artifacts": {
-    "delivery": { "branch": "choregos/123-avoirs-total", "commits": ["fix(orders): deduct the credits from the total"] },
+    "delivery": { "branch": "tranibor/123-avoirs-total", "commits": ["fix(orders): deduct the credits from the total"] },
     "transcript_url": "s3://tranibor/runs/01J8ZQK4C9R7M3N2P5T6V7W8X9/transcript.jsonl",
     "context_pack_url": "s3://tranibor/runs/01J8ZQK4C9R7M3N2P5T6V7W8X9/context.json",
     "reports": { "tests": "s3://tranibor/runs/01J8.../tests.xml", "coverage": "s3://tranibor/runs/01J8.../coverage.xml" }

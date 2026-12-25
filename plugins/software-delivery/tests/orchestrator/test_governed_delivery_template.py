@@ -83,7 +83,7 @@ async def test_one_ticket_traverses_the_governed_workflow_to_production(
     await declare_provider(setup)
     item_id, key = await create_ticket(setup, project_id, 21, "governed-delivery")
     setup.adapters.scm.set_diff(
-        REPOSITORY, "main", "choregos/21", [("src/billing/queue.py", 80, 2), ("docs/billing.md", 12, 0)]
+        REPOSITORY, "main", "tranibor/21", [("src/billing/queue.py", 80, 2), ("docs/billing.md", 12, 0)]
     )
     setup.adapters.executor.handler = scripted_agents(
         {
@@ -97,7 +97,7 @@ async def test_one_ticket_traverses_the_governed_workflow_to_production(
                 outputs={"spec_markdown": "## Spec", "allowed_paths": ["src/**", "tests/**", "docs/**"]},
             ),
             "t-plan": lambda: stage_result("plan", outputs={"plan_markdown": "1. queue"}),
-            "t-implement": lambda: stage_result("done", artifacts={"branch": "choregos/21"}),
+            "t-implement": lambda: stage_result("done", artifacts={"branch": "tranibor/21"}),
             "t-qa": lambda: stage_result(
                 "QA",
                 outputs={
@@ -169,7 +169,7 @@ async def test_a_compliance_rejection_sends_the_work_back_with_its_reason(
     """The compliance agent recommends; people decide, and a refusal goes to the review responder."""
     project_id = await _governed_project(setup)
     item_id, key = await create_ticket(setup, project_id, 22, "governed-delivery")
-    setup.adapters.scm.set_diff(REPOSITORY, "main", "choregos/22", [("src/billing/export.py", 40, 0)])
+    setup.adapters.scm.set_diff(REPOSITORY, "main", "tranibor/22", [("src/billing/export.py", 40, 0)])
     results = {
         "t-triage": lambda: stage_result("medium", outputs={"size": "M", "risk": "medium"}),
         "t-study": lambda: stage_result("options", outputs={"research_markdown": "Export as CSV."}),
@@ -180,7 +180,7 @@ async def test_a_compliance_rejection_sends_the_work_back_with_its_reason(
             "spec", outputs={"spec_markdown": "## Spec", "allowed_paths": ["src/**"]}
         ),
         "t-plan": lambda: stage_result("plan", outputs={"plan_markdown": "1. export"}),
-        "t-implement": lambda: stage_result("done", artifacts={"branch": "choregos/22"}),
+        "t-implement": lambda: stage_result("done", artifacts={"branch": "tranibor/22"}),
         "t-qa": lambda: stage_result(
             "QA",
             outputs={"test_plan": "empty export", "mutation_report": "manual mutation", "test_report": "ok"},

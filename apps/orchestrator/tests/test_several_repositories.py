@@ -106,7 +106,7 @@ async def test_a_work_item_that_names_no_repository_works_on_the_primary(setup: 
     stage_input = await _prepared(setup)
     assert stage_input["delivery"]["repo"]["url"] == PRIMARY_URL
     assert stage_input["delivery"]["repo"]["base_branch"] == "main"
-    assert stage_input["delivery"]["repo"]["work_branch"] == "choregos/123"
+    assert stage_input["delivery"]["repo"]["work_branch"] == "tranibor/123"
     assert stage_input["delivery"]["commands"]["test"] == "make test"
     assert (await _item(setup)).documents["repository_fixed"] == ["billing-api", "diamctl"], (
         "the whole scope, every repository of the project, is fixed at its first clone (ADR 0275 §1-2)"
@@ -138,7 +138,7 @@ async def test_a_project_with_one_repository_is_unchanged(setup: Fixture) -> Non
     await _allow_only_pypi(setup)
     stage_input = await _prepared(setup)
     assert stage_input["delivery"]["repo"]["url"] == PRIMARY_URL
-    assert stage_input["delivery"]["repo"]["work_branch"] == "choregos/123"
+    assert stage_input["delivery"]["repo"]["work_branch"] == "tranibor/123"
     assert "github.com" in stage_input["permissions"]["allow_domains"]
     assert "repository_fixed" not in ((await _item(setup)).documents or {}), "nothing to choose, nothing kept"
 

@@ -90,7 +90,7 @@ async def test_a_workflow_that_asks_for_a_draft_opens_one(
         setup.adapters,
         refine_result("spec"),
         stage_result(
-            "implemented", artifacts={"branch": "choregos/123", "commits": ["fix(orders): credits"]}
+            "implemented", artifacts={"branch": "tranibor/123", "commits": ["fix(orders): credits"]}
         ),
         stage_result("verified"),
     )

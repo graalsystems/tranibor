@@ -58,7 +58,7 @@ async def test_renamed_states_still_open_and_merge_the_pr(
         setup.adapters,
         stage_result("spec written", outputs={"size": "M", "risk": "low", "spec_markdown": "## Spec"}),
         stage_result(
-            "implemented", artifacts={"branch": "choregos/123", "commits": ["fix(orders): credits"]}
+            "implemented", artifacts={"branch": "tranibor/123", "commits": ["fix(orders): credits"]}
         ),
         stage_result("verified"),
     )

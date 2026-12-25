@@ -38,7 +38,7 @@
     "repo": {
       "url": "https://github.com/acme/billing-api.git",
       "base_branch": "main",
-      "work_branch": "choregos/123-avoirs-total",
+      "work_branch": "tranibor/123-avoirs-total",
       "clone_depth": 50
     },
     "commands": {

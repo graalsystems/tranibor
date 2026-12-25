@@ -1114,7 +1114,7 @@ def test_the_primary_is_named_after_its_url_and_a_branch_takes_its_repository_s_
     diamctl = repos.repository_named("diamctl")
     assert diamctl is not None and diamctl.url.endswith("/diamctl.git")
     assert repos.repository_named("fondation") is None
-    assert repos.branch_for("PLAT-7") == "choregos/PLAT-7", "the primary's prefix, as before"
+    assert repos.branch_for("PLAT-7") == "tranibor/PLAT-7", "the default prefix"
     assert repos.branch_for("PLAT-7", repo=diamctl) == "fix/PLAT-7"
     assert ProjectConfig.model_validate({"slug": "p", "org": "o"}).delivery_section.repository_names() == []
 

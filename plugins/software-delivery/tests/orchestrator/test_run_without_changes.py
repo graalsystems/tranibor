@@ -15,7 +15,7 @@ from tranibor_contracts.delivery import ResultDelivery
 
 pytestmark = pytest.mark.asyncio
 
-BRANCH = "choregos/123"
+BRANCH = "tranibor/123"
 DIFF_GATES = [
     {"name": "scope_respected", "params": {"paths": ["src/**"]}},
     {"name": "no_secrets"},

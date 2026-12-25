@@ -170,7 +170,7 @@ async def test_a_ticket_with_changes_is_unaffected(
 
     project_id = await create_dev_project(setup)
     item_id, key = await create_ticket(setup, project_id, 7, "dev-simple")
-    setup.adapters.scm.set_diff(REPOSITORY, "main", "choregos/7", [("src/billing/total.py", 12, 3)])
+    setup.adapters.scm.set_diff(REPOSITORY, "main", "tranibor/7", [("src/billing/total.py", 12, 3)])
     facts = {"tests_passed": True, "tests_run": 412, "tests_failed": 0, "diff_files": 1, "diff_lines": 15}
     evidence = Evidence(facts=facts, measured=sorted(f"facts.{name}" for name in facts))
     setup.adapters.executor.handler = scripted_agents(
@@ -179,7 +179,7 @@ async def test_a_ticket_with_changes_is_unaffected(
             "t-implement": lambda: stage_result(
                 "fixed",
                 evidence=evidence,
-                artifacts={"delivery": {"branch": "choregos/7", "commits": ["fix(billing)"]}},
+                artifacts={"delivery": {"branch": "tranibor/7", "commits": ["fix(billing)"]}},
             ),
             "t-test": lambda: stage_result("tests pass", outputs={"test_report": "412 passed"}),
             "t-review": _approve,
@@ -245,7 +245,7 @@ async def test_the_guarantee_reads_the_branch_from_the_scm(
     from tranibor_orchestrator.activities.gates import evaluate_gates
 
     if branch != "pushed":  # the fixture's work item has a scripted branch: here it was never pushed
-        setup.adapters.scm.delete_branch("northwind/billing-api", "choregos/123")
+        setup.adapters.scm.delete_branch("northwind/billing-api", "tranibor/123")
     if branch == "502":
 
         async def unreadable(repo: str, name: str) -> bool:

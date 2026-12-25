@@ -21,7 +21,7 @@ from ..workers import worker_with
 
 ROOT = Path(__file__).resolve().parents[5]
 REPOSITORY = "northwind/billing-api"
-BRANCH = "choregos/123"
+BRANCH = "tranibor/123"
 ALLOWED = ["src/**", "tests/**", "docs/**", "CHANGELOG.md"]
 
 #: Built at run time: the pattern `no_secrets` reads, never a literal key in the tree.

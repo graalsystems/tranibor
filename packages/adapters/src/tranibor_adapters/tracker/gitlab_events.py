@@ -11,6 +11,7 @@ from __future__ import annotations
 from typing import Any
 
 from tranibor_contracts import InboundEvent, InboundEventType
+from tranibor_contracts.delivery import work_item_number
 
 from ..forge_events import (
     CI_FAILED,
@@ -217,13 +218,9 @@ def _pipeline(delivery_id: str, payload: dict[str, Any]) -> list[InboundEvent]:
 
 
 def _work_item_from_branch(branch: str, payload: dict[str, Any]) -> str | None:
-    """`choregos/123-slug` designates ticket #123 of the project."""
-    import re
-
-    match = re.search(r"choregos/(?P<number>\d+)", branch or "")
-    if match is None:
-        return None
-    return f"{_project_path(payload)}#{match.group('number')}"
+    """`tranibor/123-slug` designates ticket #123 of the project."""
+    number = work_item_number(branch)
+    return f"{_project_path(payload)}#{number}" if number else None
 
 
 _HANDLERS = {

@@ -27,7 +27,7 @@ from tranibor_testkit.workers import worker_with
 pytestmark = pytest.mark.asyncio
 
 REPOSITORY = "northwind/billing-api"
-BRANCH = "choregos/123"
+BRANCH = "tranibor/123"
 #: What the fixture's branch holds: inside the work item's allowed paths.
 IN_SCOPE = [("src/orders/total.py", 20, 4), ("tests/orders/test_total.py", 30, 0)]
 #: A commit nobody judged: a file outside the allowed paths.

@@ -89,7 +89,7 @@ async def test_a_restart_after_a_review_sent_the_work_item_back_plays_a_new_atte
     reset_settings_cache()
     project_id = await create_dev_project(setup)
     item_id, key = await create_ticket(setup, project_id, 8, "dev-simple")
-    setup.adapters.scm.set_diff(REPOSITORY, "main", "choregos/8", [("src/billing/total.py", 12, 3)])
+    setup.adapters.scm.set_diff(REPOSITORY, "main", "tranibor/8", [("src/billing/total.py", 12, 3)])
     verdicts = iter(["request_changes", "approve"])
     played: list[str] = []
 
@@ -105,9 +105,9 @@ async def test_a_restart_after_a_review_sent_the_work_item_back_plays_a_new_atte
             return stage_result(f"review: {verdict}", outputs={"verdict": verdict, "review_markdown": "x"})
         if transition == "t-address-review":
             return stage_result(
-                "addressed", outputs={"review_markdown": "done"}, artifacts={"branch": "choregos/8"}
+                "addressed", outputs={"review_markdown": "done"}, artifacts={"branch": "tranibor/8"}
             )
-        return stage_result("fixed", artifacts={"branch": "choregos/8"})
+        return stage_result("fixed", artifacts={"branch": "tranibor/8"})
 
     executor = setup.adapters.executor
     executor.handler = agent
