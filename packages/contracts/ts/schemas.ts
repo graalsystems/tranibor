@@ -3415,7 +3415,7 @@ export type WorkflowActionApproval = {
   excluded?: Array<string>;
 };
 
-/** title, reason and parameters rendered with the work item's fields; a human approval when an operation requires one or when `approval` is declared */
+/** title, reason and parameters rendered with the work item's fields and what its steps wrote (`outputs.<name>`, ADR 0380); a human approval when an operation requires one or when `approval` is declared */
 export type WorkflowTransitionAction = {
   kind: string;
   title: string;

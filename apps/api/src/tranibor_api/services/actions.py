@@ -40,6 +40,7 @@ from ..freshness import authentication_age, require_fresh_authentication
 from ..personal_installation import decided_alone, decides_alone, require_fresh_alone, the_sole_member
 from ..rbac import rank_of
 from ..schemas.actions import ActionCreate, ActionDto, ActionEffectDto, ActionSettlementBody, ApprovalSpec
+from .action_outputs import outputs_for
 from .events import persist_event
 from .human_groups import groups_for_org
 from .spaces import UNDECIDABLE_IN_SPACE, capabilities
@@ -279,11 +280,12 @@ async def propose_for_transition(
 ) -> Action:
     """The action a SYSTEM transition proposes (S20-05), once per attempt.
 
-    Its title, justification and parameters are rendered with the work item's fields. When each of
+    Its title, justification and parameters are rendered with the work item's fields and outputs. When each of
     the operations it calls is allowed to this project and the workflow demands no validation, the
     policy decides: it is born approved. Otherwise it waits for a person, like any other: the
     workflow can add a validation, never remove one.
-    A missing variable, an unknown effect, a forbidden operation: `EffectRefused` or 422.
+    The title, the justification and the parameters may read what the steps wrote, `outputs.<name>` (ADR
+    0380). A missing variable, an unknown effect, a forbidden operation: `EffectRefused` or 422.
     """
     from tranibor_contracts import TransitionAction
 
@@ -302,11 +304,14 @@ async def propose_for_transition(
         "fields": dict(item.fields or {}),
         "work_item": {"id": item.id, "key": item.tracker_key, "title": item.title},
     }
+    # What the steps wrote, for the title, the justification and the parameters alone (ADR 0380): who approves
+    # comes from the fields, and the connector called from the workflow's text or the parameters.
+    written = {**context, "outputs": await outputs_for(session, item, action)}
     body = ActionCreate(
         kind=action.kind,
-        title=str(render(action.title, context))[:300],
-        justification=str(render(action.justification, context)) if action.justification else None,
-        params=dict(render(action.params, context)),
+        title=str(render(action.title, written))[:300],
+        justification=str(render(action.justification, written)) if action.justification else None,
+        params=dict(render(action.params, written)),
         effects=[e.model_dump(by_alias=True, exclude_none=True) for e in action.effects],
         approval=ApprovalSpec.model_validate(
             rendered_approval(

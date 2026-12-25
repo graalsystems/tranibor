@@ -878,7 +878,7 @@
         "effects"
       ],
       "additionalProperties": false,
-      "description": "title, reason and parameters rendered with the work item's fields; a human approval when an operation requires one or when `approval` is declared",
+      "description": "title, reason and parameters rendered with the work item's fields and what its steps wrote (`outputs.<name>`, ADR 0380); a human approval when an operation requires one or when `approval` is declared",
       "properties": {
         "kind": {
           "type": "string",

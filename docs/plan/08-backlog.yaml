@@ -10279,6 +10279,18 @@ stories:
       - "An owner turns a connector on, writes the project's agent, renames the project and retires a workflow; a member asks for an MCP server"
       - "A workflow's YAML is read back through the door"
     notes: "ADR 0311: each tool calls the REST route's own function."
+  - id: S100-09
+    title: "feat(api): an action sends what a step wrote"
+    stream: S100
+    sprint: 2
+    priority: 1
+    size: M
+    depends_on: [S100-06]
+    acceptance:
+      - "An action's title, justification and params read `outputs.<name>`; the approver sees the text that leaves"
+      - "Saving a workflow refuses an output no step declares, an unnamed one and one read by an effect"
+      - "An output without a value, of an earlier pass, too large, or of a work item marked restricted fails the step"
+    notes: "ADR 0380. A publishing workflow could write its posts and not send them."
   - id: S97-01
     title: "docs(adr): 0309 an artifact is made at four levels, dressed by the design system, and checked before it is delivered"
     stream: S97
