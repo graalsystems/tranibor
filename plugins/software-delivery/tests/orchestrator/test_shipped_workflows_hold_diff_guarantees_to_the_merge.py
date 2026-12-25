@@ -290,10 +290,26 @@ def _by_label(*labels: str) -> list[Any]:
 EVERY_WORKFLOW = _by_label(*sorted(BY_LABEL))
 
 
+def _gates_only(reason: str) -> str:
+    """`reason` without what each guarantee said, which the platform writes in brackets after its name
+    (S100-06): these tests are about which guarantee refused."""
+    kept, depth = "", 0
+    for char in reason:
+        depth += char == "("
+        kept += "" if depth else char
+        depth -= char == ")"
+    return ", ".join(part.strip() for part in kept.split(","))
+
+
+def test_a_reason_is_reduced_to_the_guarantees_it_names() -> None:
+    said = "failing gates: scope_respected (1 file(s) outside, all denied), no_secrets"
+    assert _gates_only(said) == "failing gates: scope_respected, no_secrets"
+
+
 async def _refusals(setup: Fixture, transition: Any) -> list[tuple[str, str]]:
-    """`(state it went to, reason)` each time the work item left `transition`'s state refused."""
+    """`(state it went to, guarantees that refused)` each time the work item left `transition`'s state."""
     return [
-        (to, reason)
+        (to, _gates_only(reason))
         for origin, to, reason in await journey(setup)
         if origin == transition.from_ and to != transition.to
     ]

@@ -253,6 +253,9 @@ async def _read(ctx: Context, arguments: dict[str, Any]) -> tuple[str, Any]:
         "knowledge_base": base_slug,
         "document_id": document_id,
         "section": section or None,
+        # The document itself: a client that hands its model the structured result alone read a found
+        # document with no text. It is the text above, framed as data the same way.
+        "content": text if cited else None,
         "cited": cited,
     }
 

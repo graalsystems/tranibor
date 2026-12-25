@@ -10,6 +10,7 @@ initial state and pins its version together. A test refuses any other constructi
 from __future__ import annotations
 
 from collections.abc import Iterable
+from copy import deepcopy
 from dataclasses import dataclass, field
 from typing import Any, Literal
 from uuid import uuid4
@@ -157,6 +158,26 @@ def validate_fields(schema: dict[str, Any] | None, fields: dict[str, Any], workf
         )
 
 
+def with_defaults(schema: dict[str, Any] | None, fields: dict[str, Any]) -> dict[str, Any]:
+    """The fields of a work item at birth, with the `default` the workflow's `metadata.inputs` gives each
+    top-level property nobody filled in. JSON Schema only documents a default: without this, a form left as
+    it was shown opened a work item whose `fields.x` a template could not read. A value given, `null`
+    included, is kept; the platform's own fields never take one. An edit goes through `validate_fields`
+    alone: a field a person removed stays removed."""
+    properties = (schema or {}).get("properties")
+    if not isinstance(properties, dict):
+        return dict(fields)
+    given = {
+        name: deepcopy(declared["default"])
+        for name, declared in properties.items()
+        if isinstance(declared, dict)
+        and "default" in declared
+        and name not in fields
+        and name not in (TRACKER_FIELD, REPOSITORY_FIELD)
+    }
+    return {**fields, **given}
+
+
 def record_labels(item: WorkItem, labels: Iterable[str]) -> None:
     """Store the work item's labels in `documents.labels`, in order, without duplicates.
 
@@ -202,6 +223,7 @@ async def verify_birth(
     fields = birth_fields(project, birth.fields, birth.labels)
     row = await choose_workflow(session, project, birth)
     workflow = workflow_model(row)
+    fields = with_defaults(workflow.metadata.inputs, fields)
     validate_fields(workflow.metadata.inputs, fields, workflow.metadata.name)
     await _budget_at_launch(session, project, workflow, birth)
     if start:
@@ -217,6 +239,7 @@ async def new_work_item(session: AsyncSession, project: Project, birth: WorkItem
     routed = await route(session, project, birth)
     row = routed.row
     workflow = workflow_model(row)
+    fields = with_defaults(workflow.metadata.inputs, fields)
     validate_fields(workflow.metadata.inputs, fields, workflow.metadata.name)
     item = WorkItem(  # the only `WorkItem(` of the production code (the single-constructor guard test)
         project_id=project.id,

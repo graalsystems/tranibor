@@ -10234,6 +10234,18 @@ stories:
       - "describe_project and validate_workflow are among Ask's platform readers, with their step labels"
       - "save_workflow, set_workflow_routing, control_work_item and update_work_item are proposals the person confirms (ADR 0158)"
     notes: "ADR 0311, 'Consequences'."
+  - id: S100-06
+    title: "fix(api): a person sets up a workflow through the door and learns what is wrong before it runs"
+    stream: S100
+    sprint: 2
+    priority: 1
+    size: M
+    depends_on: [S100-03, S100-04]
+    acceptance:
+      - "The project's validation refuses all that saving refuses, and warns about an agent or a connector operation a run could not use"
+      - "A work item is born with the defaults of its workflow's inputs"
+      - "The door shows the governed actions beside the requests, and a refusal names its field"
+    notes: "Found on 2026-12-24 by setting up a publishing workflow through the door alone, with a member's rights."
   - id: S97-01
     title: "docs(adr): 0309 an artifact is made at four levels, dressed by the design system, and checked before it is delivered"
     stream: S97

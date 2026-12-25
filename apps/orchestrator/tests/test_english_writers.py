@@ -151,5 +151,6 @@ async def test_proposed_action_refusal_is_english(
             )
         ).scalars()
         reasons = [str((e.payload or {}).get("reason")) for e in rows]
-    assert reasons == ["failing gates: action_succeeded"], reasons
+    assert len(reasons) == 1 and reasons[0].startswith("failing gates: action_succeeded ("), reasons
+    assert "employee_number" in reasons[0], "the timeline says why the action was not proposed"
     assert done_effects == []

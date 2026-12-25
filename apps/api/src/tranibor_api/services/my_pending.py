@@ -97,9 +97,10 @@ async def _human_steps(
     return found, capped
 
 
-async def _governed_actions(
+async def governed_actions(
     session: AsyncSession, principal: Principal, only_org: str | None, project_slug: str | None
 ) -> tuple[list[PendingItem], bool]:
+    """The governed actions this person may approve now, and whether more were left unread."""
     orgs = sorted(set(principal.org_roles) | {key.split("/", 1)[0] for key in principal.project_roles})
     if only_org is not None:
         orgs = [o for o in orgs if o == only_org]
@@ -253,7 +254,7 @@ async def read_pending(
     """Everything that waits for the person, newest first, in `org` and `project_slug` when given. The
     scope is part of each kind's query: it filters before the cut, and `capped` says a kind was cut."""
     steps, steps_capped = await _human_steps(session, principal, org, project_slug)
-    actions, actions_capped = await _governed_actions(session, principal, org, project_slug)
+    actions, actions_capped = await governed_actions(session, principal, org, project_slug)
     proposals, proposals_capped = await _conversation_actions(session, principal, org, project_slug)
     events, events_capped = await _event_proposals(session, principal, org, project_slug)
     items = [*steps, *actions, *proposals, *events]

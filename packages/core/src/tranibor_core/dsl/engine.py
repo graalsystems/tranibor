@@ -497,9 +497,7 @@ class WorkflowEngine:
             names = ", ".join(f"{g.name} ({g.detail})" for g in asking)
             return self._a_person_decides(transition, f"failing gates: {names}")
         if blocking:
-            return self.retry_or_escalate(
-                transition, attempts, "failing gates: " + ", ".join(g.name for g in blocking)
-            )
+            return self.retry_or_escalate(transition, attempts, "failing gates: " + _named(blocking))
         if any(g.pending for g in outcomes):
             return Decision(transition.from_, reason="pending gates")
         return Decision(transition.to, reason="gates green")
@@ -562,6 +560,21 @@ class WorkflowEngine:
             "initial": self.initial_state,
             "terminals": self.wf.terminal_states(),
         }
+
+
+#: How much of a failed guarantee's detail a decision's reason carries.
+_DETAIL_CHARS = 400
+
+
+def _named(blocking: list[GateOutcome]) -> str:
+    """The failed guarantees, each with what it said. A platform transition has no run and no evidence panel:
+    this reason, on the work item's timeline, is the only place that tells a person why it did not pass."""
+    said = []
+    for outcome in blocking:
+        detail = " ".join(str(outcome.detail or "").split())
+        short = detail if len(detail) <= _DETAIL_CHARS else detail[: _DETAIL_CHARS - 1] + "…"
+        said.append(f"{outcome.name} ({short})" if short else outcome.name)
+    return ", ".join(said)
 
 
 _NUMBERS = re.compile(r"\d+")

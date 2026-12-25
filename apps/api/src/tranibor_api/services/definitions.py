@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Awaitable, Callable, Iterable, Sequence
 from typing import Any
 
 from sqlalchemy import func, select
@@ -111,7 +111,7 @@ async def active_workflow_named(session: AsyncSession, project_id: str, name: st
     ).scalar_one_or_none()
 
 
-def _check_effects(workflow: Any) -> None:
+async def _check_effects(session: AsyncSession, project: Project, workflow: Workflow) -> None:
     """An effect the platform does not know is refused AT PUBLICATION (S20-05): a typo must not wait
     for the arrival date of a work item to be discovered. Effects are a seam of the API
     (`declare_effect`), the core's validator does not see them."""
@@ -304,6 +304,18 @@ async def _check_budget(session: AsyncSession, project: Project, workflow: Workf
         )
 
 
+#: What a project refuses of a workflow the core's validator accepts, in this order. The publication raises
+#: the first; the project's validation says them all (`workflow_readiness.refusals`), so that "valid" means
+#: "can be saved": a check added here reaches both.
+PROJECT_CHECKS: tuple[Callable[[AsyncSession, Project, Workflow], Awaitable[None]], ...] = (
+    _check_effects,
+    _check_named_agents,
+    _check_profile_tools,
+    _check_budget,
+    _check_decision_steps,
+)
+
+
 async def publish_workflow(  # noqa: PLR0913 - the only write path: its options are named
     session: AsyncSession,
     principal: Any,
@@ -355,11 +367,8 @@ async def publish_workflow(  # noqa: PLR0913 - the only write path: its options 
             f"`{name}` is reserved: the console has a page at that address. Choose another name",
             [{"loc": ["metadata", "name"], "msg": f"`{name}` is reserved", "code": "workflow.name_reserved"}],
         )
-    _check_effects(workflow)
-    await _check_named_agents(session, project, workflow)
-    await _check_profile_tools(session, project, workflow)
-    await _check_budget(session, project, workflow)
-    await _check_decision_steps(session, project, workflow)
+    for check in PROJECT_CHECKS:
+        await check(session, project, workflow)
     await _check_publications(session, principal, project, workflow, source_yaml)
     await _warn_about_memory_the_policy_disables(session, project, workflow)
     current = await active_workflow_named(session, project.id, name)

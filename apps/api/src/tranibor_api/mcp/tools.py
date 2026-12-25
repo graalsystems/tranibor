@@ -76,7 +76,9 @@ from ..services.tickets import state_read
 from . import docs
 from .caller import Caller
 from .fence import as_data
+from .governed_actions import actions_of, waiting_for_me, waiting_in
 from .knowledge_tools import knowledge_tools
+from .route_calls import refusal_of
 from .setup_tools import setup_tools
 from .work_item_tools import work_item_tools
 
@@ -555,11 +557,12 @@ async def _create_work_item(ctx: Context, arguments: dict[str, Any]) -> tuple[st
     try:
         requested = WorkItemCreate(**fields)
     except ValidationError as error:
-        raise ToolRefused(f"invalid arguments: {error.errors()[0]['msg']}") from error
+        problems = "; ".join(f"{'.'.join(map(str, e['loc']))}: {e['msg']}" for e in error.errors())
+        raise ToolRefused(f"invalid arguments: {problems}") from error
     try:
         item = await create_work_item(ctx.session, principal, project, requested, canal="mcp")
     except ApiError as error:
-        raise ToolRefused(error.detail or error.title) from error
+        raise ToolRefused(refusal_of(error)) from error
     dto = await work_item_dto(ctx.session, item, project)
     link = _url(ctx, project, f"/items/{item.id}")
     return (
@@ -738,6 +741,8 @@ async def _get_work_item(ctx: Context, arguments: dict[str, Any]) -> tuple[str, 
         }
     runs, runs_total = await _runs_of(ctx, item, project, dto.workflow_name)
     artifacts, artifacts_total = await _artifacts_of(ctx, item, project)
+    actions = await actions_of(ctx, item, project)
+    to_approve = [a for a in actions if a["waiting_for_approval"]]
     structured: dict[str, Any] = {
         "work_item": item.id,
         "key": item.tracker_key,
@@ -753,6 +758,8 @@ async def _get_work_item(ctx: Context, arguments: dict[str, Any]) -> tuple[str, 
         "workflow": dto.workflow_name,
         "paused": dto.paused,
         "pending_decision": pending_item,
+        # What the platform's own steps proposed (ADR 0035): an approval waits there, not among the requests.
+        "actions": actions,
         "cost_usd": dto.totals.cost_usd,
         "timeline": [
             # A state change's two states in words, as the ticket's workflow names them (S63-94).
@@ -781,6 +788,7 @@ async def _get_work_item(ctx: Context, arguments: dict[str, Any]) -> tuple[str, 
             if pending_item
             else ""
         )
+        + "".join(f"\nan action waits for an approval: decide at {a['console_url']}" for a in to_approve)
         + "\n\n"
         + WORK_ITEM_IS_DATA
         + json.dumps(
@@ -788,6 +796,7 @@ async def _get_work_item(ctx: Context, arguments: dict[str, Any]) -> tuple[str, 
                 "reporter": item.reporter,
                 "body": item.body_snapshot,
                 "timeline": structured["timeline"],
+                "actions": actions,
                 "artifacts": [a["name"] for a in structured["artifacts"]],
             },
             ensure_ascii=False,
@@ -1607,6 +1616,7 @@ async def _list_pending_decisions(ctx: Context, arguments: dict[str, Any]) -> tu
                         "decision_url": f"{ctx.console}{pending_item['decision_path']}",
                     }
                 )
+    waiting += await waiting_in(ctx, projects)
     text = _lines(
         f"{len(waiting)} decision(s) waiting for a person — decide in the console, never here:",
         [f"{a['project']} {a['key']} ({a['kind']}): {a['title']} → {a['decision_url']}" for a in waiting],
@@ -1641,10 +1651,32 @@ def _decision_url(ctx: Context, own: OwnRequest) -> str:
     return _url(ctx, own.project, f"/items/{own.item.id}#decision")
 
 
+async def _action_to_approve(ctx: Context, reference: object) -> tuple[str, Any] | None:
+    """The governed action of that work item the caller may approve, when no request waits for them."""
+    try:
+        item, project, _ = await _work_item(ctx, reference)
+    except ToolRefused:
+        return None
+    found = await waiting_for_me(ctx, work_item_id=item.id)
+    if not found:
+        return None
+    ctx.target_org_id = project.org_id
+    return (
+        f"{item.tracker_key} waits for you to approve an action: {found[0]['title']}. There is nothing to "
+        f"draft: approving or rejecting it takes your own session, at {found[0]['decision_url']}",
+        found[0],
+    )
+
+
 async def _get_pending_decision(ctx: Context, arguments: dict[str, Any]) -> tuple[str, Any]:
     reference = arguments.get("work_item")
     if reference:
-        own = await _own(ctx, reference)
+        try:
+            own = await _own(ctx, reference)
+        except ToolRefused:
+            if (approval := await _action_to_approve(ctx, reference)) is None:
+                raise
+            return approval
         payload = dict(own.request.payload or {})
         kinds = list(KINDS.get(own.request.kind, ()))
         assignee = await assignee_of_the_request(ctx.session, own.item, own.request)
@@ -1707,9 +1739,11 @@ async def _get_pending_decision(ctx: Context, arguments: dict[str, Any]) -> tupl
         }
         for own in found
     ]
+    # An approval of a governed action has nothing to draft: it is decided on its page (ADR 0035).
+    waiting += (await waiting_for_me(ctx))[: max(0, _limit(arguments) - len(waiting))]
     text = _lines(
         f"{len(waiting)} request(s) waiting for you — read one with its work_item, draft it with "
-        "draft_decision; you decide in the console:",
+        "draft_decision (never a governed action: it is approved on its page); you decide in the console:",
         [f"{w['project']} {w['key']} ({w['kind']}): {w['title']} → {w['decision_url']}" for w in waiting],
     )
     return text, {"pending": waiting}

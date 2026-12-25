@@ -142,6 +142,8 @@ async def test_a_document_read_through_the_door_is_the_persons_to_read(
 
     whole = await _call(client, alice, "knowledge_read", knowledge_base="wiki", document_id=PATHS["eng"])
     assert "rollout of the zebra platform" in _text(whole) and whole["structuredContent"]["found"] is True
+    # A client that shows its model the structured result alone reads the document too (S100-06).
+    assert "rollout of the zebra platform" in whole["structuredContent"]["content"]
     part = await _call(
         client,
         alice,
@@ -155,6 +157,7 @@ async def test_a_document_read_through_the_door_is_the_persons_to_read(
     absent = await _call(client, bob, "knowledge_read", knowledge_base="wiki", document_id="confluence/x/404")
     assert _text(invisible) == _text(absent) == "no such document in this knowledge base"
     assert invisible["structuredContent"]["found"] is False
+    assert not invisible["structuredContent"].get("content")
     assert not invisible.get("isError"), "an absent document is an answer, not a fault"
 
 

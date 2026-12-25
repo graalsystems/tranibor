@@ -125,6 +125,18 @@ def test_after_stage_pending_gate_waits(simple: WorkflowEngine) -> None:
     assert "pending" in decision.reason
 
 
+def test_a_failed_guarantee_of_a_system_transition_says_why(auto: WorkflowEngine) -> None:
+    """The reason is the timeline's only word on a platform step (S100-06): the guarantee's name alone left a
+    person with "failing gates: action_succeeded" and nothing to act on."""
+    transition = auto.select_transition("pr_open")
+    refused = GateOutcome("action_succeeded", False, detail="acme/post: forbidden\n  (not turned on)")
+    long = GateOutcome("ci_green", False, detail="x" * 1000)
+    silent = GateOutcome("signed", False)
+    reason = auto.after_gates(transition, [refused, long, silent], attempts=99).reason
+    assert "failing gates: action_succeeded (acme/post: forbidden (not turned on)), ci_green (xxx" in reason
+    assert reason.count("x") < 450 and "signed" in reason and "signed (" not in reason
+
+
 def test_needs_human_uses_defaults(simple: WorkflowEngine) -> None:
     t = simple.select_transition("ready")
     result = StageResult(status=StageStatus.NEEDS_HUMAN, summary="question", reason="question")
