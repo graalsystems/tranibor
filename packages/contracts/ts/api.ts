@@ -7019,6 +7019,8 @@ export type ModelCatalogueEntry = {
   data_handling_set_by?: "provider" | "administrator" | null;
   /** the classes of data the organisation's policy admits this model for */
   allowed_classes?: Array<DataClass>;
+  /** the slugs of the projects a model that is not enabled is granted to (ADR 0384), sorted; empty by default */
+  granted_projects?: Array<string>;
   updated_by?: string | null;
   updated_at?: string | null;
 };
@@ -7059,6 +7061,8 @@ export type ModelCataloguePatch = {
   /** null is no change, `clear_data_handling_override` removes it */
   data_handling_override?: ModelDataHandling | null;
   clear_data_handling_override?: boolean;
+  /** null is no change; a list of project slugs replaces the grants (ADR 0384), an unknown slug is a 422 */
+  granted_projects?: Array<string> | null;
 };
 
 export type ModelTiers = {
@@ -7140,6 +7144,58 @@ export type UsableModel = {
   allowed?: boolean | null;
   /** a sentence saying which source raises the class and what the model lacks; null when it is allowed, when no context was asked, or when the organisation's data policy is `off` */
   refusal?: string | null;
+  availability?: ModelAvailability;
+  /** a sentence saying why the model is not usable in the context asked; null when it is */
+  availability_reason?: string | null;
+  /** whether a member of the project may ask for it (ADR 0384) */
+  requestable?: boolean;
+  /** the request already waiting for this model in the project asked */
+  pending_request_id?: string | null;
+  /** usable in the project asked through a grant, the entry not being enabled */
+  granted?: boolean;
+};
+
+/** The state of a model for a context (ADR 0384): usable; to be asked for; forbidden by the data policy to what the context reaches; or unable to run even if granted (its provider is disabled or in error, it has no price, or the gateway no longer lists it). */
+export type ModelAvailability = "usable" | "on_request" | "refused_by_data" | "unavailable";
+
+export type ModelRequestStatus = "pending" | "approved" | "refused" | "withdrawn";
+
+export type ModelRequest = {
+  id: string;
+  entry_id: string;
+  model_name: string;
+  display_name: string;
+  /** the project's slug */
+  project: string;
+  requested_by: string;
+  reason: string;
+  status: ModelRequestStatus;
+  /** in `report` and `off`, what `enforce` would have refused the request with */
+  data_warning?: string | null;
+  created_at: string;
+  decided_by?: string | null;
+  decided_at?: string | null;
+  decision_reason?: string | null;
+  decision_scope?: "project" | "organisation" | null;
+};
+
+export type ModelRequestCreate = {
+  entry_id: string;
+  project: string;
+  reason: string;
+};
+
+export type ModelRequestApprove = {
+  scope: "project" | "organisation";
+};
+
+export type ModelRequestRefuse = {
+  reason: string;
+};
+
+export type ModelRequestPage = {
+  items: Array<ModelRequest>;
+  meta: PageMeta;
 };
 
 export type ProjectModels = {
@@ -11783,6 +11839,7 @@ export interface Operations {
   applyAgentImport: { method: "POST"; path: "/orgs/{org}/agent-imports/apply"; body: AgentImportApply; response: Agent };
   applyAgentImportItems: { method: "POST"; path: "/orgs/{org}/agent-imports/apply-items"; body: AgentImportItems; response: AgentImportResult };
   approveMcpRequest: { method: "POST"; path: "/orgs/{org}/mcp-requests/{request_id}/approve"; body: McpRequestDecision; response: McpRequest };
+  approveModelRequest: { method: "POST"; path: "/orgs/{org}/models/requests/{request_id}/approve"; body: ModelRequestApprove; response: ModelRequest };
   approveMyRunnerInstance: { method: "POST"; path: "/me/runners/instances/{instance}/approval"; body: OutpostInstanceApprove; response: PersonalRunnerInstance };
   approveOrgEgressRequest: { method: "POST"; path: "/orgs/{org}/egress/requests/{rule_id}/approve"; body: EgressDecision; response: EgressRule };
   approveOutpostInstance: { method: "POST"; path: "/orgs/{org}/outposts/{slug}/instances/{instance_id}/approve"; body: OutpostInstanceApprove; response: OutpostInstance };
@@ -11852,6 +11909,7 @@ export interface Operations {
   createKnowledgeSource: { method: "POST"; path: "/orgs/{org}/knowledge/{slug}/sources"; body: KnowledgeSourceCreate; response: KnowledgeSource };
   createMachineAccount: { method: "POST"; path: "/projects/{id}/machine-accounts"; body: MachineAccountCreate; response: MachineAccount };
   createMachineToken: { method: "POST"; path: "/projects/{id}/machine-accounts/{slug}/tokens"; body: MachineTokenCreate; response: ApiTokenCreated };
+  createModelRequest: { method: "POST"; path: "/orgs/{org}/models/requests"; body: ModelRequestCreate; response: ModelRequest };
   createMyDelegation: { method: "POST"; path: "/me/delegations"; body: DelegationCreate; response: Delegation };
   createMyDevicePairing: { method: "POST"; path: "/me/device-pairings"; body: never; response: DevicePairing };
   createMyEventRule: { method: "POST"; path: "/me/event-rules"; body: EventRuleCreate; response: EventRule };
@@ -12254,6 +12312,7 @@ export interface Operations {
   listMemberLinkedAccounts: { method: "GET"; path: "/orgs/{org}/members/{user_id}/linked-accounts"; body: never; response: LinkedAccountPage };
   listMembers: { method: "GET"; path: "/orgs/{org}/members"; body: never; response: MembershipPage };
   listMemories: { method: "GET"; path: "/orgs/{org}/memories"; body: never; response: MemoryStorePage };
+  listModelRequests: { method: "GET"; path: "/orgs/{org}/models/requests"; body: never; response: ModelRequestPage };
   listMyArtifacts: { method: "GET"; path: "/me/artifacts"; body: never; response: ArtifactHeadPage };
   listMyAssistants: { method: "GET"; path: "/me/assistants"; body: never; response: MyAssistantList };
   listMyCodeSessions: { method: "GET"; path: "/me/code-sessions"; body: never; response: CodeSessionPage };
@@ -12447,6 +12506,7 @@ export interface Operations {
   refreshGitHubInstallations: { method: "POST"; path: "/orgs/{org}/github/refresh"; body: never; response: GitHubAppStatus };
   refuseAgentPromotion: { method: "POST"; path: "/orgs/{org}/agent-promotion-requests/{request_id}/refuse"; body: AgentPromotionRefusal; response: AgentPromotionRequest };
   refuseMcpRequest: { method: "POST"; path: "/orgs/{org}/mcp-requests/{request_id}/refuse"; body: McpRequestDecision; response: McpRequest };
+  refuseModelRequest: { method: "POST"; path: "/orgs/{org}/models/requests/{request_id}/refuse"; body: ModelRequestRefuse; response: ModelRequest };
   refuseMyConversationAction: { method: "POST"; path: "/me/conversations/{conversation_id}/actions/{action_id}/refuse"; body: ConversationActionRefusal; response: ConversationAction };
   refuseMyEventProposal: { method: "POST"; path: "/me/event-proposals/{proposal_id}/refuse"; body: EventProposalRefusal; response: EventProposal };
   refuseMyWriteBatch: { method: "POST"; path: "/me/write-batches/{batch_id}/refuse"; body: never; response: WriteBatch };
@@ -12622,6 +12682,7 @@ export interface Operations {
   watchAgent: { method: "PUT"; path: "/orgs/{org}/agents/{slug}/watch"; body: AgentWatchPut; response: AgentSocial };
   withdrawAgentPromotion: { method: "POST"; path: "/orgs/{org}/agent-promotion-requests/{request_id}/withdraw"; body: never; response: AgentPromotionRequest };
   withdrawAskConnector: { method: "DELETE"; path: "/orgs/{org}/ask/connectors/{name}"; body: never; response: void };
+  withdrawModelRequest: { method: "POST"; path: "/orgs/{org}/models/requests/{request_id}/withdraw"; body: never; response: ModelRequest };
   withdrawMySubscription: { method: "DELETE"; path: "/me/lent-subscriptions/{provider}"; body: never; response: void };
   withdrawToolOffer: { method: "POST"; path: "/artifacts/{id}/offers/{offer_id}/withdraw"; body: never; response: ToolOffer };
 }

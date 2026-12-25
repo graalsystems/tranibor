@@ -23318,5 +23318,323 @@
     true
    ]
   ]
+ },
+ "model_requests": {
+  "columns": [
+   {
+    "name": "org_id",
+    "type": "String(length=36)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "entry_id",
+    "type": "String(length=36)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "project_id",
+    "type": "String(length=36)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "requested_by",
+    "type": "String(length=320)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "reason",
+    "type": "String(length=500)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "status",
+    "type": "String(length=16)",
+    "nullable": false,
+    "default": "'pending'",
+    "server_default": null
+   },
+   {
+    "name": "data_warning",
+    "type": "Text()",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "decided_by",
+    "type": "String(length=320)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "decided_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "decision_reason",
+    "type": "String(length=500)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "decision_scope",
+    "type": "String(length=16)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "id",
+    "type": "String(length=36)",
+    "nullable": false,
+    "default": "<function uuid7>",
+    "server_default": null
+   },
+   {
+    "name": "created_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": false,
+    "default": "<function utcnow>",
+    "server_default": "<sqlalchemy.sql.functions.now; now>"
+   },
+   {
+    "name": "updated_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": false,
+    "default": "<function utcnow>",
+    "server_default": "<sqlalchemy.sql.functions.now; now>"
+   }
+  ],
+  "primary_key": [
+   "id"
+  ],
+  "foreign_keys": [
+   [
+    [
+     "entry_id"
+    ],
+    [
+     "model_catalogue.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_model_requests_entry_id_model_catalogue"
+   ],
+   [
+    [
+     "org_id"
+    ],
+    [
+     "organizations.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_model_requests_org_id_organizations"
+   ],
+   [
+    [
+     "project_id"
+    ],
+    [
+     "projects.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_model_requests_project_id_projects"
+   ]
+  ],
+  "uniques": [],
+  "checks": [
+   [
+    "ck_model_requests_decision_scope",
+    "decision_scope IN ('project', 'organisation')"
+   ],
+   [
+    "ck_model_requests_status",
+    "status IN ('pending', 'approved', 'refused', 'withdrawn')"
+   ]
+  ],
+  "indexes": [
+   [
+    "ix_model_requests_entry_id",
+    [
+     "model_requests.entry_id"
+    ],
+    false
+   ],
+   [
+    "ix_model_requests_org_id_status",
+    [
+     "model_requests.org_id",
+     "model_requests.status"
+    ],
+    false
+   ],
+   [
+    "ix_model_requests_project_id",
+    [
+     "model_requests.project_id"
+    ],
+    false
+   ],
+   [
+    "uq_model_requests_pending",
+    [
+     "model_requests.entry_id",
+     "model_requests.project_id"
+    ],
+    true
+   ]
+  ]
+ },
+ "model_catalogue_grants": {
+  "columns": [
+   {
+    "name": "org_id",
+    "type": "String(length=36)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "entry_id",
+    "type": "String(length=36)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "project_id",
+    "type": "String(length=36)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "granted_by",
+    "type": "String(length=320)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "granted_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "request_id",
+    "type": "String(length=36)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "id",
+    "type": "String(length=36)",
+    "nullable": false,
+    "default": "<function uuid7>",
+    "server_default": null
+   }
+  ],
+  "primary_key": [
+   "id"
+  ],
+  "foreign_keys": [
+   [
+    [
+     "entry_id"
+    ],
+    [
+     "model_catalogue.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_model_catalogue_grants_entry_id_model_catalogue"
+   ],
+   [
+    [
+     "org_id"
+    ],
+    [
+     "organizations.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_model_catalogue_grants_org_id_organizations"
+   ],
+   [
+    [
+     "project_id"
+    ],
+    [
+     "projects.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_model_catalogue_grants_project_id_projects"
+   ],
+   [
+    [
+     "request_id"
+    ],
+    [
+     "model_requests.id"
+    ],
+    "SET NULL",
+    null,
+    "fk_model_catalogue_grants_request_id_model_requests"
+   ]
+  ],
+  "uniques": [
+   [
+    "uq_model_catalogue_grants_entry_project",
+    [
+     "entry_id",
+     "project_id"
+    ]
+   ]
+  ],
+  "checks": [],
+  "indexes": [
+   [
+    "ix_model_catalogue_grants_entry_id",
+    [
+     "model_catalogue_grants.entry_id"
+    ],
+    false
+   ],
+   [
+    "ix_model_catalogue_grants_org_id",
+    [
+     "model_catalogue_grants.org_id"
+    ],
+    false
+   ],
+   [
+    "ix_model_catalogue_grants_project_id",
+    [
+     "model_catalogue_grants.project_id"
+    ],
+    false
+   ]
+  ]
  }
 }
