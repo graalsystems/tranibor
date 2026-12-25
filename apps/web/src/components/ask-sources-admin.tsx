@@ -23,6 +23,19 @@ function distinct(connector: AskConnector): string[] {
   return [...new Set((connector.left_out ?? []).map((l) => l.reason))];
 }
 
+/** Opening a connector to Ask also opens it to members' automations (ADR 0356 §2): said where it is opened. */
+function AutomationsMayRead() {
+  const { t } = useMessages();
+  return (
+    <p data-testid="ask-sources-automations">
+      {t("admin.askSources.automationsToo")}{" "}
+      <Link className="underline" href="/admin/automations">
+        {t("admin.askSources.automationsLink")}
+      </Link>
+    </p>
+  );
+}
+
 /**
  * The MCP servers Ask can use (S63-119, ADR 0277): every connector of the organisation, how Ask would read it
  * (as the person), how many of its read tools a discussion is offered and why the others are not, and the gesture
@@ -211,6 +224,7 @@ export function AskSourcesAdmin({ org }: { org: string }) {
   return (
     <div className="space-y-3 text-sm" data-testid="ask-sources">
       <p>{t("admin.askSources.intro")}</p>
+      <AutomationsMayRead />
       {list.data && (
         <p className="text-ink-muted">
           {t("admin.askSources.limit", { n: list.data.tool_cap })}
@@ -280,6 +294,9 @@ export function AskSourcesAdmin({ org }: { org: string }) {
         }}
       >
         <p className="mb-2">{t("admin.askSources.overrideBody")}</p>
+        <div className="mb-2">
+          <AutomationsMayRead />
+        </div>
         <label className="block space-y-1">
           <span className="text-xs">{t("admin.askSources.overrideReason")}</span>
           <Textarea

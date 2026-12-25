@@ -433,6 +433,8 @@ export type {
   AutomationGrantCreate,
   AutomationGrantList,
   GrantableConnector,
+  OrgAutomation,
+  OrgAutomationPage,
   ToolOffer,
   ToolOfferDecision,
   ToolOfferList,

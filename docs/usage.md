@@ -5399,10 +5399,23 @@ make is refused with a sentence naming it (the script then fails, and the replay
 current version, never shared and never run by the schedule. Its run is listed as a replay, with its figures
 beside the replayed run's (before, after, difference), and the discussion is told the same.
 
+**The administration's page** (`/admin/automations`, [ADR 0356](adr/0356-a-scheduled-automation-stays-within-the-organisation-s-policy-and-is-seen-by-its-owner-and-its-administrators.md))
+says the two ways an automation reaches a connector, and shows what runs.
+
+- **Read in the member's name** lists the connectors opened to Ask (they are opened and closed on *Ask*,
+  `/admin/ask`): their reads, how many the organisation's policy forbids (a schedule never makes those, a member
+  still can by hand), the groups they are restricted to, and the switch **Scheduled automations may read it**.
+  Turning it off asks first: schedules that read the connector stop at their next run and their owners are told.
+- **Read in the connector's own identity** holds the grants described below.
+- **Scheduled automations** lists every member's: owner, when it runs, the operations it reads and writes by
+  connector, the agreement and its end, the next and last runs, the reads a schedule cannot make. The automation's
+  name is not shown: it belongs to its owner. **Suspend** requires a reason, which the owner reads; **Resume**
+  lifts it. While **Automations** is **No**, the page says that nothing runs.
+
 ### Reads granted to automations
 
 A connector that answers under its own identity only (one organisation token) is never offered to Ask. On
-*Administration › Automations*, **Reads granted to automations** lets an administrator grant chosen **read**
+*Administration › Automations*, **Read in the connector's own identity** lets an administrator grant chosen **read**
 operations of such a connector to named members or groups, for their automations (recipes with tools, ADR 0334
 §10): choose the connector, tick its read operations (a write is never offered, and the API refuses one), give
 each an optional argument constraint (a JSON Schema the call's arguments must also satisfy, for instance one card's

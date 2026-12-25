@@ -121,11 +121,6 @@ NOT_CALLED_BY_A_CLIENT: dict[str, str] = {
 NO_CLIENT_YET: dict[str, str] = {
     "/orgs/{org}/assistant-usage": "team totals of the assistants' discussions (ADR 0359) are API-only: "
     "the console's JavaScript budget left no room for a card",
-    # S108-01: the contract of ADR 0356; the administration's page of automations (S108-07) calls them.
-    "/orgs/{org}/ask/connectors/{name}/scheduled-reads": "/admin/automations turns it (S108-07)",
-    "/orgs/{org}/automations": "/admin/automations lists them (S108-07)",
-    "/orgs/{org}/automations/{artifact_id}/suspend": "/admin/automations suspends one (S108-07)",
-    "/orgs/{org}/automations/{artifact_id}/resume": "/admin/automations resumes one (S108-07)",
     "/orgs/{org}/security": "the organisation's re-authentication setting (ADR 0170, D5) is "
     "API-only in the core; the enterprise edition's console section writes it today",
     "/orgs/{org}/saml": "the organisation's SAML provider (ADR 0170, D5) is API-only in the core; the "
