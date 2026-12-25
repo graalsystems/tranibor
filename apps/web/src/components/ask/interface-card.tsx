@@ -339,7 +339,9 @@ function InterfaceFrame({
           allow={ALLOW}
           referrerPolicy="no-referrer"
           style={mode === "fullscreen" ? undefined : { height }}
-          className={cn("block w-full border-0 bg-transparent", mode === "fullscreen" && "min-h-0 flex-1")}
+          // `color-scheme` is the shell's, which says none: a browser paints a frame of another scheme on an opaque
+          // white, and a card in the console's dark colours would write light on it.
+          className={cn("block w-full border-0 bg-transparent [color-scheme:light]", mode === "fullscreen" && "min-h-0 flex-1")}
           data-testid="interface-frame"
         />
       </div>

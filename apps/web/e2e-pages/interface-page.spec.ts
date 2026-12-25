@@ -218,3 +218,25 @@ start().then(() => { out.on = true; if (${from === "the start"}) begin(); });`,
     await expect(box).toBeFocused();
     if (from === "a press") await expect(stopped).toBeVisible();
   });
+
+test("a card with no background of its own shows the console's, dark or light", async ({ page }) => {
+  await show(page, doc("start().then(() => (out.done = true));").replace("background:var(--color-background-primary)", ""));
+  await expect.poll(async () => (await out(page))?.done, { timeout: 30_000 }).toBe(true);
+  const frame = page.getByTestId("interface-frame");
+  /** The colour painted in the middle of the frame, and the console's own around it. */
+  const painted = async () => {
+    const shot = (await frame.screenshot()).toString("base64");
+    return page.evaluate(async (data) => {
+      const image = Object.assign(new Image(), { src: `data:image/png;base64,${data}` });
+      await image.decode();
+      const context = Object.assign(document.createElement("canvas"), { width: image.width, height: image.height }).getContext("2d")!;
+      context.drawImage(image, 0, 0);
+      return Math.max(...context.getImageData(image.width / 2, image.height / 4, 1, 1).data.slice(0, 3));
+    }, shot);
+  };
+  const mode = (name: string) => page.evaluate((to) => void (document.documentElement.dataset.mode = to), name);
+  await mode("dark");
+  await expect.poll(painted, { message: "a dark console behind a dark card's light text" }).toBeLessThan(80);
+  await mode("light");
+  await expect.poll(painted).toBeGreaterThan(200);
+});
