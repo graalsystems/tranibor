@@ -224,6 +224,27 @@ def test_the_first_of_each_ranking_keeps_a_seat() -> None:
     assert best_of([], [], k=5) == []
 
 
+def test_a_document_takes_one_seat_while_others_wait() -> None:
+    from tranibor_api.knowledge.index import best_of, fuse
+
+    # `a` repeats itself in the four best chunks; `d` answers and is sixth.
+    ranking = ["a1", "a2", "a3", "a4", "b1", "d1", "c1"]
+    owner = {key: key[0] for key in ranking}
+    assert "d1" not in [key for key, _ in fuse(ranking, ranking)[:5]]
+    best = best_of(ranking, ranking, k=4, documents=owner)
+    assert [key for key, _ in best] == ["a1", "b1", "d1", "c1"]
+    # Fewer documents than seats: the second passages come back, and the answers stay in the fusion's order.
+    best = best_of(ranking, ranking, k=6, documents=owner)
+    assert [key for key, _ in best] == ["a1", "a2", "a3", "b1", "d1", "c1"]
+    # One document only (a discussion's file): the fusion as it was.
+    alone = ["a1", "a2", "a3"]
+    assert best_of(alone, alone, k=2, documents=owner) == fuse(alone, alone)[:2]
+    # The first by meaning takes no second seat when its document already has one.
+    words = ["a1", "b1", "c1", "e1", "f1", "a9"]
+    seated = best_of(words, ["a9", *words[1:5], "a1"], k=4, documents={k: k[0] for k in words})
+    assert len({key[0] for key, _ in seated}) == 4
+
+
 async def test_a_search_answers_the_chunk_whose_meaning_is_first_and_words_are_none(
     client: AsyncClient, admin: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -250,7 +271,7 @@ async def test_a_search_answers_the_chunk_whose_meaning_is_first_and_words_are_n
 
     seated = await answered()
     assert seated[-1] == "encryption.docx"
-    monkeypatch.setattr(index, "best_of", lambda *rankings, k: index.fuse(*rankings)[:k])
+    monkeypatch.setattr(index, "best_of", lambda *rankings, k, documents: index.fuse(*rankings)[:k])
     fused = await answered()
     assert "encryption.docx" not in fused, "without its seat, the answer is behind chunks that share a word"
     assert seated[:2] == fused[:2], "the first two are the fusion's"
