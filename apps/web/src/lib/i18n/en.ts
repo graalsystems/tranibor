@@ -329,6 +329,8 @@ export const en = {
   "ask.step.whats_changed.done": "Checked what changed",
   "ask.step.read_artifact.doing": "Reading {what}",
   "ask.step.read_artifact.done": "Read {what}",
+  "ask.step.open_object.doing": "Opening {what}",
+  "ask.step.open_object.done": "Opened {what}",
   "ask.step.search_code.doing": "Searching the code",
   "ask.step.search_code.done": "Searched the code",
   "ask.step.list_code.doing": "Looking at the code's files",

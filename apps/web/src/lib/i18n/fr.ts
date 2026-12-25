@@ -290,6 +290,8 @@ export const fr: Messages = {
   "ask.step.whats_changed.done": "Ce qui a changé a été vérifié", // lang: fr-ok
   "ask.step.read_artifact.doing": "Lecture : {what}", // lang: fr-ok
   "ask.step.read_artifact.done": "Lu : {what}", // lang: fr-ok
+  "ask.step.open_object.doing": "Ouverture : {what}", // lang: fr-ok
+  "ask.step.open_object.done": "Ouvert : {what}", // lang: fr-ok
   "ask.step.search_code.doing": "Recherche dans le code", // lang: fr-ok
   "ask.step.search_code.done": "Recherche dans le code terminée", // lang: fr-ok
   "ask.step.list_code.doing": "Consultation des fichiers du code", // lang: fr-ok

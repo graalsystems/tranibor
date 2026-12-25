@@ -99,11 +99,17 @@ def _member_of(principal: Principal, org: str) -> bool:
     return org in principal.org_roles or any(key.startswith(f"{org}/") for key in principal.project_roles)
 
 
+def may_read_member(principal: Principal, org: str, user_id: str) -> bool:
+    """Who opens a member's page: themselves, and who reads the organisation's members."""
+    own = principal.user_id == user_id and _member_of(principal, org)
+    return own or principal.can(Permission.MEMBER_READ, org)
+
+
 async def member_profile(
     session: AsyncSession, principal: Principal, org: str, user_id: str
 ) -> MemberProfileDto:
     own = principal.user_id == user_id and _member_of(principal, org)
-    if not (own or principal.can(Permission.MEMBER_READ, org)):
+    if not may_read_member(principal, org, user_id):
         raise forbidden(f"reading a member of {org} requires being a member of it")
     organisation = await organisation_by_slug(session, org)
     admin = is_administrator(principal, org)

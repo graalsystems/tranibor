@@ -12,7 +12,7 @@ from ..conversation_scope import in_project
 from ..conversation_search import without_attachment_note
 from ..conversation_web import carry_whole_mark, restricted_bases_read
 from .base import DESCRIBED_MAX, Asker, Named, Query
-from .matching import holds, ordered
+from .matching import contains, ordered
 
 UNTITLED = "Untitled discussion"
 
@@ -33,7 +33,7 @@ class _Discussions:
             AgentSessionRecord.title.is_not(None),
         )
         if query.words:
-            wanted = wanted.where(holds(query.words, AgentSessionRecord.title))
+            wanted = wanted.where(contains(query.words, AgentSessionRecord.title))
         first = in_project(who.project.id) if who.project else None
         order = ordered(query.words, (AgentSessionRecord.title,), first, last.desc(), AgentSessionRecord.id)
         rows = (await who.session.execute(wanted.order_by(*order).limit(query.limit + 1))).all()

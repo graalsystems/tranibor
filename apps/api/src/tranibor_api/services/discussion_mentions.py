@@ -18,22 +18,13 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Final
 
-from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_core.injection import suspicions
 
-from ..db.models import (
-    AgentSessionRecord,
-    KnowledgeBase,
-    KnowledgeGrant,
-    Organization,
-)
+from ..db.models import AgentSessionRecord, Organization
 from ..errors import ApiError, unprocessable
-from ..knowledge.access import visible_to
 from ..rbac import Principal
 from ..schemas.agent_sessions import ConversationMention, ConversationMessageCreate
-from . import person_artifacts
-from .agent_governance import is_member
 from .conversation_web import carry_whole_mark, taint
 from .discussion_files import MENTION_NOTE_OPENING
 from .named_objects.base import Asker, NamedKind
@@ -73,50 +64,6 @@ class Mentioned:
         return kept if self.version is None else {**kept, "version": self.version}
 
 
-async def _artifact(
-    session: AsyncSession, principal: Principal, organisation: Organization, ref: str
-) -> Mentioned | None:
-    # Owner or reader of a published version; naming it is not reading it: no read is noted.
-    opened = await person_artifacts.read_again(session, principal, ref)
-    if opened is None or opened.head.org_id != organisation.id:
-        return None
-    title = (
-        opened.head.title or opened.head.name
-        if opened.is_owner
-        else person_artifacts.published_title(opened.head)
-    )
-    return Mentioned("artifact", opened.head.id, clean_title(title))
-
-
-async def _knowledge_base(
-    session: AsyncSession, principal: Principal, organisation: Organization, ref: str
-) -> Mentioned | None:
-    if not is_member(principal, organisation.slug):
-        return None
-    base = (
-        (
-            await session.execute(
-                select(KnowledgeBase).where(
-                    KnowledgeBase.org_id == organisation.id,
-                    or_(KnowledgeBase.id == ref, KnowledgeBase.slug == ref),
-                )
-            )
-        )
-        .scalars()
-        .first()
-    )
-    if base is None:
-        return None
-    grants = (
-        await session.execute(select(KnowledgeGrant).where(KnowledgeGrant.knowledge_base_id == base.id))
-    ).scalars()
-    if not visible_to(principal, organisation.slug, base, list(grants)):
-        return None
-    return Mentioned("knowledge_base", base.slug, clean_title(base.name or base.slug))
-
-
-#: The kinds read here until the registry has their module.
-_UNTIL_THEIR_MODULE = {"artifact": _artifact, "knowledge_base": _knowledge_base}
 #: The tool that opens a named object whose kind has no reader of its own (S109-07).
 OPENER: Final = "open_object"
 
@@ -157,11 +104,7 @@ async def _read(
     try:
         if mention.kind == "skill":
             return await _skill(session, principal, organisation, mention.ref)
-        kind = KINDS.get(mention.kind)
-        if kind is not None:
-            return await _of_its_kind(Asker(session, principal, organisation), mention.ref, kind)
-        read = _UNTIL_THEIR_MODULE.get(mention.kind)
-        return await read(session, principal, organisation, mention.ref) if read else None
+        return await _of_its_kind(Asker(session, principal, organisation), mention.ref, KINDS[mention.kind])
     except ApiError:
         return None
 
@@ -195,6 +138,8 @@ async def turn_mentions(
     """The mentions of the message about to be sent, each resolved as the person. One they named and cannot
     read is a 422; with `replace_last` and no `mentions`, those of the replaced message are kept, and one no
     longer readable is dropped without a word."""
+    from .ask_sources import is_house  # not above: the MCP door imports this module (ADR 0105)
+
     keeping = body.replace_last and body.mentions is None
     asked = _kept(record) if keeping else body.mentions or []
     if not asked:
@@ -209,6 +154,9 @@ async def turn_mentions(
                 continue
             raise _refused(position, mention)
         found.setdefault((read.kind, read.ref), read)  # an id and a key of one object are one mention
+    if not await is_house(session, record):  # it alone has the tool (`conversation_open_object.offered`)
+        for one in found.values():
+            one.reader = None if one.reader == OPENER else one.reader
     return list(found.values())
 
 

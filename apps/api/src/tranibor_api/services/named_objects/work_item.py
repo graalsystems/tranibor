@@ -12,7 +12,7 @@ from ..conversation_scope import resolve_scope
 from ..global_search import readable_projects
 from ..work_item_access import reads_now
 from .base import DESCRIBED_MAX, Asker, Named, Query
-from .matching import holds, ordered
+from .matching import contains, ordered
 from .readable import first_readable
 
 
@@ -47,7 +47,7 @@ class _WorkItems:
         if query.within:
             wanted = wanted.where(WorkItem.project_id == query.within.row.id)
         if query.words:
-            wanted = wanted.where(holds(query.words, *names))
+            wanted = wanted.where(contains(query.words, *names))
         order = ordered(query.words, names, first, WorkItem.updated_at.desc(), WorkItem.id)
         rows, more = await first_readable(who, wanted.order_by(*order), lambda row: row[0], query.limit)
         return [_named(item, slug) for item, slug in rows], more

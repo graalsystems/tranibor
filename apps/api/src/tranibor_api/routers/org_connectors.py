@@ -104,7 +104,7 @@ from ..services.mcp_gateway import (
     route_problem,
 )
 from ..services.mcp_gateway_identity import CallIdentity, identity_of_person
-from ..services.org_connector_access import require_connector_admin, require_connector_manager
+from ..services.org_connector_access import may_read, require_connector_admin, require_connector_manager
 from ..services.org_connector_health import check_after_commit
 from ..services.organisations import organisation_by_slug
 from ..services.outpost_route import declared_outpost
@@ -212,7 +212,7 @@ async def list_org_connectors(
     """The organisation's connectors by name, one page at a time (ADR 0206). `q` matches a part of the
     name; `kind` (`gateway`, `mcp`, `memory`…) and `type` keep one capability or one type. `summary`
     leaves each connector's operations out (`operation_count` still counts them): what a list needs."""
-    if not principal.can(Permission.PROJECT_READ, org):
+    if not may_read(principal, org):
         raise forbidden(f"the connectors of {org} are readable by its members only")
     organisation = await organisation_by_slug(session, org)
     query = select(OrgConnector).where(OrgConnector.org_id == organisation.id)
@@ -400,7 +400,7 @@ async def declare_org_connector(
 
 @router.get("/orgs/{org}/connectors/{name}", response_model=OrgConnectorDto, operation_id="getOrgConnector")
 async def get_org_connector(org: str, name: Name, session: Db, principal: Me) -> OrgConnectorDto:
-    if not principal.can(Permission.PROJECT_READ, org):
+    if not may_read(principal, org):
         raise forbidden(f"the connectors of {org} are readable by its members only")
     return await _dto(
         session, await _instance(session, await organisation_by_slug(session, org), name), principal

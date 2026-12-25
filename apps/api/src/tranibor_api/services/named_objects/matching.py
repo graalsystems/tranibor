@@ -23,7 +23,7 @@ def clean_title(title: str) -> str:
     return " ".join(kept.split())[:TITLE_CHARS]
 
 
-def holds(words: str, *names: Any) -> ColumnElement[bool]:
+def contains(words: str, *names: Any) -> ColumnElement[bool]:
     """A name contains the words, `%` and `_` being letters like any other. Case is ignored as the database
     does (SQLite: for ASCII letters only); accents are not."""
     return or_(*(name.icontains(words, autoescape=True) for name in names))
@@ -48,7 +48,7 @@ def fold(text: str) -> str:
 
 
 def ranked[T](words: str, items: Sequence[tuple[T, Sequence[str], bool]], limit: int) -> tuple[list[T], bool]:
-    """`holds` and `ordered` for a kind whose rows are compared here: `(item, names, is the discussion's
+    """`contains` and `ordered` for a kind whose rows are compared here: `(item, names, is the discussion's
     project's)`, the latest first."""
     wanted = fold(words)
     found = [

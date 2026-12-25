@@ -287,6 +287,185 @@ async def _file(w: World) -> Data:
     )
 
 
+async def _artifact(w: World) -> Data:
+    from tranibor_api.db.models import ArtifactHead
+
+    def head(org: str, owner: str, title: str) -> Any:
+        return ArtifactHead(org_id=org, owner_user_id=owner, name=title, title=title, origin="elsewhere")
+
+    # Neither kept nor published: named all the same by its owner, and by nobody else.
+    mine = head(w.org, w.person, f"{WORD} plan")
+    theirs = head(w.org, w.other, f"{SECRET} {WORD}")
+    outside = head(w.globex, w.person, f"{SECRET} {WORD}")
+    await add(mine, theirs, outside)
+    return Data({mine.id}, {theirs.id, outside.id})
+
+
+async def _bases(w: World) -> dict[str, Any]:
+    from tranibor_api.db.models import KnowledgeBase
+
+    def base(org: str, slug: str, name: str, **extra: Any) -> Any:
+        return KnowledgeBase(org_id=org, slug=slug, name=name, scope="org", **extra)
+
+    made = {
+        "handbook": base(w.org, "handbook", f"{WORD} handbook"),
+        "vault": base(w.org, "vault", f"{SECRET} {WORD}", restricted=True),
+        "files": base(w.org, "files", f"{SECRET} {WORD}", kind="personal"),
+        "abroad": base(w.globex, "abroad", f"{SECRET} {WORD}"),
+    }
+    await add(*made.values())
+    return made
+
+
+async def _knowledge_base(w: World) -> Data:
+    await _bases(w)
+    return Data({"handbook"}, {"vault", "files", "abroad"})
+
+
+async def _document(w: World) -> Data:
+    from tranibor_api.db.models import KnowledgeDocument
+
+    documents = {
+        slug: KnowledgeDocument(
+            org_id=base.org_id,
+            knowledge_base_id=base.id,
+            filename=f"{slug}.md",
+            title=f"{WORD} refunds" if slug == "handbook" else f"{SECRET} {WORD}",
+            mime="text/markdown",
+            size_bytes=1,
+            digest=f"sha256:{slug}",
+            status="ready",
+        )
+        for slug, base in (await _bases(w)).items()
+    }
+    await add(*documents.values())
+    read = documents.pop("handbook")
+    return Data({read.id}, {d.id for d in documents.values()}, within="knowledge_base:handbook")
+
+
+async def _agent(w: World) -> Data:
+    from tranibor_api.db.models import Agent
+
+    def agent(org: str, slug: str, **extra: Any) -> Any:
+        return Agent(org_id=org, slug=slug, display_name=slug, **extra)
+
+    await add(
+        agent(w.org, f"{WORD}-reviewer"),
+        agent(w.org, f"{WORD}-mine", scope="personal", owner_id=w.person),
+        agent(w.org, f"{SECRET}-{WORD}-theirs", scope="personal", owner_id=w.other),
+        agent(w.org, f"{SECRET}-{WORD}-checkout", scope="project", project_id=w.checkout),
+        agent(w.globex, f"{SECRET}-{WORD}-abroad"),
+    )
+    return Data(
+        {f"{WORD}-reviewer", f"{WORD}-mine"},
+        {f"{SECRET}-{WORD}-{name}" for name in ("theirs", "checkout", "abroad")},
+    )
+
+
+async def _assistant(w: World) -> Data:
+    from tranibor_api.db.models import AssistantInstallation
+
+    def installation(org: str, slug: str, audience: str) -> Any:
+        return AssistantInstallation(
+            org_id=org,
+            slug=slug,
+            plugin="desk",
+            plugin_version="1.0.0",
+            manifest_digest="sha256:desk",
+            assistant_name=slug,
+            audience_groups=[audience],
+        )
+
+    await add(
+        installation(w.org, f"{WORD}-desk", "@members"),
+        installation(w.org, f"{SECRET}-{WORD}", "payroll"),
+        installation(w.globex, f"{SECRET}-{WORD}-abroad", "@members"),
+    )
+    return Data({f"{WORD}-desk"}, {f"{SECRET}-{WORD}", f"{SECRET}-{WORD}-abroad"})
+
+
+async def _skill(w: World) -> Data:
+    from tranibor_api.db.models import ScopedSkill, ScopedSkillVersion, Skill, SkillVersion
+
+    def scoped(name: str, **owner: Any) -> Any:
+        return ScopedSkill(
+            org_id=w.org, slug=name, scope="project" if "project_id" in owner else "personal", **owner
+        )
+
+    own = {
+        "mine": scoped(f"{WORD}-mine", owner_id=w.person),
+        "billing": scoped(f"{WORD}-billing", project_id=w.billing),
+        "theirs": scoped(f"{SECRET}-{WORD}", owner_id=w.other),
+        "checkout": scoped(f"{SECRET}-{WORD}", project_id=w.checkout),
+        "put-away": scoped(f"{SECRET}-{WORD}-old", owner_id=w.person, status="archived"),
+    }
+    library = {
+        # The library's own rule: a role on one project alone does not read it.
+        "library": Skill(org_id=w.org, slug=f"{SECRET}-{WORD}-house"),
+        "abroad": Skill(org_id=w.globex, slug=f"{SECRET}-{WORD}"),
+    }
+    await add(*own.values(), *library.values())
+    text = {"version": 1, "files": {"SKILL.md": "# How"}, "digest": "sha256:how", "risk": "low"}
+    await add(
+        *(ScopedSkillVersion(org_id=s.org_id, skill_id=s.id, **text) for s in own.values()),
+        *(
+            SkillVersion(
+                org_id=s.org_id,
+                skill_id=s.id,
+                **text,
+            )
+            for s in library.values()
+        ),
+    )
+    made = {**own, **library}
+    readable = {made[name].id for name in ("mine", "billing")}
+    return Data(readable, {s.id for s in made.values()} - readable)
+
+
+async def _connector(w: World) -> Data:
+    from tranibor_api.db.models import OrgConnector
+
+    def connector(org: str, name: str) -> Any:
+        return OrgConnector(org_id=org, name=name, kind="mcp", type="mcp", config={"url": SECRET})
+
+    await add(connector(w.org, f"{WORD}-crm"), connector(w.globex, f"{SECRET}-{WORD}"))
+    return Data({f"{WORD}-crm"}, {f"{SECRET}-{WORD}"})
+
+
+async def _member(w: World) -> Data:
+    from tranibor_api.db.models import Membership, User
+    from tranibor_api.db.session import session_scope
+
+    stranger = User(email="stranger@globex.dev", display_name=f"{SECRET} {WORD}")
+    async with session_scope(orgs="*") as session:
+        person = await session.get(User, w.person)
+        assert person is not None
+        person.display_name = f"{WORD} Dev"
+    await add(stranger)
+    await add(Membership(user_id=stranger.id, org_id=w.globex, role="viewer"))
+    return Data({w.person}, {stranger.id})
+
+
+async def _group(w: World) -> Data:
+    from tranibor_api.db.models import OrgGroup
+
+    await add(
+        OrgGroup(org_id=w.org, slug="finance", name=f"{WORD} finance"),
+        OrgGroup(org_id=w.globex, slug="abroad", name=f"{SECRET} {WORD}"),
+    )
+    return Data({"finance"}, {"abroad"})
+
+
+async def _plugin(w: World) -> Data:
+    from tranibor_api.db.models import OrgPlugin
+
+    def plugin(org: str, name: str) -> Any:
+        return OrgPlugin(org_id=org, name=name, source=SECRET, version="1.0.0", digest="sha256:desk")
+
+    await add(plugin(w.org, f"{WORD}-desk"), plugin(w.globex, f"{SECRET}-{WORD}"))
+    return Data({f"{WORD}-desk"}, {f"{SECRET}-{WORD}"})
+
+
 _MEMBER: dict[str, Any] = {"org_role": "viewer", "projects": {}}
 
 CASES: dict[str, Case] = {
@@ -299,4 +478,14 @@ CASES: dict[str, Case] = {
     "finding": Case(_finding),
     "discussion": Case(_discussion, **_MEMBER),
     "file": Case(_file),
+    "artifact": Case(_artifact, **_MEMBER),
+    "knowledge_base": Case(_knowledge_base, **_MEMBER),
+    "document": Case(_document, **_MEMBER),
+    "agent": Case(_agent),
+    "assistant": Case(_assistant, **_MEMBER),
+    "skill": Case(_skill),
+    "connector": Case(_connector, **_MEMBER),
+    "member": Case(_member, **_MEMBER),
+    "group": Case(_group, **_MEMBER),
+    "plugin": Case(_plugin, **_MEMBER),
 }

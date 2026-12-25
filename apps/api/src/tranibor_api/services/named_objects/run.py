@@ -10,7 +10,7 @@ from ...errors import ApiError
 from ..global_search import readable_projects
 from ..run_access import readable_run
 from .base import DESCRIBED_MAX, Asker, Named, Query
-from .matching import holds, ordered
+from .matching import contains, ordered
 from .readable import first_readable
 
 
@@ -46,7 +46,7 @@ class _Runs:
             column = Run.work_item_id if query.within.kind == "work_item" else Run.project_id
             wanted = wanted.where(column == query.within.row.id)
         if query.words:
-            wanted = wanted.where(holds(query.words, *names))
+            wanted = wanted.where(contains(query.words, *names))
         order = ordered(query.words, names, first, Run.created_at.desc(), Run.id)
         rows, more = await first_readable(who, wanted.order_by(*order), lambda row: row[1], query.limit)
         return [_named(run, item, slug) for run, item, slug in rows], more

@@ -237,6 +237,10 @@ def subject_of_extra(
         from .conversation_platform_reads import subject_of
 
         return subject_of(record, name, arguments)
+    if name == "open_object":
+        kind, ref = arguments.get("kind"), arguments.get("ref")
+        if isinstance(kind, str) and isinstance(ref, str) and kind and ref:
+            return kind[:32], ref[:300]
     for key, kind in (("document_id", "document"), ("space", "memory_space"), ("task", "task")):
         value = arguments.get(key)
         if isinstance(value, str) and value:

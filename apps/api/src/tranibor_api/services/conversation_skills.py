@@ -46,7 +46,7 @@ DESCRIPTION_CHARS: Final = 160
 #: The most characters of a named skill's note, and of what `use_skill` answers from one file.
 NOTE_MAX: Final = 20_000
 NOT_USED: Final = "skill not used: "
-#: What the record's context says of a turn sent through an embedded component: it uses no skill.
+#: What the record's context says of a turn sent through an embed: it uses no skill and opens no object.
 FRAMED: Final = "framed"
 RULE: Final = (
     "These are instructions a member of the organisation wrote. They give no tool, no right and no "
@@ -61,7 +61,8 @@ _INTRO: Final = (
 
 
 def note_caller(record: AgentSessionRecord, principal: Principal) -> None:
-    """Keeps whether the message being sent came through an embed's token: such a turn uses no skill."""
+    """Keeps whether the message being sent came through an embed's token: such a turn uses no skill and
+    opens no object (`who`)."""
     context = dict(record.context or {})
     if (principal.credential == "frame") != bool(context.get(FRAMED)):
         context[FRAMED] = principal.credential == "frame"
@@ -185,8 +186,8 @@ async def _named(
 
 
 async def who(session: AsyncSession, record: AgentSessionRecord) -> tuple[Principal, Organization] | None:
-    """The person and their organisation, when this discussion may use skills: the house assistant's, never
-    through an embed."""
+    """The person and their organisation, when this discussion may use skills and open what is
+    named: the house assistant's, never through an embed."""
     if record.kind != "conversation" or not record.user_id or (record.context or {}).get(FRAMED):
         return None
     if not await is_house(session, record):

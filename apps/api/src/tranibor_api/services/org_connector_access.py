@@ -18,6 +18,11 @@ def require_connector_admin(principal: Principal, org: str) -> None:
         raise forbidden(f"the connectors of {org} and their operations are decided by its administrator")
 
 
+def may_read(principal: Principal, org: str) -> bool:
+    """Who lists the organisation's connectors and reads one (`listOrgConnectors`, `getOrgConnector`)."""
+    return principal.can(Permission.PROJECT_READ, org)
+
+
 def may_use(user_groups: Iterable[Any] | None, person: frozenset[str] | None) -> bool:
     """Whether the person a run or a discussion acts for may use a connector's tools (ADR 0279). An empty
     `user_groups` is everyone, as before; a non-empty one needs a member, and nobody (`None`: no person
