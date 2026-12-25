@@ -5446,6 +5446,19 @@ happens: refused before it starts (no agreement that holds: `delegation_required
 a read refused under your agreement while it runs is said on its run; neither stops the schedule nor moves its next
 run. It works on a stopped schedule too, so you can check your agreement before setting the schedule again.
 
+### Suspending an automation
+
+The organisation's administrators (`tools:grant`) list its members' scheduled automations and suspend or resume one
+(ADR 0356 §4; `GET /orgs/{org}/automations`, then `POST .../{artifact_id}/suspend` with a `reason`, or `.../resume`).
+The list says who owns each, when it runs, the operations it names, the state of its owner's agreement and of its
+last run: never a name, a title, a request, a script, a value or a figure.
+
+While it is suspended, no window starts it, and its owner can neither set nor remove its schedule
+(`automation_suspended`); they can still run it by hand. Their page says since when and why, and they are told in
+person at the suspension and at the resume. A resume catches nothing up: the schedule goes on from its next window,
+on or off as its owner had set it. Both gestures are in the audit log (`automation.suspended`,
+`automation.resumed`).
+
 ### Offering a tool to groups
 
 The owner of an automation may offer it to groups of their organisation (ADR 0338 §1). Under the automation's page,

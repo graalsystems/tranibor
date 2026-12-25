@@ -78,6 +78,7 @@ from ..schemas.person_artifacts import (
     AutomationRunTrace,
     AutomationRunTraceCall,
     AutomationRunTraceCallPage,
+    AutomationSuspension,
     PageAddress,
     PageRecords,
     PageRecordsCollection,
@@ -451,6 +452,12 @@ def _schedule_dto(found: ArtifactScheduleRow) -> ArtifactSchedule:
         follows_latest=found.version is None,
         created_at=found.created_at,
         updated_at=found.updated_at,
+        # Who suspended it is not told to its owner (ADR 0356 §4).
+        suspended=(
+            AutomationSuspension(at=found.suspended_at, reason=found.suspended_reason or "")
+            if found.suspended_at is not None
+            else None
+        ),
     )
 
 

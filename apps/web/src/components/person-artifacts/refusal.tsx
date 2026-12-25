@@ -22,6 +22,7 @@ const SAID: Record<string, MessageKey> = {
   assistant_not_ready: "shell.automation.refusal.assistant_not_ready",
   owner_gone: "shell.automation.refusal.owner_gone",
   automations_off: "shell.automation.refusal.automations_off",
+  automation_suspended: "shell.automation.refusal.automation_suspended",
   batch_decided: "shell.automation.refusal.batch_decided",
   not_scheduled: "shell.automation.refusal.not_scheduled",
 };
