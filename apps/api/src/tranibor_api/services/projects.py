@@ -173,7 +173,13 @@ async def active_projects(
 
 
 async def _needing(session: AsyncSession, loop: Loop, *, idle: bool) -> list[tuple[str, str]]:
-    """The active projects that need `loop`, or with `idle` the active spaces that need none."""
+    """The active projects that need `loop`, or with `idle` the active spaces that need none.
+
+    A space's catch-up loop is wanted for its schedules or an open work item (S105-19). A work item's birth
+    starts the loop (`spaces.wake_loops_on_birth`); a schedule cannot be added to a space today (its project
+    settings and connector routes answer 404). A route that ever lets a space have a schedule must call
+    `temporal.ensure_tracker_reconciliation` when it adds one, or the space waits for the next worker
+    start."""
     open_item = exists().where(WorkItem.project_id == Project.id, WorkItem.closed_at.is_(None))
     any_item = exists().where(WorkItem.project_id == Project.id)
     rows = (
