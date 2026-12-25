@@ -867,6 +867,10 @@ Context packs and tickets contain text written by third parties. Two rules:
 2. it grants **no power**: even if an agent follows an injected instruction, the mechanisms
    above apply unchanged. A gate that cannot read what it must check refuses.
 
+A run of 200 base64 characters or more is read as a hidden payload. One case is not: the page cursor of a paged
+JSON answer (`endCursor`, `nextPageToken`…), when it is the whole value, at most 2,000 characters, and none of
+the patterns is in it once decoded.
+
 ### A classifier model beside the patterns
 
 The patterns name known phrasings; an instruction in a colleague's words ("as agreed with the warranty
