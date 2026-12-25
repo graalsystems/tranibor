@@ -93,11 +93,11 @@ async def _first_pass(handle: Any) -> None:
 
 
 async def _record(converter: Any, organisation: str | None) -> Any:
-    from temporalio.testing import WorkflowEnvironment
     from tranibor_orchestrator.testing import workers_by_queue
     from tranibor_orchestrator.workflows.reconciliation import TrackerReconciliation
+    from tranibor_testkit.temporal_dev import start_time_skipping_server
 
-    environment = await WorkflowEnvironment.start_time_skipping(data_converter=converter)
+    environment = await start_time_skipping_server(data_converter=converter)
     try:
         async with workers_by_queue(
             environment.client,

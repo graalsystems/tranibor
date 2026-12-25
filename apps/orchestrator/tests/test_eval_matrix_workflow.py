@@ -8,9 +8,9 @@ from temporalio import activity
 
 
 async def _play_matrix(payload: dict[str, Any]) -> tuple[list[dict[str, Any]], dict[str, Any]]:
-    from temporalio.testing import WorkflowEnvironment
     from tranibor_orchestrator.testing import workers_by_queue
     from tranibor_orchestrator.workflows.evals import EvalMatrix
+    from tranibor_testkit.temporal_dev import start_time_skipping_server
 
     asked: list[dict[str, Any]] = []
 
@@ -27,7 +27,7 @@ async def _play_matrix(payload: dict[str, Any]) -> tuple[list[dict[str, Any]], d
     async def publish_matrix(_: dict[str, Any]) -> dict[str, Any]:
         return {}
 
-    environment = await WorkflowEnvironment.start_time_skipping()
+    environment = await start_time_skipping_server()
     try:
         async with workers_by_queue(
             environment.client,
@@ -60,9 +60,9 @@ async def test_a_matrix_without_contexts_asks_the_none_cells() -> None:
 async def _play_live(payload: dict[str, Any], *, failing: str = "") -> tuple[list[str], dict[str, Any]]:
     """The live path with stub activities: the names of the activities, in the order they ran."""
     from temporalio.exceptions import ApplicationError
-    from temporalio.testing import WorkflowEnvironment
     from tranibor_orchestrator.testing import workers_by_queue
     from tranibor_orchestrator.workflows.evals import EvalMatrix
+    from tranibor_testkit.temporal_dev import start_time_skipping_server
 
     calls: list[str] = []
     judged: list[dict[str, Any]] = []
@@ -96,7 +96,7 @@ async def _play_live(payload: dict[str, Any], *, failing: str = "") -> tuple[lis
         stub("run_eval_cell", {}),
         stub("publish_matrix", {}),
     ]
-    environment = await WorkflowEnvironment.start_time_skipping()
+    environment = await start_time_skipping_server()
     try:
         async with workers_by_queue(
             environment.client, activities=activities, workflows=[EvalMatrix], workflow_queue="evals"
@@ -169,9 +169,9 @@ async def _cancel_live(blocking: str) -> tuple[list[str], list[dict[str, Any]], 
     import asyncio
 
     from temporalio.client import WorkflowFailureError
-    from temporalio.testing import WorkflowEnvironment
     from tranibor_orchestrator.testing import workers_by_queue
     from tranibor_orchestrator.workflows.evals import EvalMatrix
+    from tranibor_testkit.temporal_dev import start_time_skipping_server
 
     calls: list[str] = []
     stopped: list[dict[str, Any]] = []
@@ -211,7 +211,7 @@ async def _cancel_live(blocking: str) -> tuple[list[str], list[dict[str, Any]], 
         "live": True,
     }
     error: BaseException = AssertionError("the cancelled matrix ended normally")
-    environment = await WorkflowEnvironment.start_time_skipping()
+    environment = await start_time_skipping_server()
     try:
         async with workers_by_queue(
             environment.client, activities=activities, workflows=[EvalMatrix], workflow_queue="evals"

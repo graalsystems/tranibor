@@ -34,9 +34,9 @@ async def play(
     `failing` names a step whose activity always raises; `finished` is what `finish_provisioning` answers.
     """
     from temporalio.exceptions import ApplicationError
-    from temporalio.testing import WorkflowEnvironment
     from tranibor_orchestrator.testing import workers_by_queue
     from tranibor_orchestrator.workflows.provisioning import ProjectProvisioning
+    from tranibor_testkit.temporal_dev import start_time_skipping_server
 
     asked: dict[str, list[Any]] = {"load": [], "step": [], "finish": []}
 
@@ -57,7 +57,7 @@ async def play(
         asked["finish"].append(payload)
         return dict(finished or {})
 
-    environment = await WorkflowEnvironment.start_time_skipping()
+    environment = await start_time_skipping_server()
     try:
         async with workers_by_queue(
             environment.client,

@@ -117,13 +117,13 @@ async def test_replay_history(path: Path) -> None:
 async def test_record_and_replay_roundtrip(tmp_path: Path) -> None:
     """Record a fresh history then replay it: the loop is verifiable in CI."""
     from temporalio.client import WorkflowHistory
-    from temporalio.testing import WorkflowEnvironment
     from temporalio.worker import Replayer
     from tranibor_orchestrator.extension_parts import all_workflows
     from tranibor_orchestrator.testing import workers_by_queue
     from tranibor_orchestrator.workflows.reconciliation import TrackerReconciliation
+    from tranibor_testkit.temporal_dev import start_time_skipping_server
 
-    environment = await WorkflowEnvironment.start_time_skipping()
+    environment = await start_time_skipping_server()
     try:
         # One worker per queue: `fire_schedules` and `reconcile_tracker` are scheduled on `tracker`, not on
         # the workflow's queue. A single worker would hide the split the history must carry,

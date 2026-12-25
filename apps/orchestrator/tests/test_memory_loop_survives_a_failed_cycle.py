@@ -31,9 +31,9 @@ async def play() -> tuple[str, dict[str, list[Any]], Any]:
     asked, and the first run's history."""
     from temporalio.api.enums.v1 import EventType
     from temporalio.client import WorkflowContinuedAsNewError, WorkflowFailureError
-    from temporalio.testing import WorkflowEnvironment
     from tranibor_orchestrator.testing import wait_for_event, workers_by_queue
     from tranibor_orchestrator.workflows.memory import MemoryIngestion
+    from tranibor_testkit.temporal_dev import start_time_skipping_server
 
     asked: dict[str, list[Any]] = {"ingest": []}
 
@@ -48,7 +48,7 @@ async def play() -> tuple[str, dict[str, list[Any]], Any]:
             raise ApplicationError("ReadTimeout", type="ReadTimeout", non_retryable=True)
         return {"facts": 3}
 
-    environment = await WorkflowEnvironment.start_time_skipping()
+    environment = await start_time_skipping_server()
     try:
         async with workers_by_queue(
             environment.client, activities=[ingest_sources], workflows=[MemoryIngestion]

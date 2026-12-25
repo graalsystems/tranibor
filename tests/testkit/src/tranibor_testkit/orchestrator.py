@@ -197,9 +197,9 @@ def _fake_item(key: str, title: str) -> Any:
 @pytest.fixture
 async def temporal_env() -> AsyncIterator[Any]:
     """A test Temporal server with time skipping (timers are instant)."""
-    from temporalio.testing import WorkflowEnvironment
+    from tranibor_testkit.temporal_dev import start_time_skipping_server
 
-    env = await WorkflowEnvironment.start_time_skipping()
+    env = await start_time_skipping_server()
     try:
         yield env
     finally:

@@ -143,9 +143,9 @@ async def test_a_check_that_is_over_or_whose_account_is_gone_starts_nothing(setu
 
 async def play() -> tuple[dict[str, Any], list[Any], Any]:
     """The workflow against a stub of its activity."""
-    from temporalio.testing import WorkflowEnvironment
     from tranibor_orchestrator.testing import workers_by_queue
     from tranibor_orchestrator.workflows.account_check import AccountCheck
+    from tranibor_testkit.temporal_dev import start_time_skipping_server
 
     asked: list[Any] = []
 
@@ -154,7 +154,7 @@ async def play() -> tuple[dict[str, Any], list[Any], Any]:
         asked.append(payload)
         return {"state": "answered"}
 
-    environment = await WorkflowEnvironment.start_time_skipping()
+    environment = await start_time_skipping_server()
     try:
         async with workers_by_queue(environment.client, activities=[check_account], workflows=[AccountCheck]):
             handle = await environment.client.start_workflow(

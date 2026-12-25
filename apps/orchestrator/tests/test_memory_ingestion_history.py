@@ -19,9 +19,9 @@ PAYLOAD = {"project_slug": "replay", "sources": ["closed_issues", "adr"]}
 async def play(payload: dict[str, Any] = PAYLOAD) -> tuple[dict[str, Any], dict[str, list[Any]], Any]:
     """The workflow against stub activities: its result, what each activity was asked, its history."""
     from temporalio.api.enums.v1 import EventType
-    from temporalio.testing import WorkflowEnvironment
     from tranibor_orchestrator.testing import wait_for_event, workers_by_queue
     from tranibor_orchestrator.workflows.memory import MemoryIngestion
+    from tranibor_testkit.temporal_dev import start_time_skipping_server
 
     asked: dict[str, list[Any]] = {"ingest": []}
 
@@ -30,7 +30,7 @@ async def play(payload: dict[str, Any] = PAYLOAD) -> tuple[dict[str, Any], dict[
         asked["ingest"].append(payload)
         return {"facts": 3}
 
-    environment = await WorkflowEnvironment.start_time_skipping()
+    environment = await start_time_skipping_server()
     try:
         async with workers_by_queue(
             environment.client, activities=[ingest_sources], workflows=[MemoryIngestion]

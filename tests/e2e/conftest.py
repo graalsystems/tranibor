@@ -223,7 +223,6 @@ async def platform(tmp_path: Any, monkeypatch: pytest.MonkeyPatch) -> AsyncItera
     # Through `monkeypatch`: a scenario's database does not outlive its test (#259).
     monkeypatch.setenv("TRANIBOR_DATABASE_URL", f"sqlite+aiosqlite:///{tmp_path}/e2e.db")
     from httpx import ASGITransport, AsyncClient
-    from temporalio.testing import WorkflowEnvironment
     from tranibor_adapters import AdapterSet
     from tranibor_api.config import reset_settings_cache
     from tranibor_api.db import session as db_session
@@ -234,6 +233,7 @@ async def platform(tmp_path: Any, monkeypatch: pytest.MonkeyPatch) -> AsyncItera
     from tranibor_api.temporal import FakeTemporal, set_temporal
     from tranibor_orchestrator.activities.base import set_adapters_override
     from tranibor_orchestrator.train_client import clear_fake_signals
+    from tranibor_testkit.temporal_dev import start_time_skipping_server
 
     reset_settings_cache()
     await db_session.dispose_engine()
@@ -279,7 +279,7 @@ async def platform(tmp_path: Any, monkeypatch: pytest.MonkeyPatch) -> AsyncItera
         project_id, project_slug = project.id, project.slug
 
     adapters.cd.set_health("billing-api", "Healthy")
-    environment = await WorkflowEnvironment.start_time_skipping()
+    environment = await start_time_skipping_server()
     set_temporal(BridgedTemporal(environment.client))
     application = create_app()
     transport = ASGITransport(app=application)

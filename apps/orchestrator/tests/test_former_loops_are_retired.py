@@ -16,7 +16,6 @@ import pytest
 import pytest_asyncio
 from temporalio import workflow
 from temporalio.client import WorkflowExecutionStatus
-from temporalio.testing import WorkflowEnvironment
 from temporalio.worker import Worker
 from tranibor_core.temporal_connection import (
     ORG_MEMO,
@@ -26,6 +25,7 @@ from tranibor_core.temporal_connection import (
     parse_codec_keys,
 )
 from tranibor_orchestrator import train_client
+from tranibor_testkit.temporal_dev import start_time_skipping_server
 
 pytestmark = pytest.mark.asyncio
 
@@ -64,7 +64,7 @@ async def client(request: Any, monkeypatch: pytest.MonkeyPatch) -> AsyncIterator
 
     monkeypatch.setattr(train_client, "get_settings", _Settings)
     monkeypatch.setattr(train_client, "_connect", connect)
-    environment = await WorkflowEnvironment.start_time_skipping(data_converter=data_converter(security))
+    environment = await start_time_skipping_server(data_converter=data_converter(security))
     try:
         async with Worker(environment.client, task_queue="loops", workflows=[FormerLoop]):
             yield environment.client

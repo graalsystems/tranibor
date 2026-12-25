@@ -36,9 +36,9 @@ LIVE = {
 async def _play(
     payload: dict[str, Any], workflow_id: str
 ) -> tuple[dict[str, list[Any]], dict[str, Any], Any]:
-    from temporalio.testing import WorkflowEnvironment
     from tranibor_orchestrator.testing import workers_by_queue
     from tranibor_orchestrator.workflows.evals import EvalMatrix
+    from tranibor_testkit.temporal_dev import start_time_skipping_server
 
     asked: dict[str, list[Any]] = {}
 
@@ -67,7 +67,7 @@ async def _play(
         stub("summarize_eval_cell", lambda p: {"tools": p["tools"], "outcomes": p["outcomes"]}),
         stub("publish_matrix", {}),
     ]
-    environment = await WorkflowEnvironment.start_time_skipping()
+    environment = await start_time_skipping_server()
     try:
         async with workers_by_queue(
             environment.client, activities=activities, workflows=[EvalMatrix], workflow_queue="replay"

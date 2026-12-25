@@ -164,9 +164,9 @@ async def test_a_check_that_is_over_starts_nothing_when_replayed(setup: Fixture)
 
 async def play() -> tuple[dict[str, Any], list[Any], Any]:
     """The workflow against a stub of its activity."""
-    from temporalio.testing import WorkflowEnvironment
     from tranibor_orchestrator.testing import workers_by_queue
     from tranibor_orchestrator.workflows.render_check import RenderCheck
+    from tranibor_testkit.temporal_dev import start_time_skipping_server
 
     asked: list[Any] = []
 
@@ -175,7 +175,7 @@ async def play() -> tuple[dict[str, Any], list[Any], Any]:
         asked.append(payload)
         return {"state": "answered"}
 
-    environment = await WorkflowEnvironment.start_time_skipping()
+    environment = await start_time_skipping_server()
     try:
         async with workers_by_queue(environment.client, activities=[check_render], workflows=[RenderCheck]):
             handle = await environment.client.start_workflow(

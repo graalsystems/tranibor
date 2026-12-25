@@ -18,9 +18,9 @@ IMAGE = "registry.internal/builds@sha256:" + "d" * 64
 
 async def play(claim: dict[str, Any], build: Any) -> tuple[dict[str, Any], dict[str, list[Any]], Any]:
     """The workflow against stub activities: its result, what each activity was asked, its history."""
-    from temporalio.testing import WorkflowEnvironment
     from tranibor_orchestrator.testing import workers_by_queue
     from tranibor_orchestrator.workflows.agent_build import HostedImageBuild
+    from tranibor_testkit.temporal_dev import start_time_skipping_server
 
     asked: dict[str, list[Any]] = {"claim": [], "build": [], "record": []}
 
@@ -41,7 +41,7 @@ async def play(claim: dict[str, Any], build: Any) -> tuple[dict[str, Any], dict[
         asked["record"].append(payload)
         return {"status": payload["status"], "moved": []}
 
-    environment = await WorkflowEnvironment.start_time_skipping()
+    environment = await start_time_skipping_server()
     try:
         async with workers_by_queue(
             environment.client,
