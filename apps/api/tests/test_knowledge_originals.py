@@ -6,7 +6,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import io
-from datetime import timedelta
+from datetime import UTC, timedelta
 from typing import Any
 
 import pytest
@@ -261,6 +261,20 @@ async def test_a_store_that_refuses_a_deletion_is_asked_again(
     (entry,) = await _entries()
     assert entry.attempts == 1 and entry.not_before is not None
     assert await _sweep(later=True) == 1 and store.objects == {}
+
+
+async def test_after_a_long_outage_an_erased_original_waits_ten_minutes_at_most(
+    client: AsyncClient, admin: str, store: FakeObjectStore
+) -> None:
+    document = await _document(client)
+    await _sweep(later=True)
+    await client.delete(f"{BASE}/architecture/documents/{document['id']}")
+    for _ in range(12):
+        store.fail_next()
+        assert await _sweep(later=True) == 0
+    (entry,) = await _entries()
+    due = entry.not_before if entry.not_before.tzinfo else entry.not_before.replace(tzinfo=UTC)
+    assert entry.attempts == 12 and due - utcnow() <= timedelta(minutes=10)
 
 
 async def test_a_sweep_takes_every_due_entry_whatever_the_batch(

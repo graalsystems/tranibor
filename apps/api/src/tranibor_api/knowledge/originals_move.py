@@ -28,6 +28,9 @@ from .originals import OriginalUnavailableError, key_for, put, read
 logger = get_logger("tranibor.originals")
 
 SWEEP_BATCH = 500
+#: The longest wait before a refused deletion is asked again: how long an erased original may stay once a
+#: store that was down is back.
+RETRY_MAX_MINUTES = 10
 
 
 @dataclass
@@ -145,7 +148,7 @@ async def _restore(document_id: str) -> int | None:
 async def sweep(*, batch: int = SWEEP_BATCH) -> int:
     """Delete the objects that are due and that no document names; returns how many were deleted.
 
-    A store that refuses one keeps its row, tried again later: up to a day apart, for ever."""
+    A store that refuses one keeps its row, tried again later: `RETRY_MAX_MINUTES` apart at most, for ever."""
     deleted = 0
     while True:
         async with session_scope(orgs="*") as session:
@@ -186,7 +189,7 @@ async def sweep(*, batch: int = SWEEP_BATCH) -> int:
         async with session_scope(orgs="*") as session:
             await session.execute(delete(ObjectDeletion).where(ObjectDeletion.id.in_(done)))
             for entry_id, attempts in refused:
-                wait = timedelta(minutes=min(2 ** min(attempts, 11), 24 * 60))
+                wait = timedelta(minutes=min(2 ** min(attempts, 11), RETRY_MAX_MINUTES))
                 await session.execute(
                     update(ObjectDeletion)
                     .where(ObjectDeletion.id == entry_id)

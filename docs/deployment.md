@@ -4493,7 +4493,7 @@ PostgreSQL, and the command exits 1. The database reuses the space after autovac
 only after `VACUUM FULL knowledge_documents` (which locks the table); the dumps shrink at once.
 
 A deleted document's object goes within a minute (`TRANIBOR_KNOWLEDGE_ORIGINALS_SWEEP_INTERVAL_S`); a store
-that refuses is asked again (`originals.delete_failed` in the log, `object_deletions` in the database).
+that refuses is asked again, ten minutes apart at most (`originals.delete_failed` in the log, `object_deletions` in the database).
 `tranibor-admin originals sweep` runs one pass by hand.
 
 **When an erasure is final.** An erased original cannot be read through the platform once the erasure has
@@ -4523,7 +4523,7 @@ and `backup.objectStore: false`: with them, nothing the chart installs copies th
 
 | Profile | `backup.enabled` | `backup.objectStore` | What to do |
 | :-- | :-- | :-- | :-- |
-| The chart's defaults | `false` | `false` | Back the bucket up yourself, or set both to `true` (the copy goes through rclone's S3 remote: `global.objectStore.kind: s3` and a `global.objectStore.secretRef`, or the chart refuses to render). |
+| The chart's defaults | `false` | `false` | Back the bucket up yourself, or set both to `true` (the copy goes through rclone's S3 remote: `global.objectStore.kind: s3` and a `global.objectStore.secretRef`, or the chart refuses to render). Give `backup.target.s3.url` another bucket: a target inside the bucket (or prefix) it copies would copy every earlier backup, and the chart refuses it. |
 | [A single node](#a-single-node) (`values/single-node.yaml`) | `true` | `false` | Set `backup.objectStore: true` once `global.objectStore` is set: the nightly backup then carries the bucket beside the database. |
 | [All in one](#all-in-one) (`values/all-in-one.yaml`) | `true` | `true` | Nothing for the copy; point `backup.target` off the cluster, as that section says. |
 | An Azure Blob container or a GCS bucket | any | refused when `true` | The cloud's own versioning, soft delete or replication. |

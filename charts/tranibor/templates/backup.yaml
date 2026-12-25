@@ -48,6 +48,13 @@ runs, then `POST /api/v1/admin/reindex` rebuilds its lexical index (`*.fts.sqlit
 {{- if and $b.objectStore (not $g.objectStore.secretRef) }}
 {{- fail "backup.objectStore=true needs global.objectStore.secretRef: the backup reads the object store with the platform's own keys." }}
 {{- end }}
+{{- if and $b.objectStore (eq $kind "s3") }}
+{{- $from := printf "%s %s/" (include "tranibor.objectStoreEndpoint" . | trimSuffix "/") ($g.objectStore.url | trimSuffix "/") }}
+{{- $to := printf "%s %s/" ($b.target.s3.endpoint | default "" | trimSuffix "/") ($b.target.s3.url | trimSuffix "/") }}
+{{- if hasPrefix $from $to }}
+{{- fail (printf "backup.target.s3.url=%s is inside global.objectStore.url=%s, which backup.objectStore=true copies: each backup would copy all the earlier ones. Give the backup another bucket." $b.target.s3.url $g.objectStore.url) }}
+{{- end }}
+{{- end }}
 {{- /* `server` mode keeps Temporal's state in PostgreSQL, never on a volume (ADR 0195, #2156). */ -}}
 {{- $temporalServer := eq (toString ((index .Values "temporal" | default dict).mode | default "dev")) "server" }}
 {{- $temporalFiles := and $g.temporal.embedded (not $temporalServer) }}
