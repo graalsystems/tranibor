@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense } from "react";
 import { SpaceAutomations } from "@/components/space/automations";
-import { isFrozen, useMySpace } from "@/components/space/my-space";
+import { LeavingNotice, useMySpace } from "@/components/space/my-space";
 import { SpaceRuns } from "@/components/space/runs";
 import { SpaceWaiting } from "@/components/space/waiting";
 import { Card, Stat } from "@/components/ui";
@@ -20,7 +20,7 @@ const OVERVIEW_ROWS = 5;
 
 /**
  * My space's overview (ADR 0348, "What the person sees"): what waits for the person, this month's spend against the
- * cap, what runs in their name and the latest runs. `?proposal=<id>` is where the waiting list sends a proposal one
+ * cap, what runs in their name, the latest runs, and what becomes of it all if they leave. `?proposal=<id>` is where the waiting list sends a proposal one
  * of their event rules filed: it is answered in the band.
  */
 function Overview() {
@@ -62,7 +62,7 @@ function Overview() {
           </Link>
         }
       >
-        <SpaceAutomations org={org} limit={OVERVIEW_ROWS} readOnly={isFrozen(space)} />
+        <SpaceAutomations org={org} limit={OVERVIEW_ROWS} />
       </Card>
       <Card
         title={t("shell.space.recentRuns")}
@@ -74,6 +74,7 @@ function Overview() {
       >
         <SpaceRuns org={org} limit={OVERVIEW_ROWS} />
       </Card>
+      <LeavingNotice />
     </div>
   );
 }

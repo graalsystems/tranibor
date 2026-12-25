@@ -11,8 +11,8 @@ import { assistantsApi } from "@/lib/assistants-api";
 import type { CostReport, MySpace, SpaceAutomation } from "@/lib/types";
 
 /**
- * My space (S105-10, ADR 0348): the single list of what runs in the person's name with its gestures, a frozen space
- * that reads only, the overview's waiting band that answers the proposal the waiting list links to, and the spend
+ * My space (S105-10, S105-13, ADR 0348): the single list of what runs in the person's name with its gestures, what
+ * becomes of the space if they leave, said while they can act on it, the overview's waiting band that answers the proposal the waiting list links to, and the spend
  * that says which project a discussion was about.
  */
 const search = vi.hoisted(() => ({ value: new URLSearchParams() }));
@@ -176,31 +176,24 @@ describe("what runs in my name", () => {
   });
 });
 
-describe("a frozen space", () => {
-  it("says it reads only, and its rows offer no gesture", async () => {
-    vi.mocked(api.mySpace).mockResolvedValue(space({ state: "frozen" }));
+describe("leaving the organisation", () => {
+  it("is said on the overview while the person can still act on it, and the header holds the month against the cap", async () => {
     show(
       <SpaceLayout>
-        <SpaceAutomationsPage />
-      </SpaceLayout>,
-    );
-    // Once the space is read (its month is in the header), the banner says it reads only.
-    await screen.findByTestId("space-month");
-    expect(screen.getByTestId("space-frozen").textContent).toContain("Read only");
-    await screen.findByTestId("space-automation-recipe:a1");
-    await waitFor(() => expect(screen.queryByRole("button", { name: "Pause" })).toBeNull());
-    expect(screen.queryByRole("button", { name: "Resume" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Delete" })).toBeNull();
-  });
-
-  it("is not said of an active space, whose header holds the month against the cap", async () => {
-    show(
-      <SpaceLayout>
-        <p>child</p>
+        <SpaceOverviewPage />
       </SpaceLayout>,
     );
     expect((await screen.findByTestId("space-month")).textContent).toMatch(/18\.40 \/ \S*50\.00/);
+    const notice = screen.getByTestId("space-leaving").textContent ?? "";
+    expect(notice).toContain("you can no longer open it");
+    expect(notice).toContain("Download what you want to keep");
+  });
+
+  it("leaves every gesture on what runs in their name: a member's space is never read-only to them", async () => {
+    show(<SpaceAutomationsPage />);
+    await screen.findByTestId("space-automation-recipe:a1");
     expect(screen.queryByTestId("space-frozen")).toBeNull();
+    expect(screen.getAllByRole("button", { name: /Pause|Resume/ }).length).toBeGreaterThan(0);
   });
 });
 

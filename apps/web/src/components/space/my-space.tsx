@@ -4,25 +4,20 @@
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Alert, Tabs, tabClasses } from "@/components/ui";
+import { Tabs, tabClasses } from "@/components/ui";
 import { api } from "@/lib/api";
 import { usd } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
 import { capShare, SPACE_PATH, SPACE_TABS, spaceTabPath, type SpaceTab } from "@/lib/spaces";
 import type { MySpace } from "@/lib/types";
 
-/** The caller's space in the organisation (`getMySpace`): one read for the header, the banner and the overview. */
+/** The caller's space in the organisation (`getMySpace`): one read for the header and the overview. */
 export function useMySpace(org: string) {
   return useQuery({
     queryKey: ["my-space", org],
     queryFn: () => api.mySpace(org),
     enabled: !!org,
   });
-}
-
-/** Whether nothing may be changed in the space: its member left the organisation (ADR 0348 §10). */
-export function isFrozen(space: Pick<MySpace, "state"> | undefined): boolean {
-  return space?.state === "frozen";
 }
 
 /** The tab a path is on: `/space` is the overview, `/space/<tab>` the others. */
@@ -51,16 +46,16 @@ export function SpaceTabs() {
   );
 }
 
-/** A frozen space reads, and changes nothing: nothing of it runs, and its content is erased after the retention. */
-export function FrozenBanner({ space }: { space: MySpace | undefined }) {
+/**
+ * What becomes of the space when the person's membership ends (ADR 0348 §10), said while they can still act on it:
+ * once they have left they can no longer open it, so nothing is said to them afterwards.
+ */
+export function LeavingNotice() {
   const { t } = useMessages();
-  if (!isFrozen(space)) return null;
   return (
-    <div data-testid="space-frozen">
-      <Alert tone="warn" title={t("shell.space.frozenTitle")}>
-        {t("shell.space.frozenBody")}
-      </Alert>
-    </div>
+    <p className="text-xs text-ink-muted" data-testid="space-leaving">
+      {t("shell.space.leaving")}
+    </p>
   );
 }
 

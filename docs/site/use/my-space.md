@@ -119,6 +119,9 @@ content of the space is erased: discussions, runs, outputs, files and memory. Wh
 organisation's reports. If you come back before then, you find your space as you left it: what was paused stays
 paused, and you resume what you want.
 
+Once you have left, you cannot read or export anything of your space. The overview of **My space** says so while
+you are a member: download what you want to keep before you leave.
+
 ## See also
 
 - [Assistants](assistants.md): talking to an assistant, subscribing to its tasks.

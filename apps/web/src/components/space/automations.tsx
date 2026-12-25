@@ -34,15 +34,13 @@ export const automationsKey = (org: string) => ["my-space-automations", org] as 
 /**
  * Everything that runs in the person's name, as one list (ADR 0348 §8): a recipe, a task subscription or an event
  * rule, each with its trigger as a sentence, its last run, its month's spend and its state, failing ones said so; and
- * pause, resume and delete. `readOnly` (a frozen space) keeps the list and takes the gestures away.
+ * pause, resume and delete.
  */
 export function SpaceAutomations({
   org,
-  readOnly = false,
   limit,
 }: {
   org: string;
-  readOnly?: boolean;
   /** Show at most this many, and no "more" (the overview). */
   limit?: number;
 }) {
@@ -66,7 +64,7 @@ export function SpaceAutomations({
     <div className="space-y-3">
       <ul className="divide-y divide-line rounded-md border border-line" data-testid="space-automations">
         {rows.slice(0, limit ?? rows.length).map((row) => (
-          <AutomationRow key={row.id} org={org} row={row} readOnly={readOnly} />
+          <AutomationRow key={row.id} org={org} row={row} />
         ))}
       </ul>
       {limit === undefined && list.hasNextPage && (
@@ -78,7 +76,7 @@ export function SpaceAutomations({
   );
 }
 
-function AutomationRow({ org, row, readOnly }: { org: string; row: SpaceAutomation; readOnly: boolean }) {
+function AutomationRow({ org, row }: { org: string; row: SpaceAutomation }) {
   const { t } = useMessages();
   const client = useQueryClient();
   const [error, setError] = useState<string | null>(null);
@@ -138,34 +136,32 @@ function AutomationRow({ org, row, readOnly }: { org: string; row: SpaceAutomati
             <span className="font-mono tabular-nums">{t("shell.space.monthSpent", { amount: usd(row.month_spent_usd) })}</span>
           </p>
         </div>
-        {!readOnly && (
-          <div className="flex flex-wrap gap-2">
-            {gestures.pause && (
-              <Button size="sm" disabled={busy} onClick={() => void act(() => api.pauseMySpaceAutomation(org, row.id))}>
-                {t("shell.space.pause")}
-              </Button>
-            )}
-            {gestures.resume && (
-              <Button size="sm" disabled={busy} onClick={() => void act(() => api.resumeMySpaceAutomation(org, row.id))}>
-                {t("shell.space.resume")}
-              </Button>
-            )}
-            {gestures.remove && (
-              <ConfirmedGesture
-                tonDuBouton="danger"
-                disabled={busy}
-                question={t("shell.space.deleteQuestion", { title: row.title })}
-                confirmer={t("shell.space.delete")}
-                action={async () => {
-                  await api.deleteMySpaceAutomation(org, row.id);
-                }}
-                onDone={() => void refresh()}
-              >
-                {t("shell.space.delete")}
-              </ConfirmedGesture>
-            )}
-          </div>
-        )}
+        <div className="flex flex-wrap gap-2">
+          {gestures.pause && (
+            <Button size="sm" disabled={busy} onClick={() => void act(() => api.pauseMySpaceAutomation(org, row.id))}>
+              {t("shell.space.pause")}
+            </Button>
+          )}
+          {gestures.resume && (
+            <Button size="sm" disabled={busy} onClick={() => void act(() => api.resumeMySpaceAutomation(org, row.id))}>
+              {t("shell.space.resume")}
+            </Button>
+          )}
+          {gestures.remove && (
+            <ConfirmedGesture
+              tonDuBouton="danger"
+              disabled={busy}
+              question={t("shell.space.deleteQuestion", { title: row.title })}
+              confirmer={t("shell.space.delete")}
+              action={async () => {
+                await api.deleteMySpaceAutomation(org, row.id);
+              }}
+              onDone={() => void refresh()}
+            >
+              {t("shell.space.delete")}
+            </ConfirmedGesture>
+          )}
+        </div>
       </div>
       {error && <ErrorNote>{error}</ErrorNote>}
     </li>
