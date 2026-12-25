@@ -52,3 +52,17 @@ def test_the_schedule_is_a_value() -> None:
         _docs("api.modelCatalogueRefresh.enabled=true", "api.modelCatalogueRefresh.schedule=5 4 * * 1")
     )
     assert job is not None and job["spec"]["schedule"] == "5 4 * * 1"
+
+
+def test_it_reads_the_gateway_and_opens_a_sealed_key_with_the_references_of_the_api() -> None:
+    """Without these two, every item of the first two nights failed before any call (S106-32)."""
+    docs = _docs("api.modelCatalogueRefresh.enabled=true")
+    job = _job(docs)
+    assert job is not None
+    (container,) = job["spec"]["jobTemplate"]["spec"]["template"]["spec"]["containers"]
+    api = next(d for d in docs if d["kind"] == "Deployment" and d["metadata"]["name"] == "tranibor-api")
+    of_the_api = {item["name"]: item for item in api["spec"]["template"]["spec"]["containers"][0]["env"]}
+    of_the_job = {item["name"]: item for item in container["env"]}
+    for name in ("TRANIBOR_GATEWAY_MASTER_KEY", "TRANIBOR_SECRETS_KEKS"):
+        assert "secretKeyRef" in of_the_api[name]["valueFrom"]
+        assert of_the_job.get(name) == of_the_api[name], name
