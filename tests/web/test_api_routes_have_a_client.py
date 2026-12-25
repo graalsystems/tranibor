@@ -143,6 +143,13 @@ NO_CLIENT_YET: dict[str, str] = {
     "/orgs/{org}/agent-promotion-requests/{request_id}/refuse": "S105-18: the review in the agents registry",
     "/orgs/{org}/agent-promotion-requests/{request_id}/withdraw": "S105-18: the owner withdraws from the "
     "agent's page",
+    # S106-40 (ADR 0384): a request for a model; S106-42 serves the routes, the console calls them.
+    "/orgs/{org}/models/requests": "S106-43 lists them for the administrator, S106-44 asks and lists one's "
+    "own; S106-42 serves it",
+    "/orgs/{org}/models/requests/{request_id}/approve": "S106-43: the Requests tab; S106-42 serves it",
+    "/orgs/{org}/models/requests/{request_id}/refuse": "S106-43: the Requests tab; S106-42 serves it",
+    "/orgs/{org}/models/requests/{request_id}/withdraw": "S106-44: the Library's model page; S106-42 serves "
+    "it",
 }
 
 #: Paths the CLI calls and the console must not: an operator's command, not a screen.
