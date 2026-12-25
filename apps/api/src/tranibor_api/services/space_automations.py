@@ -104,14 +104,20 @@ _EVENT_KINDS: Final = {
 
 
 @dataclass(frozen=True, slots=True)
-class Space:
-    """The caller's space in one organisation, with what it is read with."""
+class Owner:
+    """Whose rows are read, in one organisation."""
 
     organisation: Organization
     user: User
-    project: Project
     #: Who reads it: the person's own artifacts are read through `person_artifacts` with it (ADR 0295 §8).
     principal: Principal
+
+
+@dataclass(frozen=True, slots=True)
+class Space(Owner):
+    """The caller's space in one organisation, with what it is read with."""
+
+    project: Project
 
 
 async def space_of(session: AsyncSession, principal: Principal, org: str) -> Space:
@@ -123,7 +129,7 @@ async def space_of(session: AsyncSession, principal: Principal, org: str) -> Spa
     user = await session.get(User, principal.user_id)
     if user is None:
         raise not_found("Organisation", org)
-    return Space(organisation, user, await spaces.space_of(session, organisation, user), principal)
+    return Space(organisation, user, principal, await spaces.space_of(session, organisation, user))
 
 
 async def space_state(session: AsyncSession, space: Project) -> SpaceState:
@@ -223,7 +229,7 @@ def _fires_next(cron: str, timezone: str, now: datetime) -> datetime | None:
         return None
 
 
-async def _recipes(session: AsyncSession, space: Space, now: datetime) -> list[tuple[_Row, ArtifactSchedule]]:
+async def _recipes(session: AsyncSession, space: Owner, now: datetime) -> list[tuple[_Row, ArtifactSchedule]]:
     schedules = (
         (
             await session.execute(
@@ -284,7 +290,7 @@ def _task_sentence(trigger: dict[str, Any], declared: dict[str, Any] | None) -> 
     return timed
 
 
-async def _tasks(session: AsyncSession, space: Space, now: datetime) -> list[tuple[_Row, Subscription]]:
+async def _tasks(session: AsyncSession, space: Owner, now: datetime) -> list[tuple[_Row, Subscription]]:
     # Imported here: what starts a task's run reaches the organisation's connectors (the broker), and the MCP
     # door that lists a space's automations never imports that (ADR 0105).
     from .assistant_tasks import task_declaration
@@ -333,7 +339,7 @@ async def _tasks(session: AsyncSession, space: Space, now: datetime) -> list[tup
     return rows
 
 
-async def _rules(session: AsyncSession, space: Space) -> list[tuple[_Row, EventRule]]:
+async def _rules(session: AsyncSession, space: Owner) -> list[tuple[_Row, EventRule]]:
     found = (
         await session.execute(
             select(EventRule).where(
@@ -356,6 +362,22 @@ async def _rules(session: AsyncSession, space: Space) -> list[tuple[_Row, EventR
         )
         for rule in found
     ]
+
+
+async def named_by(
+    session: AsyncSession, principal: Principal, organisation: Organization
+) -> list[tuple[str, str, str, bool]]:
+    """`(id, title, trigger in words, switched on)` of what runs in the person's name, the newest first, for
+    `@` (S109-06). No space is created: a person without one has no row."""
+    user = await session.get(User, principal.user_id)
+    if user is None or organisation.slug not in principal.org_roles:
+        return []
+    owner = Owner(organisation, user, principal)
+    rows = [row for row, _ in await _recipes(session, owner, utcnow())]
+    rows += [row for row, _ in await _tasks(session, owner, utcnow())]
+    rows += [row for row, _ in await _rules(session, owner)]
+    rows.sort(key=lambda row: (row.created_at, row.id), reverse=True)
+    return [(row.id, row.title, row.trigger, row.enabled) for row in rows]
 
 
 # -- their runs ------------------------------------------------------------------------------------------

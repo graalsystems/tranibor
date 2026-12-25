@@ -19,13 +19,16 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import logging
 import re
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from contextvars import ContextVar
 from typing import TYPE_CHECKING, Any, cast
 
 import httpx
 from sqlalchemy import exists, select
+from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_adapters.base import CodeNotIndexed
 from tranibor_adapters.errors import AdapterError
 from tranibor_adapters.project_repository import (
@@ -40,13 +43,26 @@ from tranibor_core.redaction import redact
 from ..config import get_settings
 from ..db.models import Connector, Organization, Project
 from ..errors import ApiError
+from ..mcp.caller import Caller
 from ..mcp.tools import Context, Tool, ToolRefused, project_of
 from ..rbac import Principal
 from .connector_health import adapter_of
+from .named_objects.matching import fold
 from .project_sources import sources_of
 
 if TYPE_CHECKING:
     from tranibor_adapters.base import CodeReader
+
+#: Set while `@` asks the forge: its client logs each request's address, which holds what was typed.
+_TYPED: ContextVar[bool] = ContextVar("typed_after_at", default=False)
+
+
+class _Unsaid(logging.Filter):
+    def filter(self, record: logging.LogRecord) -> bool:
+        return not _TYPED.get()
+
+
+logging.getLogger("httpx").addFilter(_Unsaid())
 
 CODE_READERS = ("search_code", "list_code", "read_code")
 #: What the title keys of the code's sources start with (`SOURCE_PHRASES`, and the console's catalogues).
@@ -78,6 +94,55 @@ async def available(ctx: Context) -> bool:
     )
     slugs = (await ctx.session.execute(query)).scalars()
     return any(may_read_code(principal, str(ctx.org), slug) for slug in slugs)
+
+
+async def any_code(session: AsyncSession, principal: Principal, org: str) -> bool:
+    """`available` for a caller that is no door: whether a project whose code the person reads has a forge."""
+    return await available(_as_person(session, principal, org))
+
+
+def _as_person(session: AsyncSession, principal: Principal, org: str) -> Context:
+    return Context(session, Caller(principal, None, frozenset({"mcp:read"})), None, org, "")
+
+
+async def connected(session: AsyncSession, project: Project) -> bool:
+    """Whether the project has a repository its code is read from; nothing is asked of the forge."""
+    query = select(Connector).where(Connector.project_id == project.id, Connector.kind == KIND)
+    row = (await session.execute(query)).scalar_one_or_none()
+    return row is not None and bool(_configurations(row, project))
+
+
+def is_path(path: str) -> bool:
+    """A path as the readers take it, already clean."""
+    try:
+        return bool(path) and _clean_path(path) == path
+    except ToolRefused:
+        return False
+
+
+async def find_paths(
+    session: AsyncSession, principal: Principal, org: str, project: Project, words: str
+) -> list[str]:
+    """The files of the project's primary repository whose path holds `words`, a name that begins with them
+    first. The forge lists one directory at a time: `dir/na` looks in `dir`; bare words look at the root and,
+    where it can, at what its code search finds."""
+    folder, _, stem = words.rpartition("/")
+    typed = _TYPED.set(True)
+    try:
+        async with _opened(_as_person(session, principal, org), {"project": project.id}) as (code, name, _):
+            entries = await code.list_code(name, _clean_path(folder))
+            paths = [e.path for e in entries or [] if not e.directory]
+            # Three letters: a forge's code search is counted, and `@` asks as the person types.
+            if not folder and len(stem) >= 3 and "search_code" in code.capabilities:
+                try:
+                    paths += [match.path for match in await code.search_code(name, stem[:200], "")]
+                except CodeNotIndexed as unindexed:
+                    paths += unindexed.paths
+    finally:
+        _TYPED.reset(typed)
+    wanted = fold(stem)
+    found = [p for p in dict.fromkeys(paths) if wanted in fold(p)]
+    return sorted(found, key=lambda p: (not fold(p.rsplit("/", 1)[-1]).startswith(wanted), p))
 
 
 def _configurations(row: Connector, project: Project) -> dict[str, dict[str, Any]]:

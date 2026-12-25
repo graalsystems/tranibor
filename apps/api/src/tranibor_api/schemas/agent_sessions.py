@@ -358,7 +358,28 @@ class MessageInterface(Dto):
     title: str
 
 
-MentionKind = Literal["project", "work_item", "artifact", "knowledge_base"]
+#: What `@` names, in the order its groups follow (ADR 0362 §8).
+MentionKind = Literal[
+    "project",
+    "work_item",
+    "artifact",
+    "knowledge_base",
+    "run",
+    "workflow",
+    "document",
+    "agent",
+    "assistant",
+    "skill",
+    "connector",
+    "member",
+    "group",
+    "discussion",
+    "automation",
+    "decision",
+    "finding",
+    "plugin",
+    "file",
+]
 
 
 class ConversationMention(Dto):
@@ -367,7 +388,7 @@ class ConversationMention(Dto):
     model_config = ConfigDict(extra="forbid")
 
     kind: MentionKind
-    ref: str = Field(min_length=1, max_length=200)
+    ref: str = Field(min_length=1, max_length=512)
 
 
 class ConversationMessageMention(Dto):
@@ -376,6 +397,8 @@ class ConversationMessageMention(Dto):
     kind: MentionKind
     ref: str
     title: str
+    #: A skill's version, the one the message followed; null for any other kind (S109-05).
+    version: int | None = None
 
 
 class ConversationMessage(Dto):

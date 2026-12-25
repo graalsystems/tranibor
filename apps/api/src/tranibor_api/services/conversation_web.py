@@ -170,6 +170,28 @@ def taint(record: AgentSessionRecord, reason: str, bases: Iterable[str] = ()) ->
     return True
 
 
+def forget_which_bases(record: AgentSessionRecord) -> None:
+    """Makes the bases `record` read unknown, which is said by having no list. A restricted read the list
+    alone told is remembered first."""
+    restricted = read_restricted(record)
+    context = {k: v for k, v in (record.context or {}).items() if k != BASES_READ}
+    record.context = {**context, RESTRICTED_READ: True} if restricted else context
+
+
+def carry_whole_mark(record: AgentSessionRecord, source: AgentSessionRecord) -> None:
+    """Marks `record` as `source` is marked, another discussion whose content it is given: its reason, the
+    restricted read a file's reason may hide, and its bases; unknown bases stay unknown."""
+    if not is_tainted(source):
+        return
+    bases = restricted_bases_read(source)
+    reason = str((source.context or {}).get(TAINTED_BY) or "restricted_passage")
+    taint(record, reason, bases or ())
+    if read_restricted(source):
+        taint(record, "restricted_passage", bases or ())
+    if bases is None:
+        forget_which_bases(record)
+
+
 def taint_from_reads(
     record: AgentSessionRecord, bases: Iterable[Any], cited: Iterable[dict[str, str]]
 ) -> None:
