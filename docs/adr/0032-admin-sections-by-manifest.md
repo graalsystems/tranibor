@@ -232,3 +232,20 @@ path when no route serves it with `GET`, as it does for `x-upload`:
 - The core serves neither path for a file of its own; what a route says is the extension's to say.
 - `SECTION_FEATURES` announces them as `asset_details`: an extension declares either key only when it is present,
   since an older core refuses the property and stops.
+
+## Addendum (2026-12-25): a fact may stand out, and an address may be opened
+
+A form's facts were all drawn alike: the only value that stood out was a `state` that is `set` or `missing`, so a
+section could not show that something needs attention. An address was either copied by hand (`url`) or, in a
+table, plain text.
+
+- A fact may carry `tone`, one of `neutral`, `info`, `ok`, `warn`, `danger` (the words an artifact's levels
+  already use). Its value is then a badge of that tone, whatever its `format`. The manifest is static: a fact
+  that must stand out only sometimes is a key the read leaves empty the rest of the time, and an empty fact is
+  not drawn. The label says what is wrong; the tone is never the only sign.
+- A fact and a table's column may be of `format: "link"`: the value opens in a new tab, without the opener. Only
+  an `http` or `https` address, or a path of this instance, becomes a link; any other value (a script, a
+  protocol-relative address) stays text, since it comes from a route the core did not write. A fact keeps its
+  copy button.
+- `SECTION_FEATURES` announces them as `fact_tone` and `link_format`: an extension declares each only when it is
+  present, since an older core refuses the property and stops.

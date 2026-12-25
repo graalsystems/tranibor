@@ -112,6 +112,8 @@ _SECTIONS: list[dict[str, Any]] = []
 # `action_when`: a row action may declare `when`, the value of the row it applies to.
 # `option_permission`: a choice of a `oneOf`/`anyOf` may carry `x-permission`, and is served only to a
 # caller who holds it.
+# `fact_tone`: a fact may declare `tone`, which draws its value as a badge (`warn`, `danger`...).
+# `link_format`: a fact or a column may be of `format: "link"`, an address opened in a new tab.
 SECTION_FEATURES: frozenset[str] = frozenset(
     {
         "block_permission",
@@ -127,6 +129,8 @@ SECTION_FEATURES: frozenset[str] = frozenset(
         "option_permission",
         "action_when",
         "action_prefill",
+        "fact_tone",
+        "link_format",
     }
 )
 
