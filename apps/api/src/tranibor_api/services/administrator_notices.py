@@ -28,7 +28,7 @@ log = get_logger("tranibor.administrator_notices")
 _PATH = re.compile(r"^/(?:[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)*)?$")
 
 
-async def _organisation_administrators(session: AsyncSession, org_id: str) -> set[str]:
+async def organisation_administrators(session: AsyncSession, org_id: str) -> set[str]:
     rows = await session.execute(
         select(Membership.user_id).where(
             Membership.org_id == org_id, Membership.role == "org_admin", Membership.project_id.is_(None)
@@ -83,7 +83,7 @@ async def tell_administrators(
             found = (
                 await _platform_administrators(session, also)
                 if platform
-                else await _organisation_administrators(session, org_id)
+                else await organisation_administrators(session, org_id)
             )
             people = (
                 await session.execute(
