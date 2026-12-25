@@ -348,7 +348,7 @@ async def _turn(  # noqa: PLR0913 - a turn's terms and steps, in order
             },
         )
     # The number, the lease and `retention_until`, under the row's lock, committed before anything slow.
-    number = await claim_turn(session, record)
+    number = await claim_turn(session, record, again=account is not None)
     try:
         gateway = await session_gateway(session, record.org_id, record.model)
         key = await mint_key(

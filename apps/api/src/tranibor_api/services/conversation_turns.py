@@ -52,6 +52,7 @@ from .conversation_phrases import stopped_text, stopped_turn
 from .conversation_search import rebuild as rebuild_search
 from .discussion_images import IMAGES_KEY
 from .discussion_mentions import MENTIONS_KEY
+from .usage_activity import record_activity
 
 log = structlog.get_logger()
 
@@ -211,13 +212,17 @@ def keep_stopped_turn(
     ]
 
 
-async def claim_turn(session: AsyncSession, record: AgentSessionRecord) -> int:
+async def claim_turn(session: AsyncSession, record: AgentSessionRecord, *, again: bool = False) -> int:
     """Takes the conversation's row, refuses a second turn, and returns the number of this one. The
     caller commits at once (`release_connection`): the lease must be seen by the next turn.
 
     What the caller already changed on the row is written first: the locked read below reloads every column
     (`populate_existing`), and would otherwise hand back the deadline an idle conversation had before its
-    reopening moved it, so that the turn found it expired and closed it for good."""
+    reopening moved it, so that the turn found it expired and closed it for good.
+
+    The person was active (ADR 0383): counted here, since every message of a discussion takes this row,
+    whatever answers it. `again` is the second claim of one message, once the AI account that should have
+    answered it did not: it is not a second message."""
     await session.flush()
     row = (
         await session.execute(
@@ -234,6 +239,8 @@ async def claim_turn(session: AsyncSession, record: AgentSessionRecord) -> int:
     row.turn_lease_until = now + timedelta(seconds=LEASE_S)
     row.turn_cancel_requested_at = None  # a cancel asked of an earlier turn is not this one's
     row.retention_until = retention_until(row, now)
+    if not again:
+        await record_activity(session, row.org_id, row.user_id)
     return int(row.turns)
 
 

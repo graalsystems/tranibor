@@ -23,6 +23,7 @@ from .definitions import work_item_workflow, workflow_model
 from .events import persist_event
 from .pending_requests import open_requests, supersede_parking_requests
 from .run_cancel import cancel_current_runs
+from .usage_activity import record_activity
 
 #: The reason a run stopped with its work item carries when the stop gave none.
 STOPPED_WITH_ITS_WORK_ITEM = "the work item was stopped"
@@ -242,3 +243,4 @@ async def rerun_stage(
         target_id=item.id,
         reason=reason,
     )
+    await record_activity(session, project.org_id, principal.user_id)

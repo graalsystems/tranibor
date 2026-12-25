@@ -10646,6 +10646,97 @@ export type ProjectOccupancy = {
   oldest_queued_at?: string | null;
 };
 
+/** How many people were active through each door in a month (ADR 0383). A person who used two doors is in both, so these do not add up to `active_people`. */
+export type UsageDoors = {
+  /** the console, Ask included */
+  console?: number;
+  /** an assistant embedded in another page */
+  embed?: number;
+  /** the `tranibor` command, under the person's own session */
+  cli?: number;
+  /** the editor extension */
+  editor?: number;
+  /** a code session they opened (ADR 0344) */
+  code_session?: number;
+  /** the REST API, with a personal API token */
+  api?: number;
+  /** the MCP door, from their own client */
+  mcp?: number;
+};
+
+export type UsageDepartment = {
+  /** as the identity provider names it; null for the people it names none for */
+  department: string | null;
+  people: number;
+};
+
+/** The active people per department, for the departments with at least `minimum` of them; the smaller ones are one line, `other`. When that line is itself under `minimum`, its count is withheld (`other` null, `other_withheld` true). */
+export type UsageDepartments = {
+  minimum: number;
+  /** the most people first */
+  shown?: Array<UsageDepartment>;
+  /** the active people of every smaller department together; null when withheld */
+  other?: number | null;
+  other_withheld?: boolean;
+};
+
+/** How the work items that ended in a month ended, each by the origin of the work item (the definitions of ADR 0347). */
+export type UsageWork = {
+  delivered?: HealthOrigins;
+  declined?: HealthOrigins;
+  cancelled?: HealthOrigins;
+};
+
+/** One month's figures (ADR 0383). Counts and sums only, never a name. */
+export type UsageFigures = {
+  /** the people who wrote to an assistant or started work, each counted once */
+  active_people?: number;
+  active_by_door?: UsageDoors;
+  departments?: UsageDepartments;
+  /** the most agents that held a slot at the same instant; a `job` step and a decision step are not agents */
+  peak_agents?: number;
+  /** when that peak was first reached; null when no agent worked */
+  peak_agents_at?: string | null;
+  /** the hours agents held a slot, summed, within the month */
+  agent_hours?: number;
+  /** among the runs counted, those resumed after a person's answer: the time their sandbox waited is not recorded, so it is counted in `peak_agents` and `agent_hours`, which are upper bounds when this is not 0 */
+  resumed_runs?: number;
+  work?: UsageWork;
+  /** what models cost, tool calls left out */
+  spend_usd?: number;
+};
+
+/** One UTC month of an organisation. */
+export type UsageMonth = {
+  /** YYYY-MM */
+  month: string;
+  start: string;
+  /** the first day after the month (exclusive) */
+  end: string;
+  /** `unknown`: activity was not recorded then, no figure; `open`: the current month, computed now; `closing`: over, computed now, frozen within days; `closed`: frozen, it changes no more */
+  state: "unknown" | "open" | "closing" | "closed";
+  /** since when the month's activity was recorded; null when `unknown` */
+  recorded_from?: string | null;
+  /** the recording began during the month: `active_people` and its breakdowns miss who was active before `recorded_from` */
+  people_partial?: boolean;
+  closed_at?: string | null;
+  /** null when `unknown` */
+  figures?: UsageFigures | null;
+};
+
+export type UsageReport = {
+  org: string;
+  name: string;
+  read_at: string;
+  /** the oldest first, the current month last */
+  months: Array<UsageMonth>;
+};
+
+export type PlatformUsage = {
+  read_at: string;
+  organisations: Array<UsageReport>;
+};
+
 /** The runs' capacity and its occupation (ADR 0340). `scope` says what the caller sees, `platform` (the whole instance and the executors' settings) or `organisations` (the occupation of the projects of the organisations the caller administers). A report older than twice `report_every_s` is stale. */
 export type PlatformCapacity = {
   scope: "platform" | "organisations";
@@ -11975,6 +12066,8 @@ export interface Operations {
   exportMemory: { method: "GET"; path: "/projects/{id}/memory/export"; body: never; response: void };
   exportMyAssistantMemory: { method: "GET"; path: "/me/assistants/{org}/{slug}/memory-export"; body: never; response: MemoryExport };
   exportOrgCostsCsv: { method: "GET"; path: "/orgs/{org}/costs.csv"; body: never; response: void };
+  exportOrgUsageCsv: { method: "GET"; path: "/orgs/{org}/usage.csv"; body: never; response: void };
+  exportPlatformUsageCsv: { method: "GET"; path: "/platform/usage.csv"; body: never; response: void };
   exportProjectCostsCsv: { method: "GET"; path: "/projects/{id}/costs.csv"; body: never; response: void };
   exportWorkItemArtifact: { method: "GET"; path: "/work-items/{id}/artifacts/{ref}/export"; body: never; response: void };
   fireTrigger: { method: "POST"; path: "/projects/{id}/triggers/{name}/fire"; body: {
@@ -12057,12 +12150,14 @@ export interface Operations {
   getOrgNoticeRules: { method: "GET"; path: "/orgs/{org}/notice-rules"; body: never; response: OrgNoticeRules };
   getOrgSaml: { method: "GET"; path: "/orgs/{org}/saml"; body: never; response: SamlProvider };
   getOrgSecurity: { method: "GET"; path: "/orgs/{org}/security"; body: never; response: OrgSecurity };
+  getOrgUsage: { method: "GET"; path: "/orgs/{org}/usage"; body: never; response: UsageReport };
   getOutboundProxy: { method: "GET"; path: "/orgs/{org}/outbound-proxy"; body: never; response: OutboundProxyState };
   getOutpost: { method: "GET"; path: "/orgs/{org}/outposts/{slug}"; body: never; response: Outpost };
   getPlatformCapacity: { method: "GET"; path: "/platform/capacity"; body: never; response: PlatformCapacity };
   getPlatformGitHubApp: { method: "GET"; path: "/platform/github-app"; body: never; response: GitHubAppRegistrationStatus };
   getPlatformIdentity: { method: "GET"; path: "/platform/identity"; body: never; response: PlatformIdentity };
   getPlatformModelProvider: { method: "GET"; path: "/platform/providers/{name}"; body: never; response: ModelProvider };
+  getPlatformUsage: { method: "GET"; path: "/platform/usage"; body: never; response: PlatformUsage };
   getPolicy: { method: "GET"; path: "/projects/{id}/policy"; body: never; response: PolicyDef };
   getPolicyCeiling: { method: "GET"; path: "/orgs/{org}/policy-ceiling"; body: never; response: PolicyCeilingState };
   getPolicyCeilingPreset: { method: "GET"; path: "/orgs/{org}/policy-ceiling/presets/{name}"; body: never; response: {

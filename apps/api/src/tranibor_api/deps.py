@@ -49,6 +49,7 @@ from .security import (
 from .services.org_groups import groups_of
 from .services.spaces import is_space
 from .services.spaces import owned_by as spaces_owned_by
+from .services.usage_activity import API, CLI, CONSOLE, EDITOR, EMBED, state_door
 
 _run_log = get_logger("choregos.run")
 
@@ -260,6 +261,7 @@ async def current_principal(
         principal = await _principal_from_user(session, user)
         principal.kind = "user"
         principal.credential = "api_token"
+        _came_through(session, user, API)
         return principal
 
     frame = read_header(request.headers, embed_frame.HEADER_NAME)
@@ -286,7 +288,19 @@ async def current_principal(
     principal.authenticated_at = int(when) if isinstance(when, int | float) else None
     door = payload.get("door")
     principal.door = door if isinstance(door, str) else None
+    _came_through(session, user, CONSOLE)
     return principal
+
+
+def _came_through(session: AsyncSession, user: User, door: str | None) -> None:
+    """The door a person's activity is counted at (ADR 0383). A machine account is never a person, whatever
+    token it holds."""
+    if not user.is_service:
+        state_door(session, user.id, door)
+
+
+#: The door of each developer surface's session. A runner's is absent: its daemon enrols a machine.
+_SURFACE_DOORS = {"cli": CLI, "editor": EDITOR}
 
 
 async def _surface_principal(
@@ -311,6 +325,7 @@ async def _surface_principal(
     principal.session_id = row.id
     principal.credential = RUNNER_CREDENTIAL if row.kind == RUNNER_KIND else "surface"
     principal.authenticated_at = int(_aware(row.auth_time).timestamp()) if row.auth_time else None
+    _came_through(session, user, _SURFACE_DOORS.get(row.kind))
     return principal
 
 
@@ -370,6 +385,7 @@ async def _frame_principal(
     principal.session_id = sid
     principal.credential = "frame"
     principal.authenticated_at = token.issued_at or None
+    _came_through(session, user, EMBED)
     await limit_to_organisations(session, sorted(principal.org_roles))
     await name_the_user(session, user.id)
     if conversation_id is not None:

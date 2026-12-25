@@ -5000,6 +5000,39 @@ Administrators can read team totals of the discussions, never a person's:
 `GET /api/v1/orgs/{org}/assistant-usage?by=group` (or `project`), `months=3`. A cell about fewer than five
 people is withheld. There is no console page for it yet.
 
+### Usage by month
+
+`GET /orgs/{org}/usage?months=12` (1 to 36 months, the current one last) tells an organisation's administrators how
+many people were active in each UTC month and how many agents worked at the same instant at the peak
+([ADR 0383](adr/0383-an-organisation-s-usage-is-recorded-by-month-and-a-finished-month-is-closed.md)).
+`GET /platform/usage` gives a platform administrator the same report for every organisation. `/usage.csv` on either
+exports one line per month (`;` as separator). They hold counts only: no name, no address.
+
+```bash
+curl -s -H "Authorization: Bearer $TRANIBOR_TOKEN" "$TRANIBOR_URL/api/v1/orgs/acme/usage?months=3" \
+  | jq '.months[] | {month, state, people: .figures.active_people, peak: .figures.peak_agents}'
+```
+
+- **Active people** wrote to an assistant or started work at least once in the month: a message, a work item they
+  created, launched or replayed, a code session. Reading, approving, deciding and signing in do not count, nor do
+  service accounts, schedules, triggers and automations. Each person counts once.
+- **By door** says through what: `console`, `embed` (an assistant embedded in another site), `cli`, `editor`,
+  `code_session`, `api` (a personal token) and `mcp`. A person who used two is in both, so the doors do not add up to
+  the total. A message written in a chat channel is not counted: the platform does not know who wrote it.
+- **By department** names only the departments of five active people or more. The others are one `other` line, which
+  is withheld (`other_withheld`) when it is itself under five.
+- **`peak_agents`** is the most agents that held a runner slot at the same instant, and `peak_agents_at` when it was
+  first reached; `agent_hours` is the time they held it. `job` steps and decision steps are no agents. The time a run
+  waited for a person's answer is included, because it is not recorded apart: `resumed_runs` says how many runs are
+  concerned, and at zero the two figures are exact.
+- **`work`** is the work items delivered, declined and cancelled by where they came from, as on
+  [a project's health](adr/0347-a-project-s-health-is-measured-week-by-week-by-the-platform.md), and **`spend_usd`** what
+  models cost.
+
+A month's `state` is `open` (the current one), `closing` (over, still computed for two days), `closed` (final: no
+purge or deletion changes it) or `unknown`: it ended before the platform recorded activity, and it has no `figures`.
+Do not read `unknown` as zero. `people_partial` marks the month in which the recording began.
+
 ### Work items on a schedule
 
 With `tracker: internal`, a project can open work items by itself (S38-11):

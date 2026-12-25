@@ -161,6 +161,7 @@ from .routers import (
     tool_offers,
     triggers,
     ui,
+    usage,
     webhooks,
     work_item_handoff,
     work_item_responsibility,
@@ -187,6 +188,7 @@ from .services.private_egress import refuse_unbound_ranges
 from .services.run_audit import run_audit_loop
 from .services.skill_scanner import mirror_loop
 from .services.temporal_keys import install_organisation_data_keys
+from .services.usage_months import usage_loop
 from .services.web_push import enabled as web_push_enabled
 from .services.web_push import web_push_loop
 from .subscription_ingress import install_subscription_ingress
@@ -341,8 +343,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     )
     # Slack's Socket Mode (ADR 0273 §6): one connection per chat connector in mode `socket`; no task when off.
     chat_socket = chat_socket_service.start(settings)
-    # When each opened host was last called (ADR 0066); and the calls through an outpost that ran out of time
-    # where nobody polls or calls any more (ADR 0149 §5).
+    # When each opened host was last called (ADR 0066); the months of usage, opened, closed after their end,
+    # and their named rows purged (ADR 0383); and the calls through an outpost that ran out of time where
+    # nobody polls or calls any more (ADR 0149 §5).
     background = [
         asyncio.create_task(loop)
         for loop in (
@@ -352,6 +355,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             # The audit's destinations an extension keeps (ADR 0360), beside the deployment's own sink.
             *([destinations_loop(settings)] if _ships_to_destinations(settings) else []),
             *_housekeeping(settings),
+            usage_loop(settings.usage_interval_s),
         )
     ]
     yield
@@ -683,6 +687,7 @@ def create_app() -> FastAPI:
         my_sessions.router,
         push_subscriptions.router,
         org_security.router,
+        usage.router,
         space_policy.router,
         saml.router,
         ui.router,

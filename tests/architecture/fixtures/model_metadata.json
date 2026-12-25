@@ -23318,5 +23318,158 @@
     true
    ]
   ]
+ },
+ "usage_activity": {
+  "columns": [
+   {
+    "name": "org_id",
+    "type": "String(length=36)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "month",
+    "type": "Date()",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "user_id",
+    "type": "String(length=36)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "door",
+    "type": "String(length=16)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "first_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "last_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "actions",
+    "type": "Integer()",
+    "nullable": false,
+    "default": "1",
+    "server_default": null
+   }
+  ],
+  "primary_key": [
+   "org_id",
+   "month",
+   "user_id",
+   "door"
+  ],
+  "foreign_keys": [
+   [
+    [
+     "org_id"
+    ],
+    [
+     "organizations.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_usage_activity_org_id_organizations"
+   ],
+   [
+    [
+     "user_id"
+    ],
+    [
+     "users.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_usage_activity_user_id_users"
+   ]
+  ],
+  "uniques": [],
+  "checks": [],
+  "indexes": [
+   [
+    "ix_usage_activity_user_id",
+    [
+     "usage_activity.user_id"
+    ],
+    false
+   ]
+  ]
+ },
+ "usage_months": {
+  "columns": [
+   {
+    "name": "org_id",
+    "type": "String(length=36)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "month",
+    "type": "Date()",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "recorded_from",
+    "type": "DateTime(timezone=True)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "closed_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "figures",
+    "type": "Json()",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   }
+  ],
+  "primary_key": [
+   "org_id",
+   "month"
+  ],
+  "foreign_keys": [
+   [
+    [
+     "org_id"
+    ],
+    [
+     "organizations.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_usage_months_org_id_organizations"
+   ]
+  ],
+  "uniques": [],
+  "checks": [],
+  "indexes": []
  }
 }

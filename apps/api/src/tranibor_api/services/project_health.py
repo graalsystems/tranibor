@@ -33,6 +33,7 @@ from typing import Any
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import load_only
+from sqlalchemy.sql.elements import ColumnElement
 from tranibor_contracts import EventType, HumanActor, StateOutcome, SystemActor, Workflow
 from tranibor_core import utcnow
 from tranibor_core.domain import aware
@@ -184,6 +185,31 @@ def is_a_person(decided_by: str | None, decision: Mapping[str, Any] | None) -> b
     return decided_by not in PLATFORM_DECIDERS and not decided_by.startswith("system:")
 
 
+async def _findings_linked(session: AsyncSession, *items: ColumnElement[bool]) -> dict[str | None, int]:
+    """How many findings were filed into each of the work items the criteria select."""
+    rows = await session.execute(
+        select(Finding.created_work_item_id, func.count(Finding.id))
+        .join(WorkItem, WorkItem.id == Finding.created_work_item_id)
+        .where(*items)
+        .group_by(Finding.created_work_item_id)
+    )
+    return dict(rows.tuples().all())
+
+
+async def _shapes(session: AsyncSession, items: Sequence[WorkItem]) -> dict[str, Shape]:
+    """Each work item's `Shape`, by its id: one reading per workflow version."""
+    workflows = await work_item_workflows(session, items)
+    shapes: dict[str, Shape] = {}
+    shape_by_item: dict[str, Shape] = {}
+    for item in items:
+        row = workflows.get(item.id)
+        key = row.id if row is not None else ""
+        if key not in shapes:
+            shapes[key] = shape_of(workflow_model(row))
+        shape_by_item[item.id] = shapes[key]
+    return shape_by_item
+
+
 async def load_facts(session: AsyncSession, project: Project, principal: Principal, start: datetime) -> Facts:
     """Everything the weeks since `start` are computed from, in a number of statements that does not grow with
     the rows. Demonstration imports (ADR 0216) are left out: nothing measured them."""
@@ -214,30 +240,12 @@ async def load_facts(session: AsyncSession, project: Project, principal: Princip
     seen = await readable_ids(session, principal, rows, project.org_id)
     facts = Facts(withheld=sum(1 for row in rows if row.id not in seen))
     items = [row for row in rows if row.id in seen]
-    linked = dict(
-        (
-            await session.execute(
-                select(Finding.created_work_item_id, func.count(Finding.id))
-                .join(WorkItem, WorkItem.id == Finding.created_work_item_id)
-                .where(
-                    WorkItem.project_id == project.id,
-                    or_(WorkItem.closed_at.is_(None), WorkItem.closed_at >= start),
-                )
-                .group_by(Finding.created_work_item_id)
-            )
-        )
-        .tuples()
-        .all()
+    linked = await _findings_linked(
+        session,
+        WorkItem.project_id == project.id,
+        or_(WorkItem.closed_at.is_(None), WorkItem.closed_at >= start),
     )
-    workflows = await work_item_workflows(session, items)
-    shapes: dict[str, Shape] = {}
-    shape_by_item: dict[str, Shape] = {}
-    for item in items:
-        row = workflows.get(item.id)
-        key = row.id if row is not None else ""
-        if key not in shapes:
-            shapes[key] = shape_of(workflow_model(row))
-        shape_by_item[item.id] = shapes[key]
+    shape_by_item = await _shapes(session, items)
 
     moves = (
         await session.execute(
@@ -321,6 +329,57 @@ async def load_facts(session: AsyncSession, project: Project, principal: Princip
     ).tuples()
     facts.spend = [(str(w), _utc(ts), float(usd or 0.0)) for w, ts, usd in lines if w in facts.items]
     return facts
+
+
+async def ended_in_organisation(
+    session: AsyncSession, org_id: str, start: datetime, end: datetime
+) -> Counter[tuple[str, str]]:
+    """How the work items of an organisation that ended in `[start, end)` ended, by (ending, origin): the same
+    reading as a project's weeks, for an organisation's month (ADR 0383). It is a count for the organisation's
+    administrator: marked work items are in it, and those of the personal spaces, so the caller reads in the
+    platform's scope."""
+    closed = (
+        WorkItem.project_id.in_(select(Project.id).where(Project.org_id == org_id)),
+        WorkItem.imported.is_(False),
+        WorkItem.closed_at >= start,
+        WorkItem.closed_at < end,
+    )
+    items = list(
+        (
+            await session.execute(
+                select(WorkItem)
+                .options(
+                    load_only(
+                        WorkItem.id,
+                        WorkItem.project_id,
+                        WorkItem.workflow_def_id,
+                        WorkItem.state,
+                        WorkItem.created_at,
+                        WorkItem.closed_at,
+                        WorkItem.initiated_by,
+                    )
+                )
+                .where(*closed)
+            )
+        ).scalars()
+    )
+    linked = await _findings_linked(session, *closed)
+    shapes = await _shapes(session, items)
+    moves = await session.execute(
+        select(Event.work_item_id, Event.ts, Event.payload)
+        .join(WorkItem, WorkItem.id == Event.work_item_id)
+        .where(*closed, Event.type == EventType.WORKITEM_STATE_CHANGED, Event.ts >= start)
+        .order_by(Event.ts, Event.id)
+    )
+    histories: dict[str, list[tuple[datetime, Mapping[str, Any]]]] = {}
+    for work_item_id, ts, payload in moves.tuples():
+        histories.setdefault(str(work_item_id), []).append((_utc(ts), dict(payload or {})))
+    ended: Counter[tuple[str, str]] = Counter()
+    for item in items:
+        fact = _item_facts(item, shapes[item.id], histories.get(item.id, []), linked.get(item.id, 0))
+        if fact.ended_as is not None:
+            ended[(fact.ended_as, fact.origin)] += 1
+    return ended
 
 
 def _utc(value: datetime) -> datetime:

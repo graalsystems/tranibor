@@ -96,6 +96,7 @@ from ..services.routing import refuse_reserved_fields, validate_fields
 from ..services.scope_grants import grant_approved_scope_change
 from ..services.sensitive_reads import output_exported
 from ..services.shared_outputs import shares_of
+from ..services.usage_activity import record_activity
 from ..services.work_item_access import load as _load
 from ..services.work_item_access import readable_item as _readable
 from ..services.work_item_comments import post_comment
@@ -1240,6 +1241,8 @@ async def post_action(id: str, body: WorkItemAction, session: Db, principal: Me)
         target_id=item.id,
         reason=body.reason,
     )
+    if body.action in ("mark_agent_ready", "rerun_stage"):  # work started or replayed by a person (ADR 0383)
+        await record_activity(session, project.org_id, principal.user_id)
     return {"status": "accepted", "action": body.action}
 
 

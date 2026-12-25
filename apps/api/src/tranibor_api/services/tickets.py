@@ -73,6 +73,7 @@ from .pending_requests import by_default
 from .responsibility import Birth, birth_holder, record_birth
 from .routing import WorkItemBirth, new_work_item, verify_birth
 from .run_phases import phases_dto
+from .usage_activity import record_started_work
 from .work_item_dependencies import (
     START,
     blockers_of,
@@ -850,6 +851,7 @@ async def create_work_item(  # noqa: PLR0913 - one creation path, the birth fact
         tracker=row.type if row is not None else "internal",
         **({"blocked_by": [blocker.tracker_key for blocker in waits_for]} if waits_for else {}),
     )
+    await record_started_work(session, project.org_id, principal.user_id, item.initiated_by)
     return item
 
 

@@ -38,6 +38,7 @@ from ..errors import ApiError
 from ..logging import get_logger
 from ..origin_guard import tenant_origin_allowed
 from ..rbac import Permission
+from ..services.usage_activity import MCP, state_door
 from ..tenant_host import org_base_url, request_base_url
 from . import resources
 from .assistants import prompt_get, prompt_list, resolve_connector
@@ -165,6 +166,7 @@ async def _serve(
     if not admitted:
         return JSONResponse({"error": "rate_limited"}, status_code=429, headers={"Retry-After": str(wait)})
 
+    _state_the_person(session, caller)
     project, org = caller.bound_project, caller.bound_project_org
     if requested_project is not None:
         try:
@@ -204,6 +206,13 @@ async def _serve(
 
     response = await _answer(ctx, message, request)
     return JSONResponse(response)
+
+
+def _state_the_person(session: Any, caller: Caller) -> None:
+    """A person's own client: what they start through it is their activity (ADR 0383). A machine account is no
+    person, and a client attached to an agent (ADR 0033) acts as that agent."""
+    if caller.principal.kind == "user" and caller.agent is None:
+        state_door(session, caller.principal.user_id, MCP)
 
 
 async def _pin_assistant(ctx: Context, reference: str) -> bool:

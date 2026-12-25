@@ -83,6 +83,7 @@ from . import lent_subscriptions
 from .agent_sessions import session_gateway
 from .events import persist_event
 from .spaces import capabilities
+from .usage_activity import CODE_SESSION, record_activity
 from .work_item_controls import apply_control, rerun_stage
 from .work_item_handoff import handoff_of as work_item_handoff_of
 
@@ -778,6 +779,7 @@ async def open_session(
             expires_at=row.expires_at.isoformat(),
         )
         await _note(session, row, project, item, "opened", principal.display_name or principal.email)
+        await record_activity(session, organisation.id, principal.user_id, through=CODE_SESSION)
         await session.flush()
     except BaseException:
         # A failure after the mint: the key dies with it (idempotent, ADR 0008), the transaction rolls back.

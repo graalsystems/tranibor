@@ -13,6 +13,7 @@ owns to the TARGET and retires the source. Every table that names a user is deci
   memory) moves, and where the target already holds the same thing the target's is kept;
 - what the person is RESPONSIBLE for or AUTHORED through a foreign key (agents, work items, runs, task
   events) is re-pointed;
+- the months a person was ACTIVE in (`usage_activity`, ADR 0383) become the target's, added where both were;
 - the HISTORY (the audit log, the cost ledger, the `created_by`-like text columns) is left as written: it
   names the account that acted, which stays in the table, retired.
 
@@ -77,6 +78,7 @@ from .lent_subscriptions import withdraw_on_leaving
 from .person_artifacts import hand_over_artifacts
 from .row_transfer import Tally, transfer
 from .spaces import ensure_for_membership, freeze, spaces_only
+from .usage_activity import merge_activity
 
 #: A retired account's address: a reserved domain that no provider asserts and no invitation can name.
 RETIRED_DOMAIN: Final = "merged.invalid"
@@ -307,6 +309,7 @@ async def _merge(session: AsyncSession, principal: Principal, source: User, targ
     for step in steps:
         await step()
     await hand_over_artifacts(session, tally, s, t)
+    await merge_activity(session, tally, s, t)
     # The memberships the target received come with a space where it held none and the source's did not move
     # to it (ADR 0348 §3, ADR 0325: a space is never merged into another).
     for organisation in (
