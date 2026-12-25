@@ -25,6 +25,11 @@ stopped with its tests green): the working directory is not an argument, and a s
 command is not a call that can be compared, whatever its status. Arguments reduced to the working
 directory are unknown arguments, and an `execute` call is compared only once its command is known;
 one that ends without it is unknown, which breaks the streak instead of extending it.
+
+A file being written has the same hole (S100-07): claude-agent-acp announces an edit as `Preparing file…`
+with the path alone, before the text is streamed, so an agent that wrote one document in five passes was
+stopped as if it had made one call five times. The path says where an edit goes, not what it writes: an
+`edit` call is compared only once its content is known. `max_turns` still bounds an agent that never stops.
 """
 
 from __future__ import annotations
@@ -71,9 +76,14 @@ _LOCATION_KEYS = frozenset({"cwd", "workdir"})
 _COMMAND_KEYS = ("command", "cmd", "script", "shell")
 
 
+#: The keys that say which file an edit touches, not what it writes there.
+_FILE_KEYS = frozenset({"file_path", "filePath", "path", "notebook_path"})
+
+
 def usable_arguments(name: str, arguments: Any | None) -> Any | None:
     """The arguments worth comparing: `None` when they hold only the call's location, or, for an
-    `execute` call, no command (opencode adds `cwd` to a shell call's `rawInput` before the command)."""
+    `execute` call, no command (opencode adds `cwd` to a shell call's `rawInput` before the command), or, for
+    an `edit` call, nothing but its file (claude-agent-acp names it before the content is known)."""
     if arguments is None:
         return None
     if isinstance(arguments, dict):
@@ -81,6 +91,9 @@ def usable_arguments(name: str, arguments: Any | None) -> Any | None:
             return None
         is_shell = name == "execute" or name.startswith("execute/")
         if is_shell and not any(arguments.get(key) for key in _COMMAND_KEYS):
+            return None
+        is_edit = name == "edit" or name.startswith("edit/")
+        if is_edit and all(key in _FILE_KEYS | _LOCATION_KEYS for key in arguments):
             return None
     return arguments
 

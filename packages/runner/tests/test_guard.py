@@ -308,6 +308,37 @@ def test_a_shell_call_whose_command_comes_late_is_compared_on_it() -> None:
     assert guard.observe(_shell(2, "completed", "pytest -q")) == "loop"
 
 
+def _edit(n: int, status: str | None = None, **arguments: str) -> dict[str, Any]:
+    update = {
+        "toolCallId": f"tc-{n}",
+        "title": "Preparing file…",
+        "kind": "edit",
+        "rawInput": {"file_path": "/workspace/article.md", **arguments},
+    }
+    return update if status is None else {**update, "status": status}
+
+
+def test_edits_of_one_file_whose_content_is_not_told_are_never_one_call() -> None:
+    """S100-07: a writer stopped on `edit/Preparing file…:{"file_path": …}` after five passes over the one
+    document it had to write. The path is where an edit goes, not what it writes."""
+    guard = TurnGuard(loop_threshold=5)
+    for n in range(8):
+        assert guard.observe(_edit(n, "pending")) is None
+        assert guard.observe(_edit(n)) is None
+        assert guard.observe({"toolCallId": f"tc-{n}", "status": "completed"}) is None
+    assert guard.tripped is None
+    assert guard.turns == 8, "each is still a turn: `max_turns` bounds them"
+
+
+def test_the_same_edit_again_and_again_is_still_a_loop() -> None:
+    guard = TurnGuard(loop_threshold=3)
+    same = {"old_string": "a", "new_string": "b"}
+    for n in range(2):
+        assert guard.observe(_edit(n, "pending")) is None
+        assert guard.observe(_edit(n, "in_progress", **same)) is None
+    assert guard.observe(_edit(2, "completed", **same)) == "loop"
+
+
 def _ruled(**levels: dict[str, Any]) -> Any:
     from tranibor_contracts import Permissions
     from tranibor_contracts.permissions import Permissions as Rules
