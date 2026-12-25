@@ -1,22 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense } from "react";
 import { DataTable, type DataColumn } from "@/components/data-table";
+import { MyRequests, ProjectPicker, STATE_LABEL, StateCell, useLibraryModels } from "@/components/library-model-requests";
 import { contextWindow, servedBy } from "@/components/model-catalogue";
 import { ModelLabel } from "@/components/model-label";
 import { Modalities, UsableFor } from "@/components/models/model-badges";
 import { OrgPageHeader } from "@/components/org-page-header";
 import { Badge, Empty, ErrorNote, Select } from "@/components/ui";
-import { api } from "@/lib/api";
 import { usd } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
 import {
   DATA_CLASSES,
   filtersOf,
   matchesFilters,
+  MODEL_STATES,
   modalitiesOf,
   modelHref,
   modelsListHref,
@@ -24,6 +24,7 @@ import {
   priceRank,
   realModelName,
   searchTextOf,
+  stateOf,
   usableModelRow,
   vendorLabel,
   type ModelFilters,
@@ -38,6 +39,9 @@ import type { UsableModel } from "@/lib/types";
  * what they cost per million tokens, what they read and write, and the data they may be used for. Members
  * only read: no tick, no Create. A row opens the model's own page (S106-17). Every fact the API did not send
  * is said in words ("Not stated", "Not assessed yet"), never an empty cell that would read as "no".
+ *
+ * Seeing is not using (S106-44, ADR 0384): the whole catalogue is read with each model's state for the project
+ * chosen, only the usable ones shown until another state is asked for, and the person's own requests below.
  */
 export default function ModelsPage() {
   const { t } = useMessages();
@@ -72,10 +76,7 @@ function Models() {
   const restricted = useDataPolicyMode(org) !== "off";
   const filters = { ...filtersOf(query), ...(restricted ? {} : { dataClass: "" as const }) };
   // Every usage is asked, each model saying what it is enabled for (agents, embeddings, …).
-  const models = useQuery({
-    queryKey: ["usable-models", org, "library", "any"],
-    queryFn: () => api.usableModels(org, { usage: "any" }),
-  });
+  const models = useLibraryModels(org, filters.project);
   const all = models.data ?? [];
   const rows = all.filter((m) => matchesFilters(m, filters));
   const vendors = [...new Set(all.flatMap((m) => vendorLabel(m) ?? []))].sort((a, b) => a.localeCompare(b));
@@ -100,6 +101,13 @@ function Models() {
         </span>
       ),
       sortValue: realModelName,
+    },
+    {
+      key: "state",
+      header: t("partsB.libraryModelRequests.col.state"),
+      className: "text-xs",
+      cell: (m) => <StateCell model={m} />,
+      sortValue: (m) => MODEL_STATES.indexOf(stateOf(m)),
     },
     {
       key: "vendor",
@@ -192,6 +200,21 @@ function Models() {
         eyebrow={t("partsB.libraryModels.eyebrow")}
         description={t("partsB.libraryModels.intro")}
       />
+      <div className="flex flex-wrap items-center gap-2">
+        <ProjectPicker value={filters.project} onChange={(project) => show({ project })} />
+        <Select
+          aria-label={t("partsB.libraryModelRequests.filter.state")}
+          value={filters.state}
+          onChange={(event) => show({ state: event.target.value as ModelFilters["state"] })}
+        >
+          {MODEL_STATES.map((s) => (
+            <option key={s} value={s}>
+              {t(STATE_LABEL[s])}
+            </option>
+          ))}
+          <option value="all">{t("partsB.libraryModelRequests.filter.stateAll")}</option>
+        </Select>
+      </div>
       {models.error ? (
         <ErrorNote>{models.error instanceof Error ? models.error.message : String(models.error)}</ErrorNote>
       ) : !models.data ? (
@@ -203,7 +226,7 @@ function Models() {
           rowKey={(m) => m.model_name}
           searchText={searchTextOf}
           searchPlaceholder={t("partsB.libraryModels.search")}
-          rowHref={(m) => modelHref(m.model_name)}
+          rowHref={(m) => modelHref(m.model_name, filters.project)}
           caption={t("partsB.libraryModels.title")}
           testId="library-models"
           rowTestId={(m) => `model-${m.model_name}`}
@@ -265,12 +288,15 @@ function Models() {
                 <strong className="block">{t("partsB.libraryModels.emptyTitle")}</strong>
                 {t("partsB.libraryModels.empty")}
               </>
+            ) : filters.state === "usable" && !all.some((m) => stateOf(m) === "usable") ? (
+              t("partsB.libraryModelRequests.noneUsable")
             ) : (
               t("partsB.libraryModels.noMatch")
             )
           }
         />
       )}
+      <MyRequests />
     </div>
   );
 }

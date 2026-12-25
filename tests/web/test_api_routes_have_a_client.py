@@ -136,9 +136,6 @@ NO_CLIENT_YET: dict[str, str] = {
     # calls the person's routes and the handoff, the console (S104-08) the organisation's.
     "/me/code-sessions/{session_id}": "no `tranibor code` command reads one session alone yet: `code list` "
     "has its row; S104-02 serves it",
-    # S106-40 (ADR 0384): a request for a model; S106-42 serves the routes, the console calls them.
-    "/orgs/{org}/models/requests/{request_id}/withdraw": "S106-44: the Library's model page; S106-42 serves "
-    "it",
 }
 
 #: Paths the CLI calls and the console must not: an operator's command, not a screen.

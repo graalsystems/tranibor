@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
-import { use } from "react";
+import { Suspense, use } from "react";
 import { ModelDetail } from "@/components/library-model-detail";
 
 /**
@@ -10,5 +10,10 @@ import { ModelDetail } from "@/components/library-model-detail";
  */
 export default function LibraryModelPage({ params }: { params: Promise<{ name: string[] }> }) {
   const { name } = use(params);
-  return <ModelDetail segments={name} />;
+  // The page reads `?project=` from the address: a boundary for the static build.
+  return (
+    <Suspense>
+      <ModelDetail segments={name} />
+    </Suspense>
+  );
 }
