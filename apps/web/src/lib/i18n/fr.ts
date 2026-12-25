@@ -310,6 +310,10 @@ export const fr: Messages = {
   "ask.step.edit_artifact.done": "{what} : modifié", // lang: fr-ok
   "ask.step.write_records.doing": "Travail sur les enregistrements de {what}", // lang: fr-ok
   "ask.step.write_records.done": "{what} : enregistrements traités", // lang: fr-ok
+  "ask.step.use_skill.doing": "Lecture d'une compétence", // lang: fr-ok
+  "ask.step.use_skill.done": "Compétence utilisée : {what}", // lang: fr-ok
+  "ask.step.find_skill.doing": "Recherche d'une compétence", // lang: fr-ok
+  "ask.step.find_skill.done": "Compétences recherchées", // lang: fr-ok
   "ask.step.run_task.doing": "Démarrage de la tâche", // lang: fr-ok
   "ask.step.run_task.done": "Tâche lancée", // lang: fr-ok
   "ask.step.launch_status.doing": "Vérification de ce qui a été lancé", // lang: fr-ok

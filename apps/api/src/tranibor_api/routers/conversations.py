@@ -50,6 +50,7 @@ from ..services.conversation_models import choosable, choose
 from ..services.conversation_scope import scope_filter
 from ..services.conversation_search import matching
 from ..services.conversation_signals import with_signals
+from ..services.conversation_skills import note_caller
 from ..services.conversation_steps import attach_to_messages
 from ..services.conversation_turns import cancel_turn, refuse_if_not_allowed, refuse_if_nothing_to_replace
 from ..services.conversations import (
@@ -305,6 +306,7 @@ async def send_my_conversation_message(
     # The audience is read again at every turn (S63-15): leaving the group cuts the next one.
     await require_audience(session, principal, record)
     attached = await own_ready_ids(session, conversation_id, body.files or [])
+    note_caller(record, principal)  # S109-05: a message sent through an embed uses no skill
     # S63-170: what the message names, read as the person; refused before anything is written.
     mentions = await turn_mentions(session, principal, record, body)
     said = body.input

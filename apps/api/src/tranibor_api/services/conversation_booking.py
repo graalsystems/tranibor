@@ -221,6 +221,7 @@ def status_of_extra(text: str) -> int:
         "not created",
         "not edited",
         "not written",
+        "skill not used",
         '{"error"',
     )
     if text.startswith(refusals):
@@ -365,6 +366,11 @@ async def answer_extra(
         # A proposed write costs nothing and reads nothing: it is booked as a tool call when the person
         # confirms it (`conversation_actions`), with the identity it runs under.
         return _say(result, 200, None)
+    mode = policy.sandbox.prompt_injection
+    if name == "use_skill":  # S109-05: a skill instructs; marked, never withheld
+        from .conversation_skills import guarded_as
+
+        mode = guarded_as(result, mode)
     booked = await book_call(
         session,
         record,
@@ -376,7 +382,7 @@ async def answer_extra(
         body=None,
         subject=subject_of_extra(name, arguments, record),
         project=project,
-        mode=policy.sandbox.prompt_injection,
+        mode=mode,
         operation=name,
         # A launch writes its own line (the launch's name as need, the work item once it exists).
         journal=need_of_extra(name) != "launch",

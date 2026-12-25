@@ -397,8 +397,8 @@ class ConversationMessageMention(Dto):
     kind: MentionKind
     ref: str
     title: str
-    #: A skill's version, the one the message followed; null for any other kind (S109-05).
-    version: int | None = None
+    #: A skill's version, the one the message followed; left out for any other kind (S109-05).
+    version: int | None = Field(default=None, exclude_if=absent)
 
 
 class ConversationMessage(Dto):
