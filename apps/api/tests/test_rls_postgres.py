@@ -680,6 +680,40 @@ async def test_a_skill_and_its_versions_do_not_leave_their_organisation(
         assert len((await session.execute(select(SkillVersion))).scalars().all()) == 1
 
 
+async def test_the_skills_of_a_project_or_a_person_stay_in_their_organisation(
+    two_organisations: dict[str, str],
+) -> None:
+    """ADR 0362: the three tables of the skills kept apart from the library."""
+    from tranibor_api.db.models import (
+        Organization,
+        ScopedSkill,
+        ScopedSkillVersion,
+        SkillShareRequest,
+        User,
+    )
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope(orgs="*") as session:
+        for slug in ("a", "b"):
+            org = (await session.execute(select(Organization).where(Organization.slug == slug))).scalar_one()
+            owner = User(email=f"owner@{slug}.example", display_name=slug)
+            session.add(owner)
+            await session.flush()
+            skill = ScopedSkill(org_id=org.id, scope="personal", owner_id=owner.id, slug=f"mine-{slug}")
+            session.add(skill)
+            await session.flush()
+            session.add(
+                ScopedSkillVersion(
+                    skill_id=skill.id, org_id=org.id, version=1, files={}, digest="sha256:x", risk="low"
+                )
+            )
+            session.add(SkillShareRequest(org_id=org.id, skill_id=skill.id, version=1, target_scope="org"))
+    async with session_scope(orgs=["a"]) as session:
+        assert (await session.execute(select(ScopedSkill.slug))).scalars().all() == ["mine-a"]
+        for model in (ScopedSkillVersion, SkillShareRequest):
+            assert len((await session.execute(select(model))).scalars().all()) == 1, model.__tablename__
+
+
 async def test_a_knowledge_base_and_its_documents_stay_in_their_organisation(
     two_organisations: dict[str, str],
 ) -> None:

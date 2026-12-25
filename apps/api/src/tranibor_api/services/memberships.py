@@ -70,10 +70,11 @@ async def after_membership_ended(
 
     In this order: the agents the person answered for and can no longer manage are handed over (ADR 0252 §3);
     what they shared stops being shared and no grant names someone who left (ADR 0295 §7); for an
-    organisation's membership, the subscription they lent is withdrawn (ADR 0297); their space freezes once
-    they hold no membership of the organisation (ADR 0348 §10); and what they held or were offered where they
-    no longer may hold it is released (ADR 0247 §6). Each step is a no-op where it has nothing to do (a
-    project's membership ended while the organisation's stays, a person with no space).
+    organisation's membership, the subscription they lent is withdrawn (ADR 0297); once they hold no
+    membership of the organisation, their own skills start the delay they are deleted after (ADR 0362) and
+    their space freezes (ADR 0348 §10); and what they held or were offered where they no longer may hold it is
+    released (ADR 0247 §6). Each step is a no-op where it has nothing to do (a project's membership ended
+    while the organisation's stays, a person with no space).
 
     `by` is who ended it, `None` for the system (a sign-in, a provisioning protocol); `project_id` the project
     whose membership it was, `None` for the organisation's; `reason` what the release of their work items
@@ -82,6 +83,7 @@ async def after_membership_ended(
     from .artifact_grants import forget_member
     from .lent_subscriptions import withdraw_on_leaving
     from .responsibility import release_after_membership
+    from .scoped_skills import forget_person
     from .spaces import freeze
 
     await session.flush()  # every step reads the memberships that are left
@@ -89,6 +91,7 @@ async def after_membership_ended(
     await forget_member(session, by, organisation.id, user_id, project_id=project_id)
     if project_id is None:
         await withdraw_on_leaving(session, by, organisation.id, user_id)
+    await forget_person(session, organisation.id, user_id)  # their own skills, once nothing is left
     person = await session.get(User, user_id)
     if person is not None:
         await freeze(session, organisation, person)

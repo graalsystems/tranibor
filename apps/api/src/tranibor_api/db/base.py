@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-"""SQLAlchemy base: UUID v7, timestamps, JSON portable across SQLite and PostgreSQL."""
+"""SQLAlchemy base: UUID v7, timestamps, JSON portable across SQLite and PostgreSQL. A table of project data
+has `project_id`, under PostgreSQL RLS from the outset; an extension's tables share this `Base`."""
 
 from __future__ import annotations
 
