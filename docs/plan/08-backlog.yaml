@@ -10256,6 +10256,17 @@ stories:
       - "`requestMcpServer` takes `plugin`; one waiting request per plugin; installing the plugin approves it"
       - "The plugin's page, the inbox and the MCP door carry the request"
     notes: "ADR 0267, addition of 2026-12-24."
+  - id: S100-13
+    title: "feat(api, web): an action on a service that answers a person only is made as its approver"
+    stream: S100
+    sprint: 2
+    priority: 1
+    size: M
+    depends_on: [S100-09]
+    acceptance:
+      - "A person-only connector is called with the token of the person whose approval releases the action, never under another identity"
+      - "The action's page says whose account is used; without a connected account the approval is refused with where to connect it"
+    notes: "ADR 0385. Found on 2026-12-25 while preparing a workflow that publishes on X and LinkedIn."
   - id: S100-07
     title: "fix(runner): five edits of one file are not one call made five times"
     stream: S100

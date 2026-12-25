@@ -2082,6 +2082,8 @@ export type Action = {
   finished_at?: string | null;
   /** Proposed by a demonstration history import (ADR 0216, point 14): deciding it records the decision and plays nothing; its effects, when it is `succeeded`, were never played. */
   imported?: boolean;
+  /** While the action waits for a decision: the connectors it calls as whoever releases it, because their servers answer a person only (ADR 0385). Approving without a connected account there is a 409 `account_not_connected` with `connect_url`. */
+  called_as_approver?: Array<string>;
   journal?: Array<ActionEffect>;
   /** what a person recorded once the action was in doubt (`settleAction`): the same record as on the effect it concerns. Null for an action that was never settled */
   settlement?: ActionSettlement | null;

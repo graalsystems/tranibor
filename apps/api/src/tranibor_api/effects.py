@@ -323,23 +323,28 @@ def _error_detail(result: dict[str, Any]) -> str:
     return f": {text[:240]}" if text else ""
 
 
-async def _as_the_confirmer(ctx: EffectContext, instance: OrgConnector, operation: str) -> Any:
-    """The client of a recipe's confirmed write as its confirmer (`write_batches.acting_of_confirmed`), or
-    None for any other action. A confirmer who cannot be called as refuses the effect: nothing is sent."""
+async def _as_the_person(ctx: EffectContext, instance: OrgConnector, operation: str) -> Any:
+    """The client of a call made as a person, or None for one made under the connector's own identity: a
+    recipe's confirmed write as its confirmer (`write_batches.acting_of_confirmed`), a connector that answers
+    a person only as whoever approved the action (`action_identity.acting_of_approver`, ADR 0385). A person
+    who cannot be called as refuses the effect: nothing is sent."""
+    from .services.action_identity import acting_of_approver
     from .services.broker import client_as
     from .services.connected_accounts import AccountNotConnected
     from .services.identity_exchange import IdentityUnavailable
     from .services.write_batches import acting_of_confirmed
 
-    acting = await acting_of_confirmed(ctx.session, ctx.action, instance)
-    if acting is None:
-        return None
     try:
+        acting = await acting_of_confirmed(ctx.session, ctx.action, instance) or await acting_of_approver(
+            ctx.session, ctx.action, instance
+        )
+        if acting is None:
+            return None
         return await client_as(ctx.session, instance, operation, acting)
     except (IdentityUnavailable, AccountNotConnected) as unavailable:
         raise EffectRefused(
-            f"{instance.name}/{operation}: it is written as the person who confirmed it, who cannot be "
-            f"called as now ({unavailable}); it was not written under the connector's own account either"
+            f"{instance.name}/{operation}: it is made as the person who confirmed or approved it, who cannot "
+            f"be called as now ({unavailable}); it was not made under the connector's own account either"
         ) from unavailable
 
 
@@ -376,9 +381,10 @@ async def _reach_the_server(
         member_headers, _sent = await headers_for(
             ctx.session, instance, await person_of_action(ctx.session, ctx.action, instance.org_id)
         )
-        # A recipe's write its owner confirmed (ADR 0334 §4) is made as them, in the person's mode Ask calls
-        # the connector in: never under the connector's own identity instead.
-        client: Any = await _as_the_confirmer(ctx, instance, operation)
+        # A recipe's write its owner confirmed (ADR 0334 §4) is made as them, and a call to a connector that
+        # answers a person only as whoever approved the action (ADR 0385): never under the connector's own
+        # identity instead.
+        client: Any = await _as_the_person(ctx, instance, operation)
         if client is None:
             client = await connector_client(
                 ctx.session,

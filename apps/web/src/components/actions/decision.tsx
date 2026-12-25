@@ -2,14 +2,24 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
+import Link from "next/link";
 import { useState } from "react";
 import { approvalsAsked, changeableCall } from "@/components/actions/approval-record";
 import { ObjectFields } from "@/components/object-fields";
 import { Button, ErrorNote, Input } from "@/components/ui";
-import { api } from "@/lib/api";
+import { api, ApiError } from "@/lib/api";
+import { connectLinksOf, serviceName, type ConnectLink } from "@/lib/assistants";
 import { useMessages } from "@/lib/i18n";
 import { objectOf, rowsOf, type Row } from "@/lib/object-fields";
 import type { Action } from "@/lib/types";
+
+/** The account a refused approval asks the approver to connect, or null for any other failure. */
+function accountToConnect(cause: unknown): ConnectLink | null {
+  if (!(cause instanceof ApiError)) return null;
+  const problem = cause.problem as { code?: unknown; connect_url?: unknown };
+  if (problem.code !== "account_not_connected" || typeof problem.connect_url !== "string") return null;
+  return connectLinksOf("", [{ connect_url: problem.connect_url }])[0] ?? null;
+}
 
 /**
  * Deciding on an action (ADR 0035). Approving requires a recent authentication: the API answers
@@ -18,6 +28,8 @@ import type { Action } from "@/lib/types";
  * An agent's call under a rule of two approvals or more may be approved with changed arguments (ADR 0251 §5): the
  * approver corrects the call as it will run, one argument a row, and the API checks it as a new call; their approval
  * counts once and another approver confirms the changed call.
+ * A call to a service that answers a person only goes out as whoever approves it (ADR 0385): the page says so before
+ * the decision, and an approver with no account there is refused with where to connect it.
  */
 export function DecisionDAction({
   projet,
@@ -30,6 +42,7 @@ export function DecisionDAction({
   const client = useQueryClient();
   const [raison, setRaison] = useState("");
   const [erreur, setErreur] = useState<string | null>(null);
+  const [toConnect, setToConnect] = useState<ConnectLink | null>(null);
   const [occupe, setOccupe] = useState(false);
   const proposed = changeableCall(action);
   const [changes, setChanges] = useState<Row[] | null>(null);
@@ -43,6 +56,7 @@ export function DecisionDAction({
     args?: Record<string, unknown>,
   ) {
     setErreur(null);
+    setToConnect(null);
     setOccupe(true);
     try {
       await api.decideAction(projet, action.id, {
@@ -57,6 +71,11 @@ export function DecisionDAction({
       await client.invalidateQueries({ queryKey: ["actions", projet] });
       await client.invalidateQueries({ queryKey: ["org-actions"] });
     } catch (cause) {
+      const missing = accountToConnect(cause);
+      if (missing) {
+        setToConnect(missing);
+        return;
+      }
       setErreur(
         cause instanceof Error ? cause.message : t("workflow.action.refused"),
       );
@@ -66,6 +85,13 @@ export function DecisionDAction({
   }
   return (
     <div className="space-y-2" data-testid="decision">
+      {!!action.called_as_approver?.length && (
+        <p className="text-sm" data-testid="called-as-approver">
+          {t("workflow.action.calledAsApprover", {
+            services: action.called_as_approver.map(serviceName).join(", "),
+          })}
+        </p>
+      )}
       <div className="flex flex-wrap items-end gap-2">
         <Button
           tone="primary"
@@ -144,6 +170,14 @@ export function DecisionDAction({
         {t("workflow.action.cannotDecide")}
       </p>
       {erreur && <ErrorNote>{erreur}</ErrorNote>}
+      {toConnect && (
+        <ErrorNote>
+          {t("workflow.action.accountToConnect", { service: serviceName(toConnect.connector) })}{" "}
+          <Link href={toConnect.href} className="underline">
+            {t("workflow.action.connectAccount")}
+          </Link>
+        </ErrorNote>
+      )}
     </div>
   );
 }
