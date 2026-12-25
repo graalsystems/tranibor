@@ -1,6 +1,8 @@
 # 0027 — Noisy neighbours are handled at admission and by quota, not by a Temporal queue per organisation
 
-- **Status**: accepted, 2026-09-29
+- **Status**: accepted, 2026-09-29; amended 2026-12-24 by
+  [ADR 0379](0379-a-run-beyond-its-organisation-s-limit-of-agents-waits-for-a-place.md): a run beyond the
+  concurrency ceiling of §1 waits for a place, it is no longer refused
 - **Concerns**: `choregos_core.admission`, `choregos_core.quotas`, `gitops.render_project_manifests`, the Temporal task queues
 
 ## Context

@@ -18905,6 +18905,13 @@
     "server_default": null
    },
    {
+    "name": "place_asked_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
     "name": "started_at",
     "type": "DateTime(timezone=True)",
     "nullable": true,

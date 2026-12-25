@@ -12,6 +12,7 @@ from typing import Any
 from temporalio import workflow
 from temporalio.exceptions import ActivityError
 
+from ..places import ENDED_ALREADY, prepared_with_a_place
 from ..scheduling import execute_on_its_queue
 
 with workflow.unsafe.imports_passed_through():
@@ -86,8 +87,20 @@ def _start_input(
     return start
 
 
+def _prepare(stage: dict[str, Any]) -> Any:
+    return execute_on_its_queue(
+        stage_activities.prepare_stage,
+        stage,
+        start_to_close_timeout=timedelta(minutes=5),
+        retry_policy=DEFAULT_RETRY,
+    )
+
+
 class StagesMixin(InterpreterBase):
     """The stage of an agent or a job: prepare, start, await, decide."""
+
+    def _waits_for_a_place(self, run_id: str) -> None:
+        self.current_run = run_id
 
     def _prompt_documents_rule(self) -> dict[str, Any]:
         """The spec and the plan reach the prompt only when the step declares them (#909); absent, both are
@@ -129,43 +142,31 @@ class StagesMixin(InterpreterBase):
             stage |= engine.run_request(transition)
             stage |= self._prompt_documents_rule()
             stage |= self._placed_on_the_platform(key)
-            prepare = execute_on_its_queue(
-                stage_activities.prepare_stage,
-                stage,
-                start_to_close_timeout=timedelta(minutes=5),
-                retry_policy=DEFAULT_RETRY,
-            )
             try:
-                prepared = await prepare
+                # Beyond its organisation's limit of agents at work, the run waits here (ADR 0379).
+                prepared = await prepared_with_a_place(
+                    lambda: _prepare(stage), params.project_id, self._waits_for_a_place
+                )
             except ActivityError as error:
+                self.current_run = None  # a run that waited and was then refused is no run any more
                 escalated = await self._configuration_refused(params, engine, transition, error)
                 if escalated is None:
                     raise
                 return escalated
             if prepared.get("refused") and workflow.patched(BUDGET_RESERVATION):
+                self.current_run = None
                 refused = prepared["refused"]
                 return await self._refused(
                     params, engine, transition, str(refused["reason"]), str(refused["detail"])
                 )
             run_id = prepared["run_id"]
             self.current_run = run_id
-            budget = prepared["stage_input"]["budget"]
-
-            try:
-                started = await execute_on_its_queue(
-                    stage_activities.start_run,
-                    _start_input(params, engine, transition, prepared),
-                    start_to_close_timeout=timedelta(minutes=5),
-                    retry_policy=DEFAULT_RETRY,
-                )
-            except ActivityError as error:
-                escalated = await self._start_refused(params, engine, transition, error)
-                if escalated is None:
-                    raise
-                self.current_run = None  # closed `failed` by `start_run`; nothing runs
+            started, escalated = await self._start(params, engine, transition, prepared)
+            if escalated is not None:
                 return escalated
-            capabilities = list((started or {}).get("capabilities") or [])
-            queued_at_start = bool((started or {}).get("queued"))
+            budget = prepared["stage_input"]["budget"] if "stage_input" in prepared else ENDED_ALREADY
+            capabilities = list(started.get("capabilities") or [])
+            queued_at_start = bool(started.get("queued"))
         # A run queued at its start (an offer waiting for its person's runner, a Job waiting for a slot)
         # waits its queue bound before its budget's time begins (`await_run`, ADR 0262 §6): the activity is
         # given both, or Temporal ends the wait first and the run never closes at its bound. The condition
@@ -266,6 +267,28 @@ class StagesMixin(InterpreterBase):
             ):
                 await self._suspend(params, run_id, key)
         return decision
+
+    async def _start(
+        self, params: InterpreterInput, engine: WorkflowEngine, transition: Any, prepared: dict[str, Any]
+    ) -> tuple[dict[str, Any], Any]:
+        """What `start_run` answered, and the escalation of a start refused, `None` otherwise. A run that
+        ended while it waited for its place is not started: `await_run` reads its end."""
+        if prepared.get("ended"):
+            return {}, None
+        try:
+            started = await execute_on_its_queue(
+                stage_activities.start_run,
+                _start_input(params, engine, transition, prepared),
+                start_to_close_timeout=timedelta(minutes=5),
+                retry_policy=DEFAULT_RETRY,
+            )
+        except ActivityError as error:
+            escalated = await self._start_refused(params, engine, transition, error)
+            if escalated is None:
+                raise
+            self.current_run = None  # closed `failed` by `start_run`; nothing runs
+            return {}, escalated
+        return dict(started or {}), None
 
     async def _collect_the_diff(self, params: InterpreterInput, run_id: str) -> None:
         """The run's diff, filed in its result (`collect_run_artifacts`). It is what the front end SHOWS, not

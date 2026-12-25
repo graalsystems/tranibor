@@ -136,6 +136,18 @@ describe("the capacity card", () => {
     expect(within(screen.getByTestId("capacity-acme-orion")).getByText("1")).toBeInTheDocument();
   });
 
+  it("says how many of a project's waiting runs its organisation's limit holds back", async () => {
+    const [atlas, orion] = platform.projects!;
+    vi.mocked(api.platformCapacity).mockResolvedValue({
+      ...platform,
+      projects: [{ ...atlas!, queued: 3, queued_by_organisation_limit: 2 }, orion!],
+    });
+    show();
+    const line = await screen.findByTestId("capacity-acme-atlas");
+    expect(within(line).getByText("2 at the organisation's limit")).toBeInTheDocument();
+    expect(within(screen.getByTestId("capacity-acme-orion")).queryByText(/organisation's limit/)).toBeNull();
+  });
+
   it("says when no executor has reported, and when a report is stale", async () => {
     vi.mocked(api.platformCapacity).mockResolvedValue({ ...platform, executors: [] });
     show();

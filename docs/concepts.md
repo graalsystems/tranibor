@@ -615,7 +615,10 @@ at the start and then at each poll of the wait, only when the message changes, a
 ends. `GET /runs/{id}`, the lists of runs, the work item's runs and the activity list and stream serve it as an
 optional field, `null` for a run that is not queued; the runs page, the work item's runs and the Activity screen
 show it beside "Queued", so a full namespace is told from a stuck executor. A run queued before this field existed
-has none until its next poll.
+has none until its next poll. A run beyond its organisation's limit of agents at work, where the deployment sets
+one, waits too, before anything of it is prepared: no budget is reserved, no attempt is counted, and its reason
+is "waiting for a place in its organisation (5 of 5 agents at work; 2 queued before it)"
+([ADR 0379](adr/0379-a-run-beyond-its-organisation-s-limit-of-agents-waits-for-a-place.md)).
 
 A work item can be given its own budget, which only **tightens** the others: `budget_usd` when it
 is created (API, MCP door, the board's form), or a workflow's `budget: {ticket_usd, on_exceeded}`

@@ -98,3 +98,15 @@ async def _context_pack(
     return merge_context_packs(
         [(m.label, pack) for m, pack in zip(resolved.memories, packs, strict=True)], budget_tokens, query
     )
+
+
+def held_inputs(declared: list[str], documents: dict[str, Any]) -> list[str]:
+    """The step's declared inputs as its runner reads them. `merge_conflict` is listed only while the work
+    item holds one (ADR 0315): the runner merges the base branch into the work branch for a step whose
+    inputs name it, so a step that declares it merges only when a merge was refused on a conflict, not on
+    every pass (a fix of the CI that has nothing to do with the base branch)."""
+    from tranibor_core.dsl.flow import MERGE_CONFLICT_DOCUMENT
+
+    return [
+        name for name in declared if name != MERGE_CONFLICT_DOCUMENT or documents.get(MERGE_CONFLICT_DOCUMENT)
+    ]

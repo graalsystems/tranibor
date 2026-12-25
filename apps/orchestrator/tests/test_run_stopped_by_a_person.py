@@ -19,12 +19,12 @@ from tranibor_contracts import StageResult, StageStatus
 from tranibor_core.domain import ExecStatus
 
 from .conftest import Fixture, recording_history
+from .kits.stopped_run import WHO, stop_as_the_api_does
 from .test_interpreter import _runs, _wait_state, start
 
 pytestmark = pytest.mark.asyncio
 
 HISTORIES = pathlib.Path(__file__).resolve().parents[3] / "tests" / "replay" / "histories"
-WHO = "ops@northwind.dev"
 
 
 def keep_the_first_run_running(setup: Fixture) -> None:
@@ -53,21 +53,6 @@ async def _in_flight(setup: Fixture, *, timeout: float = 30) -> str:
             return str(started[0].run_id)
         await asyncio.sleep(0.05)
     raise AssertionError("no run started")
-
-
-async def stop_as_the_api_does(run_id: str, reason: str) -> dict[str, Any]:
-    """`POST /runs/{id}/cancel`, as its service plays it: the result written, `run.cancel` audited."""
-    from tranibor_api.db.models import Run
-    from tranibor_api.db.session import session_scope
-    from tranibor_api.rbac import Principal, Role
-    from tranibor_api.services.run_cancel import cancel_run_now
-
-    principal = Principal(user_id="u-ops", email=WHO, org_roles={"northwind": Role.ORG_ADMIN})
-    async with session_scope() as session:
-        run = await session.get(Run, run_id)
-        assert run is not None and run.status in {"queued", "running"}, run and run.status
-        stopped = await cancel_run_now(session, principal, run, reason)
-        return dict(stopped.result or {})
 
 
 async def _ledger_lines(run_id: str) -> int:

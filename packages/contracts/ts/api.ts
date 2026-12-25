@@ -10643,6 +10643,8 @@ export type ProjectOccupancy = {
   agents_running?: number;
   jobs_running?: number;
   queued?: number;
+  /** Of `queued`, the runs that wait because their organisation is at its limit of agents at work (ADR 0379). */
+  queued_by_organisation_limit?: number;
   oldest_queued_at?: string | null;
 };
 
@@ -10744,6 +10746,8 @@ export type PlatformCapacity = {
   agents_running?: number;
   jobs_running?: number;
   queued?: number;
+  /** Of `queued`, the runs that wait because their organisation is at its limit of agents at work (ADR 0379). */
+  queued_by_organisation_limit?: number;
   oldest_queued_at?: string | null;
   projects?: Array<ProjectOccupancy>;
   executors?: Array<ExecutorCapacity>;

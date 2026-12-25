@@ -1786,6 +1786,7 @@ export const admin = {
   "admin.capacity.waiting": "Waiting",
   "admin.capacity.wait": "Wait",
   "admin.capacity.atShare": "at its share",
+  "admin.capacity.byOrganisationLimit": "{count} at the organisation's limit",
   "admin.capacity.noReport": "No executor has reported its settings yet: the executor's worker reports at its start and every five minutes.",
   "admin.capacity.reported": "reported {when}",
   "admin.capacity.stale": "stale",

@@ -991,6 +991,27 @@ own, on their runner, [ADR 0264](adr/0264-a-person-s-own-subscription-is-used-on
 §3). A subscription run reserves nothing, so its `budget_usd` is 0: a check on the organisation's money
 admits it by its `credential`, never by its 0, which a free run has too.
 
+### Limiting how many agents of an organisation work at once
+
+A rule about *how many at the same time* is not a refusal: the run that comes one too many must wait, not
+kill its work item. The extension declares the number
+([ADR 0379](adr/0379-a-run-beyond-its-organisation-s-limit-of-agents-waits-for-a-place.md)):
+
+```python
+from tranibor_core.admission import declare_concurrency_limit
+
+async def agents_allowed(org: str) -> int | None:   # the organisation's slug; None: no limit
+    return await limit_of(org)
+
+def register_extension() -> None:
+    declare_concurrency_limit("caps", agents_allowed)
+```
+
+The core counts the agents at work (`tranibor_api.services.agent_places.agents_at_work`, the same figure for an
+extension that shows it), orders the runs that wait and gives each place to one run. The number is asked at
+each look: raise it, lower it, return `None`, and it counts at the next one; `0` starts no agent until it is
+raised. A source that raises is an outage, retried like a check's.
+
 ## Identity seams: revoking a session, granting platform administration
 
 > **Boundary decided on 2026-11-15 (D5, [ADR 0024](adr/0024-two-editions.md), amendment).** SAML,

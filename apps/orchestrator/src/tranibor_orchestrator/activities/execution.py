@@ -22,15 +22,15 @@ from temporalio.exceptions import ApplicationError
 from tranibor_adapters.base import CLAIM
 from tranibor_adapters.errors import ConfigurationError, RuntimeClassRefusedError
 from tranibor_adapters.executor.log_archive import archive_run_logs
-from tranibor_api.db.models import Finding, HumanRequest, Run, RunEvent, WorkItem
+from tranibor_api.db.models import Run, RunEvent, WorkItem
 from tranibor_api.db.session import limit_to_organisations, release_connection
 from tranibor_api.security import mint_run_token
-from tranibor_api.services import lent_subscriptions, persist_event
+from tranibor_api.services import admission_facts, lent_subscriptions, persist_event
 from tranibor_contracts import EventType, StageInput, StageResult, StageStatus, wire
-from tranibor_contracts.enums import HumanRequestKind, RunCredential, RunStatus
+from tranibor_contracts.enums import RunCredential
 from tranibor_contracts.open_lists import STORED
 from tranibor_core import ExecRef, ExecStatus, StageJobSpec, telemetry, utcnow
-from tranibor_core.admission_order import AdmissionClass, Slot, admission_class
+from tranibor_core.admission_order import AdmissionClass, Slot
 from tranibor_core.agent_isolation import AGENT_ISOLATION_ACCEPT_ENV, NONE_ACCEPTED
 from tranibor_core.domain import (
     LENT_SUBSCRIPTION_ENV,
@@ -327,43 +327,14 @@ async def _lent_subscription(
     }
 
 
-#: The requests whose approval moves a work item further along (ADR 0332): a person approved what an agent
-#: made, or did and attested a task. A question answered or a capability granted does not.
-_PERSON_APPROVES = (HumanRequestKind.APPROVAL.value, HumanRequestKind.TASK.value)
-
-
 async def admission_of(session: Any, run: Run | None, stage_input: StageInput) -> dict[str, Any]:
-    """The run's admission class and slot (ADR 0332), from its work item's CURRENT pass (`recurred_at`):
-    whether a person approved something of it, whether a run of it already succeeded, and whether an agent
-    opened it as a finding. A job step counts against the jobs' cap. A run without a row is `other`."""
+    """The run's admission class and slot (ADR 0332): the class of its work item now (`admission_classes`),
+    and the jobs' cap for a job step, the agents' for any other. A run without a row is `other`."""
     slot = Slot.JOB if stage_input.job is not None else Slot.AGENT
-    item = await session.get(WorkItem, run.work_item_id) if run is not None else None
-    if run is None or item is None:
+    if run is None:
         return {"admission": AdmissionClass.OTHER, "slot": slot}
-    since = item.recurred_at
-    requests = select(HumanRequest.decision).where(
-        HumanRequest.work_item_id == item.id,
-        HumanRequest.kind.in_(_PERSON_APPROVES),
-        HumanRequest.decided_at.is_not(None),
-    )
-    succeeded = select(Run.id).where(
-        Run.work_item_id == item.id, Run.id != run.id, Run.status == RunStatus.SUCCEEDED.value
-    )
-    if since is not None:
-        requests = requests.where(HumanRequest.requested_at >= since)
-        succeeded = succeeded.where(Run.created_at >= since)
-    decisions = (await session.execute(requests)).scalars().all()
-    approved = any(isinstance(d, dict) and d.get("approved") is True for d in decisions)
-    past_a_step = (await session.execute(succeeded.limit(1))).first() is not None
-    finding = (item.initiated_by or "").partition(":")[0] == "finding" or (
-        await session.execute(select(Finding.id).where(Finding.created_work_item_id == item.id).limit(1))
-    ).first() is not None
-    return {
-        "admission": admission_class(
-            approved_by_a_person=approved, past_a_step=past_a_step, opened_as_finding=finding
-        ),
-        "slot": slot,
-    }
+    found = await admission_facts.admission_classes(session, [run.work_item_id], but=run.id)
+    return {"admission": found.get(run.work_item_id, AdmissionClass.OTHER), "slot": slot}
 
 
 def _capabilities_to_start(executor: Any, spec: StageJobSpec) -> frozenset[str]:
@@ -1125,6 +1096,12 @@ async def _stop_at_the_executor(project_id: str, run_id: str, ref: ExecRef) -> N
             )
 
 
+#: What a run holds when its interpreter died while it waited: for a slot, or for its organisation's place.
+_NEVER_RAN = StageResult.failure(
+    "never admitted: its workflow ended while the run waited for a slot", "cancelled"
+)
+
+
 async def abandon_queued_runs(project_id: str, run_ids: list[str]) -> None:
     """Removes, at the executor, the runs among these that still wait for a slot (#501).
 
@@ -1135,16 +1112,21 @@ async def abandon_queued_runs(project_id: str, run_ids: list[str]) -> None:
     interpreter dies, nobody polls it, and the Job and its Secret (token, gateway key) stayed
     forever. Deleting the Job (propagation `Background`) takes the Secret it owns with it.
 
-    Only runs the executor knows (`executor_ref`) and that never ran (`queued`): a running run
-    ends on its own deadline, and its TTL then collects it. Its row is closed like any run nobody
-    waits for (`_abandon`, ADR 0143). Never raises.
+    Only runs that never ran (`queued`): a running run ends on its own deadline, and its TTL then
+    collects it. Its row is closed like any run nobody waits for (`_abandon`, ADR 0143). A run the
+    executor never knew (no `executor_ref`: it waited for a place under its organisation's limit, or
+    died between its preparation and its start) has nothing to remove there: its row alone is closed,
+    or it would wait, or hold its place, forever (ADR 0379). Never raises.
     """
     for run_id in run_ids:
         try:
             async with db() as session:
                 bundle = await project_bundle(session, project_id)
                 run = await session.get(Run, run_id)
-                if run is None or run.status != "queued" or not run.executor_ref:
+                if run is None or run.status != "queued":
+                    continue
+                if not run.executor_ref:
+                    await _closed(session, run, "cancelled", _NEVER_RAN)
                     continue
                 ref = ExecRef(
                     kind=run.executor_kind or "fake",
@@ -1152,10 +1134,7 @@ async def abandon_queued_runs(project_id: str, run_ids: list[str]) -> None:
                     namespace=_runner_namespace(get_settings(), bundle.slug),
                     run_id=run.id,
                 )
-            never_ran = StageResult.failure(
-                "never admitted: its workflow ended while the run waited for a slot", "cancelled"
-            )
-            await _abandon(project_id, run_id, ref, "cancelled", never_ran)
+            await _abandon(project_id, run_id, ref, "cancelled", _NEVER_RAN)
         except Exception as error:
             logger.warning("run.abandon_failed", run_id=run_id, error=str(error)[:300])
 

@@ -34,6 +34,7 @@ from temporalio import workflow
 from temporalio.common import RetryPolicy
 from temporalio.exceptions import ActivityError, is_cancelled_exception
 
+from .places import ENDED_ALREADY, prepared_with_a_place
 from .scheduling import execute_on_its_queue
 
 with workflow.unsafe.imports_passed_through():
@@ -203,10 +204,16 @@ class EvalMatrix:
         if seeded["skipped"]:
             return {**seeded, "fixture": fixture}
         plan = seeded["plan"]
+        waiting: list[str] = []
         try:
-            prepared = await self._prepare(plan)
+            # Beyond its organisation's limit of agents at work, a case waits like any run (ADR 0379).
+            prepared = await prepared_with_a_place(
+                lambda: self._prepare(plan), plan["project_id"], waiting.append
+            )
         except ActivityError as exc:
             if is_cancelled_exception(exc) and workflow.patched(CANCEL_STOPS_THE_MATRIX):
+                if waiting:  # the wait was cancelled: its row would say "queued" forever
+                    await self._stop_case({"project_id": plan["project_id"], "run_id": waiting[-1]})
                 raise  # the matrix is cancelled: no run was started, there is nothing to stop
             # No run was made: the platform could not prepare it, the agent never had the case.
             reason = f"the stage could not be prepared: {message_of(exc)}"
@@ -219,20 +226,22 @@ class EvalMatrix:
                 "fixture": fixture,
             }
         run_id = prepared["run_id"]
-        minutes = int(prepared["stage_input"]["budget"]["max_minutes"])
+        ended = bool(prepared.get("ended"))  # stopped while it waited: `await_run` reads how it ended
+        minutes = int((ENDED_ALREADY if ended else prepared["stage_input"]["budget"])["max_minutes"])
         ids = {"project_id": plan["project_id"], "run_id": run_id}
         failure = ""
         try:
-            await execute_on_its_queue(
-                stage_activities.start_run,
-                {
-                    "project_id": plan["project_id"],
-                    "work_item_id": plan["work_item_id"],
-                    "stage_input": prepared["stage_input"],
-                },
-                start_to_close_timeout=timedelta(minutes=5),
-                retry_policy=STAGE_RETRY,
-            )
+            if not ended:
+                await execute_on_its_queue(
+                    stage_activities.start_run,
+                    {
+                        "project_id": plan["project_id"],
+                        "work_item_id": plan["work_item_id"],
+                        "stage_input": prepared["stage_input"],
+                    },
+                    start_to_close_timeout=timedelta(minutes=5),
+                    retry_policy=STAGE_RETRY,
+                )
             awaited = await execute_on_its_queue(
                 stage_activities.await_run,
                 {**ids, "timeout_minutes": minutes + 10},
