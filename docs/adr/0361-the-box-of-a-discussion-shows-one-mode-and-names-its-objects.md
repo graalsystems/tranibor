@@ -1,5 +1,8 @@
 # 0361 — The box of a discussion shows one mode, and a message names its objects
 
+> **Amended by [ADR 0362](0362-a-skill-may-belong-to-a-project-or-a-person-and-a-discussion-uses-it.md)**: `@` names every object the
+> person may open (§4), and `/` also lists the skills of the person, the project and the organisation (§5).
+
 - **Status**: accepted, 2026-12-24 (proposed on 2026-12-23, product owner's request of the same day: a review of the Ask screen beside
   another vendor's assistant pane, then "do everything" on its recommendations); stories S63-166 to S63-176
 - **Concerns**: the console's Ask box on the home and in a discussion (`components/ask/`), `GET /me/suggestions`,
