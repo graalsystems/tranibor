@@ -806,6 +806,14 @@ export const fr: Messages = {
   "askNotes.ownersOnly":
     "Seuls les propriétaires du projet peuvent modifier ces notes.", // lang: fr-ok
   "askNotes.none": "Pas encore de notes.", // lang: fr-ok
+  "askReach.skills.title": "Compétences", // lang: fr-ok
+  "askReach.skills.intro": "Une compétence est une consigne qu'Ask suit quand elle convient ou quand une personne la nomme.", // lang: fr-ok
+  "askReach.skills.own": "Les projets et les personnes ont leurs propres compétences", // lang: fr-ok
+  "askReach.skills.ownOff": "Désactivé : personne ne crée de compétence pour un projet ou une personne, et Ask n'en utilise aucune. Ce qui existe est conservé.", // lang: fr-ok
+  "askReach.skills.auto": "Ask choisit une compétence de lui-même", // lang: fr-ok
+  "askReach.skills.autoOff": "Désactivé : Ask n'utilise une compétence que si une personne la nomme.", // lang: fr-ok
+  "askReach.skills.counts": "Compétences personnelles : {personal}. Compétences de projet : {project}.", // lang: fr-ok
+  "askReach.skills.refused": "Non enregistré : {reason}", // lang: fr-ok
   "askReach.title": "Ce que Ask peut lire", // lang: fr-ok
   "askReach.intro":
     "Ask cherche dans toutes les bases que la personne qui pose la question peut lire, sauf celles masquées ci-dessous.", // lang: fr-ok

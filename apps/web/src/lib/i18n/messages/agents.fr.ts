@@ -1665,4 +1665,99 @@ export const agents: Record<keyof typeof english, string> = {
   "agents.rules.atLevel": "au niveau {level}", // lang: fr-ok
   "agents.rules.trailLabel": "Ce que chaque niveau a dit", // lang: fr-ok
   "agents.rules.itsDefault": "(sa valeur par défaut)", // lang: fr-ok
+  "agents.gate.code.script": "Script", // lang: fr-ok
+  "agents.gate.code.executable": "Exécutable", // lang: fr-ok
+  "agents.gate.code.outbound_url": "Adresse sortante", // lang: fr-ok
+  "agents.gate.code.credential": "Secret", // lang: fr-ok
+  "agents.gate.code.mcp_reference": "Référence MCP", // lang: fr-ok
+  "agents.gate.code.prompt_injection": "Instruction cachée au modèle", // lang: fr-ok
+  "agents.gate.code.hidden_unicode": "Caractères invisibles", // lang: fr-ok
+  "agents.gate.code.obfuscated": "Contenu masqué", // lang: fr-ok
+  "agents.gate.code.pipe_to_shell": "Téléchargement exécuté", // lang: fr-ok
+  "agents.gate.code.licence_missing": "Licence absente", // lang: fr-ok
+  "agents.gate.code.licence_not_open": "Licence non libre", // lang: fr-ok
+  "agents.gate.code.scanner_failed": "Analyse en échec", // lang: fr-ok
+  "agents.gate.code.scanner_incomplete": "Analyse incomplète", // lang: fr-ok
+  "agents.gate.code.osv_mirror_missing": "Base des vulnérabilités absente", // lang: fr-ok
+  "agents.own.whose": "Compétences de qui", // lang: fr-ok
+  "agents.own.org": "Organisation", // lang: fr-ok
+  "agents.own.mine": "Les miennes", // lang: fr-ok
+  "agents.own.projects": "D'un projet", // lang: fr-ok
+  "agents.own.intro": "Une compétence est une consigne qu'Ask suit quand elle convient ou quand vous la nommez.", // lang: fr-ok
+  "agents.own.project": "Projet", // lang: fr-ok
+  "agents.own.chooseProject": "Choisissez un projet pour voir ses compétences.", // lang: fr-ok
+  "agents.own.reading": "Lecture des compétences…", // lang: fr-ok
+  "agents.own.new": "Nouvelle compétence", // lang: fr-ok
+  "agents.own.search": "Nom ou description", // lang: fr-ok
+  "agents.own.noneMine": "Vous n'avez pas encore de compétence.", // lang: fr-ok
+  "agents.own.noneProject": "Ce projet n'a pas encore de compétence.", // lang: fr-ok
+  "agents.own.ownerOnly": "Seul un responsable de ce projet écrit ses compétences.", // lang: fr-ok
+  "agents.own.off": "Votre organisation a désactivé les compétences des projets et des personnes. Ce qui existe est conservé.", // lang: fr-ok
+  "agents.own.skill": "Compétence", // lang: fr-ok
+  "agents.own.state": "État", // lang: fr-ok
+  "agents.own.active": "Active", // lang: fr-ok
+  "agents.own.archived": "Archivée", // lang: fr-ok
+  "agents.own.archivedNote": "Ask ne la propose plus. Elle est conservée.", // lang: fr-ok
+  "agents.own.name": "Nom", // lang: fr-ok
+  "agents.own.nameRule": "2 à 63 caractères : lettres minuscules sans accent, chiffres et traits d'union, en commençant par une lettre.", // lang: fr-ok
+  "agents.own.nameBad": "Ce nom n'est pas accepté : 2 à 63 lettres minuscules, chiffres et traits d'union, en commençant par une lettre.", // lang: fr-ok
+  "agents.own.nameKept": "Une nouvelle version garde le nom.", // lang: fr-ok
+  "agents.own.when": "Quand l'utiliser", // lang: fr-ok
+  "agents.own.whenHint": "Ask lit cette phrase pour décider s'il utilise la compétence.", // lang: fr-ok
+  "agents.own.whenBad": "Dites quand l'utiliser : Ask lit cette phrase.", // lang: fr-ok
+  "agents.own.instructions": "Consignes", // lang: fr-ok
+  "agents.own.instructionsHint": "En Markdown.", // lang: fr-ok
+  "agents.own.raw": "Écrire moi-même le fichier SKILL.md", // lang: fr-ok
+  "agents.own.otherFiles": "Les autres fichiers de la compétence sont conservés.", // lang: fr-ok
+  "agents.own.create": "Créer la compétence", // lang: fr-ok
+  "agents.own.publish": "Publier la nouvelle version", // lang: fr-ok
+  "agents.own.publishing": "Publication…", // lang: fr-ok
+  "agents.own.zipTitle": "Ou envoyer un zip", // lang: fr-ok
+  "agents.own.zipHint": "Un SKILL.md à la racine, et les autres fichiers dont la compétence a besoin. Si vous en avez déjà une de ce nom, sa version suivante est publiée.", // lang: fr-ok
+  "agents.own.zipSameName": "Son SKILL.md doit porter le même nom : la version suivante de cette compétence est publiée.", // lang: fr-ok
+  "agents.own.zip": "Archive zip", // lang: fr-ok
+  "agents.own.refused": "Non publiée", // lang: fr-ok
+  "agents.own.notShared": "Non partagée", // lang: fr-ok
+  "agents.own.forMe": "Pour vous", // lang: fr-ok
+  "agents.own.forProject": "Pour le projet {project}", // lang: fr-ok
+  "agents.own.versionOf": "Nouvelle version de {name}", // lang: fr-ok
+  "agents.own.cancel": "Annuler", // lang: fr-ok
+  "agents.own.try": "L'essayer dans Ask", // lang: fr-ok
+  "agents.own.newVersion": "Nouvelle version", // lang: fr-ok
+  "agents.own.archive": "Archiver", // lang: fr-ok
+  "agents.own.restore": "Rétablir", // lang: fr-ok
+  "agents.own.delete": "Supprimer", // lang: fr-ok
+  "agents.own.deleteQuestion": "Supprimer {name} ? Ses versions et ses demandes sont supprimées. Une copie déjà partagée reste.", // lang: fr-ok
+  "agents.own.files": "Fichiers", // lang: fr-ok
+  "agents.own.checked": "Ce que le contrôle a relevé", // lang: fr-ok
+  "agents.own.readOnly": "Seul un responsable de son projet modifie cette compétence.", // lang: fr-ok
+  "agents.own.share": "Partager", // lang: fr-ok
+  "agents.own.shareHint": "Partager copie la dernière version. La vôtre reste telle quelle.", // lang: fr-ok
+  "agents.own.shareWith": "Partager avec", // lang: fr-ok
+  "agents.own.theOrg": "L'organisation", // lang: fr-ok
+  "agents.own.aProject": "Un projet", // lang: fr-ok
+  "agents.own.message": "Message (facultatif)", // lang: fr-ok
+  "agents.own.shared": "Partagée.", // lang: fr-ok
+  "agents.own.asked": "Demandé. Une personne qui peut y ajouter des compétences décidera.", // lang: fr-ok
+  "agents.own.pending": "{who} a demandé à partager la version {version} avec {where}. En attente d'une réponse.", // lang: fr-ok
+  "agents.own.lastRefused": "La demande de partage avec {where} a été refusée : {reason}", // lang: fr-ok
+  "agents.own.withdraw": "Retirer", // lang: fr-ok
+  "agents.own.withdrawQuestion": "Retirer la demande de partage de {name} ?", // lang: fr-ok
+  "agents.own.whereOrg": "l'organisation", // lang: fr-ok
+  "agents.own.whereProject": "le projet {project}", // lang: fr-ok
+  "agents.own.someone": "Quelqu'un", // lang: fr-ok
+  "agents.own.requests": "Demandes de partage", // lang: fr-ok
+  "agents.own.toDecide": "À décider", // lang: fr-ok
+  "agents.own.yours": "Les vôtres", // lang: fr-ok
+  "agents.own.status.pending": "En attente", // lang: fr-ok
+  "agents.own.status.accepted": "Acceptée", // lang: fr-ok
+  "agents.own.status.refused": "Refusée", // lang: fr-ok
+  "agents.own.status.withdrawn": "Retirée", // lang: fr-ok
+  "agents.own.requestTitle": "Partager {name} avec {where}", // lang: fr-ok
+  "agents.own.askedBy": "Demandé par {who}", // lang: fr-ok
+  "agents.own.readingRequest": "Lecture de la demande…", // lang: fr-ok
+  "agents.own.accept": "Accepter et partager", // lang: fr-ok
+  "agents.own.refuse": "Refuser", // lang: fr-ok
+  "agents.own.refuseQuestion": "Refuser de partager {name} ? La personne qui demande lit votre raison.", // lang: fr-ok
+  "agents.own.reason": "Pourquoi", // lang: fr-ok
 };

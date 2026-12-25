@@ -137,6 +137,7 @@ import { lentSubscriptionsApi } from "./lent-subscriptions";
 import { codeSessionsApi, mockCodeSessionCosts } from "./code-sessions";
 import { dataPolicyApi, demoDataPolicyMode } from "./data-policy";
 import { providersApi } from "./providers";
+import { scopedSkillsApi } from "./scoped-skills";
 import { MOCK_INSTALLATIONS, activityApi } from "./activity";
 import { peopleOps, peopleOpsApi, peopleOpsFixtures } from "./joiners-leavers";
 import { sectionAppearance, themeSwitchApi } from "./theme-switch";
@@ -4617,6 +4618,8 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
   if (procedures !== undefined) return procedures as T;
   const hr = peopleOpsApi(method, path.split("?")[0] ?? path, body);
   if (hr !== undefined) return hr as T;
+  const own = scopedSkillsApi(method, path, body);
+  if (own !== undefined) return own as T;
   const bare = path.split("?")[0] ?? path;
   const appearance = themeSwitchApi(method, bare, body);
   if (appearance !== undefined) return structuredClone(appearance) as T;
