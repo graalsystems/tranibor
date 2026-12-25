@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://tranibor.dev/schemas/project.schema.json",
   "title": "Project",
-  "description": "A Choregos project's configuration (the `projects.config` column).",
+  "description": "A Tranibor project's configuration (the `projects.config` column).",
   "type": "object",
   "required": [
     "slug",

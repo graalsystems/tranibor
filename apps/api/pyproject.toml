@@ -1,7 +1,7 @@
 [project]
 name = "tranibor-api"
 version = "0.34.6"
-description = "API Choregos (FastAPI)"
+description = "The Tranibor API (FastAPI)"
 requires-python = ">=3.12,<3.13"
 license = { text = "Apache-2.0" }
 dependencies = [

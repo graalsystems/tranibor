@@ -144,7 +144,7 @@ async def test_promotion_writes_the_tag_and_the_manifest_then_opens_a_pr() -> No
         json.loads(r.content) for r in gh.requests if r.method == "PUT" and "kustomization" in r.url.path
     )
     assert "newTag: 1.2.0" in base64.b64decode(write["content"]).decode() and write["sha"] == "f-sha"
-    assert write["branch"] == "choregos/release-2026.09.25"
+    assert write["branch"] == "tranibor/release-2026.09.25"
     manifest = next(
         json.loads(r.content) for r in gh.requests if r.method == "PUT" and "manifest" in r.url.path
     )

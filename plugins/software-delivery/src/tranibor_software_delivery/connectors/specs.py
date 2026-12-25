@@ -32,7 +32,7 @@ _INTEGER: dict[str, Any] = {"type": "integer"}
 
 SPECS: dict[tuple[str, str], ConnectorTypeSpec] = {
     ("scm", "github"): ConnectorTypeSpec(
-        "GitHub (App choregos-bot)",
+        "GitHub (App)",
         ("scm",),
         _object_schema(
             {

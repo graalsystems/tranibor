@@ -78,7 +78,7 @@ def _http_refusal(
     path = path or "/mcp"
     headers = {}
     if status in {401, 403}:
-        value = 'Bearer realm="choregos"'
+        value = 'Bearer realm="tranibor"'
         if settings is not None and settings.mcp_oauth_enabled:
             # Claude reads this pointer on a 401 to find the identity provider (RFC 9728). The document
             # is that of the door called: its `resource` must be the URL the client typed.

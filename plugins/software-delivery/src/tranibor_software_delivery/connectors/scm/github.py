@@ -50,7 +50,7 @@ AUTO_MERGE_REFUSED = ("Auto merge is not allowed", "clean status")
 
 
 class GitHubScm(GitHubChanges):
-    """The GitHub source control, through the App `choregos-bot`."""
+    """The GitHub source control, through its GitHub App."""
 
     #: A merge names its commit: `expectedHeadOid` on the merge queue, `sha` on a direct merge.
     capabilities: frozenset[str] = frozenset({"merge_at_commit", "read_code", "search_code"})

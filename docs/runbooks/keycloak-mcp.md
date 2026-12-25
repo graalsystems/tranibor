@@ -83,7 +83,7 @@ a verified e-mail, and creates nobody.
 curl -s https://<console-host>/.well-known/oauth-protected-resource/mcp | jq .authorization_servers
 # → ["https://<keycloak>/realms/<realm>"]
 curl -s -D - -o /dev/null -X POST https://<console-host>/mcp | grep -i www-authenticate
-# → Bearer realm="choregos", resource_metadata="https://<console-host>/.well-known/…/mcp"
+# → Bearer realm="tranibor", resource_metadata="https://<console-host>/.well-known/…/mcp"
 ```
 
 Then add the connector in claude.ai: it opens Keycloak, comes back connected, and `list_projects`

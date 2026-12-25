@@ -67,4 +67,4 @@ def test_the_http_refusal_names_the_oauth_error_and_the_door() -> None:
     from tranibor_api.mcp.transport import _http_refusal
 
     response = _http_refusal(401, "no", oauth_error="invalid_token", path="/mcp/projects/o:p")
-    assert response.headers["www-authenticate"] == 'Bearer realm="choregos", error="invalid_token"'
+    assert response.headers["www-authenticate"] == 'Bearer realm="tranibor", error="invalid_token"'

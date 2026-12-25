@@ -13,6 +13,7 @@ from typing import Any
 import httpx
 from tranibor_adapters.errors import ConfigurationError, UpstreamError
 from tranibor_adapters.github.client import GitHubClient
+from tranibor_contracts import wire
 from tranibor_core.domain import Change, Health, PromotionRef, RolloutState, Window
 
 
@@ -165,7 +166,7 @@ class ArgoCdAdapter:
             raise ConfigurationError(
                 "GitOps promotion impossible: GitOps repository or GitHub App not configured"
             )
-        branch = f"choregos/release-{release}".replace(" ", "-")
+        branch = f"{wire.NAME}/release-{release}".replace(" ", "-")
         base = await self._default_branch()
         await self._ensure_branch(branch, base)
         for change in changes:
