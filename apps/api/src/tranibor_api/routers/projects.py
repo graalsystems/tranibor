@@ -30,6 +30,8 @@ from tranibor_core.code_sessions_setting import (
 )
 from tranibor_core.data_classes import DATA_CLASSES
 from tranibor_core.memory_scope import MEMORY_KEY_SETTING, memory_key
+from tranibor_core.project_creation import ORG_SETTING as PROJECT_CREATION_SETTING
+from tranibor_core.project_creation import project_creation_of
 from tranibor_core.project_subscriptions_switch import ORG_SETTING as PROJECT_SUBSCRIPTIONS_SETTING
 from tranibor_core.project_subscriptions_switch import org_project_subscriptions
 from tranibor_core.start_workflows import ORG_SETTING as START_WORKFLOWS_SETTING
@@ -211,6 +213,7 @@ def _display_fields(organisation: Organization) -> dict[str, Any]:
         "code_sessions": code_sessions_of(organisation.settings),
         "code_session_budget_usd": code_session_budget_usd_of(organisation.settings),
         "code_session_max_hours": code_session_max_hours_of(organisation.settings),
+        "project_creation": project_creation_of(organisation.settings),
     }
 
 
@@ -262,6 +265,7 @@ def _audited(organisation: Organization) -> dict[str, Any]:
         "code_sessions": code_sessions_of(organisation.settings),
         "code_session_budget_usd": code_session_budget_usd_of(organisation.settings),
         "code_session_max_hours": code_session_max_hours_of(organisation.settings),
+        "project_creation": project_creation_of(organisation.settings),
     }
 
 
@@ -277,6 +281,8 @@ def _refuse_admin_switches(org: str, body: OrgUpdate) -> None:
         raise forbidden(f"whether {org} requires complete agents is its org_admin's choice")
     if "start_workflows" in body.model_fields_set:
         raise forbidden(f"who may start a workflow from a discussion in {org} is its org_admin's choice")
+    if "project_creation" in body.model_fields_set:
+        raise forbidden(f"who creates a project in {org} is its org_admin's choice")
     if "connector_discovery_interval_s" in body.model_fields_set:
         raise forbidden(f"how often the connectors of {org} are discovered is its org_admin's choice")
     if "project_subscriptions" in body.model_fields_set:
@@ -378,6 +384,7 @@ async def update_org(org: str, body: OrgUpdate, session: Db, principal: Me) -> O
         ("tool_scripts", TOOL_SCRIPTS_SETTING),
         ("complete_agents", COMPLETE_AGENTS_SETTING),
         ("start_workflows", START_WORKFLOWS_SETTING),
+        ("project_creation", PROJECT_CREATION_SETTING),
         ("language", LANGUAGE_SETTING),
         ("connector_discovery_interval_s", DISCOVERY_SETTING),
         ("project_subscriptions", PROJECT_SUBSCRIPTIONS_SETTING),
@@ -615,8 +622,9 @@ async def delete_project(ctx: ProjectCtx, session: Db) -> None:
 
     Only an `active` project used to be archived: on any other the console's Archive answered 204,
     the audit said `project.archive`, and nothing changed (a draft could never be retired).
+    Its owner may (ADR 0382); erasing what is archived stays the administrator's.
     """
-    ctx.require(Permission.PROJECT_DELETE)
+    ctx.require(Permission.PROJECT_ARCHIVE)
     if ctx.project.status == "archived":
         return
     previous = ctx.project.status

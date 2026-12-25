@@ -62,7 +62,7 @@ def _routes(project_id: str, workflow_yaml: str, policy_yaml: str) -> list[tuple
         # One entry (ADR 0276): the same right; an unknown id is a 404, not the 403 of a missing right.
         ("audit:read", "GET", "/api/v1/audit/no-such-entry", None),
         ("platform:admin", "PUT", "/api/v1/platform/backends", {"name": "claude-code", "enabled": True}),
-        ("project:delete", "DELETE", f"/api/v1/projects/{project_id}", None),
+        ("project:archive", "DELETE", f"/api/v1/projects/{project_id}", None),
         ("agent:manage", "POST", "/api/v1/orgs/northwind/agent-catalogue/triager/install", {}),
         # Outposts (S65-11, ADR 0147 §4): the organisation administrator's, read or written.
         ("outpost:manage", "GET", "/api/v1/orgs/northwind/outposts", None),

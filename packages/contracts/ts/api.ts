@@ -7227,6 +7227,8 @@ export type Org = {
   code_sessions?: "on" | "off";
   /** the cap, in USD, of the model key a code session mints (ADR 0344); the project's and the organisation's own caps still apply */
   code_session_budget_usd?: number;
+  /** who creates a project (ADR 0382): `admins` (the default), its administrators; `members`, every person of the organisation, who owns what they create. Its administrator changes it. */
+  project_creation?: "admins" | "members";
   /** how long a code session lasts at most, in hours, whatever its heartbeats (ADR 0344) */
   code_session_max_hours?: number;
   /** the language the console speaks to a person of the organisation who chose none (ADR 0241); null follows each person's browser. A person's own choice always wins. */
@@ -7268,6 +7270,8 @@ export type OrgUpdate = {
   code_sessions?: "on" | "off" | null;
   /** the cap of a code session's model key, in USD (ADR 0344); org_admin only (403 otherwise). Absent: unchanged; null: back to the default, 20. Audited in `org.update`. */
   code_session_budget_usd?: number | null;
+  /** who creates a project (ADR 0382); org_admin only (403 otherwise). Absent: unchanged; `admins` or `members`: the choice; null: back to the default, `admins`. Audited in `org.update`. */
+  project_creation?: "admins" | "members" | null;
   /** how long a code session lasts at most, in hours (ADR 0344); org_admin only (403 otherwise). Absent: unchanged; null: back to the default, 8. Audited in `org.update`. */
   code_session_max_hours?: number | null;
   /** the console's language for a person who chose none (ADR 0241). Absent: unchanged; `en` or `fr`: the organisation's choice; null: back to each person's browser. Audited in `org.update`. */

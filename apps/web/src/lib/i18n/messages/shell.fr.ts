@@ -371,6 +371,8 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.home.loading": "Chargement…", // lang: fr-ok
   "shell.home.noProject": "Aucun projet", // lang: fr-ok
   "shell.home.createFirst": "Créer le premier", // lang: fr-ok
+  "shell.home.askForAProject":
+    "Un administrateur de l'organisation crée les projets, ou laisse chaque membre créer les siens dans les réglages de l'organisation.", // lang: fr-ok
   "shell.home.emptyBody":
     "Un projet réunit ses workflows, les outils dont ils ont besoin et les personnes qui décident. Le provisionnement fait le reste.", // lang: fr-ok
   "shell.home.ticketsInFlight": "Dossiers en cours", // lang: fr-ok

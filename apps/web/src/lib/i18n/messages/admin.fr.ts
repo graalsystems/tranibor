@@ -282,6 +282,15 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.networkActivity.reason.privateAddress": "Une adresse privée", // lang: fr-ok
   "admin.common.onlyOrgAdmin":
     "Seul un administrateur de l'organisation modifie ce réglage.", // lang: fr-ok
+  "admin.projectCreation.label": "Qui crée des projets", // lang: fr-ok
+  "admin.projectCreation.intro":
+    "La personne qui crée un projet en est propriétaire : elle choisit ses connecteurs, ses workflows et ses membres, et peut l'archiver. L'effacement d'un projet reste réservé aux administrateurs.", // lang: fr-ok
+  "admin.projectCreation.option.admins": "Les administrateurs", // lang: fr-ok
+  "admin.projectCreation.option.members": "Tous les membres", // lang: fr-ok
+  "admin.projectCreation.meaning.admins":
+    "Un membre demande un projet à un administrateur.", // lang: fr-ok
+  "admin.projectCreation.meaning.members":
+    "Chaque membre de l'organisation, y compris en simple lecture, peut créer un projet dont il est responsable et le connecter aux dépôts et aux outils que l'organisation a ouverts aux projets.", // lang: fr-ok
   "admin.startWorkflows.option.person":
     "Toute personne autorisée à lancer le workflow", // lang: fr-ok
   "admin.startWorkflows.option.bound": "Uniquement via un besoin associé", // lang: fr-ok

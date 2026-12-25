@@ -13,7 +13,10 @@ class Permission(StrEnum):
     PROJECT_READ = "project:read"
     PROJECT_WRITE = "project:write"
     PROJECT_CREATE = "project:create"
+    #: Erase a project for good (ADR 0313): the organisation administrator.
     PROJECT_DELETE = "project:delete"
+    #: Retire a project, its history kept (ADR 0382): its owner, and the organisation administrator.
+    PROJECT_ARCHIVE = "project:archive"
     CONNECTOR_WRITE = "connector:write"
     WORKFLOW_WRITE = "workflow:write"
     POLICY_WRITE = "policy:write"
@@ -94,6 +97,7 @@ ROLE_PERMISSIONS: dict[Role, frozenset[Permission]] = {
             Permission.PROJECT_READ,
             Permission.MEMBER_READ,
             Permission.PROJECT_WRITE,
+            Permission.PROJECT_ARCHIVE,
             Permission.CONNECTOR_WRITE,
             Permission.WORKFLOW_WRITE,
             Permission.POLICY_WRITE,
@@ -170,6 +174,9 @@ class Principal:
     #: holds `space_owner`, given by `services.spaces` and never by a membership row. Nobody holds a role in
     #: another person's space, so a space's slug that is not here gives no role (`role_for`).
     spaces: dict[str, str] = field(default_factory=dict)
+    #: The organisations whose administrator lets every member create a project (ADR 0382): there, a person
+    #: with a role in the organisation holds `project:create`, on the organisation and never on a project.
+    creates_projects_in: frozenset[str] = frozenset()
     #: When the human authenticated (epoch seconds), read from the session. `None` for an API token
     #: or a session older than 0.10.0: a gate that demands a recent authentication treats them as
     #: too old.
@@ -215,6 +222,8 @@ class Principal:
         org_role = self.org_roles.get(org)
         if org_role is not None and org_role != role:
             base |= set(ROLE_PERMISSIONS.get(org_role, frozenset()))
+        if project_slug is None and self.kind == "user" and org in self.creates_projects_in:
+            base.add(Permission.PROJECT_CREATE)
         return frozenset(base)
 
     def can(self, permission: Permission, org: str, project_slug: str | None = None) -> bool:

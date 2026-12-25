@@ -275,6 +275,15 @@ export const admin = {
   "admin.networkActivity.reason.privateAddress": "A private address",
   "admin.common.onlyOrgAdmin":
     "Only an organisation administrator changes this setting.",
+  "admin.projectCreation.label": "Who creates projects",
+  "admin.projectCreation.intro":
+    "Whoever creates a project owns it: they choose its connectors, its workflows and its members, and may archive it. Erasing a project stays an administrator's.",
+  "admin.projectCreation.option.admins": "Administrators",
+  "admin.projectCreation.option.members": "Every member",
+  "admin.projectCreation.meaning.admins":
+    "A member asks an administrator for a project.",
+  "admin.projectCreation.meaning.members":
+    "Every member of the organisation, those who only read it included, may create a project they own, and connect it to the repositories and tools the organisation opened to projects.",
   "admin.startWorkflows.option.person": "Anyone who may start the workflow",
   "admin.startWorkflows.option.bound": "Only through a bound need",
   "admin.startWorkflows.meaning.bound":

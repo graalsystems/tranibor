@@ -4,7 +4,8 @@
 `browse_library` finds what a step can use (the agents, the MCP servers of the catalogue, the installed
 plugins and those on offer); `list_connectors` says which connectors a project may call, by operation, and
 `set_project_connector` turns one on; `save_agent` writes a project's own agent; `request_mcp_server` asks an
-administrator for a server the organisation lacks; `update_project` and `deactivate_workflow` tidy up.
+administrator for a server the organisation lacks; `update_project`, `deactivate_workflow` and
+`archive_project` tidy up.
 
 As in `setup_tools`, each calls the very function the REST API serves, as the person: the rights, the
 refusals and the audit rows are the route's.
@@ -33,6 +34,7 @@ SAVE_AGENT = "save_agent"
 REQUEST_MCP_SERVER = "request_mcp_server"
 UPDATE_PROJECT = "update_project"
 DEACTIVATE_WORKFLOW = "deactivate_workflow"
+ARCHIVE_PROJECT = "archive_project"
 #: What a listing shows of one kind; the rest is counted, and a `query` narrows it.
 SHOWN = 25
 #: The operations read of a project's connectors.
@@ -402,6 +404,20 @@ async def _deactivate_workflow(ctx: Context, arguments: dict[str, Any]) -> tuple
     )
 
 
+async def _archive_project(ctx: Context, arguments: dict[str, Any]) -> tuple[str, Any]:
+    project_ctx = await _project_route_context(ctx, arguments)
+    if arguments.get("confirm") != project_ctx.slug:
+        raise _refused(f"repeat the project's slug in `confirm` to archive it: `{project_ctx.slug}`")
+    router = _router("projects")
+    await call_route(ctx, lambda: router.delete_project(project_ctx, ctx.session))
+    slug = f"{project_ctx.org_slug}:{project_ctx.slug}"
+    return (
+        f"Project {slug} is archived: it receives no more work items and leaves the lists, its history stays "
+        "readable. Only an administrator erases it.",
+        {"project": slug, "status": "archived"},
+    )
+
+
 def builder_tools(ctx: Context) -> list[Tool]:
     """The tools, as announced for THIS context."""
     from .tools import Tool, project_schema
@@ -546,5 +562,22 @@ def builder_tools(ctx: Context) -> list[Tool]:
             True,
             _deactivate_workflow,
             needs=Permission.WORKFLOW_WRITE,
+        ),
+        Tool(
+            ARCHIVE_PROJECT,
+            "Archive a project",
+            "Retire a project the person owns: it receives no more work items and leaves the lists, its "
+            "history stays readable. Use it only when the person asked for it, and repeat the project's slug "
+            "in `confirm`. Nothing is erased.",
+            schema(
+                {
+                    **project,
+                    "confirm": {"type": "string", "description": "The project's slug, repeated."},
+                },
+                [*required, "confirm"],
+            ),
+            True,
+            _archive_project,
+            needs=Permission.PROJECT_ARCHIVE,
         ),
     ]
