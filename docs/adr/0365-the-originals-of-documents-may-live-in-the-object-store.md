@@ -38,8 +38,8 @@ their bytes in the object store.
    row, and the sweeper refuses such a key whatever the table says. An organisation's session may only add an
    entry for a key under one of its own organisations (RLS), and only the platform reads or removes them. The
    trigger records only a key of the removed row's organisation, under the platform scope set for that insert
-   alone, so the cascade of a deleted organisation records its keys. A refused deletion is asked again, up to
-   a day apart.
+   alone, so the cascade of a deleted organisation records its keys. A refused deletion is asked again, ten
+   minutes apart at most.
 7. **The move is an operator's command.** `tranibor-admin originals move` is a dry run unless `--apply`: one
    document per transaction, row locked, object read back and its digest compared before the column is cleared.
    It can be stopped and run again. `originals restore` is the way back, and the migration refuses to go down
@@ -68,7 +68,7 @@ connection, so a slow store uses the pool for as long as it is slow.
   `backup.objectStore`); a restore of the database alone keeps the text of every document (`markdown`, chunks:
   search and reading go on) and loses the files given, so no re-conversion, OCR or image in a discussion.
 - A deletion reaches the store within a minute of its commit, not inside the request: an erasure succeeds while
-  the store is down, and the object goes when it is back.
+  the store is down, and the object goes within ten minutes of its return.
 - **Final in the copies later.** An erased original is unreadable through the platform as soon as the erasure
   commits, and leaves the live store within a minute. A bucket is usually copied elsewhere, or keeps versions,
   for some time: it is gone there only when those versions expire, as is already true of a database backup. The

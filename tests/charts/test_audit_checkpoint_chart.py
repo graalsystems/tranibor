@@ -44,6 +44,8 @@ def test_enabled_one_cronjob_signs_with_a_key_no_other_pod_mounts() -> None:
     job = _named(found, "CronJob", "tranibor-audit-checkpoint")
     assert job is not None
     assert job["spec"]["schedule"] == "17 3 * * 0"
+    # a pod stuck on a missing Secret must not block every later run (`concurrencyPolicy: Forbid`)
+    assert job["spec"]["jobTemplate"]["spec"]["activeDeadlineSeconds"] == 3600
     pod = job["spec"]["jobTemplate"]["spec"]["template"]["spec"]
     assert pod["automountServiceAccountToken"] is False
     [container] = pod["containers"]
