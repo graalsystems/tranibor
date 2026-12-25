@@ -187,6 +187,11 @@ class Settings(BaseSettings):
     #: RFC 7009 revocation endpoint of the provider, to kill a delegation's offline token (S63-14). Empty:
     #: the fake's under TRANIBOR_FAKES, none otherwise (the sealed token is then only deleted here).
     token_revocation_endpoint: str = ""
+    #: How long the identity provider lets an offline session live, in days (ADR 0356 §8,
+    #: `TRANIBOR_OFFLINE_SESSION_MAX_DAYS`): Keycloak's realm `offlineSessionMaxLifespan`, when its
+    #: `offlineSessionMaxLifespanEnabled` is on. A delegation that holds an offline token ends then if that is
+    #: sooner than the days agreed. Unset: unbounded. The platform cannot read it from the provider.
+    offline_session_max_days: int | None = Field(default=None, ge=1)
     #: For an IdP that publishes no discovery document; set all three or none (ADR 0100).
     oidc_authorization_endpoint: str = ""
     oidc_token_endpoint: str = ""

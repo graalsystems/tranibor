@@ -211,7 +211,7 @@ function ScheduleForm({ artifact, recipe, schedule, onDone }: { artifact: string
         </p>
       )}
       {schedule?.last_refusal && <p className="text-xs text-ink-muted">{t("shell.automation.schedule.skipped", { why: schedule.last_refusal })}</p>}
-      {schedule && <Rehearse artifact={artifact} />}
+      {schedule && !schedule.suspended && <Rehearse artifact={artifact} />}
       <SchedulePicker value={when} onChange={setWhen} />
       <div className="grid gap-2 sm:grid-cols-3">
         <label className="space-y-1 text-xs text-ink-muted">

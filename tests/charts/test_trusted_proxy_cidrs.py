@@ -65,3 +65,15 @@ def test_extra_env_cannot_shadow_the_trusted_proxies() -> None:
     rendered = _render(f'global.extraEnv=[{{"name":"{CIDRS}","value":"[]"}}]')
     assert rendered.returncode != 0, "the chart rendered two values for the trusted proxies"
     assert "tranibor-api.trustedProxyCidrs" in rendered.stderr, "the error says where to set it instead"
+
+
+def test_the_offline_session_bound_is_passed_only_when_set() -> None:
+    """ADR 0356 §8: unset, the API is told nothing and an agreement is unbounded."""
+    name = "TRANIBOR_OFFLINE_SESSION_MAX_DAYS"
+    assert name not in _api_env()
+    assert _api_env("tranibor-api.offlineSessionMaxDays=60")[name]["value"] == "60"
+    for wrong in ("0", '"two months"'):
+        rendered = _render(f"tranibor-api.offlineSessionMaxDays={wrong}")
+        assert rendered.returncode != 0 and "offlineSessionMaxDays" in rendered.stderr, wrong
+    shadowed = _render(f'global.extraEnv=[{{"name":"{name}","value":"1"}}]')
+    assert shadowed.returncode != 0 and "tranibor-api.offlineSessionMaxDays" in shadowed.stderr

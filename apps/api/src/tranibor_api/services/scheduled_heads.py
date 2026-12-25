@@ -15,7 +15,7 @@ automation's page does, and a scheduled run does before it starts.
 from __future__ import annotations
 
 from collections.abc import Sequence
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
 from sqlalchemy import select
@@ -32,7 +32,7 @@ from ..db.models import (
 from ..rbac import Principal
 from ..schemas.person_artifacts import ArtifactHeadSchedule, ScheduleAttention, ScheduleState
 from . import automation_delegations, automations, make_again, make_jobs, person_artifacts
-from .assistant_delegations import ACTIVE, remind_days_of
+from .assistant_delegations import ACTIVE, end_of, remind_days_of
 
 
 async def of_heads(
@@ -202,7 +202,7 @@ async def _agreements(
                 for d in live
                 if d.artifact_id == artifact_id
                 and d.status == ACTIVE
-                and _aware(d.expires_at) > now
+                and end_of(d)[0] > now
                 and not automation_delegations.uncovered(d, agreement)
             ),
             None,
@@ -210,15 +210,10 @@ async def _agreements(
         if held is None:
             found[artifact_id] = (True, None, False)
             continue
-        ends_at = _aware(held.expires_at)
+        ends_at = end_of(held)[0]
         soon = ends_at - now <= timedelta(days=remind_days_of(installations[artifact_id]))
         found[artifact_id] = (False, ends_at, soon)
     return found
-
-
-def _aware(moment: datetime) -> datetime:
-    """SQLite gives a date back without its zone: it is UTC."""
-    return moment if moment.tzinfo else moment.replace(tzinfo=UTC)
 
 
 __all__ = ["of_heads"]

@@ -187,13 +187,13 @@ INTERNAL: dict[str, dict[str, str]] = {
         "count_of_subject": "how many revisions that erasure would take: a count",
         "gestures_since": "who made, revised or first read which head, and on what day, at the platform "
         "scope, for the organisation's totals alone: ids and dates, no title, no content",
+        "discussion_held_by_a_schedule": "the retention's: an SQL condition on the discussions it purges; "
+        "no head",
         "purge_orphans": "the retention's: heads nobody kept whose discussion is gone; a count",
         "purge_left_copies": "the retention's: copies whose owner left the organisation; a count",
         "purge_kept": "the retention's: what people kept, past the time an extension says; a count",
         "copies_held_for_their_owner": "ids of the copies of whoever leaves the organisation, held; no head",
         "owner_left": "writes a date by ids at the platform scope, when a membership ends",
-        "scheduled_discussions": "the retention's: discussion ids in, ids out, of those with an enabled "
-        "schedule; no head and no content leaves it",
         "hand_over_artifacts": "re-points a person's heads, grants and marks to the account that replaces "
         "theirs (ADR 0325), at the platform scope; counts",
         # S97-04: the render check opens the revision the platform just wrote, in a pod that speaks as that id
@@ -309,7 +309,7 @@ USES: dict[str, dict[str, frozenset[str]]] = {
                 "purge_kept",
                 "purge_left_copies",
                 "purge_orphans",
-                "scheduled_discussions",
+                "discussion_held_by_a_schedule",
             }
         ),
         # S105-09: the erasure of a frozen space (ADR 0348 §10)

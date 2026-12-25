@@ -157,3 +157,39 @@ async def test_a_rehearsal_is_its_owner_s_alone_and_needs_a_schedule(client: Asy
     assert (await _rehearse(client, artifact)).status_code == 404
     await as_user(client, EMAIL)
     assert (await _schedule(artifact)).last_work_item_id is None
+
+
+async def test_a_suspended_schedule_is_not_rehearsed(client: AsyncClient, ready: str) -> None:
+    """S108-03: a rehearsal runs as the schedule an administrator holds; a run by hand stays the owner's."""
+    from .kits.write_batches import ORG
+
+    artifact = await _made(client, ready, SCRIPT_A)
+    assert (await _agree(client, artifact)).status_code == 201
+    await _set(client, artifact)
+    held = await client.post(f"{ORG}/automations/{artifact}/suspend", json={"reason": "it reads too much"})
+    assert held.status_code == 200, held.text
+    opened = {i.id for i in await _makes()}
+
+    refused = await _rehearse(client, artifact)
+
+    assert refused.status_code == 409 and refused.json()["code"] == "automation_suspended", refused.text
+    assert {i.id for i in await _makes()} == opened, "nothing was started"
+    assert (await client.post(f"{API}/artifacts/{artifact}/again")).status_code == 201
+
+
+async def test_a_read_kept_off_schedules_refuses_the_rehearsal_and_leaves_the_schedule(
+    client: AsyncClient, ready: str
+) -> None:
+    """S108-02: what the window would be refused, the rehearsal is refused, and the schedule stays on."""
+    from .kits.automation_delegations import _keep_off
+
+    artifact = await _made(client, ready, SCRIPT_A)
+    assert (await _agree(client, artifact)).status_code == 201
+    await _set(client, artifact)
+    before = await _schedule(artifact)
+    await _keep_off(client)
+
+    refused = await _rehearse(client, artifact)
+
+    assert refused.status_code == 409 and refused.json()["code"] == "not_on_schedule", refused.text
+    _as_it_was(await _schedule(artifact), before)

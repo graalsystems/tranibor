@@ -30,6 +30,7 @@ TITLES_FR: Final = {
     "automation_stopped": "La planification de votre automatisation s'est arrêtée",  # lang: fr-ok
     "automation_suspended": "Un administrateur a suspendu votre automatisation",  # lang: fr-ok
     "automation_resumed": "Un administrateur a relancé votre automatisation",  # lang: fr-ok
+    "automation_agreement_ending": "Votre accord à une automatisation prend bientôt fin",  # lang: fr-ok
     "batch_proposed": "Votre automatisation propose des écritures",  # lang: fr-ok
     "batch_expiring": "Les écritures de votre automatisation expirent demain",  # lang: fr-ok
     "code_session_expired": "Votre session de code est terminée",  # lang: fr-ok
@@ -71,6 +72,9 @@ LINES_FR: Final = {
     "Its schedule goes on as you set it. Open it in the console to check it.": (
         "Sa planification continue comme vous l'avez réglée. "  # lang: fr-ok
         "Ouvrez-la dans la console pour la vérifier."  # lang: fr-ok
+    ),
+    "Renew it in the console to keep its scheduled runs going.": (
+        "Renouvelez-le dans la console pour que ses exécutions planifiées continuent."  # lang: fr-ok
     ),
     "Nothing is written until you confirm them in the console.": (
         "Rien n'est écrit tant que vous ne les confirmez pas dans la console."  # lang: fr-ok

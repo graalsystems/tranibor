@@ -15,6 +15,10 @@ agreement, and, when a `user_exchange` need is read, an OFFLINE token of the ide
 per call exactly as a conversation's does (`identity_exchange`), a `user_consent` need uses the person's
 connected account, and each read is journaled with the delegation's id.
 
+A delegation that holds an offline token ends at the sooner of the days agreed and of how long the identity
+provider lets an offline session live (`TRANIBOR_OFFLINE_SESSION_MAX_DAYS`, ADR 0356 §8): `end_of` alone says
+when, and which of the two bounds it is.
+
 Where the offline token comes from (ADR 0137, amendment of 2026-12-19): the provider is asked for it by
 token exchange, and when it refuses, as Keycloak always does, `POST` answers 409 `offline_consent_required`
 with a `consent_url`. That URL starts the console's own sign-in (`/auth/login?consent=…`) asking
@@ -46,7 +50,7 @@ import json
 import time
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
-from typing import Any, Final
+from typing import Any, Final, Literal
 from urllib.parse import quote, urlencode
 
 import structlog
@@ -57,7 +61,7 @@ from tranibor_core import utcnow
 from tranibor_core.secrets import SecretNotFound
 
 from ..audit import record as audit
-from ..config import Settings
+from ..config import Settings, get_settings
 from ..db.models import (
     AssistantInstallation,
     AssistantRead,
@@ -308,10 +312,26 @@ def _utc(moment: datetime) -> datetime:
     return moment if moment.tzinfo is not None else moment.replace(tzinfo=UTC)
 
 
+BoundedBy = Literal["agreement", "identity_provider"]
+
+
+def end_of(row: Delegation) -> tuple[datetime, BoundedBy]:
+    """When the delegation ends, and which bound says so (ADR 0356 §8). One that holds an offline token ends
+    at the sooner of its `expires_at` and the provider's bound counted from the grant; judged here rather than
+    written over the rows, so that it holds for a delegation granted before the setting. Without an offline
+    token, the provider's bound does not concern it."""
+    agreed = _utc(row.expires_at)
+    days = get_settings().offline_session_max_days
+    if days is None or not row.secret_ref:
+        return agreed, "agreement"
+    bound = _utc(row.granted_at) + timedelta(days=days)
+    return (bound, "identity_provider") if bound <= agreed else (agreed, "agreement")
+
+
 def status_of(row: Delegation, now: datetime) -> str:
     if row.revoked_at is not None or row.status == REVOKED:
         return REVOKED
-    if _utc(row.expires_at) <= now:
+    if end_of(row)[0] <= now:
         return EXPIRED
     return row.status
 
@@ -353,7 +373,7 @@ def view_of(row: Delegation, org: str, assistant: str, now: datetime) -> Delegat
             for n in row.needs
         ],
         granted_at=row.granted_at,
-        expires_at=row.expires_at,
+        expires_at=end_of(row)[0],
         revoked_at=row.revoked_at,
         status=status_of(row, now),
         suspended_reason=row.suspended_reason,
@@ -570,6 +590,7 @@ async def _seal(
         raise conflict("the sealed secret store is not configured: an offline token cannot be kept")
     delegation.secret_ref = secret_name(delegation.user_id, delegation.id)
     await store.put(session, row.org_id, delegation.secret_ref, token, delegation.user_id)
+    delegation.expires_at = end_of(delegation)[0]  # it holds an offline token now: the provider's bound
 
 
 # -- revoke ------------------------------------------------------------------------------------------------
@@ -595,7 +616,7 @@ async def _another_holds_an_offline_token(
     await session.flush()  # the session does not autoflush: a token sealed in this transaction counts
     others = (
         await session.execute(
-            select(Delegation.expires_at).where(
+            select(Delegation).where(
                 Delegation.user_id == delegation.user_id,
                 Delegation.id != delegation.id,
                 Delegation.revoked_at.is_(None),
@@ -603,7 +624,7 @@ async def _another_holds_an_offline_token(
             )
         )
     ).scalars()
-    return any(_utc(expires) > now for expires in others)
+    return any(end_of(other)[0] > now for other in others)
 
 
 async def _revoke(session: AsyncSession, delegation: Delegation, now: datetime) -> bool:
@@ -728,7 +749,10 @@ async def check(session: AsyncSession, delegation: Delegation, *, now: datetime 
 
 
 async def _reason(session: AsyncSession, delegation: Delegation, now: datetime) -> str | None:
-    if _utc(delegation.expires_at) <= now:
+    ends, bounded_by = end_of(delegation)
+    if ends <= now:
+        if bounded_by == "identity_provider":
+            return "the delegation has expired: your identity provider ended the session, agree to it again"
         return "the delegation has expired: agree to it again"
     organisation = await session.get(Organization, delegation.org_id)
     row = await session.get(AssistantInstallation, delegation.installation_id)
@@ -885,14 +909,15 @@ def remind_days_of(row: AssistantInstallation) -> int:
 
 
 async def remind_expiring(session: AsyncSession, now: datetime | None = None) -> int:
-    """Tells each person whose live delegation ends within `remind_days`, once per delegation, through the
-    installation's `email` notifier (`task_delivery`); the number of reminders sent. A delegation that is
-    revoked, expired or already reminded is left alone, and so is one whose installation has no notifier
-    (the console shows its expiry). Runs at the platform scope, as the scheduler pass does."""
-    from tranibor_core.domain import Message
+    """Tells each person whose live delegation ends within `remind_days` (`end_of`), once per delegation; the
+    number of reminders. A delegation that is revoked, expired or already reminded is left alone. Runs at the
+    platform scope, as the scheduler pass does.
 
-    from .task_delivery import notifier_for
-
+    A task's: through the installation's `email` notifier (`task_delivery`), and nothing without one (the
+    console shows its expiry). An automation's, only while it has a schedule that is on, the one thing the
+    agreement serves: a personal notice (`automation_agreement_ending`, ADR 0246) with the link to its page,
+    and the installation's e-mail only when no connector of the person's channels can carry that notice, so
+    that nobody is told twice."""
     now = now or utcnow()
     rows = (
         (
@@ -907,43 +932,89 @@ async def remind_expiring(session: AsyncSession, now: datetime | None = None) ->
     for delegation in rows:
         installation = await session.get(AssistantInstallation, delegation.installation_id)
         user = await session.get(User, delegation.user_id)
-        expires = _utc(delegation.expires_at)
-        if installation is None or user is None or expires <= now:
+        ends, _ = end_of(delegation)
+        if installation is None or user is None or ends <= now:
             continue
-        if expires - now > timedelta(days=remind_days_of(installation)):
+        if ends - now > timedelta(days=remind_days_of(installation)):
             continue
-        notifier = notifier_for(installation, "email")
-        if notifier is None:
-            continue
-        if delegation.artifact_id is not None:  # an automation's (S102-12)
-            message = Message(
-                title="Your agreement to an automation's reads ends soon",
-                body=(
-                    "The standing delegation that lets one of your automations read in your name on its "
-                    f"schedule ends on {expires:%Y-%m-%d}. Agree to its reads again on its page to keep its "
-                    "schedule running."
-                ),
-                context={"artifact": delegation.artifact_id, "delegation": delegation.id},
-            )
-        else:
-            message = Message(
-                title=f"Your delegation of {delegation.task} ends soon",
-                body=(
-                    f"The standing delegation that lets `{delegation.task}` of `{installation.slug}` "
-                    f"read on your behalf ends on {expires:%Y-%m-%d}. Agree to it again to keep the "
-                    "task running while you are away."
-                ),
-                context={"task": delegation.task, "delegation": delegation.id},
-            )
-        try:
-            await notifier.send(user.email, message)
-        except Exception as failure:  # a failed send is tried again at the next pass
-            log.warning("delegation.reminder_failed", delegation=delegation.id, error=str(failure)[:200])
-            continue
-        delegation.reminded_at = now
-        sent += 1
+        remind = _remind_of_task if delegation.artifact_id is None else _remind_of_automation
+        if await remind(session, delegation, installation, user):
+            delegation.reminded_at = now
+            sent += 1
     await session.flush()
     return sent
+
+
+async def _remind_of_task(
+    session: AsyncSession, delegation: Delegation, installation: AssistantInstallation, user: User
+) -> bool:
+    return await _email_reminder(
+        delegation,
+        installation,
+        user,
+        title=f"Your delegation of {delegation.task} ends soon",
+        body=(
+            f"The standing delegation that lets `{delegation.task}` of `{installation.slug}` "
+            f"read on your behalf ends on {end_of(delegation)[0]:%Y-%m-%d}. Agree to it again to keep the "
+            "task running while you are away."
+        ),
+        context={"task": delegation.task, "delegation": delegation.id},
+    )
+
+
+async def _remind_of_automation(
+    session: AsyncSession, delegation: Delegation, installation: AssistantInstallation, user: User
+) -> bool:
+    from . import automations, personal_notices  # `automations` reads this module's delegations
+
+    artifact = str(delegation.artifact_id)
+    if not await automations.scheduled(session, artifact):
+        return False
+    if not await automations.tell_agreement_ending(session, delegation):
+        return False  # not queued: tried again at the next pass
+    from .task_delivery import notifier_for
+
+    if notifier_for(installation, "email") is None or await personal_notices.carried_by_a_connector(
+        session, delegation.org_id, user
+    ):
+        return True
+    return await _email_reminder(
+        delegation,
+        installation,
+        user,
+        title="Your agreement to an automation's reads ends soon",
+        body=(
+            "The standing delegation that lets one of your automations read in your name on its "
+            f"schedule ends on {end_of(delegation)[0]:%Y-%m-%d}. Renew it on its page to keep its schedule "
+            "running."
+        ),
+        context={"artifact": artifact, "delegation": delegation.id},
+    )
+
+
+async def _email_reminder(
+    delegation: Delegation,
+    installation: AssistantInstallation,
+    user: User,
+    *,
+    title: str,
+    body: str,
+    context: dict[str, str],
+) -> bool:
+    """Whether the reminder left by the installation's `email` notifier; False without one."""
+    from tranibor_core.domain import Message
+
+    from .task_delivery import notifier_for
+
+    notifier = notifier_for(installation, "email")
+    if notifier is None:
+        return False
+    try:
+        await notifier.send(user.email, Message(title=title, body=body, context=context))
+    except Exception as failure:  # a failed send is tried again at the next pass
+        log.warning("delegation.reminder_failed", delegation=delegation.id, error=str(failure)[:200])
+        return False
+    return True
 
 
 # -- erasure -----------------------------------------------------------------------------------------------

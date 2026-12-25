@@ -14,6 +14,7 @@ from httpx import AsyncClient
 from sqlalchemy import select
 from tranibor_adapters.fakes.identity_provider import FakeIdentityProvider
 
+from .ask_sources import ASK_CONNECTORS, SUPPLIER
 from .conversations import ME
 from .make_again import API, DAILY, _next_seven, _pass
 from .make_jobs import PAGE, QUESTION, _deliver, _job, _makes, _read_in_discussion, _revisions
@@ -178,6 +179,14 @@ def keycloak(monkeypatch: pytest.MonkeyPatch, idp: FakeIdentityProvider) -> Iter
     idp.signed_in = KC_SUBJECT
     yield idp
     reset_settings_cache()
+
+
+SWITCH = f"{ASK_CONNECTORS}/{SUPPLIER}/scheduled-reads"
+
+
+async def _keep_off(client: AsyncClient) -> None:
+    turned = await client.put(SWITCH, json={"allowed": False})
+    assert turned.status_code == 200, turned.text
 
 
 async def _clones(artifact: str, count: int) -> None:

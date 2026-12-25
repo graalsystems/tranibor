@@ -63,6 +63,7 @@ from . import (
     scheduled_reads,
     task_reads,
 )
+from .assistant_delegations import end_of
 from .broker import BrokerTool
 from .recipe_replays import FigureChange
 from .spaces import space_of
@@ -202,7 +203,7 @@ class _Judge:
                 access,
                 REACHES,
                 "A scheduled run reads it in your name, under the reads you agreed to until "
-                f"{covered.expires_at:%Y-%m-%d}.",
+                f"{end_of(covered)[0]:%Y-%m-%d}.",
             )
         return Reach(
             connector,
@@ -910,6 +911,31 @@ async def tell_suspension(session: AsyncSession, schedule: ArtifactSchedule, sin
         path=f"/artifacts/{schedule.artifact_id}",
         refs={"artifact_id": schedule.artifact_id},
     )
+
+
+async def scheduled(session: AsyncSession, artifact_id: str) -> bool:
+    """Whether the artifact has a schedule that is on."""
+    found = await make_again.schedule_of(session, artifact_id)
+    return found is not None and found.enabled
+
+
+async def tell_agreement_ending(session: AsyncSession, delegation: Delegation) -> bool:
+    """An agreement that ends soon tells its owner once (`automation_agreement_ending`, ADR 0356 §8); whether
+    the notice is queued, or was already."""
+    from . import personal_notices
+
+    artifact = str(delegation.artifact_id)
+    kind = personal_notices.AUTOMATION_AGREEMENT_ENDING
+    await _tell(
+        session,
+        kind=kind,
+        org_id=delegation.org_id,
+        user_id=delegation.user_id,
+        reference=delegation.id,
+        path=f"/artifacts/{artifact}",
+        refs={"artifact_id": artifact, "delegation_id": delegation.id},
+    )
+    return await personal_notices.stands(session, delegation.user_id, kind, delegation.id)
 
 
 async def tell_batch(session: AsyncSession, batch: WriteBatch, kind: str) -> bool:

@@ -6,7 +6,7 @@ import SpaceAutomationsPage from "@/app/space/automations/page";
 import SpaceLayout from "@/app/space/layout";
 import SpaceOverviewPage from "@/app/space/page";
 import { SpaceSpend } from "@/components/space/spend";
-import { api } from "@/lib/api";
+import { api, ApiError } from "@/lib/api";
 import { assistantsApi } from "@/lib/assistants-api";
 import type { CostReport, MySpace, SpaceAutomation } from "@/lib/types";
 
@@ -153,6 +153,26 @@ describe("what runs in my name", () => {
     expect(within(stopped).queryByRole("button", { name: "Pause" })).toBeNull();
     expect(within(stopped).queryByRole("button", { name: "Resume" })).toBeNull();
     expect(within(stopped).getByRole("button", { name: "Delete" })).toBeTruthy();
+  });
+
+  it("says why an administrator's suspension refuses a gesture, in the API's own words (ADR 0356 §4)", async () => {
+    const detail = "an administrator suspended this automation: too many calls. Only an administrator can resume it; you can still run it by hand";
+    const refused = () => new ApiError(409, { title: "Conflict", detail, code: "automation_suspended" });
+    vi.mocked(api.pauseMySpaceAutomation).mockRejectedValue(refused());
+    vi.mocked(api.resumeMySpaceAutomation).mockRejectedValue(refused());
+    vi.mocked(api.deleteMySpaceAutomation).mockRejectedValue(refused());
+    show(<SpaceAutomationsPage />);
+    // Suspended since the list was read: the row still offers the gesture, and the refusal says why.
+    const active = await screen.findByTestId("space-automation-recipe:a1");
+    fireEvent.click(within(active).getByRole("button", { name: "Pause" }));
+    expect((await within(active).findByRole("alert")).textContent).toContain(detail);
+    const paused = screen.getByTestId("space-automation-event_rule:e1");
+    fireEvent.click(within(paused).getByRole("button", { name: "Resume" }));
+    expect((await within(paused).findByRole("alert")).textContent).toContain(detail);
+    const failing = screen.getByTestId("space-automation-task:t1");
+    fireEvent.click(within(failing).getByRole("button", { name: "Delete" }));
+    fireEvent.click(within(within(failing).getByTestId("confirmation")).getByRole("button", { name: "Delete" }));
+    expect((await within(failing).findByRole("alert")).textContent).toContain(detail);
   });
 
   it("names the endpoints of the contract", async () => {

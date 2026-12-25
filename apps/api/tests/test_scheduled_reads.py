@@ -23,11 +23,13 @@ from tranibor_adapters.fakes.identity_provider import FakeIdentityProvider
 
 from .agent_scopes_kit import add_member, as_user
 from .kits.ask_sources import ASK_CONNECTORS, SUPPLIER
-from .kits.automation_delegations import (  # noqa: F401
+from .kits.automation_delegations import (  # noqa: F401  # noqa: F401
     KC_SUBJECT,
     SCRIPT_A,
+    SWITCH,
     _agree,
     _delegations,
+    _keep_off,
     _made,
     _notices,
     _scheduled,
@@ -55,19 +57,12 @@ permissions:
   default: ask
 """
 
-SWITCH = f"{ASK_CONNECTORS}/{SUPPLIER}/scheduled-reads"
-
 
 async def _forbid(client: AsyncClient) -> None:
     patched = await client.patch(
         f"{ORG}/connectors/{SUPPLIER}/operations/suivi_commande", json={"policy": "forbidden"}
     )
     assert patched.status_code == 200, patched.text
-
-
-async def _keep_off(client: AsyncClient) -> None:
-    turned = await client.put(SWITCH, json={"allowed": False})
-    assert turned.status_code == 200, turned.text
 
 
 RULES = [("forbidden_by_policy", _forbid), ("connector_off_schedule", _keep_off)]

@@ -1241,3 +1241,27 @@ async def test_a_new_agreement_does_not_revoke_the_offline_session_the_new_token
     assert (await person.delete(f"{ME}/delegations/{second['id']}")).status_code == 204
     assert idp.revoked == [kept], "the last one held: the provider ends the offline session"
     assert idp.offline_tokens == set()
+
+
+async def test_a_task_s_delegation_ends_at_the_identity_provider_s_bound_too(
+    client: AsyncClient,
+    org: str,
+    app: Any,
+    offline: Path,
+    markets: Any,
+    idp: FakeIdentityProvider,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from tranibor_api.config import reset_settings_cache
+
+    await _ready(client)
+    person = await _traveller(client, app)
+    monkeypatch.setenv("TRANIBOR_OFFLINE_SESSION_MAX_DAYS", "20")
+    reset_settings_cache()
+    try:
+        granted = await _agree(person, expires_in_days=60)
+    finally:
+        monkeypatch.delenv("TRANIBOR_OFFLINE_SESSION_MAX_DAYS")
+        reset_settings_cache()
+    row = await _delegation(granted["id"])
+    assert (row.expires_at - row.granted_at).days == 20
