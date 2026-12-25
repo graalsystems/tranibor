@@ -236,6 +236,18 @@ export const partsB: Record<keyof typeof english, string> = {
   "partsB.modelCatalogue.syncFrom": "Synchroniser depuis {provider}", // lang: fr-ok
   "partsB.modelCatalogue.syncedProvider": "{provider} synchronisé : {added} ajoutés, désactivés tant que vous ne les activez pas, {missing} disparus, {seen} vus", // lang: fr-ok
   "partsB.modelCatalogue.openProvider": "Ouvrir {provider}", // lang: fr-ok
+  "partsB.modelCatalogue.grant.column": "Activé pour", // lang: fr-ok
+  "partsB.modelCatalogue.grant.filterAll": "Toute portée", // lang: fr-ok
+  "partsB.modelCatalogue.grant.everyone": "Tout le monde", // lang: fr-ok
+  "partsB.modelCatalogue.grant.some": "Certains projets", // lang: fr-ok
+  "partsB.modelCatalogue.grant.nobody": "Personne", // lang: fr-ok
+  "partsB.modelCatalogue.grant.countOne": "{n} projet", // lang: fr-ok
+  "partsB.modelCatalogue.grant.countMany": "{n} projets", // lang: fr-ok
+  "partsB.modelCatalogue.grant.notEveryone": "Pas tout le monde", // lang: fr-ok
+  "partsB.modelCatalogue.grant.onlyThese": "Seuls ces projets peuvent l’utiliser :", // lang: fr-ok
+  "partsB.modelCatalogue.grant.noProject": "Aucun projet ne peut l’utiliser. Cochez ceux qui le peuvent :", // lang: fr-ok
+  "partsB.modelCatalogue.grant.to": "Accorder {model} à {project}", // lang: fr-ok
+  "partsB.modelCatalogue.grant.saved": "Projets de {model} enregistrés", // lang: fr-ok
   "partsB.modelCatalogue.noMatch": "Aucun modèle ne correspond à ces filtres.", // lang: fr-ok
   "partsB.modelCatalogue.filter.provider": "Servi par", // lang: fr-ok
   "partsB.modelCatalogue.filter.providerAll": "Tous les fournisseurs", // lang: fr-ok
@@ -249,7 +261,6 @@ export const partsB: Record<keyof typeof english, string> = {
     "Synchronisez depuis la passerelle, ou ajoutez-en un à la main.", // lang: fr-ok
   "partsB.modelCatalogue.noModelsMember":
     "Un administrateur le synchronise depuis la passerelle.", // lang: fr-ok
-  "partsB.modelCatalogue.col.enabled": "Activé", // lang: fr-ok
   "partsB.modelCatalogue.col.model": "Modèle", // lang: fr-ok
   "partsB.modelCatalogue.col.price": "Prix pour 1k (entrée / sortie)", // lang: fr-ok
   "partsB.modelCatalogue.col.roles": "Rôles", // lang: fr-ok
@@ -307,8 +318,6 @@ export const partsB: Record<keyof typeof english, string> = {
   "partsB.modelCatalogue.added": "{model} ajouté", // lang: fr-ok
   "partsB.modelCatalogue.addLabel":
     "Un modèle que la passerelle route sans le lister", // lang: fr-ok
-  "partsB.modelCatalogue.stateOn": "activé", // lang: fr-ok
-  "partsB.modelCatalogue.stateOff": "désactivé", // lang: fr-ok
   "partsB.modelCatalogue.search": "Rechercher un modèle", // lang: fr-ok
   "partsB.modelCatalogue.addModel": "Ajouter un modèle", // lang: fr-ok
   "partsB.modelCatalogue.bulkEnable": "Activer", // lang: fr-ok
@@ -318,6 +327,33 @@ export const partsB: Record<keyof typeof english, string> = {
   "partsB.modelCatalogue.removeQuestion": "Retirer {models} du catalogue ? Les agents et les paliers qui les nomment ne peuvent plus s'en servir ; ajoutez-les de nouveau à la main pour les retrouver.", // lang: fr-ok
   "partsB.modelCatalogue.providersBefore": "La passerelle qui sert un modèle se choisit dans", // lang: fr-ok
   "partsB.modelCatalogue.providersLink": "Modèles › Fournisseurs", // lang: fr-ok
+  "partsB.adminModelRequests.tabs": "Sections des modèles", // lang: fr-ok
+  "partsB.adminModelRequests.tab": "Demandes", // lang: fr-ok
+  "partsB.adminModelRequests.intro": "Les membres demandent un modèle pour un de leurs projets. Approuvez-le pour ce projet ou pour toute l’organisation, ou refusez-le avec un motif.", // lang: fr-ok
+  "partsB.adminModelRequests.adminOnly": "Seul un administrateur de l’organisation lit les demandes et y répond.", // lang: fr-ok
+  "partsB.adminModelRequests.readWhat": "les demandes", // lang: fr-ok
+  "partsB.adminModelRequests.empty": "Aucune demande ici.", // lang: fr-ok
+  "partsB.adminModelRequests.statusFilter": "Statut", // lang: fr-ok
+  "partsB.adminModelRequests.status.pending": "En attente", // lang: fr-ok
+  "partsB.adminModelRequests.status.approved": "Approuvée", // lang: fr-ok
+  "partsB.adminModelRequests.status.refused": "Refusée", // lang: fr-ok
+  "partsB.adminModelRequests.status.withdrawn": "Retirée", // lang: fr-ok
+  "partsB.adminModelRequests.status.all": "Tous les statuts", // lang: fr-ok
+  "partsB.adminModelRequests.project": "Projet", // lang: fr-ok
+  "partsB.adminModelRequests.askedBy": "Demandé par", // lang: fr-ok
+  "partsB.adminModelRequests.reason": "Motif", // lang: fr-ok
+  "partsB.adminModelRequests.dataWarning": "Alerte sur les données", // lang: fr-ok
+  "partsB.adminModelRequests.decision": "Décision", // lang: fr-ok
+  "partsB.adminModelRequests.forProject": "pour le projet", // lang: fr-ok
+  "partsB.adminModelRequests.forEveryone": "pour tout le monde", // lang: fr-ok
+  "partsB.adminModelRequests.approveProject": "Approuver pour le projet", // lang: fr-ok
+  "partsB.adminModelRequests.approveEveryone": "Approuver pour tout le monde", // lang: fr-ok
+  "partsB.adminModelRequests.everyoneQuestion": "Activer {models} pour toute l’organisation ? Tous les projets pourront l’utiliser.", // lang: fr-ok
+  "partsB.adminModelRequests.refuse": "Refuser", // lang: fr-ok
+  "partsB.adminModelRequests.refuseQuestion": "Refuser les demandes pour {models} ? Chaque personne qui a demandé lira votre motif.", // lang: fr-ok
+  "partsB.adminModelRequests.refuseReason": "Motif du refus", // lang: fr-ok
+  "partsB.adminModelRequests.approved": "Demandes approuvées : {n}", // lang: fr-ok
+  "partsB.adminModelRequests.refused": "Demandes refusées : {n}", // lang: fr-ok
   "partsB.modelEntry.notFoundTitle": "Modèle introuvable", // lang: fr-ok
   "partsB.modelEntry.notFound": "Ce catalogue ne contient pas ce modèle : il a peut-être été retiré.", // lang: fr-ok
   "partsB.modelEntry.back": "Retour aux modèles", // lang: fr-ok

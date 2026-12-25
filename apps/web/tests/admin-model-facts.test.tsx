@@ -109,7 +109,7 @@ describe("the list shows what a model is", () => {
     expect(within(free).getByTestId("reads-openrouter/meta/llama-free")).toHaveTextContent("ReadsText");
     expect(within(free).getByTestId("served-openrouter/meta/llama-free")).toHaveTextContent("openrouter");
     expect(within(free).getByTestId("classes-openrouter/meta/llama-free")).toHaveTextContent("Public data");
-    expect(free).toHaveTextContent("disabled");
+    expect(free).toHaveTextContent("Nobody");
 
     // No facts at all: said in words, never an empty cell.
     expect(within(rowOf("openrouter/acme/bare-model")).getByTestId("classes-openrouter/acme/bare-model")).toHaveTextContent("Not for any data class");
@@ -151,10 +151,11 @@ describe("the list shows what a model is", () => {
       price: "free",
       dataClass: "secret",
       tag: "a",
+      grant: "",
     });
     expect(entryFiltersOf(new URLSearchParams("price=maybe&class=top"))).toMatchObject({ price: "", dataClass: "" });
     expect(entriesHref({})).toBe("/admin/models");
-    expect(entryMatches(entryOf("platform/cheap"), { provider: "", price: "", dataClass: "public", tag: "" })).toBe(false);
+    expect(entryMatches(entryOf("platform/cheap"), { provider: "", price: "", dataClass: "public", grant: "", tag: "" })).toBe(false);
   });
 
   it("says no model matches when a filter leaves nothing", async () => {

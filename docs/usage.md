@@ -2761,6 +2761,15 @@ a spend back leaves the line `unmeasured`).
   `allow_unvalidated` never bypasses the catalogue.
 - **Reading**: every member sees the page read-only and the agent builder offers only the usable
   models (`GET /orgs/{org}/models/usable`, a page at a time: `q`, `limit`, `cursor`); changes need the `org_admin` role.
+- **Enabled for** ([ADR 0384](adr/0384-a-model-may-be-enabled-for-some-projects-and-asked-for.md)): a model's
+  page says who may use it: everyone (the model is enabled for the organisation) or, when that box is unticked, the
+  projects ticked under it, saved at each tick. A grant does not make a model a tier, and does not pass the data
+  policy. The list has a column *Enabled for* and a filter: everyone, some projects, nobody.
+- **Requests for a model** (the **Requests** tab of `/admin/models`, organisation administrators): the waiting
+  requests with the model, the project, who asks, the reason and, when the data policy would refuse it, the data
+  warning. Tick one or several, then *Approve for the project* (the project is granted the model), *Approve for
+  everyone* (the model is enabled, after a confirmation) or *Refuse* (a reason is required, and the person who asked
+  reads it). The status filter shows the approved, refused and withdrawn ones, with who decided, when and why.
 - **Voice spend rate**: `max_usd_per_minute` (API only, `PATCH /orgs/{org}/models/{id}`;
   `clear_max_usd_per_minute: true` removes it) caps a voice session of that model at that much per
   minute begun, on top of its reservation. A voice session needs the model's audio prices, from the

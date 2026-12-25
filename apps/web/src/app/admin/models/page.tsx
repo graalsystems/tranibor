@@ -4,7 +4,9 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { ModelCataloguePanel } from "@/components/model-catalogue";
+import { ModelTabs } from "@/components/model-requests";
 import { useMessages } from "@/lib/i18n";
+import { useSession } from "@/lib/session";
 
 /**
  * The organisation's model catalogue (S39-07, ADR 0060): which models its agents may use, for which
@@ -12,8 +14,12 @@ import { useMessages } from "@/lib/i18n";
  */
 export default function ModelsPage() {
   const { t } = useMessages();
+  const { org, orgs } = useSession();
+  // Only who decides the requests has their tab (ADR 0384, D6).
+  const admin = (orgs ?? []).find((o) => o.slug === org)?.role === "org_admin";
   return (
     <div className="space-y-4">
+      {admin && <ModelTabs active="models" />}
       <p className="text-sm text-ink-muted">
         {t("partsB.modelCatalogue.providersBefore")}{" "}
         <Link href="/admin/models/providers">

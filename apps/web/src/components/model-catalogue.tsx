@@ -30,6 +30,7 @@ import {
   entryFiltersOf,
   entryIsFree,
   entryMatches,
+  reachOf,
   type EntryFilters,
 } from "@/lib/model-facts";
 import { entryModel } from "@/lib/model-resolution";
@@ -734,17 +735,9 @@ function ModelEntriesTable({
     },
     {
       key: "enabled",
-      header: t("partsB.modelCatalogue.col.enabled"),
-      cell: (entry) => (
-        <Badge tone={entry.enabled ? "ok" : "neutral"} variant="soft">
-          {t(
-            entry.enabled
-              ? "partsB.modelCatalogue.stateOn"
-              : "partsB.modelCatalogue.stateOff",
-          )}
-        </Badge>
-      ),
-      sortValue: (entry) => (entry.enabled ? 1 : 0),
+      header: t("partsB.modelCatalogue.grant.column"),
+      cell: (entry) => <EnabledFor entry={entry} />,
+      sortValue: (entry) => ["nobody", "some", "everyone"].indexOf(reachOf(entry)),
     },
     {
       key: "price",
@@ -851,6 +844,16 @@ function ModelEntriesTable({
                 {t(CLASS_LABEL[c])}
               </option>
             ))}
+          </Select>
+          <Select
+            aria-label={t("partsB.modelCatalogue.grant.column")}
+            value={filters.grant}
+            onChange={(event) => show({ grant: event.target.value as EntryFilters["grant"] })}
+          >
+            <option value="">{t("partsB.modelCatalogue.grant.filterAll")}</option>
+            <option value="everyone">{t("partsB.modelCatalogue.grant.everyone")}</option>
+            <option value="some">{t("partsB.modelCatalogue.grant.some")}</option>
+            <option value="nobody">{t("partsB.modelCatalogue.grant.nobody")}</option>
           </Select>
           <Select
             aria-label={t("partsB.modelCatalogue.filter.tag")}
@@ -996,6 +999,32 @@ export function ModelFacts({ entry }: { entry: ModelCatalogueEntry }) {
       )}
       {entry.gateway.supports_vision && (
         <Badge tone="neutral">{t("partsB.modelCatalogue.vision")}</Badge>
+      )}
+    </span>
+  );
+}
+
+/** Who may use an entry, as the list says it: everyone, the projects it is granted to, or nobody. */
+function EnabledFor({ entry }: { entry: ModelCatalogueEntry }) {
+  const { t } = useMessages();
+  const reach = reachOf(entry);
+  const projects = entry.granted_projects ?? [];
+  return (
+    <span className="block text-xs" data-testid={`reach-${entry.model_name}`}>
+      <Badge tone={reach === "nobody" ? "neutral" : "ok"} variant="soft">
+        {reach === "some"
+          ? t(
+              projects.length === 1
+                ? "partsB.modelCatalogue.grant.countOne"
+                : "partsB.modelCatalogue.grant.countMany",
+              { n: projects.length },
+            )
+          : t(`partsB.modelCatalogue.grant.${reach}`)}
+      </Badge>
+      {reach === "some" && (
+        <span className="mt-1 block break-words text-ink-muted" data-verbatim>
+          {projects.join(", ")}
+        </span>
       )}
     </span>
   );
