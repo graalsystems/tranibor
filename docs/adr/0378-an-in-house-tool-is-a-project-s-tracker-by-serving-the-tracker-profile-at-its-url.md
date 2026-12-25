@@ -40,6 +40,10 @@ one. That is right for a plugin, whose server is bound by its own configuration.
    workers both call the tool, and a rule names the pods it is opened to, so `test()` also checks that the
    rule covers both. `http` is accepted, as for the generic MCP connector: the allowlist decides on the host
    and the port, whatever the scheme.
+   Changing `url` keeps the sealed token, as changing the address of a Jira connector does: whoever may
+   write the connector may send its token to another host the allowlist already opens, and to no other.
+   Changing the **type** keeps no secret: GitLab's connector also calls its secret `token`, and it would
+   have been sent to the tool by the test that follows a save.
 5. **The webhook names the project**: `POST /api/v1/webhooks/trackers/{project_id}`. The headers (without
    `Authorization`, cookies) and the body go to the tool's `tracker_parse_event`, which verifies its own
    signature: Tranibor holds no webhook secret. Then what a plugin's delivery gets, by the same code: each

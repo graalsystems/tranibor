@@ -2555,7 +2555,9 @@ migration role distinct from the API's own (each its own story).
   `Authorization` nor cookies, and trusts of the answer only a kind, a key and a delivery id. Anyone can make
   the platform ask that tool, so the body is capped at 256 KiB first and the rate limit on webhooks applies; a
   failure says nothing of the tool. Its address is typed by a project's owner: every call is checked against the
-  organisation's egress allowlist and network bounds, and a redirect is refused before the token follows it
+  organisation's egress allowlist and network bounds, and a redirect is refused before the token follows it.
+  A new address keeps the sealed token, as for every connector of a project; another type of connector keeps
+  none, so a token typed for one tool is not sent to another
   ([ADR 0378](adr/0378-an-in-house-tool-is-a-project-s-tracker-by-serving-the-tracker-profile-at-its-url.md)).
 - Rotations: [`runbooks/secret-rotation.md`](runbooks/secret-rotation.md).
 

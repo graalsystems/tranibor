@@ -117,6 +117,30 @@ async def test_the_connector_keeps_its_address_and_never_answers_its_token(
     assert "ACME-token" not in json.dumps(tracker), "the token is sealed"
 
 
+async def test_the_token_of_the_tracker_before_is_not_sent_to_the_tool(
+    client: AsyncClient, admin: str, tool: Tool
+) -> None:
+    """GitLab's connector and this one both call their secret `token`: a change of type keeps none."""
+    tool.serve("ACME")
+    project_id = await _project(client, "inhouse")
+    url = f"/api/v1/projects/{project_id}/connectors/tracker"
+    gitlab = await client.put(
+        url,
+        json={
+            "type": "gitlab-issues",
+            "config": {"project": "acme/app"},
+            "secret_values": {"token": "ACME-token"},
+        },
+    )
+    assert gitlab.status_code == 200, gitlab.text
+    assert [s["field"] for s in gitlab.json()["secrets"]] == ["token"]
+
+    moved = await client.put(url, json={"type": "tracker-profile", "config": {"url": tool.url("ACME")}})
+    assert moved.status_code == 200, moved.text
+    assert moved.json()["secrets"] == [], "the token typed for GitLab is gone"
+    assert moved.json()["status"] != "ok", "the tool, which would have accepted that value, never got it"
+
+
 async def test_the_connector_test_names_a_tool_that_is_not_served(
     client: AsyncClient, admin: str, tool: Tool
 ) -> None:
