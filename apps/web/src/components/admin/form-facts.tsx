@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
+import { AddressLink } from "@/components/admin/address-link";
 import { CopyableValue } from "@/components/admin/copyable-value";
 import { SchemaValue } from "@/components/admin/schema-value";
+import { CopyButton, TipAlign } from "@/components/ask/message-actions";
 import { Badge } from "@/components/ui";
 import { useMessages } from "@/lib/i18n";
 import { shownFacts } from "@/lib/identity";
 import type { AdminFact } from "@/lib/types";
 
-/** One fact's value, drawn by its declared format (`text` when none). */
+/** One fact's value: a badge when it declares a `tone`, else drawn by its declared format (`text` when none). */
 export function FactValue({
   fact,
   value,
@@ -18,6 +20,7 @@ export function FactValue({
 }) {
   const { t } = useMessages();
   const text = String(value);
+  if (fact.tone) return <Badge tone={fact.tone}>{text}</Badge>;
   switch (fact.format) {
     case "state":
       if (text === "set")
@@ -30,6 +33,18 @@ export function FactValue({
     case "url":
     case "code":
       return <CopyableValue value={text} label={fact.label} />;
+    case "link":
+      return (
+        <span className="inline-flex min-w-0 max-w-full items-center gap-1">
+          <AddressLink value={text} />
+          <TipAlign.Provider value="end">
+            <CopyButton
+              text={text}
+              label={t("admin.identity.copy", { label: fact.label })}
+            />
+          </TipAlign.Provider>
+        </span>
+      );
     default:
       return (
         <SchemaValue

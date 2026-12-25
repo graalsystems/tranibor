@@ -9,6 +9,7 @@ import {
   defaultValues,
   type JsonSchema,
 } from "@/components/schema-form";
+import { AddressLink } from "@/components/admin/address-link";
 import { FormFacts } from "@/components/admin/form-facts";
 import { Alert, Badge, Button, Card, ErrorNote, Input } from "@/components/ui";
 import { BlocApercu } from "@/components/admin/theme-preview";
@@ -519,6 +520,13 @@ export function Cellule({
   if (format === "badge") return <Badge tone="neutral">{String(valeur)}</Badge>;
   if (format === "code")
     return <code className="text-xs">{String(valeur)}</code>;
+  // Capped: a long address is cut (whole in its tooltip) rather than pushing the other columns out.
+  if (format === "link")
+    return (
+      <span className="inline-flex max-w-72">
+        <AddressLink value={String(valeur)} />
+      </span>
+    );
   return <>{cellWords(valeur)}</>;
 }
 
