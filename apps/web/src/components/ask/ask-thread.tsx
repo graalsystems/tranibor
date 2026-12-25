@@ -310,6 +310,10 @@ export function AskThread({
       setChoiceError(isModelRefusal(cause) ? t("ask.modelRefused") : cause instanceof Error ? cause.message : t("ask.turnFailed"));
     }
   }
+  async function extend(seenCap: number) {
+    client.setQueryData(["conversation", id], await assistantsApi.extendConversation(id, seenCap));
+    await client.invalidateQueries({ queryKey: ["conversation", id] });
+  }
   const messages = conversation?.messages ?? [];
   // The notice a finished research posted carries its report (the API reads the quoted text onto it): it is
   // neither a question nor an answer.
@@ -329,7 +333,7 @@ export function AskThread({
   const idle = !turn.busy && !turn.following;
   useLateDetails(id, idle && lastAnswer > lastUser ? messages[lastAnswer] : undefined);
   const decisionsShown = useMemo(() => latestDecisions(shown), [shown]);
-  // S102-28: a turn its budget stopped says which cap, and what to do (a new discussion, next month, an administrator).
+  // S102-28: a turn its budget stopped says which cap, and what to do (extend it, next month, an administrator).
   const refusedFor = turn.budget ? budgetRefusalKey(turn.budget.cap, conversation?.budget) : null;
 
   // A turn this page did not start: follow it once per hold.
@@ -647,7 +651,7 @@ export function AskThread({
               </div>
             )}
             {idle && <PrepareAnswer onPrepare={prepare} />}
-            <BudgetLine budget={conversation?.budget} />
+            <BudgetLine budget={conversation?.budget} onExtend={extend} />
             {choiceError && (
               <p className="px-3 text-xs text-danger-text" role="alert">
                 {choiceError}

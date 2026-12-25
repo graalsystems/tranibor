@@ -76,6 +76,7 @@ async def test_a_discussion_shows_its_spend_and_the_persons_month_against_their_
         "conversation_cap_usd": 3.0,
         "month_spent_usd": 0.0,
         "month_cap_usd": 40.0,
+        "extension_usd": 3.0,
     }
 
     await _book(conversation, 1.25)
@@ -127,6 +128,7 @@ async def test_a_discussion_of_an_installation_without_caps_shows_the_default_an
         "conversation_cap_usd": DEFAULT_CONVERSATION_USD,
         "month_spent_usd": None,
         "month_cap_usd": None,
+        "extension_usd": DEFAULT_CONVERSATION_USD,
     }
 
 
@@ -170,3 +172,91 @@ async def test_the_cap_the_discussion_shows_reached_is_the_one_its_refused_turn_
     )
     assert streamed.status_code == 200, streamed.text
     assert '"code": "budget_exhausted"' in streamed.text and '"cap": "conversation"' in streamed.text
+
+
+async def _extend(person: AsyncClient, conversation: str, seen: float) -> Any:
+    return await person.post(f"{ME}/conversations/{conversation}/extend", json={"seen_cap_usd": seen})
+
+
+async def test_a_person_extends_a_spent_discussion_and_its_next_turn_runs(
+    client: AsyncClient,
+    org: str,
+    app: Any,
+    offline: Path,
+    upstream: Upstream,
+) -> None:
+    """S102-29: the discussion goes on with its history instead of a new one, one step at a time."""
+    await _member(client, "reader@northwind.dev", [AUDIENCE])
+    await _member(client, "other@northwind.dev", [AUDIENCE])
+    await _ready(client)
+    await _budget(client, per_conversation_usd=3, per_user_month_usd=40)
+    reader = await _as(app, "reader@northwind.dev")
+    conversation = await _open(reader)
+    await _book(conversation, 3.0)
+    assert (await _turn(reader, conversation)).status_code == 409
+    assert (await _budget_of(reader, conversation))["extension_usd"] == 3.0
+
+    # Another member of the audience does not find it.
+    other = await _as(app, "other@northwind.dev")
+    assert (await _extend(other, conversation, 3.0)).status_code == 404
+
+    extended = await _extend(reader, conversation, 3.0)
+    assert extended.status_code == 200, extended.text
+    assert extended.json()["budget"]["conversation_cap_usd"] == 6.0
+    # The same gesture sent twice (a double click) adds once.
+    again = await _extend(reader, conversation, 3.0)
+    assert again.status_code == 200 and again.json()["budget"]["conversation_cap_usd"] == 6.0
+
+    turn = await _turn(reader, conversation)
+    assert turn.status_code == 200, turn.text
+    assert upstream.model.requests, "the turn reached the model"
+
+    # The extension is the discussion's: the installation's cap, lowered, still counts below it.
+    await _budget(client, per_conversation_usd=2, per_user_month_usd=40)
+    assert (await _budget_of(reader, conversation))["conversation_cap_usd"] == 5.0
+
+
+async def test_extending_a_discussion_never_goes_past_the_persons_month(
+    client: AsyncClient,
+    org: str,
+    app: Any,
+    offline: Path,
+    upstream: Upstream,
+) -> None:
+    await _member(client, "reader@northwind.dev", [AUDIENCE])
+    await _ready(client)
+    await _budget(client, per_conversation_usd=3, per_user_month_usd=4)
+    reader = await _as(app, "reader@northwind.dev")
+    conversation = await _open(reader)
+    await _book(conversation, 3.0)
+    assert (await _extend(reader, conversation, 3.0)).status_code == 200
+    await _book(conversation, 1.0)
+
+    # The discussion has room, the month has none: the turn is refused, and extending is no longer offered.
+    budget = await _budget_of(reader, conversation)
+    assert budget["conversation_cap_usd"] == 6.0 and budget["extension_usd"] is None
+    refused = await _turn(reader, conversation)
+    assert refused.status_code == 409 and refused.json()["cap"] == "person_month"
+    refused = await _extend(reader, conversation, 6.0)
+    assert refused.status_code == 409 and refused.json()["cap"] == "person_month"
+    assert (await _budget_of(reader, conversation))["conversation_cap_usd"] == 6.0
+    assert upstream.model.requests == []
+
+
+async def test_an_extension_is_in_the_audit(client: AsyncClient, org: str, app: Any, offline: Path) -> None:
+    from sqlalchemy import select
+    from tranibor_api.db.models import AuditLog
+    from tranibor_api.db.session import session_scope
+
+    await _member(client, "reader@northwind.dev", [AUDIENCE])
+    await _ready(client)
+    await _budget(client, per_conversation_usd=3, per_user_month_usd=40)
+    reader = await _as(app, "reader@northwind.dev")
+    conversation = await _open(reader)
+    assert (await _extend(reader, conversation, 3.0)).status_code == 200
+    async with session_scope(orgs="*") as session:
+        rows = (
+            await session.execute(select(AuditLog).where(AuditLog.action == "conversation.extend"))
+        ).scalars()
+        (row,) = list(rows)
+    assert row.target_id == conversation

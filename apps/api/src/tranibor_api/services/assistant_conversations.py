@@ -19,8 +19,9 @@ from jsonschema import Draft202012Validator
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ..audit import record as audit
 from ..db.models import AgentSessionRecord, AssistantInstallation, Organization
-from ..errors import conflict, not_found, unprocessable
+from ..errors import ApiError, conflict, not_found, unprocessable
 from ..rbac import Permission, Principal
 from ..schemas.agent_sessions import ConversationBudget
 from ..schemas.assistants import ConversationScope, MyAssistant
@@ -29,6 +30,7 @@ from .assistant_access import caps_of, holds, person_month, turn_caps
 from .assistant_catalogue import memory_spaces_of, tasks_of
 from .assistant_defaults import defaults_of
 from .assistant_sources import needs_for
+from .budgets import DEFAULT_FLOOR_USD
 from .conversation_scope import resolve_scope
 from .conversations import DEFAULT_CONVERSATION_USD, conversation_cap, open_conversation
 
@@ -166,7 +168,7 @@ async def assistant_caps(session: AsyncSession, record: AgentSessionRecord) -> d
     row = await session.get(AssistantInstallation, record.installation_id)
     if row is None:
         return {}
-    return await turn_caps(session, row, record.user_id, record.cost_usd)
+    return await turn_caps(session, row, record.user_id, record.cost_usd, record.extended_usd)
 
 
 async def conversation_budget(session: AsyncSession, record: AgentSessionRecord) -> ConversationBudget:
@@ -175,19 +177,57 @@ async def conversation_budget(session: AsyncSession, record: AgentSessionRecord)
     `turn_caps`), and `person_month` (what the person's month cap subtracts). The installation's own month is
     the organisation's, not shown to the person: a turn it refuses says so."""
     cap = conversation_cap(record)
+    step = DEFAULT_CONVERSATION_USD
     month_spent: float | None = None
     month_cap: float | None = None
     row = await session.get(AssistantInstallation, record.installation_id) if record.installation_id else None
     if row is not None:
         caps = caps_of(await assistants.manifest(session, row), row)
         if "per_conversation_usd" in caps:
-            cap = min(cap, caps["per_conversation_usd"])
+            step = caps["per_conversation_usd"]
+            cap = min(cap, step + record.extended_usd)
         if "per_user_month_usd" in caps:
             month_cap = caps["per_user_month_usd"]
             month_spent = await person_month(session, row.id, record.user_id)
+    # A month that is spent refuses the turn whatever the discussion's cap: extending would change nothing.
+    month_left = None if month_cap is None or month_spent is None else month_cap - month_spent
+    extendable = step >= DEFAULT_FLOOR_USD and (month_left is None or month_left >= DEFAULT_FLOOR_USD)
     return ConversationBudget(
         conversation_spent_usd=record.cost_usd,
         conversation_cap_usd=cap,
         month_spent_usd=month_spent,
         month_cap_usd=month_cap,
+        extension_usd=step if extendable else None,
+    )
+
+
+async def extend_conversation(
+    session: AsyncSession, principal: Principal, record: AgentSessionRecord, seen_cap_usd: float
+) -> None:
+    """Adds one more `per_conversation_usd` to the discussion (S102-29). It gives nothing that opening a new
+    discussion would not: the person's month and every other cap still bind. `seen_cap_usd` is the
+    cap the person was shown: a gesture sent twice adds once, and the second reads the cap as it stands."""
+    await require_audience(session, principal, record)
+    await session.refresh(record, with_for_update=True)
+    budget = await conversation_budget(session, record)
+    if abs(budget.conversation_cap_usd - seen_cap_usd) >= 0.005:
+        return
+    if budget.extension_usd is None:
+        raise ApiError(
+            409,
+            "Budget exhausted",
+            "the month's cap is spent: extending the discussion would start no turn",
+            extra={"code": "budget_exhausted", "cap": "person_month"},
+        )
+    record.extended_usd = round(record.extended_usd + budget.extension_usd, 6)
+    await audit(
+        session,
+        principal,
+        "conversation.extend",
+        org_id=record.org_id,
+        target_type="conversation",
+        target_id=record.id,
+        installation=record.installation_id,
+        added_usd=budget.extension_usd,
+        cap_usd=round(budget.conversation_cap_usd + budget.extension_usd, 6),
     )

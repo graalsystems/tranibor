@@ -6676,6 +6676,24 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
+  /me/conversations/{conversation_id}/extend:
+    parameters:
+      - { name: conversation_id, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [agents]
+      operationId: extendMyConversation
+      description: "S102-29: adds one more of the installation's `per_conversation_usd` (`budget.extension_usd`) to the caller's discussion, which keeps its history. The person's month and every other cap still bind. `seen_cap_usd` is the cap the person was shown: sent twice, it adds once and the second answers the discussion as it stands. 409 `budget_exhausted` with `cap: person_month` when the month is spent."
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/ConversationExtend" } } }
+      responses:
+        "200":
+          description: The conversation, with its new `budget`
+          content: { application/json: { schema: { $ref: "#/components/schemas/Conversation" } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
   /me/conversations/{conversation_id}/feedback:
     parameters:
       - { name: conversation_id, in: path, required: true, schema: { type: string } }
@@ -14243,9 +14261,16 @@ components:
       required: [conversation_spent_usd, conversation_cap_usd]
       properties:
         conversation_spent_usd: { type: number }
-        conversation_cap_usd: { type: number, description: "The discussion's `max_usd`, set at the opening, lowered by its installation's current `per_conversation_usd`. Always set: a discussion whose installation names no cap has the platform's default." }
+        conversation_cap_usd: { type: number, description: "The discussion's `max_usd`, set at the opening, lowered by its installation's current `per_conversation_usd`, plus what the person added (S102-29). Always set: a discussion whose installation names no cap has the platform's default." }
         month_spent_usd: { type: [number, "null"], description: "The person's month on the installation, from the first of the month (UTC), with what their turns running now reserved; null when the installation sets no `per_user_month_usd`." }
         month_cap_usd: { type: [number, "null"], description: "The installation's `per_user_month_usd`; null when it sets none, or the discussion is no assistant's." }
+        extension_usd: { type: [number, "null"], description: "S102-29: what `POST /me/conversations/{conversation_id}/extend` would add to the discussion's cap; null when the person's month is spent, which extending would not change." }
+    ConversationExtend:
+      type: object
+      required: [seen_cap_usd]
+      additionalProperties: false
+      properties:
+        seen_cap_usd: { type: number, minimum: 0, description: "The `budget.conversation_cap_usd` the person was shown." }
     ConversationPage:
       type: object
       required: [items, meta]

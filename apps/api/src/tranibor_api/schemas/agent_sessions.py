@@ -423,14 +423,24 @@ class ConversationBudget(Dto):
     code that refuses the turn: a figure here is the one that refuses it.
 
     The discussion's cap is always there: its `max_usd`, set at the opening, lowered by the installation's
-    current `per_conversation_usd`. The month is the person's on the installation, counted only when the
-    installation caps it (`per_user_month_usd`), with what their turns running now reserved."""
+    current `per_conversation_usd`, plus what the person added (S102-29). The month is the person's on the
+    installation, counted only when the installation caps it (`per_user_month_usd`), with what their turns
+    running now reserved."""
 
     conversation_spent_usd: float
     conversation_cap_usd: float
     #: Null when the installation sets no `per_user_month_usd`, or the discussion is no assistant's.
     month_spent_usd: float | None = None
     month_cap_usd: float | None = None
+    #: What `POST …/extend` would add to the discussion's cap; null when the person's month is spent, which
+    #: extending would not change.
+    extension_usd: float | None = None
+
+
+class ConversationExtend(Dto):
+    """The cap the person was shown (`budget.conversation_cap_usd`): a gesture sent twice adds once."""
+
+    seen_cap_usd: float = Field(ge=0)
 
 
 class Conversation(ConversationSummary):

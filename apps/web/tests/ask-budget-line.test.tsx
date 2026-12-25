@@ -6,7 +6,7 @@
  */
 import { LOCALE_KEY } from "@/lib/i18n";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AskThread } from "@/components/ask/ask-thread";
 import { BudgetLine, budgetRefusalKey, budgetWarning } from "@/components/ask/budget-line";
@@ -59,11 +59,11 @@ describe("the budget line (S102-28)", () => {
     expect(screen.queryByTestId("budget-line")).not.toBeInTheDocument();
   });
 
-  it("warns from 80 % of the discussion's cap: start a new one", () => {
+  it("warns from 80 % of the discussion's cap: extend it", () => {
     expect(budgetWarning({ ...relaxed, conversation_spent_usd: 3.99 })).toBeNull();
     wrap(<BudgetLine budget={{ ...relaxed, conversation_spent_usd: 4 }} />);
     const line = screen.getByRole("status");
-    expect(line).toHaveTextContent("This discussion is close to its limit: start a new one to keep going.");
+    expect(line).toHaveTextContent("This discussion is close to its limit: extend it to keep going.");
   });
 
   it("warns from 80 % of the person's month, the discussion's warning first", () => {
@@ -102,7 +102,27 @@ describe("a turn its budget refused (S102-28)", () => {
     expect(seen).toEqual([["spent", "budget_exhausted", "person_month"]]);
   });
 
-  it("shows the line near the box, and the refusal says to start a new discussion", async () => {
+  it("offers to extend the discussion near its cap, sends the cap shown, and says when it failed", async () => {
+    const near = { ...relaxed, conversation_spent_usd: 4.2, extension_usd: 5 };
+    const onExtend = vi.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error("down"));
+    const { unmount } = wrap(<BudgetLine budget={near} onExtend={onExtend} />);
+    const button = screen.getByRole("button", { name: "Add $5 to this discussion" });
+    fireEvent.click(button);
+    await waitFor(() => expect(onExtend).toHaveBeenCalledWith(near.conversation_cap_usd));
+    await waitFor(() => expect(button).toBeEnabled());
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    fireEvent.click(button);
+    expect(await screen.findByRole("alert")).toHaveTextContent(en["ask.budget.extendFailed"]);
+    unmount();
+    // Far from the cap, or with the month spent, nothing is offered.
+    const far = wrap(<BudgetLine budget={{ ...near, conversation_spent_usd: 1 }} onExtend={onExtend} />);
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    far.unmount();
+    wrap(<BudgetLine budget={{ ...near, extension_usd: null }} onExtend={onExtend} />);
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("shows the line near the box, and the refusal says to extend it", async () => {
     mocks.streamTurn.mockImplementation(async (_id: string, _text: string, h: TurnHandlers) => {
       h.onError("the conversation's cap is spent", "budget_exhausted", "conversation");
     });

@@ -5346,15 +5346,22 @@ may spend (`policy_overrides.budget`: `per_conversation_usd`, `per_user_month_us
 over the manifest's; Ask ships 5 $, 50 $ and 500 $). Above the box, a discreet line says where the discussion
 stands: *2.54 $ of 5 $ spent in this discussion · 12 $ of 50 $ this month* (the month part only when the
 installation caps it; a discussion always has a cap, the platform's default of 5 $ when its installation names
-none). From 80 % of either cap the line turns to a warning: *This discussion is close to its limit: start a new
-one to keep going*, or that the month is. The figures are the API's `budget` on the conversation
+none). From 80 % of either cap the line turns to a warning: *This discussion is close to its limit: extend it
+to keep going*, or that the month is. The figures are the API's `budget` on the conversation
 (`GET /me/conversations/{id}`: `conversation_spent_usd`, `conversation_cap_usd`, `month_spent_usd`,
 `month_cap_usd`), read by the code that refuses a turn, so the line reaches its cap exactly when the next turn is
 refused; the person's month counts from the first of the month (UTC), with what their turns running now reserved.
 A turn its budget refuses (409 `budget_exhausted`) names the cap (`cap`: `conversation`, `person_month` or
-`installation_month`, also on the stream's `error` event), and the discussion says what to do: start a new
-discussion, or wait for next month or ask an administrator to raise the cap. The list of discussions carries no
+`installation_month`, also on the stream's `error` event), and the discussion says what to do: extend it, or
+wait for next month or ask an administrator to raise the cap. The list of discussions carries no
 `budget` (it would read the ledger for each row).
+
+**Extending a discussion** (S102-29). From 80 % of the discussion's own cap, a button beside the line adds one more of
+the installation's `per_conversation_usd` to it: *Add 5 $ to this discussion*. The discussion goes on with its
+history, as many times as the person asks. It gives nothing that opening a new discussion would not: the person's
+month, the installation's and every other cap still bind, and the button goes when the person's month is spent.
+`POST /me/conversations/{id}/extend` takes `seen_cap_usd`, the cap the person was shown, so a gesture sent twice
+adds once; `budget.extension_usd` says what it would add. Each extension is in the audit (`conversation.extend`).
 
 ### Automations
 
