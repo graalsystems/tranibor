@@ -56,6 +56,7 @@ from ...services.agents import (
     version_errors,
 )
 from ...services.egress import egress_gate_for_remote_agent
+from ...services.guardrails import refuse_unjudged
 from ...services.hosted_images import pin_hosted_runtime
 from ...services.hosted_sources import (
     MAX_BYTES,
@@ -164,6 +165,7 @@ async def create_agent(
     if body.kind == "external" and body.scope != "org":
         raise unprocessable("an external agent carries an organisation credential: it is an `org` agent")
     version_errors(body.spec)
+    refuse_unjudged(body.spec.content, "spec")
     # Its own eval suite gates its version 1 (S32-03).
     gate(body.spec, None)
     organisation = await organisation_by_slug(session, org)

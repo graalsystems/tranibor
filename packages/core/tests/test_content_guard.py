@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 
+import pytest
 from tranibor_contracts.permissions import (
     ContentPolicy,
     DeniedTopicsGuard,
@@ -22,6 +23,7 @@ from tranibor_core.content_guard import (
     merge_content,
     run_checks,
     undetectable,
+    unjudged,
 )
 
 
@@ -165,3 +167,35 @@ def test_grounding_needs_passages_to_be_asked_for() -> None:
         ContentPolicy(grounding=GroundingGuard(mode="warn", min_score=0.6)), answer, None, passages=[]
     )
     assert warned.checks[0].outcome == "warned" and not warned.blocked
+
+
+_JUDGED = ContentPolicy(
+    moderation=ModerationGuard(mode="warn", categories=["hate"]),
+    denied_topics=DeniedTopicsGuard(mode="block", topics=["Our pricing"]),
+)
+
+
+@pytest.mark.parametrize(
+    ("env", "missing"),
+    [
+        ({}, ["moderation", "denied_topics"]),
+        ({"TRANIBOR_CONTENT_JUDGE": "off"}, ["moderation", "denied_topics"]),
+        ({"TRANIBOR_CONTENT_JUDGE": "http"}, ["moderation", "denied_topics"]),  # no address: nothing to call
+        ({"TRANIBOR_CONTENT_JUDGE": "fake"}, ["moderation", "denied_topics"]),  # a fake only under the fakes
+        ({"TRANIBOR_CONTENT_JUDGE": "http", "TRANIBOR_CONTENT_JUDGE_URL": "http://judge"}, []),
+        ({"TRANIBOR_CONTENT_JUDGE": "fake", "TRANIBOR_FAKES": "1"}, []),
+    ],
+)
+def test_a_check_that_needs_a_judge_is_named_when_there_is_none(
+    env: dict[str, str], missing: list[str]
+) -> None:
+    assert unjudged(_JUDGED, env) == missing
+
+
+def test_a_policy_that_asks_nothing_of_a_judge_needs_none() -> None:
+    quiet = ContentPolicy(
+        pii=PiiGuard(mode="block", types=["email"]),
+        moderation=ModerationGuard(mode="off", categories=["hate"]),
+        denied_topics=DeniedTopicsGuard(mode="block", topics=[]),
+    )
+    assert unjudged(quiet, {}) == [] and unjudged(None, {}) == []

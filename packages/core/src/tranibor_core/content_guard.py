@@ -14,13 +14,14 @@ checks. Pure and stdlib only, so the gateway's copy, the API and the orchestrato
 - `grounding_score` is lexical: the share of an answer's content words that a returned passage holds. It
   catches an answer that says what no passage says; it does not understand a paraphrase.
 - `ContentJudge` is the port of the small model that judges moderation and denied topics. Without one a
-  `block` fails closed and a `warn` fails open and says so (ADR 0257 section 7).
+  `block` fails closed and a `warn` fails open and says so (ADR 0257 section 7): every text would be stopped,
+  or none, so the API refuses to store such a check (`unjudged`, section 8).
 """
 
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from typing import Final, Protocol
 
@@ -34,6 +35,7 @@ from tranibor_contracts.permissions import (
 )
 
 from tranibor_core.llm_guardrail import DETECTABLE, UNDETECTABLE, PiiFinding, detect_pii, mask_pii
+from tranibor_core.production import FAKES_VARIABLE, fakes_on
 
 __all__ = ["DETECTABLE", "UNDETECTABLE", "PiiFinding", "detect_pii", "mask_pii"]
 
@@ -158,6 +160,38 @@ class ContentJudge(Protocol):
     ) -> Verdict: ...
 
 
+#: The deployment's judge: `off` (the default), `http` with `<name>_URL`, or `fake` under the fakes.
+JUDGE_VARIABLE: Final = "TRANIBOR_CONTENT_JUDGE"
+
+
+def judge_is_set(env: Mapping[str, str]) -> bool:
+    """Whether the deployment names a judge that can be called. An incomplete setting is not one: a call
+    through it is `JudgeUnavailable`."""
+    kind = env.get(JUDGE_VARIABLE, "").strip().lower()
+    if kind == "http":
+        return bool(env.get(f"{JUDGE_VARIABLE}_URL", "").strip())
+    return kind == "fake" and fakes_on(env.get(FAKES_VARIABLE))
+
+
+def _asks_moderation(content: ContentPolicy) -> bool:
+    m = content.moderation
+    return m is not None and m.mode not in (None, "off") and bool(m.categories)
+
+
+def _asks_topics(content: ContentPolicy) -> bool:
+    t = content.denied_topics
+    return t is not None and t.mode not in (None, "off") and bool(t.topics)
+
+
+def unjudged(content: ContentPolicy | None, env: Mapping[str, str]) -> list[str]:
+    """The checks of `content` that need a judge this deployment does not have. Written anyway, `block`
+    would stop every text and `warn` would flag every text."""
+    if content is None or judge_is_set(env):
+        return []
+    asked = {"moderation": _asks_moderation(content), "denied_topics": _asks_topics(content)}
+    return [name for name, on in asked.items() if on]
+
+
 def pii_metadata(content: ContentPolicy) -> str | None:
     """The gateway key's `choregos_llm_pii` value for this policy, `None` when it asks for none."""
     pii = content.pii
@@ -243,13 +277,12 @@ async def run_checks(
 
 async def _judged(policy: ContentPolicy, text: str, judge: ContentJudge | None) -> list[Check]:
     m, t = policy.moderation, policy.denied_topics
-    asked_m = m is not None and m.mode != "off" and bool(m.categories)
-    asked_t = t is not None and t.mode != "off" and bool(t.topics)
+    asked_m, asked_t = _asks_moderation(policy), _asks_topics(policy)
     if not (asked_m or asked_t):
         return []
     assert m is not None or t is not None
     verdict: Verdict | None = None
-    why = "no judge is configured (TRANIBOR_CONTENT_JUDGE)"
+    why = f"no judge is configured ({JUDGE_VARIABLE})"
     if judge is not None:
         try:
             verdict = await judge.judge(

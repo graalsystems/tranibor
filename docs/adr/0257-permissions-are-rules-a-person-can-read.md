@@ -3,7 +3,7 @@
 - **Status**: proposed, 2026-12-02, by the product owner's request of that day (plan
   [PLAN-2026-12-02-agents-at-work](../plan/PLAN-2026-12-02-agents-at-work.md), decisions D3 and D4, story S91-03;
   implemented by S91-12 (contract), S91-19 (the decision function), S91-26 (content guardrails), S91-25 (the
-  console's sentences, tester and card))
+  console's sentences, tester and card)); amended 2026-12-24 (S91-40): see "Amendment" below
 - **Concerns**: a new `permissions` block and a `content` block in the project policy (`Policy`,
   `packages/contracts/src/tranibor_contracts/policy.py`, `policy.schema.json`), in the organisation's ceiling
   (`PolicyCeiling`, `packages/core/src/tranibor_core/policy_ceiling.py`) and in an agent version
@@ -169,6 +169,22 @@ engine: our policies are **data a person reads and an auditor exports** (ADR 024
      (ADR 0127 §6), that lists the effective rules, the content checks with their modes and the limits (budgets, tool
      calls, egress), each with **where it comes from** and whether it is locked by the organisation. That card is the
      answer to "what guardrails does this agent have".
+
+## Amendment, 2026-12-24 (S91-40): what the judge is, and where these checks run
+
+S91-26 implemented §7 and §8 differently from what they say. The code wins, and these points replace the text above:
+
+- **The judge of `moderation` and `denied_topics` is a service of the deployment** (`TRANIBOR_CONTENT_JUDGE`,
+  [security.md](../security.md#a-content-judge-for-moderation-and-denied-topics)), called by the orchestrator on
+  what an agent is about to read and on what it answered. It is not a model of a `guard` tier at the gateway,
+  no such tier exists, and its cost is not reserved under the run: it is the service's.
+- **Refused when written without a judge** (§8 said "on a gateway without the guard", and nothing refused it): a
+  project's policy, the ceiling, an agent version and a template's policy are `422` with the code
+  `content.no_judge`. Under `block`, a missing judge stopped every text, an ordinary one included.
+- **`moderation`, `denied_topics` and `grounding` hold a workflow's runs, not a discussion.** An assistant's card
+  (`getAssistantMadeOf`) listed them as in force; it now lists what a turn goes through: the injection guard on
+  its tools' results, and the gateway's masking of secrets and personal data written by the organisation or the
+  project. Judging what a person types to an assistant is a separate decision, not taken here.
 
 ## What this does not cover
 
