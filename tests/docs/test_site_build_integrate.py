@@ -365,7 +365,7 @@ def _yaml_blocks() -> list[tuple[str, str, str]]:
 
 @pytest.mark.parametrize(("page", "info", "block"), _yaml_blocks())
 def test_every_yaml_block_is_checked(page: str, info: str, block: str) -> None:
-    from tranibor_contracts import Policy
+    from tranibor_contracts import Policy, TransitionAction
 
     document = yaml.safe_load(block)
     assert isinstance(document, dict), f"{page}: a YAML block is not a mapping"
@@ -375,6 +375,9 @@ def test_every_yaml_block_is_checked(page: str, info: str, block: str) -> None:
         assert_the_workflow_example_holds(page, block)
     elif kind == "Policy":
         Policy.model_validate(document)
+    elif set(document) == {"action"}:
+        # The action of a transition, shown without its workflow.
+        TransitionAction.model_validate(document["action"])
     elif kind in {"Plugin", "Assistant", "conversation"} or {"catalogue", "agent"} <= set(document):
         assert page in PLUGIN_PAGES, f"{page}: a plugin file outside the pages that are validated as a plugin"
         assert "title=" in info, f'{page}: a plugin file must say its path (title="plugin/file.yaml")'

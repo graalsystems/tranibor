@@ -469,7 +469,8 @@ class TransitionAction(Strict):
     """The governed action a SYSTEM transition proposes (ADR 0035, S20-05).
 
     `title`, `justification` and `params` are rendered in isolated Jinja with the ticket fields
-    (`fields`) and the ticket (`work_item`); the effects, later, with `params`. The transition
+    (`fields`), the ticket (`work_item`) and what its steps wrote (`outputs.<name>`, ADR 0380); the
+    effects, later, with `params`. The transition
     waits for `not_before` (a date taken from a field, re-armed when the field changes), proposes
     the action, and passes when it SUCCEEDED (`action_succeeded`).
 

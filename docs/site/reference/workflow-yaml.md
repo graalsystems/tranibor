@@ -404,8 +404,9 @@ Nothing of this fails the step. The ticket's timeline says what was published an
 ### `action`
 
 `kind`, `title` and `effects` are required. Each effect has an `effect` (an operation of a
-connector), `with` (its arguments) and `compensate` (how to undo it). `justification` and `params` are
-rendered with the work item's fields; `not_before` delays it to a date taken from a field
+connector), `with` (its arguments) and `compensate` (how to undo it). `title`, `justification` and `params`
+are rendered with the work item's fields and with what its steps wrote, see
+[Send what a step wrote](#send-what-a-step-wrote); `not_before` delays it to a date taken from a field
 (`fields.start_date - 10d`). `approval` asks people first: `approvers` (each a `role`, a `group`, and
 `min` people), `step_up_minutes` (they must have signed in within that time), `separation_of_duties`
 (the requester cannot approve) and `excluded` (people who may not decide, whatever their rank). A
@@ -416,6 +417,28 @@ proposed and whoever holds it when it is decided, so a hand-over never opens the
 A human step may be addressed the same way (`user: "{{ work_item.responsible }}"`): the work item's
 accepted responsible person answers it, resolved when the request is listed or answered; an offered person
 answers nothing. Add a `group` to let people answer while nobody has accepted the work item.
+
+#### Send what a step wrote
+
+An action's `title`, `justification` and `params` read an output by its name, `{{ outputs.<name> }}`. The effects
+then read the parameters, so the approver sees exactly the text that leaves:
+
+```yaml
+action:
+  kind: content.publish
+  title: "Publish on X: {{ fields.topic }}"
+  params: { text: "{{ outputs.x_post }}" }
+  effects:
+    - effect: connector.call
+      with: { connector: social, operation: publish_post, arguments: { text: "{{ params.text }}" } }
+```
+
+- The value is the latest one: a person's edit of the output, or the content of a text file a step delivered.
+- An output that is an object is read into (`{{ outputs.posts.linkedin }}`); written whole, it is JSON.
+- A step of the workflow must declare the output (`outputs:`); saving the workflow is refused otherwise.
+- The step fails, and `on_fail` applies, when the output has no value, was written before the work item came back
+  (a recurring work item), is not a text, is longer than 200,000 characters, or when the work item read a
+  restricted knowledge base: that content does not leave the platform through an action.
 
 #### Deploy with Argo CD
 

@@ -130,6 +130,31 @@ def test_the_validator_refuses_what_an_action_cannot_hold(old: str, new: str, co
     assert code in _codes(report), report.as_dict()
 
 
+WITH_A_STEP = """  - {from: accounts, to: done, by: hr}
+  - {from: to_review, to: done, by: hr, outputs: [welcome]}"""
+PARAMS = 'params: {upn: "{{ fields.upn }}"}'
+
+
+def test_an_action_reads_the_outputs_a_step_declares() -> None:
+    named = "params: {upn: \"{{ outputs.welcome }} {{ outputs['welcome'].text }}\"}"
+    _, report = _arrival(**{VALIDATION: WITH_A_STEP, PARAMS: named})
+    assert report.valid, report.as_dict()
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "code"),
+    [
+        (PARAMS, 'params: {upn: "{{ outputs.wellcome }}"}', "action.output_unknown"),
+        (PARAMS, 'params: {upn: "{% for o in outputs %}{{ o }}{% endfor %}"}', "action.output_unnamed"),
+        (PARAMS, 'params: {upn: "{{ outputs[fields.upn] }}"}', "action.output_unnamed"),
+        ("{{ params.upn }}", "{{ outputs.welcome }}", "action.output_in_effect"),
+    ],
+)
+def test_the_validator_refuses_an_output_an_action_could_not_send(old: str, new: str, code: str) -> None:
+    _, report = _arrival(**{VALIDATION: WITH_A_STEP, old: new})
+    assert code in _codes(report), report.as_dict()
+
+
 def test_a_rejected_action_follows_on_reject_a_failed_one_on_fail_a_succeeded_one_moves_on() -> None:
     workflow, _ = _arrival()
     engine = WorkflowEngine(workflow)

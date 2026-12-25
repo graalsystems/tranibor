@@ -58,6 +58,7 @@ from ..gates import (
     reads_the_workspace,
     unavailable,
 )
+from .action_outputs import UnnamedOutput, outputs_read
 from .dates import field_of
 from .groups import placeholder_error
 from .legacy import legacy_outputs
@@ -591,6 +592,7 @@ def _check_actions(wf: Workflow, report: ValidationReport, source: Any) -> None:
                     source,
                 )
         _check_action_approval(t.action, declared_fields, [*location, "action", "approval"], report, source)
+        _check_action_outputs(wf, t.action, [*location, "action"], report, source)
         actor = wf.actors.get(t.by) if t.by else None
         if not isinstance(actor, SystemActor):
             report.error(
@@ -672,6 +674,43 @@ def _check_action_approval(
         if entry.strip() == RESPONSIBLE_TEMPLATE:
             continue  # the one template that is not a field, alone in its entry (ADR 0247 §10)
         referenced(entry, [*location, "excluded", e_index], whole=True)
+
+
+def _check_action_outputs(
+    wf: Workflow, action: Any, location: list[str | int], report: ValidationReport, source: Any
+) -> None:
+    """An action sends what a step wrote (ADR 0380) by its name, `{{ outputs.post }}`, in its title, its
+    justification and its parameters. An output no step declares would fail every run, and the arguments of an
+    effect read `params` only."""
+    declared = {name for t in wf.transitions for name in t.outputs}
+    for key in ("title", "justification", "params"):
+        try:
+            read = outputs_read(getattr(action, key))
+        except UnnamedOutput as unnamed:
+            report.error("action.output_unnamed", str(unnamed), [*location, key], source)
+            continue
+        for name in sorted(read - declared):
+            report.error(
+                "action.output_unknown",
+                f"the action reads `outputs.{name}`, which no step declares in its `outputs:`",
+                [*location, key],
+                source,
+            )
+    for index, effect in enumerate(action.effects):
+        document = effect.model_dump(by_alias=True, exclude_none=True)
+        try:
+            read = outputs_read([document.get("with"), document.get("compensate")])
+        except UnnamedOutput:
+            read = {"<name>"}
+        if read:
+            name = sorted(read)[0]
+            report.error(
+                "action.output_in_effect",
+                f"an effect reads the action's parameters, not `outputs.{name}`: add a parameter "
+                f'(`params: {{{name}: "{{{{ outputs.{name} }}}}"}}`) and read `params.{name}` here',
+                [*location, "effects", index],
+                source,
+            )
 
 
 def _check_attachments(wf: Workflow, report: ValidationReport, source: Any) -> None:
