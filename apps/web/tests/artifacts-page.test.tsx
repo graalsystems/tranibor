@@ -10,7 +10,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import ArtifactsPage from "@/app/artifacts/page";
 import { GROUPS, NAV, orgSection } from "@/components/shell/navigation";
 import { ApiError } from "@/lib/api";
-import { shortDate } from "@/lib/format";
+import { relative, shortDate } from "@/lib/format";
 
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => router, usePathname: () => "/artifacts", useSearchParams: () => new URLSearchParams(window.location.search) }));
@@ -79,7 +79,7 @@ const shared = (id: string, title: string, more: Record<string, unknown> = {}) =
   restricted: false,
   ...more,
 });
-const GUIDE = shared("s1", "Onboarding guide");
+const GUIDE = shared("s1", "Onboarding guide", { made_at: "2026-12-01T09:00:00Z" });
 const FIGURES = shared("s2", "Figures", { layout: "sheet", restricted: true, owner: { id: "u3", display_name: "Marc Petit" }, published_at: "2026-12-11T09:00:00Z" });
 const tab = (name: string) => screen.getByRole("tab", { name });
 
@@ -235,6 +235,9 @@ describe("the two lists of the Artifacts page", () => {
     expect(guide).toHaveTextContent("Lea Martin");
     expect(guide).toHaveTextContent("Document");
     expect(guide).toHaveTextContent(shortDate(GUIDE.published_at as string));
+    // When the version read was made (S108-05): the date, with its age when it was before the publication day.
+    expect(guide).toHaveTextContent(`${shortDate("2026-12-01T09:00:00Z")} (${relative("2026-12-01T09:00:00Z")})`);
+    expect(within(list).getByRole("columnheader", { name: /Made on/ })).toBeInTheDocument();
     expect(within(guide).queryByText("Restricted")).not.toBeInTheDocument();
     // A row opens the artifact's own page.
     expect(within(guide).getByRole("link", { name: "Onboarding guide" })).toHaveAttribute("href", "/artifacts/s1");

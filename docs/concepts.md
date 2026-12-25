@@ -125,7 +125,14 @@ leave is told nothing, and a group, a project or the organisation is not told me
 task's run writes a later version of a task's artifact others read (ADR 0335), its **owner** is told once per
 version (`artifact_version_ready`): "Version N of <task output> is ready; its readers still read version P",
 with the link to the artifact, where *Publish version N* publishes it; the notice is dropped at delivery
-when the version was published, the artifact unshared or erased, or a newer version written. Each
+when the version was published, the artifact unshared or erased, or a newer version written. A run an
+automation's **schedule** started that wrote a new version tells its owner with the same kind, once per version,
+readers or not (ADR 0356 §6), after its render check has settled: "Version N of <file> is ready", followed by
+"its readers still read version P" when someone reads it, and by a sentence when the check found problems. A run
+by hand or from a discussion, a run that failed (it has its own notice) and a run that changed nothing tell of no
+version; a batch of writes the run proposed keeps its own notice. That notice is dropped when the version was
+published, the artifact erased or a newer version written, not when nobody reads it. A reader sees when the
+version they read was made. Each
 gesture leaves one audit row without content (`artifact.share`, `artifact.unshare`,
 `artifact.publish`, beside `artifact.keep` and `artifact.erase`), and so does a reader's **first**
 read of a version (`artifact.read`); the owner's own reads are not audited. Erasing the artifact

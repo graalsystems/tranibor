@@ -173,6 +173,7 @@ def _shared_dto(shown: person_artifacts.SharedListed) -> SharedArtifactDto:
         owner=ArtifactOwner(id=head.owner_user_id, display_name=shown.owner_name),
         published_version=published.version,
         published_at=head.published_at,
+        made_at=published.created_at,
         type=published.type,
         media_type=published.media_type,
         size=published.size,

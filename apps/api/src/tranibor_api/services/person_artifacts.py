@@ -1105,18 +1105,24 @@ async def reads_now(session: AsyncSession, principal: Principal, head_id: str) -
     return await _asked(session, principal, head_id) is not None
 
 
-async def awaits_publishing(session: AsyncSession, principal: Principal, head_id: str, version: int) -> bool:
-    """Whether `version` of the head `principal` OWNS waits for them to publish it (ADR 0335 point 4): it is
-    the head's latest, a grant names someone, and its readers read an earlier one. The question of the notice
-    that told them of it, at its delivery; it hands no head over and notes nothing."""
+async def waiting_version(
+    session: AsyncSession, principal: Principal, head_id: str, version: int
+) -> Listed | None:
+    """The head `principal` OWNS, as listed, while `version` is its latest and not the one its readers read
+    (ADR 0335 point 4, ADR 0356 §6); `None` otherwise. Whether it has to be read by someone is its caller's
+    rule (`shared`). The question of the notice that told them of the version, at its delivery; it hands no
+    content over and notes nothing."""
     opened = await _asked(session, principal, head_id)
     if opened is None or not opened.is_owner:
-        return False
-    head = opened.head
-    latest = await latest_of(session, head)
-    if latest is None or latest.version != version or not (await shown(session, head)).shared:
-        return False
-    return head.published_version is not None and head.published_version < version
+        return None
+    latest = await latest_of(session, opened.head)
+    if latest is None or latest.version != version:
+        return None
+    listed = await shown(session, opened.head)
+    published = opened.head.published_version
+    if listed.shared and published is not None and published >= version:
+        return None
+    return listed
 
 
 async def read_again(session: AsyncSession, principal: Principal, head_id: str) -> Opened | None:

@@ -64,6 +64,7 @@ READER_KEYS = {
     "owner",
     "published_version",
     "published_at",
+    "made_at",
     "type",
     "media_type",
     "size",

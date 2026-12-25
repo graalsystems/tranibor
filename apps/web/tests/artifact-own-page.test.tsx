@@ -9,7 +9,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ArtifactPage } from "@/components/person-artifacts/artifact-page";
 import { ApiError } from "@/lib/api";
-import { shortDate } from "@/lib/format";
+import { relative, shortDate } from "@/lib/format";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }), usePathname: () => "/artifacts/a9", useSearchParams: () => new URLSearchParams(window.location.search) }));
 vi.mock("@/lib/session", () => ({ useSession: () => ({ org: "northwind", orgs: [{ slug: "northwind", name: "Northwind" }], moreOrgs: false }) }));
@@ -115,6 +115,18 @@ describe("an artifact's own page, for a reader", () => {
     // The version and its restricted source are both marked, in the provenance and in the viewer's head.
     expect(within(shown).getAllByText("Restricted").length).toBeGreaterThanOrEqual(3);
     expect(screen.getByRole("link", { name: "Artifacts" })).toHaveAttribute("href", "/artifacts");
+  });
+
+  it("says when the version read was made, with its age when it was made before the day it was published (S108-05)", async () => {
+    mocks.artifact.mockResolvedValue({ ...SHARED, published_at: "2026-12-13T10:00:00Z", revision: { ...SHARED.revision, created_at: "2026-12-04T08:00:00Z" } });
+    view();
+    expect(await screen.findByTestId("shared-artifact-made")).toHaveTextContent(`Made on ${shortDate("2026-12-04T08:00:00Z")} (${relative("2026-12-04T08:00:00Z")})`);
+  });
+
+  it("says no age for a version published the day it was made", async () => {
+    mocks.artifact.mockResolvedValue({ ...SHARED, published_at: "2026-12-04T12:00:00Z", revision: { ...SHARED.revision, created_at: "2026-12-04T11:00:00Z" } });
+    view();
+    expect((await screen.findByTestId("shared-artifact-made")).textContent).toBe(` · Made on ${shortDate("2026-12-04T11:00:00Z")}`);
   });
 
   it("runs a shared page in the frame, on a click, under the rule its owner has (S95-15)", async () => {

@@ -712,15 +712,21 @@ async def deliver(
             await render_checks.settle(session, revision.id, render_checks.not_checked(SILENT))
             await session.refresh(revision, attribute_names=["checks"])
     made_document = made.content if isinstance(made.content, dict) else {}
+    unchanged = [str(r) for r in state.get("unchanged") or []]
     _tell(
         record,
         item,
         made_document,
         checked,
         list(state.get("skipped") or []),
-        [str(r) for r in state.get("unchanged") or []],
+        unchanged,
         batch=state.get("batch"),
     )
+    # A scheduled run that wrote a version tells its owner in person (ADR 0356 §6): only now, so that no
+    # notice announces a version whose check is still running.
+    from .automations import tell_versions
+
+    await tell_versions(session, item, [f for f in checked if f.revision.id not in unchanged])
 
 
 async def _close_batch(session: AsyncSession, item: WorkItem, made: ArtifactRecord) -> dict[str, Any] | None:

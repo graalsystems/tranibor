@@ -207,7 +207,7 @@ function shareOutput(item: string, ref: string, body: ArtifactGrantCreate, held:
 export function artifactSharingApi(method: string, bare: string, body: unknown, held: readonly HeldArtifact[], around: Around): unknown {
   const readable = around.sharing() !== "off";
   if (method === "GET" && bare === "/me/artifacts/shared") {
-    return { items: readable ? [without(SHARED_GUIDE, "revision")] : [], meta: { has_more: false, next_cursor: null } };
+    return { items: readable ? [{ ...without(SHARED_GUIDE, "revision"), made_at: SHARED_GUIDE.revision.created_at }] : [], meta: { has_more: false, next_cursor: null } };
   }
   const fromTicket = /^\/work-items\/([^/]+)\/artifacts\/([^/]+)\/share$/.exec(bare);
   if (fromTicket && method === "POST") return shareOutput(decodeURIComponent(fromTicket[1]!), decodeURIComponent(fromTicket[2]!), body as ArtifactGrantCreate, held, around);
