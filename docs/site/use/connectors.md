@@ -80,6 +80,16 @@ its own; there is no number to copy.
 For the platform to merge, protect the default branch with required status checks but no required
 review, and set the connector's merge queue option to match the repository.
 
+### Your own ticketing tool
+
+A ticketing tool your company wrote can be a project's tracker, if it serves the tracker profile: eight
+tools it answers at an address of its own, one per project. In **Tracker**, choose **Custom tracker**, give
+that address and the token the tool made for it, then copy the project's webhook URL, shown by **How to set
+this up**, into the tool. Label a ticket `agent-ready` in the tool to hand it over.
+
+An organisation admin first opens the tool's host in **Admin › Network**, for the API and the workers:
+**Test** says when one of them is missing.
+
 ### Notifications
 
 **Settings › Connections › Notifications** holds the Slack channel and the e-mail addresses the project
@@ -185,7 +195,8 @@ Each connector type has a step-by-step page: what to create on the other side, t
 and the errors you may meet. [Connector setup](../connectors/index.md) has one page for each, the
 platform's and those of the plugins' servers; the console shows the same text with **How to set this
 up**. In the repository, for example: [GitHub](../../procedures/connector.scm.github.md),
-[Jira](../../procedures/connector.tracker.jira.md), [Argo CD](../../procedures/connector.cd.argocd.md),
+[Jira](../../procedures/connector.tracker.jira.md),
+[your own ticketing tool](../../procedures/connector.tracker.tracker-profile.md), [Argo CD](../../procedures/connector.cd.argocd.md),
 [Slack](../../procedures/connector.notify.slack.md),
 [Confluence](../../procedures/connector.documents.confluence.md),
 [Microsoft Entra ID](../../procedures/connector.identity.entra.md). The [full list](../../procedures/README.md)

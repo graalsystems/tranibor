@@ -727,6 +727,7 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.newProject.stepSummary": "récapitulatif", // lang: fr-ok
   "shell.newProject.trackerInternal":
     "Tranibor (les demandes sont déposées ici)", // lang: fr-ok
+  "shell.newProject.trackerCustom": "Tracker personnalisé (votre propre outil)", // lang: fr-ok
   "shell.newProject.refused": "refusé", // lang: fr-ok
   "shell.newProject.failedProvisioning":
     "{slug} a été créé, mais le provisionnement a échoué : {message}", // lang: fr-ok

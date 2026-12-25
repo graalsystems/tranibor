@@ -1,22 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-"""`tracker/plugin`: a plugin's MCP server is a project's tracker (plan S43 Decision 3, S43-07).
+"""The tracker profile as a `TrackerAdapter` (plan S43 Decision 3, S43-07; ADR 0378).
 
-A server that declares `implements: [tracker]` serves the eight tools of the tracker profile
-(`docs/plugins.md#the-tracker-profile`, `plugin-tracker-profile.schema.json`). This adapter maps
-`TrackerAdapter` onto them, through the platform's client of that server (`PluginServerClient`: the
-Service URL the platform wrote, the server's own bearer token, no redirect).
+A server that is a tracker serves the eight tools of the tracker profile
+(`docs/plugins.md#the-tracker-profile`, `plugin-tracker-profile.schema.json`). `ProfileTracker` maps
+`TrackerAdapter` onto them, through any client of that server. Two connector types use it:
+
+- `tracker/plugin` (`PluginTracker`, here): the server of an installed plugin, which the platform runs
+  (`PluginServerClient`: the Service URL the platform wrote, the server's own bearer token, no redirect);
+- `tracker/tracker-profile` (`tracker_profile.py`): a tool that serves the profile itself, at the URL a
+  person typed.
 
 These are **platform calls**, not agent tools: they do not go through an agent's tool selection nor
 through a governed action, exactly like the platform's writes to Jira or GitHub. The workflow already
 decided them (a state mirrored, a status comment, a delivered item closed after its review stage); an
-approval per status comment would put a person in front of every transition for nothing. They are
+approval per status comment would put a person in front of every transition for nothing. A plugin's are
 audited instead: each write calls `audit(tool, details)` (the API records it in the organisation's
 audit trail, in its own transaction, since the write has happened whatever the caller's transaction
 does next).
 
 Every answer is checked against the profile's output schema, and is third-party data: a webhook's
 events give only a kind, a key and a delivery id, and the item is re-read with `tracker_fetch_item`
-before anything acts on it (`tranibor_api.routers.webhooks.plugin_webhook`).
+before anything acts on it (`tranibor_api.routers.webhooks`).
 """
 
 from __future__ import annotations
@@ -65,21 +69,31 @@ def action_key(tool: str, *parts: str) -> str:
     return f"platform:{digest}"
 
 
-class PluginTracker:
-    """A plugin server that serves the tracker profile, as a `TrackerAdapter`."""
+class ProfileTracker:
+    """A server that serves the tracker profile, as a `TrackerAdapter`.
+
+    `service` names it in an error, `kind` in an item's `fields.tracker`; `identity` is what a log line and
+    an audit entry say of it, and `log_name` the family of those log lines."""
 
     #: The items live in the server's system (ServiceNow…): Tranibor reflects them.
     owns_items = True
 
-    def __init__(self, client: ToolClient, plugin: str, server: str, *, audit: Audit | None = None) -> None:
+    def __init__(
+        self,
+        client: ToolClient,
+        *,
+        service: str,
+        kind: str,
+        identity: Mapping[str, str],
+        log_name: str = "tracker.profile",
+        audit: Audit | None = None,
+    ) -> None:
         self.client = client
-        self.plugin = plugin
-        self.server = server
+        self.service = service
+        self.kind = kind
+        self.identity = dict(identity)
+        self.log_name = log_name
         self._audit = audit
-
-    @property
-    def service(self) -> str:
-        return f"plugin:{self.plugin}/{self.server}"
 
     # -- the call ------------------------------------------------------------------------------------
 
@@ -109,12 +123,12 @@ class PluginTracker:
 
     async def _write(self, tool: str, arguments: dict[str, Any], details: dict[str, Any]) -> dict[str, Any]:
         answer = await self._call(tool, arguments)
-        log.info("tracker.plugin.write", plugin=self.plugin, server=self.server, tool=tool, **details)
+        log.info(f"{self.log_name}.write", **self.identity, tool=tool, **details)
         if self._audit is not None:
             try:
-                await self._audit(tool, {**details, "plugin": self.plugin, "server": self.server})
+                await self._audit(tool, {**details, **self.identity})
             except Exception as exc:  # the write happened: a failed audit entry is said, not raised
-                log.error("tracker.plugin.audit_failed", tool=tool, error=str(exc))
+                log.error(f"{self.log_name}.audit_failed", tool=tool, error=str(exc))
         return answer
 
     # -- reads ---------------------------------------------------------------------------------------
@@ -135,7 +149,7 @@ class PluginTracker:
         ]
         raw_fields = {str(k): v for k, v in dict(found.get("fields") or {}).items() if k != TRACKER_FIELD}
         # A forge's server (a Forgejo one) names its assignees' ids and their instance (ADR 0247 §8).
-        assignee_ids, assignee_forge = from_plugin(found, self.server)
+        assignee_ids, assignee_forge = from_plugin(found, self.kind)
         return WorkItemData(
             key=key,
             title=found["title"],
@@ -152,11 +166,11 @@ class PluginTracker:
             updated_at=found.get("updated_at"),
             closed_at=found.get("closed_at"),
             # The server's `author` and `fields`, carried as a Jira ticket's are (S51-04): the work
-            # item keeps them under `fields.tracker`, the server's name as their `kind`.
+            # item keeps them under `fields.tracker`, with this tracker's `kind`.
             fields={
                 **raw_fields,
                 TRACKER_FIELD: tracker_block(
-                    kind=self.server,
+                    kind=self.kind,
                     key=key,
                     reporter=named_person(found.get("author")),
                     creator=named_person(None),
@@ -229,18 +243,19 @@ class PluginTracker:
 
     async def link(self, a: str, b: str, relation: Literal["origin", "duplicate", "blocks"]) -> None:
         """Not in the profile: the server's system may have no links. Said, not failed."""
-        log.info("tracker.plugin.link_skipped", plugin=self.plugin, server=self.server, a=a, b=b)
+        log.info(f"{self.log_name}.link_skipped", **self.identity, a=a, b=b)
 
     async def set_fields(self, key: str, fields: dict[str, Any]) -> None:
         """Not in the profile (the cost, size and risk fields Tranibor writes to Jira): the status
         comment carries them. A field write is an agent's governed operation of the server."""
-        log.debug("tracker.plugin.fields_skipped", plugin=self.plugin, server=self.server, key=key)
+        log.debug(f"{self.log_name}.fields_skipped", **self.identity, key=key)
 
     # -- what the protocol asks of a tracker that verifies its own webhooks ---------------------------
 
     def parse_webhook(self, headers: Mapping[str, str], body: bytes) -> list[InboundEvent]:
-        """A plugin tracker's deliveries are verified by its server (`parse_event`, async), at
-        `POST /webhooks/plugins/{org}/{plugin}/{server}`: nothing is parsed here."""
+        """A delivery is verified by the server (`parse_event`, async), at
+        `POST /webhooks/plugins/{org}/{plugin}/{server}` or `POST /webhooks/trackers/{project_id}`:
+        nothing is parsed here."""
         return []
 
     def verify_webhook(self, headers: Mapping[str, str], body: bytes) -> bool:
@@ -255,6 +270,22 @@ class PluginTracker:
         served = {t.name for t in await lister()}
         missing = sorted(set(TRACKER_PROFILE) - served)
         return {"ok": not missing, "server": self.service, **({"missing": missing} if missing else {})}
+
+
+class PluginTracker(ProfileTracker):
+    """A plugin's server, run by the platform, that serves the tracker profile."""
+
+    def __init__(self, client: ToolClient, plugin: str, server: str, *, audit: Audit | None = None) -> None:
+        super().__init__(
+            client,
+            service=f"plugin:{plugin}/{server}",
+            kind=server,
+            identity={"plugin": plugin, "server": server},
+            log_name="tracker.plugin",
+            audit=audit,
+        )
+        self.plugin = plugin
+        self.server = server
 
 
 def _marker(marker: str) -> str:
@@ -276,4 +307,4 @@ def _text(result: dict[str, Any]) -> str:
     )
 
 
-__all__ = ["CLOSE_NOTES", "PROFILE_SCHEMA", "PluginTracker", "action_key"]
+__all__ = ["CLOSE_NOTES", "PROFILE_SCHEMA", "PluginTracker", "ProfileTracker", "action_key"]

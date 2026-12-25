@@ -10522,6 +10522,29 @@ paths:
         "202": { description: Accepted, content: { application/json: { schema: { $ref: "#/components/schemas/WebhookAck" } } } }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /webhooks/trackers/{project_id}:
+    parameters:
+      - { name: project_id, in: path, required: true, schema: { type: string, maxLength: 64 } }
+    post:
+      tags: [webhooks]
+      security: []
+      operationId: trackerProfileWebhook
+      summary: An in-house tool that is a project's tracker announces a change
+      description: >-
+        A delivery for a project whose tracker connector is `tracker-profile`: a tool that serves the tracker profile
+        itself (`plugin-tracker-profile.schema.json`) at the connector's URL (ADR 0378). The core forwards the body and
+        the headers (without `Authorization` nor cookies) to the tool's `tracker_parse_event`; the tool verifies its own
+        signature and returns normalised events, which the core de-duplicates on their `delivery_id` and acts on, in this
+        project only, after re-reading each item with `tracker_fetch_item`. 401 when the tool does not recognise the
+        delivery; 404 when the project does not exist, is archived or has another tracker; 502 when the tool cannot be
+        asked, for the sender to deliver again.
+      requestBody: { required: true, content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+      responses:
+        "202": { description: Accepted, content: { application/json: { schema: { $ref: "#/components/schemas/WebhookAck" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "413": { description: The body is over 256 KiB }
+        "502": { description: The tool could not be asked, content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
   /webhooks/triggers/{org}/{project}/{name}:
     parameters:
       - { $ref: "#/components/parameters/Org" }
@@ -11284,6 +11307,13 @@ paths:
           required: false
           description: Fills `{{org}}`; by default the caller's only organisation.
           schema: { type: string }
+        - name: project
+          in: query
+          required: false
+          description: >-
+            The id of the project being set up, for a URL that names one (`{{tracker_webhook_url}}`, ADR 0378); without
+            it, the URL says where the id goes.
+          schema: { type: string, pattern: "^[A-Za-z0-9-]{1,64}$" }
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Procedure" } } } }
         "401": { $ref: "#/components/responses/Unauthorized" }

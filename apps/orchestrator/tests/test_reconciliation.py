@@ -459,3 +459,96 @@ async def test_a_plugin_tracker_s_poll_starts_only_agent_ready_or_a_start_rule(s
             await session.execute(select(WorkItem.tracker_key).where(WorkItem.tracker_key.like("INC%")))
         ).scalars()
         assert sorted(keys) == ["INC0001"]
+
+
+async def test_a_tool_s_own_tracker_is_polled_by_the_workers_under_the_organisation_s_allowlist(
+    setup: Fixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """ADR 0378: the workers build the connector with the organisation's egress policy, checked as the
+    workers' (a rule opened to the API alone refuses the poll), and a candidate starts only on
+    `agent-ready` or a start rule."""
+    import httpx
+    from sqlalchemy import select
+    from tranibor_adapters import AdapterSet, build, registry, resolved_configuration
+    from tranibor_adapters.errors import UpstreamError
+    from tranibor_adapters.fakes.plugin_tracker import FakePluginTrackerServer
+    from tranibor_adapters.tracker import tracker_profile
+    from tranibor_api.config import reset_settings_cache
+    from tranibor_api.db.models import Connector, OrgEgressRule, Project
+    from tranibor_api.db.session import session_scope
+    from tranibor_contracts import ProjectConfig
+    from tranibor_orchestrator.activities.base import load_project
+
+    server = FakePluginTrackerServer(token="t0k")
+    server.add("ACME-1", "Export fails", labels=["agent-ready"])
+    server.add("ACME-2", "A wish")
+    pair = ("tracker", tracker_profile.TYPE)
+    monkeypatch.setattr(registry, "BUILT_UNDER_FAKES", registry.BUILT_UNDER_FAKES | {pair})
+    monkeypatch.setattr(tracker_profile, "TRANSPORT", httpx.MockTransport(server._handle))
+    monkeypatch.setenv("CONNECTOR_TRACKER_TOKEN", "t0k")
+    monkeypatch.setenv("TRANIBOR_EGRESS_MODE", "enforce")
+    reset_settings_cache()
+    config = ProjectConfig.model_validate({"slug": setup.project_slug, "org": "northwind"})
+    given: list[dict[str, Any]] = []
+    fakes = AdapterSet.fakes()
+
+    def from_connectors(specs: dict[str, dict[str, Any]]) -> AdapterSet:
+        given.append(specs["tracker"])  # under fakes, the set ignores what it is given
+        return fakes
+
+    monkeypatch.setattr(AdapterSet, "from_connectors", from_connectors)
+
+    async def the_tracker(session: Any, project_id: str) -> Any:
+        """The tracker the workers build from what `load_project` gives them."""
+        await load_project(session, project_id)
+        spec = given[-1]
+        return build(
+            *pair,
+            resolved_configuration(
+                *pair, spec["config"], spec["secret_refs"], None, preresolved=spec["resolved"]
+            ),
+        )
+
+    async with session_scope(orgs="*") as session:
+        project = await session.get(Project, setup.project_id)
+        assert project is not None
+        for row in (
+            await session.execute(
+                select(Connector).where(Connector.project_id == project.id, Connector.kind == "tracker")
+            )
+        ).scalars():
+            await session.delete(row)
+        await session.flush()
+        session.add(
+            Connector(
+                project_id=project.id,
+                kind="tracker",
+                type=tracker_profile.TYPE,
+                config={"url": "https://tracker.example.com/api/projects/ACME/tracker/mcp"},
+                secret_refs={"token": "env:CONNECTOR_TRACKER_TOKEN"},
+            )
+        )
+        rule = OrgEgressRule(
+            org_id=project.org_id,
+            host="tracker.example.com",
+            ports=[443],
+            used_by=["api"],
+            status="allowed",
+            reason="the tool",
+        )
+        session.add(rule)
+        await session.flush()
+        closed = await the_tracker(session, project.id)
+        with pytest.raises(UpstreamError, match="workers"):
+            await closed.list_candidates(config)
+        assert server.requests == []
+        rule.used_by = ["api", "workers"]
+        await session.flush()
+        opened = await the_tracker(session, project.id)
+        assert await opened.list_candidates(config) == ["ACME-1", "ACME-2"]
+
+    clear_fake_signals()
+    setup.adapters.tracker = opened
+    polled = await tracker_activities.reconcile_tracker({"project_slug": setup.project_slug})
+    assert polled["created"] == polled["started"] == ["ACME-1"], polled
+    assert polled["skipped"] == ["ACME-2"], "a returned key alone starts nothing"

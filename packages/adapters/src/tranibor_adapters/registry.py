@@ -311,7 +311,8 @@ def account_of(kind: str, type_name: str, config: dict[str, Any] | None) -> str 
 
     Never a secret: a Jira email, an MCP `basic` username, the OAuth client of an MCP connector signed in
     with `oauth_client_credentials` (a client id is an identifier, RFC 6749 §2.2), a plugin's server.
-    `None` when the configuration names none (a GitHub App installation, a GitLab or a bearer token): the
+    `None` when the configuration names none (a GitHub App installation, a GitLab or a bearer token, a tool
+    that serves the tracker profile): the
     console then says which credential it is instead."""
     cfg = config or {}
     if type_name in {"jira", "confluence"}:

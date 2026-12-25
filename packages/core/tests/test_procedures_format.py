@@ -59,6 +59,19 @@ def _ctx() -> Context:
     return Context(api_url="https://api.example.test/", public_url="https://console.example.test", org="acme")
 
 
+def test_a_project_s_webhook_url_holds_its_id_or_says_where_it_goes() -> None:
+    """ADR 0378: the URL names a project; a page that is about none keeps the place to fill in."""
+    from dataclasses import replace
+
+    text = GOOD.replace("{{webhook_url:github}}", "{{tracker_webhook_url}}").replace(
+        '"webhook_url:github"', "tracker_webhook_url"
+    )
+    proc = core.parse(text)
+    route = "https://api.example.test/api/v1/webhooks/trackers/"
+    assert core.values_of(proc, _ctx())["tracker_webhook_url"] == f"{route}<project id>"
+    assert core.values_of(proc, replace(_ctx(), project="p-1"))["tracker_webhook_url"] == f"{route}p-1"
+
+
 def test_the_shipped_files_are_all_valid_and_named_after_their_id() -> None:
     assert SHIPPED, "no procedure ships with the platform"
     catalogue = core.load()

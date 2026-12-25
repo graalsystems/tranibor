@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import NewProjectPage from "@/app/projects/new/page";
 import { api } from "@/lib/api";
@@ -161,6 +161,43 @@ describe("the project creation wizard (S23-06)", () => {
 });
 
 describe("an external tracker is set up in the wizard, its secrets included (ADR 0228)", () => {
+  it("offers a custom tracker, and asks for its address before the project is made (ADR 0378)", async () => {
+    vi.mocked(api.connectorTypes).mockResolvedValue([
+      {
+        kind: "tracker",
+        type: "tracker-profile",
+        display: "Custom tracker (tracker profile)",
+        config_schema: { type: "object", required: ["url"], properties: { url: { type: "string", title: "Address" } } },
+        secret_fields: ["token"],
+      },
+    ] as never);
+    ouvrir();
+    fireEvent.click(screen.getByLabelText(/no code repository/));
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    fireEvent.change(screen.getByLabelText("Identifier (slug)"), { target: { value: "acme" } });
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    const choice = screen.getByLabelText("Tracker (where tickets come from)");
+    expect(within(choice).getByRole("option", { name: "Custom tracker (your own tool)" })).toBeInTheDocument();
+    fireEvent.change(choice, { target: { value: "tracker-profile" } });
+
+    await screen.findByTestId("tracker-settings");
+    expect(await screen.findByRole("button", { name: "Next" })).toBeDisabled();
+    const url = "https://tracker.example.com/api/projects/ACME/tracker/mcp";
+    fireEvent.change(screen.getByLabelText(/Address/), { target: { value: url } });
+    fireEvent.change(screen.getByLabelText("token value"), { target: { value: "t0k" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByTestId("tracker-settings-kept")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    fireEvent.click(screen.getByRole("button", { name: "Create" }));
+    await waitFor(() =>
+      expect(api.putConnector).toHaveBeenLastCalledWith(
+        "p1",
+        "tracker",
+        expect.objectContaining({ type: "tracker-profile", config: { url }, secret_values: { token: "t0k" } }),
+      ),
+    );
+  });
+
   it("waits for ServiceNow's settings, then writes them and the sealed secret with the project", async () => {
     vi.mocked(api.connectorTypes).mockResolvedValue([
       {

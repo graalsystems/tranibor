@@ -56,6 +56,7 @@ describe("the icon of a connector (S40-03b)", () => {
     expect(connectorIconOf("tracker", "plugin").kind).toBe("lucide");
     // ServiceNow has no mark vendored here: the tracker's icon (ADR 0228).
     expect(connectorIconOf("tracker", "servicenow")).toEqual(connectorIconOf("tracker", "anything"));
+    expect(connectorIconOf("tracker", "tracker-profile")).toEqual(connectorIconOf("tracker", "anything"));
     expect(connectorIconOf("gateway", "litellm")).toEqual(connectorIconOf("gateway", "anything"));
     expect(connectorIconOf("brand-new-kind", "x").kind).toBe("lucide");
     expect(connectorIconOf("documents", "web")).not.toEqual(connectorIconOf("documents", "anything"));

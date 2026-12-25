@@ -939,6 +939,32 @@ ADR 0093 and 0096); a project picks this tracker or the plugin's `tracker/plugin
   workflow's end on a live instance, and any of this by a test. Knowledge articles, configuration items, similar
   incidents and a reply the caller reads are not part of it: they stay the plugin's governed tools.
 
+## Your own ticketing tool, as the board (ADR 0378)
+
+A tool of your own is a project's tracker, like Jira, when it serves the **tracker profile** itself: eight
+tools over MCP, whose arguments and answers are in
+[plugins.md](plugins.md#the-tracker-profile). Connector **Tracker**, type **Custom tracker**
+(`tracker-profile`). No plugin, no image to run. The setup is the procedure `connector.tracker.tracker-profile`
+(`docs/procedures/`).
+
+- **Where.** `url`, the MCP address of ONE project of the tool. Two projects of an organisation follow two
+  projects of the tool with two addresses.
+- **Credential.** `token`, sealed, sent as `Authorization: Bearer`. The work item's timeline says a write was
+  made as the connector's credential: a bearer token names no account.
+- **The network.** The tool's host and port must be open to the organisation, for the API **and** the workers
+  (**Admin › Network**); **Test** checks both. `http` is accepted, for a tool in the same cluster. A redirect
+  is refused.
+- **Inbound.** The tool posts to `<api_url>/api/v1/webhooks/trackers/<project id>` whatever it likes, signed
+  its own way: its `tracker_parse_event` says whether the delivery is its own and which items changed, and
+  Tranibor re-reads each one. `401`: not recognised; `404`: no such project, an archived one, or another
+  tracker; `413`: over 256 KiB; `502`: the tool could not be asked, deliver again.
+- **What starts.** An item created with the label `agent-ready`, or that a start rule matches. The poll reads
+  `tracker_list_candidates` every minute and asks the same of each key.
+- **Limits, said plainly.** Proven against an in-memory server that speaks MCP; **no real tool has run it
+  yet**. The profile has no link and no field to write: the cost, the size and the risk stay in the status
+  comment. An item closed in the tool does not end its work item. One that comes back after its work item ended
+  starts a new pass only when the tool announces it as `tracker.item.created`, with `agent-ready`.
+
 ## Your organisation's MCP gateway (ADR 0105)
 
 Some MCP servers cannot be called directly: they need hosting, or OAuth, or their credential must

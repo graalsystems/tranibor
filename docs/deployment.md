@@ -4179,7 +4179,10 @@ Jenkins (`…/api/v1/webhooks/jenkins`, the secret in `X-Tranibor-Secret` or `?t
 `webhook_secret` is accepted too, and then routes to that connector's projects only, ADR 0228) and **Tekton since
 0.10.1**: Tekton's CloudEvents sink is configured by URL and cannot add a header, so the secret goes in
 the sink URL, `…/api/v1/webhooks/tekton?token=<secret>` (the former spelling was removed in 0.24.0,
-see "Upgrading to 0.24"). On any deployed instance (`staging` or `prod`, or any instance served over https whatever its
+see "Upgrading to 0.24"). A tool that serves the tracker profile itself
+(`…/api/v1/webhooks/trackers/<project id>`, [ADR
+0378](adr/0378-an-in-house-tool-is-a-project-s-tracker-by-serving-the-tracker-profile-at-its-url.md)) uses none of
+these: it verifies its own deliveries, as a plugin's server does. On any deployed instance (`staging` or `prod`, or any instance served over https whatever its
 `TRANIBOR_ENV`), an unsigned GitHub or Tekton webhook, whose secret is not configured, is refused with a 401;
 only a local http instance accepts it.
 
@@ -5925,9 +5928,9 @@ FQDN rule. The deploy repository sets `global.egress.enabled` and `runner.egress
 ### Rate limits on sign-in and webhooks
 
 The routes without a principal are rate-limited: sign-in (`/api/v1/auth/*`) and every webhook under
-`/api/v1/webhooks/` (GitHub, Tekton, Argo CD, Alertmanager, Jira, GitLab, Azure DevOps, and the plugin tracker route
-`POST /api/v1/webhooks/plugins/{org}/{plugin}/{server}`, whose deliveries come from outside providers
-through the ingress). Past `TRANIBOR_RATE_LIMIT_PER_MINUTE` requests (600 by default; 0 switches it
+`/api/v1/webhooks/` (GitHub, Tekton, Argo CD, Alertmanager, Jira, GitLab, Azure DevOps, and the tracker routes
+`POST /api/v1/webhooks/plugins/{org}/{plugin}/{server}` and `POST /api/v1/webhooks/trackers/{project_id}`, whose
+deliveries come from outside providers through the ingress). Past `TRANIBOR_RATE_LIMIT_PER_MINUTE` requests (600 by default; 0 switches it
 off) in a sliding minute from one client, the API answers `429` with `Retry-After`. Authenticated routes
 are bounded by their principal, not here.
 

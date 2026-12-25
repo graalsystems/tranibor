@@ -40,7 +40,7 @@ from tranibor_api.services import (
 from tranibor_api.services import work_item_workflow as _workflow_du_ticket
 from tranibor_api.services.definitions import ceiling_of
 from tranibor_api.services.github_app import pin_for_runtime
-from tranibor_api.services.plugin_tracker import pin_plugin_tracker
+from tranibor_api.services.tracker_runtime import pin_tracker
 from tranibor_contracts import (
     DIFF_ARTIFACT,
     ArtifactDisplay,
@@ -180,12 +180,13 @@ async def load_project(session: AsyncSession, project_id: str) -> ProjectBundle:
     # A connector that names no repository takes its project's (ADR 0298), here as everywhere it is read.
     used = {c.kind: with_project_repository(c.kind, c.type, c.config, project.config) for c in connectors}
     configs = {
-        c.kind: await pin_plugin_tracker(
+        c.kind: await pin_tracker(
             session,
             project.org_id,
             c.kind,
             c.type,
             await pin_for_runtime(session, project.org_id, c.kind, c.type, used[c.kind]),
+            family="workers",
         )
         for c in connectors
     }

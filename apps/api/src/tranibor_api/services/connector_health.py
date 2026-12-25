@@ -35,7 +35,7 @@ async def adapter_of(session: AsyncSession, project: Project, row: Connector, us
     installation this organisation did not claim is refused, never discovered (ADR 0073)."""
     from tranibor_adapters import build
 
-    from .plugin_tracker import pin_plugin_tracker
+    from .tracker_runtime import pin_tracker
 
     org_id = project.org_id
     pinned = await pin_for_runtime(session, org_id, row.kind, row.type, used)
@@ -44,7 +44,7 @@ async def adapter_of(session: AsyncSession, project: Project, row: Connector, us
     config = await resolved_configuration(
         session, org_id, row.kind, row.type, pinned, row.secret_refs, row.secret_ref
     )
-    return build(row.kind, row.type, await pin_plugin_tracker(session, org_id, row.kind, row.type, config))
+    return build(row.kind, row.type, await pin_tracker(session, org_id, row.kind, row.type, config))
 
 
 async def _other_repositories(

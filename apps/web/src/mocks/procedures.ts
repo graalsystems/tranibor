@@ -123,7 +123,9 @@ export function proceduresApi(method: string, path: string): unknown {
   if (one) {
     const found = procedures().find((p) => p.id === decodeURIComponent(one[1]!));
     if (!found) throw new ApiError(404, { title: "Not found" });
-    return structuredClone(found);
+    // The URL that names a project (ADR 0378): the caller's, when it says which one it sets up.
+    const project = new URLSearchParams(query).get("project");
+    return JSON.parse(JSON.stringify(found).replaceAll("<project id>", project || "<project id>")) as Procedure;
   }
   return undefined;
 }
