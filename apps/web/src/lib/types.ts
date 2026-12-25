@@ -418,6 +418,10 @@ export type {
   DataPolicyVerdict,
   ModelFilter,
   UsableModel,
+  ModelAvailability,
+  ModelRequest,
+  ModelRequestCreate,
+  ModelRequestPage,
 } from "@tranibor/contracts/api";
 
 /** One revision of a named output of a work item (ADR 0049). */

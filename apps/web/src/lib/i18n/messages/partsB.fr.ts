@@ -908,6 +908,55 @@ export const partsB: Record<keyof typeof english, string> = {
   "partsB.libraryModels.detail.price.cached": "Entrée en cache, par million de jetons", // lang: fr-ok
   "partsB.libraryModels.detail.provider.model": "Modèle chez son éditeur", // lang: fr-ok
   "partsB.libraryModels.detail.provider.upstream": "Appelé en amont", // lang: fr-ok
+  "partsB.libraryModelRequests.col.state": "État", // lang: fr-ok
+  "partsB.libraryModelRequests.col.project": "Projet", // lang: fr-ok
+  "partsB.libraryModelRequests.col.asked": "Demandé le, et pourquoi", // lang: fr-ok
+  "partsB.libraryModelRequests.col.status": "Statut", // lang: fr-ok
+  "partsB.libraryModelRequests.col.answer": "Réponse", // lang: fr-ok
+  "partsB.libraryModelRequests.filter.state": "État", // lang: fr-ok
+  "partsB.libraryModelRequests.filter.stateAll": "Tous les états", // lang: fr-ok
+  "partsB.libraryModelRequests.noneUsable": "Aucun modèle n'est utilisable ici. Affichez tous les états pour en trouver un à demander.", // lang: fr-ok
+  "partsB.libraryModelRequests.project.context": "Projet", // lang: fr-ok
+  "partsB.libraryModelRequests.project.none": "Aucun projet", // lang: fr-ok
+  "partsB.libraryModelRequests.state.usable": "Utilisable", // lang: fr-ok
+  "partsB.libraryModelRequests.state.on_request": "Sur demande", // lang: fr-ok
+  "partsB.libraryModelRequests.state.refused_by_data": "Refusé par la politique de données", // lang: fr-ok
+  "partsB.libraryModelRequests.state.unavailable": "Indisponible", // lang: fr-ok
+  "partsB.libraryModelRequests.granted": "Accordé à ce projet", // lang: fr-ok
+  "partsB.libraryModelRequests.asked": "Une demande est en attente", // lang: fr-ok
+  "partsB.libraryModelRequests.band.usable": "Vous pouvez donner ce modèle à un agent.", // lang: fr-ok
+  "partsB.libraryModelRequests.band.on_request": "Ce modèle n'est pas activé ici. Il se demande, un projet à la fois.", // lang: fr-ok
+  "partsB.libraryModelRequests.band.refused_by_data": "La politique de données n'autorise pas ce modèle pour les données que ce projet atteint.", // lang: fr-ok
+  "partsB.libraryModelRequests.band.unavailable": "Ce modèle ne peut pas fonctionner pour le moment.", // lang: fr-ok
+  "partsB.libraryModelRequests.band.granted": "Il est accordé à ce projet, pas à toute l'organisation.", // lang: fr-ok
+  "partsB.libraryModelRequests.notRequestable": "Il ne peut pas être demandé.", // lang: fr-ok
+  "partsB.libraryModelRequests.ask": "Demander ce modèle", // lang: fr-ok
+  "partsB.libraryModelRequests.withdraw": "Retirer", // lang: fr-ok
+  "partsB.libraryModelRequests.pending.yours": "Votre demande attend un administrateur. Projet :", // lang: fr-ok
+  "partsB.libraryModelRequests.pending.others": "Une demande pour ce modèle dans ce projet attend déjà un administrateur.", // lang: fr-ok
+  "partsB.libraryModelRequests.dialog.project": "Pour quel projet", // lang: fr-ok
+  "partsB.libraryModelRequests.dialog.choose": "Choisissez un projet", // lang: fr-ok
+  "partsB.libraryModelRequests.dialog.reason": "Pourquoi vous en avez besoin", // lang: fr-ok
+  "partsB.libraryModelRequests.dialog.reasonHint": "L'administrateur le lit. 500 caractères au plus.", // lang: fr-ok
+  "partsB.libraryModelRequests.dialog.cancel": "Annuler", // lang: fr-ok
+  "partsB.libraryModelRequests.dialog.send": "Envoyer la demande", // lang: fr-ok
+  "partsB.libraryModelRequests.error.tooMany": "Vous avez déjà trop de demandes en attente (20 au plus). Retirez-en une, ou attendez une réponse.", // lang: fr-ok
+  "partsB.libraryModelRequests.error.forbidden": "Vous ne pouvez pas faire cela dans ce projet : il faut en être membre.", // lang: fr-ok
+  "partsB.libraryModelRequests.error.conflict": "Ce modèle ne peut pas être demandé dans ce projet.", // lang: fr-ok
+  "partsB.libraryModelRequests.error.notPending": "Cette demande n'est plus en attente.", // lang: fr-ok
+  "partsB.libraryModelRequests.error.send": "La demande n'a pas pu être envoyée.", // lang: fr-ok
+  "partsB.libraryModelRequests.error.withdraw": "La demande n'a pas pu être retirée.", // lang: fr-ok
+  "partsB.libraryModelRequests.mine.title": "Mes demandes", // lang: fr-ok
+  "partsB.libraryModelRequests.mine.reading": "Lecture de vos demandes…", // lang: fr-ok
+  "partsB.libraryModelRequests.mine.empty": "Vous n'avez demandé aucun modèle.", // lang: fr-ok
+  "partsB.libraryModelRequests.mine.error": "Vos demandes n'ont pas pu être lues.", // lang: fr-ok
+  "partsB.libraryModelRequests.mine.search": "Rechercher dans vos demandes", // lang: fr-ok
+  "partsB.libraryModelRequests.status.pending": "En attente", // lang: fr-ok
+  "partsB.libraryModelRequests.status.approved": "Approuvée", // lang: fr-ok
+  "partsB.libraryModelRequests.status.refused": "Refusée", // lang: fr-ok
+  "partsB.libraryModelRequests.status.withdrawn": "Retirée", // lang: fr-ok
+  "partsB.libraryModelRequests.scope.project": "Pour le projet", // lang: fr-ok
+  "partsB.libraryModelRequests.scope.organisation": "Pour toute l'organisation", // lang: fr-ok
   "partsB.dataClasses.sentence.any": "Tout modèle", // lang: fr-ok
   "partsB.dataClasses.sentence.model": "Un modèle", // lang: fr-ok
   "partsB.dataClasses.sentence.tag": "étiqueté {tag}", // lang: fr-ok

@@ -8,7 +8,7 @@
 import { modelLabelParts } from "@/components/model-label";
 import { providerMark } from "@/components/provider-logo";
 import { entryModel, type ResolvedModel } from "@/lib/model-resolution";
-import type { DataClass, UsableModel } from "@/lib/types";
+import type { DataClass, ModelAvailability, UsableModel } from "@/lib/types";
 
 /** The classes of data a model may be used for, from the least to the most sensitive (ADR 0351). */
 export const DATA_CLASSES: readonly DataClass[] = ["public", "internal", "secret"];
@@ -22,8 +22,9 @@ export type Modality = (typeof MODALITIES)[number];
  * a reverse proxy may rewrite an encoded slash (`%2F`) in a path: each segment is encoded on its own and the
  * slashes stay, which the catch-all route `/library/models/[...name]` reads back with `modelNameOf`.
  */
-export function modelHref(modelName: string): string {
-  return `/library/models/${modelName.split("/").map(encodeURIComponent).join("/")}`;
+export function modelHref(modelName: string, project = ""): string {
+  const path = `/library/models/${modelName.split("/").map(encodeURIComponent).join("/")}`;
+  return project ? `${path}?project=${encodeURIComponent(project)}` : path;
 }
 
 /** The model's name from the segments of its address (still encoded, as the router hands them over). */
@@ -121,24 +122,38 @@ export const isFree = (model: UsableModel): boolean => model.free === true;
 
 export type PriceFilter = "free" | "paid";
 
+/** The states a model may have for a context (ADR 0384, S106-44), in the order the filter offers them. */
+export const MODEL_STATES: readonly ModelAvailability[] = ["usable", "on_request", "refused_by_data", "unavailable"];
+export type StateFilter = ModelAvailability | "all";
+
+/** A model an API names no state for is one it serves as usable. */
+export const stateOf = (model: UsableModel): ModelAvailability => model.availability ?? "usable";
+
 /** The filters of the list, kept in the address: each is empty when it does not narrow. */
 export interface ModelFilters {
   vendor: string;
   reads: string;
   price: PriceFilter | "";
   dataClass: DataClass | "";
+  /** The state shown: `usable` unless the address says otherwise (ADR 0384 §1). */
+  state: StateFilter;
+  /** The project that sets the context the states are answered for; empty: none. */
+  project: string;
 }
 
-export const NO_FILTERS: ModelFilters = { vendor: "", reads: "", price: "", dataClass: "" };
+export const NO_FILTERS: ModelFilters = { vendor: "", reads: "", price: "", dataClass: "", state: "usable", project: "" };
 
 export function filtersOf(query: { get(name: string): string | null }): ModelFilters {
   const price = query.get("price");
   const dataClass = query.get("class");
+  const state = query.get("state");
   return {
     vendor: query.get("vendor") ?? "",
     reads: query.get("reads") ?? "",
     price: price === "free" || price === "paid" ? price : "",
     dataClass: DATA_CLASSES.find((c) => c === dataClass) ?? "",
+    state: state === "all" ? "all" : (MODEL_STATES.find((s) => s === state) ?? "usable"),
+    project: query.get("project") ?? "",
   };
 }
 
@@ -148,12 +163,15 @@ export function modelsListHref(filters: Partial<ModelFilters>): string {
   if (filters.reads) params.set("reads", filters.reads);
   if (filters.price) params.set("price", filters.price);
   if (filters.dataClass) params.set("class", filters.dataClass);
+  if (filters.state && filters.state !== "usable") params.set("state", filters.state);
+  if (filters.project) params.set("project", filters.project);
   const text = params.toString();
   return text ? `/library/models?${text}` : "/library/models";
 }
 
 /** Whether a model passes every filter that is set. A fact the API did not send satisfies no filter on it. */
 export function matchesFilters(model: UsableModel, filters: ModelFilters): boolean {
+  if (filters.state !== "all" && stateOf(model) !== filters.state) return false;
   if (filters.vendor && vendorLabel(model) !== filters.vendor) return false;
   if (filters.reads && !(modalitiesOf(model.input_modalities) ?? []).includes(filters.reads)) return false;
   if (filters.price === "free" && !isFree(model)) return false;
