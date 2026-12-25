@@ -16,6 +16,9 @@ under test (a confused deputy, replayable elsewhere). Nothing but `initialize` a
 `tools/call`, ever. A refusal is an HTTP 401 or 403, or a JSON-RPC error. A listing with a tool at least means
 the server does not enforce identity; an empty listing proves nothing and passes, with a note. A server that
 cannot be asked (network, timeout, 5xx, an unreadable answer) is `ProbeFailure`: the caller does not open.
+
+A plugin's server is asked at its own Service, whose token it expects from the platform on every call: a
+request without that token is what it must refuse (S63-180).
 """
 
 from __future__ import annotations
@@ -93,7 +96,9 @@ async def check_identity(
         (FORGED_RS256, forged_token(settings.oidc_issuer, audience)),
         (FORGED_NONE, forged_token(settings.oidc_issuer, audience, signed=False)),
     ):
-        listing = await list_tools_with(url, settings, token=token, timeout_s=timeout_s)
+        listing = await list_tools_with(
+            url, settings, token=token, timeout_s=timeout_s, plugin_server=connector.plugin_server is not None
+        )
         attempts.append((sent, listing.status))
         if listing.refused:
             continue
