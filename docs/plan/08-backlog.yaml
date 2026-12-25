@@ -11058,6 +11058,17 @@ stories:
     depends_on: [S88-33]
     acceptance:
       - "The answers name as many documents as there are seats when enough documents rank; a second passage comes back only when there are fewer"
+  - id: S88-35
+    title: "feat(api, web): a reranking model may order a search's passages, off by default"
+    stream: S88
+    sprint: 6
+    priority: 6
+    size: M
+    depends_on: [S88-34]
+    acceptance:
+      - "With no model named, no call is made and a search answers as before"
+      - "A model the organisation does not admit for `rerank`, or for the class of one of the bases, is sent nothing"
+      - "A model that is unreachable, slow or answers in part changes no answer, and the log says why"
   - id: S104-00
     title: "docs(adr, plan): a code session opens a person's coding CLI on a project, under a key of its own, and hands a work item back"
     stream: S104

@@ -16738,6 +16738,7 @@ components:
             hit_at_1: { type: [number, "null"], description: "questions whose first hit is an expected document / questions" }
             section_recall: { type: [number, "null"], description: "questions whose expected section is found in the top k / questions that name a section; null when none does" }
             mode: { type: string }
+            reranked: { type: boolean, description: "a reranking model ordered every question's passages (ADR 0381): two runs compare only when both were, or neither" }
             ran_at: { type: string }
             passages: { type: integer, description: "how many passages the base holds when the eval ran (#3370): 0 means nothing can be found, so `recall` says nothing about the index's quality" }
             index_failed: { type: integer, description: "how many documents the index refused when the eval ran (status `index_failed`)" }
@@ -16884,6 +16885,7 @@ components:
         mode: { type: string, enum: [hybrid, full-text, in-process, external] }
         hits: { type: array, items: { $ref: "#/components/schemas/KnowledgeCitation" } }
         unavailable: { type: array, items: { type: string }, description: "slugs of the `external` bases whose index did not answer: their passages are missing from `hits`, which is not proof the knowledge is silent" }
+        reranked: { type: boolean, default: false, description: "a reranking model ordered the hits (ADR 0381); each `score` stays the fusion's, so it no longer decreases down the list" }
         lexical_only: { type: boolean, default: false, description: "the hits were ranked by their words alone, without the semantic ranking `mode` names (#2854): the query could not be embedded, or a base holds vectors another embedding model computed and waits for a reindex (`index.to_reindex` of the base)" }
     WorkflowIssue:
       type: object
@@ -18132,7 +18134,7 @@ components:
         enabled: { type: boolean }
         provider_name: { type: [string, "null"], description: "The declared provider that serves the model (ADR 0258 §5), distinct from its vendor (`provider`); null on an entry that has none yet, which runs through the organisation's gateway as before (ADR 0258 §5, amended)." }
         allowed_roles: { type: array, items: { type: string } }
-        usages: { type: array, items: { type: string, enum: [agent, embed, distill, eval, route, decide, ocr] } }
+        usages: { type: array, items: { type: string, enum: [agent, embed, distill, eval, route, decide, ocr, rerank] } }
         price_override: { oneOf: [{ $ref: "#/components/schemas/PriceOverride" }, { type: "null" }] }
         cache_multipliers: { oneOf: [{ $ref: "#/components/schemas/CacheMultipliers" }, { type: "null" }] }
         effective_cache_multipliers: { $ref: "#/components/schemas/EffectiveCacheMultipliers" }
@@ -18157,7 +18159,7 @@ components:
         enabled: { type: boolean, default: true }
         provider_name: { type: [string, "null"], description: "the declared provider that serves a model added by hand (ADR 0258 §5); null: it runs through the organisation's gateway as before" }
         allowed_roles: { type: array, items: { type: string } }
-        usages: { type: array, items: { type: string, enum: [agent, embed, distill, eval, route, decide, ocr] }, default: [agent] }
+        usages: { type: array, items: { type: string, enum: [agent, embed, distill, eval, route, decide, ocr, rerank] }, default: [agent] }
         price_override: { oneOf: [{ $ref: "#/components/schemas/PriceOverride" }, { type: "null" }] }
         cache_multipliers: { oneOf: [{ $ref: "#/components/schemas/CacheMultipliers" }, { type: "null" }] }
         max_usd_per_minute: { type: [number, "null"], exclusiveMinimum: 0 }
@@ -18170,7 +18172,7 @@ components:
         display_name: { type: [string, "null"], maxLength: 200 }
         enabled: { type: [boolean, "null"] }
         allowed_roles: { type: [array, "null"], items: { type: string } }
-        usages: { type: [array, "null"], items: { type: string, enum: [agent, embed, distill, eval, route, decide, ocr] } }
+        usages: { type: [array, "null"], items: { type: string, enum: [agent, embed, distill, eval, route, decide, ocr, rerank] } }
         price_override: { oneOf: [{ $ref: "#/components/schemas/PriceOverride" }, { type: "null" }] }
         cache_multipliers: { oneOf: [{ $ref: "#/components/schemas/CacheMultipliers" }, { type: "null" }] }
         clear_price_override: { type: boolean, default: false }

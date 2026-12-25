@@ -147,8 +147,10 @@ RUNTIME_BACKENDS: tuple[str, ...] = ("code", "prompt", "hosted")
 
 #: What a catalogue entry may serve (ADR 0060): `route` picks a work item's workflow (ADR 0116),
 #: `decide` answers a decision step's typed questions (ADR 0121), `ocr` reads a knowledge base's PDF pages
-#: that hold no text layer (ADR 0354; a vision model).
-USAGES: tuple[str, ...] = ("agent", "embed", "distill", "eval", "route", "decide", "ocr")
+#: that hold no text layer (ADR 0354; a vision model), `rerank` orders a search's passages (ADR 0381).
+USAGES: tuple[str, ...] = ("agent", "embed", "distill", "eval", "route", "decide", "ocr", "rerank")
+#: The `mode` LiteLLM gives a reranking model in `/model/info`: it scores passages and never chats.
+RERANK_MODE = "rerank"
 #: The `mode` LiteLLM gives a decision model in `/model/info` (`typesafe/*`, `laya/*`): it answers
 #: typed questions on `/v1/systemone` and never chats or calls a tool (ADR 0121).
 DECISION_MODE = "evaluation"

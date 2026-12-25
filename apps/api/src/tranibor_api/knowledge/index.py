@@ -33,7 +33,7 @@ from ..config import get_settings
 from ..db.models import KnowledgeBase, KnowledgeChunk, KnowledgeDocument
 from ..db.session import session_scope
 from ..logging import get_logger
-from . import offload, okf
+from . import offload, okf, rerank
 from .chunking import chunk
 from .embeddings import (
     Embedder,
@@ -47,6 +47,7 @@ from .embeddings import (
 from .language import DEFAULT as DEFAULT_LANGUAGE
 from .language import config_of, folded_sql, query_terms
 from .language import tokens as tokenize
+from .rerank import get_reranker
 from .states import READABLE_STATES
 from .terms import content_words
 
@@ -100,6 +101,8 @@ class SearchResult:
     #: The gateway could not embed the query, so the hits are ranked by their words alone: a caller
     #: that tells a person (or a model) what it found must say so (S63-112).
     lexical_only: bool = False
+    #: A reranking model ordered the hits (ADR 0381); off, refused or down, the order is the fusion's.
+    reranked: bool = False
     #: The `external` bases whose index did not answer (unreachable, too slow, circuit open, misconfigured):
     #: their passages are missing, which a caller that tells a person what it found must say (ADR 0291).
     unavailable: list[str] = field(default_factory=list)
@@ -321,6 +324,17 @@ def fuse(*rankings: list[str], k: int = RRF_K) -> list[tuple[str, float]]:
     return sorted(scores.items(), key=lambda item: (-item[1], item[0]))
 
 
+def _one_seat_each(
+    ordered: list[tuple[str, float]], documents: dict[str, str]
+) -> tuple[list[tuple[str, float]], set[str]]:
+    """These chunks with the best of each document ahead of the others, and which ones are ahead."""
+    best: dict[str, str] = {}
+    for key, _ in ordered:
+        best.setdefault(documents.get(key, key), key)
+    ahead = set(best.values())
+    return [i for i in ordered if i[0] in ahead] + [i for i in ordered if i[0] not in ahead], ahead
+
+
 def best_of(*rankings: list[str], k: int, documents: dict[str, str] | None = None) -> list[tuple[str, float]]:
     """The `k` best of the fusion, one per document (S88-34); the first of each ranking has a seat (S88-33).
 
@@ -333,13 +347,7 @@ def best_of(*rankings: list[str], k: int, documents: dict[str, str] | None = Non
     ranking only and fell behind chunks that merely share a word. Such a first takes the last seat of a chunk
     that is no ranking's first, unless its document is already seated. Below three seats the fusion stands:
     the seat would be the answer's."""
-    owner = documents or {}
-    fused = fuse(*rankings)
-    best: dict[str, str] = {}
-    for key, _ in fused:
-        best.setdefault(owner.get(key, key), key)
-    ahead = set(best.values())
-    seats = [item for item in fused if item[0] in ahead] + [item for item in fused if item[0] not in ahead]
+    seats, ahead = _one_seat_each(fuse(*rankings), documents or {})
     kept, rest = seats[:k], seats[k:]
     if k >= 3:
         firsts = {ranking[0] for ranking in rankings if ranking}
@@ -350,6 +358,43 @@ def best_of(*rankings: list[str], k: int, documents: dict[str, str] | None = Non
             kept.remove(given_up)
             kept.append(late)
     return sorted(kept, key=lambda item: (-item[1], item[0]))
+
+
+async def _reranked(
+    session: AsyncSession, bases: list[Any], query: str, rankings: list[list[str]], documents: dict[str, str]
+) -> list[tuple[str, float]] | None:
+    """The fusion's best passages in the order a reranking model gives them, one per document first (ADR
+    0381); `None` without such a model, or when it is refused, slow or down: the search then answers as it
+    does without one. The scores stay the fusion's."""
+    reranker = get_reranker()
+    fused = fuse(*rankings)
+    read = get_settings().knowledge_rerank_candidates
+    pool, rest = fused[:read], fused[read:]
+    if reranker is None or not pool:
+        return None
+    why = await rerank.refusal(session, bases, get_settings().knowledge_rerank_model)
+    if why is not None:
+        logger.warning("knowledge.search.rerank_refused", model=reranker.model, reason=why)
+        return None
+    rows = await session.execute(
+        select(KnowledgeChunk.id, KnowledgeChunk.text).where(KnowledgeChunk.id.in_([key for key, _ in pool]))
+    )
+    texts = {str(key): passage for key, passage in rows.tuples()}
+    pool = [item for item in pool if item[0] in texts]
+    try:
+        async with asyncio.timeout(get_settings().knowledge_rerank_timeout_s):
+            scores = await reranker.scores(query, [texts[key] for key, _ in pool])
+    except (httpx.HTTPError, KeyError, TypeError, ValueError, TimeoutError) as error:
+        logger.warning(
+            "knowledge.search.rerank_failed",
+            model=reranker.model,
+            error=str(error)[:300] or type(error).__name__,
+        )
+        return None
+    # `sorted` is stable: two passages of one score stay in the fusion's order.
+    order = sorted(range(len(pool)), key=lambda at: -scores[at])
+    # What the model did not read follows, in the fusion's order: a search may ask for more than that.
+    return _one_seat_each([pool[at] for at in order] + rest, documents)[0]
 
 
 async def _documents_of(session: AsyncSession, rankings: list[list[str]]) -> dict[str, str]:
@@ -647,7 +692,10 @@ async def search(
             # Their chunks were ranked by words alone: the search says so, as when the query is not embedded.
             logger.warning("knowledge.search.embedded_by_another_model", bases=stale, model=model)
             lexical_only = True
-    best = best_of(*rankings, k=max(1, min(k, 20)), documents=await _documents_of(session, rankings))
+    wanted = max(1, min(k, 20))
+    owners = await _documents_of(session, rankings)
+    reranked = await _reranked(session, list(by_id.values()), query, rankings, owners)
+    best = best_of(*rankings, k=wanted, documents=owners) if reranked is None else reranked[:wanted]
     if not best:
         return SearchResult(mode=mode, lexical_only=lexical_only)
     chunks = {
@@ -681,7 +729,7 @@ async def search(
                 read_by=dict(row.read_by) if row.read_by else None,
             )
         )
-    return SearchResult(mode=mode, hits=hits, lexical_only=lexical_only)
+    return SearchResult(mode=mode, hits=hits, lexical_only=lexical_only, reranked=reranked is not None)
 
 
 async def _disputes(session: AsyncSession, chunks: dict[str, Any]) -> dict[str, list[dict[str, str]]]:
@@ -825,9 +873,11 @@ async def evaluate(session: AsyncSession, base: Any, *, k: int = 5) -> dict[str,
     cases: list[dict[str, Any]] = []
     expected_total = found_total = first_total = sectioned = section_total = 0
     mode = IN_PROCESS
+    reranked = bool(base.eval_set)
     for case in base.eval_set or []:
         result = await search(session, [base], str(case.get("question", "")), k=k, served_only=False)
         mode = result.mode
+        reranked = reranked and result.reranked
         expected = [str(name) for name in case.get("expected", [])]
         resolved = {name: designated(name, documents) for name in expected}
         ids = {name: found[0] for name, found in resolved.items() if len(found) == 1}
@@ -864,6 +914,8 @@ async def evaluate(session: AsyncSession, base: Any, *, k: int = 5) -> dict[str,
         "hit_at_1": round(first_total / len(cases), 4) if cases else None,
         "section_recall": round(section_total / sectioned, 4) if sectioned else None,
         "mode": mode,
+        # Every question's passages were ordered by the reranking model: two scores compare only if both were.
+        "reranked": reranked,
         "cases": cases,
         "ran_at": utcnow().isoformat(),
     }

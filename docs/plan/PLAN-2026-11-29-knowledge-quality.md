@@ -107,6 +107,7 @@ fail the whole sync if two rows ever shared a digest; results have no source div
 | S88-32 | 6 | S | An eval run on an empty index is not a search quality of 0 % | S88-23 |
 | S88-33 | 6 | S | The first of each ranking always has a seat among a search's answers | S88-32 |
 | S88-34 | 6 | S | A document takes one seat among a search's answers while others wait | S88-33 |
+| S88-35 | 6 | M | A reranking model may order a search's passages, off by default (ADR 0381) | S88-34 |
 
 ```
 wave 0  00 plan · 01 ADR
@@ -421,6 +422,17 @@ answered.
   rest (`knowledge_read`). An eval that names a section can lose it when another section of the document is
   its best passage.
 - **Accepted when**: the answers name as many documents as there are seats when enough documents rank.
+
+### S88-35 · feat(api, web): a reranking model may order a search's passages, off by default
+
+Decided by [ADR 0381](../adr/0381-a-reranking-model-may-order-a-search-s-passages.md), which carries the measures: the
+right document is first for 62 % of 39 questions with the fusion, about 85 % when a small open model orders its passages.
+
+- A step between the fusion and the seats, the settings, the usage `rerank` in the catalogue, `reranked` in a
+  search's answer and an eval's result, a row of the data policy's report.
+- **Accepted when**: with no model named, no call is made and the answers are those of S88-34; a model the
+  organisation does not admit is sent nothing; a model that is down, slow or answers in part changes no answer.
+- **Not in the story**: where the model runs, which a deployment decides.
 
 ## 4. What every story must keep true
 

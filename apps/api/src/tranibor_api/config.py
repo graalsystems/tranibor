@@ -611,6 +611,12 @@ class Settings(BaseSettings):
     knowledge_distill_batch_max_tokens: int = 16_000
     #: The gateway model that embeds knowledge chunks, unless `default_model_profiles["embed"]` says.
     knowledge_embedding_model: str = "platform/embed"
+    #: The gateway model that reads a question and the best passages together and orders them (ADR 0381).
+    #: Empty: no reranking, the order is the fusion's. The organisation's catalogue enables it for `rerank`.
+    knowledge_rerank_model: str = ""
+    #: How many of the best passages it reads, and how long a search waits for it, in seconds.
+    knowledge_rerank_candidates: int = Field(default=10, ge=1, le=100)
+    knowledge_rerank_timeout_s: float = Field(default=3.0, gt=0, le=30)
     #: A directory of `<id>.site.md` notes and `<new-id>.md` procedures a deployment adds to the
     #: setup procedures that ship with the platform (ADR 0067). Empty: none.
     procedures_extra: str = ""

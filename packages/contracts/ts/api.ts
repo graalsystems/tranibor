@@ -5651,6 +5651,8 @@ export type KnowledgeBase = {
     /** questions whose expected section is found in the top k / questions that name a section; null when none does */
     section_recall?: number | null;
     mode?: string;
+    /** a reranking model ordered every question's passages (ADR 0381): two runs compare only when both were, or neither */
+    reranked?: boolean;
     ran_at?: string;
     /** how many passages the base holds when the eval ran (#3370): 0 means nothing can be found, so `recall` says nothing about the index's quality */
     passages?: number;
@@ -5816,6 +5818,8 @@ export type KnowledgeSearchResult = {
   hits: Array<KnowledgeCitation>;
   /** slugs of the `external` bases whose index did not answer: their passages are missing from `hits`, which is not proof the knowledge is silent */
   unavailable?: Array<string>;
+  /** a reranking model ordered the hits (ADR 0381); each `score` stays the fusion's, so it no longer decreases down the list */
+  reranked?: boolean;
   /** the hits were ranked by their words alone, without the semantic ranking `mode` names (#2854): the query could not be embedded, or a base holds vectors another embedding model computed and waits for a reindex (`index.to_reindex` of the base) */
   lexical_only?: boolean;
 };
@@ -7009,7 +7013,7 @@ export type ModelCatalogueEntry = {
   /** The declared provider that serves the model (ADR 0258 §5), distinct from its vendor (`provider`); null on an entry that has none yet, which runs through the organisation's gateway as before (ADR 0258 §5, amended). */
   provider_name?: string | null;
   allowed_roles: Array<string>;
-  usages: Array<"agent" | "embed" | "distill" | "eval" | "route" | "decide" | "ocr">;
+  usages: Array<"agent" | "embed" | "distill" | "eval" | "route" | "decide" | "ocr" | "rerank">;
   price_override?: PriceOverride | null;
   cache_multipliers?: CacheMultipliers | null;
   effective_cache_multipliers?: EffectiveCacheMultipliers;
@@ -7039,7 +7043,7 @@ export type ModelCatalogueEntryCreate = {
   /** the declared provider that serves a model added by hand (ADR 0258 §5); null: it runs through the organisation's gateway as before */
   provider_name?: string | null;
   allowed_roles?: Array<string>;
-  usages?: Array<"agent" | "embed" | "distill" | "eval" | "route" | "decide" | "ocr">;
+  usages?: Array<"agent" | "embed" | "distill" | "eval" | "route" | "decide" | "ocr" | "rerank">;
   price_override?: PriceOverride | null;
   cache_multipliers?: CacheMultipliers | null;
   max_usd_per_minute?: number | null;
@@ -7052,7 +7056,7 @@ export type ModelCataloguePatch = {
   display_name?: string | null;
   enabled?: boolean | null;
   allowed_roles?: Array<string> | null;
-  usages?: Array<"agent" | "embed" | "distill" | "eval" | "route" | "decide" | "ocr"> | null;
+  usages?: Array<"agent" | "embed" | "distill" | "eval" | "route" | "decide" | "ocr" | "rerank"> | null;
   price_override?: PriceOverride | null;
   cache_multipliers?: CacheMultipliers | null;
   clear_price_override?: boolean;

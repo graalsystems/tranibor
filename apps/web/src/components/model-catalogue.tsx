@@ -64,6 +64,7 @@ export const USAGES = [
   "route",
   "decide",
   "ocr",
+  "rerank",
 ] as const;
 export const TIERS = [
   "cheap",

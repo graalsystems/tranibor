@@ -2740,7 +2740,7 @@ sign-in nor an identity section gets an empty-state message. `/admin/x/<section>
   usages and price), or says that the gateway lists nothing or could not be reached. **Sync from
 the gateway** reads the models it lists; **Add a model manually** covers one it routes but does not
 list. Per model an administrator sets: enabled or not, the stage roles allowed (none checked = all),
-the usages (`agent`, `embed`, `distill`, `eval`, `route` — the workflow router of ADR 0116, `decide` — a decision step's model, ADR 0121: unlike the others it needs an entry even in `open` mode, and only a gateway that serves `/v1/systemone` can carry it; a model the gateway lists as `evaluation`, as LiteLLM lists Laya and Jev, arrives with `decide` alone and no tool calling), a display name, and a price per 1k tokens that
+the usages (`agent`, `embed`, `distill`, `eval`, `route` — the workflow router of ADR 0116, `decide` — a decision step's model, ADR 0121: unlike the others it needs an entry even in `open` mode, and only a gateway that serves `/v1/systemone` can carry it; a model the gateway lists as `evaluation`, as LiteLLM lists Laya and Jev, arrives with `decide` alone and no tool calling; `rerank` — ordering a search's passages, ADR 0381: a model the gateway lists with the mode `rerank` arrives with it alone), a display name, and a price per 1k tokens that
 replaces the gateway's in the ledger (only when the gateway reports tokens; a gateway that cannot read
 a spend back leaves the line `unmeasured`).
 
@@ -2858,15 +2858,16 @@ it is read before a mode is chosen. It reads and records nothing.
 
 A row is one subject: an **agent** of a project (one row per distinct model its runs can be given, for example one
 per tier when it follows the size profile), a **project** with no agent (at its minimum class, `model` null), or a
-**usage** outside an agent (`embed`, `decide`, `distill`, `route`, `eval`). It says the class reached, the source that
+**usage** outside an agent (`embed`, `rerank` when the deployment names a model for it, `decide`, `distill`, `route`, `eval`). It says the class reached, the source that
 raises it (`raised_by`, empty when the organisation's default applies), the model and a verdict:
 
 - `allowed`: the model satisfies the rules of the class;
 - `would_refuse`: it does not, and the policy is `off` or `report`;
 - `refused`: it does not, and the policy is `enforce`: the run would stop before a key is minted.
 
-`embed` and `distill` read knowledge, so they take the highest class among the organisation's knowledge bases.
-A usage is **reported and never refused** (`would_refuse` in every mode), because refusing it would stop the platform's
+`embed`, `rerank` and `distill` read knowledge, so they take the highest class among the organisation's knowledge
+bases. `rerank` is `refused` in every mode, and the search of such a base is then answered without it. Any other
+usage is **reported and never refused** (`would_refuse` in every mode), because refusing it would stop the platform's
 own functions before the organisation has seen this report; its message ends with "This usage is reported, not
 refused." Rows with a verdict other than `allowed` come first, then by project and subject. A report is cut at 2 000 rows:
 it then answers `truncated: true`, the console says so, and a warning is logged. Clear the report before switching to `enforce`: for each row, follow the steps above.
@@ -3436,7 +3437,20 @@ document_id, section?)` reads the cited section whole (by its number in the docu
 heading path the hit printed), under the same reach; a text past 20 000 characters ends with its
 outline, so the agent reads on section by section. The ranking fuses PostgreSQL full-text and pgvector by reciprocal rank
 (`mode: hybrid`); without pgvector, or without a gateway key, it is full-text only and says so
-(`mode: full-text`). `POST …/search` gives the same answer in the console; `POST …/reindex`
+(`mode: full-text`). Each document takes one seat among the answers, by its best passage; a second passage
+comes back only when there are fewer documents than seats.
+
+A **reranking model** may then read the question with the best passages and order them
+([ADR 0381](adr/0381-a-reranking-model-may-order-a-search-s-passages.md)). None is used by default: the
+deployment names one the gateway serves on `/v1/rerank` (`TRANIBOR_KNOWLEDGE_RERANK_MODEL`; it reads
+`TRANIBOR_KNOWLEDGE_RERANK_CANDIDATES` passages, 10, and a search waits at most
+`TRANIBOR_KNOWLEDGE_RERANK_TIMEOUT_S` seconds, 3), and each organisation admits it in `/admin/models`: enabled,
+priced, with the usage `rerank`, and a data handling that satisfies the class of every base searched. Refused,
+slow or unreachable, it changes nothing: the search answers in its own order, the log says why
+(`knowledge.search.rerank_refused`, `knowledge.search.rerank_failed`), and `reranked` of the answer, or of an
+eval's result, is `false`. A base served by an external index keeps that index's order.
+
+`POST …/search` gives the same answer in the console; `POST …/reindex`
 rebuilds the chunks. Each chunk records the model that computed its vector (#2854): after a change of
 embedding model, a search compares the query only with the vectors of the model that embedded it, ranks the
 other chunks by their words, and tells the agent or Ask that the semantic ranking was unavailable, until

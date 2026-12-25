@@ -56,9 +56,13 @@ NOT_ENFORCED = "This usage is reported, not refused."
 NO_AGENT = "This project has no agent: nothing in it calls a model."
 
 #: The non-agent uses, in the order they are listed.
-USAGES: tuple[str, ...] = ("embed", "decide", "distill", "route", "eval")
+USAGES: tuple[str, ...] = ("embed", "rerank", "decide", "distill", "route", "eval")
 #: The uses that read the organisation's knowledge: they see the highest class of its bases.
-READS_KNOWLEDGE = frozenset({"embed", "distill"})
+READS_KNOWLEDGE = frozenset({"embed", "rerank", "distill"})
+
+#: The uses a base's class refuses in every mode, because the platform works without them (ADR 0381).
+REFUSES = frozenset({"rerank"})
+REFUSED_ALONE = "A search of that knowledge base is answered without this model."
 
 
 def _row(
@@ -188,6 +192,8 @@ async def _usage_rows(
     settings = get_settings()
     named = _usage_models(settings)
     named["route"] = (await _model_for(session, organisation.id, settings)).name
+    if settings.knowledge_rerank_model:
+        named["rerank"] = settings.knowledge_rerank_model
     bases = (
         (
             await session.execute(
@@ -213,7 +219,8 @@ async def _usage_rows(
             what = "the restricted knowledge base" if where == classes.RESTRICTED else "the knowledge base"
             top = Reach(klass, f"{what} `{base.slug}`", "knowledge_base")
     rows: list[dict[str, Any]] = []
-    for usage in USAGES:
+    for usage in (usage for usage in USAGES if usage in named):
+        refuses = usage in REFUSES
         reach = top if usage in READS_KNOWLEDGE else Reach(default, None, "default")
         sentence = models.sentence(named[usage], reach)
         rows.append(
@@ -223,8 +230,10 @@ async def _usage_rows(
                 project=None,
                 reach=reach,
                 model=named[usage],
-                verdict="allowed" if sentence is None else "would_refuse",
-                message=_admitted(named[usage], reach) if sentence is None else f"{sentence} {NOT_ENFORCED}",
+                verdict="allowed" if sentence is None else ("refused" if refuses else "would_refuse"),
+                message=_admitted(named[usage], reach)
+                if sentence is None
+                else f"{sentence} {REFUSED_ALONE if refuses else NOT_ENFORCED}",
             )
         )
     return rows

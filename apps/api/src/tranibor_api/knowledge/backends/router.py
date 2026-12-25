@@ -107,6 +107,7 @@ async def search(
     merged = index.SearchResult(
         mode=inside.mode if inside.hits or not outside.hits else EXTERNAL_MODE,
         lexical_only=inside.lexical_only,
+        reranked=inside.reranked,
         unavailable=outside.unavailable,
         misconfigured=outside.misconfigured,
     )
