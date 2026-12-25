@@ -139,7 +139,7 @@ async def _answer(send: Send, value: Any) -> None:
 
 async def _write(what: dict[str, Any]) -> str:
     """One version of an artifact of the administrator, through the one function the tools write with."""
-    from sqlalchemy import select
+    from sqlalchemy import select, text
     from tranibor_api.db.models import Organization, User
     from tranibor_api.db.session import session_scope
     from tranibor_api.object_store import object_store
@@ -147,6 +147,9 @@ async def _write(what: dict[str, Any]) -> str:
 
     clean = {"sources": [], "truncated": False, "tainted": False}
     async with session_scope(orgs="*") as session:
+        # The function reads, then writes. On SQLite a transaction that turns from one to the other while
+        # another request writes is refused at once ("database is locked"); one that starts as a writer waits.
+        await session.execute(text("BEGIN IMMEDIATE"))
         org = (await session.execute(select(Organization).where(Organization.slug == ORG))).scalar_one()
         user = (await session.execute(select(User).where(User.email == ADMIN))).scalar_one()
         head, _ = await person_artifacts.write_revision(
