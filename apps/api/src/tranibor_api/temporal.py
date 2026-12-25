@@ -132,6 +132,16 @@ class TemporalGateway(Protocol):
     async def start_knowledge_sync(self, workflow_id: str, payload: dict[str, Any]) -> str: ...
     async def start_reconciliation(self, workflow_id: str, payload: dict[str, Any]) -> str: ...
     async def start_memory_ingestion(self, workflow_id: str, payload: dict[str, Any]) -> str: ...
+    async def ensure_reconciliation(self, workflow_id: str, payload: dict[str, Any]) -> str:
+        """A space's catch-up loop when a work item is born in it (S105-19): a running loop is joined and
+        woken (`reconcile_now`), never doubled; one that ENDED (stopped, or idle) starts again."""
+        ...
+
+    async def ensure_memory_ingestion(self, workflow_id: str, payload: dict[str, Any]) -> str:
+        """A space's memory loop when a work item is born in it (S105-19): a running loop is joined, never
+        doubled; one that ENDED starts again."""
+        ...
+
     async def start_hosted_build(self, workflow_id: str, payload: dict[str, Any]) -> str: ...
     async def start_session_pod(self, workflow_id: str, payload: dict[str, Any]) -> str: ...
     async def start_account_check(self, workflow_id: str, payload: dict[str, Any]) -> str: ...
@@ -180,6 +190,9 @@ class FakeTemporal:
     restarted: list[str] = field(default_factory=list)
     #: every `restart_action` call, in order: an action settled after a doubt runs its workflow again
     action_restarts: list[str] = field(default_factory=list)
+    #: every NEW run of a catch-up or memory loop, in order (S105-19): a start that joined a running loop, or
+    #: that a COMPLETED one refused, adds nothing
+    loop_runs: list[str] = field(default_factory=list)
 
     async def start_interpreter(self, workflow_id: str, payload: dict[str, Any]) -> str:
         self.started.setdefault(workflow_id, payload)  # deterministic ID => idempotent start
@@ -242,15 +255,52 @@ class FakeTemporal:
         self.started.setdefault(workflow_id, payload)  # one loop per source
         return workflow_id
 
+    def end(self, workflow_id: str, status: str = "COMPLETED") -> None:
+        """The workflow ended (a loop that was stopped, or that ended by itself): a signal to it is NOT_FOUND,
+        and a start under it obeys the policy of the start (S105-19)."""
+        self.described[workflow_id] = WorkflowState(status=status)
+        self.gone.add(workflow_id)
+
+    def _running(self, workflow_id: str) -> bool:
+        return workflow_id in self.started and workflow_id not in self.gone
+
+    def _start_loop_once(self, workflow_id: str, payload: dict[str, Any]) -> None:
+        """`ALLOW_DUPLICATE_FAILED_ONLY`, as the real `_start`: a running loop is left as it is, and so is a
+        COMPLETED one (stopped, or ended idle); only a loop that never ran or that died in failure starts."""
+        state = self.described.get(workflow_id)
+        if (state is not None and state.status == "COMPLETED") or self._running(workflow_id):
+            return
+        self.started[workflow_id] = payload
+        self.described.pop(workflow_id, None)
+        self.gone.discard(workflow_id)
+        self.loop_runs.append(workflow_id)
+
+    def _ensure_loop(self, workflow_id: str, payload: dict[str, Any]) -> None:
+        """`ALLOW_DUPLICATE` with `USE_EXISTING`, as the real `_ensure`: a running loop is joined, any ended
+        one starts again."""
+        if self._running(workflow_id):
+            return
+        self.started[workflow_id] = payload
+        self.described.pop(workflow_id, None)
+        self.gone.discard(workflow_id)
+        self.loop_runs.append(workflow_id)
+
     async def start_reconciliation(self, workflow_id: str, payload: dict[str, Any]) -> str:
-        self.started.setdefault(workflow_id, payload)  # one catch-up loop per project
+        self._start_loop_once(workflow_id, payload)  # one catch-up loop per project
         return workflow_id
 
     async def start_memory_ingestion(self, workflow_id: str, payload: dict[str, Any]) -> str:
-        self.started.setdefault(workflow_id, payload)  # one memory loop per project
-        state = self.described.get(workflow_id)
-        if state is None or state.status != "COMPLETED":  # ALLOW_DUPLICATE_FAILED_ONLY, as the real one
-            self.gone.discard(workflow_id)
+        self._start_loop_once(workflow_id, payload)  # one memory loop per project
+        return workflow_id
+
+    async def ensure_reconciliation(self, workflow_id: str, payload: dict[str, Any]) -> str:
+        self._ensure_loop(workflow_id, payload)
+        # Signal-with-start: the loop, joined or new, receives `reconcile_now`.
+        self.signals.append((workflow_id, "reconcile_now", {}))
+        return workflow_id
+
+    async def ensure_memory_ingestion(self, workflow_id: str, payload: dict[str, Any]) -> str:
+        self._ensure_loop(workflow_id, payload)
         return workflow_id
 
     async def start_knowledge_distill(self, workflow_id: str, payload: dict[str, Any]) -> str:
@@ -478,6 +528,40 @@ class RealTemporal:
         """A project's memory loop (S51-02): `MemoryIngestion` in the orchestrator."""
         return await self._start("MemoryIngestion", workflow_id, payload)
 
+    async def ensure_reconciliation(self, workflow_id: str, payload: dict[str, Any]) -> str:
+        """A space's catch-up loop on demand (S105-19), as a signal-with-start of `reconcile_now`.
+
+        `_start`'s policy (a new run only after a FAILED one) refuses a loop that COMPLETED, and a space's
+        loop completes: on `stop`, and by itself once idle. Here the id is reused (`ALLOW_DUPLICATE`), and a
+        loop still running is joined (`USE_EXISTING`) and woken, never doubled. The signal also resets the
+        loop's count of idle passes, so a loop about to end on an idle pass reads the new work item first."""
+        return await self._ensure("TrackerReconciliation", workflow_id, payload, signal="reconcile_now")
+
+    async def ensure_memory_ingestion(self, workflow_id: str, payload: dict[str, Any]) -> str:
+        """A space's memory loop on demand (S105-19): the id reused after a run that ended, a running one
+        joined."""
+        return await self._ensure("MemoryIngestion", workflow_id, payload)
+
+    async def _ensure(
+        self, workflow: str, workflow_id: str, payload: dict[str, Any], *, signal: str | None = None
+    ) -> str:
+        from temporalio.common import WorkflowIDConflictPolicy, WorkflowIDReusePolicy
+
+        client = await self.client()
+        org_id = organisation_of_payload(payload) or current_organisation()
+        with organisation_scope(org_id):
+            handle = await client.start_workflow(
+                workflow,
+                payload,
+                id=workflow_id,
+                task_queue=self.task_queue,
+                id_reuse_policy=WorkflowIDReusePolicy.ALLOW_DUPLICATE,
+                id_conflict_policy=WorkflowIDConflictPolicy.USE_EXISTING,
+                memo=_memo(org_id),
+                **({"start_signal": signal, "start_signal_args": [{}]} if signal else {}),
+            )
+        return str(handle.id)
+
     async def start_hosted_build(self, workflow_id: str, payload: dict[str, Any]) -> str:
         """A zip version's image (S41-08): `HostedImageBuild` in the orchestrator."""
         return await self._start("HostedImageBuild", workflow_id, payload)
@@ -644,6 +728,36 @@ async def stop_tracker_reconciliation(project_slug: str, org_id: str = "") -> No
             logger.warning("tracker catch-up not stopped", project=project_slug, reason=str(exc))
     except Exception as exc:  # the archive is saved; a pass skips an archived project
         logger.warning("tracker catch-up not stopped", project=project_slug, reason=str(exc))
+
+
+async def ensure_tracker_reconciliation(project_slug: str, org_id: str = "") -> None:
+    """Start, or join and wake, the catch-up loop of a space in which a work item was just born (S105-19).
+
+    A space gets no loop at the worker's start while it has nothing to catch up (#3843), and its loop ends by
+    itself once idle: the birth of a work item is what brings it back, so that a work item whose own start
+    was lost is still started. Best effort, like `start_tracker_reconciliation`: the birth stands if
+    Temporal does not answer, and the next worker start catches the space up (it has an open work item)."""
+    interval = get_settings().reconcile_interval_seconds
+    if interval <= 0:
+        return
+    try:
+        await get_temporal().ensure_reconciliation(
+            reconciliation_id(project_slug, org_id),
+            {**_loop_payload(project_slug, org_id), "interval_seconds": interval},
+        )
+    except Exception as exc:  # the birth is saved; the worker start catches up
+        logger.warning("tracker catch-up not started", project=project_slug, reason=str(exc))
+
+
+async def ensure_memory_ingestion(project_slug: str, org_id: str = "") -> None:
+    """Start, or join, the memory loop of a space in which a work item was just born (S105-19): a space with
+    no work item has none. Best effort; the caller checks the space's policy keeps memory."""
+    try:
+        await get_temporal().ensure_memory_ingestion(
+            memory_loop_id(project_slug, org_id), _loop_payload(project_slug, org_id)
+        )
+    except Exception as exc:  # the birth is saved; the worker start catches up
+        logger.warning("memory loop not started", project=project_slug, reason=str(exc))
 
 
 def _loop_payload(project_slug: str, org_id: str | None) -> dict[str, Any]:

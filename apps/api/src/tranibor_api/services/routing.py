@@ -26,6 +26,7 @@ from .definitions import active_workflow_named, default_workflow, policy_engine,
 from .handed_files import refuse_start_without_files
 from .initiator import initiator
 from .llm_routing import Decision, Item, ask_the_model, book, routing_record
+from .spaces import wake_loops_on_birth
 from .work_item_repository import birth_fields
 
 
@@ -274,6 +275,8 @@ async def new_work_item(session: AsyncSession, project: Project, birth: WorkItem
     if routed.decision is not None:
         await book(session, project, routed.decision, item.id)
         await _record_the_routing(session, project, item, row, routed.decision)
+    # A member's space polls and ingests only while it has something to: this birth gives it that (S105-19).
+    await wake_loops_on_birth(session, project)
     return item
 
 

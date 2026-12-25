@@ -42,6 +42,9 @@ STARTS = {
     "start_reconciliation_loop",
     "start_memory_loop",
     "start_tracker_reconciliation",
+    "ensure_reconciliation",
+    "ensure_memory_ingestion",
+    "ensure_tracker_reconciliation",
     "signal_findings",
 }
 #: The files that define or forward a start: they take the scope their caller opened (the API's gateway

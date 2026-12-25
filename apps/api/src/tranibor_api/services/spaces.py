@@ -341,6 +341,39 @@ async def space_of(session: AsyncSession, organisation: Organization, user: User
         return space
 
 
+# -- a space's loops run only while it has something to do (S105-19, #3843) -------------------------------
+
+
+async def wake_loops_on_birth(session: AsyncSession, project: Project) -> None:
+    """A work item was just born in `project`: when it is a space, its catch-up loop and, if its policy keeps
+    memory, its memory loop run once the birth commits (S105-19).
+
+    The worker's start gives a space no loop while it has nothing to do (`active_projects(loop=...)`), and a
+    space's catch-up loop ends by itself after two idle passes: without this, a work item whose own start was
+    lost would wait for the next worker start. The loops are started under a policy that reuses an ended
+    loop's id and joins a running one (`ensure_tracker_reconciliation`): the "restart only if failed" policy
+    of the worker's start would never run a loop that was stopped again. Best effort: the birth never fails
+    for it. A team project's loops run whatever it holds: nothing to do here."""
+    if not is_space(project):
+        return
+    from tranibor_core.temporal_connection import organisation_scope
+
+    from ..db.session import after_commit
+    from ..temporal import ensure_memory_ingestion, ensure_tracker_reconciliation
+    from .definitions import policy_engine
+
+    keeps_memory = (await policy_engine(session, project.id)).memory_enabled()
+    slug, org_id = project.slug, project.org_id
+
+    async def wake() -> None:
+        with organisation_scope(org_id):  # the loops' payloads under their organisation's key (ADR 0225)
+            await ensure_tracker_reconciliation(slug, org_id)
+            if keeps_memory:
+                await ensure_memory_ingestion(slug, org_id)
+
+    after_commit(session, wake)
+
+
 # -- a space follows its member (ADR 0348 §10, S105-09) ---------------------------------------------------
 
 

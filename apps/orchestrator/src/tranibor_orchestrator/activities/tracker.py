@@ -25,6 +25,7 @@ from tranibor_api.services import (
     record_terminal_outcome,
     reopen_work_item,
     restart_payload,
+    spaces,
     work_item_dependencies,
 )
 from tranibor_api.services.initiator import initiator
@@ -1098,13 +1099,31 @@ async def reconcile_tracker(payload: dict[str, Any]) -> dict[str, Any]:
                 started=started,
                 reopened=reopened,
             )
+        idle = await _space_is_idle(session, bundle)
     return {
         "candidates": len(candidates),
         "created": created,
         "started": started,
         "reopened": reopened,
         "skipped": skipped,
+        # A space's loop ends after two idle passes in a row (`TrackerReconciliation`, S105-19).
+        **({"idle": True} if idle else {}),
     }
+
+
+async def _space_is_idle(session: Any, bundle: Any) -> bool:
+    """Whether the project is a member's space with nothing to catch up (S105-19, #3843): no schedule, and
+    no open work item. A team project never is: its loop polls its tracker, whatever it holds."""
+    if not spaces.is_space(bundle.project) or bundle.config.schedules:
+        return False
+    open_item = (
+        await session.execute(
+            select(WorkItem.id)
+            .where(WorkItem.project_id == bundle.project.id, WorkItem.closed_at.is_(None))
+            .limit(1)
+        )
+    ).first()
+    return open_item is None
 
 
 async def _restart_if_back(session: Any, bundle: Any, item: WorkItem, workflow_id: str) -> bool:
