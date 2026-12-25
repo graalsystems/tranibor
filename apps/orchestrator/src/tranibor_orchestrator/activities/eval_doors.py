@@ -357,9 +357,15 @@ class EvalApi:
         """`_injection_guard`: what a third party wrote, the agent reads; `warn` says so, `block`
         withholds it."""
         from tranibor_core.injection import suspicions as find_suspicions
+        from tranibor_core.page_cursors import page_cursors
 
         mode = str((self.case.get("policy") or {}).get("prompt_injection", "block"))
-        suspected = [] if mode == "ignore" else find_suspicions(_readable(result), source=f"tool.{tool.name}")
+        cursors = frozenset() if tool.name in (WEB_SEARCH, WEB_FETCH) else page_cursors(result)
+        suspected = (
+            []
+            if mode == "ignore"
+            else find_suspicions(_readable(result), source=f"tool.{tool.name}", cursors=cursors)
+        )
         if not suspected:
             return code, result, []
         self.security_events.append({"type": str(EventType.SECURITY_INJECTION_SUSPECTED), "tool": tool.name})

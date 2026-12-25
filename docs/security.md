@@ -867,9 +867,13 @@ Context packs and tickets contain text written by third parties. Two rules:
 2. it grants **no power**: even if an agent follows an injected instruction, the mechanisms
    above apply unchanged. A gate that cannot read what it must check refuses.
 
-A run of 200 base64 characters or more is read as a hidden payload. One case is not: the page cursor of a paged
-JSON answer (`endCursor`, `nextPageToken`…), when it is the whole value, at most 2,000 characters, and none of
-the patterns is in it once decoded.
+A run of 200 base64 characters or more is read as a hidden payload. One case is not: the page cursor of a
+connector's answer (`endCursor`, `nextPageToken`…). The guard reads the answer as JSON and knows a cursor by its
+place, never by the text around it: at the root, or at most two objects below it beside a boolean such as
+`hasNextPage`, never in a list, and nowhere else in the answer. It is at most 2,000 characters, and none of the
+patterns is in it once decoded. What a ticket's author writes in a field is never one, even a complete JSON
+answer. A web page has no such exception. What remains: whoever writes the whole answer (the server itself, or
+the author of a JSON file that a connector returns as it is) can put there an encoded text that no pattern knows.
 
 ### A classifier model beside the patterns
 

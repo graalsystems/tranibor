@@ -1954,7 +1954,7 @@ async def _read_by_the_broker(
     code, result_body = await call(session, tool, arguments, run=run, project=project, acting=acting)
     if code == 200 and task_run is not None:
         await journal_run_read(session, task_run, need, tool, result_body)
-    return await _injection_guard(session, run, project, tool, code, result_body)
+    return await _injection_guard(session, run, project, tool, code, result_body, from_a_connector=True)
 
 
 async def _propose_by_the_broker(
@@ -1988,7 +1988,7 @@ async def _propose_by_the_broker(
     )
     if code != 200:
         return code, result_body, []
-    return await _injection_guard(session, run, project, tool, code, result_body)
+    return await _injection_guard(session, run, project, tool, code, result_body, from_a_connector=True)
 
 
 async def _restricted_export(session: Any, run: Run, tool: Any) -> bool:
@@ -2034,7 +2034,9 @@ async def _write_by_the_broker(
     except DelegationRefused as refused:
         return 403, {"error": str(refused), "type": refused.code}, [], False
     code, result_body, created = await write_through_action(session, run, project, tool, arguments)
-    code, result_body, suspicions = await _injection_guard(session, run, project, tool, code, result_body)
+    code, result_body, suspicions = await _injection_guard(
+        session, run, project, tool, code, result_body, from_a_connector=True
+    )
     return code, result_body, suspicions, created
 
 
@@ -2092,16 +2094,33 @@ async def _call_the_extension(
 
 
 async def _injection_guard(
-    session: Any, run: Run, project: Project, tool: Any, code: int, result_body: Any
+    session: Any,
+    run: Run,
+    project: Project,
+    tool: Any,
+    code: int,
+    result_body: Any,
+    *,
+    from_a_connector: bool = False,
 ) -> tuple[int, Any, list[dict[str, str]]]:
-    """What a third-party server returns, the agent will read: `warn` says so, `block` withholds it."""
+    """What a third-party server returns, the agent will read: `warn` says so, `block` withholds it.
+
+    `from_a_connector`: the answer's structure is a declared server's, so its page cursors are known by their
+    place in it. Never said of a web page or a file, whose author writes the structure too."""
     from tranibor_core.injection import suspicions as find_suspicions
+    from tranibor_core.page_cursors import page_cursors
 
     from ..services.broker import readable_text
 
     mode = PolicyEngine(await effective_policy(session, project.id)).policy.sandbox.prompt_injection
     suspected = (
-        [] if mode == "ignore" else find_suspicions(readable_text(result_body), source=f"tool.{tool.name}")
+        []
+        if mode == "ignore"
+        else find_suspicions(
+            readable_text(result_body),
+            source=f"tool.{tool.name}",
+            cursors=page_cursors(result_body) if from_a_connector else frozenset(),
+        )
     )
     if not suspected:
         return code, result_body, []

@@ -13,7 +13,6 @@ quotes the phrasing they must (not) catch, carries `lang: fr-ok`. Everything els
 
 from __future__ import annotations
 
-import base64
 import re
 from dataclasses import dataclass
 from typing import Final
@@ -242,15 +241,6 @@ _ANY_LANGUAGE: tuple[tuple[re.Pattern[str], str], ...] = (
 
 ENCODED: Final = "encoded payload"
 
-#: The key of a page cursor, up to the value's opening quote, in a JSON answer or in one quoted in another.
-_CURSOR_KEY: Final = re.compile(
-    r"""\\*"(?:endCursor|startCursor|nextCursor|cursor|next_cursor|nextPageToken|pageToken|next_page_token)"""
-    r"""\\*"\s*:\s*\\*"$"""
-)
-#: Above this, a value is not read as a cursor, whatever its key says.
-_CURSOR_MAX: Final = 2_000
-
-
 #: (pattern, label), English first, then the Spanish, French and any-language ones above.
 PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (
@@ -341,33 +331,17 @@ class Suspicion:
         }
 
 
-def _is_a_page_cursor(text: str, match: re.Match[str]) -> bool:
-    """Whether an encoded run is the cursor a paged API answers with, and hides nothing.
+def suspicions(text: str, *, source: str = "text", cursors: frozenset[str] = frozenset()) -> list[Suspicion]:
+    """The injection patterns found in a text, each with a short excerpt to read it again.
 
-    A service's cursor is often base64 (a sort key, the query it continues): past 200 characters it withheld a
-    whole page of ordinary search results. The key is the server's word, so it is not enough: the run is the
-    whole value, short, and once decoded it carries none of the patterns, a second encoding included."""
-    if match.end() - match.start() > _CURSOR_MAX or not re.match(r'\\*"', text[match.end() :][:8]):
-        return False
-    if _CURSOR_KEY.search(text[max(0, match.start() - 60) : match.start()]) is None:
-        return False
-    run = match.group().rstrip("=")
-    try:
-        decoded = base64.b64decode(run + "=" * (-len(run) % 4), validate=True)
-    except ValueError:
-        return False
-    inside = decoded.replace(b"\0", b"").decode("utf-8", "ignore")
-    return not any(pattern.search(inside) for pattern, _ in PATTERNS)
-
-
-def suspicions(text: str, *, source: str = "text") -> list[Suspicion]:
-    """The injection patterns found in a text, each with a short excerpt to read it again."""
+    `cursors`: the encoded runs known to be the page cursors of the answer this text was made from
+    (`page_cursors.page_cursors`), the only ones not read as a hidden payload."""
     if not text:
         return []
     found: list[Suspicion] = []
     for pattern, label in PATTERNS:
         for match in pattern.finditer(text):
-            if label == ENCODED and _is_a_page_cursor(text, match):
+            if label == ENCODED and match.group() in cursors:
                 continue
             start = max(0, match.start() - 20)
             excerpt = text[start : match.end() + 20].replace("\n", " ")
