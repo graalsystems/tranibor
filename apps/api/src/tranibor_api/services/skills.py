@@ -36,6 +36,7 @@ from tranibor_contracts import (
 if TYPE_CHECKING:
     from ..db.models import Organization, Skill, SkillVersion
     from ..deps import Me
+    from .skill_gate import Assessment
 
 MAX_FILES = 256
 MAX_BYTES = 5 * 1024 * 1024
@@ -209,6 +210,23 @@ def digest(files: dict[str, str]) -> str:
     return skill_digest(files)
 
 
+async def assess_version(
+    files: dict[str, str],
+    *,
+    executables: list[str] | None = None,
+    repo_licences: dict[str, str] | None = None,
+    second_scanner: bool = True,
+) -> Assessment:
+    """The gate every new version passes (S32-06), the library's as those of projects and people (ADR 0362
+    §3): the static assessment, and the second scanner (ADR 0095) when the deployment runs one."""
+    from . import skill_gate, skill_scanner
+
+    scanner = skill_scanner.get_scanner() if second_scanner else None
+    scan = await scanner.scan(dict(files), list(executables or [])) if scanner else None
+    assessment = skill_gate.assess(files, executables=executables or [], repo_licences=repo_licences)
+    return assessment if scan is None else skill_scanner.with_scan(assessment, scan)
+
+
 async def publish_version(  # noqa: PLR0913 - the old `_publier`, moved, plus one switch
     session: AsyncSession,
     principal: Me,
@@ -230,7 +248,7 @@ async def publish_version(  # noqa: PLR0913 - the old `_publier`, moved, plus on
     from ..audit import record
     from ..db.models import Skill, SkillVersion
     from ..errors import unprocessable
-    from . import skill_gate, skill_scanner
+    from . import skill_gate
 
     try:
         head = validate(files, slug)
@@ -238,16 +256,14 @@ async def publish_version(  # noqa: PLR0913 - the old `_publier`, moved, plus on
         raise unprocessable(str(refusal)) from refusal
     # The second scanner (ADR 0095) reads a version a person brings, before any row is touched;
     # what the platform ships is reviewed with its release.
-    scanner = None if review_as_platform else skill_scanner.get_scanner()
-    scan = await scanner.scan(dict(files), list(executables or [])) if scanner else None
+    assessment = await assess_version(
+        files, executables=executables, repo_licences=repo_licences, second_scanner=not review_as_platform
+    )
     skill = (
         await session.execute(select(Skill).where(Skill.org_id == organisation.id, Skill.slug == head.name))
     ).scalar_one_or_none()
     if skill is None:
         await refuse_reserved_slug(session, organisation.id, head.name)
-    assessment = skill_gate.assess(files, executables=executables or [], repo_licences=repo_licences)
-    if scan is not None:
-        assessment = skill_scanner.with_scan(assessment, scan)
     columns = skill_gate.columns(assessment)
     if review_as_platform:
         if assessment.risk == "high":
