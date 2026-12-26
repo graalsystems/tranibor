@@ -104,7 +104,9 @@ export const fr: Messages = {
   "ask.hint": "Entrée pour envoyer, Maj+Entrée pour passer à la ligne.", // lang: fr-ok
   "ask.assist.count": "Résultats : {n}", // lang: fr-ok
   "ask.mention.list": "Objets à nommer", // lang: fr-ok
-  "ask.mention.type": "Tapez un nom pour chercher un projet, un ticket, un artefact ou une base de connaissances.", // lang: fr-ok
+  "ask.mention.type": "Tapez un nom pour trouver quoi mentionner.", // lang: fr-ok
+  "ask.mention.failed": "La recherche a échoué. Continuez à écrire pour réessayer.", // lang: fr-ok
+  "ask.slash.failed": "Les compétences n'ont pas pu être lues. Les gestes restent disponibles.", // lang: fr-ok
   "ask.mention.full": "Un message nomme dix objets au plus.", // lang: fr-ok
   "ask.error.mention_unreadable": "Un des objets nommés avec @ n'est plus lisible. Retirez-le du message et renvoyez-le.", // lang: fr-ok
   "ask.slash.group": "Gestes", // lang: fr-ok
@@ -120,6 +122,41 @@ export const fr: Messages = {
   "ask.slash.blocked.text": "Qu'est-ce qui est bloqué, et pourquoi ?", // lang: fr-ok
   "ask.slash.waiting": "attente", // lang: fr-ok
   "ask.slash.waiting.text": "Qu'est-ce qui m'attend ?", // lang: fr-ok
+  "ask.slash.explain": "expliquer", // lang: fr-ok
+  "ask.slash.explain.text": "Explique @", // lang: fr-ok
+  "ask.slash.changes": "nouveautés", // lang: fr-ok
+  "ask.slash.changes.text": "Qu'est-ce qui a changé depuis le ", // lang: fr-ok
+  "ask.slash.decision": "décision", // lang: fr-ok
+  "ask.slash.decision.text": "Prépare une décision sur @", // lang: fr-ok
+  "ask.slash.skill": "compétence", // lang: fr-ok
+  "ask.slash.skill.text": "Crée une compétence qui ", // lang: fr-ok
+  "ask.mention.all": "Tout", // lang: fr-ok
+  "ask.mention.kinds": "Type d'objet", // lang: fr-ok
+  "ask.mention.more": "Plus : {kind}", // lang: fr-ok
+  "ask.mention.opens": "Peut être ouvert", // lang: fr-ok
+  "ask.mention.inside": "Dans {name}", // lang: fr-ok
+  "ask.mention.back": "Retour", // lang: fr-ok
+  "ask.mention.keys": "Entrée nomme · Tab ou → regarde dedans · ← revient · Échap ferme", // lang: fr-ok
+  "ask.kind.run": "Exécutions", // lang: fr-ok
+  "ask.kind.document": "Documents", // lang: fr-ok
+  "ask.kind.group": "Groupes", // lang: fr-ok
+  "ask.kind.discussion": "Discussions", // lang: fr-ok
+  "ask.kind.automation": "Automatisations", // lang: fr-ok
+  "ask.kind.decision": "Décisions", // lang: fr-ok
+  "ask.kind.finding": "Constats", // lang: fr-ok
+  "ask.kind.plugin": "Plugins", // lang: fr-ok
+  "ask.kind.file": "Fichiers", // lang: fr-ok
+  "ask.skill.version": "v{n}", // lang: fr-ok
+  "ask.slash.label": "Gestes et compétences", // lang: fr-ok
+  "ask.slash.mine": "Mes compétences", // lang: fr-ok
+  "ask.slash.project": "Compétences des projets", // lang: fr-ok
+  "ask.slash.org": "Compétences de l'organisation", // lang: fr-ok
+  "ask.slash.more": "Plus", // lang: fr-ok
+  "ask.slash.manage": "Gérer mes compétences", // lang: fr-ok
+  "ask.slash.ownerMine": "Moi", // lang: fr-ok
+  "ask.slash.ownerOrg": "Organisation", // lang: fr-ok
+  "ask.slash.none": "Aucune compétence. Une compétence est une façon de faire, écrite une fois et nommée avec /.", // lang: fr-ok
+  "ask.slash.create": "En créer une avec Ask", // lang: fr-ok
   "ask.stop": "Arrêter", // lang: fr-ok
   "ask.queue": "Envoyer à la fin de la réponse", // lang: fr-ok
   "ask.queued": "En attente : envoyée à la fin de la réponse", // lang: fr-ok

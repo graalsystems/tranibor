@@ -2,7 +2,7 @@
 "use client";
 
 import { useRef } from "react";
-import { mentionsIn, MENTIONS_MAX, sameObject, tokenOf, type Mention } from "@/lib/mentions";
+import { formsOf, mentionsIn, MENTIONS_MAX, sameObject, tokenOf, tokensIn, type Mention } from "@/lib/mentions";
 import { keepUnsent, unsent } from "@/lib/unsent";
 
 function kept(key: string): Mention[] {
@@ -32,13 +32,22 @@ export function useMentions(key: string | undefined, initial: readonly Mention[]
     keep,
     /** What goes with `text`. */
     of: (text: string) => mentionsIn(text, all()).slice(0, MENTIONS_MAX),
-    /** A mention picked while writing `text`: false when the message already names as many as it may. */
-    add(mention: Mention, text: string): boolean {
-      const named = mentionsIn(text, all());
-      if (named.length >= MENTIONS_MAX && !named.some((m) => sameObject(m, mention))) return false;
-      // One of the same name that left the text would come back with this one's token.
-      put(mention, all().filter((m) => named.includes(m) || tokenOf(m) !== tokenOf(mention)));
-      return true;
+    /**
+     * A mention picked while writing `text`: the token to write for it, or null when the message already names as
+     * many as it may. An object of a name already taken is written with its kind.
+     */
+    add(mention: Mention, text: string): string | null {
+      const tokens = tokensIn(text, all());
+      const named = [...tokens.values()];
+      const held = [...tokens].find(([, m]) => sameObject(m, mention));
+      if (!held && named.length >= MENTIONS_MAX) return null;
+      const token = held?.[0] ?? formsOf(mention).find((form) => !tokens.has(form)) ?? tokenOf(mention);
+      // One of the same name that left the text would come back with this one's token; a skill's name is the last chosen.
+      put(
+        mention,
+        all().filter((m) => (mention.kind !== "skill" && named.includes(m)) || !formsOf(m).includes(token)),
+      );
+      return token;
     },
   };
 }
