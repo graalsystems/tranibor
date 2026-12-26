@@ -13,6 +13,7 @@ import { Badge, Button, ErrorNote, Field, Select, Textarea, type Tone } from "@/
 import { api, ApiError } from "@/lib/api";
 import { useLiveProjects } from "@/lib/all-projects";
 import { cn } from "@/lib/cn";
+import { useDataPolicyMode } from "@/lib/data-policy";
 import { shortDate } from "@/lib/format";
 import { useMessages, type MessageKey } from "@/lib/i18n";
 import { modelHref, stateOf } from "@/lib/library-models";
@@ -140,6 +141,9 @@ export function StateBand({ model, project }: { model: UsableModel; project: str
   const { t } = useMessages();
   const { org } = useSession();
   const mine = useMyRequests(org);
+  // The API keeps the data warning whatever the mode, for the administrator. A policy that is `off` restricts
+  // nothing, and this page says so: the member reads no warning under it (S106-26).
+  const warned = useDataPolicyMode(org) !== "off";
   const [asking, setAsking] = useState(false);
   const state = stateOf(model);
   const pending = (mine.data ?? []).filter(
@@ -174,7 +178,7 @@ export function StateBand({ model, project }: { model: UsableModel; project: str
           <p className="text-ink-muted" data-verbatim>
             {r.reason}
           </p>
-          {r.data_warning && <p data-verbatim>{r.data_warning}</p>}
+          {warned && r.data_warning && <p data-verbatim>{r.data_warning}</p>}
           <Withdraw id={r.id} />
         </div>
       ))}

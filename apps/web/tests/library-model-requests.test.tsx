@@ -246,6 +246,19 @@ describe("the state band of one model", () => {
     await waitFor(() => expect(api.withdrawModelRequest).toHaveBeenCalledWith("acme", "r1"));
   });
 
+  it.each([
+    ["off", 0],
+    ["report", 1],
+  ] as const)("says the data warning of a waiting request only when the policy is %s", async (mode, said) => {
+    vi.mocked(api.dataPolicy).mockResolvedValue({ mode, default_class: "internal", rules: { public: [], internal: [], secret: [] } });
+    vi.mocked(api.myModelRequests).mockResolvedValue([{ ...REQUEST, data_warning: "It may not see internal data." }]);
+    search.current = "project=billing-api";
+    const band = await openModel("a/ask");
+    await within(band).findByTestId("pending-request");
+    await waitFor(() => expect(api.dataPolicy).toHaveBeenCalled());
+    await waitFor(() => expect(within(band).queryAllByText("It may not see internal data.")).toHaveLength(said));
+  });
+
   it("without a project, a request waiting in one still lets the person ask for another", async () => {
     vi.mocked(api.myModelRequests).mockResolvedValue([REQUEST]);
     const band = await openModel("a/ask");
