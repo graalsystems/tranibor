@@ -1,0 +1,91 @@
+# SPDX-License-Identifier: Apache-2.0
+"""An action's call is judged as it leaves, not only as it was proposed (extends ADR 0034, 0035 and 0250).
+
+An action is judged when it is proposed, before any of its effects has returned, and its templates are filled
+in again when each effect runs. The call that leaves may then differ from the call that was judged. So:
+
+- `target`: a call's connector and operation are known when it is proposed, or it is refused, since nobody
+  could read what they approve. Arguments that cite a result to come need a person (`actions.action_policy`).
+- `refuse_what_nobody_released`: at the call, compensations included, the policy is read on the real
+  connector, operation and arguments. One that needs a person leaves only if a person released the action, and
+  only for the connector and the operation they could read.
+
+What an agent wrote is not a template at all (`effects.AS_WRITTEN`): its call leaves as the grants' limits and
+the approval conditions judged it.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from typing import Any
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from ..db.models import Action, Project
+from .action_identity import releasing_approver
+from .action_sends import certain_text, cites_a_result
+
+
+def calls_of(effects: list[dict[str, Any]]) -> Iterator[tuple[dict[str, Any], bool]]:
+    """The `with` of every connector call an action declares, its compensations' included, and whether it is
+    data (`effects.AS_WRITTEN`)."""
+    from ..effects import is_as_written
+
+    for spec in effects:
+        for call, written in ((spec, is_as_written(spec)), (spec.get("compensate") or {}, False)):
+            if call.get("effect") == "connector.call":
+                yield dict(call.get("with") or {}), written
+
+
+def target(call: dict[str, Any], params: dict[str, Any], *, written: bool = False) -> tuple[str, str] | None:
+    """The connector and the operation a call names, as anybody can read them before it leaves; None when a
+    template leaves either open. `written`: the call is data and holds no template."""
+    if written:
+        return str(call.get("connector", "")), str(call.get("operation", ""))
+    connector = certain_text(str(call.get("connector", "")), params)
+    operation = certain_text(str(call.get("operation", "")), params)
+    return (connector, operation) if connector is not None and operation is not None else None
+
+
+def why_open(call: dict[str, Any]) -> str:
+    """Why `target` cannot tell, and what to write instead, for whoever proposed the action."""
+    if cites_a_result([call.get("connector"), call.get("operation")]):
+        return (
+            "the connector and the operation of a call are known when it is proposed, "
+            "never taken from a result"
+        )
+    return (
+        "an effect knows only the action's `params`: put the value there, such as `connector: "
+        '"{{ fields.connector }}"`, and write `{{ params.connector }}` in the effect'
+    )
+
+
+async def refuse_what_nobody_released(
+    session: AsyncSession,
+    project: Project,
+    action: Action,
+    connector: str,
+    operation: str,
+    arguments: dict[str, Any],
+) -> None:
+    """`EffectRefused` when nobody released THIS call, given as it leaves."""
+    from ..effects import EffectRefused
+    from .connectors import policy_for_call
+
+    policy, why = await policy_for_call(session, project, connector, operation, arguments)
+    if policy == "forbidden":
+        raise EffectRefused(f"{connector}/{operation} is forbidden to this project, or unknown")
+    if releasing_approver(action) is None:
+        if policy != "allowed":
+            matched = f": {why['level']}'s approval condition matches at {why['path']}" if why else ""
+            raise EffectRefused(
+                f"{connector}/{operation} needs an approval in this project{matched}, and nobody approved it"
+            )
+        return
+    params = action.params or {}
+    if (connector, operation) not in {
+        target(declared, params, written=written) for declared, written in calls_of(action.effects or [])
+    }:
+        raise EffectRefused(
+            f"{connector}/{operation} is not a call the approver of this action could read: nothing is done"
+        )

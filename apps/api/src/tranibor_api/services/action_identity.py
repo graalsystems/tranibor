@@ -57,19 +57,17 @@ def person_only(connector: OrgConnector) -> bool:
 async def called_as_the_approver(
     session: AsyncSession, org_id: str, effects: list[dict[str, Any]], params: dict[str, Any]
 ) -> list[OrgConnector]:
-    """The person-only connectors these effects and their compensations call, by name. A connector named by an
-    earlier effect's result is not known yet and is left out: its call is judged when it is made."""
-    from ..effects import EffectRefused, render
+    """The person-only connectors these effects and their compensations call, by name.
 
-    names: set[str] = set()
-    for spec in [*effects, *(dict(e["compensate"]) for e in effects if e.get("compensate"))]:
-        if spec.get("effect") != "connector.call":
-            continue
-        named = (spec.get("with") or {}).get("connector", "")
-        try:
-            names.add(str(render(named, {"params": params, "effects": []})))
-        except EffectRefused:
-            continue
+    A call whose connector is not known before it leaves is refused when it is proposed
+    (`action_gate.target`): there is none to name here."""
+    from .action_gate import calls_of, target
+
+    names = {
+        named[0]
+        for call, written in calls_of(effects)
+        if (named := target(call, params, written=written)) is not None
+    }
     if not names:
         return []
     rows = await session.execute(
