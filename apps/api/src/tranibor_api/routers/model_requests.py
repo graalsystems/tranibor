@@ -17,7 +17,7 @@ from tranibor_core import utcnow
 
 from ..audit import record
 from ..db.models import ModelCatalogueRow, Organization, Project
-from ..db.models.gateway import ModelCatalogueGrantRow, ModelRequestRow
+from ..db.models.gateway import ModelRequestRow
 from ..decision_session import require_person_session
 from ..deps import Db, Me, Pagination
 from ..errors import ApiError, conflict, forbidden, not_found, unprocessable
@@ -139,22 +139,9 @@ async def create_model_request(
     if waiting is not None:
         response.status_code = status.HTTP_200_OK
         return _dto(waiting, entry, project.slug)
-    granted = (
-        await session.execute(
-            select(ModelCatalogueGrantRow.id).where(
-                ModelCatalogueGrantRow.entry_id == entry.id,
-                ModelCatalogueGrantRow.project_id == project.id,
-            )
-        )
-    ).first() is not None
-    why = service.not_requestable(
-        entry, project.slug, granted=granted, standing=await service.standing_of(session, entry)
-    )
+    why, warning = await service.judge_request(session, organisation, project, entry)
     if why is not None:
         raise conflict(why)
-    refused, warning = await service.data_verdict(session, organisation, project, entry)
-    if refused is not None:
-        raise conflict(refused)
     who = _who(principal)
     if await service.count_pending(session, organisation.id, who) >= service.MAX_PENDING_REQUESTS:
         raise ApiError(

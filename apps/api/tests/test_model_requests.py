@@ -12,9 +12,11 @@ from httpx import AsyncClient
 from sqlalchemy import select
 from tranibor_api.db.models import AuditLog, ModelCatalogueRow, PersonalNotice, Project, User
 from tranibor_api.db.models.gateway import ModelCatalogueGrantRow, ModelRequestRow
+from tranibor_api.db.models.providers import ModelProviderRow
 from tranibor_api.db.session import session_scope
 from tranibor_api.services import model_requests as service
 from tranibor_api.services import personal_notices, spaces
+from tranibor_core.models import CatalogueEntry
 
 from .egress_support import ORG, as_person
 from .kits.data_reach import ATTESTED, agent, checks, connect, floor, policy, vendor  # noqa: F401
@@ -135,7 +137,7 @@ async def test_who_may_ask_and_what_cannot_be_asked_for(
         unpriced = await _ask(dev, await _entry("acme/unpriced", gateway_facts={}))
         assert unpriced.status_code == 409 and "no price" in unpriced.json()["detail"]
         gone = await _ask(dev, await _entry("acme/gone", missing_since=_now()))
-        assert gone.status_code == 409 and "no longer lists" in gone.json()["detail"]
+        assert gone.status_code == 409 and "no longer listed" in gone.json()["detail"]
     assert await _all(ModelRequestRow) == [] and await _notices() == []
 
 
@@ -159,15 +161,62 @@ async def test_a_member_s_space_is_not_asked_for(
     assert await _all(ModelRequestRow) == []
 
 
+@pytest.mark.parametrize("served", [True, False])
+@pytest.mark.parametrize(
+    ("state", "said"),
+    [("disabled", "is disabled"), ("error", "failed its last test"), ("no_key", "has no key")],
+)
+def test_a_broken_provider_refuses_direct_or_served(served: bool, state: str, said: str) -> None:
+    entry = CatalogueEntry(
+        enabled=False, provider_name="openrouter", served_through_gateway=served, provider_state=state
+    )
+    assert said in str(service.not_requestable("acme/large", entry, "p", missing=False))
+
+
 def test_requestability_is_one_pure_rule() -> None:
-    row = ModelCatalogueRow(model_name="acme/large", enabled=False, gateway_facts=dict(PRICED))
-    fine = (False, "ok", None)
-    assert service.not_requestable(row, "p", granted=False, standing=fine) is None
-    assert "already granted" in str(service.not_requestable(row, "p", granted=True, standing=fine))
-    row.provider_name = "openrouter"
-    for state, said in (("disabled", "is disabled"), ("error", "failed its last test")):
-        why = service.not_requestable(row, "p", granted=False, standing=(True, state, None))
-        assert said in str(why), state
+    def why(entry: CatalogueEntry, *, missing: bool = False, data: str | None = None) -> str | None:
+        return service.not_requestable("acme/large", entry, "p", missing=missing, data_refusal=data)
+
+    fine = CatalogueEntry(enabled=False)
+    assert why(fine) is None
+    assert "already enabled" in str(why(CatalogueEntry()))
+    assert "already granted" in str(why(CatalogueEntry(enabled=False, granted_projects=("p",))))
+    assert "no longer listed" in str(why(fine, missing=True))
+    assert "no price" in str(why(CatalogueEntry(enabled=False, priced=False)))
+    assert why(fine, data="forbidden data") == "forbidden data"
+
+
+@pytest.mark.parametrize("served", ["gateway", "direct"])
+@pytest.mark.parametrize(
+    ("broken", "said"),
+    [
+        ({"enabled": False}, "is disabled"),
+        ({"test_status": "error"}, "failed its last test"),
+        (None, "no longer exists"),
+    ],
+)
+async def test_the_library_and_the_request_route_say_the_same_of_a_broken_provider(
+    client: AsyncClient, admin: str, project: dict[str, Any], served: str, broken: Any, said: str
+) -> None:
+    entry = await _entry(provider_name="vendor")
+    if broken is not None:
+        org_id = await _org_id()
+        fields = {"enabled": True, "test_status": "ok", "key_version": 1, "ciphertext": b"x", **broken}
+        async with session_scope() as session:
+            session.add(
+                ModelProviderRow(
+                    org_id=org_id, name="vendor", kind="openrouter", served_through=served, **fields
+                )
+            )
+    refused = await _ask(client, entry)
+    assert refused.status_code == 409 and said in refused.json()["detail"], refused.text
+    listed = await client.get(
+        f"{ORG}/models/usable", params={"include": "all", "project": "billing-api", "limit": 200}
+    )
+    item = next(m for m in listed.json()["items"] if m["model_name"] == "acme/large")
+    assert (item["availability"], item["requestable"]) == ("unavailable", False)
+    assert item["availability_reason"] == refused.json()["detail"]
+    assert await _all(ModelRequestRow) == []
 
 
 async def test_an_entry_granted_to_the_project_is_not_asked_for_again(

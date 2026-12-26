@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 """A member asks for a model in a project, an administrator decides (ADR 0384, S106-42).
 
-What may be asked for is a small pure function of the entry, its grant and its provider's standing
-(`not_requestable`). The data policy is read when the request is made (D4): in `enforce` a model the
-project's data forbids is never asked for, so no administrator is disturbed; in `report` and `off` the
-request carries the sentence `enforce` would have refused it with. Nothing here checks a right: the router
-does.
+What may be asked for is the state the Library shows (`tranibor_core.model_access.access_of`), read from
+the policy a run of the project is judged by (`not_requestable`). The data policy is read when the request
+is made (D4): in `enforce` a model the project's data forbids is never asked for, so no administrator is
+disturbed; in `report` and `off` the request carries the sentence `enforce` would have refused it with.
+Nothing here checks a right: the router does.
 """
 
 from __future__ import annotations
@@ -16,7 +16,8 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_core import data_classes as rules_of
 from tranibor_core.data_classes import DATA_CLASSES
-from tranibor_core.models import CatalogueEntry, provider_refusal
+from tranibor_core.model_access import access_of, admits
+from tranibor_core.models import PROVIDER_STATE_REFUSALS, CatalogueEntry, provider_refusal
 
 from ..db.models import Agent, ModelCatalogueRow, Organization, Project, ProjectAgent, User
 from ..db.models.gateway import ModelRequestRow
@@ -27,8 +28,7 @@ from . import data_policy, personal_notices
 from .administrator_notices import organisation_administrators
 from .data_policy_report import served_spec
 from .data_reach import Reach, project_reach, reach_of
-from .model_catalogue import model_facts, price_from
-from .model_providers import provider_standing
+from .model_catalogue import load_policy, model_facts
 
 log = get_logger("tranibor.model_requests")
 
@@ -40,50 +40,70 @@ ADMIN_PATH = "/admin/models"
 ASKER_PATH = "/library/models"
 
 
-def not_requestable(
-    row: ModelCatalogueRow,
-    project: str,
-    *,
-    granted: bool,
-    standing: tuple[bool, str, tuple[str, ...] | None],
-) -> str | None:
-    """Why `row` cannot be asked for in `project`, or None. First what would keep it from running even if
-    granted (D7: gone from the gateway, its provider, no price), then that it is already usable there.
-    `standing` is `provider_standing`'s answer for the entry's provider."""
-    name = row.model_name
-    if row.missing_since is not None:
-        return f"the gateway no longer lists the model `{name}`: it could not run even if granted"
-    served, state, prefixes = standing
-    priced = price_from(row, None).usable
-    unusable = provider_refusal(
-        name,
-        CatalogueEntry(
-            provider_name=row.provider_name,
-            served_through_gateway=served,
-            provider_state=state,
-            served_prefixes=prefixes,
-        ),
-    )
-    if unusable is not None:
-        return unusable
-    if not priced:
-        return f"the model `{name}` has no price: an administrator must set one before it can be asked for"
-    if row.enabled:
-        return f"the model `{name}` is already enabled for the organisation: there is nothing to ask for"
-    if granted:
-        return f"the model `{name}` is already granted to the project `{project}`"
+def unusable_reason(name: str, entry: CatalogueEntry, *, project: str | None, missing: bool) -> str | None:
+    """Why the entry could not run even if granted (D7), or None: gone from its source, its provider, no
+    price. One rule for the list of usable models and for a request.
+
+    A provider that is `direct` or gone is refused here, for a model `project` does not already have: the
+    policy a run is judged by leaves such an entry as it is (ADR 0350 §5), and so does the list."""
+    if missing:
+        return f"the model `{name}` is no longer listed by the source it came from"
+    admitted = admits(enabled=entry.enabled, granted_projects=entry.granted_projects, project=project)
+    if not admitted and entry.provider_state in PROVIDER_STATE_REFUSALS:
+        entry = replace(entry, served_through_gateway=True)
+    if (refused := provider_refusal(name, entry)) is not None:
+        return refused
+    if not entry.priced:
+        return (
+            f"the model `{name}` has no price: an administrator must set a price for it in the model "
+            "catalogue (/admin/models)"
+        )
     return None
 
 
-async def standing_of(
-    session: AsyncSession, row: ModelCatalogueRow
-) -> tuple[bool, str, tuple[str, ...] | None]:
-    """The standing of the entry's provider, as the model policy is told it: the deployment's own gateway
-    for an entry that names none, `missing` for a provider that is gone."""
-    if row.provider_name is None:
-        return False, "ok", None
-    found = await provider_standing(session, row.org_id, [row.provider_name])
-    return found.get(row.provider_name, (False, "missing", None))
+def not_requestable(
+    name: str,
+    entry: CatalogueEntry,
+    project: str,
+    *,
+    missing: bool,
+    data_refusal: str | None = None,
+) -> str | None:
+    """Why `name` cannot be asked for in the team's project `project`, or None: the state the Library shows
+    (`access_of`), as a sentence. `data_refusal` is the data policy's, when it is enforced."""
+    access = access_of(
+        name,
+        enabled=entry.enabled,
+        granted_projects=entry.granted_projects,
+        project=project,
+        unusable=unusable_reason(name, entry, project=project, missing=missing),
+        data_refusal=data_refusal,
+        enforced=data_refusal is not None,
+    )
+    if access.requestable:
+        return None
+    if access.reason is not None:
+        return access.reason
+    if access.granted:
+        return f"the model `{name}` is already granted to the project `{project}`"
+    return f"the model `{name}` is already enabled for the organisation: there is nothing to ask for"
+
+
+async def judge_request(
+    session: AsyncSession, organisation: Organization, project: Project, row: ModelCatalogueRow
+) -> tuple[str | None, str | None]:
+    """`(refusal, warning)` of a request for `row` in `project`, from the policy a run of the project is
+    judged by and from its data (D4, D7)."""
+    policy = await load_policy(session, organisation.id, project=project.slug)
+    refused, warning = await data_verdict(session, organisation, project, row)
+    why = not_requestable(
+        row.model_name,
+        policy.entries[row.model_name],
+        project.slug,
+        missing=row.missing_since is not None,
+        data_refusal=refused,
+    )
+    return why, warning
 
 
 async def project_data_reach(session: AsyncSession, organisation: Organization, project: Project) -> Reach:
