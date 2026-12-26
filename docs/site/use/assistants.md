@@ -248,6 +248,11 @@ what it shows, and no browser can prevent it entirely.
 
 Whatever the choice, a page made from restricted content or from a file never runs.
 
+#### Make an artifact again
+
+An artifact that Ask made with a script can be made again, by hand or on a schedule. This is an
+[automation](automations.md).
+
 ### Next steps
 
 Under the last answer, up to three buttons offer what to do with it: **Make a ticket of it**, **Make a
@@ -399,6 +404,7 @@ not need a delegation.
 
 ## Go further
 
+- Have a report made again every week: [Automations](automations.md).
 - Use the same assistant from claude.ai or Claude Code: [Connect an assistant to your own tools](../integrate/assistants.md).
 - Documents an assistant may cite are a [knowledge base](knowledge.md) of its organisation.
 - Write an assistant: [Ship an assistant in a plugin](../build/assistants.md).

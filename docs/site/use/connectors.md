@@ -126,6 +126,9 @@ page.
    agent proposes through it), and its **Result cap**. A line marked **customised** has one of them
    set.
 
+Members' [automations](automations.md#the-two-ways-to-a-connector) read connectors too. A tool set to
+**Forbidden** is never read on a schedule.
+
 MCP servers are declared here too, from **MCP servers** in the library: an official server, one of
 your organisation's, or one served by your MCP gateway. Agents then reach them through the platform,
 which holds the credential. See [Tools](../build/tools.md) and [MCP](../integrate/mcp.md).
@@ -204,6 +207,7 @@ is generated from the platform's own procedures.
 
 ## Go further
 
+- [Automations](automations.md): which connectors a schedule may read, and how to keep one off schedules.
 - [Projects and members](projects-and-members.md): the readiness list.
 - [Knowledge](knowledge.md): document sources that sync.
 - [Connector setup](../connectors/index.md): the setup page of each system, the platform's and the plugins'.
