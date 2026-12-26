@@ -13,21 +13,33 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
-from httpx import AsyncClient
+from httpx import ASGITransport, AsyncClient
 from tranibor_adapters.fakes.oauth_provider import FakeOAuthProvider
 
-from .kits.user_exchange import _calls, source  # noqa: F401
-from .test_agent_sessions import ORG
-from .test_connected_accounts import (  # noqa: F401 - fixtures imported for their use here
+from .conftest import login
+from .kits.connected_accounts import (  # noqa: F401 - fixtures imported for their use here
     _consent,
     _consent_config,
+    _declare,
     provider,
     sealed_store,
 )
-from .test_governed_actions import _member, _open_session
+from .kits.user_exchange import _calls, source  # noqa: F401
+from .test_agent_sessions import ORG
 
 CALL = {"connector": "fournisseur", "operation": "suivi_commande", "arguments": {"numero": "42"}}
 DEV, OWNER = "dev@northwind.dev", "po@northwind.dev"
+
+
+async def _member(client: AsyncClient, email: str, role: str) -> None:
+    response = await client.post(f"{ORG}/members", json={"email": email, "role": role})
+    assert response.status_code in {200, 201}, response.text
+
+
+async def _open_session(app: Any, email: str) -> AsyncClient:
+    other = AsyncClient(transport=ASGITransport(app=app), base_url="http://test")
+    await login(other, email)
+    return other
 
 
 async def _declared(client: AsyncClient, provider: FakeOAuthProvider) -> None:
@@ -194,8 +206,6 @@ async def test_a_connector_with_its_own_identity_is_called_as_before(
     source: Any,
     sealed_store: None,
 ) -> None:
-    from .test_connected_accounts import _declare
-
     await _declare(client)  # `service` and `user_consent`
     action = await _proposed(client, app, project["id"])
     assert action["called_as_approver"] == []
