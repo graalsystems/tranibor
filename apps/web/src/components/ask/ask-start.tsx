@@ -60,7 +60,7 @@ export function AskStart({ variant = "page", focus = EVERYTHING, controls }: Ask
   const { t } = useMessages();
   const router = useRouter();
   const client = useQueryClient();
-  const { me, org } = useSession();
+  const { me, org, chargement: loading } = useSession();
   const [opening, setOpening] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [research, setResearch] = useState(false);
@@ -149,7 +149,8 @@ export function AskStart({ variant = "page", focus = EVERYTHING, controls }: Ask
           assist={ComposerAssist}
           glow={hero}
           focusOnMount
-          kept={org ? `start.${hero ? "home" : "ask"}:${org}` : undefined}
+          // Until the session has named it, `org` is a default: a key made of it would drop what was typed meanwhile.
+          kept={org && !loading ? `start.${hero ? "home" : "ask"}:${org}` : undefined}
           keepWhileSending
           locked={opening}
           files={{ pending: files }}

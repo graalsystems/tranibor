@@ -12,6 +12,7 @@ import { EVERYTHING } from "@/lib/ask-focus";
 import { ApiError } from "@/lib/api";
 import { handOver, takeHandOver } from "@/lib/ask-handoff";
 import { LOCALE_KEY } from "@/lib/i18n";
+import { keepUnsent, unsent } from "@/lib/unsent";
 
 const nav = vi.hoisted(() => ({ push: vi.fn(), pathname: "/ask", params: {} as { id?: string } }));
 vi.mock("next/navigation", () => ({
@@ -20,8 +21,8 @@ vi.mock("next/navigation", () => ({
   useParams: () => nav.params,
 }));
 
-const session = vi.hoisted(() => ({ me: { display_name: "Ada Lovelace", given_name: "Ada", email: "ada@acme.test", memberships: [] } as Record<string, unknown> | null }));
-vi.mock("@/lib/session", () => ({ useSession: () => ({ org: "northwind", me: session.me }) }));
+const session = vi.hoisted(() => ({ me: { display_name: "Ada Lovelace", given_name: "Ada", email: "ada@acme.test", memberships: [] } as Record<string, unknown> | null, org: "northwind", chargement: false }));
+vi.mock("@/lib/session", () => ({ useSession: () => ({ ...session }) }));
 
 const opening = vi.hoisted(() => ({ openDiscussion: vi.fn() }));
 vi.mock("@/lib/ask-api", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/ask-api")>()), openDiscussion: opening.openDiscussion }));
@@ -63,6 +64,7 @@ beforeEach(() => {
   nav.pathname = "/ask";
   nav.params = {};
   session.me = { display_name: "Ada Lovelace", given_name: "Ada", email: "ada@acme.test", memberships: [] };
+  Object.assign(session, { org: "northwind", chargement: false });
   opening.openDiscussion.mockResolvedValue(fresh);
   mocks.myConversations.mockResolvedValue({ items: [], meta: { has_more: false } });
   mocks.conversationFiles.mockResolvedValue({ items: [] });
@@ -101,6 +103,25 @@ describe("the Ask home (S63-90)", () => {
     expect(takeHandOver("new1")).toEqual({ text: "What changed?", files: [] });
     // The question is not in the address.
     expect(nav.push.mock.calls[0]![0]).not.toContain("changed");
+  });
+
+  it("keeps what is typed while the session still looks for the organisation (S63-181)", () => {
+    Object.assign(session, { org: "default", chargement: true });
+    keepUnsent("start.ask:northwind", "an older draft");
+    const page = () => <QueryClientProvider client={client}><AskPage /></QueryClientProvider>;
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const shown = render(page());
+    fireEvent.change(screen.getByLabelText("Message"), { target: { value: "typed early" } });
+    Object.assign(session, { org: "northwind", chargement: false });
+    shown.rerender(page());
+    expect(screen.getByLabelText("Message")).toHaveValue("typed early");
+    expect(unsent("start.ask:northwind")).toBe("typed early");
+    expect(unsent("start.ask:default")).toBe("");
+    // A real change of organisation still leaves the text with the former one.
+    session.org = "southwind";
+    shown.rerender(page());
+    expect(screen.getByLabelText("Message")).toHaveValue("");
+    window.sessionStorage.clear();
   });
 
   it("uploads the files dropped before sending to the new discussion, and the message is about them", async () => {

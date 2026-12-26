@@ -261,6 +261,14 @@ export function Composer({
   const mentions = useMentions(kept, initialMentions);
   const [list, setList] = useState<ComposerList | null>(null);
   const [focused, setFocused] = useState(false);
+  // The server's HTML holds the box before the console runs: what was typed in it meanwhile is the person's, and
+  // the cursor may already be there, with no focus event left to say so.
+  useLayoutEffect(() => {
+    const el = field.current;
+    if (!el) return;
+    if (el.value) setText((now) => now ?? el.value);
+    if (el === document.activeElement) setFocused(true);
+  }, []);
   // The question the up arrow wrote, while it is left as it was.
   const recalled = useRef<string | null>(null);
 
