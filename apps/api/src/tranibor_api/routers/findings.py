@@ -21,6 +21,7 @@ from ..schemas import FindingAction, FindingDto, FindingPage
 from ..services import persist_event
 from ..services.finding_access import readable_finding
 from ..services.finding_types import titles_for
+from ..services.usage_activity import record_activity
 from ..temporal import get_temporal, interpreter_id
 
 router = APIRouter(tags=["findings"])
@@ -153,6 +154,7 @@ async def act(id: str, body: FindingAction, session: Db, principal: Me) -> Findi
                 },
             )
         item.temporal_wf_id = workflow_id
+        await record_activity(session, project.org_id, principal.user_id)  # work started by a person
     elif body.action == "mark_relevant":
         row.relevant = True
     elif body.action == "mark_false_positive":

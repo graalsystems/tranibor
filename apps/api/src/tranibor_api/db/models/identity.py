@@ -24,6 +24,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from ..base import Base, Json, PkMixin, TimestampMixin, utcnow
 from ..org_deletion import guard as guard_organisation_deletion
+from . import usage  # noqa: F401 - who was active in an organisation goes with its people
 
 if TYPE_CHECKING:
     from .projects import Project

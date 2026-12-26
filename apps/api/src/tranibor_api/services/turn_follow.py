@@ -121,13 +121,16 @@ def start_turn(
     *,
     replace_last: bool = False,
     mentions: Sequence[dict[str, str]] = (),
+    door: str | None = None,
 ) -> TurnRun:
-    """Starts the turn as a task of its own and returns the run to read it from."""
+    """Starts the turn as a task of its own and returns the run to read it from. `door` is the one the person
+    came through (`usage_activity.person_door`), stated again on the turn's own session."""
     from .assistant_conversations import require_audience
     from .conversation_signals import with_signals
     from .conversation_steps import wanted
     from .conversations import converse
     from .my_conversations import mine
+    from .usage_activity import state_door
 
     run = TurnRun(conversation_id)
     _remember(run)
@@ -148,6 +151,7 @@ def start_turn(
         try:
             async with session_scope(orgs=list(principal.org_roles)) as session:
                 await name_the_user(session, principal.user_id)
+                state_door(session, principal.user_id, door)
                 record = await mine(session, principal, conversation_id)
                 await require_audience(session, principal, record)
                 answer = await with_signals(

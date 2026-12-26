@@ -57,6 +57,7 @@ from ..services.conversation_scope import (
 )
 from ..services.conversation_signals import pending_actions_of, signals_of
 from ..services.conversations import TURN_KEY_TTL_S, converse, open_conversation
+from ..services.usage_activity import person_door, state_door
 
 if TYPE_CHECKING:
     from .tools import Context, Tool
@@ -164,11 +165,13 @@ def _spoken(answer: dict[str, Any]) -> str:
     return text
 
 
-async def _run_turn(org: str, user_id: str, conversation_id: str, message: str) -> Outcome:
-    """One turn, in a session of its own scoped like the caller's request (their organisation and them)."""
+async def _run_turn(org: str, user_id: str, conversation_id: str, message: str, door: str | None) -> Outcome:
+    """One turn, in a session of its own scoped like the caller's request (their organisation and them), which
+    came through `door`."""
     try:
         async with session_scope(orgs=[org]) as session:
             await name_the_user(session, user_id)
+            state_door(session, user_id, door)
             record = await session.get(AgentSessionRecord, conversation_id)
             if record is None:
                 return Outcome(FAILED, "the conversation no longer exists")
@@ -183,8 +186,10 @@ async def _run_turn(org: str, user_id: str, conversation_id: str, message: str) 
         return Outcome(FAILED, "the turn failed")
 
 
-def _start(org: str, user_id: str, conversation_id: str, message: str) -> asyncio.Task[Outcome]:
-    task = asyncio.create_task(_run_turn(org, user_id, conversation_id, message))
+def _start(
+    org: str, user_id: str, conversation_id: str, message: str, door: str | None
+) -> asyncio.Task[Outcome]:
+    task = asyncio.create_task(_run_turn(org, user_id, conversation_id, message, door))
     _TURNS[conversation_id] = task
 
     def finished(done: asyncio.Task[Outcome]) -> None:
@@ -351,7 +356,8 @@ async def _ask(ctx: Context, door: Door, arguments: dict[str, Any]) -> tuple[str
     conversation_id = record.id
     # The turn reads the conversation from a session of its own: what this request wrote is committed first.
     await release_connection(ctx.session)
-    task = _start(door.org, principal.user_id, conversation_id, message)
+    came_through = person_door(ctx.session, principal.user_id)
+    task = _start(door.org, principal.user_id, conversation_id, message, came_through)
     await asyncio.wait({task}, timeout=get_settings().mcp_assistant_wait_s)
     outcome = task.result() if task.done() else None
     pending = await _pending(ctx, conversation_id)

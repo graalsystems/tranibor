@@ -117,7 +117,7 @@ async def test_the_grouped_rate_is_the_one_read_item_by_item(
 async def test_reading_the_rate_takes_one_query_whatever_the_history(
     client: AsyncClient, project: dict[str, Any]
 ) -> None:
-    from tranibor_api import metrics
+    from tranibor_api import metrics, usage_metrics
     from tranibor_api.db.session import session_scope
     from tranibor_api.services import first_pass_merge_rate
 
@@ -128,6 +128,7 @@ async def test_reading_the_rate_takes_one_query_whatever_the_history(
         assert len(one) == 1
         with _statements() as page:
             assert (await client.get(path)).status_code == 200
+        usage_metrics.forget()  # kept ten minutes: each measure reads the open month again
         with _statements() as refresh:
             await metrics.refresh()
         return len(page), len(refresh)
