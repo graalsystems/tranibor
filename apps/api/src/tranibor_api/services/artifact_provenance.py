@@ -50,7 +50,7 @@ from ..db.models import (
 )
 from .conversation_code import CODE_SOURCES
 from .conversation_signals import CITED
-from .conversation_steps import JOURNAL_SOURCE, JOURNAL_STEP, WEB_SEARCHED, connector_read_of
+from .conversation_steps import DOCS_PAGE, JOURNAL_SOURCE, JOURNAL_STEP, WEB_SEARCHED, connector_read_of
 from .conversation_web import DISCUSSION_FILES_PREFIX, is_tainted, read_restricted
 
 #: How many sources one revision names, and how long a label or a reference may be.
@@ -135,6 +135,15 @@ def _from_source(sources: _Sources, payload: dict[str, Any]) -> None:
             label_key=payload.get("title_key"),
             label_params=payload.get("params"),
             restricted=True,
+        )
+    elif payload.get("title_key") == DOCS_PAGE:
+        # The platform's own documentation is public: it restricts nothing.
+        sources.add(
+            "platform",
+            {"type": "documentation", "name": title},
+            title,
+            label_key=DOCS_PAGE,
+            label_params=payload.get("params"),
         )
     # Another `document`, or a `file`, is named by its `knowledge.cited` row, which holds its base and its id.
 

@@ -73,7 +73,9 @@ without internet. The links they give point to the public site, `TRANIBOR_DOCS_U
 `https://graal.systems/en/docs/agentic-platform`). Every token that opens the door may use them, bound to a
 project or not; they are audited (`mcp.call`) and rate limited like the other reads. A build without
 documentation answers so, with the public URL. Ask *"how do gates work in Tranibor?"*: the client
-should call `docs_search`, then `docs_read`.
+should call `docs_search`, then `docs_read`. The pages are in English and matched by words: the tool asks the
+client for English keywords whatever the language of the question. A discussion with Ask reads the same pages, in
+smaller parts.
 
 **The organisation's knowledge, with your rights** ([ADR 0291](adr/0291-knowledge-at-scale-an-external-index-and-per-document-permissions.md)).
 `knowledge_search` and `knowledge_read` let your own Claude read what you may read in the console's

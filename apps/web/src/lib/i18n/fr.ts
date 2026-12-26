@@ -240,6 +240,7 @@ export const fr: Messages = {
   "ask.source.changes_since": "Ce qui a changé depuis le {since}", // lang: fr-ok
   "ask.source.changes": "Ce qui a changé", // lang: fr-ok
   "ask.source.code_read": "Fichier {path} de {repository}", // lang: fr-ok
+  "ask.source.docs_page": "{title} (documentation de Tranibor {version})", // lang: fr-ok
   "ask.source.code_searched": "Recherche dans le code de {repository}", // lang: fr-ok
   "ask.source.code_listed": "Fichiers de {repository}", // lang: fr-ok
   "ask.source.run": "Exécution {stage} ({status})", // lang: fr-ok
@@ -332,6 +333,10 @@ export const fr: Messages = {
   "ask.step.read_artifact.done": "Lu : {what}", // lang: fr-ok
   "ask.step.open_object.doing": "Ouverture : {what}", // lang: fr-ok
   "ask.step.open_object.done": "Ouvert : {what}", // lang: fr-ok
+  "ask.step.docs_search.doing": "Recherche dans la documentation", // lang: fr-ok
+  "ask.step.docs_search.done": "Recherche dans la documentation terminée", // lang: fr-ok
+  "ask.step.docs_read.doing": "Lecture de la documentation", // lang: fr-ok
+  "ask.step.docs_read.done": "Documentation lue", // lang: fr-ok
   "ask.step.search_code.doing": "Recherche dans le code", // lang: fr-ok
   "ask.step.search_code.done": "Recherche dans le code terminée", // lang: fr-ok
   "ask.step.list_code.doing": "Consultation des fichiers du code", // lang: fr-ok

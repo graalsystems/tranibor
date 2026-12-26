@@ -137,6 +137,8 @@ class Context:
     assistant: Door | None = None
     #: The client's user agent, as it said it: who drafted a decision names it (ADR 0163 point 4).
     user_agent: str | None = None
+    #: What one `docs_read` returns at most: a discussion keeps less of a result than an outside client.
+    docs_chunk: int = docs.READ_CHUNK
 
 
 Executor = Callable[[Context, dict[str, Any]], Awaitable[tuple[str, Any]]]
@@ -1923,6 +1925,17 @@ async def _docs_search(ctx: Context, arguments: dict[str, Any]) -> tuple[str, An
     return text, {"version": __version__, "pages": pages}
 
 
+def _anchors(anchors: list[str], room: int = 800) -> str:
+    """As many anchors as `room` characters hold, in the page's order."""
+    kept: list[str] = []
+    for anchor in anchors:
+        room -= len(anchor) + 2
+        if room < 0:
+            return ", ".join([*kept, "..."])
+        kept.append(anchor)
+    return ", ".join(kept)
+
+
 async def _docs_read(ctx: Context, arguments: dict[str, Any]) -> tuple[str, Any]:
     reference = arguments.get("slug")
     if not isinstance(reference, str):
@@ -1937,7 +1950,7 @@ async def _docs_read(ctx: Context, arguments: dict[str, Any]) -> tuple[str, Any]
         raise ToolRefused("argument `offset` must be an integer")
     try:
         page = index.page(reference, base)
-        markdown, chosen, following = docs.read(page, anchor, offset)
+        markdown, chosen, following = docs.read(page, anchor, offset, ctx.docs_chunk)
     except docs.DocsError as error:
         raise ToolRefused(str(error)) from error
     url = page.url(base) + (f"#{chosen.anchor}" if chosen else "")
@@ -1945,7 +1958,10 @@ async def _docs_read(ctx: Context, arguments: dict[str, Any]) -> tuple[str, Any]
     if following is not None:
         text += f"\n\n[continued: call docs_read with slug `{page.slug}`"
         text += f", section `{chosen.anchor}`" if chosen else ""
-        text += f" and offset {following}]"
+        text += f" and offset {following}"
+        # A model reads this text, not the structured answer: without the anchors it reads every part.
+        rest = [s.anchor for s in page.sections if s.start >= following] if chosen is None else []
+        text += f"; or only one of the sections that follow: {_anchors(rest)}]" if rest else "]"
     return text, {
         "version": __version__,
         "slug": page.slug,
@@ -1968,7 +1984,11 @@ def docs_tools() -> list[Tool]:
             "Search the user documentation of the Tranibor version this instance runs (concepts, "
             "workflows, work items, decisions, knowledge, connectors, agents, skills, plugins, MCP, A2A, "
             "the CLI, hosting, reference). Use it before answering how Tranibor works or how to do "
-            "something in it. Returns ranked pages with their slug, public URL and a short snippet.",
+            "something in it. The pages are in English and matched by words: whatever the language of the "
+            "question, search with 3 to 8 English keywords and their synonyms, not a sentence, then answer "
+            "in the language of the question. Pages are always ranked, even when none answers: read one "
+            "before you rely on it, and search again with other words before you say nothing covers it. "
+            "Returns ranked pages with their slug, public URL and a short snippet.",
             {
                 "type": "object",
                 "properties": {

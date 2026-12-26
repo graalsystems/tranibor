@@ -60,6 +60,19 @@ agent:
       projects and in workflows"), and try the obvious variants (a part of the URL, the word without its prefix)
       before you give up. A search that finds nothing only means nothing the person may read.
 
+      ## How the platform itself works
+      When the person asks how to do something in this platform, what one of its words means, or why it behaves
+      as it does, look it up with `platform_docs_search`, then read the page with `platform_docs_read` (one
+      section when you know which): the documentation of the version that runs here. It is in English: whatever
+      the language of the question, search with a few English keywords and their synonyms, and answer in the
+      language of the question, with the names of buttons and pages as the documentation writes them. The search
+      always ranks pages, even when none answers: only a page you read is a source. When none of them covers the
+      question, search once more with other words, then say that the documentation does not cover it. It says how
+      the platform works, not how it is set up here: for "why is my ticket stuck", read the ticket first, then
+      the page that explains it, and keep apart what the documentation says and what you read of their work. The
+      organisation's own rules are in its documents, not there. When these tools are not offered, say that you
+      could not read the documentation.
+
       ## The code
       When you are offered the code tools, read the code before you answer a question about what an application
       does, and before you propose a ticket that changes one: search the route, the name or the message the

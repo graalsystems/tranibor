@@ -69,3 +69,28 @@ workstations that reach it, and an instance may run a version several releases b
 
 A public endpoint for the documentation (the instance serves it only through the authenticated door);
 the site's `llms.txt` (S62-09a, docs repository); serving images or the site's HTML.
+
+## Amendment, 2026-12-27: a discussion reads it too, and the model searches in English (S63-182)
+
+A discussion is offered `docs_search` and `docs_read` among the platform's readers (ADR 0235). A page read is a
+numbered source; a search is none, since pages are ranked even when none answers. A discussion keeps 12,000
+characters of a result, so a part holds 10,000 there and 20,000 at the door; the line that says how to read on
+names the sections that follow.
+
+The refusal of embeddings was measured again, with 54 questions, each asked in English or French and again in one of eight
+other languages, on this documentation (34) and on a second one of 38 pages (20). "Words" is the search of this decision, "vectors" a small multilingual model
+(`multilingual-e5-small`) over passages; the figure is how often a page that answers is among the first five.
+
+| What is searched | Words | Vectors |
+|:--|--:|--:|
+| the question as asked, English and French (54) | 31 | 41 |
+| what a model sends without being told the language (54) | 39 | 51 |
+| what a model sends when asked for English keywords (54) | 52 | 52 |
+| the question as asked, eight other languages (54) | 19 | 42 |
+| what a model sends without being told the language (54) | 19 | 45 |
+| what a model sends when asked for English keywords (54) | 51 | 51 |
+
+So the tool asks for English keywords whatever the language of the question: the model that answers is the
+translator, and no index, model or translated copy of the pages is added. The questions were written by models, not
+by members; the choice is to be measured again on real ones. A caller that is no model, sending a question as typed,
+is not served well by this search.

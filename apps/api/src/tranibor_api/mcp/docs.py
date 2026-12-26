@@ -341,8 +341,10 @@ def index_of(directory: str) -> Index | None:
     return index
 
 
-def read(page: Page, anchor: str | None = None, offset: int = 0) -> tuple[str, Section | None, int | None]:
-    """The page's Markdown, or one of its sections, from `offset`, at most `READ_CHUNK` characters.
+def read(
+    page: Page, anchor: str | None = None, offset: int = 0, chunk: int = READ_CHUNK
+) -> tuple[str, Section | None, int | None]:
+    """The page's Markdown, or one of its sections, from `offset`, at most `chunk` characters.
 
     Returns the text, the section, and the offset to continue from (`None` at the end). A chunk ends at
     a line break when one is in its second half, so a continuation does not split a line."""
@@ -350,9 +352,9 @@ def read(page: Page, anchor: str | None = None, offset: int = 0) -> tuple[str, S
     content = page.markdown[chosen.start : chosen.end] if chosen else page.markdown
     if offset < 0 or offset > len(content):
         raise DocsError(f"offset {offset} is outside the text ({len(content)} characters)")
-    end = offset + READ_CHUNK
+    end = offset + chunk
     if end >= len(content):
         return content[offset:], chosen, None
-    cut = content.rfind("\n", offset + READ_CHUNK // 2, end)
+    cut = content.rfind("\n", offset + chunk // 2, end)
     end = cut + 1 if cut != -1 else end
     return content[offset:end], chosen, end
