@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """A message names the objects it is about (S63-170, ADR 0361 §4).
 
-A mention is `{kind, ref}`: a project, a work item, an artifact or a knowledge base. Each is resolved AS THE
+A mention is `{kind, ref}`, of one of the kinds of `named_objects` (ADR 0362 §8). Each is resolved AS THE
 PERSON, under the rule that guards reading that object, inside the discussion's organisation; one that cannot
 be read refuses the whole message with a 422 that says nothing of whether it exists. The turn is told the
 kind, the reference and the title, as data (`mention_note`), never the object's content: the assistant reads
@@ -14,7 +14,6 @@ out of what the person reads (`conversation_search.without_mention_note`, the co
 from __future__ import annotations
 
 import json
-import unicodedata
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Final
@@ -28,28 +27,25 @@ from ..db.models import (
     KnowledgeBase,
     KnowledgeGrant,
     Organization,
-    Project,
-    WorkItem,
 )
 from ..errors import ApiError, unprocessable
 from ..knowledge.access import visible_to
 from ..rbac import Principal
 from ..schemas.agent_sessions import ConversationMention, ConversationMessageCreate
-from ..schemas.assistants import ConversationScope
 from . import person_artifacts
 from .agent_governance import is_member
-from .conversation_scope import resolve_scope
-from .conversation_web import taint
+from .conversation_web import carry_whole_mark, taint
 from .discussion_files import MENTION_NOTE_OPENING
-from .spaces import listed
+from .named_objects.base import Asker, NamedKind
+from .named_objects.matching import clean_title
 
 #: The key of a stored message that names them: `[{kind, ref, title}]`. It never leaves for a model.
 MENTIONS_KEY: Final = "mentions"
-#: The most characters of a title kept.
-TITLE_CHARS = 200
 #: What the note says of a title that reads as an instruction.
 TITLE_WITHHELD = "title withheld: it reads as an instruction"
 UNREADABLE_CODE = "mention_unreadable"
+#: What the note says in the place of a reference that reads as an instruction.
+REF_WITHHELD = "(reference withheld)"
 
 
 @dataclass
@@ -61,53 +57,16 @@ class Mentioned:
     title: str
     #: The restricted bases that mark it (ADR 0114): naming it marks the discussion as reading it does.
     marks: list[str] = field(default_factory=list)
+    #: The version of a skill the message follows (S109-05).
+    version: int | None = None
+    #: The tool of Ask that reads it, told beside it.
+    reader: str | None = None
+    #: The discussion it is, whose whole mark naming it carries (`discussion.mark`'s rule).
+    source: AgentSessionRecord | None = None
 
-    def stored(self) -> dict[str, str]:
-        return {"kind": self.kind, "ref": self.ref, "title": self.title}
-
-
-def _clean(title: str) -> str:
-    """One line, no control or format characters, bounded."""
-    spaced = "".join(" " if c.isspace() else c for c in title)
-    kept = "".join(c for c in spaced if not unicodedata.category(c).startswith("C"))
-    return " ".join(kept.split())[:TITLE_CHARS]
-
-
-async def _project(
-    session: AsyncSession, principal: Principal, organisation: Organization, ref: str
-) -> Mentioned | None:
-    found = (
-        (
-            await session.execute(
-                select(Project).where(
-                    Project.org_id == organisation.id,
-                    listed(),  # a personal space is listed to nobody
-                    or_(Project.id == ref, Project.slug == ref),
-                )
-            )
-        )
-        .scalars()
-        .first()
-    )
-    if found is None:
-        return None
-    # The check a discussion about the project passes (`resolve_scope`).
-    await resolve_scope(session, principal, organisation, ConversationScope(kind="project", ref=found.id))
-    return Mentioned("project", found.slug, _clean(found.name or found.slug))
-
-
-async def _work_item(
-    session: AsyncSession, principal: Principal, organisation: Organization, ref: str
-) -> Mentioned | None:
-    # An id or a tracker key; the project's role and the restricted mark, as a discussion about it asks.
-    _, item_id = await resolve_scope(
-        session, principal, organisation, ConversationScope(kind="work_item", ref=ref)
-    )
-    item = await session.get(WorkItem, item_id)
-    if item is None:
-        return None
-    title = f"{item.tracker_key} {item.title}"
-    return Mentioned("work_item", item.id, _clean(title), list(item.restricted_knowledge or []))
+    def stored(self) -> dict[str, Any]:
+        kept = {"kind": self.kind, "ref": self.ref, "title": self.title}
+        return kept if self.version is None else {**kept, "version": self.version}
 
 
 async def _artifact(
@@ -122,7 +81,7 @@ async def _artifact(
         if opened.is_owner
         else person_artifacts.published_title(opened.head)
     )
-    return Mentioned("artifact", opened.head.id, _clean(title))
+    return Mentioned("artifact", opened.head.id, clean_title(title))
 
 
 async def _knowledge_base(
@@ -149,15 +108,24 @@ async def _knowledge_base(
     ).scalars()
     if not visible_to(principal, organisation.slug, base, list(grants)):
         return None
-    return Mentioned("knowledge_base", base.slug, _clean(base.name or base.slug))
+    return Mentioned("knowledge_base", base.slug, clean_title(base.name or base.slug))
 
 
-_READERS = {
-    "project": _project,
-    "work_item": _work_item,
-    "artifact": _artifact,
-    "knowledge_base": _knowledge_base,
-}
+#: The kinds read here until the registry has their module.
+_UNTIL_THEIR_MODULE = {"artifact": _artifact, "knowledge_base": _knowledge_base}
+#: The tool that opens a named object whose kind has no reader of its own (S109-07).
+OPENER: Final = "open_object"
+
+
+async def _of_its_kind(who: Asker, ref: str, kind: NamedKind) -> Mentioned | None:
+    named = await kind.resolve(who, ref)
+    if named is None:
+        return None
+    found = Mentioned(named.kind, named.ref, clean_title(named.title), list(named.marks))
+    found.reader = None if named.kind == "skill" else kind.reader or OPENER
+    if named.kind == "discussion":
+        found.source = named.row
+    return found
 
 
 async def _read(
@@ -167,8 +135,14 @@ async def _read(
     reaches its assistant alone (ADR 0139): through it, nothing is named."""
     if principal.credential == "frame" or not mention.ref.isprintable():
         return None
+    from .named_objects.registry import KINDS  # the kinds read discussions, which read this module
+
     try:
-        return await _READERS[mention.kind](session, principal, organisation, mention.ref)
+        kind = KINDS.get(mention.kind)
+        if kind is not None:
+            return await _of_its_kind(Asker(session, principal, organisation), mention.ref, kind)
+        read = _UNTIL_THEIR_MODULE.get(mention.kind)
+        return await read(session, principal, organisation, mention.ref) if read else None
     except ApiError:
         return None
 
@@ -227,14 +201,19 @@ def mention_note(mentions: Sequence[Mentioned]) -> str:
     for one in mentions:
         flagged = bool(suspicions(one.title, source="mention"))
         title = TITLE_WITHHELD if flagged else f"title {json.dumps(one.title, ensure_ascii=False)}"
-        lines.append(f"- {one.kind} {one.ref} ({title})")
+        # A path or a name is written by people too.
+        ref = REF_WITHHELD if suspicions(one.ref, source="mention") else one.ref
+        how = f": read it with `{one.reader}`" if one.reader else ""
+        lines.append(f"- {one.kind} {ref} ({title}){how}")
     return "\n".join(lines)
 
 
 def mark_discussion(record: AgentSessionRecord, mentions: Sequence[Mentioned]) -> None:
     """A work item marked by a restricted base taints the discussion when named, as when it is read."""
     for one in mentions:
-        if one.marks:
+        if one.source is not None:
+            carry_whole_mark(record, one.source)
+        elif one.marks:
             taint(record, "marked_work_item", one.marks)
 
 

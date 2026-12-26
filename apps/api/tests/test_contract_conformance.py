@@ -11,13 +11,11 @@ PREFIX = "/api/v1"
 # Contract-first (ADR 0001): operations the contract declares before the API serves them. Each entry
 # names the story that implements it; an entry the API does serve must be removed from here.
 CONTRACT_ONLY: dict[str, str] = {
-    "listMentionables": "S109-06",
     "listUsableSkills": "S109-05",
     "getAskSkillSettings": "S109-05",
     "putAskSkillSettings": "S109-05",
 }
 CONTRACT_ONLY_PATHS: set[str] = {
-    "/orgs/{org}/mentionables",
     "/orgs/{org}/usable-skills",
     "/orgs/{org}/ask-skills",
 }

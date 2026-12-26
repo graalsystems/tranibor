@@ -33,6 +33,7 @@ POST	/api/v1/orgs/{org}/agent-sessions/{session_id}/feedback	a person's rating o
 POST	/api/v1/orgs/{org}/egress/check	validation only: says where hosts stand
 POST	/api/v1/orgs/{org}/github/install-link	builds a signed link; `GET /github/setup` records the installation
 POST	/api/v1/orgs/{org}/knowledge/{slug}/search	a read, POST for its body
+POST	/api/v1/orgs/{org}/mentionables	a read, POST so that what is typed after `@` is in no address (ADR 0362)
 POST	/api/v1/orgs/{org}/notice-connectors/{connector}/test	finding: sends the calling administrator one test notice and leaves no row
 POST	/api/v1/orgs/{org}/plugins/check-updates	reads the sources indexes again into a cache; no state of the organisation changes
 POST	/api/v1/orgs/{org}/search	a read, POST for its body
