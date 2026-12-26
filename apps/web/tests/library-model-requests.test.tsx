@@ -272,11 +272,19 @@ describe("the state band of one model", () => {
 });
 
 describe("the demo", () => {
-  it("serves every state with include=all, and the usable ones without it", () => {
+  it("serves every state with include=all, and the usable ones without it", async () => {
     const states = (query: string) =>
       new Set(usableModelsOf(`/orgs/acme/models/usable?usage=any&${query}`).items.map((m) => m.availability));
     expect(states("include=all")).toEqual(new Set(["usable", "on_request", "unavailable"]));
+    // The data policy says nothing while it is off, and refuses once it enforces (ADR 0351).
+    expect(states("include=all&project=billing-api")).not.toContain("refused_by_data");
+    const mode = async (next: "enforce" | "off") => {
+      const policy = await mockApi<object>("/orgs/acme/data-policy");
+      await mockApi("/orgs/acme/data-policy", { method: "PUT", body: JSON.stringify({ ...policy, mode: next }) });
+    };
+    await mode("enforce");
     expect(states("include=all&project=billing-api")).toContain("refused_by_data");
+    await mode("off");
     expect(states("")).toEqual(new Set([undefined]));
   });
 

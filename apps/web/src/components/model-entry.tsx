@@ -184,11 +184,7 @@ export function ModelEntryPanel({ id }: { id: string }) {
                     )
                   }
                 />
-                {t(
-                  entry.enabled
-                    ? "partsB.modelCatalogue.grant.everyone"
-                    : "partsB.modelCatalogue.grant.notEveryone",
-                )}
+                {t("partsB.modelCatalogue.grant.everyone")}
               </label>
               {!entry.enabled && (
                 <GrantedProjects entry={entry} canEdit={canEdit} act={act} org={org} />

@@ -248,7 +248,6 @@ export const partsB: Record<keyof typeof english, string> = {
   "partsB.modelCatalogue.grant.nobody": "Personne", // lang: fr-ok
   "partsB.modelCatalogue.grant.countOne": "{n} projet", // lang: fr-ok
   "partsB.modelCatalogue.grant.countMany": "{n} projets", // lang: fr-ok
-  "partsB.modelCatalogue.grant.notEveryone": "Pas tout le monde", // lang: fr-ok
   "partsB.modelCatalogue.grant.onlyThese": "Seuls ces projets peuvent l’utiliser :", // lang: fr-ok
   "partsB.modelCatalogue.grant.noProject": "Aucun projet ne peut l’utiliser. Cochez ceux qui le peuvent :", // lang: fr-ok
   "partsB.modelCatalogue.grant.to": "Accorder {model} à {project}", // lang: fr-ok

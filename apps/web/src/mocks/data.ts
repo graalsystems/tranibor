@@ -9,7 +9,7 @@
 import devComplex from "./dev-complex.json";
 import { agentSocialApi } from "./agent-social";
 import { pageOf } from "./paging";
-import { libraryModels, modelRequestsApi } from "./model-requests";
+import { dataRefusal, entryAsModel, libraryModels, modelRequestsApi, priced } from "./model-requests";
 import { agentReleasesApi, applyPolicy, decorateAgent, savedRevision, touchAgent } from "./agent-releases";
 import { mockMentionables, mockUsableSkills } from "./mentionables";
 import type {
@@ -2504,8 +2504,10 @@ function usableModelsAll(path: string): UsableModel[] {
   // A grant admits the model in its project and nowhere else (ADR 0384).
   const project = query.get("project");
   return modelCatalogue.entries
-    .filter((e) => (e.enabled || (!!project && !!e.granted_projects?.includes(project))) && (usage === "any" ? (e.usages ?? []).length > 0 : (e.usages ?? []).includes(usage as "agent")) && (!role || !(e.allowed_roles ?? []).length || (e.allowed_roles ?? []).includes(role)))
+    .filter((e) => (e.enabled || (!!project && priced(e) && !!e.granted_projects?.includes(project))) && (usage === "any" ? (e.usages ?? []).length > 0 : (e.usages ?? []).includes(usage as "agent")) && (!role || !(e.allowed_roles ?? []).length || (e.allowed_roles ?? []).includes(role)))
     .map((e): UsableModel => ({
+      // The entries only an aggregator serves say the same facts once enabled or granted as before.
+      ...(CATALOGUE_EXTRA.includes(e) ? entryAsModel(e) : {}),
       model_name: e.model_name,
       display_name: e.display_name,
       provider: e.gateway?.provider ?? "",
@@ -2533,6 +2535,8 @@ function usableModelsAll(path: string): UsableModel[] {
 function withDataVerdict(model: UsableModel, project: string | null, agent: string | null): UsableModel {
   // `off` (a fresh demo organisation's mode) says nothing, as the API does: the verdict is for `report` and `enforce`.
   if (!project || demoDataPolicyMode() === "off") return model;
+  const granted = model.granted ? dataRefusal(model.display_name, model.allowed_classes, project) : null;
+  if (granted) return { ...model, allowed: false, refusal: granted };
   if (model.model_name !== "platform/standard" || project !== "billing-api") return { ...model, allowed: true, refusal: null };
   const reached = agent
     ? `this agent reaches the connector "hr-suite", which is classified secret`
@@ -6010,6 +6014,7 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
     const reqBody = JSON.parse(String(init.body ?? "{}")) as { clear_price_override?: boolean; clear_provider_name?: boolean; clear_data_handling_override?: boolean } & Partial<ModelCatalogue["entries"][number]>;
     const { clear_price_override: effacer, clear_provider_name: effacerFournisseur, clear_data_handling_override: effacerAttestation, ...champs } = reqBody;
     Object.assign(foundEntry, champs);
+    foundEntry.granted_projects?.sort();
     if (effacerAttestation) foundEntry.data_handling_override = null;
     if (champs.data_handling_override || effacerAttestation) {
       foundEntry.data_handling = { ...(foundEntry.gateway?.data_handling ?? {}), ...(foundEntry.data_handling_override ?? {}) };

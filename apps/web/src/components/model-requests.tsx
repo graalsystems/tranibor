@@ -7,6 +7,7 @@ import { useState } from "react";
 import { DataTable, type DataColumn } from "@/components/data-table";
 import { Badge, ErrorNote, ReadState, Select, Tabs, tabClasses } from "@/components/ui";
 import { api } from "@/lib/api";
+import { shortDate } from "@/lib/format";
 import { useMessages, type MessageKey } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 import type { ModelRequest, ModelRequestStatus } from "@tranibor/contracts/api";
@@ -42,8 +43,6 @@ const STATUS_LABEL: Record<ModelRequestStatus, MessageKey> = {
   withdrawn: "partsB.adminModelRequests.status.withdrawn",
 };
 const STATUSES = Object.keys(STATUS_LABEL) as ModelRequestStatus[];
-
-const day = (iso?: string | null) => (iso ? new Date(iso).toLocaleDateString() : "");
 
 /**
  * The requests for a model (ADR 0384), the newest first, a server page at a time (ADR 0206). An administrator
@@ -133,7 +132,7 @@ export function ModelRequestsPanel() {
           <span className="block" data-verbatim>
             {row.requested_by}
           </span>
-          <span className="text-ink-muted">{day(row.created_at)}</span>
+          <span className="text-ink-muted">{shortDate(row.created_at)}</span>
         </span>
       ),
       sortValue: (row) => row.created_at,
@@ -160,7 +159,7 @@ export function ModelRequestsPanel() {
       header: t("partsB.adminModelRequests.decision"),
       cell: (row) => (
         <span className="block text-xs" data-testid={`decision-${row.id}`}>
-          <Badge tone={row.status === "approved" ? "ok" : "neutral"} variant="soft">
+          <Badge tone={row.status === "approved" ? "ok" : row.status === "refused" ? "danger" : "neutral"} variant="soft">
             {t(STATUS_LABEL[row.status])}
           </Badge>{" "}
           {row.decision_scope && (
@@ -174,7 +173,7 @@ export function ModelRequestsPanel() {
           )}
           {row.decided_by && (
             <span className="block text-ink-muted">
-              <span data-verbatim>{row.decided_by}</span> · {day(row.decided_at)}
+              <span data-verbatim>{row.decided_by}</span> · {shortDate(row.decided_at)}
             </span>
           )}
           {row.decision_reason && (

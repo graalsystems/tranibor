@@ -45,4 +45,15 @@ describe("the demo's round trip", () => {
     expect((await inLibrary("checkout-web", "openrouter/openai/sunset-model")).availability).toBe("usable");
     await expect(post(`${REQUESTS}/mr-2/withdraw`)).rejects.toMatchObject({ status: 409 });
   });
+
+  it("admits no unpriced model by a grant, and shows a granted model's facts and sorted projects", async () => {
+    await mockApi("/orgs/acme/models/mc-agg-2", {
+      method: "PATCH",
+      body: JSON.stringify({ granted_projects: ["checkout-web", "billing-api"] }),
+    });
+    expect((await entry("mc-agg-2")).granted_projects).toEqual(["billing-api", "checkout-web"]);
+    expect((await inLibrary("billing-api", "openrouter/acme/bare-model")).availability).toBe("unavailable");
+    expect(await picker("billing-api")).not.toContain("openrouter/acme/bare-model");
+    expect(await inLibrary("checkout-web", LLAMA)).toMatchObject({ provider_name: "openrouter", free: true });
+  });
 });

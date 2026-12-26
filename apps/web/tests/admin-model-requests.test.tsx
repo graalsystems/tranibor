@@ -6,6 +6,7 @@ import ModelEntryPage from "@/app/admin/models/[id]/page";
 import ModelsPage from "@/app/admin/models/page";
 import ModelRequestsPage from "@/app/admin/models/requests/page";
 import { ApiError, api } from "@/lib/api";
+import { adminGroups, adminTrail, sectionOf } from "@/components/shell/navigation";
 import { entriesHref, entryFiltersOf, entryMatches, NO_ENTRY_FILTERS, reachOf } from "@/lib/model-facts";
 import { modelRequests, modelRequestsApi } from "@/mocks/model-requests";
 import type { ModelCatalogue, ModelRequest } from "@tranibor/contracts/api";
@@ -293,5 +294,14 @@ describe("the demo's requests", () => {
     const listed = modelRequestsApi("GET", "/orgs/acme/models/requests?status=refused", undefined, c);
     expect((listed as { items: ModelRequest[] }).items.map((r) => r.decision_reason)).toContain("no");
     expect(modelRequestsApi("GET", "/orgs/acme/models", undefined, c)).toBeUndefined();
+  });
+});
+
+describe("the requests page in the administration", () => {
+  it("is under Models: its entry stays current and the trail names the tab", () => {
+    const section = sectionOf("/admin/models/requests", adminGroups());
+    expect(section?.href).toBe("/admin/models");
+    expect(adminTrail("/admin/models/requests", section).map((step) => step.label)).toEqual(["Models", "Requests"]);
+    expect(sectionOf("/admin/models/providers", adminGroups())?.href).toBe("/admin/models/providers");
   });
 });

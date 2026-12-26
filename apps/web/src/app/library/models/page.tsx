@@ -203,6 +203,7 @@ function Models() {
       <div className="flex flex-wrap items-center gap-2">
         <ProjectPicker value={filters.project} onChange={(project) => show({ project })} />
         <Select
+          className="w-56 max-w-full"
           aria-label={t("partsB.libraryModelRequests.filter.state")}
           value={filters.state}
           onChange={(event) => show({ state: event.target.value as ModelFilters["state"] })}

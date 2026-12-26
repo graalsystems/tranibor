@@ -231,7 +231,6 @@ export const partsB = {
   "partsB.modelCatalogue.grant.nobody": "Nobody",
   "partsB.modelCatalogue.grant.countOne": "{n} project",
   "partsB.modelCatalogue.grant.countMany": "{n} projects",
-  "partsB.modelCatalogue.grant.notEveryone": "Not everyone",
   "partsB.modelCatalogue.grant.onlyThese": "Only these projects may use it:",
   "partsB.modelCatalogue.grant.noProject": "No project may use it. Tick those that may:",
   "partsB.modelCatalogue.grant.to": "Grant {model} to {project}",

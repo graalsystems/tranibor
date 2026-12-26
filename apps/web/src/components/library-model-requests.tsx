@@ -92,7 +92,7 @@ export function ProjectPicker({ value, onChange }: { value: string; onChange: (p
   const { org } = useSession();
   const projects = useLiveProjects(org);
   return (
-    <Select aria-label={t(key("project.context"))} value={value} onChange={(event) => onChange(event.target.value)}>
+    <Select className="w-56 max-w-full" aria-label={t(key("project.context"))} value={value} onChange={(event) => onChange(event.target.value)}>
       <option value="">{t(key("project.none"))}</option>
       {(projects.data ?? []).map((p) => (
         <option key={p.slug} value={p.slug}>
