@@ -12,7 +12,7 @@ resume catches nothing up. The data is invented.
 
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -21,6 +21,7 @@ from httpx import AsyncClient
 from sqlalchemy import select
 from tranibor_adapters.fakes.identity_provider import FakeIdentityProvider
 from tranibor_adapters.fakes.render_check import FakeRenderChecker
+from tranibor_core import utcnow
 
 from .agent_scopes_kit import as_user
 from .kits.ask_sources import SUPPLIER
@@ -192,12 +193,39 @@ async def _add_schedule(artifact: str, like: Any, **values: Any) -> None:
         )
 
 
+def _clock(monkeypatch: pytest.MonkeyPatch, every_read: timedelta) -> None:
+    """The listing's clock: ten seconds before a minute ends, far from `DAILY`, then `every_read` later at
+    each page read."""
+    from tranibor_api.services import org_automations
+
+    at = utcnow().replace(hour=12, minute=30, second=50, microsecond=0) - every_read
+
+    def read() -> datetime:
+        nonlocal at
+        at += every_read
+        return at
+
+    monkeypatch.setattr(org_automations, "utcnow", read)
+
+
+@pytest.mark.parametrize(
+    "between_pages", [timedelta(0), timedelta(seconds=61)], ids=["same minute", "a window passes"]
+)
 async def test_the_held_ones_come_first_then_the_next_to_run_page_by_page_one_organisation_at_a_time(
-    client: AsyncClient, org: str, plugins: Path, upstream: Upstream, checker: FakeRenderChecker
+    client: AsyncClient,
+    org: str,
+    plugins: Path,
+    upstream: Upstream,
+    checker: FakeRenderChecker,
+    monkeypatch: pytest.MonkeyPatch,
+    between_pages: timedelta,
 ) -> None:
+    """The order, and each row once, also when `soon`, which runs every minute, passes a window between two
+    pages."""
     from tranibor_api.db.models import Organization
     from tranibor_api.db.session import session_scope
 
+    _clock(monkeypatch, between_pages)
     _, _, artifact = await _made_once(client)
     await _set_schedule(client, artifact)
     first = await _schedule(artifact)

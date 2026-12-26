@@ -20,12 +20,13 @@ from __future__ import annotations
 
 from contextlib import suppress
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any, Final
 
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_core import utcnow
+from tranibor_core.domain import aware
 from tranibor_core.make import Recipe, tool_names
 
 from ..audit import record as audit
@@ -60,6 +61,8 @@ _HELD: Final = 0
 _ON: Final = 1
 _OFF: Final = 2
 _Key = tuple[int, int, str]
+#: How long the pages of one listing keep the order of its first page.
+_ORDER_HOLDS: Final = timedelta(days=1)
 
 
 def _state(found: ArtifactSchedule) -> str:
@@ -80,12 +83,17 @@ def _key(found: ArtifactSchedule, now: datetime) -> _Key:
     return (_ON, int(upcoming.timestamp()), found.id)
 
 
-def _after(cursor: str) -> _Key:
+def _after(cursor: str) -> tuple[datetime, _Key]:
     values = decode_cursor(cursor)
-    if len(values) == 3:
-        rank, when, row = values
-        if isinstance(rank, int) and isinstance(when, int) and isinstance(row, str):
-            return (rank, when, row)
+    if len(values) == 4:
+        at, rank, when, row = values
+        if (
+            isinstance(at, datetime)
+            and isinstance(rank, int)
+            and isinstance(when, int)
+            and isinstance(row, str)
+        ):
+            return aware(at) or at, (rank, when, row)
     raise unprocessable("invalid cursor: pass back the meta.next_cursor of the previous page")
 
 
@@ -203,21 +211,24 @@ def _of_organisation(organisation: Organization) -> Any:
 async def listing(session: AsyncSession, organisation: Organization, page: Page) -> OrgAutomationPage:
     """One page of the organisation's scheduled automations. The next run is computed from the cron, so the
     order is built here over the organisation's schedules and cut after the cursor's key (ADR 0206); only the
-    page's rows are read further."""
-    after = _after(page.cursor) if page.cursor else None
-    now = utcnow()
+    page's rows are read further. The cursor also holds the instant the first page was read at, and every page
+    is ordered as of that instant: a schedule whose window passes between two pages is not listed twice."""
+    after: _Key | None = None
+    ordered_at = now = utcnow()
+    if page.cursor:
+        first_read_at, after = _after(page.cursor)
+        if now - _ORDER_HOLDS <= first_read_at <= now:
+            ordered_at = first_read_at
     async with in_platform_scope(session):
         rows = (await session.execute(_of_organisation(organisation))).tuples().all()
-        keyed = sorted((_key(found, now), found, user) for found, user in rows)
+        keyed = sorted((_key(found, ordered_at), found, user) for found, user in rows)
         remaining = [row for row in keyed if after is None or row[0] > after]
         window = remaining[: page.limit]
         with recipe_tools.reach_read_once():
             items = await _views(session, organisation, [(found, user) for _, found, user in window])
     has_more = len(remaining) > page.limit
-    return OrgAutomationPage(
-        items=items,
-        meta=PageMeta(next_cursor=encode_cursor(*window[-1][0]) if has_more else None, has_more=has_more),
-    )
+    following = encode_cursor(ordered_at, *window[-1][0]) if has_more else None
+    return OrgAutomationPage(items=items, meta=PageMeta(next_cursor=following, has_more=has_more))
 
 
 async def _one(
