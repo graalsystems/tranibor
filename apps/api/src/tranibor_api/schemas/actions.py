@@ -121,6 +121,9 @@ class ActionDto(Dto):
     finished_at: datetime | None = None
     #: Proposed by a demonstration history import (ADR 0216, point 14): deciding it plays nothing.
     imported: bool = False
+    #: While it waits for a decision: the connectors it calls as whoever approves it, because their servers
+    #: answer a person only (ADR 0385).
+    called_as_approver: list[str] = Field(default_factory=list)
     #: the effects log, key by key
     journal: list[ActionEffectDto] = Field(default_factory=list)
     #: what a person recorded once the action was in doubt (S65-26): the same as on its effect

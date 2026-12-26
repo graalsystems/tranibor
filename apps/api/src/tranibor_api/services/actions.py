@@ -40,6 +40,7 @@ from ..freshness import authentication_age, require_fresh_authentication
 from ..personal_installation import decided_alone, decides_alone, require_fresh_alone, the_sole_member
 from ..rbac import rank_of
 from ..schemas.actions import ActionCreate, ActionDto, ActionEffectDto, ActionSettlementBody, ApprovalSpec
+from .action_identity import called_as_the_approver, refuse_without_an_account
 from .action_outputs import outputs_for
 from .events import persist_event
 from .human_groups import groups_for_org
@@ -84,6 +85,7 @@ async def action_policy(
 
     worst, reasons = "allowed", []
     refused: list[str] = []
+    as_a_person = {c.name for c in await called_as_the_approver(session, project.org_id, effects, params)}
     for spec in [*effects, *(dict(e["compensate"]) for e in effects if e.get("compensate"))]:
         name = str(spec.get("effect"))
         why: dict[str, str] | None = None
@@ -106,6 +108,10 @@ async def action_policy(
                 if policy == "forbidden":
                     cause = await why_forbidden(session, project, connector, operation)
             subject = f"{connector}/{operation}"
+            if policy == "allowed" and connector in as_a_person:
+                # Its server answers a person only: the approver is who the call is made as (ADR 0385).
+                policy, why = "approval", None
+                subject += ", called as the person who approves"
         else:
             policy, subject = effect_policy(name), name
         if policy != "allowed":
@@ -724,6 +730,16 @@ async def decide(
         if len(approved) >= minimum
         else ActionStatus.PENDING_APPROVAL.value
     )
+    if new_status == ActionStatus.APPROVED.value and not action.imported:
+        # What answers a person only is called as whoever releases the action (ADR 0385): no account there, no
+        # decision, rather than an action that fails once approved.
+        await refuse_without_an_account(
+            session,
+            project,
+            principal.user_id,
+            values.get("effects", action.effects or []),
+            values.get("params", action.params or {}),
+        )
     # Compare-and-set: the row only moves while it is still pending. On PostgreSQL the read's lock
     # already serialises; elsewhere this is what guards against the second decider.
     done = await session.execute(
@@ -788,6 +804,11 @@ async def dto(session: AsyncSession, action: Action) -> ActionDto:
     result.settlement = next((e.settlement for e in result.journal if e.settlement is not None), None)
     project = await session.get(Project, action.project_id)
     result.project_slug = project.slug if project is not None else None
+    if action.status == ActionStatus.PENDING_APPROVAL.value:
+        called = await called_as_the_approver(
+            session, action.org_id, action.effects or [], action.params or {}
+        )
+        result.called_as_approver = [connector.name for connector in called]
     return result
 
 

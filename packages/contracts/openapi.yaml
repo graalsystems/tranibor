@@ -13300,6 +13300,7 @@ components:
         created_at: { type: [string, "null"], format: date-time }
         finished_at: { type: [string, "null"], format: date-time }
         imported: { type: boolean, description: "Proposed by a demonstration history import (ADR 0216, point 14): deciding it records the decision and plays nothing; its effects, when it is `succeeded`, were never played." }
+        called_as_approver: { type: array, items: { type: string }, description: "While the action waits for a decision: the connectors it calls as whoever releases it, because their servers answer a person only (ADR 0385). Approving without a connected account there is a 409 `account_not_connected` with `connect_url`." }
         journal: { type: array, items: { $ref: "#/components/schemas/ActionEffect" } }
         settlement: { oneOf: [{ $ref: "#/components/schemas/ActionSettlement" }, { type: "null" }], description: "what a person recorded once the action was in doubt (`settleAction`): the same record as on the effect it concerns. Null for an action that was never settled" }
     ActionSettlementRequest:

@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { DecisionDAction } from "@/components/actions/decision";
 import { propose } from "@/components/actions/status";
-import { api } from "@/lib/api";
+import { api, ApiError } from "@/lib/api";
 import type { Action } from "@/lib/types";
 
 vi.mock("@/lib/api", async (importOriginal) => {
@@ -52,5 +52,34 @@ describe("deciding on a governed action (ADR 0035, S20-02)", () => {
 
   it("a job step that proposes is named as a job, not as an agent (#1364)", () => {
     expect(propose({ kind: "job", id: "job:snapshot", run_id: "r1" })).toBe("the job step snapshot");
+  });
+
+  it("says whose account it goes out from, and only when it does (ADR 0385)", () => {
+    const { unmount } = mount({ ...action, called_as_approver: ["social-x", "social-linkedin"] });
+    expect(screen.getByTestId("called-as-approver")).toHaveTextContent(
+      "If you approve, this goes out from your own account on Social X, Social Linkedin.",
+    );
+    unmount();
+    mount();
+    expect(screen.queryByTestId("called-as-approver")).toBeNull();
+  });
+
+  it("an approval refused for want of an account links to where it is connected (ADR 0385)", async () => {
+    vi.mocked(api.decideAction).mockRejectedValue(
+      new ApiError(409, {
+        title: "State conflict",
+        status: 409,
+        code: "account_not_connected",
+        connect_url: "https://console.example/me/connected-accounts/social-x/connect?org=acme",
+      } as ApiError["problem"]),
+    );
+    mount();
+    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    expect(await screen.findByText(/Nothing was decided: your Social X account is not connected/)).toBeVisible();
+    expect(screen.getByRole("link", { name: "Connect it, then approve" })).toHaveAttribute(
+      "href",
+      "/me/connected-accounts/social-x/connect?org=acme",
+    );
+    expect(screen.getByRole("button", { name: "Approve" })).toBeEnabled();
   });
 });
