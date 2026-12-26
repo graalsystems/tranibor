@@ -8,6 +8,8 @@ import re
 from typing import Any
 
 import pytest
+from tranibor_adapters.errors import ConfigurationError
+from tranibor_adapters.executor.agent_sandbox import AgentSandboxExecutor
 from tranibor_adapters.executor.k8s_job import KubernetesJobExecutor
 from tranibor_adapters.executor.label_value import label_value
 from tranibor_adapters.executor.tekton import TektonExecutor
@@ -30,6 +32,30 @@ async def test_a_long_key_does_not_refuse_the_run(kind: str, executor: Any) -> N
     labels = made["metadata"]["labels"]
     assert labels["tranibor/work-item"] == REHEARSAL[:63]
     assert all(len(value) <= 63 and VALID.fullmatch(value) for value in labels.values()), labels
+
+
+@pytest.mark.parametrize("executor", [KubernetesJobExecutor, TektonExecutor, AgentSandboxExecutor])
+async def test_a_run_id_longer_than_a_label_is_refused_before_anything_is_created(executor: Any) -> None:
+    """Never cut: its pods are selected by the whole id, and its end is the attempt."""
+    client = _RecordingClient()
+    long = "01a2b489-4090-753f-8858-9f3be49a367a-t-" + "a-transition-with-a-long-name" + "-1"
+    spec = _spec().model_copy(update={"run_id": long, "labels": {"tranibor/run-id": long}})
+    with pytest.raises(ConfigurationError, match=f"name at least {len(long) - 63} characters shorter"):
+        await executor(client=client).start(spec)
+    assert client.calls == []
+
+
+@pytest.mark.parametrize(
+    ("kind", "executor"), [("jobs", KubernetesJobExecutor), ("pipelineruns", TektonExecutor)]
+)
+async def test_the_run_s_own_labels_are_written_whole(kind: str, executor: Any) -> None:
+    client = _RecordingClient()
+    whole = "r" * 61 + "-1"
+    cut = {"tranibor/run-id": "another", "tranibor/project": "another"}
+    await executor(client=client).start(_spec().model_copy(update={"run_id": whole, "labels": cut}))
+    made = next(body for method, path, body in client.calls if method == "POST" and path.endswith(kind))
+    labels = made["metadata"]["labels"]
+    assert (labels["tranibor/run-id"], labels["tranibor/project"]) == (whole, "demo")
 
 
 @pytest.mark.parametrize(

@@ -48,7 +48,7 @@ from tranibor_core.runtime_class import executor_runtime_refusal
 from ..errors import ConfigurationError, RuntimeClassRefusedError, UpstreamError
 from . import egress_gate, separate_agent
 from .isolation import refuse_unless_separate
-from .label_value import label_values
+from .label_value import label_values, refuse_a_long_run_id
 
 TEKTON_API = "/apis/tekton.dev/v1"
 CORE_API = "/api/v1"
@@ -185,6 +185,7 @@ class TektonExecutor:
     async def start(self, spec: StageJobSpec) -> ExecRef:
         """Idempotent: if the PipelineRun already exists, it is reused."""
         refuse_unless_separate(str(self.kind), self.capabilities, spec)
+        refuse_a_long_run_id(spec.run_id)
         # Before anything is written: under gVisor no step of the agent stage starts (#2361).
         if (refusal := executor_runtime_refusal("tekton", spec.runtime_class)) is not None:
             raise RuntimeClassRefusedError(refusal)
@@ -314,9 +315,9 @@ class TektonExecutor:
                 "name": name,
                 "namespace": spec.namespace,
                 "labels": {
+                    **label_values(spec.labels),
                     wire.label("run-id", domain=False): spec.run_id,
                     wire.label("project", domain=False): spec.project_slug,
-                    **label_values(spec.labels),
                 },
             },
             "spec": {

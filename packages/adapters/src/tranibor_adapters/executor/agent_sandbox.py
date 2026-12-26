@@ -102,7 +102,7 @@ from ..errors import ConfigurationError, UpstreamError
 from ..sealing import key_from_log, seal
 from . import egress_gate
 from .isolation import refuse_unless_separate
-from .label_value import label_values
+from .label_value import label_values, refuse_a_long_run_id
 from .namespace_room import namespace_room
 from .queue_order import (
     admission_order,
@@ -234,6 +234,7 @@ class AgentSandboxExecutor:
     async def start(self, spec: StageJobSpec) -> ExecRef:
         """Idempotent by `run_id`: a second start finds the claim, or the run still queued."""
         refuse_unless_separate(str(self.kind), self.capabilities, spec)
+        refuse_a_long_run_id(spec.run_id)
         if spec.agent_container is not None:
             raise ConfigurationError(
                 "a hosted agent's container runs beside the runner in one pod (ADR 0080), which a "

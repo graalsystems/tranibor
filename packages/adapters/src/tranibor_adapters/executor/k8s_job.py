@@ -43,7 +43,7 @@ from tranibor_core.runner_capacity import ContainerShape, PodShape, RunnerCapaci
 from ..errors import UnsupportedClusterError
 from . import egress_gate, separate_agent
 from .isolation import refuse_unless_separate
-from .label_value import label_values
+from .label_value import label_values, refuse_a_long_run_id
 from .namespace_room import namespace_room
 from .queue_order import admission_order, held_by_project, next_in_line, queue_labels, slot_label
 from .tekton import (
@@ -158,6 +158,7 @@ class KubernetesJobExecutor:
 
     async def start(self, spec: StageJobSpec) -> ExecRef:
         refuse_unless_separate(str(self.kind), self.capabilities, spec)
+        refuse_a_long_run_id(spec.run_id)
         if spec.agent_container is not None or spec.agent_isolation == "container" or spec.services:
             # Below 1.29 the API server drops `restartPolicy: Always` from the init container: the
             # pod would wait on the agent forever. Refused before anything is created.
@@ -440,9 +441,9 @@ class KubernetesJobExecutor:
                 "name": name,
                 "namespace": spec.namespace,
                 "labels": {
+                    **label_values(spec.labels),
                     RUN_ID: spec.run_id,
                     wire.label("project", domain=False): spec.project_slug,
-                    **label_values(spec.labels),
                     # What the queue is ordered and counted by (ADR 0332).
                     **queue_labels(spec),
                 },
