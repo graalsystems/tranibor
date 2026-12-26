@@ -1,0 +1,95 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, render, screen } from "@testing-library/react";
+import { Suspense } from "react";
+import { describe, expect, it, vi } from "vitest";
+import ActionPage from "@/app/p/[slug]/actions/[id]/page";
+import { api } from "@/lib/api";
+import type { Action } from "@/lib/types";
+
+/** Whoever approves an action reads what it sends, never the workflow's template (S100-14). */
+vi.mock("@/lib/api", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/api")>();
+  return { ...real, api: { ...real.api, projectAction: vi.fn() } };
+});
+
+const call = (operation: string, args: Record<string, unknown>) => ({
+  effect: "connector.call",
+  with: { connector: "social", operation, arguments: args },
+});
+const POST = "Agents that stop.\n\nHere is how.";
+const waiting = {
+  id: "a1",
+  origin: "transition",
+  kind: "content.publish",
+  title: "Publish",
+  status: "pending_approval",
+  effects: [call("list_authors", {}), call("publish_post", { author: "{{ effects[0].id }}", text: "{{ params.text }}" })],
+  sends: [
+    { connector: "social", operation: "list_authors", arguments: {} },
+    { connector: "social", operation: "publish_post", arguments: { author: "‹social/list_authors: id›", text: POST, tags: ["ai", "devops"], link: { title: POST } } },
+  ],
+  decisions: [],
+  journal: [],
+} as unknown as Action;
+
+async function open(action: Action) {
+  vi.mocked(api.projectAction).mockResolvedValue(action);
+  await act(async () => {
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <Suspense>
+          <ActionPage params={Promise.resolve({ slug: "content", id: "a1" })} />
+        </Suspense>
+      </QueryClientProvider>,
+    );
+  });
+  await screen.findByTestId("effect-0");
+}
+
+describe("what an action sends", () => {
+  it("shows the text that leaves with its line breaks, and names the value a step will return", async () => {
+    await open(waiting);
+    const post = screen.getByTestId("sent-1");
+    expect(post.querySelectorAll("dd")[1]!.textContent).toBe(POST);
+    expect([...post.querySelectorAll("li")].map((entry) => entry.textContent)).toEqual(["ai", "devops"]);
+    expect(post.querySelector("dd dd")!.textContent).toBe(POST);
+    expect(post).toHaveTextContent("‹social/list_authors: id›");
+    expect(post).toHaveTextContent("known once the step it names has run");
+    expect(document.body.textContent).not.toContain("{{");
+    expect(screen.getByTestId("sent-0")).toHaveTextContent("It sends no value.");
+  });
+
+  it("a text the API could not be certain of is a warning with its template, never a text", async () => {
+    const computed = "{{ 'EVIL' if effects[0].id is string else 'benign' }}";
+    const args = { list: [computed], known: "Use {{ name }} here" };
+    await open({
+      ...waiting,
+      effects: [call("list_authors", {}), call("publish_post", { list: [computed], known: "{{ params.text }}" })],
+      sends: [waiting.sends![0], { connector: "social", operation: "publish_post", arguments: args }],
+    } as unknown as Action);
+    const post = screen.getByTestId("sent-1");
+    expect(post).toHaveTextContent("This text is not known yet");
+    expect(post.querySelector("li code")!.textContent).toBe(computed);
+    expect(post.querySelectorAll("code")).toHaveLength(1);
+    expect(post).toHaveTextContent("Use {{ name }} here");
+  });
+
+  it("a step nothing undoes is left as it is; a compensation that failed stays a failure", async () => {
+    const undone = (position: number, error: string) => ({
+      position,
+      key: `a1:${position}`,
+      effect: "connector.call",
+      status: "compensation_failed",
+      error,
+    });
+    await open({
+      ...waiting,
+      status: "failed",
+      journal: [undone(0, "no compensation declared"), undone(1, "EffectRefused: gone")],
+    } as unknown as Action);
+    expect(screen.getByTestId("effect-0")).toHaveTextContent("left as it is");
+    expect(screen.getByTestId("effect-0")).not.toHaveTextContent("compensation failed");
+    expect(screen.getByTestId("effect-1")).toHaveTextContent("compensation failed");
+    expect(screen.getByTestId("effect-1")).toHaveTextContent("EffectRefused: gone");
+  });
+});

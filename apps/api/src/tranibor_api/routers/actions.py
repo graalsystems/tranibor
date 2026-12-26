@@ -59,7 +59,7 @@ async def list_actions(
     if status_:
         query = query.where(Action.status == status_)
     rows, meta = await keyset_page(session, query, sort=Action.created_at, tiebreak=Action.id, page=page)
-    return ActionPage(items=[await service.dto(session, a) for a in rows], meta=meta)
+    return ActionPage(items=[await service.dto(session, a, in_list=True) for a in rows], meta=meta)
 
 
 @router.get("/orgs/{org}/actions", response_model=ActionPage, operation_id="listOrgActions")
@@ -92,7 +92,7 @@ async def list_org_actions(
     if status_:
         query = query.where(Action.status == status_)
     rows, meta = await keyset_page(session, query, sort=Action.created_at, tiebreak=Action.id, page=page)
-    return ActionPage(items=[await service.dto(session, a) for a in rows], meta=meta)
+    return ActionPage(items=[await service.dto(session, a, in_list=True) for a in rows], meta=meta)
 
 
 @router.get("/projects/{id}/actions/{action_id}", response_model=ActionDto, operation_id="getAction")
