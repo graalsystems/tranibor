@@ -69,6 +69,20 @@ describe("what was typed and not sent (S95-15)", () => {
     place.remove();
   });
 
+  it("keeps what was typed in the server's box before the console ran (S63-181)", async () => {
+    const place = document.body.appendChild(document.createElement("div"));
+    const ui = within(<Composer kept="c1" onSend={vi.fn()} />);
+    place.innerHTML = renderToString(ui);
+    keepUnsent("c1", "an older draft");
+    place.querySelector("textarea")!.value = "typed early";
+    const root = await act(async () => hydrateRoot(place, ui));
+    expect(box().value).toBe("typed early");
+    expect(screen.getByRole("button", { name: "Send" })).toBeEnabled();
+    expect(unsent("c1")).toBe("typed early");
+    act(() => root.unmount());
+    place.remove();
+  });
+
   it("is forgotten at sign-out", async () => {
     keepUnsent("c1", "kept");
     window.sessionStorage.setItem("another", "thing");
