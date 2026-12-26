@@ -1,6 +1,6 @@
 # 0385 — An action on a service that answers a person only is made as its approver
 
-- **Status**: proposed, 2026-12-25 (story S100-13)
+- **Status**: accepted, 2026-12-26, by the product owner (story S100-13; proposed 2026-12-25)
 - **Concerns**: `apps/api/src/tranibor_api/services/action_identity.py`, `services/actions.py`, `effects.py`, the
   action's page; extends [ADR 0035](0035-governed-actions-in-the-core.md) and
   [ADR 0135](0135-a-tool-call-may-carry-the-person-s-identity.md), as
