@@ -23,6 +23,7 @@ from tranibor_api.db.models.gateway import ModelRequestRow
 from tranibor_api.db.session import session_scope
 from tranibor_api.errors import ApiError
 
+from .egress_support import as_person
 from .kits.code_sessions import open_session, served, turn_on  # noqa: F401
 from .kits.conversations import ME, _open, _say
 from .kits.data_reach import ATTESTED, DECLARED, agent, attest, classify, connect, policy, vendor  # noqa: F401
@@ -444,3 +445,57 @@ async def test_a_members_space_is_granted_nothing(client: AsyncClient, admin: st
     if listed.status_code == 200:
         item = next(m for m in listed.json()["items"] if m["model_name"] == MODEL)
         assert _state(item) == ("on_request", False, False)
+
+
+# ───────────────────────────── who is told what ─────────────────────────────
+
+
+async def test_requestable_is_for_those_who_may_start_a_run_in_the_project(
+    client: AsyncClient, project: dict[str, Any]
+) -> None:
+    """The right the request route asks (S106-42): a viewer sees the state, and is offered nothing."""
+    await _granted(client)
+    for email, role, asks in (
+        ("reader@northwind.dev", "viewer", False),
+        ("dev@northwind.dev", "contributor", True),
+    ):
+        async with as_person(client, email, role) as person:
+            item = (await _usable(person, include="all", project=HERE))[MODEL]
+        assert _state(item) == ("on_request", asks, False), role
+
+
+async def test_the_default_list_reads_the_same_data_as_the_whole_catalogue(
+    client: AsyncClient, project: dict[str, Any], vendor: Any
+) -> None:
+    await connect(client, "hr-suite", data_class="secret")
+    await agent(client, connector="hr-suite")
+    await attest(MODEL, DECLARED)
+    await policy(client, "enforce")
+    pinned = await client.put(f"/api/v1/projects/{project['id']}/agents/helper", json={"version": 1})
+    assert pinned.status_code == 200, pinned.text
+    default = (await _usable(client, project=HERE))[MODEL]
+    whole = (await _usable(client, include="all", project=HERE))[MODEL]
+    said = ("availability", "availability_reason", "allowed", "refusal")
+    assert {k: default[k] for k in said} == {k: whole[k] for k in said}
+    assert (default["availability"], default["allowed"]) == ("refused_by_data", False)
+
+
+async def test_a_member_is_told_only_the_grants_to_projects_they_can_read(
+    client: AsyncClient, project: dict[str, Any], other: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Every organisation role reads every team project today, so the narrower reader is made here: whoever
+    reads the catalogue is denied the read of one project."""
+    from tranibor_api.rbac import Permission, Principal
+
+    await _granted(client, HERE, ELSEWHERE)
+    can = Principal.can
+
+    def narrowed(self: Principal, permission: Permission, org: str, slug: str | None = None) -> bool:
+        if permission is Permission.PROJECT_READ and slug == ELSEWHERE:
+            return False
+        return can(self, permission, org, slug)
+
+    monkeypatch.setattr(Principal, "can", narrowed)
+    async with as_person(client, "dev@northwind.dev", "contributor") as dev:
+        assert (await _entry(dev))["granted_projects"] == [HERE]
+    assert (await _entry(client))["granted_projects"] == [HERE, ELSEWHERE], "who decides reads them all"

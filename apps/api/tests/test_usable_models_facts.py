@@ -239,16 +239,9 @@ def reach_spy(monkeypatch: pytest.MonkeyPatch) -> list[str]:
 
         return wrapped
 
-    def spy_sync(name: str, real: Any) -> Any:
-        def wrapped(*args: Any, **kwargs: Any) -> Any:
-            calls.append(name)
-            return real(*args, **kwargs)
-
-        return wrapped
-
     monkeypatch.setattr(model_catalogue, "reach_of", spy("reach_of", model_catalogue.reach_of))
     monkeypatch.setattr(
-        model_catalogue, "project_reach", spy_sync("project_reach", model_catalogue.project_reach)
+        model_catalogue, "project_data_reach", spy("project_data_reach", model_catalogue.project_data_reach)
     )
     monkeypatch.setattr(
         conversation_models,

@@ -55,7 +55,7 @@ from ..services.agent_access import agent_in_org, project_in_org
 from ..services.agent_governance import Action, decide, subject_of, usable_in_project
 from ..services.agent_reach import access_resolver
 from ..services.agents import AgentUnavailable, resolve_agent
-from ..services.data_reach import Reach, project_reach, reach_of
+from ..services.data_reach import Reach, reach_of
 from ..services.definitions import project_config
 from ..services.gateway import org_brings_its_gateway, org_gateway, org_gateway_and_type
 from ..services.model_requests import project_data_reach
@@ -208,6 +208,12 @@ async def get_catalogue(org: str, session: Db, principal: Me) -> ModelCatalogue:
     settings = service.org_settings(organisation)
     policy = data_policy.load_policy(organisation)
     grants = await model_grants.grants_of(session, organisation.id)
+    if not principal.can(Permission.MODEL_CATALOGUE_MANAGE, org):
+        # A grant names a project: a member is told only of the projects they can read (ADR 0384).
+        grants = {
+            entry: [slug for slug in slugs if principal.can(Permission.PROJECT_READ, org, slug)]
+            for entry, slugs in grants.items()
+        }
     return ModelCatalogue(
         mode=settings["mode"],
         gateway=await _gateway_info(session, organisation, principal),
@@ -550,13 +556,13 @@ async def _context_reach(
     agent_slug: str | None,
     *,
     compute: bool = True,
-    with_agents: bool = False,
 ) -> tuple[Project | None, Reach | None]:
     """The caller's context: its project, and the data class it reaches (`project`, and `agent` within it),
     computed once; both None when no context was asked. A project the caller cannot read, or an agent they
     cannot see, is a 404.
     With `compute=False` (a policy that is `off`) the context is still checked, and nothing is reached.
-    With no agent, `with_agents` reaches what the project's pinned agents do too, as a request is judged."""
+    With no agent, what the project's pinned agents reach counts too (`project_data_reach`), as a request is
+    judged."""
     if project_slug is None:
         if agent_slug is not None:
             raise unprocessable(
@@ -570,9 +576,7 @@ async def _context_reach(
     if agent_slug is None:
         if not compute:
             return project, None
-        if with_agents:
-            return project, await project_data_reach(session, organisation, project)
-        return project, project_reach(organisation, project)
+        return project, await project_data_reach(session, organisation, project)
     agent = await agent_in_org(session, organisation, agent_slug)
     subject = await subject_of(session, agent)
     if (
@@ -629,9 +633,9 @@ async def usable_models(  # noqa: PLR0913 - the route's own inputs
 
     `include=all` (ADR 0384) lists every catalogue entry the role may use, whatever its usages and whether or
     not the context may use it, each with its `availability`; `include=usable` keeps to what may be used,
-    grants to the project included. With `include=all`, a `project` and no `agent`, the data reached is the
+    grants to the project included. With a `project` and no `agent`, in both lists, the data reached is the
     highest of the project's floor and what its pinned agents reach (`project_data_reach`), as a request
-    reads it.
+    reads it. `requestable` is true only for a caller who may ask: one who may start a run in the project.
 
     By name, one page at a time (ADR 0206). The list merges catalogue rows with the gateway's live list
     and is cut by the organisation's policy: none of that is one SQL table, so it is built whole, then
@@ -648,12 +652,12 @@ async def usable_models(  # noqa: PLR0913 - the route's own inputs
         project,
         agent,
         compute=rules["mode"] != "off",
-        with_agents=include == "all",
     )
     settings = service.org_settings(organisation)
     slug = context.slug if context is not None else None
     policy = await service.load_policy(session, organisation.id, project=slug)
     grantable = context is None or spaces.capabilities(context).project_grants
+    may_ask = slug is not None and principal.can(Permission.ITEM_CONTROL, org, slug)
     waiting = await _waiting(session, context) if context is not None else {}
     rows = {r.model_name: r for r in await _rows(session, organisation)}
     live: dict[str, ModelGatewayFacts] = {}
@@ -782,7 +786,7 @@ async def usable_models(  # noqa: PLR0913 - the route's own inputs
                 refusal=refusal,
                 availability=access.availability.value,
                 availability_reason=access.reason,
-                requestable=access.requestable,
+                requestable=access.requestable and may_ask,
                 pending_request_id=waiting.get(row.id) if row is not None else None,
                 granted=access.granted,
             )
