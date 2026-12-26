@@ -793,13 +793,22 @@ def _changed_keys(changes: dict[str, Any]) -> set[str]:
     return {k for k in {*new, *old} if new.get(k) != old.get(k)}
 
 
-async def dto(session: AsyncSession, action: Action) -> ActionDto:
-    journal = (
-        await session.execute(
-            select(ActionEffect).where(ActionEffect.action_id == action.id).order_by(ActionEffect.position)
-        )
-    ).scalars()
+async def dto(session: AsyncSession, action: Action, *, in_list: bool = False) -> ActionDto:
+    """The action as the API answers it; a list leaves out `sends`, the texts of every action at once."""
+    from .action_sends import sent_by
+
+    journal = list(
+        (
+            await session.execute(
+                select(ActionEffect)
+                .where(ActionEffect.action_id == action.id)
+                .order_by(ActionEffect.position)
+            )
+        ).scalars()
+    )
     result = ActionDto.model_validate(action)
+    if not in_list:
+        result.sends = sent_by(action.effects or [], action.params or {}, journal)
     result.journal = [ActionEffectDto.model_validate(e) for e in journal]
     result.settlement = next((e.settlement for e in result.journal if e.settlement is not None), None)
     project = await session.get(Project, action.project_id)

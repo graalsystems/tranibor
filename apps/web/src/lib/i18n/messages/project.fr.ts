@@ -30,6 +30,12 @@ export const project: Record<keyof typeof english, string> = {
   "project.action.notStarted": "Pas démarré", // lang: fr-ok
   "project.action.key": "Clé {key} · {attempts} tentative(s)", // lang: fr-ok
   "project.action.undoneBy": "Annulé par {effect}", // lang: fr-ok
+  "project.action.nothingUndoesIt": "Rien ne défait cette étape : elle ne déclare aucune compensation.", // lang: fr-ok
+  "project.action.notKnownYet": "Ce texte n'est pas encore connu", // lang: fr-ok
+  "project.action.notKnownYetText":
+    "Il est calculé quand l'étape s'exécute : ce qui sera envoyé ne peut pas être montré. Son modèle :", // lang: fr-ok
+  "project.action.sendsNothing": "Elle n'envoie aucune valeur.", // lang: fr-ok
+  "project.action.sendsLater": "Une valeur entre ‹ › est connue une fois l'étape nommée exécutée.", // lang: fr-ok
   "project.action.whyAPerson": "Pourquoi une personne décide", // lang: fr-ok
   "project.action.conditionMatched": "La condition d'approbation ({level}) a été satisfaite par les arguments de cet appel, en {path}.", // lang: fr-ok
   "project.action.rule": "Demande {asked} approbation(s), de : {roles}.", // lang: fr-ok

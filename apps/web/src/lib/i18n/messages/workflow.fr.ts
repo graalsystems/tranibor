@@ -588,6 +588,7 @@ export const workflow: Record<keyof typeof english, string> = {
   "workflow.status.started": "démarrée", // lang: fr-ok
   "workflow.status.compensated": "compensée", // lang: fr-ok
   "workflow.status.compensationFailed": "compensation échouée", // lang: fr-ok
+  "workflow.status.leftAsIs": "laissée telle quelle", // lang: fr-ok
   "workflow.status.byAgent": "l'agent {agent}", // lang: fr-ok
   "workflow.status.byJob": "l'étape de traitement {job}", // lang: fr-ok
   "workflow.settle.refused": "refusé", // lang: fr-ok

@@ -19,7 +19,8 @@ import {
   Settled,
   settlementOf,
 } from "@/components/actions/settle";
-import { Status, propose } from "@/components/actions/status";
+import { Sent } from "@/components/actions/sent";
+import { NOTHING_UNDOES_IT, Status, propose } from "@/components/actions/status";
 import { MarkdownView } from "@/components/markdown-view";
 import { Card, Empty, ErrorNote, Heading } from "@/components/ui";
 import { api } from "@/lib/api";
@@ -137,6 +138,8 @@ export default function ActionPage({
             const recorded = (a.journal ?? []).find(
               (e) => e.position === position,
             );
+            const leftAsItIs =
+              recorded?.status === "compensation_failed" && recorded.error === NOTHING_UNDOES_IT;
             return (
               <li
                 key={position}
@@ -146,7 +149,7 @@ export default function ActionPage({
                 <div className="flex flex-wrap items-center gap-2">
                   <code>{effectName(spec)}</code>
                   {recorded ? (
-                    <Status statut={recorded.status} />
+                    <Status statut={leftAsItIs ? "left_as_is" : recorded.status} />
                   ) : (
                     <span className="text-xs text-ink-muted">
                       {t("project.action.notStarted")}
@@ -161,9 +164,7 @@ export default function ActionPage({
                     </span>
                   )}
                 </div>
-                <pre className="mt-1 whitespace-pre-wrap break-words text-xs text-ink-muted">
-                  {JSON.stringify(spec.with ?? {}, null, 1)}
-                </pre>
+                <Sent action={a} position={position} />
                 {spec.compensate ? (
                   <p className="text-xs text-ink-muted">
                     {t("project.action.undoneBy", {
@@ -173,9 +174,11 @@ export default function ActionPage({
                     })}
                   </p>
                 ) : null}
-                {recorded?.error && (
+                {leftAsItIs ? (
+                  <p className="text-xs text-ink-muted">{t("project.action.nothingUndoesIt")}</p>
+                ) : recorded?.error ? (
                   <p className="text-xs text-danger-text">{recorded.error}</p>
-                )}
+                ) : null}
               </li>
             );
           })}

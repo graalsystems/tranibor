@@ -567,6 +567,7 @@ export const workflow = {
   "workflow.status.started": "started",
   "workflow.status.compensated": "compensated",
   "workflow.status.compensationFailed": "compensation failed",
+  "workflow.status.leftAsIs": "left as it is",
   "workflow.status.byAgent": "the agent {agent}",
   "workflow.status.byJob": "the job step {job}",
   "workflow.settle.refused": "refused",

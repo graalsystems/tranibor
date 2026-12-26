@@ -86,7 +86,7 @@ export const assistants: Record<keyof typeof english, string> = {
   "assistants.accounts.redirecting":
     "Redirection vers {connector} pour demander votre consentement…", // lang: fr-ok
   "assistants.accounts.intro":
-    "Les comptes que vous avez connectés pour qu'un assistant puisse lire vos propres données dans une source. Rien n'est lu sous une autre identité.", // lang: fr-ok
+    "Les comptes que vous avez connectés dans une source. Un assistant y lit vos propres données, et une action que vous approuvez peut en partir. Personne d'autre ne les utilise.", // lang: fr-ok
   "assistants.accounts.reading": "vos comptes connectés", // lang: fr-ok
   "assistants.accounts.emptyTitle": "Aucun compte connecté", // lang: fr-ok
   "assistants.accounts.empty": "Vous n'en avez connecté aucun.", // lang: fr-ok
