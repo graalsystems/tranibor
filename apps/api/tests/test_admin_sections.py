@@ -427,7 +427,11 @@ def extension_with_facts() -> Iterator[Any]:
     second = {**copy.deepcopy(first), "title": "other"}
     first["excludes"] = ["other"]
     second["excludes"] = ["settings"]
-    second["facts"] = [{"key": "state", "label": "secret", "format": "state"}]
+    second["facts"] = [
+        {"key": "state", "label": "secret", "format": "state"},
+        {"key": "ends_soon", "label": "ends soon", "tone": "warn"},
+        {"key": "report", "label": "last report", "format": "link"},
+    ]
     section["blocks"].append(second)
     extensions.declare_router(_scim_router())
     extensions.declare_admin_section(section)
@@ -443,6 +447,25 @@ async def test_a_section_with_facts_and_forms_that_exclude_each_other_starts_and
     assert served[0]["excludes"] == ["other"]
     assert served[-1]["excludes"] == ["settings"]
     assert served[-1]["facts"][0]["format"] == "state"
+    assert served[-1]["facts"][1]["tone"] == "warn"
+    assert served[-1]["facts"][2]["format"] == "link"
+
+
+def test_a_fact_s_tone_is_a_word_of_the_list_and_a_column_may_be_a_link() -> None:
+    """An extension detects both by announcement (`fact_tone`, `link_format`); a colour is refused."""
+    from jsonschema import Draft202012Validator
+    from tranibor_api.extensions import SECTION_FEATURES
+
+    assert {"fact_tone", "link_format"} <= SECTION_FEATURES
+    validator = Draft202012Validator(contracts.load_schema("ui-manifest.schema.json"))
+    section = copy.deepcopy(SCIM)
+    table = next(block for block in section["blocks"] if block["kind"] == "table")
+    table["columns"].append({"key": "report", "label": "report", "format": "link"})
+    fact = {"key": "ends_soon", "label": "ends soon", "tone": "warn"}
+    section["blocks"][0]["facts"] = [fact]
+    assert not list(validator.iter_errors(section))
+    fact["tone"] = "#ff0000"
+    assert list(validator.iter_errors(section))
 
 
 @pytest.fixture
