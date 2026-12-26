@@ -9,6 +9,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import timedelta
 from typing import Any
+from unittest.mock import AsyncMock
 
 import pytest
 from httpx import ASGITransport, AsyncClient
@@ -198,7 +199,8 @@ async def test_within_a_project_and_a_work_item_and_the_bare_list(
         await data.connect(w, w.billing)
         bare = (await person.post(ASK, json={})).json()
         assert list(_refs(bare)) == ["project", "work_item"], "runs are a kind away"
-        assert bare["kinds"] == list(KINDS)
+        # A role on one project alone opens no connector's page: the kind is not said to exist.
+        assert bare["kinds"] == [kind for kind in KINDS if kind != "connector"]
 
         inside = _refs((await person.post(ASK, json={"within": "project:billing-api"})).json())
         assert set(inside) == {"work_item", "run", "workflow"}, "no file without asking for files"
@@ -291,6 +293,7 @@ async def test_a_discussion_is_described_without_its_notes_and_marks_who_names_i
     from tranibor_api.db.models import AgentSessionRecord, Organization, User
     from tranibor_api.db.session import session_scope
     from tranibor_api.deps import principal_for_user
+    from tranibor_api.services import ask_sources
     from tranibor_api.services.discussion_files import MENTION_NOTE_OPENING
     from tranibor_api.services.discussion_mentions import mark_discussion, mention_note
     from tranibor_api.services.named_objects.base import DESCRIBED_MAX, Asker
@@ -313,6 +316,9 @@ async def test_a_discussion_is_described_without_its_notes_and_marks_who_names_i
             context={"tainted_restricted": True, "tainted_by": "discussion_file"},
         )
         await add(old)
+        named = await _accepted([{"kind": "discussion", "ref": old.id}])
+        assert mention_note(named).endswith('(title "marked")'), "only the house assistant has the tool"
+        monkeypatch.setattr(ask_sources, "is_house", AsyncMock(return_value=True))
         named = await _accepted([{"kind": "discussion", "ref": old.id}])
         assert mention_note(named).endswith(
             f'- discussion {old.id} (title "marked"): read it with `open_object`'

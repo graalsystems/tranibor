@@ -8,7 +8,7 @@ from sqlalchemy import select
 from ...db.models import Project, WorkflowDef
 from ..global_search import readable_projects
 from .base import DESCRIBED_MAX, Asker, Named, Query
-from .matching import holds, ordered
+from .matching import contains, ordered
 
 
 def _named(workflow: WorkflowDef, project: str) -> Named:
@@ -39,7 +39,7 @@ class _Workflows:
         if query.within:
             wanted = wanted.where(WorkflowDef.project_id == query.within.row.id)
         if query.words:
-            wanted = wanted.where(holds(query.words, *names))
+            wanted = wanted.where(contains(query.words, *names))
         order = ordered(query.words, names, first, WorkflowDef.updated_at.desc(), WorkflowDef.id)
         rows = (await who.session.execute(wanted.order_by(*order).limit(query.limit + 1))).all()
         return [_named(row, slug) for row, slug in rows[: query.limit]], len(rows) > query.limit
