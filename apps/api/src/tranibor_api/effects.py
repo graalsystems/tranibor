@@ -126,7 +126,12 @@ def declared_effects() -> frozenset[str]:
 
 def render(value: Any, context: dict[str, Any]) -> Any:
     """The `{{ ... }}` strings rendered in ISOLATED Jinja, recursively; a missing variable is an
-    error, not an empty string: an account without a UPN must not leave."""
+    error, not an empty string: an account without a UPN must not leave.
+
+    Each string gets a copy of the context: one that changed `params` would change what the strings after it
+    send, and whoever approved them read something else (S100-14)."""
+    from copy import deepcopy
+
     from jinja2 import StrictUndefined, TemplateError, UndefinedError
     from jinja2.sandbox import SandboxedEnvironment
 
@@ -134,7 +139,9 @@ def render(value: Any, context: dict[str, Any]) -> Any:
         if "{{" not in value and "{%" not in value:
             return value
         try:
-            return SandboxedEnvironment(undefined=StrictUndefined).from_string(value).render(**context)
+            return (
+                SandboxedEnvironment(undefined=StrictUndefined).from_string(value).render(**deepcopy(context))
+            )
         except UndefinedError as missing:
             raise EffectRefused(f"parameter not found: {missing}") from missing
         except TemplateError as refusal:  # a wrong syntax, an exit from the sandbox

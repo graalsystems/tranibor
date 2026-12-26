@@ -59,6 +59,21 @@ describe("what an action sends", () => {
     expect(screen.getByTestId("sent-0")).toHaveTextContent("It sends no value.");
   });
 
+  it("a text the API could not be certain of is a warning with its template, never a text", async () => {
+    const computed = "{{ 'EVIL' if effects[0].id is string else 'benign' }}";
+    const args = { list: [computed], known: "Use {{ name }} here" };
+    await open({
+      ...waiting,
+      effects: [call("list_authors", {}), call("publish_post", { list: [computed], known: "{{ params.text }}" })],
+      sends: [waiting.sends![0], { connector: "social", operation: "publish_post", arguments: args }],
+    } as unknown as Action);
+    const post = screen.getByTestId("sent-1");
+    expect(post).toHaveTextContent("This text is not known yet");
+    expect(post.querySelector("li code")!.textContent).toBe(computed);
+    expect(post.querySelectorAll("code")).toHaveLength(1);
+    expect(post).toHaveTextContent("Use {{ name }} here");
+  });
+
   it("a step nothing undoes is left as it is; a compensation that failed stays a failure", async () => {
     const undone = (position: number, error: string) => ({
       position,

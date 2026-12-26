@@ -132,6 +132,8 @@ the platform runs it, step by step, and undoes what it did if a step fails.
 1. Open **Inbox**, choose the action (filter **To decide**), then **Review and decide**. Its page lists
    what it will do, step by step, with the texts and values each step sends. A value written between
    ‹ and › comes from a step that has not run yet, such as the address of an article to be published.
+   **This text is not known yet** marks a text the workflow computes when the step runs: the page shows its
+   template. Reject the action if you need to read the text first.
 2. Press **Approve**, or write a **Reason to reject** and press **Reject**.
 
 Three rules apply:

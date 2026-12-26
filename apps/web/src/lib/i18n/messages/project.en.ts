@@ -27,6 +27,9 @@ export const project = {
   "project.action.key": "Key {key} · {attempts} attempt(s)",
   "project.action.undoneBy": "Undone by {effect}",
   "project.action.nothingUndoesIt": "Nothing undoes this step: it declares no compensation.",
+  "project.action.notKnownYet": "This text is not known yet",
+  "project.action.notKnownYetText":
+    "It is computed when the step runs, so what will be sent cannot be shown. Its template:",
   "project.action.sendsNothing": "It sends no value.",
   "project.action.sendsLater": "A value between ‹ › is known once the step it names has run.",
   "project.action.whyAPerson": "Why a person decides",

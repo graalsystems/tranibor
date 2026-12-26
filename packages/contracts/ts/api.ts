@@ -2086,7 +2086,7 @@ export type Action = {
   imported?: boolean;
   /** While the action waits for a decision: the connectors it calls as whoever releases it, because their servers answer a person only (ADR 0385). Approving without a connected account there is a 409 `account_not_connected` with `connect_url`. */
   called_as_approver?: Array<string>;
-  /** What each effect sends, in the order of `effects`: its `with`, the templates filled in with `params` and with what the effects before it returned. A value an earlier effect has not returned yet reads `‹connector/operation: path›`; a text that cannot be computed yet keeps its template. Empty in a list of actions. */
+  /** What each effect sends, in the order of `effects`: its `with`, the templates filled in with `params` and with what the effects before it returned. A value an earlier effect has not returned yet reads `‹connector/operation: path›`; a text nothing says for certain yet, because it computes with such a value or uses a construct outside the listed ones, keeps its template. Any other text is the one that leaves. Empty in a list of actions. */
   sends?: Array<{
     [key: string]: unknown;
   }>;
