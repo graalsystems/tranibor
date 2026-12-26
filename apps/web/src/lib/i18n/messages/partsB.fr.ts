@@ -975,6 +975,7 @@ export const partsB: Record<keyof typeof english, string> = {
   "partsB.libraryModelRequests.withdraw": "Retirer", // lang: fr-ok
   "partsB.libraryModelRequests.pending.yours": "Votre demande attend un administrateur. Projet :", // lang: fr-ok
   "partsB.libraryModelRequests.pending.others": "Une demande pour ce modèle dans ce projet attend déjà un administrateur.", // lang: fr-ok
+  "partsB.libraryModelRequests.refused.on": "Votre demande a été refusée le {date}.", // lang: fr-ok
   "partsB.libraryModelRequests.dialog.project": "Pour quel projet", // lang: fr-ok
   "partsB.libraryModelRequests.dialog.choose": "Choisissez un projet", // lang: fr-ok
   "partsB.libraryModelRequests.dialog.reason": "Pourquoi vous en avez besoin", // lang: fr-ok

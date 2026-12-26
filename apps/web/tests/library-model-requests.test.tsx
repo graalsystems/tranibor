@@ -1,10 +1,11 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Suspense, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import LibraryModelPage from "@/app/library/models/[...name]/page";
 import ModelsPage from "@/app/library/models/page";
 import { api, ApiError } from "@/lib/api";
+import { shortDate } from "@/lib/format";
 import { modelHref, modelsListHref } from "@/lib/library-models";
 import type { ModelRequest, ProjectDto, UsableModel } from "@/lib/types";
 import { mockApi, usableModelsOf } from "@/mocks/data";
@@ -272,6 +273,42 @@ describe("the state band of one model", () => {
     const band = await openModel("a/ask");
     fireEvent.click(await within(band).findByRole("button", { name: "Withdraw" }));
     expect(await within(band).findByRole("alert")).toHaveTextContent("This request is no longer waiting.");
+  });
+
+  const refused: ModelRequest = {
+    ...REQUEST,
+    status: "refused",
+    decided_at: "2026-12-25T10:00:00Z",
+    decision_reason: "Too costly for this project.",
+  };
+
+  it("says the last request for the project was refused, when and why, above the button", async () => {
+    vi.mocked(api.myModelRequests).mockResolvedValue([refused]);
+    search.current = "project=billing-api";
+    const band = await openModel("a/ask");
+    const said = await within(band).findByTestId("refused-request");
+    expect(said).toHaveTextContent(`Your request was refused on ${shortDate(refused.decided_at)}.`);
+    expect(within(said).getByText("Too costly for this project.")).toHaveAttribute("data-verbatim");
+    const ask = within(band).getByRole("button", { name: "Ask for this model" });
+    expect(said.compareDocumentPosition(ask)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  const later = { ...refused, id: "r2", created_at: "2026-12-26T10:00:00Z" };
+  it.each([
+    ["a later approval", "project=billing-api", [refused, { ...later, status: "approved" as const }]],
+    ["a later withdrawal", "project=billing-api", [{ ...later, status: "withdrawn" as const }, refused]],
+    ["a later waiting request", "project=billing-api", [refused, { ...later, status: "pending" as const }]],
+    ["a refusal in another project", "project=checkout-web", [refused]],
+    ["a refusal of another model", "project=billing-api", [{ ...refused, model_name: "a/down" }]],
+    ["no project chosen", "", [refused]],
+  ])("says no refusal after %s", async (_case, query, requests) => {
+    vi.mocked(api.myModelRequests).mockResolvedValue(requests);
+    search.current = query;
+    const band = await openModel("a/ask");
+    // Wait for the requests to be read: the list of one's own requests is what the band is drawn from.
+    await waitFor(() => expect(api.myModelRequests).toHaveBeenCalled());
+    await act(async () => {});
+    expect(within(band).queryByTestId("refused-request")).toBeNull();
   });
 
   it("offers no Withdraw for a request someone else made", async () => {

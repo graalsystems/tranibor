@@ -942,6 +942,7 @@ export const partsB = {
   "partsB.libraryModelRequests.withdraw": "Withdraw",
   "partsB.libraryModelRequests.pending.yours": "Your request is waiting for an administrator. Project:",
   "partsB.libraryModelRequests.pending.others": "A request for this model in this project is already waiting for an administrator.",
+  "partsB.libraryModelRequests.refused.on": "Your request was refused on {date}.",
   "partsB.libraryModelRequests.dialog.project": "For which project",
   "partsB.libraryModelRequests.dialog.choose": "Choose a project",
   "partsB.libraryModelRequests.dialog.reason": "Why you need it",

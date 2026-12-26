@@ -155,6 +155,11 @@ export function StateBand({ model, project }: { model: UsableModel; project: str
   // Without a project, a request waiting in one does not stop asking for another.
   const waiting = !!model.pending_request_id || (!!project && pending.length > 0);
   const usable = state === "usable";
+  // The last request decides what is said (one waits at most, so it is also the last decided): a refusal answered
+  // by a later request, approved, withdrawn or waiting, says nothing any more.
+  const last = (mine.data ?? [])
+    .filter((r) => r.project === project && r.model_name === model.model_name)
+    .sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
   return (
     <section
       className={cn(
@@ -183,6 +188,16 @@ export function StateBand({ model, project }: { model: UsableModel; project: str
         </div>
       ))}
       {others && <p className="text-sm">{t(key("pending.others"))}</p>}
+      {!usable && last?.status === "refused" && (
+        <div className="space-y-1 text-sm" data-testid="refused-request">
+          <p>{t(key("refused.on"), { date: shortDate(last.decided_at) })}</p>
+          {last.decision_reason && (
+            <p className="break-words" data-verbatim>
+              {last.decision_reason}
+            </p>
+          )}
+        </div>
+      )}
       {!waiting && !usable && model.requestable && (
         <Button tone="primary" onClick={() => setAsking(true)}>
           {t(key("ask"))}
