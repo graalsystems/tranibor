@@ -40,6 +40,15 @@ def _the_knowledge_worker_ends_with_its_test() -> Iterator[None]:
 
 
 @pytest.fixture(autouse=True)
+def _the_usage_series_are_not_kept_between_tests() -> None:
+    """The open month's series are kept ten minutes by the process (ADR 0383): a test would read, or count the
+    queries of, the reading another test left."""
+    usage_metrics = sys.modules.get("tranibor_api.usage_metrics")
+    if usage_metrics is not None:
+        usage_metrics.forget()
+
+
+@pytest.fixture(autouse=True)
 def _plugin_indexes_are_not_kept_between_tests() -> None:
     """The plugin sources' indexes are kept by the process (ten minutes for a remote one, until its files
     change for the offline directory): a test that scripts a source by a name another test used would read
