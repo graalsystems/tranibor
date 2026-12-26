@@ -78,6 +78,30 @@ function sentence(text: string): string {
   return text ? `${text[0]!.toUpperCase()}${text.slice(1)}` : text;
 }
 
+/** The words of each thing the gate looks for; one this console does not know is said as its code. */
+const FINDING: Record<string, MessageKey> = {
+  script: "agents.gate.code.script",
+  executable: "agents.gate.code.executable",
+  outbound_url: "agents.gate.code.outbound_url",
+  credential: "agents.gate.code.credential",
+  mcp_reference: "agents.gate.code.mcp_reference",
+  prompt_injection: "agents.gate.code.prompt_injection",
+  hidden_unicode: "agents.gate.code.hidden_unicode",
+  obfuscated: "agents.gate.code.obfuscated",
+  pipe_to_shell: "agents.gate.code.pipe_to_shell",
+  licence_missing: "agents.gate.code.licence_missing",
+  licence_not_open: "agents.gate.code.licence_not_open",
+  scanner_failed: "agents.gate.code.scanner_failed",
+  scanner_incomplete: "agents.gate.code.scanner_incomplete",
+  osv_mirror_missing: "agents.gate.code.osv_mirror_missing",
+};
+
+export function useFindingLabel(): (code: string) => string {
+  const { t } = useMessages();
+  return (code) =>
+    code in FINDING ? t(FINDING[code]!) : sentence(code.replaceAll("_", " "));
+}
+
 const SEVERITY_TONE: Record<string, Tone> = {
   critical: "danger",
   warning: "warn",
@@ -107,6 +131,7 @@ export function Findings({
   findings: SkillFinding[] | null | undefined;
 }) {
   const { t } = useMessages();
+  const label = useFindingLabel();
   if (!findings || findings.length === 0)
     return (
       <p className="text-xs text-ink-muted">{t("agents.gate.nothingFound")}</p>
@@ -116,7 +141,7 @@ export function Findings({
       {groupFindings(findings).map((group) => {
         const badge = (
           <Badge tone={SEVERITY_TONE[group.severity] ?? "neutral"} dot={false}>
-            {sentence(group.code.replaceAll("_", " "))}
+            {label(group.code)}
           </Badge>
         );
         if (group.count === 1) {
