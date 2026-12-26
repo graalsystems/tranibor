@@ -34,8 +34,8 @@ from tranibor_core.domain import aware
 from tranibor_core.run_closure import OPEN_RUN_STATUSES
 
 from ..config import get_settings
-from ..db.models import CostLedger, Organization, Project, Run, UsageActivity, User
-from ..db.models.usage import UsageMonthRow
+from ..db.models import CostLedger, Organization, Project, Run, User
+from ..db.models.usage import UsageActivity, UsageMonthRow
 from ..db.session import ALL_ORGS, session_scope
 from ..logging import get_logger
 from ..schemas.measures import HealthOrigins

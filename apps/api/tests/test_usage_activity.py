@@ -77,7 +77,7 @@ async def test_the_row_is_the_month_s_and_keeps_its_first_and_last_instants(
     client: AsyncClient, project: dict[str, Any]
 ) -> None:
     from sqlalchemy import select
-    from tranibor_api.db.models import UsageActivity
+    from tranibor_api.db.models.usage import UsageActivity
     from tranibor_api.db.session import session_scope
     from tranibor_api.services.usage_activity import month_of
     from tranibor_core import utcnow
@@ -483,7 +483,7 @@ async def test_merging_two_accounts_adds_the_months_both_were_active_in(
     from datetime import date
 
     from sqlalchemy import select
-    from tranibor_api.db.models import UsageActivity
+    from tranibor_api.db.models.usage import UsageActivity
     from tranibor_api.db.session import session_scope
 
     from .kits.usage import org_id_of, were_active

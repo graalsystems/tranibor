@@ -13,7 +13,8 @@ from sqlalchemy import select
 
 async def activity() -> dict[tuple[str, str], int]:
     """`(e-mail, door) -> actions`, of the whole instance, every month."""
-    from tranibor_api.db.models import UsageActivity, User
+    from tranibor_api.db.models import User
+    from tranibor_api.db.models.usage import UsageActivity
     from tranibor_api.db.session import session_scope
 
     async with session_scope(orgs="*") as session:
@@ -67,7 +68,8 @@ async def were_active(
     org_id: str, month: date, people: Sequence[tuple[str, str, str | None]], *, service: bool = False
 ) -> dict[str, str]:
     """`(e-mail, door, department)` active in `month`; the ids of the people, by e-mail."""
-    from tranibor_api.db.models import UsageActivity, User
+    from tranibor_api.db.models import User
+    from tranibor_api.db.models.usage import UsageActivity
     from tranibor_api.db.session import session_scope
 
     ids: dict[str, str] = {}

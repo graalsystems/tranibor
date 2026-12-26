@@ -1571,8 +1571,8 @@ async def test_usage_stays_in_its_organisation(pg_app: Any, two_organisations: d
     """ADR 0383: who was active is a list of people, and a month's figures are the organisation's own. The
     upsert of an action, the pass that closes a month and the two reports run under the forced policy."""
     from sqlalchemy.exc import ProgrammingError
-    from tranibor_api.db.models import Organization, UsageActivity, User
-    from tranibor_api.db.models.usage import UsageMonthRow
+    from tranibor_api.db.models import Organization, User
+    from tranibor_api.db.models.usage import UsageActivity, UsageMonthRow
     from tranibor_api.db.session import session_scope
     from tranibor_api.services.usage_activity import record_activity, state_door
     from tranibor_api.services.usage_months import usage_pass

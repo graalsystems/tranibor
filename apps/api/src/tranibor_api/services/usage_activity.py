@@ -26,7 +26,7 @@ from sqlalchemy.dialects import postgresql, sqlite
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_core import utcnow
 
-from ..db.models import UsageActivity
+from ..db.models.usage import UsageActivity
 from .row_transfer import Tally
 
 CONSOLE: Final = "console"

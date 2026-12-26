@@ -335,8 +335,8 @@ async def test_a_month_is_closed_two_days_after_its_end_once_and_changes_no_more
     client: AsyncClient, project: dict[str, Any]
 ) -> None:
     """The figures outlive what they were computed from: the people, their rows, the runs, the project."""
-    from tranibor_api.db.models import Project, UsageActivity, User
-    from tranibor_api.db.models.usage import UsageMonthRow
+    from tranibor_api.db.models import Project, User
+    from tranibor_api.db.models.usage import UsageActivity, UsageMonthRow
     from tranibor_api.db.session import session_scope
 
     org_id = await org_id_of()
@@ -417,7 +417,7 @@ async def test_a_month_that_fails_to_close_stays_open_and_the_others_close(
 async def test_the_named_rows_go_after_the_retention_and_only_once_closed(
     client: AsyncClient, org: str
 ) -> None:
-    from tranibor_api.db.models import UsageActivity
+    from tranibor_api.db.models.usage import UsageActivity
     from tranibor_api.db.session import session_scope
     from tranibor_api.services.usage_months import purge_activity
 
