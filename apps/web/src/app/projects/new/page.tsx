@@ -58,6 +58,11 @@ const TRACKERS: { value: string; label: string; key?: MessageKey }[] = [
   { value: "jira", label: "Jira" },
   { value: "gitlab-issues", label: "GitLab" },
   { value: "servicenow", label: "ServiceNow" },
+  {
+    value: "tracker-profile",
+    label: "Custom tracker (your own tool)",
+    key: "shell.newProject.trackerCustom",
+  },
 ];
 
 /**

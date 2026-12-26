@@ -23,6 +23,8 @@ const TRACKER_NAMES: Record<string, string> = {
 /** A tracker's name: the product's own, or words for a plugin's and the internal one, in the rendered locale. */
 export function trackerName(type: string): string {
   if (type === "plugin") return tl("lib.whoWrites.pluginTracker");
+  // An in-house tool that serves the tracker profile itself (ADR 0378).
+  if (type === "tracker-profile") return tl("lib.whoWrites.customTracker");
   if (type === "internal") return tl("lib.whoWrites.internalTracker");
   return TRACKER_NAMES[type] ?? type;
 }

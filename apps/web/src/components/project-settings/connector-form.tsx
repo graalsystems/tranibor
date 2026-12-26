@@ -59,7 +59,7 @@ export function ConnectorForm({
 }: {
   types: ConnectorType[];
   /** The project the connector is for: its repositories are taken from it, not asked again (ADR 0298). */
-  project?: { slug?: string; config: ProjectConfigLike };
+  project?: { id?: string; slug?: string; config: ProjectConfigLike };
   actuel?: ConnectorDto;
   onSave: (body: ConnectorBody) => Promise<void>;
   onSecret: (field: string, draft: SecretDraft) => Promise<void>;
@@ -102,6 +102,7 @@ export function ConnectorForm({
     ? {
         target: connectorTarget(choisi.kind, choisi.type),
         preset: choisi.kind === "mcp" ? presetOfMcpUrl(config.url) : undefined,
+        project: project?.id,
       }
     : {};
   // What to put in each field, from the procedure: beside the field, not only in the panel.

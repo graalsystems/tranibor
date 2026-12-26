@@ -169,7 +169,13 @@ export function Connectors({ slug }: { slug: string }) {
               exigence={byKind.get(kind)}
               actuel={(connectors.data ?? []).find((c) => c.kind === kind)}
               types={typesDe(kind)}
-              project={project.data && { slug, config: project.data.config }}
+              project={
+                project.data && {
+                  id: project.data.id,
+                  slug,
+                  config: project.data.config,
+                }
+              }
               onSave={(body) =>
                 agir(
                   () => api.putConnector(slug, kind, body),

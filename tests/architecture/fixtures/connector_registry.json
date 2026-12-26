@@ -619,6 +619,36 @@
     ],
     "config_schema": {
       "properties": {
+        "url": {
+          "description": "the MCP address of ONE project of the tool: https://tracker.example.com/api/projects/ACME/tracker/mcp",
+          "type": "string"
+        }
+      },
+      "required": [
+        "url"
+      ],
+      "type": "object"
+    },
+    "deprecated": false,
+    "dev_only": false,
+    "display": "Custom tracker (tracker profile)",
+    "has_check_config": true,
+    "has_egress": true,
+    "has_factory": true,
+    "kind": "tracker",
+    "operations": [],
+    "pooled_fields": [],
+    "secret_fields": [
+      "token"
+    ],
+    "type": "tracker-profile"
+  },
+  {
+    "capabilities": [
+      "tracker"
+    ],
+    "config_schema": {
+      "properties": {
         "base_url": {
           "default": "https://gitlab.com",
           "description": "self-managed: its URL, with the path prefix if any (https://tools.example.org/gitlab); GitLab 15.0 or later",

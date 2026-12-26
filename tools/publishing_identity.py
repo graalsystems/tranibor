@@ -169,7 +169,9 @@ DERIVED: tuple[str, ...] = (
     "packages/contracts/ts/api.ts",
     # A setup procedure (data the console shows) and what `make procedures` generates from it.
     "packages/core/src/tranibor_core/procedures/connector.tracker.plugin.md",
+    "packages/core/src/tranibor_core/procedures/connector.tracker.tracker-profile.md",
     "docs/procedures/connector.tracker.plugin.md",
+    "docs/procedures/connector.tracker.tracker-profile.md",
     "apps/web/src/mocks/procedures.json",
     # The documentation: commands, addresses and links a reader copies.
     "docs/CONTRIBUTING.md",

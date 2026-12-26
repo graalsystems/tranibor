@@ -75,6 +75,19 @@ def _servicenow_egress(cfg: dict[str, Any]) -> list[tuple[str, int]]:
     return servicenow_egress(cfg)
 
 
+def _check_tracker_profile(cfg: dict[str, Any]) -> None:
+    """The MCP address of one project of the tool, and nothing else (ADR 0378)."""
+    from .tracker.tracker_profile import check_tracker_profile
+
+    check_tracker_profile(cfg)
+
+
+def _tracker_profile_egress(cfg: dict[str, Any]) -> list[tuple[str, int]]:
+    from .tracker.tracker_profile import tracker_profile_egress
+
+    return tracker_profile_egress(cfg)
+
+
 def _firecrawl_egress(config: dict[str, Any]) -> list[tuple[str, int]]:
     """The self-hosted instance's host and port, and nothing else (S40-01k): the organisation's network
     ceiling is checked against what the connector really calls. No `base_url`: no host, and the
@@ -638,6 +651,23 @@ _SHIPPED_SPECS: dict[tuple[str, str], ConnectorTypeSpec] = {
             ("plugin", "server"),
         ),
         check_config=_check_plugin_tracker,
+    ),
+    ("tracker", "tracker-profile"): ConnectorTypeSpec(
+        "Custom tracker (tracker profile)",
+        ("tracker",),
+        _object_schema(
+            {
+                "url": {
+                    "type": "string",
+                    "description": "the MCP address of ONE project of the tool: "
+                    "https://tracker.example.com/api/projects/ACME/tracker/mcp",
+                },
+            },
+            ("url",),
+        ),
+        ("token",),
+        egress=_tracker_profile_egress,
+        check_config=_check_tracker_profile,
     ),
     ("tracker", "gitlab-issues"): ConnectorTypeSpec(
         "GitLab Issues",

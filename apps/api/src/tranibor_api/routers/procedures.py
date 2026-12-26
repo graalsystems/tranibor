@@ -79,12 +79,25 @@ async def get_procedure(
     org: Annotated[
         str | None, Query(description="fills `{{org}}`; by default the caller's only organisation")
     ] = None,
+    project: Annotated[
+        str | None,
+        Query(
+            pattern=r"^[A-Za-z0-9-]{1,64}$",
+            description="the id of the project being set up, for a URL that names one "
+            "(`{{tracker_webhook_url}}`); without it, the URL says where the id goes",
+        ),
+    ] = None,
 ) -> ProcedureDto:
     proc = (await _catalogue(session, settings, principal)).get(procedure_id)
     if proc is None:
         raise HTTPException(status_code=404, detail=f"no procedure `{procedure_id}`")
     slug = org or (next(iter(principal.org_roles)) if len(principal.org_roles) == 1 else "")
-    ctx = core.Context(api_url=settings.api_url, public_url=settings.public_url, org=slug)
+    ctx = core.Context(
+        api_url=settings.api_url,
+        public_url=settings.public_url,
+        org=slug,
+        project=project or core.ANY_PROJECT,
+    )
     return ProcedureDto(
         **_summary(proc).model_dump(),
         reviewed=proc.front.reviewed,

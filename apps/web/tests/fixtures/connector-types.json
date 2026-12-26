@@ -236,6 +236,10 @@
   "type": "servicenow"
  },
  {
+  "kind": "tracker",
+  "type": "tracker-profile"
+ },
+ {
   "kind": "verification",
   "type": "http"
  },

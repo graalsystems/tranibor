@@ -555,6 +555,13 @@ def _plugin_tracker(cfg: dict[str, Any]) -> Any:
     return PluginTracker(client, str(cfg["plugin"]), str(cfg["server"]), audit=cfg.get("audit"))
 
 
+def _tracker_profile(cfg: dict[str, Any]) -> Any:
+    """`tracker/tracker-profile`: a tool that serves the tracker profile itself, at its URL (ADR 0378)."""
+    from .tracker.tracker_profile import tracker_profile
+
+    return tracker_profile(cfg)
+
+
 def _register_fakes() -> None:
     """The fake of every kind (`TRANIBOR_FAKES=1`)."""
     from .fakes import (
@@ -611,6 +618,7 @@ def _register_forges() -> None:
     register("tracker", "azure-boards", _SHIPPED_SPECS[("tracker", "azure-boards")])(_azure_boards_tracker)
     register("tracker", "servicenow", _SHIPPED_SPECS[("tracker", "servicenow")])(_servicenow_tracker)
     register("tracker", "plugin", _SHIPPED_SPECS[("tracker", "plugin")])(_plugin_tracker)
+    register("tracker", "tracker-profile", _SHIPPED_SPECS[("tracker", "tracker-profile")])(_tracker_profile)
     register("tracker", "gitlab-issues", _SHIPPED_SPECS[("tracker", "gitlab-issues")])(
         lambda cfg: GitLabTracker(
             build_gitlab_client(cfg),

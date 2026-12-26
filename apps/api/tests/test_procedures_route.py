@@ -126,3 +126,14 @@ async def test_a_deployment_adds_notes_and_procedures_through_its_directory(
     reset_settings_cache()
     plain = (await client.get("/api/v1/procedures/connector.documents.sharepoint")).json()
     assert plain["sections"][-1]["key"] == "fails"
+
+
+async def test_a_project_s_webhook_url_is_filled_with_its_id(client: AsyncClient, admin: str) -> None:
+    """ADR 0378: the tool posts to one project's URL, so the console asks for the page about that project."""
+    page = "/api/v1/procedures/connector.tracker.tracker-profile"
+    body = (await client.get(page, params={"project": "01a20fa3-d9b9"})).json()
+    url = f"{API}/api/v1/webhooks/trackers/01a20fa3-d9b9"
+    assert body["values"] == {"tracker_webhook_url": url}
+    assert url in next(s["markdown"] for s in body["sections"] if s["key"] == "at")
+    assert (await client.get(page)).json()["values"]["tracker_webhook_url"].endswith("/<project id>")
+    assert (await client.get(page, params={"project": "](https://x"})).status_code == 422

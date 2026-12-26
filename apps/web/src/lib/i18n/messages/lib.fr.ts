@@ -482,6 +482,7 @@ export const lib: Record<keyof typeof english, string> = {
   "lib.procedures.value.org": "Votre organisation", // lang: fr-ok
   "lib.procedures.value.oauthCallback":
     "URL de rappel OAuth à enregistrer chez l'éditeur", // lang: fr-ok
+  "lib.procedures.value.trackerWebhook": "URL du webhook de ce projet", // lang: fr-ok
   "lib.procedures.value.webhook": "URL du webhook pour {argument}", // lang: fr-ok
   "lib.procedures.audience.orgAdmin": "Un administrateur de l'organisation", // lang: fr-ok
   "lib.procedures.audience.projectOwner": "Un responsable de projet", // lang: fr-ok
@@ -565,6 +566,7 @@ export const lib: Record<keyof typeof english, string> = {
   "lib.harness.web.detail":
     "ceux de la CLI, sauf si la politique réseau du projet les désactive", // lang: fr-ok
   "lib.whoWrites.pluginTracker": "un tracker de plugin", // lang: fr-ok
+  "lib.whoWrites.customTracker": "tracker personnalisé", // lang: fr-ok
   "lib.whoWrites.internalTracker": "le tracker interne", // lang: fr-ok
   "lib.whoWrites.jiraAccount": "le compte du jeton d'API du connecteur", // lang: fr-ok
   "lib.whoWrites.githubApp": "la GitHub App de Tranibor", // lang: fr-ok

@@ -102,6 +102,7 @@ const VALUE_LABELS: Record<string, MessageKey> = {
   api_url: "lib.procedures.value.apiUrl",
   public_url: "lib.procedures.value.publicUrl",
   org: "lib.procedures.value.org",
+  tracker_webhook_url: "lib.procedures.value.trackerWebhook",
   "oauth_callback:remote": "lib.procedures.value.oauthCallback",
 };
 

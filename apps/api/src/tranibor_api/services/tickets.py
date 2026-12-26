@@ -661,10 +661,10 @@ async def project_tracker(session: AsyncSession, project: Project) -> tuple[Conn
     try:
         from tranibor_adapters.project_repository import with_project_repository
 
-        from .plugin_tracker import pin_plugin_tracker
+        from .tracker_runtime import pin_tracker
 
         used = with_project_repository("tracker", row.type, row.config, project.config)
-        pinned = await pin_plugin_tracker(session, project.org_id, "tracker", row.type, used)
+        pinned = await pin_tracker(session, project.org_id, "tracker", row.type, used)
         # Through the platform's resolver: a token typed in the console is a sealed `store:` value.
         config = await resolved_configuration(
             session, project.org_id, "tracker", row.type, pinned, row.secret_refs, row.secret_ref

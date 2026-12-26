@@ -958,12 +958,13 @@ async def _release_name(session: Any, release: Release) -> str:
 def _poll_may_start(tracker: Any, config: Any, data: Any) -> bool:
     """Whether the poll may open a work item the project does not hold yet (#1112).
 
-    GitHub, GitLab and Jira already search for `agent-ready` and the start rules (S56-03). A plugin
-    tracker's server returns its own candidates (ServiceNow: its open queue), so the poll asks the
-    item what the webhook asks the event: `agent-ready`, or a start rule that holds."""
-    from tranibor_adapters.tracker.plugin import PluginTracker
+    GitHub, GitLab and Jira already search for `agent-ready` and the start rules (S56-03). A server of the
+    tracker profile (a plugin's, or the tool itself, ADR 0378) returns its own candidates (ServiceNow: its
+    open queue), so the poll asks the item what the webhook asks the event: `agent-ready`, or a start rule
+    that holds."""
+    from tranibor_adapters.tracker.plugin import ProfileTracker
 
-    if not isinstance(tracker, PluginTracker):
+    if not isinstance(tracker, ProfileTracker):
         return True
     labels = {str(label) for label in data.labels if label}
     if "agent-ready" in labels:

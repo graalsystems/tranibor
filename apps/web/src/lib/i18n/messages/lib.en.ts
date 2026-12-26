@@ -460,6 +460,7 @@ export const lib = {
   "lib.procedures.value.org": "Your organisation",
   "lib.procedures.value.oauthCallback":
     "OAuth callback URL to register at the vendor",
+  "lib.procedures.value.trackerWebhook": "Webhook URL of this project",
   "lib.procedures.value.webhook": "Webhook URL for {argument}",
   "lib.procedures.audience.orgAdmin": "An organisation administrator",
   "lib.procedures.audience.projectOwner": "A project owner",
@@ -542,6 +543,7 @@ export const lib = {
   "lib.harness.web.detail":
     "the CLI's own, unless the project's network policy switches them off",
   "lib.whoWrites.pluginTracker": "a plugin tracker",
+  "lib.whoWrites.customTracker": "custom tracker",
   "lib.whoWrites.internalTracker": "the internal tracker",
   "lib.whoWrites.jiraAccount": "the account of the connector's API token",
   "lib.whoWrites.githubApp": "the Tranibor GitHub App",

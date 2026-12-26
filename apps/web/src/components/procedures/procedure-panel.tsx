@@ -110,6 +110,7 @@ export function ProcedurePanel({
   cardHost,
   preset,
   procedure,
+  project,
   label,
   autoOpen = true,
   inline = false,
@@ -126,6 +127,8 @@ export function ProcedurePanel({
   preset?: string;
   /** A procedure the caller already knows by id (a catalogue entry names its own): skips the lookup. */
   procedure?: string;
+  /** The id of the project being set up: a URL that names one is then this project's. */
+  project?: string;
   label?: string;
   autoOpen?: boolean;
   /** Draw the procedure in the page's flow under the button, not as a panel beside it: for a modal drawer. */
@@ -135,7 +138,7 @@ export function ProcedurePanel({
 }) {
   const { t } = useMessages();
   const key = useId();
-  const detail = useProcedure({ target, cardHost, preset, procedure });
+  const detail = useProcedure({ target, cardHost, preset, procedure, project });
   const open = useSyncExternalStore(
     subscribe,
     () => activeKey === key,
@@ -206,11 +209,13 @@ export function useProcedure({
   cardHost,
   preset,
   procedure,
+  project,
 }: {
   target?: string | readonly string[];
   cardHost?: string;
   preset?: string;
   procedure?: string;
+  project?: string;
 }) {
   const targets = (
     typeof target === "string" ? [target] : [...(target ?? [])]
@@ -224,8 +229,9 @@ export function useProcedure({
   });
   const id = procedure ?? found.data?.id;
   return useQuery({
-    queryKey: ["procedure", id],
-    queryFn: () => api.getProcedure(id!),
+    queryKey: ["procedure", id, ...(project ? [project] : [])],
+    queryFn: () =>
+      project ? api.getProcedure(id!, project) : api.getProcedure(id!),
     enabled: Boolean(id),
     staleTime: Infinity,
     retry: false,

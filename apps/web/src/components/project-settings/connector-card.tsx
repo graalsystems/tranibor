@@ -110,7 +110,7 @@ export function ConnectorCard({
   exigence?: ProjectRequirement;
   actuel?: ConnectorDto;
   types: ConnectorType[];
-  project?: { slug?: string; config: ProjectConfigLike };
+  project?: { id?: string; slug?: string; config: ProjectConfigLike };
   onSave: (body: ConnectorBody) => Promise<void>;
   onSecret: (field: string, draft: SecretDraft) => Promise<void>;
   onClearSecret: (field: string) => Promise<void>;
