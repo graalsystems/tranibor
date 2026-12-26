@@ -213,10 +213,11 @@ async def person_of_initiator(session: AsyncSession, initiated_by: str | None, o
     kind, _, email = (initiated_by or "").partition(":")
     if kind not in _PERSON_KINDS or not email:
         return None
-    return await _member(session, email, org_id)
+    return await member_named(session, email, org_id)
 
 
-async def _member(session: AsyncSession, email: str, org_id: str) -> str | None:
+async def member_named(session: AsyncSession, email: str, org_id: str) -> str | None:
+    """The id of the organisation's member at this address, or None."""
     from ..db.models import Membership
 
     return await session.scalar(
@@ -249,7 +250,7 @@ async def person_of_action(session: AsyncSession, action: Any, org_id: str) -> s
 
     confirmer = confirmer_of(action)
     if confirmer is not None:
-        return await _member(session, confirmer, org_id)
+        return await member_named(session, confirmer, org_id)
     item = await session.get(WorkItem, action.work_item_id) if action.work_item_id else None
     initiator = item.initiated_by if item is not None else None
     if not initiator and action.run_id:

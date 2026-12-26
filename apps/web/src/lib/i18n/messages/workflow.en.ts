@@ -534,6 +534,9 @@ export const workflow = {
     "Approving needs a recent sign-in (within {minutes} min).",
   "workflow.action.cannotDecide":
     "Whoever proposed it, or owns the agent that did, cannot decide.",
+  "workflow.action.calledAsApprover": "If you approve, this goes out from your own account on {services}.",
+  "workflow.action.accountToConnect": "Nothing was decided: your {service} account is not connected.",
+  "workflow.action.connectAccount": "Connect it, then approve",
   "workflow.action.agentReadsReason": "The agent that proposed this call reads your reason, and may propose again.",
   "workflow.action.approveWithChanges": "Approve with changes",
   "workflow.action.changedArguments": "The call's arguments, as they will run",

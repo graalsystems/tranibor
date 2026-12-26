@@ -4694,6 +4694,12 @@ transitions:
   is born approved (`by: policy`) and runs. Otherwise a person decides it in **Approvals**, like any
   other. A workflow can add an approval, never remove one. An extension effect declares what it needs
   (`declare_effect(name, fn, policy="allowed")`; `approval` by default).
+- **Whose account.** A service that answers a person only (X, LinkedIn: a connector that declares `user_consent` or
+  `user_exchange` and not `service`) is called as the person whose approval releases the action
+  ([ADR 0385](adr/0385-an-action-on-a-service-that-answers-a-person-only-is-made-as-its-approver.md)). The
+  action's page says so before the decision; without a connected account the approval is refused
+  (`409 account_not_connected`) with where to connect it, and nothing is decided. A person decides such an action
+  even when the operation is `allowed`.
 - **What follows.** The transition passes when its action **succeeded** (`action_succeeded`, an
   implicit guarantee). Rejected, it follows `on_reject` when there is one; failed — compensated —,
   rejected without `on_reject`, or impossible to propose (a missing field, a forbidden operation),

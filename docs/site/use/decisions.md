@@ -141,6 +141,10 @@ Three rules apply:
   it, does not decide it.
 - **Several approvers.** A rule may ask for two different people.
 
+Some services, such as X or LinkedIn, know people and not organisations. The page then says that approving
+sends **from your own account** there. If that account is not connected, the approval is refused with a link to
+connect it, and the action keeps waiting. With several approvers, the last one's account is used.
+
 The action's page then shows its journal: every effect, its attempts, its answer or its error.
 
 ## Approve a production release

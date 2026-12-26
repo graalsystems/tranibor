@@ -554,6 +554,9 @@ export const workflow: Record<keyof typeof english, string> = {
     "Approuver demande une connexion récente (dans les {minutes} dernières minutes).", // lang: fr-ok
   "workflow.action.cannotDecide":
     "La personne qui l'a proposée, ou qui possède l'agent qui l'a fait, ne peut pas décider.", // lang: fr-ok
+  "workflow.action.calledAsApprover": "Si vous approuvez, l'envoi part de votre propre compte sur {services}.", // lang: fr-ok
+  "workflow.action.accountToConnect": "Rien n'est décidé : votre compte {service} n'est pas connecté.", // lang: fr-ok
+  "workflow.action.connectAccount": "Le connecter, puis approuver", // lang: fr-ok
   "workflow.action.agentReadsReason": "L'agent qui a proposé cet appel lit votre raison, et peut proposer à nouveau.", // lang: fr-ok
   "workflow.action.approveWithChanges": "Approuver avec des modifications", // lang: fr-ok
   "workflow.action.changedArguments": "Les arguments de l'appel, tels qu'ils partiront", // lang: fr-ok
