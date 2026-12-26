@@ -135,6 +135,7 @@ async def test_what_was_approved_is_what_runs_and_the_item_waits_until_it_does(
                     "operation": "sync_application",
                     "arguments": {"name": "billing-api", "prune": False, "revision": MERGED},
                 },
+                "as_written": True,  # what the plan read is text, never a template
             }
         ]
         assert action.justification.startswith("The change is merged.")

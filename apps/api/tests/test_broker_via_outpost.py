@@ -763,6 +763,7 @@ async def _effect(project_id: str, operation: str, arguments: dict[str, Any], **
         project = await session.get(Project, project_id)
         run = await session.get(Run, RUN)
         assert project is not None and run is not None
+        call = {"connector": CONNECTOR, "operation": operation, "arguments": arguments}
         row = Action(
             org_id=project.org_id,
             project_id=project_id,
@@ -772,7 +773,7 @@ async def _effect(project_id: str, operation: str, arguments: dict[str, Any], **
             kind=f"{CONNECTOR}.{operation}",
             title="x",
             params={},
-            effects=[],
+            effects=[{"effect": "connector.call", "with": call}],
             proposed_by={},
             approval={},
             decisions=[{"by": "ops@northwind.dev", "decision": "approve"}],
@@ -781,7 +782,6 @@ async def _effect(project_id: str, operation: str, arguments: dict[str, Any], **
         )
         session.add(row)
         await session.flush()
-        call = {"connector": CONNECTOR, "operation": operation, "arguments": arguments}
         return row.id, await effect("connector.call")(EffectContext(session, row, project), call)
 
 
