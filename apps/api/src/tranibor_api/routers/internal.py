@@ -142,9 +142,8 @@ from ..services.receipts import PRODUCED, PROMPT_DOCUMENTS, READ, record, record
 from ..services.run_cancel import without_a_result
 from ..services.run_phases import note_ready
 from ..services.scope_grants import SCOPE_CHANGE_KIND, merge_scope_change, open_scope_change, widen_run
-from ..services.secret_reads import mark_work_item
 from ..services.tickets import outputs_to_store
-from ..services.tool_call_cap import ToolCallSlot, take_tool_call_slot
+from ..services.tool_call_cap import take_tool_call_slot
 from ..services.web_caller import WebCaller
 from ..temporal import get_temporal, interpreter_id
 
@@ -1438,13 +1437,6 @@ async def _permission_of_the_call(
     return decision
 
 
-async def _settle_and_mark(session: Any, slot: ToolCallSlot, item: WorkItem, tool: Any, code: int) -> None:
-    """Give the call's place back and, after a read of a `secret` source, mark its work item (ADR 0373): both
-    are committed with the call's booking."""
-    await slot.settle(session)
-    await mark_work_item(session, item, tool, code)
-
-
 @router.post("/runs/{id}/tools/{name}", operation_id="callRunTool")
 @_traced_tool_call
 async def call_tool(
@@ -1658,7 +1650,7 @@ async def call_tool(
                 )
             )
         # The provisional line goes with this transaction, which holds the call's own line (if any).
-        await _settle_and_mark(session, slot, item, brokered.get(name), code)
+        await slot.settle(session)
         if _spends_the_organisation_s_money(run, 0.0 if refused_by_network else price_usd):
             await check_after_spend(session, run.id)
         await persist_event(

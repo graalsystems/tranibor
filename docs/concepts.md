@@ -73,8 +73,7 @@ or an image of the discussion (its id), a web page (its host) or a web search, a
 work item's artifact the platform showed — with the name a person reads, and never a passage, an
 argument or a result. It names at most 100 sources (`truncated` says the list was cut) and `tainted`
 says whether the discussion was marked (ADR 0238). The revision is `restricted` when the discussion
-had read a passage of a restricted base, a work item marked by one (ADR 0114) or a connector whose data
-class is `secret` (ADR 0373); a file of the
+had read a passage of a restricted base or a work item marked by one (ADR 0114); a file of the
 person's marks the discussion without restricting what it writes. Both are taken once, when the
 revision is written: an earlier revision of the same artifact keeps what it had, and the same content
 written again changes nothing. An organisation's administrator chooses what its members may share of
