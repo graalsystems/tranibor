@@ -155,6 +155,8 @@ def ci_state(fetch: Fetch, repository: str, commit: str) -> CiState:
         else:
             problems = [p for p in job_problems(jobs) if not p.startswith("no successful")]
         detail = f": {'; '.join(problems[:8])}" if problems else ""
+        if run["conclusion"] == "cancelled":
+            detail += f" (nothing failed for sure: `gh run rerun {run['id']} --failed` starts it again)"
         refused.append(f"{label} ended {run['conclusion']}{detail}")
     return CiState(False, f"no complete successful full run on {commit} - " + " | ".join(refused[:3]))
 

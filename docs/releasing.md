@@ -29,8 +29,12 @@ The job says why. Nothing was built or published.
 | :-- | :-- |
 | `no full run` | steps 2 and 3 above, then `gh run rerun <release run id> --failed` |
 | `is in_progress` / `is queued` | wait for the run to end, then re-run the failed jobs of the release |
-| `ended failure` / `ended cancelled`, with job names | a flaky job: `gh run rerun <ci run id> --failed`; a real failure: fix it and release a new version |
+| `ended failure`, with job names | a flaky job: `gh run rerun <ci run id> --failed`; a real failure: fix it and release a new version |
+| `ended cancelled` | the run was stopped before its verdict: `gh run rerun <ci run id> --failed`, wait for green, then re-run the failed jobs of the release |
 | `the tag moved` | somebody re-pushed the tag while the release ran: check which commit is meant |
+
+If the **release** run itself was cancelled, `gh run rerun <release run id>` starts it again: the gate reads the CI
+once more. Whether the version is on `main` or on a `release/X.Y.Z` branch changes nothing: the commit counts.
 
 ## Releasing without a green CI
 

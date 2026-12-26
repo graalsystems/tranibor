@@ -105,6 +105,18 @@ def test_one_complete_green_run_is_enough_beside_a_cancelled_one() -> None:
     assert rg.check(_api(runs, jobs), REPO, "v1.0.0").ci.complete
 
 
+def test_a_cancelled_run_is_refused_with_the_command_that_starts_it_again() -> None:
+    jobs = {7: [("python", "cancelled"), ("ci-ok", "cancelled")]}
+    with pytest.raises(rg.RefusedError, match=r"gh run rerun 7 --failed"):
+        rg.check(_api([_run(7, "workflow_dispatch", "cancelled")], jobs), REPO, "v1.0.0")
+
+
+def test_the_commit_counts_and_not_the_branch_its_run_was_asked_on() -> None:
+    """A version is cut on `release/X.Y.Z`: its commit need not be on `main`."""
+    run = _run(1, "workflow_dispatch", "success") | {"head_branch": "release/1.0.0"}
+    assert rg.check(_api([run], {1: GREEN}), REPO, "v1.0.0").ci.complete
+
+
 def test_an_annotated_tag_with_a_reason_releases_and_reports_the_ci() -> None:
     message = "v1.0.1\n\nRelease-Without-Full-CI: sign-in is down for everyone, one line fix\n"
     verdict = rg.check(_api([], message=message), REPO, "v1.0.1")
