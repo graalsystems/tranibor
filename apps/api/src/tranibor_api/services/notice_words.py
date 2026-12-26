@@ -42,6 +42,8 @@ TITLES_FR: Final = {
     "agent_promotion_asked": "La promotion d'un agent attend votre décision",  # lang: fr-ok
     "agent_promotion_accepted": "La promotion de votre agent a été acceptée",  # lang: fr-ok
     "agent_promotion_refused": "La promotion de votre agent a été refusée",  # lang: fr-ok
+    "model_requested": "Un modèle a été demandé",  # lang: fr-ok
+    "model_request_decided": "Votre demande de modèle a reçu une réponse",  # lang: fr-ok
     "several": "Plusieurs choses vous attendent",  # lang: fr-ok
     "test": "Avis d'essai",  # lang: fr-ok
 }
@@ -131,6 +133,9 @@ TEMPLATES_FR: Final = {
     "qui a été conservé. Faites rétablir son groupe, ou nommez un autre administrateur.",  # lang: fr-ok
     "run_stale": "{item} : rien n'avait avancé depuis {hours} heures.",  # lang: fr-ok
     "work_stopped": "{item} : ouvrez-le et relancez-le.",  # lang: fr-ok
+    "model_requested": "{project} : une demande de modèle attend votre décision.",  # lang: fr-ok
+    "model_request_approved": "{project} · {model} : approuvée.",  # lang: fr-ok
+    "model_request_refused": "{project} · {model} : refusée.",  # lang: fr-ok
     "several": "{count} choses vous attendent.",  # lang: fr-ok
     "push_several": "{count} éléments vous attendent",  # lang: fr-ok
     "push_one": "1 élément vous attend",  # lang: fr-ok

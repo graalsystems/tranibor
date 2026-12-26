@@ -413,6 +413,7 @@ def model_requested_of(*, url: str, project_slug: str, request_id: str) -> dict[
         "line": f"{project_slug}: a request for a model waits for your decision.",
         "url": url,
         "refs": {"model_request_id": request_id},
+        "words": {"key": "model_requested", "params": {"project": project_slug}},
     }
 
 
@@ -428,6 +429,7 @@ def model_request_decided_of(
         "line": f"{project_slug} · {model_name}: {said}.",
         "url": url,
         "refs": {},
+        "words": {"key": f"model_request_{said}", "params": {"project": project_slug, "model": model_name}},
     }
 
 
