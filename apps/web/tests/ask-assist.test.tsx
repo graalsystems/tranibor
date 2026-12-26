@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 /** `@` names any object and `/` lists gestures and skills (S63-175, S109-08 and S109-09; ADR 0361, ADR 0362). */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { hydrateRoot } from "react-dom/client";
+import { renderToString } from "react-dom/server";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { ComposerAssist } from "@/components/ask/assist/composer-assist";
 import { AskThread } from "@/components/ask/ask-thread";
 import { AskStart } from "@/components/ask/ask-start";
@@ -104,6 +106,22 @@ describe("mention tokens", () => {
 
 describe("@", () => {
   const box = (onSend = vi.fn()) => wrap(<Composer onSend={onSend} assist={ComposerAssist} />);
+
+  it("opens for an `@` typed in the server's box before the console ran (S63-181)", async () => {
+    const place = document.body.appendChild(document.createElement("div"));
+    const ui = <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><Composer onSend={vi.fn()} assist={ComposerAssist} focusOnMount /></QueryClientProvider>;
+    place.innerHTML = renderToString(ui);
+    const early = place.querySelector("textarea")!;
+    early.focus();
+    early.value = "@bill";
+    const root = await act(async () => hydrateRoot(place, ui));
+    onTestFinished(() => {
+      act(() => root.unmount());
+      place.remove();
+    });
+    expect(field()).toBe(early);
+    await waitFor(() => expect(options()).toHaveLength(1));
+  });
 
   it("lists what was used last, shows the server's order, and sends the reference with a readable token", async () => {
     const onSend = vi.fn();
