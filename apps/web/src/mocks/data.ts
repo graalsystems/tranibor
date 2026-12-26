@@ -133,7 +133,6 @@ import { parseRule, type PermissionsIn, ruleText } from "@/lib/permission-rules"
 import { readSandboxNetwork } from "@/lib/policy-network";
 import { journeyInProgress, journeyFinished, journeyOf } from "./journey";
 import { egressApi } from "./egress";
-import { adminModelRequestsApi } from "./admin-model-requests";
 import { mcpRequestsApi } from "./mcp-requests";
 import { lentSubscriptionsApi } from "./lent-subscriptions";
 import { codeSessionsApi, mockCodeSessionCosts } from "./code-sessions";
@@ -2367,7 +2366,7 @@ const CATALOGUE_EXTRA: ModelCatalogue["entries"] = [
     enabled: false,
     provider_name: "openrouter",
     allowed_roles: [],
-    usages: [],
+    usages: ["agent"],
     price_override: null,
     gateway: {
       provider: "meta",
@@ -2400,7 +2399,7 @@ const CATALOGUE_EXTRA: ModelCatalogue["entries"] = [
     enabled: false,
     provider_name: "openrouter",
     allowed_roles: [],
-    usages: [],
+    usages: ["agent"],
     price_override: null,
     gateway: { provider: "acme", upstream_model: "openrouter/acme/bare-model" },
     tags: [],
@@ -2420,7 +2419,7 @@ const CATALOGUE_EXTRA: ModelCatalogue["entries"] = [
     enabled: false,
     provider_name: "openrouter",
     allowed_roles: [],
-    usages: [],
+    usages: ["agent"],
     price_override: null,
     gateway: {
       provider: "openai",
@@ -2502,8 +2501,10 @@ function usableModelsAll(path: string): UsableModel[] {
   const query = new URLSearchParams(path.split("?")[1] ?? "");
   const role = query.get("role");
   const usage = query.get("usage") ?? "agent";
+  // A grant admits the model in its project and nowhere else (ADR 0384).
+  const project = query.get("project");
   return modelCatalogue.entries
-    .filter((e) => e.enabled && (usage === "any" ? (e.usages ?? []).length > 0 : (e.usages ?? []).includes(usage as "agent")) && (!role || !(e.allowed_roles ?? []).length || (e.allowed_roles ?? []).includes(role)))
+    .filter((e) => (e.enabled || (!!project && !!e.granted_projects?.includes(project))) && (usage === "any" ? (e.usages ?? []).length > 0 : (e.usages ?? []).includes(usage as "agent")) && (!role || !(e.allowed_roles ?? []).length || (e.allowed_roles ?? []).includes(role)))
     .map((e): UsableModel => ({
       model_name: e.model_name,
       display_name: e.display_name,
@@ -2514,12 +2515,13 @@ function usableModelsAll(path: string): UsableModel[] {
       output_cost_per_1k: e.price_override?.output_per_1k ?? e.gateway?.output_cost_per_1k ?? null,
       priced_by: e.price_override ? ("override" as const) : e.gateway?.input_cost_per_1k != null ? ("gateway" as const) : ("none" as const),
       tiers: [],
+      ...(!e.enabled ? { granted: true } : {}),
       ...(USABLE_FACTS[e.model_name] ?? {}),
       // `usage=any`: each model says what it is enabled for.
       ...(usage === "any" ? { usages: [...(e.usages ?? [])] } : {}),
     }))
     .concat(usage === "agent" ? USABLE_EXTRA : usage === "any" ? USABLE_EXTRA.map((m) => ({ ...m, usages: ["agent"] })) : [])
-    .map((m) => withDataVerdict(m, query.get("project"), query.get("agent")));
+    .map((m) => withDataVerdict(m, project, query.get("agent")));
 }
 
 /**
@@ -6015,7 +6017,8 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
     }
     if (effacer) foundEntry.price_override = null;
     if (effacerFournisseur) foundEntry.provider_name = null;
-    return foundEntry as T;
+    // A copy, as over the wire: the same object handed back would look unchanged to the page's cache.
+    return structuredClone(foundEntry) as T;
   }
   if (method === "DELETE" && catalogueEcrit?.[1]) {
     modelCatalogue.entries = modelCatalogue.entries.filter((e) => e.id !== catalogueEcrit[1]);
@@ -6067,7 +6070,7 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
     if (at >= 0) proposedToGlobal.splice(at, 1);
     return { status: "accepted" } as T;
   }
-  // S106-44: a member's requests for a model (ADR 0384).
+  // S106-43, S106-44: the requests for a model, asked and decided (ADR 0384).
   const modelRequest = modelRequestsApi(method, path, body, modelCatalogue);
   if (modelRequest !== undefined) return modelRequest as T;
   // The re-import is scheduled, as the API's 202 says (S47-17): no body.
@@ -6078,12 +6081,9 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
     const asked = (body ?? {}) as { q?: string; limit?: number };
     return mockSearch(asked.q ?? "", asked.limit ?? 5) as T;
   }
-  // S106-43: the requests for a model and their decisions (ADR 0384).
-  const modelAsks = adminModelRequestsApi(method, path, body, modelCatalogue);
-  if (modelAsks !== undefined) return modelAsks as T;
   if (method !== "GET") return { ok: true } as T;
   const [route] = path.split("?");
-  if (/^\/orgs\/[^/]+\/models$/.test(route ?? "")) return modelCatalogue as T;
+  if (/^\/orgs\/[^/]+\/models$/.test(route ?? "")) return structuredClone(modelCatalogue) as T;
   if (/^\/orgs\/[^/]+\/models\/usable$/.test(route ?? "")) return usableModelsOf(path) as T;
   if (/^\/orgs\/[^/]+\/models\/curate-preview$/.test(route ?? "")) {
     return { refused: [{ kind: "agent", ref: agents[0]?.slug ?? "an-agent", model: "platform/strong" }] } as T;

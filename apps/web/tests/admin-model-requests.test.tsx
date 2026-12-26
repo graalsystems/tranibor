@@ -7,7 +7,7 @@ import ModelsPage from "@/app/admin/models/page";
 import ModelRequestsPage from "@/app/admin/models/requests/page";
 import { ApiError, api } from "@/lib/api";
 import { entriesHref, entryFiltersOf, entryMatches, NO_ENTRY_FILTERS, reachOf } from "@/lib/model-facts";
-import { adminModelRequestsApi, adminModelRequests } from "@/mocks/admin-model-requests";
+import { modelRequests, modelRequestsApi } from "@/mocks/model-requests";
 import type { ModelCatalogue, ModelRequest } from "@tranibor/contracts/api";
 import { pageOf } from "./page";
 
@@ -278,11 +278,11 @@ describe("Enabled for", () => {
 
 describe("the demo's requests", () => {
   const demo = () => catalogue([entry({ id: "mc-agg-1" }), entry({ id: "mc-agg-3" })]);
-  const post = (path: string, body: unknown, c = demo()) => adminModelRequestsApi("POST", path, body, c);
+  const post = (path: string, body: unknown, c = demo()) => modelRequestsApi("POST", path, body, c);
 
   it("writes a grant or enables the model, and refuses a second decision", () => {
     const c = demo();
-    const [first, second] = adminModelRequests;
+    const [first, second] = modelRequests;
     post(`/orgs/acme/models/requests/${first!.id}/approve`, { scope: "project" }, c);
     expect(c.entries[0]!.granted_projects).toEqual(["billing-api"]);
     post(`/orgs/acme/models/requests/${second!.id}/refuse`, { reason: "no" }, c);
@@ -290,8 +290,8 @@ describe("the demo's requests", () => {
       "no longer waiting",
     );
     expect(() => post("/orgs/acme/models/requests/none/refuse", {}, c)).toThrow("not found");
-    const listed = adminModelRequestsApi("GET", "/orgs/acme/models/requests?status=refused", undefined, c);
-    expect((listed as { items: ModelRequest[] }).items.map((r) => r.decision_reason)).toEqual(["no"]);
-    expect(adminModelRequestsApi("GET", "/orgs/acme/models", undefined, c)).toBeUndefined();
+    const listed = modelRequestsApi("GET", "/orgs/acme/models/requests?status=refused", undefined, c);
+    expect((listed as { items: ModelRequest[] }).items.map((r) => r.decision_reason)).toContain("no");
+    expect(modelRequestsApi("GET", "/orgs/acme/models", undefined, c)).toBeUndefined();
   });
 });

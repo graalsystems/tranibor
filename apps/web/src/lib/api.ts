@@ -414,12 +414,7 @@ import type {
   SpacePolicy,
   SpaceState,
 } from "./types";
-// S106-43
-import type {
-  ModelRequest,
-  ModelRequestPage,
-  ModelRequestStatus,
-} from "@tranibor/contracts/api";
+import type { ModelRequestStatus } from "@tranibor/contracts/api";
 
 export const API_BASE = "/api/v1";
 /** Where the bytes of one revision (`name@version`) are downloaded: the content route, digest checked by the API. */
@@ -2324,7 +2319,6 @@ export const api = {
     request<GatewayModelPage>(`/platform/models${pageQuery(params)}`),
   platformModels: (): Promise<GatewayModel[]> =>
     everyRow((cursor) => api.platformModelsPage({ cursor, limit: 200 })),
-  /** The organisation's model catalogue and what an agent may use of it (ADR 0060). */
   // S106-43: the requests for a model an administrator answers (ADR 0384).
   modelRequests: (org: string, page: PageParams & { status?: ModelRequestStatus } = {}) =>
     request<ModelRequestPage>(
@@ -2341,6 +2335,7 @@ export const api = {
       body: JSON.stringify({ reason }),
     }),
 
+  /** The organisation's model catalogue and what an agent may use of it (ADR 0060). */
   modelCatalogue: (org: string) =>
     request<ModelCatalogue>(`/orgs/${org}/models`),
   usableModelsPage: (
