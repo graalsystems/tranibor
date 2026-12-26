@@ -10267,6 +10267,18 @@ stories:
       - "A person-only connector is called with the token of the person whose approval releases the action, never under another identity"
       - "The action's page says whose account is used; without a connected account the approval is refused with where to connect it"
     notes: "ADR 0385. Found on 2026-12-25 while preparing a workflow that publishes on X and LinkedIn."
+  - id: S100-14
+    title: "contract(api), fix(api, web): whoever approves an action reads what it sends"
+    stream: S100
+    sprint: 2
+    priority: 1
+    size: S
+    depends_on: [S100-09, S100-13]
+    acceptance:
+      - "The action's page shows the texts and values each effect sends, never the template of a value already known"
+      - "A value an earlier effect has not returned yet is named, with the step it comes from"
+      - "An undone action shows a step that declares no compensation as left as it is, not as a failure"
+    notes: "Found on 2026-12-26 while playing 0.34.8 in a browser: the approver of a LinkedIn post read `{{ params.linkedin }}`."
   - id: S100-07
     title: "fix(runner): five edits of one file are not one call made five times"
     stream: S100

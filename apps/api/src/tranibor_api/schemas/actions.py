@@ -124,6 +124,8 @@ class ActionDto(Dto):
     #: While it waits for a decision: the connectors it calls as whoever approves it, because their servers
     #: answer a person only (ADR 0385).
     called_as_approver: list[str] = Field(default_factory=list)
+    #: What each effect sends, its templates filled in (S100-14); empty in a list.
+    sends: list[dict[str, Any]] = Field(default_factory=list)
     #: the effects log, key by key
     journal: list[ActionEffectDto] = Field(default_factory=list)
     #: what a person recorded once the action was in doubt (S65-26): the same as on its effect

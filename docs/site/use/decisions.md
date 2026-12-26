@@ -130,7 +130,8 @@ A write into a system that is not Tranibor (create an account, order a laptop, d
 the platform runs it, step by step, and undoes what it did if a step fails.
 
 1. Open **Inbox**, choose the action (filter **To decide**), then **Review and decide**. Its page lists
-   what it will do, effect by effect, and with which parameters.
+   what it will do, step by step, with the texts and values each step sends. A value written between
+   ‹ and › comes from a step that has not run yet, such as the address of an article to be published.
 2. Press **Approve**, or write a **Reason to reject** and press **Reject**.
 
 Three rules apply:
@@ -145,7 +146,9 @@ Some services, such as X or LinkedIn, know people and not organisations. The pag
 sends **from your own account** there. If that account is not connected, the approval is refused with a link to
 connect it, and the action keeps waiting. With several approvers, the last one's account is used.
 
-The action's page then shows its journal: every effect, its attempts, its answer or its error.
+The action's page then shows its journal: every effect, its attempts, its answer or its error. When a
+step fails, the steps before it are undone; a step that declares nothing to undo it, such as a read, is
+marked **left as it is**.
 
 ## Approve a production release
 

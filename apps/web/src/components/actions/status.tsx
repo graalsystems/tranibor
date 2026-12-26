@@ -21,7 +21,14 @@ const TON: Record<string, "neutral" | "accent" | "ok" | "warn" | "danger"> = {
   started: "accent",
   compensated: "warn",
   compensation_failed: "danger",
+  left_as_is: "neutral",
 };
+
+/**
+ * The error the journal keeps for an effect that declares no compensation (`compensate_effect`): nothing was
+ * tried, so nothing failed. A read has nothing to undo; the page says it was left as it is, not in red.
+ */
+export const NOTHING_UNDOES_IT = "no compensation declared";
 
 /** The words of a known status (ADR 0241); an unknown one is shown as the API names it. */
 const STATUS_WORDS: Record<string, MessageKey> = {
@@ -37,6 +44,7 @@ const STATUS_WORDS: Record<string, MessageKey> = {
   started: "workflow.status.started",
   compensated: "workflow.status.compensated",
   compensation_failed: "workflow.status.compensationFailed",
+  left_as_is: "workflow.status.leftAsIs",
 };
 
 /** The status of an action or an effect, said with its tone. */

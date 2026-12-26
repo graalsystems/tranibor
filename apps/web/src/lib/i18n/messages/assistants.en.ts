@@ -82,7 +82,7 @@ export const assistants = {
   "assistants.accounts.redirecting":
     "Taking you to {connector} to ask for your consent…",
   "assistants.accounts.intro":
-    "Accounts you connected so that an assistant can read your own data at a source. Nothing is read under another identity.",
+    "Accounts you connected at a source. An assistant reads your own data with them, and an action you approve may go out from them. Nobody else uses them.",
   "assistants.accounts.reading": "your connected accounts",
   "assistants.accounts.emptyTitle": "No account connected",
   "assistants.accounts.empty": "You have connected none.",
