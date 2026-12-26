@@ -189,7 +189,11 @@ def main(argv: list[str]) -> None:
         import uvicorn
         from tranibor_api.main import app
 
-        config = uvicorn.Config(Harness(app), host="127.0.0.1", port=port, log_level="warning")
+        # Longer than the pauses of the suite: at uvicorn's 5 seconds, the console's server sometimes reused a
+        # connection as this one closed it, and the request was lost (`socket hang up`).
+        config = uvicorn.Config(
+            Harness(app), host="127.0.0.1", port=port, log_level="warning", timeout_keep_alive=120
+        )
         asyncio.run(uvicorn.Server(config).serve())
 
 
