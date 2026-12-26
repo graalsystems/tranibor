@@ -430,9 +430,9 @@ async def test_a_secret_base_sends_no_page_to_a_model_its_class_does_not_admit(
     assert (await client.patch(KB, json={"data_class": "secret"})).status_code == 200
     document = await converted(client, "scan.pdf", fx.pdf_pages([["Kept"], "image"]))
     assert FakeOcr.calls == [] and document["ocr"]["unread_pages"] == [2]
-    assert "may not see secret data" in document["warnings"][0]
+    assert "may not be used with secret data" in document["warnings"][0]
     refused = await client.patch(KB, json={"ocr": {"max_pages_per_document": 10}})
-    assert refused.status_code == 422 and "may not see secret data" in refused.text
+    assert refused.status_code == 422 and "may not be used with secret data" in refused.text
 
 
 async def test_a_paid_model_stops_at_the_budget_and_books_what_it_spent(

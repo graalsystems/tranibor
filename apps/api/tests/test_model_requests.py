@@ -92,7 +92,7 @@ async def test_a_member_asks_and_the_administrators_are_told(
         "need it",
     )
     assert body["decided_by"] is None
-    assert "may not see internal data" in body["data_warning"], "nobody attested the model (D4)"
+    assert "may not be used with internal data" in body["data_warning"], "nobody attested the model (D4)"
     assert await _audit() == [
         ("model.request.created", {"model": "acme/large", "project": "billing-api", "reason": "need it"})
     ]
@@ -393,7 +393,7 @@ async def test_in_enforce_a_model_the_project_s_data_forbids_is_not_asked_for(
     await policy(client, "enforce")
     answer = await _ask(client, await _entry())
     assert answer.status_code == 409, answer.text
-    assert "may not see secret data" in answer.json()["detail"]
+    assert "may not be used with secret data" in answer.json()["detail"]
     assert await _all(ModelRequestRow) == [] and await _notices() == []
     assert await checks() == [], "asking runs nothing: no security event"
 
@@ -406,7 +406,7 @@ async def test_outside_enforce_the_request_carries_the_warning(
     await policy(client, mode)
     answer = await _ask(client, await _entry())
     assert answer.status_code == 201, answer.text
-    assert "may not see secret data" in answer.json()["data_warning"]
+    assert "may not be used with secret data" in answer.json()["data_warning"]
 
 
 async def test_a_withdrawn_request_closes_the_administrators_notice(
