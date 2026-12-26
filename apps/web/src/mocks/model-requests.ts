@@ -63,7 +63,12 @@ export const priced = (entry: Entry) => entry.gateway?.input_cost_per_1k != null
 
 /** The demo's data refusal: billing-api reaches secret data. The policy says nothing while it is `off` (ADR 0351). */
 export function dataRefusal(name: string, classes: readonly string[] | undefined, project: string | null): string | null {
-  if (project !== "billing-api" || demoDataPolicyMode() === "off" || classes?.includes("secret")) return null;
+  return demoDataPolicyMode() === "off" ? null : dataSentence(name, classes, project);
+}
+
+/** The sentence whatever the mode: a request keeps it as its warning, as the API does (ADR 0384, D4). */
+function dataSentence(name: string, classes: readonly string[] | undefined, project: string | null): string | null {
+  if (project !== "billing-api" || classes?.includes("secret")) return null;
   return `${name} is not allowed for secret data, and this project reaches some.`;
 }
 
@@ -163,7 +168,7 @@ function ask(asked: ModelRequestCreate, catalogue: ModelCatalogue): ModelRequest
     requested_by: ME,
     reason: asked.reason,
     status: "pending",
-    data_warning: dataRefusal(entry.display_name, entry.allowed_classes, asked.project),
+    data_warning: dataSentence(entry.display_name, entry.allowed_classes, asked.project),
     created_at: new Date().toISOString(),
   };
   modelRequests.unshift(made);

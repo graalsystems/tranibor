@@ -39,6 +39,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
       orgProviders: vi.fn(),
       orgConnectors: vi.fn(),
       usableModels: vi.fn(),
+      dataPolicy: vi.fn(),
     },
   };
 });
@@ -77,6 +78,13 @@ const catalogue = (entries: ModelCatalogue["entries"]): ModelCatalogue => ({
   entries,
 });
 
+const policy = (mode: "off" | "report" | "enforce") =>
+  vi.mocked(api.dataPolicy).mockResolvedValue({
+    mode,
+    default_class: "internal",
+    rules: { public: [], internal: [], secret: [] },
+  });
+
 function show(page: ReactNode) {
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
@@ -114,6 +122,7 @@ beforeEach(() => {
   vi.mocked(api.orgProviders).mockResolvedValue(pageOf([]));
   vi.mocked(api.orgConnectors).mockResolvedValue(pageOf([]));
   vi.mocked(api.usableModels).mockResolvedValue([]);
+  policy("report");
 });
 
 describe("the Requests tab", () => {
@@ -125,9 +134,25 @@ describe("the Requests tab", () => {
     const row = (await screen.findByText("platform/strong")).closest("tr")!;
     for (const text of ["Strong", "billing-api", "marc@acme.dev", "long tickets"])
       expect(row).toHaveTextContent(text);
-    expect(screen.getByTestId("warning-r1")).toHaveTextContent("Data warning the model may not see secret data");
+    expect(await screen.findByTestId("warning-r1")).toHaveTextContent("Data warning the model may not see secret data");
     expect(api.modelRequests).toHaveBeenCalledWith("acme", { status: "pending", cursor: undefined, limit: 50 });
     expect(screen.getByRole("link", { name: "Requests" })).toHaveAttribute("aria-current", "page");
+  });
+
+  it.each([
+    ["off", 0],
+    ["report", 1],
+    ["enforce", 1],
+  ] as const)("shows a request's data warning only when the policy asks for it: %s", async (mode, said) => {
+    policy(mode);
+    vi.mocked(api.modelRequests).mockResolvedValue(
+      pageOf([asked({ data_warning: "the model may not see secret data" })]),
+    );
+    show(<ModelRequestsPage />);
+    await screen.findByText("platform/strong");
+    await waitFor(() => expect(api.dataPolicy).toHaveBeenCalledWith("acme"));
+    await act(async () => {});
+    await waitFor(() => expect(screen.queryAllByTestId("warning-r1")).toHaveLength(said));
   });
 
   it("approves the ticked request for its project", async () => {

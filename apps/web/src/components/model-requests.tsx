@@ -7,6 +7,7 @@ import { useState } from "react";
 import { DataTable, type DataColumn } from "@/components/data-table";
 import { Badge, ErrorNote, ReadState, Select, Tabs, tabClasses } from "@/components/ui";
 import { api } from "@/lib/api";
+import { useDataPolicyMode } from "@/lib/data-policy";
 import { shortDate } from "@/lib/format";
 import { useMessages, type MessageKey } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
@@ -53,6 +54,8 @@ export function ModelRequestsPanel() {
   const { t } = useMessages();
   const client = useQueryClient();
   const canDecide = (orgs ?? []).find((o) => o.slug === org)?.role === "org_admin";
+  // The API keeps a request's data warning whatever the mode: a policy that is `off` restricts nothing (S106-26).
+  const warned = useDataPolicyMode(org) !== "off";
   const [status, setStatus] = useState<ModelRequestStatus | "">("pending");
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -143,7 +146,7 @@ export function ModelRequestsPanel() {
       cell: (row) => (
         <span className="block max-w-md break-words text-xs">
           <span data-verbatim>{row.reason}</span>
-          {row.data_warning && (
+          {warned && row.data_warning && (
             <span className="mt-1 block text-warn" data-testid={`warning-${row.id}`}>
               <Badge tone="warn">{t("partsB.adminModelRequests.dataWarning")}</Badge>{" "}
               <span data-verbatim>{row.data_warning}</span>

@@ -39,6 +39,13 @@ describe("the demo's round trip", () => {
     expect(before.entries.find((e) => e.id === "mc-agg-1")!.granted_projects ?? []).not.toContain("checkout-web");
   });
 
+  it("keeps a request's data warning while the policy is off, as the API does", async () => {
+    // The waiting request of the seed would be answered again: take it back first.
+    await post(`${REQUESTS}/mr-1/withdraw`);
+    const made = await post<ModelRequest>(REQUESTS, { entry_id: "mc-agg-1", project: "billing-api", reason: "A try" });
+    expect(made.data_warning).toMatch(/not allowed for secret data/);
+  });
+
   it("enables the entry when approved for the organisation", async () => {
     await post(`${REQUESTS}/mr-2/approve`, { scope: "organisation" });
     expect((await entry("mc-agg-3")).enabled).toBe(true);
