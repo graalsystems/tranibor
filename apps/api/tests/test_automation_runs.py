@@ -197,6 +197,30 @@ async def test_a_run_abandoned_after_its_job_says_so_and_tells_its_owner(
     assert told.reference == item_id
 
 
+async def test_a_run_whose_workflow_died_is_failed_and_one_that_waits_still_runs(
+    client: AsyncClient, org: str, plugins: Path, upstream: Upstream, checker: FakeRenderChecker
+) -> None:
+    from tranibor_api.db.models import WorkItem
+    from tranibor_api.db.session import session_scope
+
+    _, _, artifact = await _made_once(client)
+    made = await client.post(f"{API}/artifacts/{artifact}/again")
+    item_id = made.json()["work_item_id"]
+
+    async def fails(**record: Any) -> dict[str, Any]:
+        async with session_scope(orgs="*") as session:
+            item = await session.get(WorkItem, item_id)
+            assert item is not None and item.closed_at is None
+            item.failure = {"message": "POST /apis/batch/v1/namespaces/inner/jobs: 422", **record}
+        return (await _runs(client, artifact))[0]
+
+    waits = await fails(waiting=True)
+    assert (waits["state"], waits["failure"]) == ("running", None)
+    dead = await fails()
+    assert dead["state"] == "failed" and "could not run it to its end" in dead["failure"], dead
+    assert "namespaces" not in dead["failure"], "the cluster's own words are not the owner's"
+
+
 async def test_a_schedule_that_stops_tells_its_owner_once(
     client: AsyncClient, org: str, plugins: Path, upstream: Upstream, checker: FakeRenderChecker
 ) -> None:

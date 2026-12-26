@@ -67,6 +67,7 @@ from .assistant_delegations import end_of
 from .broker import BrokerTool
 from .recipe_replays import FigureChange
 from .spaces import space_of
+from .work_failure import died
 
 #: What a scheduled run does with one operation its recipe names.
 REACHES: Final = "reaches"
@@ -528,6 +529,12 @@ def _refused_calls(events: list[Event], *codes: str) -> list[str]:
     )
 
 
+def _is_dead(item: WorkItem) -> bool:
+    """Not closed, and nothing moves it any more: its workflow failed (a start the cluster refused, say).
+    One that waits for a service resumes by itself, and still runs."""
+    return item.closed_at is None and died(item.failure)
+
+
 def _failure(
     item: WorkItem,
     outcome: str | None,
@@ -566,6 +573,9 @@ def _failure(
         said.append(f"It proposed nothing: {batch.reason or 'it wanted more writes than a batch holds'}.")
     if outcome is not None and outcome != _SUCCESS and not said:
         said.append(f"It ended without finishing (`{outcome}`).")
+    if _is_dead(item) and not said:
+        # Never the record's own message: it may name the deployment's objects and addresses.
+        said.append("The platform could not run it to its end: run it again, or tell an administrator.")
     return " ".join(said) or None
 
 
@@ -581,7 +591,11 @@ async def _run_of(
     made = await _made_document(session, item.id) if item.closed_at is not None else {}
     failure = _failure(item, outcome, made, batch, of.schedule, events)
     state: Literal["running", "succeeded", "failed"] = (
-        "running" if item.closed_at is None else ("failed" if failure else "succeeded")
+        "failed"
+        if _is_dead(item)
+        else "running"
+        if item.closed_at is None
+        else ("failed" if failure else "succeeded")
     )
     wrote = [row.version for row, recipe in of.made if recipe.work_item_id == item.id]
     again = make_jobs.again_of(item)
@@ -642,7 +656,7 @@ async def last_run_states(
     for item in items:
         schedule = last[item.id]
         if item.closed_at is None:
-            found[schedule.id] = "running"
+            found[schedule.id] = "failed" if _is_dead(item) else "running"
             continue
         row = workflows.get(item.id)
         state = models[row.id].states.get(item.state) if row is not None else None

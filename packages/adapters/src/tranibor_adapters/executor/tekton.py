@@ -48,6 +48,7 @@ from tranibor_core.runtime_class import executor_runtime_refusal
 from ..errors import ConfigurationError, RuntimeClassRefusedError, UpstreamError
 from . import egress_gate, separate_agent
 from .isolation import refuse_unless_separate
+from .label_value import label_values
 
 TEKTON_API = "/apis/tekton.dev/v1"
 CORE_API = "/api/v1"
@@ -315,7 +316,7 @@ class TektonExecutor:
                 "labels": {
                     wire.label("run-id", domain=False): spec.run_id,
                     wire.label("project", domain=False): spec.project_slug,
-                    **spec.labels,
+                    **label_values(spec.labels),
                 },
             },
             "spec": {

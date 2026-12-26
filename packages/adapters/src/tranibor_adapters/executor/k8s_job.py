@@ -43,6 +43,7 @@ from tranibor_core.runner_capacity import ContainerShape, PodShape, RunnerCapaci
 from ..errors import UnsupportedClusterError
 from . import egress_gate, separate_agent
 from .isolation import refuse_unless_separate
+from .label_value import label_values
 from .namespace_room import namespace_room
 from .queue_order import admission_order, held_by_project, next_in_line, queue_labels, slot_label
 from .tekton import (
@@ -441,7 +442,7 @@ class KubernetesJobExecutor:
                 "labels": {
                     RUN_ID: spec.run_id,
                     wire.label("project", domain=False): spec.project_slug,
-                    **spec.labels,
+                    **label_values(spec.labels),
                     # What the queue is ordered and counted by (ADR 0332).
                     **queue_labels(spec),
                 },
