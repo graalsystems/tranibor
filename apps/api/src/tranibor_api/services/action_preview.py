@@ -24,6 +24,7 @@ Pure functions of the stored row: no query, no write. The kinds are the eight th
 - `write` of `propose_item_action` (operation `item_action`), of `save_to_ticket` (`save_to_ticket`) and of
   `propose_work_item_comment` (`comment_work_item`);
 - `write` of `propose_project` (operation `create_project`) and of `propose_workflow_copy` (`copy_workflow`);
+- `write` of `propose_skill` (operation `create_skill`);
 - `launch` of `propose_application` (operation `start_application`, S97-10): why it is software, where it is
   delivered, the starter, the requirements;
 - `write` of a connector's operation, with the source's own preview when it serves one (`diff`); one of a
@@ -58,6 +59,7 @@ ITEM_ACTION: Final = "item_action"
 SAVE: Final = "save_to_ticket"
 COMMENT: Final = "comment_work_item"
 CREATE_PROJECT: Final = "create_project"
+CREATE_SKILL: Final = "create_skill"
 COPY_WORKFLOW: Final = "copy_workflow"
 START_APPLICATION: Final = "start_application"
 VALUE_MAX = 500
@@ -112,6 +114,12 @@ PHRASES: Final = (
     "label.starter",
     "label.repository",
     "label.requirements",
+    "label.skill_description",
+    "label.skill_text",
+    "label.kept_for",
+    "value.skill_happens",
+    "title.keep_skill",
+    "receipt.skill_kept",
     "value.application_happens",
     "title.start_application",
     "receipt.application_started",
@@ -672,6 +680,30 @@ def _application(action: ConversationAction) -> ActionPreview:
     )
 
 
+def _create_skill(action: ConversationAction) -> ActionPreview:
+    target, arguments = _target(action), dict(action.arguments or {})
+    name = str(arguments.get("name") or "")
+    return ActionPreview(
+        title=f"Keep the skill {name}",
+        title_phrase=ph("title.keep_skill", name=name),
+        lines=[
+            _line("name", "Name", name),
+            _line("skill_description", "When to use it", str(arguments.get("description") or "")),
+            # The whole SKILL.md, never clipped: the person keeps exactly what they read.
+            _line("skill_text", "Full text", str(arguments.get("skill_md") or "")),
+            # In a project's discussion the card asks whose it is.
+            *([] if target.get("project") else [_line("kept_for", "Kept for", "You", ph("value.you"))]),
+            _line(
+                "what_happens",
+                "What happens",
+                "A skill is kept. It gives no right: a later discussion may follow its instructions.",
+                ph("value.skill_happens"),
+            ),
+        ],
+        warnings=[],
+    )
+
+
 def _preview(action: ConversationAction) -> ActionPreview:
     if _target(action).get("source"):  # a write of a connector opened to Ask, whatever the connector is named
         return _write(action)
@@ -689,6 +721,8 @@ def _preview(action: ConversationAction) -> ActionPreview:
         return _copy_workflow(action)
     if action.need == PLATFORM_NEED and action.operation == START_APPLICATION:
         return _application(action)
+    if action.need == PLATFORM_NEED and action.operation == CREATE_SKILL:
+        return _create_skill(action)
     if action.kind == "launch" and _target(action).get("task") and not _target(action).get("workflow"):
         return _task_launch(action)
     if action.kind == "launch":
@@ -772,6 +806,14 @@ def receipt_of(action: ConversationAction) -> ActionReceipt | None:
             text=f"Started the application {name}",
             href=_item_path(target, result),
             phrase=ph("receipt.application_started", name=name),
+        )
+    if action.need == PLATFORM_NEED and action.operation == CREATE_SKILL:
+        name = str(result.get("name") or "")
+        skill = result.get("skill_id")
+        return ActionReceipt(
+            text=f"Kept the skill {name}",
+            href=f"/skills/own/{skill}" if skill else None,  # S109-10's page
+            phrase=ph("receipt.skill_kept", name=name),
         )
     if (
         action.kind == "launch"
