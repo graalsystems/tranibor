@@ -17,6 +17,16 @@ ScopedSkillScope = Literal["personal", "project"]
 SkillShareStatus = Literal["pending", "accepted", "refused", "withdrawn"]
 
 
+class UsableSkillQuery(Dto):
+    """What `/` looks for, in the body: what is typed never goes in an address (ADR 0266)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    q: str = Field(default="", max_length=200)
+    project: str | None = Field(default=None, max_length=200)
+    limit: int = Field(default=20, ge=1, le=50)
+
+
 class UsableSkill(Dto):
     #: The `ref` of a mention of kind `skill`.
     id: str

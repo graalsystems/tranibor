@@ -1229,3 +1229,40 @@ async def test_the_runners_turn_keeps_what_its_message_mentions(
     assert (await _final(run))["event"] == "response.completed"
     asked = (await _record(conversation)).messages[-2]
     assert asked["role"] == "user" and asked["mentions"] == named
+
+
+async def test_a_skill_a_message_names_goes_to_the_runner_with_it(
+    runner_door: Any,
+    client: AsyncClient,
+    admin: str,
+    project: dict[str, Any],
+    upstream: Any,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+    runner_http: AsyncClient,
+) -> None:
+    """S109-05: the turn a runner reads holds the named skill's instructions, as the platform's own call."""
+    import asyncio
+
+    from tranibor_api.db.models import Skill
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services.discussion_files import SKILL_NOTE_OPENING
+
+    daemon, conversation = await _on_a_runner(client, admin, monkeypatch)
+    skill_md = "---\nname: habit\ndescription: d\n---\n\nThe ZEBRAQUOKKA step.\n"
+    created = await client.post("/api/v1/orgs/northwind/skills", json={"files": {"SKILL.md": skill_md}})
+    assert created.status_code == 201, created.text
+    async with session_scope(orgs="*") as session:
+        skill_id = (await session.execute(select(Skill.id).where(Skill.slug == "habit"))).scalar_one()
+    named = [{"kind": "skill", "ref": skill_id}]
+    sending = asyncio.create_task(
+        client.post(
+            f"/api/v1/me/conversations/{conversation}/messages", json={"input": "Do it", "mentions": named}
+        )
+    )
+    (offer,) = await _claimed(daemon, client)
+    turn = (await _read(runner_http, offer)).json()
+    assert SKILL_NOTE_OPENING in turn["input"] and "The ZEBRAQUOKKA step." in turn["input"]
+    assert (await _result(runner_http, offer, 1, text="Done", turns=1, tool_calls=0)).status_code == 200
+    assert (await asyncio.wait_for(sending, timeout=30)).status_code == 200
+    asked = (await _record(conversation)).messages[-2]
+    assert asked["mentions"] == [{"kind": "skill", "ref": skill_id, "title": "habit", "version": 1}]
