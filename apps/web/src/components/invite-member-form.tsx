@@ -2,7 +2,7 @@
 "use client";
 
 import { MemberPicker, ProjectPicker } from "@/components/pickers/directory";
-import { useState } from "react";
+import { useId, useState } from "react";
 import {
   PROJECT_ROLES,
   ROLE_LABEL_KEYS,
@@ -36,6 +36,7 @@ export function InviteMemberForm({
   const empty = { email: "", role: "contributor" as Role, project: project ?? "" };
   const [invite, setInvite] = useState(empty);
   const [busy, setBusy] = useState(false);
+  const hint = useId();
   const roles: readonly Role[] = invite.project ? PROJECT_ROLES : ROLES;
 
   async function submit() {
@@ -118,6 +119,7 @@ export function InviteMemberForm({
           {t("partsB.membersTable.role")}
         </span>
         <Select
+          aria-describedby={invite.project ? undefined : hint}
           value={invite.role}
           onChange={(event) =>
             setInvite((i) => ({ ...i, role: event.target.value as Role }))
@@ -139,6 +141,11 @@ export function InviteMemberForm({
       >
         {t("partsB.membersTable.invite")}
       </Button>
+      {!invite.project && (
+        <p id={hint} className="basis-full text-xs text-ink-muted">
+          {t("partsB.members.memberRoleHint")}
+        </p>
+      )}
     </form>
   );
 }

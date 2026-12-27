@@ -12,7 +12,9 @@ export const partsB: Record<keyof typeof english, string> = {
   "partsB.members.role.projectOwner": "Responsable de projet", // lang: fr-ok
   "partsB.members.role.orgAdmin": "Administrateur de l'organisation", // lang: fr-ok
   "partsB.members.additiveRoles":
-    "Un rôle de projet s'ajoute au rôle de la personne dans l'organisation pour ce projet ; il ne peut rien lui retirer. Une personne contributrice de l'organisation reste au moins contributrice sur chaque projet.", // lang: fr-ok
+    "Un rôle de projet s'ajoute au rôle de la personne dans l'organisation pour ce projet ; il ne peut rien lui retirer. Une personne contributrice de l'organisation reste au moins contributrice sur chaque projet, sauf un projet confidentiel.", // lang: fr-ok
+  "partsB.members.memberRoleHint":
+    "Membre sans projet : son espace et ses discussions, et les bases de connaissances ouvertes à toute l'organisation. Aucun projet d'équipe tant que vous ne lui donnez pas de rôle dessus.", // lang: fr-ok
   "partsB.memberProfile.origin.identityProvider":
     "Connexion par le fournisseur d'identité", // lang: fr-ok
   "partsB.memberProfile.origin.provisioned":
