@@ -28,6 +28,8 @@ def declared_operation(connector: OrgConnector, operation: str) -> OperationSpec
     from tranibor_adapters import operation_spec
 
     server = connector.plugin_server
+    if server is None and (held := _profile_floor(connector, operation)) is not None:
+        return held
     if server is not None:
         found = (server.get("operations") or {}).get(operation)
         if not isinstance(found, dict):
@@ -46,6 +48,23 @@ def declared_operation(connector: OrgConnector, operation: str) -> OperationSpec
             else None,
         )
     return operation_spec(connector.kind, connector.type, operation)
+
+
+def _profile_floor(connector: OrgConnector, operation: str) -> OperationSpec | None:
+    """What the profiles a remote connector is said to implement hold one of its tools to (ADR 0387), all
+    claims together and proven or not: the strictest of each."""
+    claims = (connector.profile_claims or {}).values()
+    held = [claim["floor"][operation] for claim in claims if operation in claim["floor"]]
+    if not held:
+        return None
+    return OperationSpec(
+        operation,
+        "write" if any(f["access"] == "write" for f in held) else "read",
+        "",
+        None,
+        human_approval=any(f["human_approval"] for f in held),
+        platform_arguments=tuple(sorted({a for f in held for a in f["platform_arguments"]})),
+    )
 
 
 def undeclared(connector: OrgConnector, operation: str) -> bool:

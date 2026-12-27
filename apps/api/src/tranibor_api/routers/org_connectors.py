@@ -34,6 +34,7 @@ from ..keyset import keyset_page
 from ..rbac import Permission
 from ..schemas import (
     ConnectorDiscovery,
+    ConnectorProfile,
     HeldDefinition,
     OperationDto,
     OperationPatch,
@@ -49,7 +50,7 @@ from ..schemas import (
     SecretValue,
 )
 from ..secret_store import secret_states
-from ..services import connector_view, data_classes, outpost_writes, plugin_servers
+from ..services import connector_profiles, connector_view, data_classes, outpost_writes, plugin_servers
 from ..services.argument_grants import refuse_condition, refuse_constraint
 from ..services.ask_person_listing import declares as lists_per_person
 from ..services.catalogue_rights import (
@@ -164,6 +165,10 @@ async def _dto(
     dto.auth_mode = connector_view.auth_mode_of(instance)
     dto.secrets = await secret_states(session, instance.org_id, instance.secret_refs or {})
     dto.server = plugin_servers.console_view(instance)
+    dto.profiles = [
+        ConnectorProfile(profile=profile, problems=claim["problems"])
+        for profile, claim in sorted((instance.profile_claims or {}).items())
+    ]
     # Whether its members' spaces reach it (ADR 0348 §6): every space when it is on for all projects.
     dto.available_in_spaces = instance.availability != SELECTED_PROJECTS or bool(instance.available_in_spaces)
     organisation = await session.get(Organization, instance.org_id)
@@ -426,12 +431,14 @@ async def update_org_connector(
         or body.manager_groups is not None
         or body.user_groups is not None
         or body.available_in_spaces is not None
+        or body.implements is not None
         or body.allow_egress
         or "data_class" in body.model_fields_set
     ):
         raise forbidden(
-            f"who manages and who uses the connector `{name}`, where it is available, the hosts it opens "
-            f"and the class of data it serves are decided by the administrator of {org}"
+            f"who manages and who uses the connector `{name}`, where it is available, the hosts it opens, "
+            f"the class of data it serves and the profiles it implements are decided by the administrator "
+            f"of {org}"
         )
     await _set_spaces(session, principal, organisation, instance, body.available_in_spaces)
     if "description" in body.model_fields_set:
@@ -443,7 +450,20 @@ async def update_org_connector(
             session, principal, instance, body.data_class, action="org.connector.data_class",
             org_id=organisation.id, target_type="org_connector", name=name,
         )  # fmt: skip
+    if body.implements is not None:
+        await connector_profiles.claim(session, instance, body.implements)
+        await record(
+            session,
+            principal,
+            "org.connector.profiles",
+            org_id=organisation.id,
+            target_type="org_connector",
+            target_id=instance.id,
+            name=name,
+            implements=sorted(instance.profile_claims),
+        )
     if body.model_fields_set <= {
+        "implements",
         "description",
         "title",
         "website_url",
@@ -873,6 +893,8 @@ async def update_operation(
             )
         op_row.result_max_bytes = body.result_max_bytes
     _bind_arguments(instance, op_row, body, f"{name}.{operation}")
+    # What a claimed profile was compared with may have changed, and its floor binds the row again.
+    await connector_profiles.reprove(session, instance)
     await record(
         session,
         principal,

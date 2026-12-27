@@ -5791,6 +5791,8 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
         target.website_url_source = target.website_url ? "organisation" : null;
       }
       if ("data_class" in reqBody) target.data_class = (reqBody as { data_class?: OrgConnector["data_class"] }).data_class ?? null;
+      const { implements: said } = reqBody as { implements?: string[] };
+      if (said) target.profiles = said.map((profile) => ({ profile, problems: [] }));
       target.config = reqBody.config ?? target.config;
       if (reqBody.availability && reqBody.availability !== target.availability) {
         // As the API does: restricting turns it on for no project.

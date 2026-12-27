@@ -23,6 +23,7 @@ import {
 } from "@/components/egress/egress-provider";
 import { ConnectorAccess } from "@/components/connectors/connector-access";
 import { ConnectorDataClass } from "@/components/connectors/connector-data-class";
+import { ConnectorProfiles } from "@/components/connectors/connector-profiles";
 import {
   HostsItNoLongerUses,
   useHostsLeftOpen,
@@ -255,6 +256,11 @@ function About({
           <Fact label={t("partsB.dataClassField.label")}>
             <ConnectorDataClass org={org} instance={instance} />
           </Fact>
+          {instance.type === "mcp" && !plugin && (
+            <Fact label={t("partsB.connectorProfiles.label")}>
+              <ConnectorProfiles org={org} instance={instance} />
+            </Fact>
+          )}
           <Fact label={t("admin.connectors.detail.installed")}>
             <span data-testid="connector-installed">
               {instance.created_at

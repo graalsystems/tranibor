@@ -1356,7 +1356,7 @@ def _workflow_effects(workflows: list[Any]) -> tuple[tuple[str, str], ...]:
 
 
 async def _profile_connectors(session: AsyncSession, project: Project) -> tuple[tuple[str, str], ...]:
-    """The plugin servers this project can reach, availability as the broker reads it, by profile."""
+    """The connectors this project can reach that implement a profile, availability as the broker reads it."""
     rows = (
         (await session.execute(select(OrgConnector).where(OrgConnector.org_id == project.org_id)))
         .scalars()
@@ -1368,7 +1368,7 @@ async def _profile_connectors(session: AsyncSession, project: Project) -> tuple[
             (str(profile), row.name)
             for row in rows
             if row.availability != SELECTED_PROJECTS or row.id in enabled
-            for profile in (row.plugin_server or {}).get("implements") or []
+            for profile in row.implemented_profiles
         )
     )
 

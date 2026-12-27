@@ -46,7 +46,7 @@ from tranibor_core.agent_catalogue.evals import evaluate
 from tranibor_core.paths import PathOutsideError, SymlinkRefusedError, files_under, inside
 from tranibor_core.plugins import Plugin, conformance_problems, foreign_profile_names
 from tranibor_core.plugins.assistants import named_files as assistant_named_files
-from tranibor_core.plugins.profiles import PROFILE_NAME, profile_name
+from tranibor_core.plugins.profiles import PROFILE_NAME
 from tranibor_core.plugins.profiles import conformance_problems as server_problems
 from tranibor_core.plugins.versions import VersionError, admits
 
@@ -69,7 +69,7 @@ from ..errors import conflict, not_found, unprocessable
 from ..rbac import SYSTEM, Principal
 from ..schemas.agents import MAX_TAGS, AgentCreate, AgentEvalCase
 from ..schemas.plugins import InstalledPlugin, PluginContents, PluginHeldAgent
-from . import mcp_requests, plugin_servers
+from . import connector_profiles, mcp_requests, plugin_servers
 from .agent_catalogue import DIVERGE, kept_knowledge, kept_note
 from .agent_evals import evaluate as evaluate_cases
 from .agent_releases import after_publish
@@ -80,6 +80,7 @@ from .network import check_agent_network
 from .plugin_files import (
     _materialise,
     _row,
+    installed_profiles,
     installed_row,
     plugin_assistant,
     plugin_text,
@@ -144,24 +145,6 @@ def _agent_errors(error: ValidationError) -> list[dict[str, Any]]:
     return [{"loc": list(e["loc"]), "msg": e["msg"]} for e in error.errors()]
 
 
-async def _installed_profiles(
-    session: AsyncSession, org_id: str, owners: set[str]
-) -> dict[str, dict[str, Any]]:
-    """The profiles of the installed plugins `owners`, `<plugin>/<name>@<version>` -> document, read from
-    the files stored with the installed version (ADR 0224: the check is against what is installed)."""
-    found: dict[str, dict[str, Any]] = {}
-    for owner in sorted(owners):
-        row = await _row(session, org_id, owner)
-        if row is None:
-            continue
-        for ref in (row.manifest.get("contents") or {}).get("profiles") or []:
-            text = await plugin_text(session, org_id, owner, str(ref))
-            document = yaml.safe_load(text) if text else None
-            if isinstance(document, dict) and "name" in document and "version" in document:
-                found[profile_name(owner, document)] = document
-    return found
-
-
 async def _range_problems(session: AsyncSession, org_id: str, plugin: Plugin, owners: set[str]) -> list[str]:
     """The installed version of a profile's plugin is inside the range `requires.plugins` gives it: the
     profile the server was written against is one that version declares (ADR 0224 §2)."""
@@ -192,7 +175,7 @@ async def _check_profiles(session: AsyncSession, org_id: str, plugin: Plugin) ->
         return
     owners = {name.partition("/")[0] for name in names}
     problems = await _range_problems(session, org_id, plugin, owners)
-    problems += conformance_problems(plugin, await _installed_profiles(session, org_id, owners))
+    problems += conformance_problems(plugin, await installed_profiles(session, org_id, owners))
     if problems:
         raise unprocessable(
             f"`{plugin.name}` does not keep the profiles its servers implement",
@@ -247,6 +230,8 @@ async def _check_implementers(
                 {**server, "implements": ours}, ref, plugin=other.name, requires={plugin.name}, own={},
                 foreign=plugin.profiles,
             )  # fmt: skip
+    # A remote connector that keeps one of them is held to the same (ADR 0387).
+    problems += await connector_profiles.upgrade_problems(session, org_id, plugin.name, plugin.profiles)
     if problems:
         raise conflict(
             f"upgrading `{plugin.name}` to {plugin.version} breaks the installed servers that implement its "
@@ -894,6 +879,9 @@ async def upgrade(
 
     await upgrade_plugin(session, org_id, row, principal)  # S63-06: the installations' offered knowledge
     await assistants.upgrade_plugin_bindings(session, org_id, row.name, needs_before, principal)  # S63-22
+    # The floor of a claimed profile is the installed version's (ADR 0387).
+    for claimer in await connector_profiles.claiming(session, org_id, row.name):
+        await connector_profiles.reprove(session, claimer)
     await record(session, principal, "plugin.upgrade", org_id=org_id, target_type="plugin",
                  target_id=row.name, previous_version=previous, version=plugin.version,
                  digest=plugin.digest, offered=offered, kept=kept,
@@ -981,6 +969,12 @@ async def uninstall(
         names = {str(r.get("name") if isinstance(r, dict) else r) for r in required}
         if other.id != row.id and row.name in names:
             raise conflict(f"`{other.name}` requires `{row.name}`: uninstall it first")
+    if claimers := await connector_profiles.claiming(session, org_id, row.name):
+        named = ", ".join(f"`{c.name}`" for c in claimers)
+        raise conflict(
+            f"the connectors {named} are said to implement a profile of `{row.name}`: take it back from them "
+            "first"
+        )
     contents = PluginContents.model_validate(row.contents or {})
     removed: dict[str, list[str]] = {"agents": [], "skills": []}
     kept: dict[str, list[str]] = {"agents": [], "skills": []}

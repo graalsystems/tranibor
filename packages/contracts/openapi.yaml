@@ -12708,10 +12708,18 @@ components:
         changed: { type: array, items: { type: string } }
         removed: { type: array, items: { type: string } }
         unchanged: { type: integer }
+    ConnectorProfile:
+      type: object
+      required: [profile, problems]
+      description: "a profile a remote MCP connector is said to implement (ADR 0387)"
+      properties:
+        profile: { type: string, description: "`<plugin>/<name>@<version>`" }
+        problems: { type: array, items: { type: string }, description: "why it is not implemented; empty when it is" }
     OrgConnector:
       type: object
       required: [name, kind, type, status]
       properties:
+        profiles: { type: array, items: { $ref: "#/components/schemas/ConnectorProfile" }, description: "the profiles this remote `mcp` connector is said to implement, each proven or not (ADR 0387); a plugin's server says its own in `server`" }
         name: { type: string }
         kind: { type: string }
         type: { type: string }
@@ -13467,6 +13475,7 @@ components:
       type: object
       description: Absent fields are unchanged; `secret_refs` and `secret_values` merge into the connector's.
       properties:
+        implements: { type: [array, "null"], maxItems: 16, items: { type: string, pattern: "^[a-z0-9][a-z0-9-]{0,62}/[a-z][a-z0-9-]{0,31}@[1-9][0-9]{0,8}$" }, description: "the profiles this remote `mcp` server implements, replacing the list (ADR 0387); the organisation's administrator only. A profile newly named is a 422 with every reason unless the tools the last discovery listed keep it" }
         config: { type: [object, "null"], additionalProperties: true }
         secret_refs: { type: [object, "null"], additionalProperties: { type: string } }
         secret_values: { type: [object, "null"], additionalProperties: { type: string }, writeOnly: true }

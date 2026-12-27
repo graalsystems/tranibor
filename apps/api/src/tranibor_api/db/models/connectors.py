@@ -61,6 +61,11 @@ class OrgConnector(Base, PkMixin, TimestampMixin):
     #: `operations`, the Service URL). Written by the installer only, never by the connector routes:
     #: the broker reads its operations as the governance floor. `NULL` for any other connector.
     plugin_server: Mapped[dict[str, Any] | None] = mapped_column(Json, nullable=True)
+    #: The profiles an administrator says this remote `mcp` connector implements (ADR 0387):
+    #: `{<plugin>/<name>@<version>: {floor, problems}}`. `floor` is what the profile holds each of its tools
+    #: to, and it stands as long as the claim does; a claim with `problems` is not implemented. A plugin's
+    #: server says its own in `plugin_server`, and this stays empty.
+    profile_claims: Mapped[dict[str, Any]] = mapped_column(Json, default=dict, server_default="{}")
     #: The outpost an `mcp-outpost` connector routes to (ADR 0149 §1): how the platform's own paths
     #: learn which outpost to name before they touch its rows (ADR 0148 §6), and why an outpost that
     #: still has connectors is not deleted. `NULL` for any other connector.
@@ -103,6 +108,15 @@ class OrgConnector(Base, PkMixin, TimestampMixin):
     #: replaces turning a `selected_projects` connector on for a space's hidden project; an `all_projects`
     #: connector reaches every space whatever it says (`catalogue_rights.connector_enabled_for`).
     available_in_spaces: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+
+    @property
+    def implemented_profiles(self) -> list[str]:
+        """The profiles it implements now: its plugin server's (ADR 0224), else the claims that are proven
+        (ADR 0387)."""
+        if self.plugin_server is not None:
+            return [str(p) for p in self.plugin_server.get("implements") or []]
+        claims = self.profile_claims or {}
+        return sorted(name for name, claim in claims.items() if not claim["problems"])
 
 
 class OrgConnectorProject(Base, PkMixin, TimestampMixin):

@@ -103,7 +103,7 @@ async def evaluate_gates(payload: dict[str, Any]) -> list[dict[str, Any]]:
 
 async def _profile_tools(session: Any, org_id: str, gates: list[dict[str, Any]]) -> dict[str, frozenset[str]]:
     """What each `profile:<plugin>/<name>@<version>/<tool>` entry of the `tool_called` gates is called in the
-    organisation (#2502): `<instance>__<tool>` for each of its connectors whose plugin server implements the
+    organisation (#2502): `<instance>__<tool>` for each of its connectors that implements the
     profile, as the broker resolves a profile entry (ADR 0224 §4). Read only when a gate names one."""
     declarations = [dict(g.get("params") or {}) for g in gates if g.get("name") == "tool_called"]
     if not profile_tool_names(declarations, {}):
@@ -111,12 +111,10 @@ async def _profile_tools(session: Any, org_id: str, gates: list[dict[str, Any]])
     from sqlalchemy import select
 
     implementers: dict[str, list[str]] = {}
-    rows = await session.execute(
-        select(OrgConnector.name, OrgConnector.plugin_server).where(OrgConnector.org_id == org_id)
-    )
-    for name, server in rows.tuples():
-        for profile in (server or {}).get("implements") or []:
-            implementers.setdefault(str(profile), []).append(str(name))
+    rows = await session.execute(select(OrgConnector).where(OrgConnector.org_id == org_id))
+    for connector in rows.scalars():
+        for profile in connector.implemented_profiles:
+            implementers.setdefault(profile, []).append(connector.name)
     return profile_tool_names(declarations, implementers)
 
 

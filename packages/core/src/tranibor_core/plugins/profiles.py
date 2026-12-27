@@ -59,6 +59,25 @@ def subset_problems(schema: Any, where: str) -> list[str]:
     return out
 
 
+#: Keywords that describe a value and never refuse one: a server's schema loses them before the comparison.
+_ANNOTATIONS = ("$schema", "$comment", "default", "examples", "deprecated", "readOnly", "writeOnly")
+
+
+def without_annotations(schema: Any) -> Any:
+    """`schema` without the keywords that constrain nothing, at every place that holds a schema (a property
+    NAMED `default` stays). For the schemas a remote server lists (ADR 0387), which its library writes."""
+    if not isinstance(schema, dict):
+        return schema
+    out = {k: v for k, v in schema.items() if k not in _ANNOTATIONS}
+    for key in ("properties", "$defs"):
+        if isinstance(out.get(key), dict):
+            out[key] = {name: without_annotations(sub) for name, sub in out[key].items()}
+    for key in ("items", "additionalProperties"):
+        if key in out:
+            out[key] = without_annotations(out[key])
+    return out
+
+
 def _refs_of(schema: Any) -> list[str]:
     """Every `$ref` under `schema`, through `properties`, `items` and `additionalProperties`."""
     if not isinstance(schema, dict):

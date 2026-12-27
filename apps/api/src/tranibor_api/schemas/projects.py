@@ -7,8 +7,9 @@ from datetime import datetime
 from typing import Annotated, Any, Literal, Self
 from urllib.parse import urlsplit
 
-from pydantic import AfterValidator, Field, field_validator, model_validator
+from pydantic import AfterValidator, Field, StringConstraints, field_validator, model_validator
 from tranibor_contracts import ProjectConfig
+from tranibor_core.plugins.profiles import PROFILE_NAME
 from tranibor_core.subscription_credentials import refuse_in_values as refuse_subscription_in_values
 
 from .base import DataClassName, Dto, PageMeta
@@ -383,6 +384,18 @@ def _web_address(value: str | None) -> str | None:
 WebAddress = Annotated[str, Field(max_length=500), AfterValidator(_web_address)]
 
 
+#: `<plugin>/<name>@<version>`, as a plugin's server writes what it `implements`.
+ProfileRef = Annotated[str, StringConstraints(pattern=PROFILE_NAME.pattern)]
+
+
+class ConnectorProfile(Dto):
+    """A profile a remote MCP connector is said to implement (ADR 0387)."""
+
+    profile: str
+    #: why it is not implemented; empty when it is
+    problems: list[str] = Field(default_factory=list)
+
+
 class OrgConnectorDto(Dto):
     name: str
     kind: str
@@ -403,6 +416,8 @@ class OrgConnectorDto(Dto):
     available_in_spaces: bool = False
     #: the plugin server it runs: its configuration is the server's schema, not the `mcp` type's
     server: OrgConnectorServer | None = None
+    #: the profiles a remote `mcp` connector is said to implement, each proven or not (ADR 0387)
+    profiles: list[ConnectorProfile] = Field(default_factory=list)
     #: what it is for, in one sentence (OR-1204-22): the organisation's own, else the plugin's or the server's
     description: str | None = None
     #: where `description` comes from; `None` when there is none
@@ -496,6 +511,8 @@ class OrgConnectorUpdate(Dto):
     data_class: DataClassName | None = None
     #: whether its members' spaces reach it (ADR 0348 §6); administrator only; null: unchanged
     available_in_spaces: bool | None = None
+    #: the profiles this remote MCP server implements, replacing the list; administrator only (ADR 0387)
+    implements: list[ProfileRef] | None = Field(default=None, max_length=16)
 
     @model_validator(mode="after")
     def _no_subscription_credential(self) -> Self:

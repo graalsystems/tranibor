@@ -1013,6 +1013,15 @@ export const partsB: Record<keyof typeof english, string> = {
   "partsB.dataClasses.report.filter.classAll": "Toutes les classes", // lang: fr-ok
   "partsB.dataClasses.report.empty": "Rien à signaler : aucun projet n'utilise encore de modèle", // lang: fr-ok
   "partsB.dataClasses.report.search": "Chercher dans le rapport", // lang: fr-ok
+  "partsB.connectorProfiles.label": "Implémente", // lang: fr-ok
+  "partsB.connectorProfiles.none": "Aucun plugin installé ne déclare de profil", // lang: fr-ok
+  "partsB.connectorProfiles.kept": "Implémenté", // lang: fr-ok
+  "partsB.connectorProfiles.broken": "N'est plus implémenté", // lang: fr-ok
+  "partsB.connectorProfiles.add": "Déclarer", // lang: fr-ok
+  "partsB.connectorProfiles.remove": "Retirer", // lang: fr-ok
+  "partsB.connectorProfiles.addNamed": "Déclarer que ce serveur implémente {profile}", // lang: fr-ok
+  "partsB.connectorProfiles.removeNamed": "Retirer {profile}", // lang: fr-ok
+  "partsB.connectorProfiles.refused": "Ce serveur ne respecte pas le profil :", // lang: fr-ok
   "partsB.dataClassField.label": "Classe de données", // lang: fr-ok
   "partsB.dataClassField.unset": "Non définie — reprend la classe par défaut de l'organisation ({class})", // lang: fr-ok
   "partsB.dataClassField.declared": "Déclarée par le serveur : {class}", // lang: fr-ok

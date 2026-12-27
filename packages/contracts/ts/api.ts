@@ -1017,7 +1017,17 @@ export type ConnectorDiscovery = {
   unchanged?: number;
 };
 
+/** a profile a remote MCP connector is said to implement (ADR 0387) */
+export type ConnectorProfile = {
+  /** `<plugin>/<name>@<version>` */
+  profile: string;
+  /** why it is not implemented; empty when it is */
+  problems: Array<string>;
+};
+
 export type OrgConnector = {
+  /** the profiles this remote `mcp` connector is said to implement, each proven or not (ADR 0387); a plugin's server says its own in `server` */
+  profiles?: Array<ConnectorProfile>;
   name: string;
   kind: string;
   type: string;
@@ -1876,6 +1886,8 @@ export type OrgConnectorCreate = {
 
 /** Absent fields are unchanged; `secret_refs` and `secret_values` merge into the connector's. */
 export type OrgConnectorUpdate = {
+  /** the profiles this remote `mcp` server implements, replacing the list (ADR 0387); the organisation's administrator only. A profile newly named is a 422 with every reason unless the tools the last discovery listed keep it */
+  implements?: Array<string> | null;
   config?: {
     [key: string]: unknown;
   } | null;

@@ -18,6 +18,7 @@ import yaml
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_core.paths import inside
+from tranibor_core.plugins.profiles import profile_name
 
 from ..db.models import OrgPlugin, OrgPluginFile
 
@@ -119,3 +120,21 @@ async def profile_tools(session: AsyncSession, org_id: str, profile: str) -> lis
         ):
             return [str(tool["name"]) for tool in document.get("tools") or [] if isinstance(tool, dict)]
     return None
+
+
+async def installed_profiles(
+    session: AsyncSession, org_id: str, owners: set[str]
+) -> dict[str, dict[str, Any]]:
+    """The profiles of the installed plugins `owners`, `<plugin>/<name>@<version>` -> document, read from
+    the files stored with the installed version (ADR 0224: the check is against what is installed)."""
+    found: dict[str, dict[str, Any]] = {}
+    for owner in sorted(owners):
+        row = await _row(session, org_id, owner)
+        if row is None:
+            continue
+        for ref in (row.manifest.get("contents") or {}).get("profiles") or []:
+            text = await plugin_text(session, org_id, owner, str(ref))
+            document = yaml.safe_load(text) if text else None
+            if isinstance(document, dict) and "name" in document and "version" in document:
+                found[profile_name(owner, document)] = document
+    return found
