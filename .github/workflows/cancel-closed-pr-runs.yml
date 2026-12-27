@@ -9,6 +9,9 @@ name: cancel the runs of a closed pull request
 # `pull_request`, not `pull_request_target`: GitHub refuses the latter on a public repository by default, so
 # this never started after 2026-12-02 (1 startup failure per closed pull request). The token of a fork's pull
 # request is read-only: its runs are not cancelled, and the job says so.
+#
+# Only the runs a pull request started: the same commit can carry a full run asked by hand on a release
+# branch, and merging the version's pull request cancelled it (issue #3917).
 
 on:
   pull_request:
@@ -30,7 +33,7 @@ jobs:
           SELF: ${{ github.run_id }}
         run: |
           for status in queued in_progress waiting pending; do
-            gh api "repos/$REPO/actions/runs?head_sha=$HEAD_SHA&status=$status&per_page=100" \
+            gh api "repos/$REPO/actions/runs?head_sha=$HEAD_SHA&event=pull_request&status=$status&per_page=100" \
               --jq '.workflow_runs[].id'
           done | sort -u | while read -r id; do
             [ "$id" = "$SELF" ] && continue
