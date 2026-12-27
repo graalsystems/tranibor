@@ -165,6 +165,8 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.accounts.linkCouldNotStart": "La liaison n'a pas pu démarrer", // lang: fr-ok
   "admin.accounts.myIntro":
     "Vos comptes sur les forges de code et les messageries. En lier un vous connecte une fois à l'outil : la plateforme conserve son identifiant et son login, jamais de jeton. Sur une forge, un commentaire signé par ce compte compte comme le vôtre ; sur une messagerie, c'est par lui que vos notifications vous parviennent.", // lang: fr-ok
+  "admin.accounts.toolsElsewhere":
+    "Les outils qu'un assistant utilise en votre nom se connectent sur une autre page :", // lang: fr-ok
   "admin.accounts.yours": "Vos comptes liés", // lang: fr-ok
   "admin.accounts.noneYet": "Aucun compte lié pour l'instant.", // lang: fr-ok
   "admin.accounts.link": "Lier {forge}", // lang: fr-ok
