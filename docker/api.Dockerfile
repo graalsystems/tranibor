@@ -12,7 +12,7 @@
 # mount it, and none of them is shipped: no published image carries the authority.
 FROM scratch AS build-ca
 
-FROM python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64 AS builder
+FROM python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2 AS builder
 
 ENV UV_LINK_MODE=copy UV_COMPILE_BYTECODE=1 UV_PYTHON_DOWNLOADS=never
 COPY --from=ghcr.io/astral-sh/uv:0.5.11@sha256:0ac957607303916420297a4c9c213bb33fbd3c888f9cd7f4f7273596ebf42b85 /uv /usr/local/bin/uv
@@ -82,7 +82,7 @@ RUN --mount=type=bind,from=build-ca,target=/mnt/build-ca --mount=type=bind,sourc
 # dependencies (LangGraph, YARA…) are not the platform's, and the API runs it as a child process,
 # offline, through `tranibor_api/scanners/skillspector_offline.py`. Pinned to the commit of v2.13.1;
 # a bump re-runs `apps/api/tests/test_skill_scanner.py` against the new release.
-FROM python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64 AS skillspector
+FROM python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2 AS skillspector
 ENV UV_LINK_MODE=copy UV_COMPILE_BYTECODE=1 UV_PYTHON_DOWNLOADS=never
 COPY --from=ghcr.io/astral-sh/uv:0.5.11@sha256:0ac957607303916420297a4c9c213bb33fbd3c888f9cd7f4f7273596ebf42b85 /uv /usr/local/bin/uv
 ARG SKILLSPECTOR_COMMIT=f3b25697d76256998ca9d42c198d256258d4c035
@@ -103,7 +103,7 @@ RUN --mount=type=bind,from=build-ca,target=/mnt/build-ca --mount=type=bind,sourc
 # v1.17.0 either: it carried three CRITICAL CVEs (cilium, grpc, Go stdlib) (#490). Any bump re-checks
 # the `observe` flags the connector uses (v1.20.6: the twelve of `netops/hubble.py` all defined).
 # Cross-compiled on the build platform: Go needs no emulation for arm64.
-FROM --platform=${BUILDPLATFORM:-linux/amd64} golang:1.27.5-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f AS hubble
+FROM --platform=${BUILDPLATFORM:-linux/amd64} golang:1.27.5-bookworm@sha256:d545147393d9f53226bb60624f0f53a6173493c9d3eb456ec800e15b9152036e AS hubble
 ARG HUBBLE_VERSION=v1.20.6
 ARG HUBBLE_COMMIT=f88b0fec7fc6900fc10c2d1d0a63f51093110791
 ARG TARGETARCH
@@ -131,7 +131,7 @@ FROM scratch AS outpost
 # `cosign`, the release binary checked against the release's checksums: the release's binaries are
 # built with Go 1.27.3, but the `ghcr.io/sigstore/cosign/cosign:v3.1.4` image is a separate build,
 # with Go 1.27.1, which links CVE-2026-56857 (measured with `go version`, S41-14c).
-FROM --platform=${BUILDPLATFORM:-linux/amd64} golang:1.27.5-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f AS cosign
+FROM --platform=${BUILDPLATFORM:-linux/amd64} golang:1.27.5-bookworm@sha256:d545147393d9f53226bb60624f0f53a6173493c9d3eb456ec800e15b9152036e AS cosign
 ARG COSIGN_VERSION=v3.1.4
 ARG COSIGN_SHA256_AMD64=424e2c97d0b45fd7a6b608a87f090f35633f4c23ece5f092d48bba11aaf4bbfa
 ARG COSIGN_SHA256_ARM64=ade83b7aac62e131cacfe96d958948b2150cc9efec46a570a2649b8e27dedad2
@@ -154,7 +154,7 @@ RUN --mount=type=bind,from=build-ca,target=/mnt/build-ca --mount=type=bind,sourc
 # firewall. The whole of `docs` enters this throwaway stage because `docs/site` may not exist yet (a
 # COPY of a missing path fails the build); only its `.md` and `.mdx` files reach the image. Nothing
 # serves images through the door, so none is carried. An empty result: "no bundled documentation".
-FROM python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64 AS docs
+FROM python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2 AS docs
 COPY docs /src/docs
 RUN mkdir -p /out \
  && if [ -d /src/docs/site ]; then cd /src/docs/site \
@@ -167,7 +167,7 @@ RUN if [ -d /src/docs/site ]; then \
       python /src/console_names.py --docs /src/docs/site --catalogues /src/i18n --out /out/.console-names.json; fi
 
 # Base common to both targets (stage `commun`): nothing that decides what the container does.
-FROM python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64 AS commun
+FROM python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2 AS commun
 # `PIP_PYTHON`: the enterprise edition's image is built FROM this one and adds its wheel
 # (ADR 0024). The venv, created by uv, has no `pip`; the one on the PATH is the system's. Without
 # this line, `pip install --no-deps choregos_ee-*.whl` succeeds and drops the wheel in `~/.local`,
