@@ -35,7 +35,7 @@ PostgreSQL and the Ecphoria memory on a volume are accepted there (see the
 
 | Need | Minimum | Notes |
 | --- | --- | --- |
-| Kubernetes | 1.24 | 1.29 for hosted agents, which run as native sidecars |
+| Kubernetes | 1.29 | the chart refuses an older cluster: agents run as native sidecars |
 | Helm | 3.12 | the chart is published as an OCI artifact |
 | PostgreSQL | 15 | an operator such as CloudNativePG in production; the API must not connect as a superuser |
 | Temporal | 1.22 | a cluster in production |
