@@ -371,9 +371,7 @@ async def add_member(org: str, body: MembershipUpsert, session: Db, principal: M
     ).scalar_one_or_none()
     if organization is None:
         raise not_found("Organisation", org)
-    from ..rbac import Permission
-
-    if not principal.can(Permission.MEMBER_MANAGE, org, body.project_slug):
+    if not confidential.may_manage_members(principal, org, body.project_slug):
         raise forbidden("managing members needs the project_owner or org_admin role")
     # A project role adds to the organisation role (rbac.py): `org_admin` on a project row would
     # read as a project-scoped administrator, which RBAC does not have (S30-06).
@@ -468,14 +466,12 @@ async def remove_member(
     The last `org_admin` cannot be removed: an organisation without an administrator can then
     only be managed through the database. An administrator may remove themselves if another remains.
     """
-    from ..rbac import Permission
-
     organization = (
         await session.execute(select(Organization).where(Organization.slug == org))
     ).scalar_one_or_none()
     if organization is None:
         raise not_found("Organisation", org)
-    if not principal.can(Permission.MEMBER_MANAGE, org, project):
+    if not confidential.may_manage_members(principal, org, project):
         raise forbidden("managing members needs the project_owner or org_admin role")
     if everywhere:
         if project:

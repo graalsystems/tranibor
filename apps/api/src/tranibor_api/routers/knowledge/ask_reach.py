@@ -9,6 +9,7 @@ from ...db.models import KnowledgeBase
 from ...deps import Db, Me
 from ...knowledge.access import is_personal
 from ...schemas.knowledge import AskKnowledge, AskKnowledgeBase
+from ...services.confidential import hidden_slugs
 from ...services.conversation_knowledge import MAX_SEARCHED_BASES, house_assistant_reach
 from ...services.organisations import organisation_by_slug
 from ._common import _grant_dtos, _grants_of, _manage, _member, _members_of
@@ -41,6 +42,7 @@ async def get_ask_knowledge(org: str, session: Db, principal: Me) -> AskKnowledg
     # offered was shown as searched while every discussion said `knowledge_search` was not available.
     installation, reaches = await house_assistant_reach(session, organisation.id)
     members = await _members_of(session, organisation)
+    untold = hidden_slugs(principal, org)
     shown: list[AskKnowledgeBase] = []
     for base in bases:
         shown.append(
@@ -52,8 +54,8 @@ async def get_ask_knowledge(org: str, session: Db, principal: Me) -> AskKnowledg
                 restricted=base.restricted,
                 hidden_from_ask=base.hidden_from_ask,
                 groups=list(base.groups or []),
-                projects=list(base.projects or []),
-                grants=await _grant_dtos(session, base, grants[base.id], members),
+                projects=[slug for slug in base.projects or [] if slug not in untold],
+                grants=await _grant_dtos(session, base, grants[base.id], members, untold=untold),
                 searched_by_ask=reaches and not base.hidden_from_ask,
             )
         )

@@ -57,6 +57,7 @@ from ...services.agent_releases import (
 from ...services.agent_social import auto_watch, notify
 from ...services.agent_stop import stop_agent as stop_the_agent
 from ...services.agent_views import agent_dto, agent_versions
+from ...services.confidential import ALL_PROJECTS, spoken
 from ...services.memory_access import check_bindings_at_publish
 from ._router import Slug, router
 
@@ -118,6 +119,7 @@ async def change_agent_lifecycle(
     lifecycle_result = AgentLifecycleResult(
         agent=await agent_dto(session, agent, principal, org), forced=body.force
     )
+    unpinned: list[str] = []
     if body.to == "retired":
         in_flight = await running_work_items(session, organisation.id, slug)
         if in_flight and not body.force:
@@ -127,7 +129,8 @@ async def change_agent_lifecycle(
             )
         retirement = await retire(session, agent)
         lifecycle_result.revoked_credentials = retirement["revoked_credentials"]
-        lifecycle_result.unpinned_projects = retirement["unpinned_projects"]
+        lifecycle_result.unpinned_projects = retirement["named"]
+        unpinned = retirement["unpinned_projects"]
         lifecycle_result.running_work_items = in_flight
     else:
         agent.lifecycle = body.to
@@ -144,7 +147,7 @@ async def change_agent_lifecycle(
         reason=body.reason,
         forced=body.force if body.to == "retired" else None,
         revoked_credentials=lifecycle_result.revoked_credentials,
-        unpinned_projects=lifecycle_result.unpinned_projects,
+        unpinned_projects=unpinned,
         running_work_items=lifecycle_result.running_work_items,
     )
     if body.to in {"deprecated", "retired"}:
@@ -275,7 +278,9 @@ async def fork_agent(org: str, slug: Slug, body: AgentFork, session: Db, princip
     )
     if (
         await session.execute(
-            select(Agent.id).where(Agent.org_id == organisation.id, Agent.slug == body.slug)
+            select(Agent.id)
+            .where(Agent.org_id == organisation.id, Agent.slug == body.slug)
+            .execution_options(**ALL_PROJECTS)
         )
     ).first() is not None:
         raise conflict(f"agent `{body.slug}` already exists in {org}")
@@ -331,21 +336,23 @@ async def _named_outside(session: AsyncSession, agent: Agent, project: Project) 
     """The other projects of the organisation that pin the agent or name it in an active workflow."""
     outside: set[str] = set()
     epingles = await session.execute(
-        select(Project.slug)
+        select(Project.id, Project.slug)
         .join(ProjectAgent, ProjectAgent.project_id == Project.id)
         .where(ProjectAgent.agent_id == agent.id, Project.id != project.id)
+        .execution_options(**ALL_PROJECTS)
     )
-    outside.update(epingles.scalars())
+    outside.update(spoken(session, project_id, slug) for project_id, slug in epingles.tuples())
     workflows = await session.execute(
-        select(Project.slug, WorkflowDef.json_doc)
+        select(Project.id, Project.slug, WorkflowDef.json_doc)
         .join(Project, Project.id == WorkflowDef.project_id)
         .where(Project.org_id == agent.org_id, Project.id != project.id, WorkflowDef.is_active.is_(True))
+        .execution_options(**ALL_PROJECTS)
     )
-    for other_project_slug, document in workflows.all():
+    for project_id, slug, document in workflows.all():
         for actor in ((document or {}).get("actors") or {}).values():
             named = str(actor.get("agent") or "") if isinstance(actor, dict) else ""
             if named.split("@")[0] == agent.slug:
-                outside.add(other_project_slug)
+                outside.add(spoken(session, project_id, slug))
     return sorted(outside)
 
 

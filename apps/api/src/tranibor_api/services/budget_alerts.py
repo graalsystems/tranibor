@@ -25,6 +25,7 @@ from ..db.models import Agent, AgentVersion, BudgetAlert, CostLedger, Project, R
 from ..schemas import AgentSpec
 from .agent_releases import production_spec_of
 from .agents import spend_this_month, spend_today
+from .confidential import unfiltered
 
 #: The thresholds, in the order they are crossed: the policy's `alert_at_ratio` (0.8 by default), then
 #: the budget itself.
@@ -94,7 +95,13 @@ async def _raise(  # noqa: PLR0913 - one alert is these nine facts
 
 
 async def check_after_spend(session: AsyncSession, run_id: str | None) -> list[BudgetAlert]:
-    """Raises the alerts a run's spend has just made due; the new ones are returned."""
+    """Raises the alerts a run's spend has just made due; the new ones are returned. Whoever's request booked
+    it, every project counts: an agent's cap is the organisation's."""
+    async with unfiltered(session):
+        return await _check_after_spend(session, run_id)
+
+
+async def _check_after_spend(session: AsyncSession, run_id: str | None) -> list[BudgetAlert]:
     from .definitions import active_policy, policy_model
 
     run = await session.get(Run, run_id) if run_id else None

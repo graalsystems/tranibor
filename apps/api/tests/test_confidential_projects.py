@@ -381,7 +381,7 @@ async def test_no_write_reaches_it_and_nobody_outside_opens_it(
         control = await one.post(f"/api/v1/work-items/{payroll['item']}/pause", json={})
         assert control.status_code == 404, control.text
     # The administrator's hold on every knowledge base stops at this one, on a write as on a read.
-    renamed = await clients[ADMIN].patch(f"/api/v1/orgs/{ORG}/knowledge-bases/{SLUG}", json={"name": "x"})
+    renamed = await clients[ADMIN].patch(f"/api/v1/orgs/{ORG}/knowledge/{SLUG}", json={"name": "x"})
     assert renamed.status_code in (403, 404), renamed.text
 
 
@@ -430,9 +430,7 @@ async def test_the_mcp_door_reads_nothing_of_it(
         assert f"{MARK} bonus" not in heard and f"{MARK} ledger" not in heard, heard[:4000]
 
 
-async def test_the_listing_the_search_and_the_totals_leave_it_out(
-    clients: dict[str, AsyncClient], payroll: dict[str, str]
-) -> None:
+async def test_the_listing_leaves_it_out(clients: dict[str, AsyncClient], payroll: dict[str, str]) -> None:
     from tranibor_api.db.models import WorkItem
     from tranibor_api.db.session import session_scope
 

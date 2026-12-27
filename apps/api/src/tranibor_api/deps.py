@@ -301,11 +301,10 @@ async def current_principal(
 
 
 def _reading(request: HTTPConnection, session: AsyncSession, principal: Principal) -> Principal:
-    """A request that reads (a `GET`, a socket) leaves out the confidential projects its principal has no role
-    on, whatever it lists (ADR 0372 §4). A write is checked project by project (`Principal.role_for`), and
-    some maintain the whole organisation."""
-    if request.scope["type"] == "websocket" or request.scope.get("method") in ("GET", "HEAD"):
-        confidential.arm(session, principal)
+    """A request leaves out the confidential projects its principal has no role on, whatever it lists and
+    whatever its method (ADR 0372 §4), but the few that maintain every project (`confidential.MAINTAINS`)."""
+    route = getattr(request.scope.get("route"), "path", None)
+    confidential.read_as(session, principal, request.scope.get("method", "GET"), route)
     return principal
 
 

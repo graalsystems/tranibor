@@ -8,6 +8,10 @@ and every ORM `SELECT` of that session leaves out their rows (`arm`), whether a 
 or only a foreign key that leads to it (`tied`). A query does not have to remember. SQL written as text is not
 filtered: `test_confidential_reach.py` holds the list of it, and refuses a new one.
 
+Every request is filtered, whatever its method: a search is a POST, and a write answers with what it read
+(`read_as`). The few writes that must reach every project are named in `MAINTAINS`, each with its reason; a
+write that only needs one statement whole says so on that statement, and names nothing hidden (`spoken`).
+
 Not filtered: the rows of `memberships`, a person's own API tokens, and a statement that says it must see
 every project (`ALL_PROJECTS`, `unfiltered`). A statement that joins memberships to their projects says so,
 and leaves out what it must not name (`unnamed_to`): joined to a hidden project, a membership would read as
@@ -28,10 +32,14 @@ from tranibor_contracts import Role
 
 from ..db.base import Base
 from ..db.models import ApiToken, ArtifactHead, BudgetAlert, KnowledgeBase, Membership, Project
-from ..rbac import Principal
+from ..rbac import Permission, Principal
 
 #: In `Session.info`: the ids of the projects this session's reads leave out.
 _HIDDEN: Final = "tranibor.confidential.hidden"
+#: In `Session.info`: the ids of the projects this session's answers must not name, filtered or not.
+_UNNAMED: Final = "tranibor.confidential.unnamed"
+#: What an answer says of such a project, where it cannot leave it out: why an agent may not be deleted.
+SOME_PROJECT: Final = "a confidential project"
 _OPTION: Final = "all_projects"
 #: The execution options of a statement that reads every project, whoever asks: a slug's uniqueness.
 ALL_PROJECTS: Final[dict[str, bool]] = {_OPTION: True}
@@ -41,6 +49,27 @@ ALL_PROJECTS: Final[dict[str, bool]] = {_OPTION: True}
 NOT_FOLLOWED: Final = frozenset(
     {Membership.__tablename__, ApiToken.__tablename__, ArtifactHead.__tablename__}
 )
+
+#: The writes that maintain the organisation or the platform in every project, whoever asks: the route → what
+#: would be left behind if the filter hid a project from it. Their answers name no project. A route that is
+#: not here is filtered: a new one, and an extension's, is closed until it is judged.
+MAINTAINS: Final[Mapping[str, str]] = {
+    "PATCH /orgs/{org}": "a new slug is written in the configuration of every project",
+    "POST /orgs/{org}/members": "a lowered role releases the work items the person may no longer hold",
+    "DELETE /orgs/{org}/members/{user_id}": "who leaves is relieved of what they held in every project",
+    "POST /platform/users/{user_id}/merge-into/{target_id}": "every row of the account moves",
+    "PUT /orgs/{org}/models/settings": "the authors of every project the change breaks are told",
+    "POST /orgs/{org}/plugins/install": "the projects born of its templates receive their knowledge",
+    "POST /orgs/{org}/plugins/{name}/upgrade": "the projects born of its templates receive their knowledge",
+    "DELETE /orgs/{org}/plugins/{name}": "an agent that any project pins is kept",
+    "POST /orgs/{org}/plugin-approvals/{approval_id}/approve": "it runs the installation it approves",
+    "POST /orgs/{org}/assistants/{slug}/erasure": "an erasure leaves nothing of the person behind",
+    "DELETE /me/assistants/{org}/{slug}": "an erasure leaves nothing of the person behind",
+    "POST /orgs/{org}/outposts/{slug}/revoke": "the runs it holds are given back in every project",
+    "POST /orgs/{org}/outposts/{slug}/instances/{instance_id}/revoke": "so are the runs of one instance",
+    "POST /me/runners/{org}/revocation": "the runs it holds are given back in every project",
+}
+_API: Final = "/api/v1"
 
 
 async def marked(session: AsyncSession, member_of: Mapping[str, str]) -> dict[str, str]:
@@ -72,16 +101,48 @@ def unnamed_to(principal: Principal, org: str) -> frozenset[str]:
     return frozenset() if principal.org_roles.get(org) is Role.ORG_ADMIN else hidden_from(principal)
 
 
+def hidden_slugs(principal: Principal, org: str) -> frozenset[str]:
+    """The slugs of the confidential projects of `org` the principal has no role on: for a row that lists
+    projects by their slugs, which no filter on rows can shorten."""
+    return frozenset(
+        slug
+        for owner, slug in (key.split("/", 1) for key in principal.confidential)
+        if owner == org and principal.role_for(org, slug) is None
+    )
+
+
+def spoken(session: AsyncSession, project_id: str | None, said: str) -> str:
+    """`said` of a project, or `SOME_PROJECT` when the session's principal has no role on it: for a statement
+    that counts every project (`ALL_PROJECTS`) and whose answer says which."""
+    return SOME_PROJECT if project_id in session.info.get(_UNNAMED, frozenset()) else said
+
+
+def read_as(session: AsyncSession, principal: Principal, method: str, path: str | None) -> None:
+    """Arms the session of a request made as `principal`, unless its route is one of `MAINTAINS`."""
+    arm(session, principal)
+    if f"{method} {(path or '').removeprefix(_API)}" in MAINTAINS:
+        session.info.pop(_HIDDEN, None)
+
+
+def may_manage_members(principal: Principal, org: str, project_slug: str | None) -> bool:
+    """Whether the principal gives and takes roles on the organisation, or on this project. The members of a
+    confidential project stay the organisation administrator's too (ADR 0372 §3): they read nothing of it, and
+    a project whose last member left has a way back, which the audit journal records."""
+    if f"{org}/{project_slug}" in principal.confidential and principal.org_roles.get(org) is Role.ORG_ADMIN:
+        return True
+    return principal.can(Permission.MEMBER_MANAGE, org, project_slug)
+
+
 def arm(session: AsyncSession, principal: Principal) -> None:
-    """From now on, what `session` reads leaves out the projects `principal` may not open. For a session that
-    READS as that person: never one that maintains the organisation, which must reach every project."""
-    session.info[_HIDDEN] = hidden_from(principal)
+    """From now on, what `session` reads leaves out the projects `principal` may not open."""
+    session.info[_HIDDEN] = session.info[_UNNAMED] = hidden_from(principal)
 
 
 @asynccontextmanager
 async def unfiltered(session: AsyncSession) -> AsyncIterator[None]:
     """For the length of a block, `session` reads every project again: what an administrator keeps for audit
-    and spend (ADR 0372 §3), never a content."""
+    and spend (ADR 0372 §3), a cap that must count every spend, an agent stopped wherever it runs. Never a
+    content."""
     before = session.info.pop(_HIDDEN, None)
     try:
         yield

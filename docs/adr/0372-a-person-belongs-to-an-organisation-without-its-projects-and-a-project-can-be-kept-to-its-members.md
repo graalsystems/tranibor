@@ -26,12 +26,21 @@ space without giving them every project, nor to keep one project to the people w
    holds `audit:read` on the organisation, an owner of all its projects included: it carries names and figures
    of the project, and a journal with holes would prove nothing.
 4. **Enforced in two places.** `Principal.role_for` gives no role on a confidential project without a project
-   role: every check of one project goes through it. And the session of a principal that reads filters, in one
-   ORM criterion, every row that belongs to a confidential project it has no role on, by its project's id, by a
-   chain of foreign keys that leads to one, or by its slug (a knowledge base, a budget alert): a listing, a search
-   or a total computed for the whole organisation leaves it out without each query having to remember. The filter is armed
-   for reads (`GET`, the MCP and A2A doors, a discussion's tools), not for the writes that maintain the
-   organisation (ending a membership, stopping a suspended agent's runs), which must reach every project.
+   role: every check of one project goes through it. And the session of a request filters, in one ORM
+   criterion, every row that belongs to a confidential project its principal has no role on, by its project's
+   id, by a chain of foreign keys that leads to one, or by its slug (a knowledge base, a budget alert): a
+   listing, a search or a total computed for the whole organisation leaves it out without each query having to
+   remember.
+   - The filter is armed for **every** request, whatever its method (a search is a `POST`, and a write answers
+     with what it read), and for the MCP and A2A doors and a discussion's tools. The writes that must reach
+     every project (a member's departure, an erasure, a plugin's upgrade, a revoked outpost) are named one by
+     one in `confidential.MAINTAINS`, each with what would be left behind; a route that is not there is
+     filtered.
+   - Three reads stay whole inside a filtered request and name no project: what a cap of an agent or of the
+     organisation counts, the runs a release gate counts, and what still uses an agent someone stops, retires
+     or deletes ("a confidential project").
+   - A row that lists projects by slug (the reach of a knowledge base or a memory, a base's grants) is shown
+     without it, and saving the row does not remove it.
 5. **Who may start a workflow in it** is who holds `item:control` from a role on the project: its
    contributors, approvers, owners. No separate list.
 6. **Who marks it**: whoever holds `project:write` **and** a role of their own on the project, so nobody marks

@@ -32,6 +32,7 @@ from ..errors import ApiError
 from ..logging import get_logger
 from ..rbac import Principal
 from .agent_sessions import close_session
+from .confidential import spoken, unfiltered
 from .run_cancel import IN_FLIGHT, cancel_agent_run
 from .turn_cancels import cancel_turns
 
@@ -81,10 +82,11 @@ async def stop_agent(
     previous = agent.status
     await suspend_first(session, agent)
     stop = AgentStop()
-    for run in await _runs_in_flight(session, organisation, agent.slug):
-        await _stop_run(session, principal, run, reason, stop)
-    for open_session in await _open_sessions(session, organisation, agent.slug):
-        await _close(session, open_session, stop)
+    async with unfiltered(session):  # stopped is stopped everywhere: the answer counts, and names no project
+        for run in await _runs_in_flight(session, organisation, agent.slug):
+            await _stop_run(session, principal, run, reason, stop)
+        for open_session in await _open_sessions(session, organisation, agent.slug):
+            await _close(session, open_session, stop)
     # What is stopped so far is committed before a turn settles: it writes the same database.
     await release_connection(session)
     stop.turns_cancelled = await cancel_turns(organisation.id, agent_slug=agent.slug)
@@ -139,7 +141,7 @@ async def _open_sessions(
 async def _stop_run(
     session: AsyncSession, principal: Principal, run: Run, reason: str, stop: AgentStop
 ) -> None:
-    run_id = run.id
+    run_id, project_id = run.id, run.project_id
     try:
         async with session.begin_nested():
             await cancel_agent_run(session, principal, run, reason)
@@ -148,7 +150,8 @@ async def _stop_run(
             # It ended between the list and the stop: it keeps how it ended, nothing to count.
             logger.info("agent_stop.run_already_ended", run_id=run_id)
             return
-        stop.not_stopped.append(NotStopped(kind="run", id=run_id, detail=str(refused.detail)[:500]))
+        detail = spoken(session, project_id, str(refused.detail)[:500])
+        stop.not_stopped.append(NotStopped(kind="run", id=run_id, detail=detail))
         return
     stop.runs_cancelled.append(run_id)
 
