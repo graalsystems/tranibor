@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
-import { sortFindings, useFindingLabel } from "@/components/skills/gate";
+import { sortFindings, useFindingDetail, useFindingLabel } from "@/components/skills/gate";
 import { Alert } from "@/components/ui";
 import { ApiError } from "@/lib/api";
 import { useMessages, type MessageKey } from "@/lib/i18n";
@@ -10,6 +10,7 @@ import { useMessages, type MessageKey } from "@/lib/i18n";
 export function Refusal({ error, title = "agents.own.refused" }: { error: unknown; title?: MessageKey }) {
   const { t } = useMessages();
   const label = useFindingLabel();
+  const say = useFindingDetail();
   const findings = error instanceof ApiError ? (error.problem.findings ?? []) : [];
   return (
     <Alert tone="danger">
@@ -23,7 +24,7 @@ export function Refusal({ error, title = "agents.own.refused" }: { error: unknow
             <li key={index} className="break-words">
               <span className="font-medium">{label(finding.code)}</span>
               {": "}
-              <span data-verbatim>{finding.detail}</span>
+              <span data-verbatim>{say(finding.code, finding.detail)}</span>
               {finding.file && (
                 <code className="ml-1 break-all">
                   {finding.file}

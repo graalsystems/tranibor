@@ -102,6 +102,32 @@ export function useFindingLabel(): (code: string) => string {
     code in FINDING ? t(FINDING[code]!) : sentence(code.replaceAll("_", " "));
 }
 
+/**
+ * The gate's own sentences (`services/skill_gate.py`), each with what it names, if anything. The scan answers them
+ * in English and keeps them with the version; any other sentence, a scanner's report say, is shown as sent.
+ */
+const DETAIL: Record<string, [RegExp, MessageKey]> = {
+  script: [/^an executable script ships with the skill$/, "agents.gate.detail.script"],
+  executable: [/^a file with an executable bit$/, "agents.gate.detail.executable"],
+  outbound_url: [/^an outbound URL to (.+)$/, "agents.gate.detail.outbound_url"],
+  mcp_reference: [/^an MCP reference: `(.+)`$/, "agents.gate.detail.mcp_reference"],
+  prompt_injection: [/^a prompt-injection phrase: “([^]+)”$/, "agents.gate.detail.prompt_injection"],
+  hidden_unicode: [/^an invisible or bidirectional character (U\+[0-9A-F]+)$/, "agents.gate.detail.hidden_unicode"],
+  obfuscated: [/^an encoded blob, or code that decodes then runs it$/, "agents.gate.detail.obfuscated"],
+  pipe_to_shell: [/^a download piped into a shell$/, "agents.gate.detail.pipe_to_shell"],
+  licence_missing: [/^no licence found: the right to use it is unknown$/, "agents.gate.detail.licence_missing"],
+  licence_not_open: [/^`(.+)` is not an open-source licence$/, "agents.gate.detail.licence_not_open"],
+};
+
+export function useFindingDetail(): (code: string, detail: string) => string {
+  const { t } = useMessages();
+  return (code, detail) => {
+    const [sentence, key] = DETAIL[code] ?? [];
+    const read = sentence?.exec(detail);
+    return read && key ? t(key, { value: read[1] ?? "" }) : detail;
+  };
+}
+
 const SEVERITY_TONE: Record<string, Tone> = {
   critical: "danger",
   warning: "warn",
@@ -132,6 +158,7 @@ export function Findings({
 }) {
   const { t } = useMessages();
   const label = useFindingLabel();
+  const say = useFindingDetail();
   if (!findings || findings.length === 0)
     return (
       <p className="text-xs text-ink-muted">{t("agents.gate.nothingFound")}</p>
@@ -154,7 +181,7 @@ export function Findings({
               data-testid="finding-group"
             >
               {badge}
-              <span>{only.detail}</span>
+              <span>{say(group.code, only.detail)}</span>
               {place.file && (
                 <code className="text-ink-muted">{where(place)}</code>
               )}
@@ -175,7 +202,7 @@ export function Findings({
                 <span className="font-medium">×{group.count}</span>
                 <span className="text-ink-muted">
                   {group.details.length === 1
-                    ? group.details[0]!.detail
+                    ? say(group.code, group.details[0]!.detail)
                     : t("agents.gate.distinct", {
                         count: group.details.length,
                       })}
@@ -184,7 +211,7 @@ export function Findings({
               <ul className="mt-1 ml-5 space-y-1">
                 {group.details.map((entry) => (
                   <li key={entry.detail}>
-                    <span>{entry.detail}</span>
+                    <span>{say(group.code, entry.detail)}</span>
                     <span className="text-ink-muted">
                       {" · "}
                       {entry.places.length === 1

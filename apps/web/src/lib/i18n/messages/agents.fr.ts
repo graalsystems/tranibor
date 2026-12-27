@@ -1703,6 +1703,16 @@ export const agents: Record<keyof typeof english, string> = {
   "agents.gate.code.scanner_failed": "Analyse en échec", // lang: fr-ok
   "agents.gate.code.scanner_incomplete": "Analyse incomplète", // lang: fr-ok
   "agents.gate.code.osv_mirror_missing": "Base des vulnérabilités absente", // lang: fr-ok
+  "agents.gate.detail.script": "un script exécutable accompagne la compétence", // lang: fr-ok
+  "agents.gate.detail.executable": "un fichier est marqué exécutable", // lang: fr-ok
+  "agents.gate.detail.outbound_url": "une adresse vers {value}", // lang: fr-ok
+  "agents.gate.detail.mcp_reference": "une référence MCP : `{value}`", // lang: fr-ok
+  "agents.gate.detail.prompt_injection": "une phrase qui détourne le modèle : « {value} »", // lang: fr-ok
+  "agents.gate.detail.hidden_unicode": "un caractère invisible ou bidirectionnel {value}", // lang: fr-ok
+  "agents.gate.detail.obfuscated": "un bloc encodé, ou du code qui décode puis exécute", // lang: fr-ok
+  "agents.gate.detail.pipe_to_shell": "un téléchargement envoyé à un interpréteur de commandes", // lang: fr-ok
+  "agents.gate.detail.licence_missing": "aucune licence trouvée : le droit de l'utiliser est inconnu", // lang: fr-ok
+  "agents.gate.detail.licence_not_open": "`{value}` n'est pas une licence libre", // lang: fr-ok
   "agents.own.whose": "Compétences de qui", // lang: fr-ok
   "agents.own.org": "Organisation", // lang: fr-ok
   "agents.own.mine": "Les miennes", // lang: fr-ok

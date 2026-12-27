@@ -142,9 +142,9 @@ export function TopNav({ demo = false }: { demo?: boolean }) {
   return (
     <>
       {/* From 1280 px: the organisation on the left, the session on the right. */}
-      <div className="hidden items-center text-xs xl:flex">{orgChoice}</div>
+      <div className="hidden min-w-0 items-center text-xs xl:flex">{orgChoice}</div>
       {/* Ask, on every page (S63-56): the field from 1280 px, a button below. Ctrl+K and "/" open the same panel. */}
-      <div className="ml-auto hidden w-64 xl:block">
+      <div className="ml-auto hidden w-64 min-w-40 xl:block">
         <AskField />
       </div>
       <div className="hidden items-center gap-4 whitespace-nowrap text-xs xl:flex">

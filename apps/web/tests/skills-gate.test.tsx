@@ -2,8 +2,9 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { Findings, GitImport, importable, RiskBadge, sortFindings, toneOfRisk, VersionGate } from "@/components/skills/gate";
 import { api } from "@/lib/api";
+import { LOCALE_KEY } from "@/lib/i18n";
 import { RESERVED_SKILL_SLUGS, skillSlugError } from "@/lib/skill-slug";
-import type { SkillCandidate, SkillGitPreview } from "@/lib/types";
+import type { SkillCandidate, SkillFinding, SkillGitPreview } from "@/lib/types";
 
 const SHA = "a".repeat(40);
 
@@ -54,6 +55,23 @@ describe("the gate of a skill, in the console (S32-06)", () => {
     render(<VersionGate org="o" slug="deck" version={version as never} me="me@d.com" />);
     expect(screen.getByRole("button", { name: "Approve v2" })).toBeEnabled();
     expect(screen.queryByTestId("force-approval")).toBeNull();
+  });
+
+  it("the gate's sentences read in the reader's language, a scanner's own as it was sent (S63-184)", () => {
+    localStorage.setItem(LOCALE_KEY, "fr");
+    const found = [
+      { code: "licence_missing", severity: "warning", detail: "no licence found: the right to use it is unknown" },
+      { code: "outbound_url", severity: "warning", detail: "an outbound URL to files.example.com" },
+      { code: "outbound_url", severity: "warning", detail: "an outbound URL to api.example.com" },
+      { code: "scanner_failed", severity: "critical", detail: "SkillSpector did not finish: timeout" },
+    ] as SkillFinding[];
+    const view = render(<Findings findings={found} />);
+    for (const said of ["aucune licence trouvée : le droit de l'utiliser est inconnu", "une adresse vers files.example.com", "une adresse vers api.example.com", "SkillSpector did not finish: timeout"]) // lang: fr-ok
+      expect(view.container.textContent).toContain(said);
+    view.unmount();
+    localStorage.removeItem(LOCALE_KEY);
+    render(<Findings findings={found} />);
+    for (const { detail } of found) expect(screen.getByText(detail)).toBeInTheDocument();
   });
 
   it("the most severe finding comes first", () => {

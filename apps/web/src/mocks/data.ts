@@ -113,7 +113,7 @@ import type {
   Trigger,
 } from "@/lib/types";
 import type { TriggerConfig } from "@/lib/triggers";
-import type { SearchGroup, SearchHit, SearchResults } from "@tranibor/contracts/api";
+import type { AskKnowledge, SearchGroup, SearchHit, SearchResults } from "@tranibor/contracts/api";
 import { normalizeSpec } from "@/lib/agent-diff";
 import { ApiError } from "@/lib/api";
 import type {
@@ -4762,6 +4762,42 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
     return structuredClone({
       items: [{ connector: "figures", title: "Group figures", identity: "user_exchange", state: "ready", connect_url: null, website_url: "https://figures.example.com", tools: 24 }],
     }) as T;
+  }
+  // What Ask can read (S63-71): the demo's bases, none kept from it.
+  if (method === "GET" && /^\/orgs\/[^/]+\/ask\/knowledge$/.test(bare)) {
+    const bases: AskKnowledge["bases"] = knowledgeBases.map((b) => ({
+      slug: b.slug,
+      name: b.name,
+      scope: b.scope,
+      serving_mode: "files",
+      restricted: false,
+      hidden_from_ask: false,
+      groups: [],
+      projects: b.scope === "projects" ? [projects.items[0]!.slug] : [],
+      grants: [],
+      searched_by_ask: true,
+    }));
+    return { max_bases_per_search: 8, bases, ask_installation: "ask" } satisfies AskKnowledge as T;
+  }
+  // A discussion opened in the demo lasts as long as the page; no model answers in it.
+  if (method === "POST" && bare === "/me/conversations") {
+    const about = (body as { about?: { kind?: string; ref?: string } } | undefined)?.about;
+    const project = about?.kind === "project" ? projects.items.find((p) => p.slug === about.ref || p.id === about.ref) : undefined;
+    const opened: (typeof mockDiscussions)[number] = {
+      ...mockDiscussions[1]!,
+      id: `c-demo-${mockDiscussions.length + 1}`,
+      title: "",
+      scope_kind: project ? "project" : "organisation",
+      scope_ref: project?.id ?? null,
+      scope_name: project?.name ?? null,
+      pinned: false,
+      turns: 0,
+      cost_usd: 0,
+      created_at: iso(0),
+      last_activity_at: iso(0),
+    };
+    mockDiscussions.unshift(opened);
+    return structuredClone({ ...opened, messages: [] }) as T;
   }
   if (method === "GET" && bare === "/me/conversations") {
     return structuredClone({ items: mockDiscussions, meta: { has_more: false } }) as T;
