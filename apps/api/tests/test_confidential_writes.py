@@ -16,7 +16,7 @@ from sqlalchemy import select
 from tranibor_contracts import Role
 from tranibor_core import utcnow
 
-from .test_confidential_projects import (
+from .kits.confidential_project import (
     ADMIN,
     CONTRIBUTOR,
     KEEPER,

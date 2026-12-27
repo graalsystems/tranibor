@@ -23,8 +23,8 @@ from .kits import outpost_runs as runs_kit
 from .kits import outposts as outposts_kit
 from .kits.assistant_data import _conversation, _resolved, plugin_copy
 from .kits.assistant_memory import ISIN, SUBJECT, _assistant, _open
+from .kits.confidential_project import ADMIN, CONTRIBUTOR, KEY, ORG, SLUG, clients, payroll
 from .test_agent_sessions import Upstream, upstream
-from .test_confidential_projects import ADMIN, CONTRIBUTOR, KEY, ORG, SLUG, clients, payroll
 
 __all__ = ["clients", "payroll", "upstream"]  # fixtures, used by name
 
