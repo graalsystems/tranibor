@@ -32,8 +32,9 @@ RECORDED_DIGESTS = {
     # and by S102-17 (a tool is revised by edits with a summary, ADR 0341 §2) and by S102-16 (a script writes
     # `out/figures.json`, and an explanation quotes the run's trace, ADR 0341 §1), and by S63-149 (a recipe's
     # form is one JSON Schema object, and a refused proposal is corrected, never stripped of its tools), and
-    # by S63-83 (its cards name `propose_work_item_comment`, a comment on a work item, open or ended).
-    "ask": "sha256:b02016d42ac9f4f793a111743633af63e3caa0d477eae35a5b112f12c45e78bb",
+    # by S63-83 (its cards name `propose_work_item_comment`, a comment on a work item, open or ended), and
+    # by S63-182 (it reads the platform's own documentation, searched in English whatever the language).
+    "ask": "sha256:b891b99dbcf521db61bbf6f39c3b32b579bdfc26dd243436bf64358954e24e40",
     # The research task's four agents, born in plugins/ask 0.2.0 (S63-76, ADR 0239).
     "research-offline-gatherer": "sha256:37a187d7e54a6df93f6ef9cc2293619bb2a219fa3683c67009d4d7671940e748",
     "research-planner": "sha256:831404bfc741928e9bcd701b6cc54106481a1a10b6a22f4ce15214cbd2677a84",

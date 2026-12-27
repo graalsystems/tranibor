@@ -117,6 +117,8 @@ _KNOWN: dict[str, tuple[StepKind, str, str]] = {
     "search_code": ("search", "Searching the code", "Searched the code"),
     "list_code": ("read", "Looking at the code's files", "Looked at the code's files"),
     "read_code": ("read", "Reading {what}", "Read {what}"),
+    "docs_search": ("search", "Searching the documentation", "Searched the documentation"),
+    "docs_read": ("read", "Reading the documentation", "Read the documentation"),
     "summarize_run": ("read", "Reading the run", "Read the run"),
     "list_pending_decisions": ("read", "Looking at the decisions waiting", "Looked at the decisions waiting"),
     "get_pending_decision": ("read", "Reading the decision", "Read the decision"),
@@ -161,6 +163,8 @@ NOT_CONNECTED = "ask.stepNotConnected"
 #: (`connector_titles`, `connector_read_of`).
 CONNECTOR_READ = "ask.step.family.connector.done"
 WEB_SEARCHED = "ask.step.web_search.done"
+#: The title key of a page of the platform's own documentation (S63-182), which `artifact_provenance` names.
+DOCS_PAGE = "ask.source.docs_page"
 _BETWEEN = " · "
 
 

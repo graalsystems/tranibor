@@ -159,6 +159,12 @@ COPY docs /src/docs
 RUN mkdir -p /out \
  && if [ -d /src/docs/site ]; then cd /src/docs/site \
     && find . -type f \( -name '*.md' -o -name '*.mdx' \) -exec cp --parents {} /out/ \; ; fi
+# What a console in French calls the buttons and pages the documentation names in English (S63-182), read from
+# the console's catalogues: `docs_read` says it after a part of a page.
+COPY tools/console_names.py /src/console_names.py
+COPY apps/web/src/lib/i18n /src/i18n
+RUN if [ -d /src/docs/site ]; then \
+      python /src/console_names.py --docs /src/docs/site --catalogues /src/i18n --out /out/.console-names.json; fi
 
 # Base common to both targets (stage `commun`): nothing that decides what the container does.
 FROM python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64 AS commun
