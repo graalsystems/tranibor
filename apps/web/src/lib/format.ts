@@ -76,6 +76,11 @@ export function clockOrDate(timestamp: string): string {
   return new Intl.DateTimeFormat(intlLocale(), today ? { timeStyle: "short" } : { dateStyle: "medium" }).format(moment);
 }
 
+/** The day and the time, for a deadline: "28 Dec 2026, 14:04". */
+export function dayAndTime(timestamp: string): string {
+  return new Intl.DateTimeFormat(intlLocale(), { dateStyle: "medium", timeStyle: "short" }).format(new Date(timestamp));
+}
+
 /** The full date and time, for a `title`. */
 export function fullDate(timestamp: string): string {
   return new Intl.DateTimeFormat(intlLocale(), { dateStyle: "full", timeStyle: "short" }).format(new Date(timestamp));

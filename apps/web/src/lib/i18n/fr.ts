@@ -917,6 +917,17 @@ export const fr: Messages = {
   "proposal.replaces": "Remplace la proposition de {when}", // lang: fr-ok
   "proposal.restricted": "Restreint", // lang: fr-ok
   "proposal.refused": "Refusé", // lang: fr-ok
+  "proposal.until": "À confirmer avant le {when}.", // lang: fr-ok
+  "proposal.expiredEyebrow": "Proposition expirée", // lang: fr-ok
+  "proposal.expired": "Cette proposition a expiré. Rien n'a été fait.", // lang: fr-ok
+  "proposal.expiredAgain": "Elle n'a pas été confirmée dans les 24 heures : rien n'a été fait. Vous pouvez la proposer à nouveau telle quelle, sans coût, puis la relire et la confirmer.", // lang: fr-ok
+  "proposal.expiredAsk": "Elle n'a pas été confirmée dans les 24 heures : rien n'a été fait. Ce qu'elle montrait a pu changer depuis : redemandez-la dans la discussion.", // lang: fr-ok
+  "proposal.proposeAgain": "Proposer à nouveau", // lang: fr-ok
+  "proposal.remove": "Retirer", // lang: fr-ok
+  "proposal.reasonExpired": "Expirée", // lang: fr-ok
+  "proposal.replacedSince": "Une proposition plus récente a pris sa place.", // lang: fr-ok
+  "proposal.alreadyDone": "Elle est déjà confirmée et exécutée.", // lang: fr-ok
+  "proposal.alreadyCancelled": "Elle est déjà annulée.", // lang: fr-ok
   "proposal.doneHeading": "Fait depuis cette conversation", // lang: fr-ok
   "proposal.doneEarlier": "{n} actions précédentes", // lang: fr-ok
   "proposal.open": "Ouvrir", // lang: fr-ok

@@ -7773,6 +7773,10 @@ export type ConversationAction = {
   /** What was done, once the action is executed (S63-63). */
   receipt?: ActionReceipt | null;
   created_at: string;
+  /** Until when the proposal can be confirmed; past it, `status` reads `expired`. Null once decided (S102-30). */
+  expires_at?: string | null;
+  /** In the list, for an expired proposal no later one replaced: `available`, `propose-again` takes it; `ask_again`, only the assistant can propose it, what it showed may have changed. Null otherwise (S102-30). */
+  renewal?: "available" | "ask_again" | null;
   /** Proposed after the discussion read restricted content (ADR 0238, S63-72): show the mark in the person's language. `summary` keeps its English mark. */
   tainted_restricted?: boolean;
 };
@@ -12778,6 +12782,7 @@ export interface Operations {
   probeMcpServer: { method: "POST"; path: "/orgs/{org}/mcp-servers/probe"; body: McpServerProbeRequest; response: McpServerProbe };
   proposeAction: { method: "POST"; path: "/projects/{id}/actions"; body: ActionCreate; response: Action };
   proposeAgentCapability: { method: "POST"; path: "/orgs/{org}/agents/{slug}/capability-requests/propose"; body: CapabilityProposal; response: AgentVersion };
+  proposeMyConversationActionAgain: { method: "POST"; path: "/me/conversations/{conversation_id}/actions/{action_id}/propose-again"; body: never; response: ConversationAction };
   provisionProject: { method: "POST"; path: "/projects/{id}/provision"; body: ProvisionRequest; response: ProvisionStatus };
   publishAgentVersion: { method: "POST"; path: "/orgs/{org}/agents/{slug}/versions"; body: AgentSpec; response: AgentVersion };
   publishAgentVersionWithMessage: { method: "POST"; path: "/orgs/{org}/agents/{slug}/versions/publish"; body: AgentVersionPublish; response: AgentVersion };
