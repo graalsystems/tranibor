@@ -5,7 +5,7 @@ Every existing project stays open to the organisation's roles. The downgrade dro
 projects that were confidential are read by the organisation's roles again.
 
 Revision ID: 3c7a9e51d2b8
-Revises: 3b7e5d90c1f4
+Revises: 6e1a9c3f7d52
 Create Date: 2026-12-24 10:00:00+00:00
 """
 
@@ -17,7 +17,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "3c7a9e51d2b8"
-down_revision: str | None = "3b7e5d90c1f4"
+down_revision: str | None = "6e1a9c3f7d52"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
