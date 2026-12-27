@@ -195,9 +195,10 @@ def test_a_run_that_met_a_refused_read_is_not_said_to_have_gone_well(code: str) 
     from types import SimpleNamespace
 
     from tranibor_api.services.automations import _failure
+    from tranibor_core import utcnow
 
     refused: Any = SimpleNamespace(payload={"tool": READ, "refusal": code})
-    item: Any = SimpleNamespace(id="w", documents={})
+    item: Any = SimpleNamespace(id="w", documents={}, closed_at=utcnow(), failure=None)
     said = _failure(item, "success", {}, None, None, [refused])
     assert said is not None and "suivi_commande" in said and "not called" in said
 

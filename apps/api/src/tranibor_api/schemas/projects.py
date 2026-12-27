@@ -43,6 +43,8 @@ class ProjectDto(Dto):
     workflow_name: str | None = None
     policy_name: str | None = None
     stats: ProjectStats = Field(default_factory=ProjectStats)
+    #: Only the project's own members open it (ADR 0372).
+    confidential: bool = False
     #: The owners' notes for Ask (S63-66): markdown, at most 4000 characters; null when there are none.
     assistant_notes: str | None = None
     created_at: datetime
@@ -97,6 +99,8 @@ class ProjectUpdate(Dto):
     #: The `config_revision` the client read. When it is no longer current, the PATCH answers 409
     #: `stale_base` and writes nothing; absent, the last write wins (S47-06).
     base_revision: str | None = None
+    #: Keep the project to its own members, or open it again (ADR 0372). Absent leaves it as it is.
+    confidential: bool | None = None
     #: The notes for Ask (S63-66). Absent leaves them as they are; an empty or blank text clears them.
     assistant_notes: str | None = Field(default=None, max_length=ASSISTANT_NOTES_MAX)
 

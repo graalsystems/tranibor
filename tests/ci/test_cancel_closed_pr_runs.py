@@ -48,3 +48,15 @@ def test_it_cancels_by_the_closed_head_commit() -> None:
     assert step["env"]["HEAD_SHA"] == "${{ github.event.pull_request.head.sha }}"
     assert "head_sha=$HEAD_SHA" in step["run"]
     assert "/cancel" in step["run"]
+
+
+def test_a_run_nobody_asked_through_the_pull_request_is_left_alone() -> None:
+    """A release's full run sits on the same commit as the version's pull request (issue #3917)."""
+    listed = [
+        line
+        for line in _workflow()["jobs"]["cancel"]["steps"][0]["run"].splitlines()
+        if "/actions/runs?" in line
+    ]
+    assert listed, "no line lists the runs any more"
+    for line in listed:
+        assert "event=pull_request&" in line, line

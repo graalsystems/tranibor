@@ -17640,6 +17640,13 @@
     "type": "Json()"
    },
    {
+    "default": "False",
+    "name": "confidential",
+    "nullable": false,
+    "server_default": "<sqlalchemy.sql.elements.False_ object>",
+    "type": "Boolean()"
+   },
+   {
     "default": null,
     "name": "default_workflow",
     "nullable": true,
@@ -18907,6 +18914,13 @@
    {
     "name": "queued_reason",
     "type": "Text()",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "place_asked_at",
+    "type": "DateTime(timezone=True)",
     "nullable": true,
     "default": null,
     "server_default": null

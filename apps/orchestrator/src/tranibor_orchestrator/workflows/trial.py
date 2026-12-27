@@ -16,6 +16,7 @@ from typing import Any
 from temporalio import workflow
 
 from .interpreter import DEFAULT_RETRY, POLL_RETRY
+from .places import ENDED_ALREADY, prepared_with_a_place
 from .scheduling import execute_on_its_queue
 
 with workflow.unsafe.imports_passed_through():
@@ -31,31 +32,43 @@ class AgentTrial:
     async def run(self, payload: dict[str, Any]) -> dict[str, Any]:
         project_id = payload["project_id"]
         work_item_id = payload["work_item_id"]
-        prepared = await execute_on_its_queue(
-            stage_activities.prepare_stage,
-            {
-                "project_id": project_id,
-                "work_item_id": work_item_id,
-                "transition_id": TRIAL_TRANSITION,
-                "role": payload.get("role") or "implement",
-                "from_state": "trial",
-                "to_state": "trial",
-                "actor": "trial",
-                "attempt": 1,
-                "trial_spec": payload["spec"],
-                "trial_budget_usd": float(payload["budget_usd"]),
-            },
-            start_to_close_timeout=timedelta(minutes=5),
-            retry_policy=DEFAULT_RETRY,
+        plan = {
+            "project_id": project_id,
+            "work_item_id": work_item_id,
+            "transition_id": TRIAL_TRANSITION,
+            "role": payload.get("role") or "implement",
+            "from_state": "trial",
+            "to_state": "trial",
+            "actor": "trial",
+            "attempt": 1,
+            "trial_spec": payload["spec"],
+            "trial_budget_usd": float(payload["budget_usd"]),
+        }
+        # Beyond its organisation's limit of agents at work, a trial waits like any run (ADR 0379).
+        prepared = await prepared_with_a_place(
+            lambda: execute_on_its_queue(
+                stage_activities.prepare_stage,
+                plan,
+                start_to_close_timeout=timedelta(minutes=5),
+                retry_policy=DEFAULT_RETRY,
+            ),
+            project_id,
         )
         run_id = prepared["run_id"]
-        budget = prepared["stage_input"]["budget"]
-        await execute_on_its_queue(
-            stage_activities.start_run,
-            {"project_id": project_id, "work_item_id": work_item_id, "stage_input": prepared["stage_input"]},
-            start_to_close_timeout=timedelta(minutes=5),
-            retry_policy=DEFAULT_RETRY,
-        )
+        if prepared.get("ended"):  # stopped while it waited: `await_run` reads how it ended
+            budget = {**ENDED_ALREADY, "usd": float(payload["budget_usd"])}
+        else:
+            budget = prepared["stage_input"]["budget"]
+            await execute_on_its_queue(
+                stage_activities.start_run,
+                {
+                    "project_id": project_id,
+                    "work_item_id": work_item_id,
+                    "stage_input": prepared["stage_input"],
+                },
+                start_to_close_timeout=timedelta(minutes=5),
+                retry_policy=DEFAULT_RETRY,
+            )
         awaited = await execute_on_its_queue(
             stage_activities.await_run,
             {"project_id": project_id, "run_id": run_id, "timeout_minutes": int(budget["max_minutes"]) + 10},

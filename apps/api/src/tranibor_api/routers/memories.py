@@ -40,6 +40,7 @@ from ..schemas import (
 )
 from ..services import memory_export
 from ..services.agent_governance import visible_clause
+from ..services.confidential import hidden_slugs
 from ..services.memory_access import (
     can_manage,
     global_adapter,
@@ -131,7 +132,10 @@ async def _used_by(
     return used
 
 
-def _dto(store: MemoryStore, used: dict[tuple[str, str], list[MemoryStoreUser]]) -> MemoryStoreDto:
+def _dto(
+    store: MemoryStore, used: dict[tuple[str, str], list[MemoryStoreUser]], hidden: frozenset[str]
+) -> MemoryStoreDto:
+    """`hidden`: the slugs of `store.projects` the caller may not know of (`confidential.hidden_slugs`)."""
     return MemoryStoreDto(
         slug=store.slug,
         display_name=store.display_name,
@@ -139,7 +143,7 @@ def _dto(store: MemoryStore, used: dict[tuple[str, str], list[MemoryStoreUser]])
         scope=store.scope,
         project=(store.projects[0] if store.scope == "project" and store.projects else None),
         reach=store.reach,
-        projects=list(store.projects or []),
+        projects=[slug for slug in store.projects or [] if slug not in hidden],
         status=store.status,
         created_by=store.created_by,
         created_at=store.created_at,
@@ -198,6 +202,7 @@ async def list_memories(
     _member(principal, org)
     organisation = await organisation_by_slug(session, org)
     query = _matching(select(MemoryStore).where(MemoryStore.org_id == organisation.id), q)
+    hidden = hidden_slugs(principal, org)
     if scope is not None:
         query = query.where(MemoryStore.scope == scope)
 
@@ -205,14 +210,15 @@ async def list_memories(
         return [
             store
             for store in batch
-            if visible_to(principal, org, store) and (project is None or project in (store.projects or []))
+            if visible_to(principal, org, store)
+            and (project is None or project in set(store.projects or []) - hidden)
         ]
 
     stores, meta = await keyset_page(
         session, query, sort=MemoryStore.slug, tiebreak=MemoryStore.id, page=page, descending=False, keep=seen
     )
     used = await _used_by(session, principal, organisation)
-    return MemoryStorePage(items=[_dto(store, used) for store in stores], meta=meta)
+    return MemoryStorePage(items=[_dto(store, used, hidden) for store in stores], meta=meta)
 
 
 @router.post(
@@ -264,14 +270,14 @@ async def create_global_memory(
         scope="global",
         reach=store.reach,
     )
-    return _dto(store, {})
+    return _dto(store, {}, frozenset())
 
 
 @router.get("/orgs/{org}/memories/{slug}", response_model=MemoryStoreDto, operation_id="getMemory")
 async def get_memory(org: str, slug: Slug, session: Db, principal: Me) -> MemoryStoreDto:
     _member(principal, org)
     organisation, store = await _global(session, principal, org, slug)
-    return _dto(store, await _used_by(session, principal, organisation))
+    return _dto(store, await _used_by(session, principal, organisation), hidden_slugs(principal, org))
 
 
 @router.patch("/orgs/{org}/memories/{slug}", response_model=MemoryStoreDto, operation_id="updateMemory")
@@ -282,10 +288,12 @@ async def update_memory(
     organisation, store = await _global(session, principal, org, slug)
     changes = body.model_dump(exclude_unset=True)
     reach = changes.get("reach", store.reach)
-    projects = changes.get("projects", store.projects) or []
-    if reach == "projects" and not projects:
+    # A confidential project the caller was not told of stays in the list: they cannot mean to remove it.
+    untold = set(store.projects or []) & hidden_slugs(principal, org)
+    projects = set(changes.get("projects", store.projects) or []) - untold
+    if reach == "projects" and not projects | untold:
         raise unprocessable("reach `projects` names at least one project")
-    await _known_projects(session, organisation, projects if reach == "projects" else [])
+    await _known_projects(session, organisation, sorted(projects) if reach == "projects" else [])
     for field in ("display_name", "description"):
         if field in changes and (changes[field] is not None or field == "description"):
             setattr(store, field, changes[field])
@@ -293,7 +301,7 @@ async def update_memory(
     if changes.get("status") is not None:
         store.status = changes["status"]
     store.reach = reach
-    store.projects = sorted(set(projects)) if reach == "projects" else []
+    store.projects = sorted(projects | untold) if reach == "projects" else []
     await session.flush()
     await record(
         session,
@@ -304,7 +312,7 @@ async def update_memory(
         target_id=store.id,
         changes=sorted(changes),
     )
-    return _dto(store, await _used_by(session, principal, organisation))
+    return _dto(store, await _used_by(session, principal, organisation), hidden_slugs(principal, org))
 
 
 @router.get(
@@ -466,7 +474,13 @@ async def list_project_memories(
         descending=False,
         keep=reachable,
     )
-    return MemoryStorePage(items=[*implicit, *(_dto(store, used) for store in stores)], meta=meta)
+    return MemoryStorePage(
+        items=[
+            *implicit,
+            *(_dto(store, used, hidden_slugs(ctx.principal, ctx.org_slug)) for store in stores),
+        ],
+        meta=meta,
+    )
 
 
 @router.post(
@@ -514,7 +528,7 @@ async def create_project_memory(ctx: ProjectCtx, body: ProjectMemoryCreate, sess
         scope="project",
         project=ctx.slug,
     )
-    return _dto(store, {})
+    return _dto(store, {}, frozenset())
 
 
 @router.patch(
@@ -561,4 +575,4 @@ async def update_project_memory(
     used: dict[Any, Any] = await _used_by(
         session, ctx.principal, await organisation_by_slug(session, ctx.org_slug)
     )
-    return _dto(store, used)
+    return _dto(store, used, hidden_slugs(ctx.principal, ctx.org_slug))

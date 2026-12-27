@@ -131,6 +131,10 @@ export const fr: Messages = {
   "ask.slash.skill": "compétence", // lang: fr-ok
   "ask.slash.skill.text": "Crée une compétence qui ", // lang: fr-ok
   "ask.mention.all": "Tout", // lang: fr-ok
+  "ask.mention.archived": "archivé", // lang: fr-ok
+  "ask.mention.dismissed": "écarté", // lang: fr-ok
+  "ask.mention.question": "question", // lang: fr-ok
+  "ask.mention.capability": "demande de capacité", // lang: fr-ok
   "ask.mention.kinds": "Filtre", // lang: fr-ok
   "ask.mention.more": "Plus : {kind}", // lang: fr-ok
   "ask.mention.opens": "Peut être ouvert", // lang: fr-ok

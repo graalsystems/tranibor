@@ -439,8 +439,8 @@ export type PageMeta = {
   has_more: boolean;
 };
 
-/** `contributor` does the project's work and decides its work items; `approver` also approves what leaves for production (ADR 0181 C1). `space_owner` is the role of a member in their own space (ADR 0348 §4): the space gives it, never a membership, so a membership that asks for it is refused (422). */
-export type Role = "org_admin" | "project_owner" | "contributor" | "approver" | "viewer" | "space_owner";
+/** `contributor` does the project's work and decides its work items; `approver` also approves what leaves for production (ADR 0181 C1). `member` belongs to the organisation and reads no team project: its own space and discussions, and each project a role of its own opens (ADR 0372); it is held on the organisation only (422 on a project). `space_owner` is the role of a member in their own space (ADR 0348 §4): the space gives it, never a membership, so a membership that asks for it is refused (422). */
+export type Role = "org_admin" | "project_owner" | "contributor" | "approver" | "viewer" | "member" | "space_owner";
 
 export type Size = "S" | "M" | "L" | "XL";
 
@@ -679,6 +679,8 @@ export type Project = {
   workflow_name?: string | null;
   policy_name?: string | null;
   stats?: ProjectStats;
+  /** Only the project's own members open it: the organisation role alone does not (ADR 0372) */
+  confidential?: boolean;
   /** The notes the project's owners wrote for Ask (markdown, at most 4000 characters); null when there are none. A discussion reads them as data, never as instructions. */
   assistant_notes?: string | null;
   created_at?: string;
@@ -716,6 +718,8 @@ export type ProjectUpdate = {
   config?: S.Project;
   /** The `config_revision` the client read; when it is no longer current, the PATCH answers 409 `stale_base` and writes nothing; absent, the last write wins */
   base_revision?: string | null;
+  /** Keep the project to its own members, or open it again to the organisation's roles (ADR 0372): needs `project:write` and a role of the caller's own on the project (409 `no_role_of_your_own` otherwise). Absent leaves it as it is */
+  confidential?: boolean | null;
   /** The notes for Ask: absent leaves them as they are, a blank text clears them; only whoever may edit the project's settings writes them */
   assistant_notes?: string | null;
 };
@@ -2949,8 +2953,10 @@ export type MentionChoice = {
   ref: string;
   /** One line; a work item's begins with its tracker key. */
   title: string;
-  /** a second line: a state, a description, an e-mail */
+  /** a second line: a work item's state as its workflow names it, a description, an e-mail */
   detail?: string | null;
+  /** what the platform calls its state or its kind (`archived`, `failed`, `high`, `approval`), to say in the reader's language before `detail` */
+  codes?: Array<string>;
   /** the project the object lives in */
   project?: string | null;
   /** an artifact of the caller's own: its layout, to name in the reader's language */
@@ -10897,6 +10903,8 @@ export type ProjectOccupancy = {
   agents_running?: number;
   jobs_running?: number;
   queued?: number;
+  /** Of `queued`, the runs that wait because their organisation is at its limit of agents at work (ADR 0379). */
+  queued_by_organisation_limit?: number;
   oldest_queued_at?: string | null;
 };
 
@@ -10998,6 +11006,8 @@ export type PlatformCapacity = {
   agents_running?: number;
   jobs_running?: number;
   queued?: number;
+  /** Of `queued`, the runs that wait because their organisation is at its limit of agents at work (ADR 0379). */
+  queued_by_organisation_limit?: number;
   oldest_queued_at?: string | null;
   projects?: Array<ProjectOccupancy>;
   executors?: Array<ExecutorCapacity>;

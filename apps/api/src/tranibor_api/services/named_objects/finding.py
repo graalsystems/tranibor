@@ -18,7 +18,7 @@ def _named(finding: Finding, origin: WorkItem | None, project: str) -> Named:
         "finding",
         finding.id,
         finding.title,
-        detail=f"{finding.severity} · {finding.status}",
+        codes=(finding.severity, finding.status),
         project=project,
         marks=tuple((origin.restricted_knowledge if origin else None) or ()),
         row=finding,

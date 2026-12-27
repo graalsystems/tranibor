@@ -76,8 +76,9 @@ KIND = "scm"
 
 
 def may_read_code(principal: Principal, org: str, slug: str) -> bool:
-    """Whether the person was added to the project, or administers its organisation."""
-    return f"{org}/{slug}" in principal.project_roles or principal.org_roles.get(org) == Role.ORG_ADMIN
+    """Whether the person was added to the project, or administers it by their role on its organisation: a
+    confidential project is no administrator's (ADR 0372)."""
+    return f"{org}/{slug}" in principal.project_roles or principal.role_for(org, slug) is Role.ORG_ADMIN
 
 
 async def available(ctx: Context) -> bool:

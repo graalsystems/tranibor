@@ -15,6 +15,7 @@ from ...schemas.knowledge import (
     KnowledgeGrants,
     KnowledgeGrantsPut,
 )
+from ...services.confidential import hidden_slugs
 from ...services.organisations import organisation_by_slug
 from ._common import _GRANTS, _base, _checked_grants, _grant_dtos, _load_grants, _member, _require
 from ._router import Slug, router
@@ -30,7 +31,9 @@ async def list_knowledge_grants(org: str, slug: Slug, session: Db, principal: Me
     _member(principal, org)
     base = await _base(session, principal, org, slug)
     _require(principal, org, base, KnowledgeAction.SHARE)
-    return KnowledgeGrants(grants=await _grant_dtos(session, base, await _load_grants(session, base)))
+    untold = hidden_slugs(principal, org)
+    held = await _load_grants(session, base)
+    return KnowledgeGrants(grants=await _grant_dtos(session, base, held, untold=untold))
 
 
 @router.put(
@@ -49,6 +52,9 @@ async def put_knowledge_grants(
     organisation = await organisation_by_slug(session, org)
     wanted = await _checked_grants(session, organisation, body.grants)
     current = {(grant.subject_type, grant.subject): grant for grant in await _load_grants(session, base)}
+    # A grant to a confidential project the caller was not told of is not theirs to remove.
+    for untold_slug in hidden_slugs(principal, org):
+        current.pop(("project", untold_slug), None)
     added = sorted(
         f"{kind}:{subject}={role}"
         for (kind, subject), role in wanted.items()
@@ -91,4 +97,6 @@ async def put_knowledge_grants(
             changed=changed,
         )
     _GRANTS.pop(base, None)
-    return KnowledgeGrants(grants=await _grant_dtos(session, base, await _load_grants(session, base)))
+    untold = hidden_slugs(principal, org)
+    held = await _load_grants(session, base)
+    return KnowledgeGrants(grants=await _grant_dtos(session, base, held, untold=untold))

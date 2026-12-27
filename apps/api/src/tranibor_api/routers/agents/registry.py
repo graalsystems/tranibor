@@ -55,6 +55,7 @@ from ...services.agents import (
     require_complete,
     version_errors,
 )
+from ...services.confidential import ALL_PROJECTS
 from ...services.egress import egress_gate_for_remote_agent
 from ...services.hosted_images import pin_hosted_runtime
 from ...services.hosted_sources import (
@@ -186,7 +187,9 @@ async def create_agent(
     )
     existant = (
         await session.execute(
-            select(Agent.id).where(Agent.org_id == organisation.id, Agent.slug == body.slug)
+            select(Agent.id)
+            .where(Agent.org_id == organisation.id, Agent.slug == body.slug)
+            .execution_options(**ALL_PROJECTS)
         )
     ).first()
     if existant is not None:

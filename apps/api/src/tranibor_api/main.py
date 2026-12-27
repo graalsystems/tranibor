@@ -937,4 +937,5 @@ def main() -> None:
         port=settings.port,
         reload=settings.env == "dev",
         log_config=None,
+        timeout_keep_alive=settings.http_keep_alive_s,
     )

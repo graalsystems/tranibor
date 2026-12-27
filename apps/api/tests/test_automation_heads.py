@@ -129,6 +129,11 @@ async def test_the_last_run_is_the_schedule_s_own_and_says_how_it_ended(
 
     shown = (await _head(client, artifact))["schedule"]
     assert shown["last_run_state"] == "running" and shown["last_run_at"] is not None
+    from tranibor_api.db.models import WorkItem
+
+    await _set(WorkItem, WorkItem.id == item.id, failure={"message": "the start was refused"})
+    assert (await _head(client, artifact))["schedule"]["last_run_state"] == "failed", "nothing moves it"
+    await _set(WorkItem, WorkItem.id == item.id, failure=None)
     await _job(item.id, {"totals.html": ("html", PAGE)})
     await _deliver()
     await _deliver()

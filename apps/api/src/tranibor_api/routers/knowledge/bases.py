@@ -44,7 +44,7 @@ from ...schemas.knowledge import (
     KnowledgeOcrEstimate,
     ProjectKnowledgeBaseCreate,
 )
-from ...services import data_classes
+from ...services import confidential, data_classes
 from ...services.organisations import organisation_by_slug
 from ._common import (
     SourceSync,
@@ -140,9 +140,9 @@ async def create_knowledge_base(
     organisation = await organisation_by_slug(session, org)
     if (
         await session.execute(
-            select(KnowledgeBase.id).where(
-                KnowledgeBase.org_id == organisation.id, KnowledgeBase.slug == body.slug
-            )
+            select(KnowledgeBase.id)
+            .where(KnowledgeBase.org_id == organisation.id, KnowledgeBase.slug == body.slug)
+            .execution_options(**confidential.ALL_PROJECTS)
         )
     ).first():
         raise conflict(f"knowledge base `{body.slug}` already exists")
@@ -197,9 +197,9 @@ async def create_project_knowledge_base(
     organisation = await organisation_by_slug(session, ctx.org_slug)
     if (
         await session.execute(
-            select(KnowledgeBase.id).where(
-                KnowledgeBase.org_id == organisation.id, KnowledgeBase.slug == body.slug
-            )
+            select(KnowledgeBase.id)
+            .where(KnowledgeBase.org_id == organisation.id, KnowledgeBase.slug == body.slug)
+            .execution_options(**confidential.ALL_PROJECTS)
         )
     ).first():
         raise conflict(f"knowledge base `{body.slug}` already exists")
@@ -444,14 +444,16 @@ async def update_knowledge_base(
     if not (widens or archives) or "description" in changes or any(changes.get(f) is not None for f in edits):
         _require(principal, org, base, KnowledgeAction.EDIT)
     scope = changes.get("scope", base.scope)
-    projects = changes.get("projects", base.projects) or []
+    # A confidential project the caller was not told of stays in the list: they cannot mean to remove it.
+    untold = set(base.projects or []) & confidential.hidden_slugs(principal, org)
+    projects = set(changes.get("projects", base.projects) or []) - untold
     groups = changes.get("groups", base.groups) or []
-    if scope == "projects" and not projects:
+    if scope == "projects" and not projects | untold:
         raise unprocessable("scope `projects` names at least one project")
     if scope == "groups" and not groups:
         raise unprocessable("scope `groups` names at least one group")
     await _known_projects(
-        session, await organisation_by_slug(session, org), projects if scope == "projects" else []
+        session, await organisation_by_slug(session, org), sorted(projects) if scope == "projects" else []
     )
     read_backlog = await _change_ocr(session, principal, org, base, changes.get("ocr"))
     new_connector, new_config = await _external_index(session, base, changes, reconfigures)
@@ -465,7 +467,7 @@ async def update_knowledge_base(
         )  # fmt: skip
     base.index_connector, base.index_config = new_connector, new_config
     base.scope = scope
-    base.projects = sorted(set(projects)) if scope == "projects" else []
+    base.projects = sorted(projects | untold) if scope == "projects" else []
     base.groups = sorted(set(groups)) if scope == "groups" else []
     if widens and can_manage(principal, org):
         # An administrator re-scoped it: it is no longer the owning project's to curate. When the

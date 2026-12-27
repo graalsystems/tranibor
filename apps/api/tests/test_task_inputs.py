@@ -698,7 +698,7 @@ async def test_a_confirm_task_is_not_started_by_a_schedule_or_a_poll(monkeypatch
     declared = {"name": "ask", "confirm": "proposal", "delegation": "none", "triggers": [{"kind": "poll"}]}
     row = SimpleNamespace(id="i", org_id="o", status=assistant_tasks.assistants.READY)
     user = SimpleNamespace(id="u", email="u@example.test")
-    organisation = SimpleNamespace(slug="o")
+    organisation = SimpleNamespace(id="o", slug="o")
     sub = SimpleNamespace(org_id="o", installation_id="i", user_id="u", task="ask", delegation_id=None)
 
     class Session:
@@ -720,6 +720,11 @@ async def test_a_confirm_task_is_not_started_by_a_schedule_or_a_poll(monkeypatch
     monkeypatch.setattr(assistant_tasks, "groups_of", nobody)
     # The subscriber's membership is read since #3542; this fake session answers `get` only.
     monkeypatch.setattr(assistant_tasks, "_organisation_role", a_member)
+
+    async def none_confidential(_s: Any, _orgs: Any) -> dict[str, str]:
+        return {}
+
+    monkeypatch.setattr(assistant_tasks.confidential, "marked", none_confidential)
     judged = await assistant_tasks.gate(Session(), sub, assistant_tasks.utcnow())  # type: ignore[arg-type]
     assert judged is not None and judged.refusal is not None and "confirmation" in judged.refusal
     declared["confirm"] = "auto"

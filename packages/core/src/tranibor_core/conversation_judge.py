@@ -90,6 +90,11 @@ def _verdict_in_prose(text: str) -> dict[str, Any] | None:
     return None
 
 
+def _letters(text: str) -> str:
+    """The letters and digits of a criterion: what is left when a judge copies it with a comma more."""
+    return "".join(c for c in text.casefold() if c.isalnum())
+
+
 def parse_scores(content: str, criteria: Sequence[str]) -> dict[str, tuple[float, str]]:
     """The judge's answer, validated: one `(score, reason)` per criterion, or `JudgeError`."""
     text = content.strip()
@@ -107,11 +112,17 @@ def parse_scores(content: str, criteria: Sequence[str]) -> dict[str, tuple[float
     entries = parsed.get("scores") if isinstance(parsed, dict) else None
     if not isinstance(entries, list):
         raise JudgeError("the judge's answer has no `scores` list")
+    # A judge asked to copy a criterion exactly corrects its punctuation now and then, and its verdict was
+    # then thrown away with the case (S63-183). The words must still be the same, and name one criterion only.
+    letters = [_letters(name) for name in criteria]
+    same = {key: name for key, name in zip(letters, criteria, strict=True) if letters.count(key) == 1}
     found: dict[str, tuple[float, str]] = {}
     for entry in entries:
         if not isinstance(entry, dict):
             raise JudgeError("a score of the judge is not an object")
         name, score = entry.get("criterion"), entry.get("score")
+        if isinstance(name, str) and name not in criteria:
+            name = same.get(_letters(name), name)
         if not isinstance(name, str) or name not in criteria:
             raise JudgeError(f"the judge scored a criterion it was not given: {name!r}")
         if name in found:

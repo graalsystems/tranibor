@@ -133,7 +133,16 @@ export function CapacityCard() {
                         )}
                       </TD>
                       <TD align="right">{line.jobs_running ?? 0}</TD>
-                      <TD align="right">{line.queued ?? 0}</TD>
+                      <TD align="right">
+                        {line.queued ?? 0}
+                        {(line.queued_by_organisation_limit ?? 0) > 0 && (
+                          <Badge tone="warn" className="ml-2">
+                            {t("admin.capacity.byOrganisationLimit", {
+                              count: line.queued_by_organisation_limit ?? 0,
+                            })}
+                          </Badge>
+                        )}
+                      </TD>
                       <TD align="right">{duration(waitedSeconds(line.oldest_queued_at, data.read_at))}</TD>
                     </TR>
                   );

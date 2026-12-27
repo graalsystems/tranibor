@@ -40,6 +40,7 @@ from ..freshness import require_fresh_authentication
 from ..rbac import Permission, Principal
 from ..schemas import WorkItemCreate
 from ..schemas.event_proposals import EventProposalDto
+from . import confidential
 from .definitions import active_workflow_named
 from .responsibility import confirming
 from .spaces import capabilities, held_by
@@ -111,6 +112,7 @@ async def _principal(session: AsyncSession, org: Organization, user: User) -> Pr
         org_roles=org_roles,
         project_roles=project_roles,
         spaces=await held_by(session, user, {org.id: org.slug}) if org_roles or project_roles else {},
+        confidential=await confidential.marked(session, {org.id: org.slug}),
         groups=[str(g) for g in (user.groups or [])],
     )
 

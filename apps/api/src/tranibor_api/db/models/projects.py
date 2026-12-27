@@ -17,6 +17,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    false,
     text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -55,6 +56,8 @@ class Project(Base, PkMixin, TimestampMixin):
     config: Mapped[dict[str, Any]] = mapped_column(Json, default=dict)
     status: Mapped[str] = mapped_column(String(32), default="draft", index=True)
     provision_state: Mapped[dict[str, Any]] = mapped_column(Json, default=dict)
+    #: Only the project's own roles open it: an organisation role adds nothing there (ADR 0372).
+    confidential: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     #: The name of the default workflow (ADR 0031): the one for a ticket that names none and that no
     #: routing rule selects. The default belongs to the project, not to a version.
     default_workflow: Mapped[str | None] = mapped_column(String(64), nullable=True)

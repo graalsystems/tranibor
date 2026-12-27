@@ -1,6 +1,7 @@
 [
   "accept_pending_facts",
   "action_state",
+  "ask_for_a_place",
   "await_run",
   "awaited_actions",
   "build_hosted_image",

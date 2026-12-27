@@ -22,6 +22,13 @@ without a retry, and the reason is what the work item shows: it must say what to
 raises ANYTHING ELSE is not a refusal, it is a failure; it goes up as it is and the activity is
 retried, rather than passing for a decision.
 
+**A limit is not a refusal** (ADR 0379). An extension that bounds how many agents of an organisation work at
+the same time declares the number, not a check: `declare_concurrency_limit(name, limit)`, where `limit`
+answers for an organisation's slug. A refusal is final (the work item is marked dead); a run beyond a limit
+WAITS and starts when a place frees up. The core counts, orders and serialises
+(`tranibor_orchestrator.activities.agent_places`): the extension only says how many. A check that refuses
+because "too many run now" destroys work, and must become a limit.
+
 The French names this module had before 0.21 (`declarer_une_admission`, `AdmissionRefusee`...) were
 removed in 0.24.0 (S45-49).
 """
@@ -59,7 +66,11 @@ class AdmissionRefused(Exception):  # noqa: N818 - "refused" says what it is: a 
 
 AdmissionCheck = Callable[[RunRequest], Awaitable[None] | None]
 
+#: How many agents of an organisation (its slug) may work at the same time; `None`: this source sets no limit.
+LimitSource = Callable[[str], Awaitable[int | None] | int | None]
+
 _CHECKS: dict[str, AdmissionCheck] = {}
+_LIMITS: dict[str, LimitSource] = {}
 
 
 def declare_admission(name: str, check: AdmissionCheck) -> None:
@@ -88,6 +99,30 @@ async def check(request: RunRequest) -> None:
             raise AdmissionRefused(f"{name} : {refusal}") from refusal
 
 
+def declare_concurrency_limit(name: str, limit: LimitSource) -> None:
+    """Called by an extension when it loads: how many agents of an organisation may work at the same time
+    (ADR 0379). The core declares none. Asked again each time a run looks for a place, so a limit raised,
+    lowered or removed counts from the next look. Named, so that a second load replaces it."""
+    if not callable(limit):
+        raise TypeError(f"concurrency limit “{name}”: a callable is expected")
+    _LIMITS[name] = limit
+
+
+async def concurrency_limit(org: str) -> int | None:
+    """The organisation's limit: the smallest one declared for it, `None` when none is. A negative answer is
+    0 (no agent starts until it is raised). A source that raises is an outage, not a limit: it goes up as it
+    is, and the activity that asked is retried."""
+    smallest: int | None = None
+    for source in _LIMITS.values():
+        answer = source(org)
+        limit = await answer if inspect.isawaitable(answer) else answer
+        if limit is not None:
+            bounded = max(0, int(limit))
+            smallest = bounded if smallest is None else min(smallest, bounded)
+    return smallest
+
+
 def reset() -> None:
-    """For tests: no admission declared."""
+    """For tests: no admission and no limit declared."""
     _CHECKS.clear()
+    _LIMITS.clear()

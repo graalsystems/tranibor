@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import logging
+import re
 import sys
 from typing import Any
 
@@ -36,13 +37,34 @@ def redact_known_secrets(_logger: Any, _method: str, event_dict: dict[str, Any])
 SERVER_LOGGERS = ("uvicorn.access", "uvicorn.error")
 
 
+#: The query of an address a provider sends a browser back to: every `…/callback`, and the GitHub App's
+#: `…/github/setup`. As it was sent, or percent-encoded inside another address (a person who is not signed in
+#: goes through `/auth/login?redirect_to=…`).
+_SIGN_IN_RETURN = re.compile(r"""(?i)(?:/|%2f)(?:callback|github(?:/|%2f)setup)(?:\?|%3f)[^\s"'<>]+""")
+#: What such a query proves: the one-time code, and the `state` that ties it to the browser that asked.
+_RETURN_PROOF = re.compile(r"(?i)([?&](?:code|state)=)[^&]+")
+_ENCODED_RETURN_PROOF = re.compile(r"(?i)((?:%3f|%26)(?:code|state)%3d)(?:(?!%26)[^&])+")
+
+
+def scrub_sign_in_returns(text: str) -> str:
+    """`text` without the `code` and `state` of the sign-in returns it holds. By address and not by name: a
+    list filtered by `?state=blocked` stays readable."""
+    from tranibor_core.redaction import REDACTED
+
+    def masked(found: re.Match[str]) -> str:
+        query = _RETURN_PROOF.sub(rf"\g<1>{REDACTED}", found.group(0))
+        return _ENCODED_RETURN_PROOF.sub(rf"\g<1>{REDACTED}", query)
+
+    return _SIGN_IN_RETURN.sub(masked, text)
+
+
 def scrub_text(text: str) -> str:
     """`text` without a subscription token (ADR 0264), a secret this process resolved (ADR 0058), a known
-    token shape or the value of a secret-named parameter (`?token=…`)."""
+    token shape, the value of a secret-named parameter (`?token=…`) or what a sign-in return proves."""
     from tranibor_core.redaction import redact
     from tranibor_core.subscription_credentials import scrub
 
-    return redact_page_addresses(redact(scrub(text)[0]))
+    return redact_page_addresses(scrub_sign_in_returns(redact(scrub(text)[0])))
 
 
 class ScrubServerRecords(logging.Filter):

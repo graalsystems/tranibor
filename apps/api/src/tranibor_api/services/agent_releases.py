@@ -45,6 +45,7 @@ from .agent_evals import evaluate, suite_for
 from .agent_governance import PERSONAL, is_admin
 from .agent_live_evals import latest_finished
 from .agent_social import notify
+from .confidential import unfiltered
 from .conversation_gate import conversation_check, suites_would_play
 from .hosted_builds import build_row, ensure_build, names_key, zip_build_key
 
@@ -400,7 +401,8 @@ async def _candidate_gate_checks(
     ]
     if not needs_candidate:
         return checks
-    stats = await candidate_stats(session, agent) if is_candidate else None
+    async with unfiltered(session):  # a gate counts every run, a confidential project's too
+        stats = await candidate_stats(session, agent) if is_candidate else None
     if gates.min_candidate_runs > 0:
         runs = stats.runs if stats else 0
         checks.append(

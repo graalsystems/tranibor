@@ -47,6 +47,7 @@ from .security import (
     verify_egress_token,
     verify_run_token,
 )
+from .services import confidential
 from .services.org_groups import groups_of
 from .services.spaces import is_space
 from .services.spaces import owned_by as spaces_owned_by
@@ -160,10 +161,12 @@ async def _principal_from_user(session: AsyncSession, user: User, *, narrow: boo
     # The person's own space in each organisation they are a member of, where they hold `space_owner` (ADR
     # 0348 §4): from the spaces module, never from a membership row. A machine account has none.
     owned = {} if user.is_service else await spaces_owned_by(session, user.id, member_of)
+    confidential_projects = await confidential.marked(session, member_of)
     principal = Principal(
         user_id=user.id,
         email=user.email,
         display_name=user.display_name,
+        confidential=confidential_projects,
         # A machine account (ADR 0131) is never a person: every gate that asks for one refuses it.
         kind="machine" if user.is_service else "user",
         org_roles=org_roles,
@@ -238,7 +241,7 @@ async def current_principal(
     if authorization and authorization.lower().startswith("bearer "):
         raw = authorization.split(" ", 1)[1].strip()
         if raw.startswith(SURFACE_PREFIX):
-            return await _surface_principal(request, session, settings, raw)
+            return _reading(request, session, await _surface_principal(request, session, settings, raw))
         token = (
             await session.execute(select(ApiToken).where(ApiToken.hash == hash_api_token(raw)))
         ).scalar_one_or_none()
@@ -267,11 +270,11 @@ async def current_principal(
         principal.kind = "user"
         principal.credential = "api_token"
         _came_through(session, user, API)
-        return principal
+        return _reading(request, session, principal)
 
     frame = read_header(request.headers, embed_frame.HEADER_NAME)
     if frame:
-        return await _frame_principal(request, session, settings, frame)
+        return _reading(request, session, await _frame_principal(request, session, settings, frame))
 
     # On a personal installation, the cookie of the request's door, issued for that door (ADR 0242 §5).
     payload = read_session_cookie(request, settings)
@@ -294,6 +297,14 @@ async def current_principal(
     door = payload.get("door")
     principal.door = door if isinstance(door, str) else None
     _came_through(session, user, CONSOLE)
+    return _reading(request, session, principal)
+
+
+def _reading(request: HTTPConnection, session: AsyncSession, principal: Principal) -> Principal:
+    """A request leaves out the confidential projects its principal has no role on, whatever it lists and
+    whatever its method (ADR 0372 §4), but the few that maintain every project (`confidential.MAINTAINS`)."""
+    route = getattr(request.scope.get("route"), "path", None)
+    confidential.read_as(session, principal, request.scope.get("method", "GET"), route)
     return principal
 
 
@@ -417,6 +428,7 @@ async def principal_of_session(session: AsyncSession, user_id: str, sid: str) ->
     await _validate_session(session, user, {"sub": user.id, "iat": issued, "sid": sid})
     principal = await _principal_from_user(session, user)
     principal.session_id = sid
+    confidential.arm(session, principal)
     return principal
 
 
@@ -568,10 +580,11 @@ async def _project_context(
         # danger zone mean nothing there. Answered like a project that does not exist, owner included.
         raise not_found("Project", id)
     if principal.role_for(org_slug, project.slug) is None:
-        # No role at all on it, nor on its organisation: the project does not exist for this caller. A 403
-        # naming `org/slug` told whoever held an id (a log, a shared link) that it was a project of another
-        # organisation, and which. Row-level security hides it the same way on PostgreSQL; this holds on
-        # every backend, and for a bare slug or `org/slug` that resolved to another organisation's project.
+        # No role at all on it, nor one of its organisation that reaches it (ADR 0372): the project does not
+        # exist for this caller. A 403 naming `org/slug` told whoever held an id (a log, a shared link) that
+        # it was a project of another organisation, and which. Row-level security hides it the same way on
+        # PostgreSQL; this holds on every backend, and for a bare slug or `org/slug` that resolved to
+        # another organisation's project.
         raise not_found("Project", id)
     context.require(Permission.PROJECT_READ)
     bind(project=f"{org_slug}/{project.slug}")
