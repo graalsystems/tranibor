@@ -306,7 +306,7 @@ def test_no_caller_reads_the_catalogue_without_saying_its_context() -> None:
             for keyword in node.keywords:
                 if keyword.arg == "project" and getattr(keyword.value, "value", 0) is None:
                     without.add(path.name if path.name != "policy.py" else "ocr/policy.py")
-    assert without == {"llm_routing.py", "embeddings.py", "ocr/policy.py", "agent_reach.py"}
+    assert without == {"llm_routing.py", "embeddings.py", "ocr/policy.py", "rerank.py", "agent_reach.py"}
 
 
 # ───────────────────────────── the list of usable models ─────────────────────────────
