@@ -498,6 +498,8 @@ function Settings({
     per_installation_month_usd:
       budget.per_installation_month_usd?.toString() ?? "",
   });
+  const reducing = assistant.policy_overrides?.cheaper_model_near_cap === true;
+  const [cheaper, setCheaper] = useState(reducing);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   async function save() {
@@ -514,7 +516,12 @@ function Settings({
         audience_groups: audience,
         owner_groups: owners,
         channel,
-        policy_overrides: { ...assistant.policy_overrides, budget: limits },
+        policy_overrides: {
+          ...assistant.policy_overrides,
+          budget: limits,
+          // Written when it changes: an installation that never asked keeps no setting.
+          ...(cheaper === reducing ? {} : { cheaper_model_near_cap: cheaper }),
+        },
       });
       await client.invalidateQueries({ queryKey: ["installation", org, slug] });
       setSaved(true);
@@ -606,6 +613,20 @@ function Settings({
             </Field>
           ))}
         </div>
+        <label className="flex items-start gap-2 text-sm text-ink">
+          <input
+            type="checkbox"
+            className="mt-1"
+            checked={cheaper}
+            onChange={(e) => setCheaper(e.target.checked)}
+          />
+          <span>
+            {t("assistants.detail.cheaperNearCap")}
+            <span className="block text-xs text-ink-muted">
+              {t("assistants.detail.cheaperNearCapHint")}
+            </span>
+          </span>
+        </label>
         {error && <ErrorNote>{error}</ErrorNote>}
         {saved && (
           <p className="text-sm text-ink-muted">

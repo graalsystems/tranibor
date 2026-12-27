@@ -33,6 +33,7 @@ from .assistant_sources import needs_for
 from .budgets import DEFAULT_FLOOR_USD
 from .conversation_scope import resolve_scope
 from .conversations import DEFAULT_CONVERSATION_USD, conversation_cap, open_conversation
+from .model_reduction import near_cap
 
 
 async def audience_installation(
@@ -192,7 +193,11 @@ async def conversation_budget(session: AsyncSession, record: AgentSessionRecord)
     # A month that is spent refuses the turn whatever the discussion's cap: extending would change nothing.
     month_left = None if month_cap is None or month_spent is None else month_cap - month_spent
     extendable = step >= DEFAULT_FLOOR_USD and (month_left is None or month_left >= DEFAULT_FLOOR_USD)
+    # Said only while it holds: a month turned over, or the setting switched off, and the next turn is back.
+    reduced = record.reduced_from is not None and await near_cap(session, record.installation_id)
     return ConversationBudget(
+        reduced_model=record.model if reduced else None,
+        reduced_from=record.reduced_from if reduced else None,
         conversation_spent_usd=record.cost_usd,
         conversation_cap_usd=cap,
         month_spent_usd=month_spent,

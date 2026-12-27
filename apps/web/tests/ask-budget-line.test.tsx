@@ -66,6 +66,17 @@ describe("the budget line (S102-28)", () => {
     expect(screen.queryByTestId("budget-line")).not.toBeInTheDocument();
   });
 
+  it("says which model answers and instead of which, when the month moved the discussion (ADR 0389)", () => {
+    const reduced = { ...relaxed, reduced_model: "small-1", reduced_from: "large-1" };
+    const { unmount } = wrap(<BudgetLine budget={reduced} labelOf={(name) => name.toUpperCase()} />);
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "This assistant is near its budget for the month: answers now come from SMALL-1 instead of LARGE-1.",
+    );
+    unmount();
+    wrap(<BudgetLine budget={reduced} />);
+    expect(screen.getByRole("status")).toHaveTextContent("answers now come from small-1 instead of large-1");
+  });
+
   it("warns from 80 % of the discussion's cap: extend it", () => {
     expect(budgetWarnings({ ...relaxed, conversation_spent_usd: 3.99 })).toEqual([]);
     wrap(<BudgetLine budget={{ ...relaxed, conversation_spent_usd: 4 }} />);
