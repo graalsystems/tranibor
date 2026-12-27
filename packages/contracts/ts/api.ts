@@ -3268,6 +3268,10 @@ export type ConversationBudget = {
   month_cap_usd?: number | null;
   /** S102-29: what `POST /me/conversations/{conversation_id}/extend` would add to the discussion's cap; null when the person's month is spent, which extending would not change. */
   extension_usd?: number | null;
+  /** ADR 0389: the cheaper model this discussion answers with, because its installation's month is nearly spent and the installation asks for it. Left out otherwise. */
+  reduced_model?: string;
+  /** ADR 0389: the model the discussion goes back to once that no longer holds. Left out otherwise. */
+  reduced_from?: string;
 };
 
 export type ConversationExtend = {
