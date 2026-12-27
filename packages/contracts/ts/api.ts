@@ -3988,6 +3988,22 @@ export type AgentPromotionRequestList = {
   items: Array<AgentPromotionRequest>;
 };
 
+export type AgentRead = {
+  at: string;
+  /** the reader's address; empty when their account is gone */
+  reader?: string | null;
+  /** what was read: definition, version, source_file, access, export, evaluations, capability_requests, feedback_candidates or permission_trial */
+  read: string;
+  version?: number | null;
+  path?: string | null;
+};
+
+export type AgentReadList = {
+  items: Array<AgentRead>;
+  /** older reads exist; the organisation's audit log holds them */
+  more?: boolean;
+};
+
 export type AgentDraftRequest = {
   display_name: string;
   /** what the agent is for; data for the drafting model */
@@ -12596,6 +12612,7 @@ export interface Operations {
   listAgentMetrics: { method: "GET"; path: "/orgs/{org}/agent-metrics"; body: never; response: AgentMetricsSummaryPage };
   listAgentNotifications: { method: "GET"; path: "/orgs/{org}/agent-notifications"; body: never; response: AgentNotificationList };
   listAgentPromotionRequests: { method: "GET"; path: "/orgs/{org}/agent-promotion-requests"; body: never; response: AgentPromotionRequestList };
+  listAgentReads: { method: "GET"; path: "/orgs/{org}/agents/{slug}/reads"; body: never; response: AgentReadList };
   listAgentReleases: { method: "GET"; path: "/orgs/{org}/agents/{slug}/releases"; body: never; response: AgentReleasePage };
   listAgentRuns: { method: "GET"; path: "/orgs/{org}/agents/{slug}/runs"; body: never; response: AgentRunPage };
   listAgentSessionTools: { method: "GET"; path: "/internal/agent-sessions/{id}/tools"; body: never; response: AgentSessionTools };
