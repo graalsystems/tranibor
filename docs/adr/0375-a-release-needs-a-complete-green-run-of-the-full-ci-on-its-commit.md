@@ -1,6 +1,6 @@
 # ADR 0375 — A release needs a complete green run of the full CI on its commit
 
-- **Status**: proposed, 2026-12-24
+- **Status**: accepted, 2026-12-27 (proposed 2026-12-24)
 
 ## Context
 

@@ -14,10 +14,13 @@ A push to `main` does not count: it runs only the jobs its paths call for.
        git push origin $sha:refs/heads/release/X.Y.Z
        gh workflow run ci.yml --ref release/X.Y.Z
 
-3. Once it is green, check, then tag:
+3. Once it is green, tag that commit. The release checks the run itself before it builds anything:
 
-       python3 tools/release_gate.py check vX.Y.Z --repository <owner>/<repository>   # after the tag is pushed
        git tag -a vX.Y.Z -m "vX.Y.Z" $sha && git push origin vX.Y.Z
+
+   The same check can be run by hand on any pushed tag:
+
+       python3 tools/release_gate.py check vX.Y.Z --repository <owner>/<repository>
 
 A scheduled full run that happened to be on the tag's commit counts too.
 
