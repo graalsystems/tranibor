@@ -29,6 +29,17 @@ def test_the_docs_stage_keeps_the_markdown_of_docs_site() -> None:
     assert "cp --parents" in stage, "the tree is kept: the slugs come from the paths"
 
 
+def test_the_docs_stage_writes_the_console_s_names_where_the_door_reads_them() -> None:
+    from tranibor_api.mcp.docs import CONSOLE_NAMES
+
+    stage = _stages(DOCKERFILE.read_text(encoding="utf-8"))["docs"]
+    for path in re.findall(r"^COPY\s+(\S+)\s", stage, re.M):
+        assert (ROOT / path).exists(), path
+    assert re.search(
+        rf"console_names\.py .*--catalogues /src/i18n --out /out/{re.escape(CONSOLE_NAMES)}", stage
+    )
+
+
 def test_the_api_target_copies_it_where_the_setting_points() -> None:
     from tranibor_api.config import Settings
 

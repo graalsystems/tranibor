@@ -99,6 +99,15 @@ a skill of this". Ask shows a card with the whole text and when it will be used.
 To write, change or share one yourself, see
 [A skill for a project, or for you](../build/skills.md#a-skill-for-a-project-or-for-you).
 
+### Ask how Tranibor works
+
+Ask the assistant how to do something in Tranibor, or what one of its words means. It searches the documentation of the
+version your organisation runs, reads the page, and cites it with a link. The documentation is in English; ask in your
+own language, and the answer comes in that language.
+
+The documentation says how Tranibor works, not how your organisation set it up. If no page covers your question, the
+assistant should say so.
+
 ### Citations
 
 The assistant is asked to cite what it uses from its knowledge. The badges under an answer name the
