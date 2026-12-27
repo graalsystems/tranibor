@@ -85,3 +85,43 @@ async def _install_notes(client: AsyncClient) -> None:
         f"{ORG}/plugins/install", json={"source": "offline", "name": "notes", "version": "1.0.0"}
     )
     assert installed.status_code == 201, installed.text
+
+
+async def _agent(client: AsyncClient, entries: list[dict[str, Any]]) -> None:
+    created = await client.post(
+        f"{ORG}/agents",
+        json={"slug": "rangeur", "display_name": "Rangeur", "spec": {"mcp_servers": entries}},
+    )
+    assert created.status_code == 201, created.text
+
+
+async def _run(project: dict[str, Any]) -> tuple[str, dict[str, str]]:
+    from tranibor_api.db.models import Run, WorkItem
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.security import mint_run_token
+
+    async with session_scope() as session:
+        item = WorkItem(project_id=project["id"], tracker_key="northwind/x#1", title="T", state="ready")
+        session.add(item)
+        await session.flush()
+        session.add(
+            Run(
+                id="run-profile-1",
+                work_item_id=item.id,
+                project_id=project["id"],
+                stage_role="plan",
+                transition_id="t-plan",
+                status="running",
+                agent_slug="rangeur",
+                agent_version=1,
+            )
+        )
+    token = mint_run_token(
+        "run-profile-1", project_slug="billing-api", work_item_key="northwind/x#1", ttl_minutes=30
+    )
+    return "/api/v1/internal/runs/run-profile-1/tools", {"Authorization": f"Bearer {token}"}
+
+
+async def _names(client: AsyncClient, base: str, headers: dict[str, str]) -> list[str]:
+    listed = (await client.get(base, headers=headers)).json()["tools"]
+    return sorted(o["name"] for o in listed if o["name"] != "web_fetch")

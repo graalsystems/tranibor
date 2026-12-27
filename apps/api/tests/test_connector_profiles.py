@@ -18,8 +18,7 @@ import yaml
 from httpx import AsyncClient
 
 from .agent_scopes_kit import add_member, as_user
-from .kits.broker_profile import FIXTURES, ORG, PROFILE, _install_notes
-from .test_broker_profile import _agent, _names, _run
+from .kits.broker_profile import FIXTURES, ORG, PROFILE, _agent, _install_notes, _names, _run
 
 NAME = "shelf-remote"
 UPKEEP = "notes/upkeep@1"
