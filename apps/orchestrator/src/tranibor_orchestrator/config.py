@@ -242,10 +242,13 @@ class OrchestratorSettings(BaseSettings):
     reconcile_interval_seconds: int = 60
     #: How much one worker process takes on at once (S80-07a). The first was a literal in
     #: `worker.py`, the others the Temporal SDK's silent defaults; the defaults are those same values,
-    #: so a deployment that sets nothing behaves as before. An executor activity holds a run's stage
-    #: for its whole length: 20 activities x 2 executor replicas is the ~40 simultaneous runs of a
-    #: default install. `TRANIBOR_WORKER_MAX_CONCURRENT_ACTIVITIES`, and so on.
+    #: so a deployment that sets nothing behaves as before.
+    #: `TRANIBOR_WORKER_MAX_CONCURRENT_ACTIVITIES`, and so on.
     worker_max_concurrent_activities: int = Field(default=20, ge=1)
+    #: The runs one `executor` process follows at once, waiting or at work, on the queue of the waits
+    #: (ADR 0371): apart from the activities above, which prepare, start, stop and close the runs. A run
+    #: followed is a coroutine and a small read of its row, every second at work, every five in the queue.
+    worker_max_concurrent_waits: int = Field(default=200, ge=1)
     worker_max_concurrent_workflow_tasks: int = Field(default=100, ge=1)
     worker_max_concurrent_local_activities: int = Field(default=100, ge=1)
     #: Workflows kept in the worker's sticky cache; `0` turns the cache off.

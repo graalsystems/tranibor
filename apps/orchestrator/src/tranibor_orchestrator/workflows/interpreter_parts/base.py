@@ -146,7 +146,9 @@ class InterpreterBase:
             self, params: InterpreterInput, engine: WorkflowEngine, transition: Any, error: ActivityError
         ) -> Any: ...
 
-        async def _resume_suspension(self, params: InterpreterInput, key: str) -> tuple[str, Any] | None: ...
+        async def _resume_suspension(
+            self, params: InterpreterInput, key: str
+        ) -> tuple[str, dict[str, Any]] | None: ...
 
         async def _request_scope_change(
             self, params: InterpreterInput, transition: Any, request: Any

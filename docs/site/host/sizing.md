@@ -62,8 +62,9 @@ Two settings bound it, and N must fit under both:
 
 - `tranibor-orchestrator.runner.maxActive`: the runs started at once per namespace; past it, a run
   waits without a pod (0, the default, is no ceiling: set it to N);
-- what the `executor` workers hold: `concurrency.activities` (20) times the `executor` replicas, so
-  40 with the default values and 60 with `values/prod.yaml`. Above that, add `executor` replicas.
+- what the `executor` workers follow: `concurrency.waits` (200) times the `executor` replicas, so
+  400 with the default values. The runs that wait for a slot count too. Above about 100 runs at work
+  per replica, add `executor` replicas: following them takes a good part of a pod's CPU.
 
 `maxActiveJobs` bounds the `job` steps apart (a command, no model), and `maxActivePerProject` keeps
 one project from taking every slot: set it to a fraction of N (8 of 20, for example).

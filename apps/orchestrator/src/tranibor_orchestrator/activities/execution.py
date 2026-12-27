@@ -65,7 +65,7 @@ from tranibor_core.subscription_stop import disowned
 
 from ..config import get_settings
 from ..gitops import PRIVATE_RANGES
-from .base import db, project_bundle, without_secrets
+from .base import db, followed_on_its_queue, project_bundle, without_secrets
 from .outcome import close_run_spend
 from .placement import JOB_BACKEND, on_a_lent_subscription, placed_mode, placed_on_a_runner, start_facts
 from .remote import mint_remote_token
@@ -398,6 +398,7 @@ async def start_run(payload: dict[str, Any]) -> dict[str, Any]:
                 # gives the wait its queue bound on this answer too.
                 "queued": run.status == "queued",
                 "capabilities": capabilities,
+                **followed_on_its_queue(),
             }
         try:
             # Before any token is minted or anything is sent to the executor: a policy whose runtime the
@@ -565,6 +566,7 @@ async def start_run(payload: dict[str, Any]) -> dict[str, Any]:
             "reused": False,
             "queued": in_queue,
             "capabilities": capabilities,
+            **followed_on_its_queue(),
         }
 
 
@@ -903,8 +905,9 @@ async def _await_run(payload: dict[str, Any]) -> dict[str, Any]:
         # Between two polls of the executor, the run's result is looked for every second: the runner posts it
         # before its pod ends, and a 60 s poll made a work item wait half a minute, at the median, for an
         # outcome already written (S101-03, ADR 0328).
-        slept = await _until_a_result(run_id, interval, settings.run_result_poll_seconds)
-        if status.state == "pending" and not has_run:
+        waits = status.state == "pending" and not has_run
+        slept = await _until_a_result(run_id, interval, _result_pace(settings.run_result_poll_seconds, waits))
+        if waits:
             in_queue += slept
             if in_queue > queue_max:
                 never_admitted = StageResult(
@@ -941,6 +944,17 @@ async def _image_wait(project_id: str, ref: ExecRef) -> str | None:
     except Exception as error:
         logger.warning("run.image_wait_unread", run_id=ref.run_id, error=str(error)[:300])
         return None
+
+
+#: How often the row of a run still in the queue is read, in seconds (ADR 0371). Two hundred waits read every
+#: second took close to half a core of their worker.
+QUEUED_RESULT_POLL_S = 5.0
+
+
+def _result_pace(at_work: float, waits: bool) -> float:
+    """How often a run's result is looked for: less often while it waits in the queue, where only a person's
+    stop writes one, or a run that started since the last poll of its executor. 0 stays 0: no read."""
+    return max(at_work, QUEUED_RESULT_POLL_S) if waits and at_work > 0 else at_work
 
 
 async def _until_a_result(run_id: str, interval: float, every: float) -> float:
