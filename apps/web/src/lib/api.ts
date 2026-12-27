@@ -1764,6 +1764,9 @@ export const api = {
   /** One page of the skill library by slug (ADR 0206); `q` matches the slug or the description. */
   skillsPage: (org: string, params: PageParams = {}) =>
     request<SkillPage>(`/orgs/${org}/skills${pageQuery(params)}`),
+  /** Archived, a skill is kept and offered to nobody (S109-13). */
+  updateSkill: (org: string, slug: string, status: "active" | "archived") =>
+    request<Skill>(`/orgs/${org}/skills/${slug}`, { method: "PATCH", body: JSON.stringify({ status }) }),
   /** The whole library, every page: for the screens that resolve skills by name. */
   skills: (org: string) =>
     everyRow((cursor) =>

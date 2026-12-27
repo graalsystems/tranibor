@@ -8,7 +8,9 @@ import { useState } from "react";
 import { UpdateCheck, VersionGate } from "@/components/skills/gate";
 import { SkillPreview, SkillRaw } from "@/components/skills/skill-contents";
 import {
+  Badge,
   Breadcrumbs,
+  Button,
   Card,
   Empty,
   ErrorNote,
@@ -20,6 +22,7 @@ import { OrgPageHeader } from "@/components/org-page-header";
 import { api } from "@/lib/api";
 import { relative } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
+import { isOrgAdmin } from "@/lib/plugins";
 import { useSession } from "@/lib/session";
 
 /**
@@ -45,8 +48,23 @@ export function SkillView({ slug }: { slug: string }) {
   });
   const [picked, setPicked] = useState<string | null>(null);
   const [mode, setMode] = useState<"preview" | "raw">("preview");
+  const [refused, setRefused] = useState<string | null>(null);
   if (skill.error) return <ErrorNote>{String(skill.error)}</ErrorNote>;
   if (!skill.data) return <Empty>{t("agents.skill.reading")}</Empty>;
+  const archived = skill.data.status === "archived";
+
+  async function setStatus(status: "active" | "archived") {
+    setRefused(null);
+    try {
+      client.setQueryData(["skill", org, slug], await api.updateSkill(org, slug, status));
+      // The library, and what `/` offers.
+      await client.invalidateQueries({ queryKey: ["skills", org] });
+      await client.invalidateQueries({ queryKey: ["usable-skills", org] });
+    } catch (cause) {
+      setRefused(cause instanceof Error ? cause.message : String(cause));
+    }
+  }
+
   return (
     <div className="space-y-6">
       <Breadcrumbs
@@ -59,7 +77,23 @@ export function SkillView({ slug }: { slug: string }) {
         title={<span data-verbatim>{skill.data.slug}</span>}
         eyebrow={`${t("agents.definition.version")} ${skill.data.latest_version}`}
         description={skill.data.description || undefined}
+        actions={
+          isOrgAdmin(me, org) ? (
+            <Button onClick={() => void setStatus(archived ? "active" : "archived")}>
+              {t(archived ? "agents.own.restore" : "agents.own.archive")}
+            </Button>
+          ) : undefined
+        }
       />
+      {archived && (
+        <p className="flex flex-wrap items-center gap-2 text-sm text-ink-muted">
+          <Badge tone="neutral" dot={false}>
+            {t("agents.own.archived")}
+          </Badge>
+          {t("agents.skill.archivedNote")}
+        </p>
+      )}
+      {refused && <ErrorNote>{refused}</ErrorNote>}
       {version.data && (
         <Card
           title={t("agents.skill.gateOf", { version: version.data.version })}
