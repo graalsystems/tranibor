@@ -15,6 +15,7 @@ DECISION_REMINDER: Final = "work_item.decision_reminder"
 FINDING_RECORDED: Final = "finding.recorded"
 FINDING_FALSE_POSITIVES: Final = "finding.false_positives"
 AGENT_BUDGET: Final = "agent.budget"
+ASSISTANT_BUDGET: Final = "assistant.budget"
 MEMORY_REPORT: Final = "memory.report"
 MODEL_ZERO_SPEND: Final = "model.zero_spend"
 
@@ -53,5 +54,6 @@ declare_notice_event(DECISION_REMINDER, "A decision is still waiting")
 declare_notice_event(FINDING_RECORDED, "An agent recorded a finding")
 declare_notice_event(FINDING_FALSE_POSITIVES, "Too many findings are judged irrelevant")
 declare_notice_event(AGENT_BUDGET, "An agent nears or reaches its monthly budget", "organisation")
+declare_notice_event(ASSISTANT_BUDGET, "An assistant nears or reaches its monthly budget", "organisation")
 declare_notice_event(MEMORY_REPORT, "The weekly report on the memory", "organisation")
 declare_notice_event(MODEL_ZERO_SPEND, "A paid model's calls were counted at no cost", "organisation")

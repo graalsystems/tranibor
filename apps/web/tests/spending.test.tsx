@@ -78,10 +78,10 @@ describe("the chart reads in the organisation's currency", () => {
 describe("a budget alert, in a sentence (S29-04)", () => {
   it("names whose budget, how far, and how much of how much", () => {
     expect(
-      phraseDeBudget({ scope: "project", subject: "billing-api", threshold: 80, spent_usd: 121.4, budget_usd: 150 }),
+      phraseDeBudget({ scope: "project", period: "day", subject: "billing-api", threshold: 80, spent_usd: 121.4, budget_usd: 150 }),
     ).toBe("Project billing-api has spent 80 % of its daily budget: $121.40 of $150.00 today.");
     expect(
-      phraseDeBudget({ scope: "agent", subject: "coordinator", threshold: 100, spent_usd: 20.3, budget_usd: 20 }),
+      phraseDeBudget({ scope: "agent", period: "day", subject: "coordinator", threshold: 100, spent_usd: 20.3, budget_usd: 20 }),
     ).toBe("Agent coordinator has spent its whole daily budget: $20.30 of $20.00 today.");
   });
 });

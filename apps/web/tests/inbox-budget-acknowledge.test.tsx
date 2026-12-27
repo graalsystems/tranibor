@@ -40,6 +40,18 @@ vi.mock("@/lib/api", async (importOriginal) => {
           status: "open",
           can_acknowledge: false,
         },
+        {
+          id: "b3",
+          scope: "installation",
+          subject: "ask",
+          period: "month",
+          period_key: "2026-10",
+          threshold: 80,
+          spent_usd: 410,
+          budget_usd: 500,
+          status: "open",
+          can_acknowledge: true,
+        },
       ] }),
       acknowledgeBudgetAlert,
     },
@@ -55,6 +67,14 @@ function view() {
 }
 
 describe("acknowledging a budget alert (decision of 2026-10-16)", () => {
+  it("names an assistant's month, not a day, and leads to the assistant", async () => {
+    view();
+    fireEvent.click(await screen.findByTestId("entry-budget:b3"));
+    const item = screen.getByTestId("budget-b3");
+    expect(item).toHaveTextContent("Assistant ask has spent 80 % of its monthly budget: $410.00 of $500.00 this month.");
+    expect(within(item).getByRole("link", { name: "The assistant" })).toHaveAttribute("href", "/assistants/manage/ask");
+  });
+
   it("offers the gesture only on the alerts the person may acknowledge, and says who can on the others", async () => {
     view();
     // The first alert is shown: its owner may acknowledge it.

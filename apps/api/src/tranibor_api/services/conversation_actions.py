@@ -79,6 +79,7 @@ from .broker import (
     tool_action,
     two_step_argument,
 )
+from .budget_alerts import watch_installation_month
 from .connected_accounts import NOT_CONNECTED
 from .conversation_needs import need_identities, previews, write_tools
 from .conversation_web import MARKED_SUMMARY, carry_mark, is_tainted
@@ -278,6 +279,8 @@ async def book(
             subject_project_id=await subject_project_of(session, record),  # ADR 0348 §11
         )
     )
+    if tool.operation.price_usd:
+        watch_installation_month(session, record.installation_id)
     await persist_event(
         session,
         EventType.TOOL_CALLED,

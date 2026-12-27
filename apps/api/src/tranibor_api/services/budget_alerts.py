@@ -8,29 +8,49 @@ inbox and Slack never disagree on what "80 %" means.
 `check_after_spend` runs after a cost is written. For the run's project (its daily budget, in the
 policy) and the run's agent (its daily budget, in its version), it raises ONE alert per threshold
 and day: the unique key `(org, scope, subject, period, day, threshold)` is the idempotence.
+
+An assistant's installation has one cap for the whole organisation's month (`per_installation_month_usd`),
+which stops every discussion and scheduled task once spent. It alerts at 50, 80 and 100 % of the cap in
+force (manifest and overrides), with the installation's total alone: no person is named nor counted.
 """
 
 from __future__ import annotations
 
 from datetime import UTC, datetime, time
+from functools import partial
 from typing import Any
 
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
-from tranibor_core import utcnow
+from tranibor_core import notice_events, utcnow
 
 from ..audit import record
-from ..db.models import Agent, AgentVersion, BudgetAlert, CostLedger, Project, Run
+from ..db.models import (
+    Agent,
+    AgentVersion,
+    AssistantInstallation,
+    BudgetAlert,
+    CostLedger,
+    Organization,
+    Project,
+    Run,
+    WorkItem,
+)
+from ..db.session import after_commit, session_scope
 from ..schemas import AgentSpec
+from ..tenant_host import org_base_url
+from . import place_notices
 from .agent_releases import production_spec_of
 from .agents import spend_this_month, spend_today
+from .assistant_access import caps_of, month_spend
+from .budgets import DEFAULT_FLOOR_USD
 from .confidential import unfiltered
 
 #: The thresholds, in the order they are crossed: the policy's `alert_at_ratio` (0.8 by default), then
 #: the budget itself.
 FULL = 1.0
-#: An agent's monthly cap alerts at half, at 80 %, and at the cap (S27-09).
+#: An agent's monthly cap alerts at half, at 80 %, and at the cap (S27-09), and so does an assistant's.
 MONTH_RATIOS = (0.5, 0.8, FULL)
 
 
@@ -109,6 +129,11 @@ async def _check_after_spend(session: AsyncSession, run_id: str | None) -> list[
     if run is None or project is None:
         return []
     await session.flush()  # the cost just recorded is part of the sum
+    # A task's run spends on its assistant's installation too.
+    item = await session.get(WorkItem, run.work_item_id) if run.work_item_id else None
+    task = (item.documents or {}).get("task") if item is not None else None
+    if isinstance(task, dict) and (installation := task.get("installation_id")):
+        watch_installation_month(session, str(installation))
     midnight = datetime.combine(utcnow().date(), time.min, tzinfo=UTC)
     day = utcnow().date().isoformat()
     raised: list[BudgetAlert] = []
@@ -174,6 +199,81 @@ async def _check_after_spend(session: AsyncSession, run_id: str | None) -> list[
                 raised.append(alert)
         raised += await _check_agent_month(session, project.org_id, run.agent_slug, spec_row)
     return raised
+
+
+def watch_installation_month(session: AsyncSession, installation_id: str | None) -> None:
+    """Call it where a ledger line that costs something names an installation. The check runs once the line
+    is committed, in a session of its own: the month is every person's, whose lines the session of the one
+    who spends cannot read, and the line just written is not seen from another before its commit."""
+    if installation_id:
+        after_commit(session, partial(check_installation_month, installation_id))
+
+
+async def check_installation_month(installation_id: str) -> list[BudgetAlert]:
+    """The installation's monthly cap: an alert at 50, 80 and 100 %, once each per month, in the inbox of
+    those who manage the assistant and to the organisation's own destinations. The new ones are returned."""
+    from .assistants import manifest
+
+    async with session_scope(orgs="*") as session:
+        row = await session.get(AssistantInstallation, installation_id)
+        if row is None:
+            return []
+        cap = caps_of(await manifest(session, row), row).get("per_installation_month_usd")
+        if not cap:
+            return []
+        spent = await month_spend(session, row.id)
+        reached = crossed(spent, cap, MONTH_RATIOS)
+        # Less than the smallest key left: the next turn is refused, the cap is reached.
+        if cap - spent < DEFAULT_FLOOR_USD and round(FULL * 100) not in reached:
+            reached.append(round(FULL * 100))
+        month = utcnow().strftime("%Y-%m")
+        raised: list[BudgetAlert] = []
+        for percent in reached:
+            alert = await _raise(
+                session,
+                org_id=row.org_id,
+                scope="installation",
+                subject=row.slug,
+                day=month,
+                percent=percent,
+                spent=spent,
+                budget=cap,
+                period="month",
+            )
+            if alert is not None:
+                raised.append(alert)
+        if raised:
+            await _tell_of_installation(session, row, raised)
+        return raised
+
+
+async def _tell_of_installation(
+    session: AsyncSession, row: AssistantInstallation, alerts: list[BudgetAlert]
+) -> None:
+    organisation = await session.get(Organization, row.org_id)
+    if organisation is None:
+        return
+    url = f"{await org_base_url(organisation.slug)}/assistants/manage/{row.slug}"
+    for alert in alerts:
+        full = alert.threshold >= 100
+        if await place_notices.tell_organisation(
+            session,
+            organisation,
+            notice_events.ASSISTANT_BUDGET,
+            alert.id,
+            title=(
+                f"Assistant {row.slug}: monthly budget {alert.threshold} % "
+                f"({alert.spent_usd:.2f} / {alert.budget_usd:.2f} $)"
+            ),
+            line=(
+                "Its discussions and scheduled tasks are refused until next month or a higher cap."
+                if full
+                else "Nothing is stopped yet. At 100 % its discussions and scheduled tasks stop."
+            ),
+            url=url,
+            severity="error" if full else "warning",
+        ):
+            alert.notified_at = utcnow()
 
 
 async def _check_agent_month(
@@ -255,8 +355,10 @@ async def unsent_month_alerts(session: AsyncSession, org_id: str) -> list[Budget
 
 __all__ = [
     "check_after_spend",
+    "check_installation_month",
     "crossed",
     "suspend_for_budget",
     "thresholds",
     "unsent_month_alerts",
+    "watch_installation_month",
 ]

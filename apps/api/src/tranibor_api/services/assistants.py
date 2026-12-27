@@ -21,13 +21,14 @@ from dataclasses import dataclass
 from typing import Any
 
 from jsonschema import Draft202012Validator
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..audit import record
 from ..db.models import (
     AssistantInstallation,
     AssistantToolBinding,
+    BudgetAlert,
     ConnectorOperation,
     Organization,
     OrgConnector,
@@ -635,6 +636,14 @@ async def uninstall(
     from .task_delivery import teams_secret_name
 
     await get_secret_store().delete(session, org_id, teams_secret_name(row.slug))  # its sealed Teams URL
+    # Its budget alerts, named by its slug: one installed again under it is warned again.
+    await session.execute(
+        delete(BudgetAlert).where(
+            BudgetAlert.org_id == org_id,
+            BudgetAlert.scope == "installation",
+            BudgetAlert.subject == row.slug,
+        )
+    )
     await session.delete(row)
     await session.flush()
     from .assistant_defaults import clear_default

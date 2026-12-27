@@ -38,6 +38,7 @@ import {
 } from "@/components/ui";
 import {
   requestLabel,
+  budgetOwner,
   phraseDeBudget,
   requestSummary,
   useADecider,
@@ -573,8 +574,8 @@ function EntryRow({
       when = relative(entry.request.requested_at);
       break;
     case "budget":
-      title = `${entry.alert.scope === "agent" ? "Agent" : "Project"} ${entry.alert.subject}: ${entry.alert.threshold} % of its daily budget`;
-      meta = `$${entry.alert.spent_usd.toFixed(2)} of $${entry.alert.budget_usd.toFixed(2)} today`;
+      title = `${budgetOwner(entry.alert.scope)} ${entry.alert.subject}: ${entry.alert.threshold} % of its ${entry.alert.period === "month" ? "monthly" : "daily"} budget`;
+      meta = `$${entry.alert.spent_usd.toFixed(2)} of $${entry.alert.budget_usd.toFixed(2)} ${entry.alert.period === "month" ? "this month" : "today"}`;
       break;
   }
   return (
@@ -960,16 +961,27 @@ function EntryDetail({
           <Badge tone={alert.threshold >= 100 ? "danger" : "warn"}>
             {alert.threshold} %
           </Badge>{" "}
-          {alert.scope === "agent" ? "Agent" : "Project"}{" "}
+          {budgetOwner(alert.scope)}{" "}
           <span data-verbatim>{alert.subject}</span>
         </Heading>
       </div>
       <p className="text-sm text-ink">{phraseDeBudget(alert)}</p>
       <p className="max-w-3xl text-sm text-ink-muted">
-        A project&apos;s or an agent&apos;s daily budget that reached the
-        policy&apos;s alert share (80 % by default) or the whole budget. One
-        item per budget, threshold and day. Acknowledging one takes it out of
-        everyone&apos;s inbox, so it needs the project owner role or above.
+        {alert.scope === "installation" ? (
+          <>
+            An assistant&apos;s budget for the month of the whole organisation,
+            at 50, 80 and 100 %. At 100 % its discussions and scheduled tasks
+            are refused. Those who manage the assistant see this item;
+            acknowledging it takes it out of their inbox.
+          </>
+        ) : (
+          <>
+            A project&apos;s or an agent&apos;s budget that reached an alert
+            share or the whole of it. One item per budget, threshold and period.
+            Acknowledging one takes it out of everyone&apos;s inbox, so it needs
+            the project owner role or above.
+          </>
+        )}
       </p>
       <DecisionZone>
         <div className="flex flex-wrap items-center gap-3">
@@ -982,20 +994,22 @@ function EntryDetail({
               className="text-sm text-ink-muted"
               data-testid={`budget-owner-${alert.id}`}
             >
-              {alert.scope === "agent"
-                ? "An organisation owner or administrator acknowledges it."
-                : "A project owner acknowledges it."}
+              {alert.scope === "project"
+                ? "A project owner acknowledges it."
+                : "An organisation owner or administrator acknowledges it."}
             </span>
           )}
           <Link
             href={
               alert.scope === "agent"
                 ? `/agents/${alert.subject}`
-                : `/costs?project=${alert.subject}`
+                : alert.scope === "installation"
+                  ? `/assistants/manage/${alert.subject}`
+                  : `/costs?project=${alert.subject}`
             }
             className="text-sm"
           >
-            {alert.scope === "agent" ? "The agent" : "Its spend"}
+            {alert.scope === "agent" ? "The agent" : alert.scope === "installation" ? "The assistant" : "Its spend"}
           </Link>
         </div>
       </DecisionZone>

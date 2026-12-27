@@ -4636,7 +4636,12 @@ curl -X POST $API/projects/acme:hr/actions/<id>/decision -d '{"decision": "appro
   **Acknowledge** button appears only to those who may (`can_acknowledge` on each alert), the
   others read who can. The budget alerts come fifty at a time, newest first: **More budget alerts**
   under the list asks the next fifty, and a project's inbox asks the server for that project's alerts only
-  (ADR 0206).
+  (ADR 0206). An assistant has one budget for the whole organisation's month
+  (`per_installation_month_usd`: the manifest's, or the installation's override, which its manager edits on the
+  assistant's page); once spent, its discussions and scheduled tasks are refused. It is warned at **50, 80 and
+  100 %**, once each per month, in the inbox of the organisation's administrators and of the assistant's owner
+  groups (nobody else sees or acknowledges it), and to the organisation's own notice destinations (event
+  `assistant.budget`). The alert carries the installation's total and names no person.
 
 The core ships four effects. `connector.call` is an operation of a connector of the organisation,
 its key resolved by the platform, its arguments checked against the operation's schema; what an MCP
@@ -5441,7 +5446,7 @@ over the manifest's; Ask ships 5 $, 50 $ and 500 $). Above the box, a discreet l
 stands: *2.54 $ of 5 $ spent in this discussion · 12 $ of 50 $ this month* (the month part only when the
 installation caps it; a discussion always has a cap, the platform's default of 5 $ when its installation names
 none). From 80 % of either cap the line turns to a warning: *This discussion is close to its limit: extend it
-to keep going*, or that the month is. The figures are the API's `budget` on the conversation
+to keep going*, and, when the person's month is near too, that the month is. The figures are the API's `budget` on the conversation
 (`GET /me/conversations/{id}`: `conversation_spent_usd`, `conversation_cap_usd`, `month_spent_usd`,
 `month_cap_usd`), read by the code that refuses a turn, so the line reaches its cap exactly when the next turn is
 refused; the person's month counts from the first of the month (UTC), with what their turns running now reserved.

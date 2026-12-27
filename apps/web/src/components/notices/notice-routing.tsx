@@ -36,6 +36,7 @@ const EVENTS: Record<string, MessageKey> = {
   "finding.recorded": "project.notices.event.findingRecorded",
   "finding.false_positives": "project.notices.event.falsePositives",
   "agent.budget": "project.notices.event.agentBudget",
+  "assistant.budget": "project.notices.event.assistantBudget",
   "memory.report": "project.notices.event.memoryReport",
   "model.zero_spend": "project.notices.event.modelZeroSpend",
 };

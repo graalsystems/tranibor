@@ -125,9 +125,10 @@ class BudgetAlert(Base, PkMixin, TimestampMixin):
     )
 
     org_id: Mapped[str] = mapped_column(ForeignKey("organizations.id", ondelete="CASCADE"), index=True)
-    #: `project` (its daily budget) or `agent` (its daily budget)
+    #: `project` (its daily budget), `agent` (its daily or monthly budget) or `installation` (an
+    #: assistant's monthly cap)
     scope: Mapped[str] = mapped_column(String(16))
-    #: the project's or the agent's slug
+    #: the project's, the agent's or the assistant's slug
     subject: Mapped[str] = mapped_column(String(64))
     #: `day`, or `month` (an agent's monthly cap, S27-09)
     period: Mapped[str] = mapped_column(String(8), default="day")
