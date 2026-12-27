@@ -4554,6 +4554,13 @@ curl -X POST $API/projects/acme:hr/actions/<id>/decision -d '{"decision": "appro
   an organisation administrator included — gets `403`. The validator refuses any other template, and
   a field `metadata.inputs` does not declare. Keep a literal prefix (`owners-`): the field then only
   chooses among the groups the organisation named that way, and the rank is still asked.
+- **When what it was proposed for is over**: an action still waiting can no longer be approved once its
+  project is archived or its work item ended without success (stopped, abandoned, declined). The approval
+  answers `409` with the reason, a rejection is still taken, and the action leaves the inboxes (`GET
+  /me/pending`, `GET /orgs/{org}/actions?status=pending_approval`, the MCP door). A work item that ends
+  rejects the actions that waited for it, in the platform's name, with an `action.end` line in the audit log;
+  archiving a project changes no action. On a work item that ended with success, only the actions of its
+  transitions are over: one an agent proposed through a tool may still be approved after the delivery.
 - **Running**: the approval starts `ActionWorkflow` (`action-<id>`) once it is committed, and
   answers at once. If Temporal was unreachable at that moment, the action stays `approved` and every
   API replica starts it again within about a minute; a workflow started for an action that is not
