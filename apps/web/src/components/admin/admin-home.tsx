@@ -32,6 +32,7 @@ const ABOUT: Record<string, MessageKey> = {
   "/admin/settings": "admin.home.about.settings",
   "/admin/policy-ceiling": "admin.home.about.policyCeiling",
   "/costs": "admin.home.about.costs",
+  "/admin/usage": "admin.home.about.usage",
   "/admin/members": "admin.home.about.members",
   "/admin/groups": "admin.home.about.groups",
   "/admin/identity": "admin.home.about.identity",
