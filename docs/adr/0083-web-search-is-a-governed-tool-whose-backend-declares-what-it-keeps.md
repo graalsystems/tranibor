@@ -5,6 +5,9 @@
 
 > **Amended by [ADR 0238](0238-the-house-assistant-reads-what-its-person-may-read-and-the-web-when-allowed.md)** (2026-11-30): web tools are available to conversation turns under the same ceiling and redaction.
 
+> **Amended by [ADR 0386](0386-a-search-engine-is-a-declaration-and-the-next-one-answers-when-one-cannot.md)**
+> (2026-12-27): an engine is a declaration, an organisation may add its own, and the next one answers when one cannot.
+
 - **Status**: accepted, 2026-10-20; amended 2026-10-23 by [ADR 0086](0086-firecrawl-is-self-hosted-only.md)
   (§2, `firecrawl` is self-hosted only) — implemented by S40-01g except the `vertex-enterprise` adapter
   (deferred, §2) and the region bound on the shipped adapters, whose terms were not reviewed (§3)

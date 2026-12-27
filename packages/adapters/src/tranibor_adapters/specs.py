@@ -322,6 +322,20 @@ def _firecrawl_check(config: dict[str, Any]) -> None:
     checked_base_url(config.get("base_url"))
 
 
+def _http_engine_check(config: dict[str, Any]) -> None:
+    from .web_search.http_engine import engine_of
+
+    engine_of(config)
+
+
+def _http_engine_egress(config: dict[str, Any]) -> list[tuple[str, int]]:
+    """The declared engine's host and port, and nothing else."""
+    from tranibor_core.egress import host_port_of
+
+    found = host_port_of(config.get("url"))
+    return [found] if found else []
+
+
 def _web_documents_check(config: dict[str, Any]) -> None:
     from .documents.base import SourceRefusedError
     from .documents.web import check_connector_config
@@ -377,6 +391,14 @@ _KEY_ROTATION: dict[str, Any] = {
     }
 }
 _WEB_SEARCH_CONFIG: dict[str, Any] = {
+    "priority": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 1000,
+        "default": 100,
+        "description": "which engine is asked first: the lowest number, then by name. The next one is asked "
+        "when it fails",
+    },
     "timeout_s": {"type": "number", "default": 20},
     "price_usd_per_query": {
         "type": "number",
@@ -1136,6 +1158,97 @@ _SHIPPED_SPECS: dict[tuple[str, str], ConnectorTypeSpec] = {
         ("api_key",),
         egress=_firecrawl_egress,
         check_config=_firecrawl_check,
+    ),
+    ("web_search", "staan"): ConnectorTypeSpec(
+        "Staan search (a European web index)",
+        ("web_search",),
+        _object_schema(
+            {
+                "market": {
+                    "enum": ["fr-fr", "de-de", "en-us", "en-gb", "en-fr", "en-ca", "en-au", "en-in"],
+                    "description": "the language and the country the results are ranked for, required",
+                },
+                **_WEB_SEARCH_CONFIG,
+                **_KEY_ROTATION,
+            },
+            ("market",),
+        ),
+        ("api_key",),
+        egress=lambda _cfg: [("api.staan.ai", 443)],
+        pooled_fields=("api_key",),
+    ),
+    # An engine the organisation declares itself (ADR 0386): the configuration is the declaration.
+    ("web_search", "http"): ConnectorTypeSpec(
+        "Another search engine (any that answers JSON over HTTP)",
+        ("web_search",),
+        _object_schema(
+            {
+                "engine": {
+                    "type": "string",
+                    "description": "a short name, such as my-engine: the policy ceiling must list it as "
+                    "http/my-engine, and the costs show it so",
+                },
+                "url": {
+                    "type": "string",
+                    "description": "the https address of its search, without a query string",
+                },
+                "internal": {
+                    "type": "boolean",
+                    "default": False,
+                    "description": "the engine runs in your own network: http is accepted and the outbound "
+                    "proxy is not used",
+                },
+                "method": {"enum": ["GET", "POST"], "default": "GET"},
+                "query_param": {
+                    "type": "string",
+                    "default": "q",
+                    "description": "the parameter that carries the query (a POST sends JSON)",
+                },
+                "count_param": {
+                    "type": "string",
+                    "description": "the parameter that carries how many results are wanted, if it has one",
+                },
+                "fixed_params": {
+                    "type": "object",
+                    "additionalProperties": {"type": "string"},
+                    "description": "sent with every query, such as format = json. Never a key",
+                },
+                "auth_header": {
+                    "type": "string",
+                    "default": "Authorization",
+                    "description": "the header that carries the key",
+                },
+                "auth_scheme": {
+                    "type": "string",
+                    "default": "Bearer",
+                    "description": "the word before the key in that header; none: the key alone",
+                },
+                "results_path": {
+                    "type": "string",
+                    "default": "results",
+                    "description": "where the list of results is in the answer, such as web.results",
+                },
+                "title_field": {"type": "string", "default": "title"},
+                "url_field": {"type": "string", "default": "url"},
+                "snippet_field": {"type": "string", "default": "snippet"},
+                "date_field": {"type": "string", "description": "the publication date, if it gives one"},
+                "recency_param": {
+                    "type": "string",
+                    "description": "the parameter that narrows by date, if it has one",
+                },
+                "recency_day": {"type": "string", "description": "its value for the last day"},
+                "recency_week": {"type": "string", "description": "its value for the last week"},
+                "recency_month": {"type": "string", "description": "its value for the last month"},
+                "recency_year": {"type": "string", "description": "its value for the last year"},
+                **_WEB_SEARCH_CONFIG,
+                **_KEY_ROTATION,
+            },
+            ("engine", "url"),
+        ),
+        ("api_key",),
+        egress=_http_engine_egress,
+        check_config=_http_engine_check,
+        pooled_fields=("api_key",),
     ),
     # Netops (ADR 0052, S33-08): our own estate, read through the platform.
     ("firewall", "pfsense"): ConnectorTypeSpec(

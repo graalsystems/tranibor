@@ -356,6 +356,7 @@ export const en = {
   "ask.step.knowledge_list.doing": "Listing {what}",
   "ask.step.knowledge_list.done": "Listed {what}",
   "ask.step.web_search.doing": "Searching the web",
+  "ask.stepSearchedWith": "Searched the web with {engine}",
   "ask.step.web_search.done": "Searched the web",
   "ask.step.web_fetch.doing": "Reading {what}",
   "ask.step.web_fetch.done": "Read {what}",

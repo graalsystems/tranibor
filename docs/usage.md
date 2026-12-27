@@ -225,7 +225,7 @@ holds no secrets key, typing a value answers 409 and says so ([deployment](deplo
 An org connector can be edited with `PATCH /orgs/{org}/connectors/{name}`.
 
 **Several keys for one field** ([ADR 0089](adr/0089-a-secret-field-holds-several-keys.md)). A type
-that pools a field (the market-data providers and their composite, Brave, Tavily) takes extra keys
+that pools a field (the market-data providers and their composite, Staan, Brave, Tavily) takes extra keys
 in slots `api_key.2` … `api_key.10`, each typed and cleared like a field (`PUT|DELETE
 …/secrets/api_key.2`). The adapter uses them in turn: `config.key_rotation` is `failover` (the first
 that answers, the default) or `round_robin` (spread the calls). A 429 rests a key for its
@@ -4269,14 +4269,15 @@ by an agent that has read the work item: what matters is what the search provide
 ```yaml
 web_search:
   mode: allow                    # default deny: not offered
-  backends: [brave, firecrawl]   # optional: the connector types allowed
+  backends: [brave, staan]       # optional: the backends allowed; none listed: any shipped one
   max_query_retention_days: 0    # optional cap; null: none
   allow_query_reuse: false       # default: a backend that trains, ranks or re-indexes on queries is refused
-  regions: [eu]                  # optional
+  regions: [us]                  # optional: where queries may be processed, such as us or eu
 ```
 
-The backend is an organisation connector of kind **Web search** (`brave`, `tavily`, `firecrawl`), its
-key sealed in the API. `firecrawl` is **self-hosted only** (ADR 0086): its `base_url` is required and
+The backend is an organisation connector of kind **Web search** (`brave`, `tavily`, `staan`, `firecrawl`, or
+`http`, an engine you declare yourself), its key sealed in the API. None is a default: each organisation
+chooses its engines, and a project uses the connectors enabled for it. `firecrawl` is **self-hosted only** (ADR 0086): its `base_url` is required and
 Firecrawl's cloud (`*.firecrawl.dev`) is refused. Each type declares what it does with queries; the shipped ones declare **every
 field unknown** (their terms were not reviewed), and an unknown value fails every bound that reads it.
 To use one under a cap, state your contract in the connector's **Data handling** fields (Admin, Connectors:
@@ -4286,6 +4287,17 @@ Tranibor declares for the backend and refuses a widening or a missing terms refe
 only be made stricter, and the terms reference is required. A project's policy can narrow (`web_search:
 {mode: deny}`, a shorter `max_query_retention_days`) but never widen the ceiling; the `regulated` preset
 sets `max_query_retention_days: 0` and `allow_query_reuse: false`.
+
+**Adding an engine** takes no release ([ADR 0386](adr/0386-a-search-engine-is-a-declaration-and-the-next-one-answers-when-one-cannot.md)):
+the type **Another search engine** (`http`) asks for its address, the name of its parameters and where its
+results are, for any engine that answers JSON. It is called `http/<engine>` in the ceiling, the costs and the
+journal, and the ceiling must list it: a ceiling that lists no backend opens the shipped engines only.
+**Several engines** are asked in the order of their `priority` (the lowest first, then by name). When one
+cannot answer, the next one does, among those the ceiling and the policy accept, and two at most for one
+question. The search is booked to the engine that answered; the event names the others (`search_tried`).
+An engine without a date filter (Staan) says that `recency` was not applied. In a discussion, the step names
+the engine that answered ("Searched the web with Staan"), beside the pages the answer cites: the person knows
+who read their question.
 
 The agent sends `query` (up to 400 characters), `max_results` (up to 10), optional `site` (a host name)
 and `recency` (`day`, `week`, `month`, `year`). It gets links and snippets, never pages, each with

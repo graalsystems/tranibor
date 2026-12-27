@@ -253,6 +253,14 @@
  },
  {
   "kind": "web_search",
+  "type": "http"
+ },
+ {
+  "kind": "web_search",
+  "type": "staan"
+ },
+ {
+  "kind": "web_search",
   "type": "tavily"
  },
  {

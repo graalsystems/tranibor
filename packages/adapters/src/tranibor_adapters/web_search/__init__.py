@@ -1,8 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 """The `web_search` connector family (ADR 0083): a query in, links and snippets out.
 
-Types: `brave`, `tavily`, `firecrawl` (and `fake`, in `fakes/`). `vertex-enterprise` is decided but not
-shipped: it needs a gateway that passes the `enterpriseWebSearch` tool through (ADR 0060).
+Types: `staan`, `brave`, `tavily`, `firecrawl` (and `fake`, in `fakes/`), and `http`, an engine the
+organisation declares itself. An engine is a declaration (`engine.Engine`, ADR 0386), and none is a default.
+`vertex-enterprise` is decided but not shipped: it needs a gateway that passes the `enterpriseWebSearch` tool
+through (ADR 0060).
 """
 
 from __future__ import annotations
@@ -17,7 +19,10 @@ from .base import (
     SearchRateLimited,
 )
 from .brave import BraveSearch
+from .engine import Engine, EngineSearch
 from .firecrawl import FirecrawlSearch
+from .http_engine import HttpEngineSearch
+from .staan import StaanSearch
 from .tavily import TavilySearch
 
 #: The shipped backends, by type name.
@@ -25,6 +30,8 @@ BACKENDS: dict[str, type[SearchBackend]] = {
     "brave": BraveSearch,
     "tavily": TavilySearch,
     "firecrawl": FirecrawlSearch,
+    "staan": StaanSearch,
+    "http": HttpEngineSearch,
 }
 
 
@@ -43,10 +50,14 @@ __all__ = [
     "MAX_RESULTS",
     "SITE_PATTERN",
     "BraveSearch",
+    "Engine",
+    "EngineSearch",
     "FirecrawlSearch",
+    "HttpEngineSearch",
     "SearchBackend",
     "SearchError",
     "SearchRateLimited",
+    "StaanSearch",
     "TavilySearch",
     "declared",
 ]

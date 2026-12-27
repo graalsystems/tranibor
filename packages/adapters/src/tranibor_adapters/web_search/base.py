@@ -135,6 +135,11 @@ class SearchBackend:
         )
         return [r for r in found if r is not None][:count]
 
+    def filters_by_date(self, recency: Recency) -> bool:
+        """Whether the backend narrows to `recency`; when it cannot, the caller is told, never left to
+        believe that old pages are recent ones."""
+        return True
+
     async def _search(
         self, query: str, count: int, site: str | None, recency: Recency | None
     ) -> list[dict[str, Any] | None]:

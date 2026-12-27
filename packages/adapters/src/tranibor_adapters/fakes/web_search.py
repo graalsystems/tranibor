@@ -32,6 +32,8 @@ class FakeSearchBackend:
     results: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
     errors: dict[str, Exception] = field(default_factory=dict)
     rate_limited: bool = False
+    #: `False`: an engine that cannot narrow by date.
+    dates: bool = True
     calls: list[dict[str, Any]] = field(default_factory=list)
 
     async def search(
@@ -62,6 +64,9 @@ class FakeSearchBackend:
                     found.append(made)
         return found[: max(1, int(max_results))]
 
+    def filters_by_date(self, recency: Recency) -> bool:
+        return self.dates
+
     async def test(self) -> dict[str, Any]:
         return {"ok": True, "backend": self.name}
 
@@ -69,4 +74,5 @@ class FakeSearchBackend:
         self.results.clear()
         self.errors.clear()
         self.rate_limited = False
+        self.dates = True
         self.calls.clear()
