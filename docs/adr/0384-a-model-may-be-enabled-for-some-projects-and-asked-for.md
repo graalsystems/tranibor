@@ -53,6 +53,29 @@ outside the product. An outbound host is already asked for and decided in the pr
 S106-40 writes the contract, the two tables and the service that writes grants. The routes of the requests are
 declared and not served (S106-42), and `include=all` and `granted_projects` are refused with a 422 until S106-41.
 
+## Discussions
+
+A discussion about a team project (`scope_kind` `project`, ADR 0230) uses the models granted to that project, for
+a person who holds in it the right that lets them start a run there (the right of §6; reading the project is not
+enough). The list of models, the choice and the check before each turn read it again, so a grant removed, a subject
+changed or a right lost refuses the next turn. Every other discussion sees the enabled entries only, and a member's
+space is never a project for this rule.
+
+It is the subject that names the project, not the assistant: an installed assistant belongs to the organisation and
+to no project (ADR 0133), and the discussion itself is held in its person's space (ADR 0348), which is granted
+nothing. The class of a discussion about a project is at least that project's floor (ADR 0351), whoever asks.
+
+A version's own model that only the grant admits is checked before each turn of such a discussion, like a chosen one.
+
+Limits, stated:
+
+- A discussion about a work item gets no grant, and the floor of the work item's project does not count.
+- Opening a discussion is judged by the enabled entries: a version that names a model granted to the project and
+  not enabled opens no discussion.
+- A turn on the person's own runner reads neither the catalogue nor the data class, as before.
+- The spend is booked on the person's space, with the project as the line's subject (ADR 0348 §11): the project's
+  daily budget neither bounds it nor counts it.
+
 ## Alternatives rejected
 
 - **A grant to a person.** A run is paid by its project and bounded by its project's data class; a grant to a

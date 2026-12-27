@@ -146,6 +146,7 @@ async def _reach(
     spec: dict[str, Any] | None,
     *,
     extra_tools: list[BrokerTool] | None = None,
+    subject: Project | None = None,
 ) -> Reach:
     from .agent_reach import tool_reach
 
@@ -154,6 +155,7 @@ async def _reach(
     tools = [*reach.brokered.values(), *(extra_tools or [])]
     sources = [
         _floor(project, default),
+        *([_floor(subject, default)] if subject is not None else []),
         *_connector_sources(tools, default),
         *await _knowledge_sources(session, project, spec, default),
     ]
@@ -199,9 +201,11 @@ async def conversation_reach(
     version: int | None = None,
     spec: AgentSpec | None = None,
     installation_id: str | None = None,
+    subject: Project | None = None,
 ) -> Reach:
     """The class of an Ask conversation: at least the organisation's default (what a person types is not
-    classified, ADR 0351 §5), raised by what the assistant can reach, its needs bound to connectors included.
+    classified, ADR 0351 §5) and the floor of `subject`, the team project it is about (S106-45), raised by
+    what the assistant can reach, its needs bound to connectors included.
 
     Read again at every turn: nothing is kept between two of them."""
     needs: list[BrokerTool] = []
@@ -216,6 +220,7 @@ async def conversation_reach(
         _preview_run(project, agent, version),
         _spec_dict(spec),
         extra_tools=needs,
+        subject=subject,
     )
 
 

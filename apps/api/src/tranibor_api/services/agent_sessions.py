@@ -657,6 +657,8 @@ async def _effort_writer(
         return lambda body: None
     from tranibor_core.effort import apply_to_body
 
+    from .conversation_models import grants_context
+
     ref = (
         await resolve_model(
             session,
@@ -664,8 +666,8 @@ async def _effort_writer(
             await session_gateway(session, record.org_id),
             spec,
             ProjectConfig.model_validate(project.config or {}),
-            # ADR 0389: the parameter is shaped for the model called.
-            project=project.slug,
+            # ADR 0389: the parameter is shaped for the model called, which a grant may admit (ADR 0384).
+            project=await grants_context(session, record, project),
             chosen=record.model if record.reduced_from else record.model_choice,
         )
     ).to_ref()
