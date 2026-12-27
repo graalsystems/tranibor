@@ -151,8 +151,12 @@ for (const size of [
           const chip = page.locator(where.form).getByTestId("mode-chip");
           await expect(chip).toBeVisible();
           const precise = page.getByRole("menuitem", { name: words.precise });
-          if (size.phone) await chip.tap();
-          else await chip.click();
+          // The page is server-rendered: a press before it hydrates is lost, so press until the menu opens.
+          await expect(async () => {
+            if (size.phone) await chip.tap();
+            else await chip.click();
+            await expect(precise).toBeVisible({ timeout: 1000 });
+          }).toPass({ timeout: 15_000 });
           if (size.phone) await precise.tap();
           else await precise.click();
           const menu = await menuAt(page, "Mode", words.default);
