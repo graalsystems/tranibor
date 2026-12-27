@@ -49,7 +49,7 @@ from .conversation_code import CODE_READERS, CODE_SOURCES
 from .conversation_code import available as code_available
 from .conversation_code import tools as code_tools
 from .conversation_launches import person_of
-from .conversation_steps import DOCS_PAGE, TurnObserver, current, numbered
+from .conversation_steps import DOCS_PAGE, PRODUCT_DOCS_PAGE, TurnObserver, current, numbered
 from .human_assignee import assignee_of_the_request
 from .project_notes import kept_inside
 
@@ -295,10 +295,14 @@ def _numbered(tool: str, structured: Any, arguments: Mapping[str, Any], console:
         )
     if tool == "docs_read":
         # A page keeps its number whatever part of it is read. A search is no source: nothing was read yet.
-        params = {"title": str(structured["title"]), "version": str(structured["version"])}
-        title, key = SOURCE_PHRASES[DOCS_PAGE].format(**params), f"docs:{structured['slug']}"
+        params, phrase = {"title": str(structured["title"])}, DOCS_PAGE
+        if structured.get("product_title"):
+            phrase, params["product"] = PRODUCT_DOCS_PAGE, str(structured["product_title"])
+        else:
+            params["version"] = str(structured["version"])
+        title, key = SOURCE_PHRASES[phrase].format(**params), f"docs:{structured['slug']}"
         link = str(structured["url"]).split("#", 1)[0]
-        return turn.number("document", key, title, link, title_key=DOCS_PAGE, params=params)
+        return turn.number("document", key, title, link, title_key=phrase, params=params)
     if tool in CODE_READERS and structured.get("repository"):
         return _numbered_code(turn, tool, structured, arguments)
     return _numbered_list(turn, tool, structured, arguments, console.rstrip("/"))
@@ -382,6 +386,7 @@ SOURCE_PHRASES: dict[str, str] = {
     "ask.source.workflow_of": "How {project} works",
     CODE_READ: "File {path} of {repository}",
     DOCS_PAGE: "{title} (Tranibor {version} documentation)",
+    PRODUCT_DOCS_PAGE: "{title} ({product} documentation)",
     "ask.source.code_searched": "Code search in {repository}",
     "ask.source.code_listed": "Files of {repository}",
     "ask.source.changes_since": "What changed since {since}",
