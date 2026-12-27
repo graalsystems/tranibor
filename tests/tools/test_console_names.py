@@ -26,7 +26,7 @@ def test_the_catalogues_are_read_whole() -> None:
 
 def test_a_name_that_differs_is_given_and_the_menu_s_word_comes_first() -> None:
     found = names("Open **Ask**, press **Reassign**, then **Start**.")
-    assert found["Reassign"] == ["Réattribuer"] and "Démarrer" in found["Start"]
+    assert found["Reassign"] == ["Réattribuer"] and "Démarrer" in found["Start"]  # lang: fr-ok
     assert found["Ask"][0] == "Ask", "the page, not the button of the same word"
     assert "Inbox" not in found, "only what the documentation names"
 
@@ -51,7 +51,7 @@ def test_the_file_the_image_carries_is_read_by_the_door(tmp_path: Path) -> None:
     assert list(index.pages) == ["use/decisions"], "the file of names is no page"
     said = index.names.said_after(index.pages["use/decisions"].markdown)
     assert said.startswith("[Names on a console in French: Admin = Administration; Members = Membres")
-    assert "Reassign = Réattribuer" in said
+    assert "Reassign = Réattribuer" in said  # lang: fr-ok (the console in French)
     assert len(json.loads(out.read_text(encoding="utf-8"))["names"]) > 500
 
 
