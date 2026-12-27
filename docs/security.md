@@ -1230,6 +1230,7 @@ user_consent:
   client_id: choregos
   client_secret_ref: store:connector/source/oauth_client_secret  # optional: a public client has none
   scopes: [read, offline_access]
+  pkce: true                    # optional; `false` for a source that refuses a `code_verifier` (see below)
 ```
 
 The three endpoints must be plain `https` addresses. `client_secret_ref` can only be the connector's own
@@ -1251,6 +1252,15 @@ seals the refresh token (`user/<id>/consent/<connector>`, ADR 0058) and redirect
 no token; `DELETE /me/connected-accounts/{connector}?org=` deletes the sealed secret and the row at once, then
 asks the source to revoke it (RFC 7009, best effort, only at the endpoint the person consented to). The table `connected_accounts` is under forced RLS on
 the organisation and a restrictive owner-only policy: nobody else reads a person's account.
+
+Some sources renew no token (LinkedIn, for an application that is not a partner's). When the answer holds no
+refresh token but an access token whose `expires_in` is seven days or more, that token is sealed instead
+(`user/<id>/consent-access/<connector>`) and used until its end; the account then reads "reconnect", and nothing
+is sent with a token that has ended. A shorter life, or none stated, is refused as before: "the source sent no
+refresh token: ask for an offline scope". `pkce: false` leaves the challenge and the verifier out, for a source
+that refuses them from a web application; it is read only with a `client_secret_ref`, and without one the
+connector's consent settings are invalid. The signed state and its cookie stay
+([ADR 0388](adr/0388-a-source-that-renews-no-token-is-connected-until-its-token-ends.md)).
 
 At each call the platform draws an access token from the refresh token (re-sealing a rotated one), calls the
 source with it as bearer, and keeps nothing. A plugin's server receives it in `X-Tranibor-User-Token` next to

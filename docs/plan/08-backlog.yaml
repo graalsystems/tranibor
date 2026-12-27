@@ -10279,6 +10279,18 @@ stories:
       - "A value an earlier effect has not returned yet is named, with the step it comes from"
       - "An undone action shows a step that declares no compensation as left as it is, not as a failure"
     notes: "Found on 2026-12-26 while playing 0.34.8 in a browser: the approver of a LinkedIn post read `{{ params.linkedin }}`."
+  - id: S100-15
+    title: "fix(api): a source that renews no token can still be connected"
+    stream: S100
+    sprint: 2
+    priority: 1
+    size: S
+    depends_on: [S100-13]
+    acceptance:
+      - "A source that sends no refresh token is connected with its access token when that token lives seven days or more, until its end"
+      - "A token that has ended is never sent, and the person is told to connect again before they approve"
+      - "A connector with a client secret may leave PKCE out; a shorter-lived token without a refresh token is refused as before"
+    notes: "ADR 0388. Found on 2026-12-27 while preparing the connection of LinkedIn with an ordinary application."
   - id: S100-07
     title: "fix(runner): five edits of one file are not one call made five times"
     stream: S100

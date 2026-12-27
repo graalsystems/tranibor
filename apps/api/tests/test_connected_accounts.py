@@ -15,6 +15,7 @@ import asyncio
 import json
 from collections.abc import Iterator
 from contextlib import suppress
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qsl, urlparse
@@ -1039,3 +1040,140 @@ async def test_a_source_that_takes_the_client_secret_by_http_basic_alone(
         connector = await connector_of(session, org_id, "fournisseur")
         assert await consented_token(session, connector, user_id, org_id) in provider.access_tokens
     assert seen == ["", "Basic", "", "Basic"]
+
+
+# -- a source that renews no token, or refuses PKCE (ADR 0388, S100-15) --------------------------------------
+
+SIXTY_DAYS = 60 * 24 * 3600
+
+
+async def _secrets_of_the_person() -> list[str]:
+    from tranibor_api.db.models import OrgSecret
+    from tranibor_api.db.session import ALL_ORGS, session_scope
+
+    async with session_scope(orgs=ALL_ORGS) as session:
+        names = (await session.execute(select(OrgSecret.name))).scalars()
+        return sorted(name for name in names if "/consent" in name)
+
+
+async def _end_the_token(ago: timedelta) -> None:
+    from tranibor_api.db.models import ConnectedAccount
+    from tranibor_api.db.session import ALL_ORGS, session_scope
+    from tranibor_core import utcnow
+
+    async with session_scope(orgs=ALL_ORGS) as session:
+        row = (await session.execute(select(ConnectedAccount))).scalar_one()
+        row.expires_at = utcnow() - ago
+
+
+async def test_a_source_that_renews_no_token_is_connected_until_its_token_ends(
+    client: AsyncClient,
+    project: dict[str, Any],
+    upstream: Upstream,
+    source: Any,
+    provider: FakeOAuthProvider,
+    sealed_store: None,
+) -> None:
+    provider.refreshing, provider.access_ttl_s = False, SIXTY_DAYS
+    await _declare(client)
+    seen: list[str] = []
+    await _consent(client, provider, seen)
+    (access,) = provider.access_tokens
+    (name,) = await _secrets_of_the_person()
+    assert "/consent-access/" in name and all(access not in text for text in seen)
+
+    source.received.clear()
+    await _converse(client, upstream)
+    (headers,) = _calls(source)
+    assert headers["authorization"] == f"Bearer {access}"
+    assert [form["grant_type"] for _, form in provider.requests] == ["authorization_code"], "nothing to renew"
+
+    await _end_the_token(timedelta(seconds=0))
+    (account,) = (await client.get("/api/v1/me/connected-accounts")).json()["items"]
+    assert account["status"] == "reconnect"
+    source.received.clear()
+    upstream.model.call("fournisseur__suivi_commande", {"numero": "43"}).say("Again.")
+    assert (await _ask(client, "And order 43?")).status_code == 200
+    assert _calls(source) == [], "a token that has ended is never sent"
+    assert any("Connect again at" in text for text in _told(upstream))
+
+    await _consent(client, provider, [])
+    (account,) = (await client.get("/api/v1/me/connected-accounts")).json()["items"]
+    assert account["status"] == "connected"
+
+
+async def test_disconnecting_an_access_token_revokes_it_and_leaves_nothing(
+    client: AsyncClient, project: dict[str, Any], source: Any, provider: FakeOAuthProvider, sealed_store: None
+) -> None:
+    provider.refreshing, provider.access_ttl_s = False, SIXTY_DAYS
+    await _declare(client)
+    await _consent(client, provider, [])
+    (access,) = provider.access_tokens
+    gone = await client.delete("/api/v1/me/connected-accounts/fournisseur", params={"org": "northwind"})
+    assert gone.status_code == 204 and provider.revoked == [access]
+    (_, form) = provider.requests[-1]
+    assert form["token_type_hint"] == "access_token" and await _secrets_of_the_person() == []
+
+
+async def test_a_source_that_starts_to_renew_replaces_the_access_token(
+    client: AsyncClient, project: dict[str, Any], source: Any, provider: FakeOAuthProvider, sealed_store: None
+) -> None:
+    provider.refreshing, provider.access_ttl_s = False, SIXTY_DAYS
+    await _declare(client)
+    await _consent(client, provider, [])
+    provider.refreshing = True
+    await _consent(client, provider, [])
+    (name,) = await _secrets_of_the_person()
+    assert "/consent/" in name, "one sealed token, the one that renews"
+
+
+@pytest.mark.parametrize("life", [3600, 6 * 24 * 3600])
+async def test_a_short_token_without_a_refresh_token_is_still_refused(
+    client: AsyncClient,
+    project: dict[str, Any],
+    source: Any,
+    provider: FakeOAuthProvider,
+    sealed_store: None,
+    life: int,
+) -> None:
+    provider.refreshing, provider.access_ttl_s = False, life
+    await _declare(client)
+    started = await client.post(
+        "/api/v1/me/connected-accounts/fournisseur/connect", params={"org": "northwind"}
+    )
+    parsed = urlparse(provider.authorize(started.json()["authorization_url"], PROVIDER_USER))
+    refused = await client.get(f"{parsed.path}?{parsed.query}")
+    assert refused.status_code == 422 and "offline scope" in refused.text
+    assert await _secrets_of_the_person() == []
+
+
+async def test_a_source_that_refuses_the_verifier_is_connected_without_pkce(
+    client: AsyncClient, project: dict[str, Any], source: Any, provider: FakeOAuthProvider
+) -> None:
+    provider.refuses_verifier = True
+    await _declare(client, _consent_config(pkce=False))
+    seen: list[str] = []
+    await _consent(client, provider, seen)
+    assert "code_challenge" not in seen[0]
+    ((_, form),) = provider.requests
+    assert "code_verifier" not in form and form["client_secret"] == CLIENT_SECRET
+
+
+async def test_a_public_client_cannot_do_without_pkce(
+    client: AsyncClient, project: dict[str, Any], source: Any, provider: FakeOAuthProvider
+) -> None:
+    await _declare(client, _consent_config(pkce=False, client_secret_ref=None))
+    refused = await client.post(
+        "/api/v1/me/connected-accounts/fournisseur/connect", params={"org": "northwind"}
+    )
+    assert refused.status_code == 422, refused.text
+
+
+def test_scopes_separated_by_commas_are_read_only_where_they_were_asked() -> None:
+    from tranibor_api.services.connected_accounts import _granted
+
+    asked = ("openid", "profile", "w_member_social")
+    assert _granted("openid,profile,w_member_social", asked) == list(asked)
+    assert _granted("openid profile", asked) == ["openid", "profile"]
+    assert _granted("read,write", ("other",)) == ["read,write"], "an unknown scope is kept as it was said"
+    assert _granted(None, asked) == list(asked)
