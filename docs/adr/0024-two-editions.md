@@ -50,7 +50,8 @@ surface that only matters with it, belong to a separate enterprise edition.**
    be indefensible.
 5. **No licence key in the first enterprise version.** The enterprise edition is run by
    its first operator, for itself and its tenants (amended: published by GraalSystems, operated under an agreement); access control is the image pull secret. A signed
-   offline key is a question for the day a customer self-hosts it.
+   offline key is a question for the day a customer self-hosts it. *Amended on 2026-12-27: an
+   edition may show a signed licence, and it cuts nothing (see below).*
 6. **The chart stays in the community edition.** Tenants vendor the published chart, which
    overwrites everything but their values file, so any change the enterprise edition needs is
    released upstream first.
@@ -119,6 +120,26 @@ this amendment: the per-organisation provider stays enterprise, the instance's d
   *decided*, never *delivered*, until that change lands and its guard is in STATUS.
 - **Order with the freeze**: the move changes what crosses the seams, so it lands before the seams are frozen
   for 1.0 ([ADR 0168](0168-the-surfaces-frozen-for-1-0.md) decision 7).
+
+## Amendment, 2026-12-27 (S110): an edition may show a signed licence, and it cuts nothing
+
+Decision 5 left the signed offline key for the day a customer runs the enterprise edition on their own
+infrastructure. That day is being prepared, so the question gets its answer: an edition **may** read a signed
+licence file and show it to the platform administrators.
+
+What any such licence must respect:
+
+- **It never cuts anything.** Absent, unreadable, wrongly signed, expired or exceeded, it changes what a screen
+  says, never what the platform does: no refused start, no refused run, no feature that closes. An enterprise
+  that audits its agents cannot depend on a date in a file.
+- **It is checked where it is installed**, with a public key, without any network call. The core sends nothing
+  to a publisher, and a licence is no reason for an edition to start.
+- **The core knows nothing about it.** The community edition has no licence, no key and no screen for one. The
+  core only counts, for its own administrators, the people active in a month and the agents that worked at the
+  same time ([ADR 0383](0383-an-organisation-s-usage-is-recorded-by-month-and-a-finished-month-is-closed.md)); an
+  edition may read those numbers through the same seams as the rest.
+
+Access to the images stays the pull secret. The other decisions are unchanged.
 
 ## Alternatives discarded
 
