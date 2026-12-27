@@ -5,6 +5,7 @@
  */
 import { translate, type MessageKey } from "@/lib/i18n";
 import type { Translate } from "@/lib/next-step";
+import { runStatusWord } from "@/lib/statuses";
 
 const english: Translate = (key, values) => translate("en", key, values);
 
@@ -51,6 +52,6 @@ export function runOutcome(
   }
   return {
     tone: "neutral",
-    label: status.replace(/_/g, " ") || t("workflow.runOutcome.running"),
+    label: status ? runStatusWord(status, t) : t("workflow.runOutcome.running"),
   };
 }

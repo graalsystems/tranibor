@@ -59,7 +59,7 @@ import {
   Heading,
   Input,
   Select,
-  StateBadge,
+  RunBadge,
   Table,
   TBody,
   TD,
@@ -784,16 +784,7 @@ function Runs({ org, slug }: { org: string; slug: string }) {
                 <ImportedBadge imported={run.imported} className="ml-2" />
               </TD>
               <TD>
-                <StateBadge
-                  state={run.status}
-                  kind={
-                    run.status === "succeeded"
-                      ? "terminal"
-                      : run.status === "failed"
-                        ? "blocked"
-                        : "work"
-                  }
-                />
+                <RunBadge status={run.status} />
               </TD>
               <TD align="right" className="font-mono">
                 {usd(run.cost_usd ?? 0)}

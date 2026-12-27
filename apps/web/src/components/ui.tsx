@@ -39,6 +39,8 @@ import {
   usd,
 } from "@/lib/format";
 import { useMessages, type MessageKey } from "@/lib/i18n";
+import { statusKind } from "@/lib/activity";
+import { projectStatusWord, runStatusWord } from "@/lib/statuses";
 
 // ───────────────────────────── tons ─────────────────────────────
 
@@ -628,6 +630,30 @@ export function StateBadge({
         ? display
         : toSentenceCase(libelleDeCode(state))}
     </Badge>
+  );
+}
+
+/** The status of a run, or of anything the console shows running, in the reader's words. */
+export function RunBadge({ status }: { status: string }) {
+  const { t } = useMessages();
+  return (
+    <StateBadge
+      state={status}
+      display={toSentenceCase(runStatusWord(status, t))}
+      kind={statusKind(status)}
+    />
+  );
+}
+
+/** A project's status, in the reader's words. */
+export function ProjectBadge({ status }: { status: string }) {
+  const { t } = useMessages();
+  return (
+    <StateBadge
+      state={status}
+      display={toSentenceCase(projectStatusWord(status, t))}
+      kind={status === "active" ? "terminal" : "wait"}
+    />
   );
 }
 
