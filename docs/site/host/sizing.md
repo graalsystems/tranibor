@@ -167,7 +167,8 @@ The model spend is not sized here: it is bounded by the budgets of each organisa
   `tolerations`: a burst of runs (tests, builds) stays off the nodes that serve people.
 - **gVisor for the agents' pods** (`global.runner.runtimeClass`), where your nodes offer it.
 - **Replicas on different nodes**: `global.antiAffinity: hard` needs at least as many platform nodes as the
-  largest replica count (3 in `values/prod.yaml`); keep the pod disruption budgets on.
+  largest replica count, the API's autoscaling included (3 to 12 in `values/prod.yaml`): an API replica
+  without a node of its own stays pending. Keep the pod disruption budgets on.
 - **The API autoscaled**, as `values/prod.yaml` does (3 to 12 replicas at 70 % CPU).
 - **The run caps set**: `maxActive`, `maxActivePerProject`, `maxActiveJobs` and the warm pool, from the
   calculation above. The console's **Platform** page shows the runs holding a slot and the runs waiting,

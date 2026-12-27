@@ -247,7 +247,7 @@ never takes a decision. See [A2A](../integrate/a2a.md).
 
 | Message or symptom | What it means |
 | :-- | :-- |
-| **New project** is missing or refused | You are not an organisation admin |
+| **New project** is missing or refused | You are not an organisation admin, and **Admin → Settings → Who creates projects** is not set to **Every member** |
 | "Lowercase letters, digits and dashes only" | The identifier has another character in it |
 | "The repository is not valid yet" | Write `owner/name` or an https address |
 | A readiness line stays to do after you fixed it | Press **Test** on the connector: readiness reads the last test |

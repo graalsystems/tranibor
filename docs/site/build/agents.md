@@ -18,7 +18,7 @@ version, and know where to go for a program of your own, written with the agent 
 **Before you start:**
 
 - the right to manage your organisation's agents (an organisation administrator);
-- a project with a workflow you can publish (here `acme:billing-api`);
+- a project with a workflow you can publish (here `acme:billing-api`).
 
 ## Which agent do you need?
 
