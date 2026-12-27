@@ -10818,6 +10818,19 @@ stories:
       - "The person's month and the installation's month still refuse a turn; with the person's month spent, nothing is offered and the call is refused"
       - "A gesture sent twice adds once, only the discussion's own person may make it, and it is audited"
     notes: "Asked by the owner on 2026-12-25: at 4.33 $ of 5 $, the only way on was a new discussion, which lost the history and gave the same money."
+  - id: S102-30
+    title: "contract(api), fix(api,web): an expired proposal says so and is proposed again in one gesture"
+    stream: S102
+    sprint: 2
+    priority: 1
+    size: S
+    depends_on: [S63-153]
+    acceptance:
+      - "Past 24 hours a proposal reads as expired, without Confirm, and is no longer counted as waiting for the person"
+      - "Its person proposes it again without a model call; the new one is confirmed under every check of any proposal"
+      - "A proposal a later one replaced never comes back; one whose preview is old is asked to the assistant again"
+      - "The same call made again after the expiry is a new proposal, not the expired card"
+    notes: "Found in production on 2026-12-27: a card kept its Confirm button, and the click answered `action <id> is expired`, in English."
   - id: S90-23
     title: "feat(web): an agent's Contents tab shows everything a version is made of, as text"
     stream: S90

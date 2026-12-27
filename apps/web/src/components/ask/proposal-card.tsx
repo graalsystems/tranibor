@@ -11,7 +11,8 @@ import { useSourceTitle } from "@/components/source-name";
 import { unsentForAccount } from "@/lib/assistants";
 import { assistantsApi } from "@/lib/assistants-api";
 import { connectHref } from "@/lib/connect-return";
-import { clockOrDate, fullDate, shortDate } from "@/lib/format";
+import { ApiError } from "@/lib/api";
+import { clockOrDate, dayAndTime, fullDate, shortDate } from "@/lib/format";
 import { CATALOGUES, useMessages, type MessageKey } from "@/lib/i18n";
 import type { ActionFormField, RecipeView, ReplacedProposal, ScriptChange } from "@tranibor/contracts/api";
 import type { ConversationAction } from "@/lib/assistants-api";
@@ -270,16 +271,29 @@ function skillProject(action: ConversationAction): string | null {
   return typeof project === "string" && project !== "" ? project : null;
 }
 
+/** A 409 of a decision that came too late, in the person's language; any other refusal says its own words. */
+const TOO_LATE: Readonly<Record<string, MessageKey>> = {
+  action_expired: "proposal.expired",
+  action_ask_again: "proposal.expiredAsk",
+  action_superseded: "proposal.replacedSince",
+  action_replaced: "proposal.replacedSince",
+  action_executed: "proposal.alreadyDone",
+  action_refused: "proposal.alreadyCancelled",
+};
+
 export function ProposalCard({
   action,
   onConfirm,
   onCancel,
+  onProposeAgain,
 }: {
   action: ConversationAction;
   /** Confirms; `edits` is sent when the card has a form (the server validates it again). */
   onConfirm: (edits?: ProposalEdits) => Promise<unknown>;
   /** Cancels with a reason (kept on the action). */
   onCancel: (reason: string) => Promise<unknown>;
+  /** Proposes an expired action again; the button shows when the action's `renewal` is `available`. */
+  onProposeAgain?: () => Promise<unknown>;
 }) {
   const { t, locale } = useMessages();
   const pathname = usePathname();
@@ -310,7 +324,8 @@ export function ProposalCard({
     try {
       await step();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : t("proposal.refused"));
+      const late = cause instanceof ApiError && cause.problem.code ? TOO_LATE[cause.problem.code] : undefined;
+      setError(late ? t(late) : cause instanceof Error ? cause.message : t("proposal.refused"));
       setBusy(false);
     }
   }
@@ -327,6 +342,26 @@ export function ProposalCard({
     );
   const cancel = (reason: string) => run(() => onCancel(reason));
 
+  if (action.status === "expired") {
+    const again = action.renewal === "available" && onProposeAgain;
+    return (
+      <Card padding="sm" eyebrow={t("proposal.expiredEyebrow")} title={title} data-testid="proposal-expired">
+        <p className="mt-1 text-sm text-ink-muted">{t(again ? "proposal.expiredAgain" : "proposal.expiredAsk")}</p>
+        {error && <ErrorNote>{error}</ErrorNote>}
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          {again && (
+            <Button size="sm" tone="primary" disabled={busy} onClick={() => void run(again)}>
+              {t("proposal.proposeAgain")}
+            </Button>
+          )}
+          <Button size="sm" tone="default" disabled={busy} onClick={() => void cancel(CATALOGUES.en["proposal.reasonExpired"])}>
+            {t("proposal.remove")}
+          </Button>
+        </div>
+      </Card>
+    );
+  }
+
   return (
     <Card padding="sm" eyebrow={t("proposal.needsOk")} title={title} data-testid="proposal-card">
       {!preview && (
@@ -338,7 +373,12 @@ export function ProposalCard({
           <ChangeList data={action.diff} label={t("ask.changeWhat")} testId="action-diff" />
         </>
       )}
-      <p className="mt-1 text-xs text-ink-muted">{t("proposal.safe")}</p>
+      <p className="mt-1 text-xs text-ink-muted">
+        {t("proposal.safe")}
+        {action.status === "proposed" && action.expires_at && (
+          <span title={fullDate(action.expires_at)}> {t("proposal.until", { when: dayAndTime(action.expires_at) })}</span>
+        )}
+      </p>
       {preview?.replaces && <ReplacesNote replaced={preview.replaces} />}
       {preview && preview.lines.length > 0 && (
         <dl className="space-y-1 text-sm">

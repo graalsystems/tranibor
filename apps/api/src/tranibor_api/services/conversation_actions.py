@@ -46,10 +46,10 @@ from __future__ import annotations
 import hashlib
 import json
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import select
+from sqlalchemy import ColumnElement, and_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_contracts import ActionStatus, EventType
 from tranibor_core import utcnow
@@ -63,7 +63,7 @@ from ..errors import ApiError, conflict, not_found
 from ..rbac import Principal
 from ..schemas import AgentSpec
 from ..schemas.conversation_actions import ConversationAction as ConversationActionDto
-from ..schemas.conversation_actions import ConversationActionConfirmation
+from ..schemas.conversation_actions import ConversationActionConfirmation, ProposalRenewal
 from .action_preview import preview_of, receipt_of, summary_phrase_of
 from .agent_sessions import journal, tool_parameters
 from .broker import (
@@ -97,6 +97,8 @@ if TYPE_CHECKING:
 #: A proposal nobody decided in this time is `expired`.
 EXPIRES_AFTER = timedelta(hours=24)
 SUMMARY_CHARS = 300
+#: The task that makes a file (`make_jobs.TASK`, not imported here: it reads this module).
+MAKE = "make"
 #: What a confirmed call's stored answer says when nothing reached the source: sending it again is safe.
 _SENT_NOTHING = frozenset(
     {NOT_CONNECTED, UNAVAILABLE, MEMBER_SECRET_MISSING, "network_policy", "rate_limited"}
@@ -470,7 +472,7 @@ async def _same_proposal(
         )
     ).scalars()
     wanted = _canonical(arguments)
-    return next((r for r in rows if _canonical(dict(r.arguments)) == wanted), None)
+    return next((r for r in rows if not is_late(r) and _canonical(dict(r.arguments)) == wanted), None)
 
 
 async def propose(
@@ -608,7 +610,10 @@ async def propose_for_an_interface(
     return await _file(session, record, entry, arguments, diff, interface=interface_id)
 
 
-def to_dto(action: ConversationAction) -> ConversationActionDto:
+def to_dto(action: ConversationAction, renewal: ProposalRenewal | None = None) -> ConversationActionDto:
+    """`renewal`: what `renewals` says of the action, when the caller read the discussion's others. A proposal
+    past its time reads `expired` before anyone tried to confirm it; the read writes nothing."""
+    status = "expired" if is_late(action) else action.status
     return ConversationActionDto(
         id=action.id,
         conversation_id=action.conversation_id,
@@ -617,7 +622,7 @@ def to_dto(action: ConversationAction) -> ConversationActionDto:
         arguments=dict(action.arguments),
         summary=action.summary,
         summary_phrase=summary_phrase_of(action),
-        status=action.status,
+        status=status,
         result=dict(action.result) if action.result is not None else None,
         diff=dict(action.diff) if action.diff is not None else None,
         kind="launch" if action.kind == "launch" else "write",
@@ -629,6 +634,8 @@ def to_dto(action: ConversationAction) -> ConversationActionDto:
         preview=preview_of(action),
         receipt=receipt_of(action),
         created_at=action.created_at,
+        expires_at=_expires_at(action) if status in ("proposed", "expired") else None,
+        renewal=renewal if status == "expired" else None,
         tainted_restricted=bool(action.tainted_restricted),
     )
 
@@ -697,8 +704,49 @@ def _typed(detail: str, code: str) -> ApiError:
     return conflict(detail, extra={"code": code})
 
 
-def _late(action: ConversationAction) -> bool:
-    return action.status == "proposed" and utcnow() - aware(action.created_at) > EXPIRES_AFTER  # type: ignore[operator]
+def _expires_at(action: ConversationAction) -> datetime:
+    created_at = aware(action.created_at)
+    assert created_at is not None  # the column is never null
+    return created_at + EXPIRES_AFTER
+
+
+def is_late(action: ConversationAction) -> bool:
+    return action.status == "proposed" and utcnow() > _expires_at(action)
+
+
+def awaits_the_person() -> ColumnElement[bool]:
+    """The proposals still to be decided, in SQL: `proposed` and not past their time (`is_late`)."""
+    return and_(
+        ConversationAction.status == "proposed", ConversationAction.created_at >= utcnow() - EXPIRES_AFTER
+    )
+
+
+def _took_its_place(later: ConversationAction, action: ConversationAction) -> bool:
+    """A later make takes the place of any earlier one, whatever became of it: an old script does not come
+    back over a newer one. Another proposal is replaced by the same call only."""
+    if (later.kind, later.need, later.operation) != (action.kind, action.need, action.operation):
+        return False
+    if action.kind == "launch" and (action.target or {}).get("task") == MAKE:
+        return True
+    return _canonical(dict(later.arguments)) == _canonical(dict(action.arguments))
+
+
+def renewals(record: AgentSessionRecord, rows: list[ConversationAction]) -> dict[str, ProposalRenewal]:
+    """What the person may do of each expired proposal of a discussion (`rows`, oldest first; S102-30):
+    `available`, propose it again as it was; `ask_again`, only the assistant can, because what the card shows
+    or allows would no longer be true: the source's preview is old, or the discussion read restricted content
+    since (ADR 0253 §1). Absent: not expired, or a later proposal took its place."""
+    found: dict[str, ProposalRenewal] = {}
+    for index, row in enumerate(rows):
+        if row.status != "expired" and not is_late(row):
+            continue
+        if any(_took_its_place(later, row) for later in rows[index + 1 :]):
+            continue
+        stale = row.diff is not None or (
+            row.kind == "write" and is_tainted(record) and not row.tainted_restricted
+        )
+        found[row.id] = "ask_again" if stale else "available"
+    return found
 
 
 def _tell_the_conversation(record: AgentSessionRecord, text: str) -> None:
@@ -722,10 +770,10 @@ async def confirm(
         )
     if action.status in ("executed", "refused", "expired", "replaced"):
         raise _typed(f"action {action.id} is {action.status}", f"action_{action.status}")
-    if _late(action):
+    if is_late(action):
         action.status = "expired"
         await session.commit()
-        raise _typed(f"action {action.id} expired: the assistant must propose it again", "action_expired")
+        raise _typed(f"action {action.id} expired: it must be proposed again", "action_expired")
     source = str((action.target or {}).get("source") or "") if action.kind == "write" else ""
     if source:  # S63-121: a write of a connector opened to Ask, run as the person (even one named `tranibor`)
         if edits is not None:
@@ -891,6 +939,72 @@ async def _confirm_reached(
     return await _execute(session, record, project, action, tool, acting, principal, arguments=arguments)
 
 
+async def propose_again(
+    session: AsyncSession, record: AgentSessionRecord, action_id: str, principal: Principal
+) -> ConversationAction:
+    """The person asks for an expired proposal again (S102-30): the same one, as a new row with its own time.
+    No model is called and nothing is executed; the confirmation makes every check of any proposal. The caller
+    checked the owner. The lock on the old row makes a second click find it `replaced`."""
+    old = await _action(session, record, action_id)
+    if old.status != "expired" and not is_late(old):
+        raise _typed(f"action {old.id} is {old.status}, not expired", f"action_{old.status}")
+    renewal = renewals(record, await actions_of(session, record.id)).get(old.id)
+    if renewal is None:
+        raise _typed("a later proposal of this discussion took its place", "action_superseded")
+    if renewal == "ask_again":
+        raise _typed(
+            "what this proposal showed may have changed since: ask the assistant for it again",
+            "action_ask_again",
+        )
+    action = ConversationAction(
+        org_id=old.org_id,
+        conversation_id=old.conversation_id,
+        user_id=old.user_id,
+        need=old.need,
+        operation=old.operation,
+        kind=old.kind,
+        arguments=dict(old.arguments),
+        summary=old.summary,
+        target=dict(old.target) if old.target is not None else None,
+        tainted_restricted=bool(old.tainted_restricted),
+    )
+    if not old.tainted_restricted:
+        carry_mark(record, action)
+    session.add(action)
+    await session.flush()
+    old.status, old.result = "replaced", {"replaced_by": action.id}
+    await journal(session, record, "action.replaced", {"action_id": old.id, "replaced_by": action.id})
+    # Labels only (ADR 0235 §5): the summary may hold the person's own question.
+    await journal(
+        session,
+        record,
+        "action.proposed",
+        {
+            "action_id": action.id,
+            "need": action.need,
+            "operation": action.operation,
+            "renews": old.id,
+            **({"tainted_restricted": True} if action.tainted_restricted else {}),
+        },
+    )
+    await audit(
+        session,
+        principal,
+        "assistant.action.propose_again",
+        org_id=record.org_id,
+        target_type="conversation_action",
+        target_id=action.id,
+        reason=f"renews {old.id}",
+    )
+    _tell_the_conversation(
+        record,
+        f"The action `{old.id}` had expired. The person proposed it again as `{action.id}` "
+        f"({action.summary}); it awaits their confirmation.",
+    )
+    await session.flush()
+    return action
+
+
 async def refuse(
     session: AsyncSession,
     record: AgentSessionRecord,
@@ -901,7 +1015,7 @@ async def refuse(
     action = await _action(session, record, action_id)
     if action.status == "governed":
         raise _typed("this action is decided as a governed action in the console", "governed")
-    if action.status not in ("proposed", "confirmed"):
+    if action.status not in ("proposed", "confirmed", "expired"):  # an expired card is dismissed so
         raise _typed(f"action {action.id} is {action.status}", f"action_{action.status}")
     action.status, action.confirmed_by, action.confirmed_at = "refused", principal.user_id, utcnow()
     action.refusal_reason = reason

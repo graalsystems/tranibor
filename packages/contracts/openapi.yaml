@@ -7063,7 +7063,7 @@ paths:
       tags: [agents]
       operationId: refuseMyConversationAction
       description: >-
-        Refuses a proposed write or launch; nothing reaches the source. Only the conversation's owner (404 otherwise).
+        Refuses a proposed write or launch, or dismisses an expired one; nothing reaches the source. Only the conversation's owner (404 otherwise).
         The body is optional so that callers written before it keep working; a client that asks the person
         sends the reason (ADR 0154 §7), which is kept on the action as `refusal_reason` and in the audit record.
       requestBody:
@@ -7071,6 +7071,25 @@ paths:
         content: { application/json: { schema: { $ref: "#/components/schemas/ConversationActionRefusal" } } }
       responses:
         "200": { description: The action, refused, content: { application/json: { schema: { $ref: "#/components/schemas/ConversationAction" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /me/conversations/{conversation_id}/actions/{action_id}/propose-again:
+    parameters:
+      - { name: conversation_id, in: path, required: true, schema: { type: string } }
+      - { name: action_id, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [agents]
+      operationId: proposeMyConversationActionAgain
+      description: >-
+        Proposes an expired action again, as it was (S102-30): a new `proposed` action with its own time, the
+        old one `replaced`. No model is called and nothing is executed; the new one is confirmed or refused
+        like any other. The person's own session and conversation only (404 otherwise). 409 with a `code`:
+        `action_<status>` (not expired), `action_superseded` (a later proposal took its place) or
+        `action_ask_again` (what it showed may have changed: ask the assistant).
+      responses:
+        "200": { description: The new proposal, content: { application/json: { schema: { $ref: "#/components/schemas/ConversationAction" } } } }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
@@ -19237,6 +19256,8 @@ components:
         preview: { anyOf: [{ $ref: "#/components/schemas/ActionPreview" }, { type: "null" }], description: "The proposal in plain words, built by the server from the stored proposal (S63-63): never a tool name nor JSON." }
         receipt: { anyOf: [{ $ref: "#/components/schemas/ActionReceipt" }, { type: "null" }], description: "What was done, once the action is executed (S63-63)." }
         created_at: { type: string, format: date-time }
+        expires_at: { type: [string, "null"], format: date-time, description: "Until when the proposal can be confirmed; past it, `status` reads `expired`. Null once decided (S102-30)." }
+        renewal: { type: [string, "null"], enum: [available, ask_again, null], description: "In the list, for an expired proposal no later one replaced: `available`, `propose-again` takes it; `ask_again`, only the assistant can propose it, what it showed may have changed. Null otherwise (S102-30)." }
         tainted_restricted: { type: boolean, default: false, description: "Proposed after the discussion read restricted content (ADR 0238, S63-72): show the mark in the person's language. `summary` keeps its English mark." }
     Phrase:
       type: object

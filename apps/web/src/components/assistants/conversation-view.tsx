@@ -11,6 +11,7 @@ import { ArtifactPanel } from "@/components/ask/artifact-panel";
 import { useArtifactPreview } from "@/components/ask/use-artifact-preview";
 import { ProposalCard, ProposalReceipts } from "@/components/ask/proposal-card";
 import { ReadState } from "@/components/ui";
+import { ApiError } from "@/lib/api";
 import { assistantsApi } from "@/lib/assistants-api";
 import { useMessages } from "@/lib/i18n";
 import { useHeldActions } from "@/lib/interface-held";
@@ -41,7 +42,8 @@ export function ConversationView({ id, assistant }: { id: string; assistant?: st
   // Research proposals are offered by AskThread itself (the side panel shows them too).
   // A confirmed write the source never received for want of the person's account stays a card (S63-121).
   const waiting = (actions.data?.items ?? []).filter(
-    (a) => (a.status === "proposed" || unsentForAccount(a) !== null) && !isResearchProposal(a) && !held.has(a.id),
+    // An expired one stays until it is proposed again or removed, unless a later proposal took its place (S102-30).
+    (a) => (a.status === "proposed" || (a.status === "expired" && a.renewal) || unsentForAccount(a) !== null) && !isResearchProposal(a) && !held.has(a.id),
   );
   const done = (actions.data?.items ?? []).filter((a) => a.status === "executed" && a.receipt && !isResearchProposal(a));
   return (
@@ -76,10 +78,21 @@ export function ConversationView({ id, assistant }: { id: string; assistant?: st
             <div className="space-y-4 pb-6">
               {waiting.map((a) => (
                 <ProposalCard
-                  key={a.id}
+                  // Another card once its status changed: what was said of the former one goes with it.
+                  key={`${a.id}-${a.status}`}
                   action={a}
                   onConfirm={async (edits) => {
-                    await assistantsApi.confirmAction(id, a.id, edits);
+                    try {
+                      await assistantsApi.confirmAction(id, a.id, edits);
+                    } catch (cause) {
+                      // The list says what the card became (expired, decided in another tab): it is read again.
+                      if (cause instanceof ApiError && cause.status === 409) await actions.refetch();
+                      throw cause;
+                    }
+                    await actions.refetch();
+                  }}
+                  onProposeAgain={async () => {
+                    await assistantsApi.proposeActionAgain(id, a.id);
                     await actions.refetch();
                   }}
                   onCancel={async (reason) => {

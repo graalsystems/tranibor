@@ -18,6 +18,7 @@ const mocks = vi.hoisted(() => ({
   conversationActions: vi.fn(),
   confirmAction: vi.fn(),
   refuseAction: vi.fn(),
+  proposeActionAgain: vi.fn(),
   cancelTurn: vi.fn(),
   conversationFeedback: vi.fn(),
   memory: vi.fn(),
@@ -320,6 +321,53 @@ describe("a conversation", () => {
     fireEvent.click(within(cards[0]!).getByRole("button", { name: "Confirm" }));
     await waitFor(() => expect(mocks.confirmAction).toHaveBeenCalledWith("c1", "a1", undefined));
     expect(mocks.confirmAction).toHaveBeenCalledTimes(1);
+  });
+
+  it("says a proposal has expired, offers it again without Confirm, and hides one a later proposal replaced (S102-30)", async () => {
+    mocks.conversation.mockResolvedValue({ ...summary, messages: [] });
+    mocks.conversationActions.mockResolvedValueOnce({
+      items: [
+        action("a0", { status: "expired", renewal: null, preview: preview("Buy an old one") }),
+        action("a1", { status: "expired", renewal: "available", preview: preview("Buy one") }),
+      ],
+    });
+    mocks.conversationActions.mockResolvedValue({
+      items: [action("a2", { preview: preview("Buy one"), expires_at: "2026-12-28T14:04:00Z" })],
+    });
+    mocks.proposeActionAgain.mockResolvedValue({});
+    wrap(<ConversationView id="c1" />);
+    const card = await screen.findByTestId("proposal-expired");
+    expect(card).toHaveTextContent("Expired proposal");
+    expect(screen.queryByText("Buy an old one")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Confirm" })).not.toBeInTheDocument();
+    fireEvent.click(within(card).getByRole("button", { name: "Propose again" }));
+    await waitFor(() => expect(mocks.proposeActionAgain).toHaveBeenCalledWith("c1", "a1"));
+    expect(await screen.findByRole("button", { name: "Confirm" })).toBeInTheDocument();
+    expect(screen.getByTestId("proposal-card")).toHaveTextContent(/To confirm before .*2026/);
+    expect(screen.queryByTestId("proposal-expired")).not.toBeInTheDocument();
+  });
+
+  it("offers only to ask or to remove when what an expired proposal showed may have changed (S102-30)", async () => {
+    mocks.conversation.mockResolvedValue({ ...summary, messages: [] });
+    mocks.conversationActions.mockResolvedValue({ items: [action("a1", { status: "expired", renewal: "ask_again", preview: preview("Buy one") })] });
+    mocks.refuseAction.mockResolvedValue({});
+    wrap(<ConversationView id="c1" />);
+    const card = await screen.findByTestId("proposal-expired");
+    expect(card).toHaveTextContent("ask for it again in the discussion");
+    expect(within(card).queryByRole("button", { name: "Propose again" })).not.toBeInTheDocument();
+    fireEvent.click(within(card).getByRole("button", { name: "Remove" }));
+    await waitFor(() => expect(mocks.refuseAction).toHaveBeenCalledWith("c1", "a1", "Expired"));
+  });
+
+  it("turns a card that expired under the person's eyes into the expired one, never the server's sentence (S102-30)", async () => {
+    mocks.conversation.mockResolvedValue({ ...summary, messages: [] });
+    mocks.conversationActions.mockResolvedValueOnce({ items: [action("a1", { preview: preview("Buy one") })] });
+    mocks.conversationActions.mockResolvedValue({ items: [action("a1", { status: "expired", renewal: "available", preview: preview("Buy one") })] });
+    mocks.confirmAction.mockRejectedValue(new ApiError(409, { detail: "action a1 expired: it must be proposed again", code: "action_expired" }));
+    wrap(<ConversationView id="c1" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Confirm" }));
+    expect(await screen.findByRole("button", { name: "Propose again" })).toBeInTheDocument();
+    expect(screen.queryByText(/must be proposed again/)).not.toBeInTheDocument();
   });
 
   it("keeps a write whose account was not connected as a card with a Connect link and Confirm again (S63-121)", async () => {

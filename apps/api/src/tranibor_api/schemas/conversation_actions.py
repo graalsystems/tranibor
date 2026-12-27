@@ -11,6 +11,8 @@ from pydantic import Field, StringConstraints
 from .base import Dto, absent
 
 #: `replaced`: a make proposed again in the same discussion took its place before anyone decided it (S63-153).
+#: What the person may do of an expired proposal: propose it again as it was, or ask the assistant for it.
+ProposalRenewal = Literal["available", "ask_again"]
 ActionStatus = Literal["proposed", "confirmed", "executed", "refused", "expired", "governed", "replaced"]
 
 
@@ -180,6 +182,10 @@ class ConversationAction(Dto):
     #: Set once the action is executed.
     receipt: ActionReceipt | None = None
     created_at: datetime
+    #: Until when a proposal can be confirmed (S102-30); null once it is decided.
+    expires_at: datetime | None = None
+    #: An expired proposal no later one replaced, in a list only; null otherwise.
+    renewal: ProposalRenewal | None = None
     #: Proposed after the discussion read restricted content (ADR 0238, S63-72): the web says so in the
     #: person's language. `summary` keeps the English mark for the journal and for an approver.
     tainted_restricted: bool = False

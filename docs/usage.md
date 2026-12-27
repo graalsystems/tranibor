@@ -6122,9 +6122,13 @@ it simple (ADR 0139): it does not compete with claude.ai.
 **Users.** *Assistants* lists the assistants of your audience; *Converse* opens a conversation in
 your personal space. The answer streams in, rendered as markdown; *Cancel* stops the turn. Citations
 (`[document, version]`) show under the answer, a thumb up or down counts when pressed and takes an optional comment, a write the
-assistant proposes appears as a card you *Confirm* or *Refuse* (nothing is written before), and what it
+assistant proposes appears as a card you *Confirm* or *Refuse* (nothing is written before; the card says
+until when: 24 hours after the proposal), and what it
 proposes to remember appears as a card to confirm or reject. When a source needs your own account, the
-answer carries a *Connect* link. *Memory, accounts and tasks* (one page per assistant) holds:
+answer carries a *Connect* link. Past its 24 hours a card says that it expired: *Propose again* files the same
+proposal with a new deadline, without calling the model, and you confirm it as any other; when what it showed
+may have changed (the source had previewed the change, or the discussion read restricted content since), ask
+the assistant for it again; *Remove* takes the card away. *Memory, accounts and tasks* (one page per assistant) holds:
 
 - *Memory*: what the assistant remembers, per space and per subject; confirm, reject, pin, delete, forget a
   space, export it, or erase everything about you (the artifacts the assistant wrote for you too, kept and
