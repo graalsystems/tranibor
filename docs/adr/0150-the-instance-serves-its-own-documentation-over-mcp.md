@@ -74,8 +74,16 @@ the site's `llms.txt` (S62-09a, docs repository); serving images or the site's H
 
 A discussion is offered `docs_search` and `docs_read` among the platform's readers (ADR 0235). A page read is a
 numbered source; a search is none, since pages are ranked even when none answers. A discussion keeps 12,000
-characters of a result, so a part holds 10,000 there and 20,000 at the door; the line that says how to read on
-names the sections that follow.
+characters of a result, so a part holds 9,000 there and 20,000 at the door; the line that says how to read on
+names the sections that follow. What the tools say there names them as the discussion offers them
+(`platform_docs_read`): a model told the bare name calls a tool it was not given.
+
+The pages name buttons as an English console shows them, and a member whose console is in French does not see those
+words. The `docs` stage writes `.console-names.json` next to the pages, from the console's own catalogues
+(`tools/console_names.py`): the names the documentation uses and what they become in French. `docs_read` says after
+a part the ones that part puts in bold, on every door. The server does not know the language of a person's console
+(ADR 0376), so the answer goes by the language of the question. Nothing is translated by hand, and an image built
+without the file serves the pages as before.
 
 The refusal of embeddings was measured again, with 54 questions, each asked in English or French and again in one of eight
 other languages, on this documentation (34) and on a second one of 38 pages (20). "Words" is the search of this decision, "vectors" a small multilingual model

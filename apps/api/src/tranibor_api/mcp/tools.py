@@ -139,6 +139,9 @@ class Context:
     user_agent: str | None = None
     #: What one `docs_read` returns at most: a discussion keeps less of a result than an outside client.
     docs_chunk: int = docs.READ_CHUNK
+    #: What the reader calls the door's tools: a discussion offers them with a prefix, and a model told the
+    #: bare name calls a tool it was not offered.
+    tool_prefix: str = ""
 
 
 Executor = Callable[[Context, dict[str, Any]], Awaitable[tuple[str, Any]]]
@@ -1919,7 +1922,7 @@ async def _docs_search(ctx: Context, arguments: dict[str, Any]) -> tuple[str, An
     ]
     text = _lines(
         f"{len(pages)} page(s) of the Tranibor {__version__} documentation match `{query}` "
-        "(read one with docs_read and its slug):",
+        f"(read one with {ctx.tool_prefix}docs_read and its slug):",
         [f"{p['title']} — slug `{p['slug']}` — {p['url']}\n  {p['snippet']}" for p in pages],
     )
     return text, {"version": __version__, "pages": pages}
@@ -1937,9 +1940,9 @@ def _anchors(anchors: list[str], room: int = 800) -> str:
 
 
 async def _docs_read(ctx: Context, arguments: dict[str, Any]) -> tuple[str, Any]:
-    reference = arguments.get("slug")
+    reference, search = arguments.get("slug"), f"{ctx.tool_prefix}docs_search"
     if not isinstance(reference, str):
-        raise ToolRefused("argument `slug` missing: one from docs_search, such as `use/workflows`")
+        raise ToolRefused(f"argument `slug` missing: one from {search}, such as `use/workflows`")
     await file_under_the_callers_organisation(ctx)
     index, base = _docs_index()
     anchor = arguments.get("section")
@@ -1950,13 +1953,17 @@ async def _docs_read(ctx: Context, arguments: dict[str, Any]) -> tuple[str, Any]
         raise ToolRefused("argument `offset` must be an integer")
     try:
         page = index.page(reference, base)
+    except docs.DocsError as error:
+        raise ToolRefused(f"{error}: find one with {search}") from error
+    try:
         markdown, chosen, following = docs.read(page, anchor, offset, ctx.docs_chunk)
     except docs.DocsError as error:
         raise ToolRefused(str(error)) from error
     url = page.url(base) + (f"#{chosen.anchor}" if chosen else "")
-    text = markdown
+    names = index.names.said_after(markdown)
+    text = f"{markdown}\n\n{names}" if names else markdown
     if following is not None:
-        text += f"\n\n[continued: call docs_read with slug `{page.slug}`"
+        text += f"\n\n[continued: call {ctx.tool_prefix}docs_read with slug `{page.slug}`"
         text += f", section `{chosen.anchor}`" if chosen else ""
         text += f" and offset {following}"
         # A model reads this text, not the structured answer: without the anchors it reads every part.

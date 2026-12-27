@@ -7,6 +7,7 @@ on."""
 
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 from typing import Any
@@ -25,6 +26,8 @@ pytestmark = pytest.mark.usefixtures("synthetic_installation")
 
 BASE = "https://docs.example.test/tranibor"
 SEARCH, READ = "platform_docs_search", "platform_docs_read"
+#: A reader named as the MCP door names it, which no discussion is offered.
+BARE = re.compile(r"(?<!platform_)\b(docs_search|docs_read|list_workflows|get_work_item|list_projects)\b")
 
 
 @pytest.fixture
@@ -35,8 +38,11 @@ def pages(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, app: Any) -> None:
     use.mkdir(parents=True)
     long = "".join(f"line {n} of a long page\n" for n in range(1500))
     (use / "decisions.md").write_text(
-        f"# Decisions\n\nThe kumquat.\n\n## Approve\n\n{long}\n## Reassign\n\nPress it.\n", encoding="utf-8"
+        f"# Decisions\n\nThe kumquat.\n\n## Approve\n\n{long}\n## Reassign\n\nPress **Reassign**.\n",
+        encoding="utf-8",
     )
+    names = {"language": "Klingon", "names": {"Reassign": ["Qoy", "Qoj"], "Absent": ["Dal"]}}
+    (tmp_path / "site" / ".console-names.json").write_text(json.dumps(names), encoding="utf-8")
     monkeypatch.setenv("TRANIBOR_DOCS_DIR", str(tmp_path / "site"))
     monkeypatch.setenv("TRANIBOR_DOCS_URL", BASE)
     reset_settings_cache()
@@ -64,14 +70,22 @@ async def test_a_page_read_is_one_source_and_a_search_is_none(
     ).say("Press it [1].")
     conversation, body = await _ask(client, offline)
 
-    offered = {t["function"]["name"] for t in upstream.model.requests[0][1].get("tools", [])}
-    assert {SEARCH, READ} <= offered
+    tools = {t["function"]["name"]: t["function"] for t in upstream.model.requests[0][1].get("tools", [])}
+    assert {SEARCH, READ} <= set(tools)
+    assert f"the slug {SEARCH} returned" in tools[READ]["description"]
+    for name, tool in tools.items():
+        if name.startswith("platform_"):
+            assert not BARE.search(tool["description"]), name
     (source,) = body["sources"]
     assert (source["n"], source["kind"], source["title_key"]) == (1, "document", "ask.source.docs_page")
     assert source["title"].startswith("Decisions (Tranibor ") and source["url"] == f"{BASE}/use/decisions"
     searched, whole, one = tool_messages(upstream)
     assert not searched.startswith("[") and "use/decisions" in searched
-    assert whole.startswith("[1] ") and one.startswith("[1] ") and "Press it." in one
+    assert whole.startswith("[1] ") and one.startswith("[1] ") and "Press **Reassign**." in one
+    # The button as the other console shows it, after the part that names it and only there.
+    assert "[Names on a console in Klingon: Reassign = Qoy or Qoj]" in one and "Klingon" not in whole
+    # The tools under the names the discussion offers: the bare one is refused and costs a call.
+    assert f"(read one with {READ} and its slug)" in searched and f"[continued: call {READ} with" in whole
     async with session_scope(orgs="*") as session:
         record = await session.get(AgentSessionRecord, conversation)
         assert record is not None
@@ -96,6 +110,24 @@ async def test_the_cut_of_a_long_page_keeps_how_to_read_on(
     )
     assert said is not None, text[-400:]
     assert 5_000 <= int(said.group(1)) <= 10_000
+
+
+async def test_a_refusal_names_the_tool_the_discussion_has(
+    client: AsyncClient, project: dict[str, Any], offline: Path, upstream: Upstream, pages: None
+) -> None:
+    upstream.model.call(READ, {"slug": "use/nowhere"}).say("Not found.")
+    await _ask(client, offline)
+    (text,) = tool_messages(upstream)
+    assert f"find one with {SEARCH}" in text and not BARE.search(text)
+
+
+def test_the_longest_part_of_a_real_page_fits_with_what_follows_it() -> None:
+    """The names of the console and the sections that follow come after the part: together below the cut."""
+    from tranibor_api.mcp import docs, tools
+    from tranibor_api.services.conversation_platform_reads import DOCS_CHUNK, RESULT_MAX
+
+    # The anchors (800), the sentence around them, the door's data line and its tag.
+    assert DOCS_CHUNK + docs.NAMES_ROOM + len(tools._anchors(["x" * 9] * 200)) + 400 < RESULT_MAX
 
 
 async def test_the_door_still_gives_an_outside_client_its_whole_part() -> None:

@@ -14,6 +14,7 @@ dependency, the same answer every time.
 
 from __future__ import annotations
 
+import json
 import math
 import os
 import re
@@ -34,6 +35,12 @@ MAX_PAGES = 2_000
 #: What one `docs_read` returns at most; the rest is read with `offset`.
 READ_CHUNK = 20_000
 SNIPPET_SIZE = 220
+#: What the console calls, in its other language, the names the pages give in English: written next to them
+#: when the image is built, from the console's own catalogues (`tools/console_names.py`). Its dot keeps it
+#: out of the walk. Absent: the pages are served without it.
+CONSOLE_NAMES = ".console-names.json"
+#: What the names said after one part of a page take at most (characters).
+NAMES_ROOM = 1_500
 #: The weight of a match in a heading against one in the body, and the boost of one in the title.
 HEADING_WEIGHT = 2
 TITLE_BOOST = 3.0
@@ -46,6 +53,7 @@ _FENCE = re.compile(r"^\s{0,3}(```|~~~)")
 _HEADING = re.compile(r"^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$")
 _CUSTOM_ID = re.compile(r"\s*\{#([\w-]+)\}\s*$")
 _LINK = re.compile(r"!?\[([^\]]*)\]\([^)]*\)")
+_BOLD = re.compile(r"\*\*([^*`]+)\*\*")
 _WORD = re.compile(r"[^\W_]+")
 _STOPWORDS = frozenset(
     {
@@ -212,10 +220,46 @@ def _page(path: Path, relative: Path) -> Page | None:
     )
 
 
+@dataclass(frozen=True, slots=True)
+class ConsoleNames:
+    """The console's names in its other language, by the English name the pages use (S63-182)."""
+
+    language: str = ""
+    names: dict[str, list[str]] = field(default_factory=dict)
+
+    def said_after(self, markdown: str, room: int = NAMES_ROOM) -> str:
+        """The names this part puts in bold, as the other console shows them: one line, or nothing.
+
+        The documentation writes a button, a page or a path (`A › B`) in bold, in the English of an English
+        console; a reader whose console is in the other language would look for a word that is not there."""
+        said: list[str] = []
+        bold = [piece for found in _BOLD.findall(markdown) for piece in found.split("›")]
+        for name in dict.fromkeys(" ".join(piece.split()).strip(" .:,") for piece in bold):
+            if name not in self.names:
+                continue
+            pair = f"{name} = {' or '.join(self.names[name])}"
+            room -= len(pair) + 2
+            if room < 0:
+                break
+            said.append(pair)
+        return f"[Names on a console in {self.language}: {'; '.join(said)}]" if said else ""
+
+
+def _console_names(root: Path) -> ConsoleNames:
+    try:
+        read = json.loads((root / CONSOLE_NAMES).read_text(encoding="utf-8"))
+        return ConsoleNames(
+            str(read["language"]), {str(k): [str(v) for v in vs] for k, vs in read["names"].items()}
+        )
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return ConsoleNames()
+
+
 class Index:
     """Every page of the bundled documentation, by slug, with what ranks them."""
 
-    def __init__(self, pages: list[Page]) -> None:
+    def __init__(self, pages: list[Page], names: ConsoleNames | None = None) -> None:
+        self.names = names or ConsoleNames()
         self.pages: dict[str, Page] = {}
         for page in sorted(pages, key=lambda p: p.slug):
             self.pages.setdefault(page.slug, page)  # `concepts.md` and `concepts/index.md`: the first wins
@@ -254,7 +298,7 @@ class Index:
         slug = normalize_slug(reference, base_url)
         page = self.pages.get(slug)
         if page is None:
-            raise DocsError(f"no page `{reference}` in this documentation: find one with docs_search")
+            raise DocsError(f"no page `{reference}` in this documentation")
         return page
 
 
@@ -319,8 +363,8 @@ def build(root: Path) -> Index:
             if page is not None:
                 pages.append(page)
             if len(pages) >= MAX_PAGES:
-                return Index(pages)
-    return Index(pages)
+                return Index(pages, _console_names(resolved))
+    return Index(pages, _console_names(resolved))
 
 
 _INDEXES: dict[str, Index] = {}
