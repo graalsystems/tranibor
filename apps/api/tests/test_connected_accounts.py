@@ -500,16 +500,26 @@ async def test_the_connectors_own_client_secret_is_typed_once_sealed_and_sent_to
     route returns it, and the token endpoint receives it."""
     own = "store:connector/fournisseur/oauth_client_secret"
     await _declare(client, _consent_config(client_secret_ref=own))
+    expected = (await client.get(f"{ORG}/connectors/fournisseur")).json()["secrets"]
+    (missing,) = [s for s in expected if s["field"] == "oauth_client_secret"]
+    assert missing["source"] == "store" and missing["version"] is None, "the console says it is expected"
     typed = await client.put(
         f"{ORG}/connectors/fournisseur/secrets/oauth_client_secret", json={"value": CLIENT_SECRET}
     )
     assert typed.status_code == 200, typed.text
+    (state,) = [s for s in typed.json()["secrets"] if s["field"] == "oauth_client_secret"]
+    assert state["version"] == 1
     assert CLIENT_SECRET not in typed.text and "oauth_client_secret" not in typed.json()["secret_refs"]
 
     done = await _begin_and_call_back(client, provider)
     assert done.status_code == 303, done.text
     ((path, form),) = provider.requests
     assert path == "/token" and form["client_secret"] == CLIENT_SECRET
+
+    cleared = await client.delete(f"{ORG}/connectors/fournisseur/secrets/oauth_client_secret")
+    assert cleared.status_code == 200, cleared.text
+    (state,) = [s for s in cleared.json()["secrets"] if s["field"] == "oauth_client_secret"]
+    assert state["version"] is None
 
     # A connector that does not name it as its own keeps the field unknown.
     await _edit_connector(

@@ -10313,6 +10313,17 @@ stories:
       - "A work item is born with the defaults of its workflow's inputs"
       - "The door shows the governed actions beside the requests, and a refusal names its field"
     notes: "Found on 2026-12-24 by setting up a publishing workflow through the door alone, with a member's rights."
+  - id: S100-18
+    title: "fix(api, web): a connector each person signs in to is set up from the console"
+    stream: S100
+    sprint: 2
+    priority: 1
+    size: S
+    depends_on: [S100-13]
+    acceptance:
+      - "The settings of a plugin's server draw `user_consent` field by field, with what its schema fixes or proposes already filled in"
+      - "The OAuth client secret is listed as missing, typed once and cleared from the same place"
+    notes: "Found on 2026-12-27 while preparing the connection of LinkedIn: the object was drawn as `key = value` lines, and the secret had a route and no field."
   - id: S100-11
     title: "feat(api, web): an organisation lets its members create projects, and an owner archives theirs"
     stream: S100
