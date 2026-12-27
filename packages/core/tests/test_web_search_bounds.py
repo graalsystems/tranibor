@@ -149,3 +149,18 @@ def test_a_catalogue_provider_is_judged_by_the_ceilings_bounds_only() -> None:
         ceiling_shortfalls(DataHandling(query_reuse=False), CeilingWebSearch(mode="deny", backends=["brave"]))
         == []
     )
+
+
+def test_an_engine_the_organisation_declared_itself_must_be_named_by_the_ceiling() -> None:
+    """ADR 0386: a ceiling that lists no backend opens the shipped ones, not whatever is declared later."""
+    from tranibor_core.web_search import declared_engine
+
+    known = DataHandling(query_retention_days=0, query_reuse=False, region="eu", terms_ref="contract")
+    name = declared_engine("mine")
+    assert name == "http/mine"
+    unnamed = shortfalls(name, known, CeilingWebSearch(mode="allow"), WebSearchPolicy())
+    assert len(unnamed) == 1 and "must name it" in unnamed[0]
+    assert shortfalls("brave", known, CeilingWebSearch(mode="allow"), WebSearchPolicy()) == []
+    naming = CeilingWebSearch(mode="allow", backends=["http/mine"])
+    assert shortfalls(name, known, naming, WebSearchPolicy()) == []
+    assert shortfalls(declared_engine("other"), known, naming, WebSearchPolicy()) != []

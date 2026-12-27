@@ -12,7 +12,7 @@ import { SkillView } from "@/components/skills/skill-view";
 import { ShareRequests } from "@/components/skills/share-requests";
 import { SkillTabs } from "@/components/skills/tabs";
 import { OwnSkills, WhoseTabs } from "@/components/skills/whose";
-import { Empty, ErrorNote } from "@/components/ui";
+import { Badge, Empty, ErrorNote } from "@/components/ui";
 import { OrgPageHeader } from "@/components/org-page-header";
 import { api } from "@/lib/api";
 import { useMessages } from "@/lib/i18n";
@@ -78,7 +78,14 @@ function Skills() {
       header: t("agents.remote.skill"),
       cell: (skill) => (
         <span className="flex flex-col">
-          <span data-verbatim>{skill.slug}</span>
+          <span className="flex flex-wrap items-center gap-2">
+            <span data-verbatim>{skill.slug}</span>
+            {skill.status === "archived" && (
+              <Badge tone="neutral" dot={false}>
+                {t("agents.own.archived")}
+              </Badge>
+            )}
+          </span>
           {skill.description && (
             <span className="text-xs font-normal text-ink-muted" data-verbatim>
               {skill.description}

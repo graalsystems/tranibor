@@ -15,7 +15,7 @@ def _named(own: OwnRequest) -> Named:
         "decision",
         own.request.id,
         f"{own.item.tracker_key} {asked}",
-        detail=own.request.kind,
+        codes=(own.request.kind,),
         project=own.project.slug,
         marks=tuple(own.item.restricted_knowledge or ()),
         row=own,

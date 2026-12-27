@@ -102,6 +102,10 @@ A version never changes. Import the folder again (the zip, or a new commit): Tra
 next version of the skill whose `name` matches. Agents that name the skill without a version take the
 latest one at their next run; an agent that pinned a version keeps it.
 
+**Archive**, on the skill's page, withdraws it from the organisation: Ask no longer offers it, and no new version of an
+agent may carry it. Its versions and its name are kept, and **Bring back** offers it again. An agent already published
+with it keeps the version it carries: **Carried by** lists them. Only an organisation administrator sees the button.
+
 ## 5. Give it to an agent
 
 In the agent's page, section **Skills**, add `release-notes-style`; or in the agent's spec:

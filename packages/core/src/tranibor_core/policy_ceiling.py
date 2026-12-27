@@ -87,7 +87,8 @@ class CeilingWebSearch(_Strict):
     is not offered: a capability is born closed."""
 
     mode: Literal["allow", "deny"] = "deny"
-    #: The backend types a search may go through (`brave`, `tavily`...); `None`: any shipped one.
+    #: The backends a search may go through (`brave`, `tavily`...); `None`: any shipped one. An engine the
+    #: organisation declared itself is `http/<engine>` and must be named (ADR 0386).
     backends: list[str] | None = None
     #: The longest a backend may keep a query; `None`: no cap. An unknown retention fails any cap.
     max_query_retention_days: int | None = Field(default=None, ge=0)

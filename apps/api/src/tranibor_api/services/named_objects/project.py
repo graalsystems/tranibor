@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from sqlalchemy import or_, select
+from sqlalchemy import case, or_, select
 
 from ...db.models import Project
 from ...errors import ApiError
@@ -14,6 +14,8 @@ from ..spaces import listed
 from .base import DESCRIBED_MAX, Asker, Named, Query
 from .matching import contains, ordered
 
+ARCHIVED = "archived"
+
 
 def _named(project: Project) -> Named:
     return Named(
@@ -21,6 +23,7 @@ def _named(project: Project) -> Named:
         project.slug,
         project.name or project.slug,
         detail=project.slug,
+        codes=(ARCHIVED,) if project.status == ARCHIVED else (),
         project=project.slug,
         opens=True,
         row=project,
@@ -38,7 +41,10 @@ class _Projects:
         wanted = readable_projects(who.principal, who.organisation)
         if query.words:
             wanted = wanted.where(contains(query.words, *names))
-        order = ordered(query.words, names, first, Project.updated_at.desc(), Project.slug)
+        else:  # an archived project is found by its name; nobody meets it by chance
+            wanted = wanted.where(Project.status != ARCHIVED)
+        last = case((Project.status == ARCHIVED, 1), else_=0)
+        order = [last, *ordered(query.words, names, first, Project.updated_at.desc(), Project.slug)]
         rows = await who.session.execute(wanted.order_by(*order).limit(query.limit + 1))
         found = [_named(row) for row in rows.scalars()]
         return found[: query.limit], len(found) > query.limit

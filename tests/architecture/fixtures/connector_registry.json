@@ -2558,6 +2558,13 @@
           "minimum": 0,
           "type": "number"
         },
+        "priority": {
+          "default": 100,
+          "description": "which engine is asked first: the lowest number, then by name. The next one is asked when it fails",
+          "maximum": 1000,
+          "minimum": 1,
+          "type": "integer"
+        },
         "requests_per_minute": {
           "default": 30,
           "description": "the organisation's queries to this backend per minute; beyond, a 429",
@@ -2627,6 +2634,13 @@
           "minimum": 0,
           "type": "number"
         },
+        "priority": {
+          "default": 100,
+          "description": "which engine is asked first: the lowest number, then by name. The next one is asked when it fails",
+          "maximum": 1000,
+          "minimum": 1,
+          "type": "integer"
+        },
         "requests_per_minute": {
           "default": 30,
           "description": "the organisation's queries to this backend per minute; beyond, a 429",
@@ -2692,6 +2706,13 @@
           "minimum": 0,
           "type": "number"
         },
+        "priority": {
+          "default": 100,
+          "description": "which engine is asked first: the lowest number, then by name. The next one is asked when it fails",
+          "maximum": 1000,
+          "minimum": 1,
+          "type": "integer"
+        },
         "requests_per_minute": {
           "default": 30,
           "description": "the organisation's queries to this backend per minute; beyond, a 429",
@@ -2721,6 +2742,265 @@
       "api_key"
     ],
     "type": "firecrawl"
+  },
+  {
+    "capabilities": [
+      "web_search"
+    ],
+    "config_schema": {
+      "properties": {
+        "data_handling": {
+          "additionalProperties": false,
+          "description": "a stricter declaration than the backend's, from the organisation's contract (`terms_ref` required)",
+          "properties": {
+            "query_retention_days": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "query_reuse": {
+              "type": "boolean"
+            },
+            "region": {
+              "type": "string"
+            },
+            "terms_ref": {
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "key_rotation": {
+          "default": "failover",
+          "description": "with several keys (`api_key.2` …): `failover` uses the first that answers, `round_robin` spreads the calls",
+          "enum": [
+            "failover",
+            "round_robin"
+          ]
+        },
+        "market": {
+          "description": "the language and the country the results are ranked for, required",
+          "enum": [
+            "fr-fr",
+            "de-de",
+            "en-us",
+            "en-gb",
+            "en-fr",
+            "en-ca",
+            "en-au",
+            "en-in"
+          ]
+        },
+        "price_usd_per_query": {
+          "default": 0,
+          "description": "what one query costs under the organisation's plan, written to the ledger",
+          "minimum": 0,
+          "type": "number"
+        },
+        "priority": {
+          "default": 100,
+          "description": "which engine is asked first: the lowest number, then by name. The next one is asked when it fails",
+          "maximum": 1000,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "requests_per_minute": {
+          "default": 30,
+          "description": "the organisation's queries to this backend per minute; beyond, a 429",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "timeout_s": {
+          "default": 20,
+          "type": "number"
+        }
+      },
+      "required": [
+        "market"
+      ],
+      "type": "object"
+    },
+    "deprecated": false,
+    "dev_only": false,
+    "display": "Staan search (a European web index)",
+    "has_check_config": false,
+    "has_egress": true,
+    "has_factory": true,
+    "kind": "web_search",
+    "operations": [],
+    "pooled_fields": [
+      "api_key"
+    ],
+    "secret_fields": [
+      "api_key"
+    ],
+    "type": "staan"
+  },
+  {
+    "capabilities": [
+      "web_search"
+    ],
+    "config_schema": {
+      "properties": {
+        "auth_header": {
+          "default": "Authorization",
+          "description": "the header that carries the key",
+          "type": "string"
+        },
+        "auth_scheme": {
+          "default": "Bearer",
+          "description": "the word before the key in that header; none: the key alone",
+          "type": "string"
+        },
+        "count_param": {
+          "description": "the parameter that carries how many results are wanted, if it has one",
+          "type": "string"
+        },
+        "data_handling": {
+          "additionalProperties": false,
+          "description": "a stricter declaration than the backend's, from the organisation's contract (`terms_ref` required)",
+          "properties": {
+            "query_retention_days": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "query_reuse": {
+              "type": "boolean"
+            },
+            "region": {
+              "type": "string"
+            },
+            "terms_ref": {
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "date_field": {
+          "description": "the publication date, if it gives one",
+          "type": "string"
+        },
+        "engine": {
+          "description": "a short name, such as my-engine: the policy ceiling must list it as http/my-engine, and the costs show it so",
+          "type": "string"
+        },
+        "fixed_params": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "sent with every query, such as format = json. Never a key",
+          "type": "object"
+        },
+        "internal": {
+          "default": false,
+          "description": "the engine runs in your own network: http is accepted and the outbound proxy is not used",
+          "type": "boolean"
+        },
+        "key_rotation": {
+          "default": "failover",
+          "description": "with several keys (`api_key.2` …): `failover` uses the first that answers, `round_robin` spreads the calls",
+          "enum": [
+            "failover",
+            "round_robin"
+          ]
+        },
+        "method": {
+          "default": "GET",
+          "enum": [
+            "GET",
+            "POST"
+          ]
+        },
+        "price_usd_per_query": {
+          "default": 0,
+          "description": "what one query costs under the organisation's plan, written to the ledger",
+          "minimum": 0,
+          "type": "number"
+        },
+        "priority": {
+          "default": 100,
+          "description": "which engine is asked first: the lowest number, then by name. The next one is asked when it fails",
+          "maximum": 1000,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "query_param": {
+          "default": "q",
+          "description": "the parameter that carries the query (a POST sends JSON)",
+          "type": "string"
+        },
+        "recency_day": {
+          "description": "its value for the last day",
+          "type": "string"
+        },
+        "recency_month": {
+          "description": "its value for the last month",
+          "type": "string"
+        },
+        "recency_param": {
+          "description": "the parameter that narrows by date, if it has one",
+          "type": "string"
+        },
+        "recency_week": {
+          "description": "its value for the last week",
+          "type": "string"
+        },
+        "recency_year": {
+          "description": "its value for the last year",
+          "type": "string"
+        },
+        "requests_per_minute": {
+          "default": 30,
+          "description": "the organisation's queries to this backend per minute; beyond, a 429",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "results_path": {
+          "default": "results",
+          "description": "where the list of results is in the answer, such as web.results",
+          "type": "string"
+        },
+        "snippet_field": {
+          "default": "snippet",
+          "type": "string"
+        },
+        "timeout_s": {
+          "default": 20,
+          "type": "number"
+        },
+        "title_field": {
+          "default": "title",
+          "type": "string"
+        },
+        "url": {
+          "description": "the https address of its search, without a query string",
+          "type": "string"
+        },
+        "url_field": {
+          "default": "url",
+          "type": "string"
+        }
+      },
+      "required": [
+        "engine",
+        "url"
+      ],
+      "type": "object"
+    },
+    "deprecated": false,
+    "dev_only": false,
+    "display": "Another search engine (any that answers JSON over HTTP)",
+    "has_check_config": true,
+    "has_egress": true,
+    "has_factory": true,
+    "kind": "web_search",
+    "operations": [],
+    "pooled_fields": [
+      "api_key"
+    ],
+    "secret_fields": [
+      "api_key"
+    ],
+    "type": "http"
   },
   {
     "capabilities": [
@@ -2777,18 +3057,18 @@
           "type": "string"
         },
         "interface_domains": {
-          "type": "array",
+          "description": "the domains those interfaces may load from and call (`https://cdn.example.com`, `https://*.example.com`), among those the server declares: a card says which ones it asks for and does not have. What a card shows can be sent there",
           "items": {
-            "type": "string",
-            "pattern": "^https://(?:\\*\\.)?(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$"
+            "pattern": "^https://(?:\\*\\.)?(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$",
+            "type": "string"
           },
           "maxItems": 32,
-          "description": "the domains those interfaces may load from and call (`https://cdn.example.com`, `https://*.example.com`), among those the server declares: a card says which ones it asks for and does not have. What a card shows can be sent there"
+          "type": "array"
         },
         "interfaces": {
-          "type": "boolean",
           "default": false,
-          "description": "show this server's own interfaces (MCP Apps) in discussions: a card the server wrote, in an isolated frame, fed with the result of the call that opened it. It reads this server's tools as the person; a write asks them first"
+          "description": "show this server's own interfaces (MCP Apps) in discussions: a card the server wrote, in an isolated frame, fed with the result of the call that opened it. It reads this server's tools as the person; a write asks them first",
+          "type": "boolean"
         },
         "lists_per_person": {
           "default": false,

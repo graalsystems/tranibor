@@ -73,11 +73,29 @@ class _Leader(_Draining):
 def listeners(app: FastAPI, settings: Settings) -> tuple[_Leader, _Follower]:
     """The public listener and the internal one, for one application."""
     host = "0.0.0.0"  # noqa: S104 - container
-    follower = _Follower(
-        uvicorn.Config(app, host=host, port=settings.internal_port, log_config=None, lifespan="off")
+    idle = settings.http_keep_alive_s
+    internal = uvicorn.Config(
+        app,
+        host=host,
+        port=settings.internal_port,
+        log_config=None,
+        lifespan="off",
+        timeout_keep_alive=idle,
     )
-    leader = _Leader(uvicorn.Config(app, host=host, port=settings.port, log_config=None), follower)
-    return leader, follower
+    public = uvicorn.Config(app, host=host, port=settings.port, log_config=None, timeout_keep_alive=idle)
+    follower = _Follower(internal)
+    return _Leader(public, follower), follower
+
+
+def alone(settings: Settings) -> uvicorn.Config:
+    """The one listener of an installation without `TRANIBOR_INTERNAL_PORT`."""
+    return uvicorn.Config(
+        "tranibor_api.main:app",
+        host="0.0.0.0",  # noqa: S104 - container
+        port=settings.port,
+        log_config=None,
+        timeout_keep_alive=settings.http_keep_alive_s,
+    )
 
 
 async def serve_both(
@@ -98,7 +116,7 @@ async def serve_both(
 def main() -> None:
     settings = get_settings()
     if not settings.internal_port:
-        config = uvicorn.Config("tranibor_api.main:app", host="0.0.0.0", port=settings.port, log_config=None)  # noqa: S104
+        config = alone(settings)
         asyncio.run(_Draining(config).run_drained(), loop_factory=config.get_loop_factory())
         return
     from .main import app

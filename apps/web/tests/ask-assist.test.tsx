@@ -46,7 +46,7 @@ vi.mock("@/lib/assistants-api", async (original) => {
 
 const item: Mention = { kind: "work_item", ref: "w1", title: "ACME-12 Export the ledger" };
 const project: Mention = { kind: "project", ref: "billing", title: "Billing API" };
-type Choice = { kind: string; ref: string; title: string; detail?: string; opens?: boolean; project?: string };
+type Choice = { kind: string; ref: string; title: string; detail?: string; codes?: string[]; opens?: boolean; project?: string };
 const billing: Choice = { kind: "project", ref: "billing", title: "Billing API", detail: "billing", opens: true };
 const ledger: Choice = { kind: "work_item", ref: "w1", title: "ACME-12 Export the ledger", detail: "Open", project: "billing" };
 const bot: Choice = { kind: "agent", ref: "acme-bot", title: "Acme bot" };
@@ -150,6 +150,19 @@ describe("@", () => {
     expect(field()).not.toHaveAttribute("role");
     press("Enter");
     expect(onSend).toHaveBeenCalledWith("status of @ACME-12", { files: [], images: [], mentions: [item] });
+  });
+
+  it("says a state and a kind in the reader's language, never the platform's code (S109-14)", async () => {
+    const some = (kind: string, codes: string[], detail?: string): Choice => ({ kind, ref: codes[0]!, title: `Acme ${codes[0]}`, codes, detail });
+    const all = [some("project", ["archived"], "old"), some("run", ["timed_out"], "Export"), some("finding", ["high", "pending"]), some("decision", ["scope_change"]), some("run", ["not_known_yet"])];
+    mocks.mentionables.mockImplementation(answer(all));
+    localStorage.setItem(LOCALE_KEY, "fr");
+    box();
+    type("@acme");
+    await waitFor(() => expect(results()).toHaveLength(5));
+    const said = options();
+    for (const words of ["Archivé · old", "Expirée · Export", "Élevée · À trier", "Changement de périmètre", "Not known yet"]) // lang: fr-ok
+      expect(said.some((one) => one!.includes(words)), words).toBe(true);
   });
 
   it("keeps one kind from the row, by the keys or a press, and from the entry for more", async () => {

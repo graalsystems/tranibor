@@ -5647,6 +5647,12 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
     const alerte = budgetAlerts.find((a) => a.id === accuse[1]) ?? budgetAlerts[0]!;
     return { ...alerte, status: "acknowledged", acknowledged_by: "lea@northwind.dev" } as T;
   }
+  const changedSkill = /^\/orgs\/[^/]+\/skills\/([^/]+)$/.exec(chemin ?? "");
+  if (method === "PATCH" && changedSkill) {
+    const found = catalogueSkills.get(changedSkill[1]!)?.skill ?? skills.find((k) => k.slug === changedSkill[1]) ?? skills[0]!;
+    found.status = (body as { status: string }).status;
+    return structuredClone(found) as T;
+  }
   if (method === "POST" && /^\/orgs\/[^/]+\/skills\/import$/.test(chemin ?? "")) return skills[0] as T;
   if (method === "POST" && /^\/orgs\/[^/]+\/skills\/import-git\/preview$/.test(chemin ?? "")) return skillGitPreview as T;
   if (method === "POST" && /^\/orgs\/[^/]+\/skills\/import-git$/.test(chemin ?? "")) return [skills[0]] as T;

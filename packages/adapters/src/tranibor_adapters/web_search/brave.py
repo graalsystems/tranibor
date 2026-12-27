@@ -10,33 +10,21 @@ without reuse refuses it until the organisation states its contract (`data_handl
 
 from __future__ import annotations
 
-from typing import Any, ClassVar
+from typing import ClassVar
 
-from .base import Recency, SearchBackend, result, with_site
-
-URL = "https://api.search.brave.com/res/v1/web/search"
-_FRESHNESS = {"day": "pd", "week": "pw", "month": "pm", "year": "py"}
+from .engine import Engine, EngineSearch
 
 
-class BraveSearch(SearchBackend):
+class BraveSearch(EngineSearch):
     name: ClassVar[str] = "brave"
-
-    async def _search(
-        self, query: str, count: int, site: str | None, recency: Recency | None
-    ) -> list[dict[str, Any] | None]:
-        self._require_key()
-        params: dict[str, Any] = {"q": with_site(query, site), "count": count}
-        if recency:
-            params["freshness"] = _FRESHNESS[recency]
-        body = await self._send(
-            "GET",
-            URL,
-            params=params,
-            headers={"X-Subscription-Token": self._api_key, "Accept": "application/json"},
-        )
-        hits = ((body or {}).get("web") or {}).get("results") or []
-        return [
-            result(h.get("title"), h.get("url"), h.get("description"), h.get("page_age"))
-            for h in hits
-            if isinstance(h, dict)
-        ]
+    ENGINE: ClassVar[Engine] = Engine(
+        url="https://api.search.brave.com/res/v1/web/search",
+        count_param="count",
+        recency_param="freshness",
+        recency_values={"day": "pd", "week": "pw", "month": "pm", "year": "py"},
+        auth_header="X-Subscription-Token",
+        auth_scheme="",
+        results_path="web.results",
+        snippet_field="description",
+        date_field="page_age",
+    )

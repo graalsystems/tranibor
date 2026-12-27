@@ -4494,6 +4494,151 @@
     "docs_page": "connectors/web-search/firecrawl"
   },
   {
+    "id": "connector.web_search.http",
+    "title": "Add another search engine",
+    "version": 1,
+    "audience": "org_admin",
+    "applies_to": {
+      "connector": "web_search/http"
+    },
+    "link": null,
+    "reviewed": "2026-12-27",
+    "sections": [
+      {
+        "key": "before",
+        "title": "Before you start",
+        "markdown": "- An engine with an API that answers **JSON** over HTTP: a list of results, each with a title, a link and an\n  extract. An engine whose answer needs code to be read (HTML, a signature per request) does not fit.\n- Its terms. Whoever runs the engine reads every question your people and agents ask."
+      },
+      {
+        "key": "at",
+        "title": "At the vendor",
+        "markdown": "Create a key, and take one example of its answer: the fields below are read from it."
+      },
+      {
+        "key": "permissions",
+        "title": "Permissions",
+        "markdown": "The key stays in the API: no runner ever sees it. The API reaches the engine's host and port, and only that."
+      },
+      {
+        "key": "in_choregos",
+        "title": "In Tranibor",
+        "markdown": "1. Connectors, **Web search**, type **Another search engine**. Name it, give its address and say where the\n   results are. For example, a SearXNG of your own network: `url` `http://searxng.internal:8080/search`,\n   `internal` yes, `fixed_params` `format = json`, `snippet_field` `content`.\n2. Fill **Data handling** from the engine's terms: Tranibor knows nothing of it, and an unknown value fails\n   every bound that reads it.\n3. Name it in the organisation's ceiling: `web_search: {mode: allow, backends: [http/my-engine]}`. A ceiling\n   that lists no backend opens the engines Tranibor ships, never one declared here."
+      },
+      {
+        "key": "test",
+        "title": "Test it",
+        "markdown": "Start a run or a discussion that may search, and ask a question whose answer you know. Each query writes a\nledger row `search:http/<engine>`."
+      },
+      {
+        "key": "fails",
+        "title": "When it fails",
+        "markdown": "- The save is refused: the message names the field. An address with a query string is refused, because a key\n  often hides there.\n- \"the answer holds no list at …\": `results_path` is not where this engine puts its results.\n- No result has a title or an extract: a `*_field` does not match the engine's answer.\n- The tool is not offered: the ceiling does not name `http/<engine>`, or the data handling does not meet it."
+      }
+    ],
+    "values": {},
+    "egress": [
+      "the host of the engine you declare"
+    ],
+    "fields": {
+      "engine": "a short name, such as my-engine; the ceiling lists it as http/my-engine",
+      "url": "the https address of its search, without a query string",
+      "internal": "yes when the engine runs in your own network: http is accepted, the outbound proxy is not used",
+      "method": "GET, or POST with a JSON body",
+      "query_param": "the parameter that carries the query (q by default)",
+      "count_param": "the parameter that carries how many results are wanted, if it has one",
+      "fixed_params": "sent with every query, such as format = json; never a key",
+      "auth_header": "the header that carries the key (Authorization by default)",
+      "auth_scheme": "the word before the key (Bearer by default); none: the key alone",
+      "api_key": "the engine's key, typed once (optional)",
+      "results_path": "where the list of results is in the answer, such as web.results",
+      "title_field": "the field of a result that holds its title",
+      "url_field": "the field of a result that holds its link",
+      "snippet_field": "the field of a result that holds its extract",
+      "date_field": "the field of a result that holds its publication date, if any",
+      "recency_param": "the parameter that narrows by date, if it has one, with its values in recency_day, recency_week, recency_month and recency_year",
+      "priority": "which engine is asked first when you declare several: the lowest number",
+      "requests_per_minute": "the organisation's queries per minute to this engine",
+      "data_handling": "what the engine keeps of a query, with the reference of its terms in terms_ref",
+      "timeout_s": "request timeout in seconds"
+    },
+    "vendor_docs": [
+      {
+        "title": "SearXNG: search API (an example)",
+        "url": "https://docs.searxng.org/dev/search_api.html"
+      }
+    ],
+    "origin": "shipped",
+    "docs_page": "connectors/web-search/http"
+  },
+  {
+    "id": "connector.web_search.staan",
+    "title": "Search the web through Staan",
+    "version": 1,
+    "audience": "org_admin",
+    "applies_to": {
+      "connector": "web_search/staan"
+    },
+    "link": null,
+    "reviewed": "2026-12-27",
+    "sections": [
+      {
+        "key": "before",
+        "title": "Before you start",
+        "markdown": "- A Staan account and its API key. Tranibor never asks Staan for page contents: reading a result goes\n  through `web_fetch`.\n- The host `api.staan.ai` must be reachable from the Tranibor API, and in the organisation's egress allowlist."
+      },
+      {
+        "key": "at",
+        "title": "At the vendor",
+        "markdown": "Create a key in the Staan console."
+      },
+      {
+        "key": "permissions",
+        "title": "Permissions",
+        "markdown": "The key only searches. It stays in the API: no runner ever sees it."
+      },
+      {
+        "key": "in_choregos",
+        "title": "In Tranibor",
+        "markdown": "1. Connectors, **Web search**, type **Staan**. `api_key` in the password field (sealed, shown once), and the\n   market your people mostly search in.\n2. Read what Staan publishes about a query (its privacy policy, read on 2026-12-27) and decide. It is hosted\n   in France and says queries are not used to train language models. Three points are **not settled** for the\n   API, so Tranibor declares them unknown: how long a query is kept, a reuse \"to understand usage and improve\n   the service\", and \"a US-based service provider\" that receives the query for some of the results.\n   Under a ceiling that caps retention, forbids reuse or lists regions, the tool stays off until you fill the\n   **Data handling** fields from your own contract, with its reference.\n3. The organisation's ceiling opens the tool: Administration, **Policy ceiling**, for example\n   `web_search: {mode: allow, backends: [staan]}`; `allow_query_reuse: true` accepts the second point."
+      },
+      {
+        "key": "test",
+        "title": "Test it",
+        "markdown": "Start a run or a discussion that may search: the tool list shows `web_search`. Each query writes a ledger row\n`search:staan` and an event with the query's fingerprint, never its text."
+      },
+      {
+        "key": "fails",
+        "title": "When it fails",
+        "markdown": "- The tool is not offered: the ceiling is closed, the backend is not in its `backends`, or the declared\n  data handling does not meet its bounds (an unknown value fails every bound that reads it).\n- \"cannot narrow by date\": Staan has no date filter, and the answer says so to the agent.\n- `rate_limited`: `requests_per_minute`, or Staan's own quota, is reached; the answer says when to retry.\n- `network_policy`: the organisation's network ceiling refuses `api.staan.ai`.\n- Another engine is declared and allowed: it is asked instead, and the event names both."
+      }
+    ],
+    "values": {},
+    "egress": [
+      "api.staan.ai"
+    ],
+    "fields": {
+      "api_key": "your Staan API key, typed once",
+      "market": "the language and the country the results are ranked for, required: the United States, the United Kingdom, France, Germany and others",
+      "priority": "which engine is asked first when you declare several: the lowest number",
+      "price_usd_per_query": "what one query costs under your plan, written to the ledger",
+      "requests_per_minute": "the organisation's queries per minute to this backend; beyond, the next engine is asked, or the agent gets a 429",
+      "data_handling": "what your contract grants (retention, reuse, region) with its reference in terms_ref",
+      "timeout_s": "request timeout in seconds"
+    },
+    "vendor_docs": [
+      {
+        "title": "Staan: web search",
+        "url": "https://docs.staan.ai/docs/web-search"
+      },
+      {
+        "title": "Staan: privacy policy",
+        "url": "https://staan.ai/privacy-policy"
+      }
+    ],
+    "origin": "shipped",
+    "docs_page": "connectors/web-search/staan"
+  },
+  {
     "id": "connector.web_search.tavily",
     "title": "Search the web through Tavily",
     "version": 1,

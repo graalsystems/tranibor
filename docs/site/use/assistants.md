@@ -67,6 +67,8 @@ tickets, artifacts, knowledge bases and discussions that changed last. Then type
    the right. The left arrow goes back. The files of a project's repository are listed there, and only there.
 4. **Escape** closes the list. Delete the words from the message and the object is no longer sent.
 
+An archived project is not in the list until you type its name, and it comes last, marked **Archived**.
+
 The list holds only what you may open: an object you cannot read is neither shown nor counted. A message names ten
 objects at most. If one can no longer be read when you send, the message is refused and comes back to the box.
 

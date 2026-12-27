@@ -9625,6 +9625,22 @@ paths:
       responses:
         "200": { description: The skill and its versions, content: { application/json: { schema: { $ref: "#/components/schemas/Skill" } } } }
         "404": { $ref: "#/components/responses/NotFound" }
+    patch:
+      tags: [agents]
+      operationId: updateSkill
+      summary: Archives a skill of the organisation, or brings it back (S109-13)
+      description: >-
+        An archived skill stays in the library with its versions, and its name stays taken. It is no longer offered: not in
+        a discussion, whether named or picked by the assistant, and not to an agent (a new version of an agent that carries
+        it is refused). Agents already published with it keep it (`used_by`). Asks for the org_admin role.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/SkillStatusChange" } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Skill" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
   /orgs/{org}/skills/{slug}/versions:
     parameters:
       - { $ref: "#/components/parameters/Org" }
@@ -14504,7 +14520,8 @@ components:
         kind: { $ref: "#/components/schemas/MentionKind" }
         ref: { type: string }
         title: { type: string, description: "One line; a work item's begins with its tracker key." }
-        detail: { type: [string, "null"], description: "a second line: a state, a description, an e-mail" }
+        detail: { type: [string, "null"], description: "a second line: a work item's state as its workflow names it, a description, an e-mail" }
+        codes: { type: array, items: { type: string }, default: [], description: "what the platform calls its state or its kind (`archived`, `failed`, `high`, `approval`), to say in the reader's language before `detail`" }
         project: { type: [string, "null"], description: "the project the object lives in" }
         layout: { type: [string, "null"], enum: [document, slides, sheet, page, diagram, null], description: "an artifact of the caller's own: its layout, to name in the reader's language" }
         opens: { type: boolean, default: false, description: "`within=<kind>:<ref>` lists what is inside" }
@@ -16486,12 +16503,18 @@ components:
       properties:
         slug: { type: string }
         description: { type: [string, "null"] }
-        status: { type: string }
+        status: { type: string, description: "active, or archived: kept, and offered to nobody" }
         latest_version: { type: integer }
         used_by: { type: array, items: { type: string } }
         versions: { type: [array, "null"], items: { $ref: "#/components/schemas/SkillVersion" } }
         risk: { type: [string, "null"], enum: [low, medium, high, null], description: "the gate's tier of the latest version; null before the gate existed" }
         review_status: { type: string, enum: [approved, pending_review] }
+    SkillStatusChange:
+      type: object
+      additionalProperties: false
+      required: [status]
+      properties:
+        status: { type: string, enum: [active, archived] }
     KnowledgeIndexConfig:
       type: [object, "null"]
       additionalProperties: false

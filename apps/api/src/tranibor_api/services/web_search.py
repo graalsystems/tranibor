@@ -14,6 +14,12 @@ memories. What matters is what the search provider does with it. So this built-i
 - returns links and snippets, never pages, each saying whether the run's network lets `web_fetch` read
   it (`fetchable`).
 
+Several connectors may serve a project (ADR 0386). They are asked in the order the organisation gives
+(`priority`, then the name): when one cannot answer, the next one is, under the same rules, each already
+within the ceiling's and the policy's bounds. **One question reaches two engines at most**: each engine
+asked is one more third party that read it. An engine that failed is asked last for a minute, so that a
+provider's outage costs its timeout once a minute, not at every search. What was tried is in the event.
+
 The router writes the ledger row (`search:<backend>`) and the event, which carries the query's
 fingerprint and length, never its text (ADR 0015).
 
@@ -28,8 +34,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import time
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import timedelta
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit
@@ -41,10 +48,11 @@ from tranibor_core import utcnow
 from tranibor_core.network import allowed
 from tranibor_core.outbound_proxy import OutboundProxyError
 from tranibor_core.redaction import redact
-from tranibor_core.web_search import DataHandling, shortfalls, stricter
+from tranibor_core.web_search import DataHandling, declared_engine, shortfalls, stricter
 
 from ..db.models import CostLedger, Organization, OrgConnector, Project
 from ..db.session import outside_the_transaction
+from ..logging import get_logger
 from .catalogue_rights import connector_enabled_for
 from .definitions import ceiling_of, effective_policy
 from .outbound_proxy import proxy_scope
@@ -54,9 +62,19 @@ from .web_caller import WebCaller
 if TYPE_CHECKING:
     from tranibor_adapters.fakes.scenes import WebScene
 
+logger = get_logger("tranibor.web_search")
+
 TOOL_NAME = "web_search"
 MAX_RESULTS = 10
 MAX_QUERY_CHARS = 400
+#: How many engines one question may be sent to.
+MAX_ENGINES_ASKED = 2
+#: How long an engine that failed is asked last, when it did not say how long to wait.
+RESTS_S = 60.0
+#: What an engine asked first is given when its connector sets no `priority`.
+DEFAULT_PRIORITY = 100
+#: connector id -> until when (monotonic) it is asked last. Per process, bounded by the connectors.
+_RESTING: dict[str, float] = {}
 
 INPUT_SCHEMA: dict[str, Any] = {
     "type": "object",
@@ -98,14 +116,53 @@ def announcement() -> dict[str, Any]:
 class Backend:
     connector: OrgConnector
     handling: DataHandling
+    #: The other engines that could not answer, as the event says them: `{provider, refusal}`.
+    tried: tuple[dict[str, str], ...] = ()
+
+    @property
+    def name(self) -> str:
+        """What a ceiling's `backends` and the ledger call it: its type, or the engine the organisation
+        declared itself (`http/<engine>`)."""
+        return backend_name(self.connector)
 
     @property
     def provider(self) -> str:
-        return f"search:{self.connector.type}"
+        return f"search:{self.name}"
+
+
+def backend_name(connector: OrgConnector) -> str:
+    if connector.type != "http":
+        return connector.type
+    return declared_engine(str((connector.config or {}).get("engine") or ""))
+
+
+def _priority(connector: OrgConnector) -> int:
+    given = (connector.config or {}).get("priority")
+    return given if isinstance(given, int) and not isinstance(given, bool) else DEFAULT_PRIORITY
+
+
+def forget_failures() -> None:
+    """For tests: no engine rests."""
+    _RESTING.clear()
+
+
+def audit_of(query: str, backend: Backend | None) -> dict[str, Any]:
+    """What the event keeps of a search: the query's fingerprint and its length, never its text (ADR 0015),
+    and the engines that could not answer, beside the one that is booked."""
+    about: dict[str, Any] = {"query_sha256": fingerprint(query), "query_length": len(query)}
+    if backend is not None and backend.tried:
+        about["search_tried"] = [dict(attempt) for attempt in backend.tried]
+    return about
 
 
 async def backend_for(session: AsyncSession, project: Project) -> tuple[Backend | None, list[str]]:
-    """The backend this project's runs may search through, or why there is none."""
+    """The backend this project's runs search through first, or why there is none."""
+    found, reasons = await backends_for(session, project)
+    return (found[0] if found else None), reasons
+
+
+async def backends_for(session: AsyncSession, project: Project) -> tuple[list[Backend], list[str]]:
+    """The backends this project's runs may search through, in the order they are asked, or why none."""
 
     async def policy() -> WebSearchPolicy:
         return (await effective_policy(session, project.id)).web_search
@@ -113,23 +170,23 @@ async def backend_for(session: AsyncSession, project: Project) -> tuple[Backend 
     async def enabled(connector: OrgConnector) -> bool:
         return await connector_enabled_for(session, connector, project)
 
-    return await backend_under(session, project.org_id, policy, enabled)
+    return await backends_under(session, project.org_id, policy, enabled)
 
 
-async def backend_under(
+async def backends_under(
     session: AsyncSession,
     org_id: str,
     policy_of: Callable[[], Awaitable[WebSearchPolicy]],
     enabled: Callable[[OrgConnector], Awaitable[bool]],
-) -> tuple[Backend | None, list[str]]:
-    """The backend a search under this policy may go through, among the connectors `enabled` keeps, or why
-    there is none: `backend_for` for a project, and an assistant's readiness for a personal space that has
-    no policy of its own (S63-89)."""
+) -> tuple[list[Backend], list[str]]:
+    """The backends a search under this policy may go through, among the connectors `enabled` keeps, in the
+    order they are asked, or why there is none: `backends_for` for a project, and an assistant's readiness
+    for a personal space that has no policy of its own (S63-89)."""
     organisation = await session.get(Organization, org_id)
     ceiling = ceiling_of(organisation)
     bound = ceiling.web_search if ceiling else None
     if bound is None or bound.mode != "allow":
-        return None, ["the organisation's ceiling does not open web search"]
+        return [], ["the organisation's ceiling does not open web search"]
     policy = await policy_of()
     connectors = (
         (
@@ -144,9 +201,10 @@ async def backend_under(
     )
     from tranibor_adapters.fakes.scenes import binds_web_scene
 
+    found: list[Backend] = []
     reasons: list[str] = []
-    # A project the live eval matrix bound to a case's fake web searches it before any other (#1378).
-    for connector in sorted(connectors, key=lambda c: not binds_web_scene(c.config)):
+    # A project the live eval matrix bound to a case's fake web searches it, and nothing else (#1378).
+    for connector in sorted(connectors, key=lambda c: (not binds_web_scene(c.config), _priority(c))):
         if not await enabled(connector):
             continue
         from tranibor_adapters.web_search import declared
@@ -156,11 +214,15 @@ async def backend_under(
         except ValueError as wider:
             reasons.append(f"`{connector.name}`: {wider}")
             continue
-        said = shortfalls(connector.type, handling, bound, policy)
+        said = shortfalls(backend_name(connector), handling, bound, policy)
         if not said:
-            return Backend(connector, handling), []
+            found.append(Backend(connector, handling))
+            if binds_web_scene(connector.config):
+                break
         reasons.extend(f"`{connector.name}`: {reason}" for reason in said)
-    return None, reasons or ["the organisation has no web_search connector for this project"]
+    if found:
+        return found, []
+    return [], reasons or ["the organisation has no web_search connector for this project"]
 
 
 async def offered(session: AsyncSession, project: Project) -> bool:
@@ -207,11 +269,12 @@ async def search(
     session: AsyncSession, caller: WebCaller, arguments: dict[str, Any]
 ) -> tuple[int, dict[str, Any], Backend | None]:
     """One search for `caller`, a run or a discussion's turn (S63-72, S63-73, ADR 0238). Returns (status
-    code, result, backend); the backend is `None` when none serves the project (a 404: the tool is not
-    offered). Each result says whether the caller's network lets `web_fetch` read it."""
+    code, result, backend): the backend that answered, or whose refusal is returned, with those `tried`
+    before it; `None` when none serves the project (a 404: the tool is not offered). Each result says
+    whether the caller's network lets `web_fetch` read it."""
     project = caller.project
-    backend, reasons = await backend_for(session, project)
-    if backend is None:
+    backends, reasons = await backends_for(session, project)
+    if not backends:
         return (
             *_refusal(404, "not_offered", "web_search is not offered to this run: " + "; ".join(reasons)),
             None,
@@ -225,18 +288,51 @@ async def search(
                 "the query holds what looks like a secret or a credential: it was not sent. "
                 "Search without it.",
             ),
-            backend,
+            backends[0],
         )
-    connector = backend.connector
-    from tranibor_adapters import build
-    from tranibor_adapters.errors import AdapterError
-    from tranibor_adapters.fakes.scenes import bound_web_scene
+    now = time.monotonic()
+    # Stable: among those that rest, and among those that do not, the organisation's order.
+    ordered = sorted(backends, key=lambda b: _RESTING.get(b.connector.id, 0.0) > now)
+    refusals: list[tuple[bool, int, dict[str, Any], Backend]] = []
+    for backend in ordered:
+        if (refused := await _refused_before_asking(session, caller, backend)) is not None:
+            refusals.append((False, *refused, backend))
+            continue
+        code, body = await _ask(session, caller, backend, query, arguments)
+        if code == 200:
+            _RESTING.pop(backend.connector.id, None)
+            return code, body, replace(backend, tried=_as_tried(refusals))
+        _RESTING[backend.connector.id] = time.monotonic() + float(body.get("retry_after_s") or RESTS_S)
+        logger.warning(
+            "web_search.engine_failed",
+            connector=backend.connector.name,
+            provider=backend.provider,
+            refusal=body.get("type"),
+            reason=body.get("error"),
+        )
+        refusals.append((True, code, body, backend))
+        if sum(asked for asked, *_ in refusals) >= MAX_ENGINES_ASKED:
+            break
+    # The refusal returned and booked is that of the first engine the question was really sent to.
+    told = next((r for r in refusals if r[0]), refusals[0])
+    _, code, body, backend = told
+    return code, body, replace(backend, tried=_as_tried([r for r in refusals if r is not told]))
+
+
+def _as_tried(refusals: list[tuple[bool, int, dict[str, Any], Backend]]) -> tuple[dict[str, str], ...]:
+    return tuple(
+        {"provider": backend.provider, "refusal": str(body.get("type") or code)}
+        for _, code, body, backend in refusals
+    )
+
+
+async def _refused_before_asking(
+    session: AsyncSession, caller: WebCaller, backend: Backend
+) -> tuple[int, dict[str, Any]] | None:
+    """Why this backend is not asked: the organisation's network bound, or its own rate. Nothing was sent."""
     from tranibor_adapters.registry import egress_hosts
-    from tranibor_core.secrets import SecretNotFound
 
-    from ..secret_store import resolved_configuration
-    from .egress import egress_scope_for_org
-
+    project, connector = caller.project, backend.connector
     # The organisation's network bound holds for the backend's host as for any connector's.
     net = await ceiling_network(session, project.org_id)
     for host, _port in egress_hosts(connector.kind, connector.type, dict(connector.config or {})):
@@ -252,28 +348,38 @@ async def search(
                 run_id=caller.run_id,
                 agent_slug=caller.agent_slug,
             )
-            return (
-                *_refusal(
-                    403,
-                    "network_policy",
-                    f"the organisation's network policy refuses `{host}`, the host of `{connector.name}`",
-                ),
-                backend,
+            return _refusal(
+                403,
+                "network_policy",
+                f"the organisation's network policy refuses `{host}`, the host of `{connector.name}`",
             )
     cap = int((connector.config or {}).get("requests_per_minute") or 30)
     if await _calls_this_minute(session, project.org_id, backend.provider) >= cap:
-        return (
-            *_refusal(
-                429,
-                "rate_limited",
-                f"the organisation already made {cap} searches through `{connector.name}` in the last "
-                "minute: retry shortly",
-                retry_after_s=60,
-            ),
-            backend,
+        return _refusal(
+            429,
+            "rate_limited",
+            f"the organisation already made {cap} searches through `{connector.name}` in the last "
+            "minute: retry shortly",
+            retry_after_s=60,
         )
-    from tranibor_adapters.web_search import SearchRateLimited
+    return None
 
+
+async def _ask(
+    session: AsyncSession, caller: WebCaller, backend: Backend, query: str, arguments: dict[str, Any]
+) -> tuple[int, dict[str, Any]]:
+    """The question sent to one backend: its results as an MCP result, or its refusal."""
+    from tranibor_adapters import build
+    from tranibor_adapters.errors import AdapterError
+    from tranibor_adapters.fakes.scenes import bound_web_scene
+    from tranibor_adapters.web_search import SearchRateLimited
+    from tranibor_core.secrets import SecretNotFound
+
+    from ..secret_store import resolved_configuration
+    from .egress import egress_scope_for_org
+
+    connector = backend.connector
+    recency = arguments.get("recency")
     try:
         config = await resolved_configuration(
             session, connector.org_id, connector.kind, connector.type, connector.config, connector.secret_refs
@@ -291,20 +397,17 @@ async def search(
                 query,
                 max_results=int(arguments.get("max_results") or 5),
                 site=arguments.get("site"),
-                recency=arguments.get("recency"),
+                recency=recency,
             )
     except SearchRateLimited as limited:
-        return (
-            *_refusal(429, "rate_limited", redact(str(limited)), retry_after_s=limited.retry_after_s),
-            backend,
-        )
+        return _refusal(429, "rate_limited", redact(str(limited)), retry_after_s=limited.retry_after_s)
     except AdapterError as failed:
-        return (*_refusal(502, "upstream", redact(str(failed))), backend)
+        return _refusal(502, "upstream", redact(str(failed)))
     except SecretNotFound as missing:
-        return (*_refusal(502, "upstream", redact(f"{connector.name}: {missing}")), backend)
+        return _refusal(502, "upstream", redact(f"{connector.name}: {missing}"))
     except OutboundProxyError as unusable:
         # Fail closed (ADR 0087 §2): the proxy applies and cannot be built, so nothing is sent.
-        return (*_refusal(502, "proxy_unavailable", redact(str(unusable))), backend)
+        return _refusal(502, "proxy_unavailable", redact(str(unusable)))
     network = await caller.network(session)
     reach = [*network.allow, *network.implied]
     results = []
@@ -314,10 +417,15 @@ async def search(
         if fetchable:
             fetchable, _ = allowed(parts.hostname or "", reach, network.deny)
         results.append({**hit, "fetchable": fetchable})
-    found_here = {"backend": connector.type, "results": results}
+    found_here: dict[str, Any] = {"backend": backend.name, "results": results}
+    if recency and not client.filters_by_date(recency):
+        found_here["note"] = (
+            f"this search engine cannot narrow by date: `recency: {recency}` was not applied, "
+            "so a result may be older"
+        )
     # An MCP result: the agent reads the text block, which the injection guard reads too.
     text = json.dumps(found_here, ensure_ascii=False)
-    return 200, {"content": [{"type": "text", "text": text}], "structuredContent": found_here}, backend
+    return 200, {"content": [{"type": "text", "text": text}], "structuredContent": found_here}
 
 
 async def eval_web_scene(session: AsyncSession, project: Project) -> WebScene | None:
@@ -351,7 +459,10 @@ __all__ = [
     "INPUT_SCHEMA",
     "TOOL_NAME",
     "announcement",
+    "audit_of",
     "backend_for",
+    "backends_for",
+    "backends_under",
     "eval_web_scene",
     "fingerprint",
     "offered",

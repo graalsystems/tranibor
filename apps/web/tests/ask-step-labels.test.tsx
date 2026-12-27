@@ -52,6 +52,24 @@ describe("the step labels", () => {
     expect(screen.getByText("Searched the documents")).toBeInTheDocument();
   });
 
+  it("name the search engine that answered, in each language, before the query", async () => {
+    const searched: AgentStep = {
+      id: "s4",
+      kind: "web",
+      label: "Searched the web with Staan: vat rates",
+      label_key: "ask.step.web_search.done",
+      params: { engine: "Staan", query: "vat rates" },
+      state: "done",
+    };
+    const { unmount } = render(<StepList steps={[searched]} />);
+    expect(screen.getByText("Searched the web with Staan: vat rates")).toBeInTheDocument();
+    unmount();
+    await inFrench(() => {
+      render(<StepList steps={[searched]} />);
+      expect(screen.getByText("Recherche sur le web avec Staan: vat rates")).toBeInTheDocument(); // lang: fr-ok
+    });
+  });
+
   it("read in French when the person's language is French, names kept and generic words translated", async () => {
     await inFrench(() => {
       render(<StepList steps={[waiting, base, generic]} />);

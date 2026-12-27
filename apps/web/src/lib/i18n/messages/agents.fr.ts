@@ -856,6 +856,7 @@ export const agents: Record<keyof typeof english, string> = {
   "agents.skill.readingFiles": "Lecture des fichiers…", // lang: fr-ok
   "agents.skill.carriedBy": "Portée par", // lang: fr-ok
   "agents.skill.noAgent": "Aucun agent ne la nomme pour l'instant.", // lang: fr-ok
+  "agents.skill.archivedNote": "Ni Ask ni une nouvelle version d'un agent ne la prend. Un agent déjà publié avec elle la garde.", // lang: fr-ok
   "agents.skill.content": "Contenu", // lang: fr-ok
   "agents.skill.mode": "Affichage des fichiers", // lang: fr-ok
   "agents.skill.preview": "Aperçu", // lang: fr-ok

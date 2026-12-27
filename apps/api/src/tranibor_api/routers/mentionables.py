@@ -65,6 +65,7 @@ def _choice(one: Named) -> MentionChoice:
             "ref": one.ref,
             "title": clean_title(one.title),
             "detail": clean_title(one.detail) if one.detail else None,
+            "codes": list(one.codes),
             "project": one.project,
             "layout": one.layout,
             "opens": one.opens,

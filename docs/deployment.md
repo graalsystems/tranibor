@@ -5986,6 +5986,15 @@ hosts directly, identically for every project and agent, so the Tranibor proxy i
 the runner entry's direct FQDNs. Until then a `502 unreachable` also appears if the proxy pod itself has no
 FQDN rule. The deploy repository sets `global.egress.enabled` and `runner.egressProxy` only after that.
 
+### Idle connections, and the proxy in front of the API
+
+The API keeps an idle connection open for `TRANIBOR_HTTP_KEEP_ALIVE_S` seconds (620 by default), on both its
+ports and on the outposts' door served alone. **It must be longer than what the proxy in front keeps its own
+connections to the API**: a proxy that keeps them longer can reuse one at the moment the API closes it, and
+that request is lost (an isolated `502`). The default outlasts ingress-nginx (60 seconds) and Google Cloud's
+load balancer (600 seconds, which cannot be changed). If your proxy keeps them longer, raise the value through
+`global.extraEnv`, or shorten the proxy's.
+
 ### Rate limits on sign-in and webhooks
 
 The routes without a principal are rate-limited: sign-in (`/api/v1/auth/*`) and every webhook under

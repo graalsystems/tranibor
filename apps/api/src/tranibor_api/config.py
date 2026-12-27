@@ -123,6 +123,11 @@ class Settings(BaseSettings):
     # and `choregos-api` exited on "Address already in use" with no way to change it other than
     # editing the code.
     port: int = 8000
+    #: How long an idle connection stays open, in seconds. It must outlast every proxy in front of the API:
+    #: one that keeps its connections longer can reuse one as the API closes it, and that request is lost (a
+    #: 502).
+    #: The longest the documentation covers is Google Cloud's load balancer, which keeps them 600 seconds.
+    http_keep_alive_s: int = Field(default=620, ge=1)
     #: A second listener, for the run's API alone (`/api/v1/internal/*`, ADR 0319): the one runners, the
     #: platform's own proxies and the workers call. 0 (the code's default, and the compose installs'): one
     #: listener, which serves everything, as before. A port: `listener_split.py` makes that listener serve
