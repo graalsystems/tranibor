@@ -175,3 +175,68 @@ async def test_one_process_serves_both_ports_and_each_port_its_own_door(
             await task
         public.close()
         internal.close()
+
+
+async def _outlives(port: int, idle_s: float) -> bool:
+    """Whether a connection answers a second request after `idle_s` seconds without one."""
+    reader, writer = await asyncio.open_connection("127.0.0.1", port)
+    request = b"GET /nothing HTTP/1.1\r\nHost: api\r\n\r\n"
+    try:
+        for pause in (0.0, idle_s):
+            await asyncio.sleep(pause)
+            writer.write(request)
+            head = await reader.readuntil(b"\r\n\r\n")
+            await reader.readexactly(int(head.lower().split(b"content-length: ")[1].split(b"\r\n")[0]))
+        return True
+    except (asyncio.IncompleteReadError, ConnectionError):
+        return False
+    finally:
+        writer.close()
+
+
+@pytest.mark.parametrize(("keep_alive_s", "outlives"), [("1", False), ("30", True)])
+async def test_an_idle_connection_stays_open_as_long_as_the_setting_says(
+    deployment: pytest.MonkeyPatch, keep_alive_s: str, outlives: bool
+) -> None:
+    """#3915: a proxy that keeps its connections longer than the API loses the request it sends on one the API
+    is closing. Both listeners hold an idle connection for the setting, and no longer."""
+    from tranibor_api.config import get_settings
+
+    public, internal = _bound(), _bound()
+    ports = [sock.getsockname()[1] for sock in (public, internal)]
+    deployment.setenv("TRANIBOR_PORT", str(ports[0]))
+    deployment.setenv("TRANIBOR_INTERNAL_PORT", str(ports[1]))
+    deployment.setenv("TRANIBOR_HTTP_KEEP_ALIVE_S", keep_alive_s)
+    reset_settings_cache()
+    for sock in (public, internal):
+        sock.listen()  # a client may connect before the server accepts: it waits instead of being refused
+    task = asyncio.create_task(serve_both(FastAPI(), get_settings(), (public, internal)))
+    try:
+        async with asyncio.timeout(30):
+            assert await asyncio.gather(*(_outlives(port, 2.5) for port in ports)) == [outlives, outlives]
+    finally:
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        public.close()
+        internal.close()
+
+
+def test_every_way_to_start_the_api_outlasts_the_documented_proxies(monkeypatch: pytest.MonkeyPatch) -> None:
+    """uvicorn's own default is 5 seconds: a server started without the setting falls back to it."""
+    import uvicorn
+    from tranibor_api import main, serve
+    from tranibor_api.config import get_settings
+    from tranibor_api.outposts import alone
+
+    monkeypatch.delenv("TRANIBOR_HTTP_KEEP_ALIVE_S", raising=False)
+    monkeypatch.delenv("TRANIBOR_INTERNAL_PORT", raising=False)
+    reset_settings_cache()
+    kept: list[int] = []
+    monkeypatch.setattr(uvicorn, "run", lambda *_, **options: kept.append(options["timeout_keep_alive"]))
+    main.main()
+    alone.main()
+    settings = get_settings()
+    kept.append(serve.alone(settings).timeout_keep_alive)
+    kept += [server.config.timeout_keep_alive for server in serve.listeners(FastAPI(), settings)]
+    assert len(kept) == 5 and min(kept) > 600, kept

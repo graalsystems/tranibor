@@ -192,6 +192,7 @@ def main() -> None:
         host="0.0.0.0",  # noqa: S104 - a container
         port=settings.port,
         log_config=None,
+        timeout_keep_alive=settings.http_keep_alive_s,
         timeout_graceful_shutdown=GRACE_S,
     )
 
