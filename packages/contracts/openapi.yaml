@@ -21433,10 +21433,10 @@ components:
       required: [id, scope, subject, period, period_key, threshold, spent_usd, budget_usd, status]
       properties:
         id: { type: string }
-        scope: { type: string, enum: [project, agent] }
-        subject: { type: string, description: the project's or the agent's slug }
-        period: { type: string, description: day }
-        period_key: { type: string, description: the day, YYYY-MM-DD }
+        scope: { type: string, enum: [project, agent, installation] }
+        subject: { type: string, description: "the project's, the agent's or the assistant's slug" }
+        period: { type: string, description: day or month }
+        period_key: { type: string, description: "the day, YYYY-MM-DD, or the month, YYYY-MM" }
         threshold: { type: integer, description: "the share of the budget crossed, in percent" }
         spent_usd: { type: number }
         budget_usd: { type: number }
@@ -21447,7 +21447,7 @@ components:
         can_acknowledge:
           type: boolean
           default: false
-          description: "whether the person reading may acknowledge it: a project owner or above, on the alert's project for a project alert, on the organisation for an agent alert"
+          description: "whether the person reading may acknowledge it: a project owner or above, on the alert's project for a project alert, on the organisation for an agent alert; for an assistant's (`installation`), who manages that assistant, the only ones who read it"
     KnowledgeDocumentPage:
       type: object
       required: [items, meta]

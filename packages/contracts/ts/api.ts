@@ -9852,12 +9852,12 @@ export type EgressOverview = {
 
 export type BudgetAlert = {
   id: string;
-  scope: "project" | "agent";
-  /** the project's or the agent's slug */
+  scope: "project" | "agent" | "installation";
+  /** the project's, the agent's or the assistant's slug */
   subject: string;
-  /** day */
+  /** day or month */
   period: string;
-  /** the day */
+  /** the day, YYYY-MM-DD, or the month, YYYY-MM */
   period_key: string;
   /** the share of the budget crossed, in percent */
   threshold: number;
@@ -9867,7 +9867,7 @@ export type BudgetAlert = {
   created_at?: string | null;
   acknowledged_by?: string | null;
   acknowledged_at?: string | null;
-  /** whether the person reading may acknowledge it: a project owner or above, on the alert's project for a project alert, on the organisation for an agent alert */
+  /** whether the person reading may acknowledge it: a project owner or above, on the alert's project for a project alert, on the organisation for an agent alert; for an assistant's (`installation`), who manages that assistant, the only ones who read it */
   can_acknowledge?: boolean;
 };
 
