@@ -192,6 +192,59 @@ async def test_names_that_begin_with_the_words_come_first_then_the_discussions_p
     assert await keys(q="_") == []
 
 
+async def test_an_archived_project_answers_its_name_alone_and_last(
+    client: AsyncClient, admin: str, project: dict[str, Any]
+) -> None:
+    from tranibor_api.db.models import Project
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope(orgs="*") as session:
+        kept = await session.get(Project, project["id"])
+        assert kept is not None
+        old = Project(org_id=kept.org_id, slug="billing-2025", name="Billing 2025", status="archived")
+        kept.name = "The billing"
+    await add(old)
+
+    async def found(**asked: Any) -> list[tuple[str, list[str]]]:
+        body = (await client.post(ASK, json={"kind": "project", **asked})).json()
+        return [(one["ref"], one["codes"]) for group in body["groups"] for one in group["items"]]
+
+    assert await found() == [("billing-api", [])]
+    # Its name begins with the words, and the living one's does not: it still comes last.
+    assert await found(q="billing") == [("billing-api", []), ("billing-2025", ["archived"])]
+    assert [m.kind for m in await _accepted([{"kind": "project", "ref": "billing-2025"}], admin)] == [
+        "project"
+    ]
+
+
+@pytest.mark.parametrize(
+    ("kind", "detail", "codes"),
+    [
+        ("work_item", "Needs a human", []),
+        ("run", f"{WORD} rounding", ["queued"]),
+        ("decision", None, ["approval"]),
+        ("finding", None, ["high", "pending"]),
+    ],
+)
+async def test_a_state_is_a_code_to_translate_or_the_workflows_own_word(
+    client: AsyncClient,
+    project: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+    kind: str,
+    detail: str | None,
+    codes: list[str],
+) -> None:
+    from tranibor_api.db.models import WorkItem
+    from tranibor_api.db.session import session_scope
+
+    async with _scene(client, project, monkeypatch, CASES[kind]) as (person, _, _built):
+        async with session_scope(orgs="*") as session:
+            for item in (await session.execute(select(WorkItem))).scalars():
+                item.state = "needs_human"
+        (group,) = (await person.post(ASK, json={"kind": kind, "q": WORD})).json()["groups"]
+        assert [(one["detail"], one["codes"]) for one in group["items"]] == [(detail, codes)]
+
+
 async def test_within_a_project_and_a_work_item_and_the_bare_list(
     client: AsyncClient, project: dict[str, Any], monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -2953,8 +2953,10 @@ export type MentionChoice = {
   ref: string;
   /** One line; a work item's begins with its tracker key. */
   title: string;
-  /** a second line: a state, a description, an e-mail */
+  /** a second line: a work item's state as its workflow names it, a description, an e-mail */
   detail?: string | null;
+  /** what the platform calls its state or its kind (`archived`, `failed`, `high`, `approval`), to say in the reader's language before `detail` */
+  codes?: Array<string>;
   /** the project the object lives in */
   project?: string | null;
   /** an artifact of the caller's own: its layout, to name in the reader's language */

@@ -14495,7 +14495,8 @@ components:
         kind: { $ref: "#/components/schemas/MentionKind" }
         ref: { type: string }
         title: { type: string, description: "One line; a work item's begins with its tracker key." }
-        detail: { type: [string, "null"], description: "a second line: a state, a description, an e-mail" }
+        detail: { type: [string, "null"], description: "a second line: a work item's state as its workflow names it, a description, an e-mail" }
+        codes: { type: array, items: { type: string }, default: [], description: "what the platform calls its state or its kind (`archived`, `failed`, `high`, `approval`), to say in the reader's language before `detail`" }
         project: { type: [string, "null"], description: "the project the object lives in" }
         layout: { type: [string, "null"], enum: [document, slides, sheet, page, diagram, null], description: "an artifact of the caller's own: its layout, to name in the reader's language" }
         opens: { type: boolean, default: false, description: "`within=<kind>:<ref>` lists what is inside" }

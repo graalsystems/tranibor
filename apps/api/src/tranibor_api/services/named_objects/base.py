@@ -58,6 +58,9 @@ class Named:
     opens: bool = False
     #: Restricted bases that marked it: naming it marks the discussion (ADR 0114).
     marks: tuple[str, ...] = ()
+    #: What the platform calls its state or its kind (`failed`, `approval`): codes, never words, since the
+    #: console says them in the reader's language, before `detail`.
+    codes: tuple[str, ...] = ()
     #: The row, for `describe` and for a kind that lists what is inside; never sent.
     row: Any = field(default=None, compare=False, repr=False)
 

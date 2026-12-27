@@ -30,6 +30,7 @@ class MentionChoice(Dto):
     ref: str
     title: str
     detail: str | None = None
+    codes: list[str] = Field(default_factory=list)
     project: str | None = None
     layout: Literal["document", "slides", "sheet", "page", "diagram"] | None = None
     opens: bool = False
