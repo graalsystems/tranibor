@@ -65,8 +65,7 @@ MAINTAINS: Final[Mapping[str, str]] = {
     "POST /orgs/{org}/plugin-approvals/{approval_id}/approve": "it runs the installation it approves",
     "POST /orgs/{org}/assistants/{slug}/erasure": "an erasure leaves nothing of the person behind",
     "DELETE /me/assistants/{org}/{slug}": "an erasure leaves nothing of the person behind",
-    "POST /orgs/{org}/outposts/{slug}/revoke": "the runs it holds are given back in every project",
-    "POST /orgs/{org}/outposts/{slug}/instances/{instance_id}/revoke": "so are the runs of one instance",
+    "POST /orgs/{org}/outposts/{slug}/revoke": "the runs a person's runner holds are given back",
     "POST /me/runners/{org}/revocation": "the runs it holds are given back in every project",
 }
 _API: Final = "/api/v1"
