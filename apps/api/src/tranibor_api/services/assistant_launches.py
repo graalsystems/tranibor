@@ -27,6 +27,7 @@ from ..db.models import AssistantInstallation, AssistantLaunchBinding, Project
 from ..errors import forbidden, not_found, unprocessable
 from ..rbac import Permission, Principal
 from ..schemas.assistants import AssistantLaunch, AssistantLaunchBind, AssistantReadinessItem
+from .confidential import ALL_PROJECTS
 from .definitions import active_workflow_named, workflow_model
 from .spaces import capabilities
 
@@ -226,9 +227,9 @@ async def bind(
         )
     binding = (
         await session.execute(
-            select(AssistantLaunchBinding).where(
-                AssistantLaunchBinding.installation_id == row.id, AssistantLaunchBinding.launch == name
-            )
+            select(AssistantLaunchBinding)
+            .where(AssistantLaunchBinding.installation_id == row.id, AssistantLaunchBinding.launch == name)
+            .execution_options(**ALL_PROJECTS)  # one binding a launch: one hidden is replaced, not doubled
         )
     ).scalar_one_or_none()
     if binding is None:

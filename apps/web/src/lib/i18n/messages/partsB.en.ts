@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 /** English messages of the shared components whose file names start with m to z (ADR 0241). Keys start with `partsB.`; `partsB.fr.ts` holds the same keys. */
 export const partsB = {
+  "partsB.members.role.member": "Member, no project",
   "partsB.members.role.viewer": "Viewer",
   "partsB.members.role.contributor": "Contributor",
   "partsB.members.role.approver": "Approver",

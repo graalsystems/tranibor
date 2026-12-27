@@ -81,6 +81,7 @@ from ..security import generate_api_token
 from ..tenant_host import org_base_url
 from . import lent_subscriptions
 from .agent_sessions import session_gateway
+from .confidential import hidden_from, unfiltered
 from .events import persist_event
 from .spaces import capabilities
 from .usage_activity import CODE_SESSION, record_activity
@@ -566,18 +567,19 @@ async def _reserve(session: AsyncSession, organisation: Organization, project: P
         scopes.append(f"org:{organisation.id}")
     await lock_budget_scopes(session, scopes)
     left: dict[str, float | None] = {"session": code_session_budget_usd_of(organisation.settings)}
-    if (day := engine.daily_budget()) is not None:
-        left["project_day"] = (
-            day
-            - await project_spent_since(session, project.id, start_of_day())
-            - await open_reservations(session, project_id=project.id)
-        )
-    if org_cap is not None:
-        left["org_month"] = (
-            org_cap
-            - await org_spent_since(session, organisation.id, start_of_month())
-            - await open_reservations(session, org_id=organisation.id)
-        )
+    async with unfiltered(session):  # a cap counts every spend, a confidential project's too
+        if (day := engine.daily_budget()) is not None:
+            left["project_day"] = (
+                day
+                - await project_spent_since(session, project.id, start_of_day())
+                - await open_reservations(session, project_id=project.id)
+            )
+        if org_cap is not None:
+            left["org_month"] = (
+                org_cap
+                - await org_spent_since(session, organisation.id, start_of_month())
+                - await open_reservations(session, org_id=organisation.id)
+            )
     return reserve(left)
 
 
@@ -1153,8 +1155,9 @@ async def _hand_back(
 
 
 def maintained(principal: Principal, org: str) -> list[str] | None:
-    """The slugs of the projects the caller governs, `None` for all of them (an organisation administrator),
-    the empty list for none."""
+    """The slugs of the projects the caller governs, `None` for all of them (an organisation administrator:
+    all but the confidential ones they have no role on, which each caller leaves out), the empty list for
+    none."""
     from tranibor_contracts import Role
 
     if principal.org_roles.get(org) == Role.ORG_ADMIN:
@@ -1191,7 +1194,9 @@ async def list_org(
         )
     if governed is not None and project is not None and project not in governed:
         raise forbidden(f"you do not maintain `{project}`")
-    query = select(CodeSession).where(CodeSession.org_id == organisation.id)
+    query = select(CodeSession).where(
+        CodeSession.org_id == organisation.id, CodeSession.project_id.not_in(sorted(hidden_from(principal)))
+    )
     if governed is not None:
         query = query.where(
             CodeSession.project_id.in_(

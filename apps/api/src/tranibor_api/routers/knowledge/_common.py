@@ -56,6 +56,7 @@ from ...schemas.knowledge import (
     ProjectKnowledgeBaseCreate,
 )
 from ...services.agent_governance import visible_clause
+from ...services.confidential import hidden_slugs
 from ...services.organisations import organisation_by_slug
 
 
@@ -235,7 +236,8 @@ async def _dto(
         widen=allowed[KnowledgeAction.WIDEN].allowed,
         hide_from_ask=can_manage(principal, org),
     )
-    shown = await _grant_dtos(session, base, held) if with_documents and can.share else None
+    untold = hidden_slugs(principal, org)
+    shown = await _grant_dtos(session, base, held, untold=untold) if with_documents and can.share else None
     counts = {
         str(state): int(count)
         for state, count in (
@@ -268,7 +270,7 @@ async def _dto(
         name=base.name,
         description=base.description,
         scope=base.scope,
-        projects=list(base.projects or []),
+        projects=[slug for slug in base.projects or [] if slug not in untold],
         groups=list(base.groups or []),
         serving_mode=base.serving_mode,
         index_backend=base.index_backend,
@@ -459,8 +461,11 @@ async def _grant_dtos(
     base: KnowledgeBase,
     grants: list[KnowledgeGrant],
     members: list[User] | None = None,
+    *,
+    untold: frozenset[str],
 ) -> list[KnowledgeGrantDto]:
-    """The grants as shown: a name for each user, and which e-mails still wait for a person.
+    """The grants as shown: a name for each user, and which e-mails still wait for a person; none to a
+    project of `untold`, those the caller may not know of (`confidential.hidden_slugs`).
 
     `members` is the organisation's people when the caller already loaded them (a listing of many bases
     loads them once); without it they are read here."""
@@ -471,6 +476,8 @@ async def _grant_dtos(
     by_email = {member.email.lower(): member for member in members}
     shown: list[KnowledgeGrantDto] = []
     for grant in grants:
+        if grant.subject_type == "project" and grant.subject in untold:
+            continue
         display: str | None = grant.subject
         pending = False
         if grant.subject_type == "user":

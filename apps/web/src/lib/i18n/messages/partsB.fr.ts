@@ -5,6 +5,7 @@
 import type { partsB as english } from "./partsB.en";
 
 export const partsB: Record<keyof typeof english, string> = {
+  "partsB.members.role.member": "Membre sans projet", // lang: fr-ok
   "partsB.members.role.viewer": "Lecteur", // lang: fr-ok
   "partsB.members.role.contributor": "Contributeur", // lang: fr-ok
   "partsB.members.role.approver": "Approbateur", // lang: fr-ok

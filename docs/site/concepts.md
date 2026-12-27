@@ -71,6 +71,7 @@ A person belongs to the organisation with a role, and may have a role on a proje
 
 | Role | What it adds |
 | :-- | :-- |
+| **Member, no project** | Belong to the organisation: their own space and discussions, and what an assistant's audience opens. No team project until they are given a role on it. A role of the organisation only |
 | **Viewer** | Read the project: its board, work items, runs and costs |
 | **Developer** | Decide the human steps addressed to them, pause, resume, stop or replay work, triage findings, keep personal agents |
 | **Release captain** | What a developer does; the rules that ask for the approver role are answered from here up |

@@ -36,6 +36,7 @@ from ..db.models import (
     WorkItem,
 )
 from ..deps import _aware
+from .confidential import ALL_PROJECTS, spoken
 from .definitions import workflow_model
 from .workflow_catalogue import named_agents
 
@@ -63,16 +64,18 @@ def check_transition(current: str, target: str) -> None:
 
 
 async def running_work_items(session: AsyncSession, org_id: str, slug: str) -> list[str]:
-    """The work items with a run of this agent still in flight, by tracker key."""
+    """The work items with a run of this agent still in flight, by tracker key, in every project: one the
+    caller may not know of is counted, not named (ADR 0372)."""
     rows = await session.execute(
-        select(WorkItem.tracker_key)
+        select(WorkItem.tracker_key, WorkItem.project_id)
         .join(Run, Run.work_item_id == WorkItem.id)
         .join(Project, Project.id == Run.project_id)
         .where(Project.org_id == org_id, Run.agent_slug == slug, Run.status.in_(IN_FLIGHT))
         .distinct()
         .order_by(WorkItem.tracker_key)
+        .execution_options(**ALL_PROJECTS)
     )
-    return [str(key) for (key,) in rows.tuples()]
+    return [spoken(session, project_id, str(key)) for key, project_id in rows.tuples()]
 
 
 async def last_run_at(session: AsyncSession, org_id: str, slug: str) -> datetime | None:
@@ -97,7 +100,8 @@ def unused(agent: Agent, last: datetime | None, now: datetime | None = None) -> 
 
 async def retire(session: AsyncSession, agent: Agent) -> dict[str, Any]:
     """The checklist, executed: credentials revoked, project pins removed, the agent retired. The
-    caller has already refused (or forced past) the runs in flight; it records the result."""
+    caller has already refused (or forced past) the runs in flight; it records the result: `unpinned_projects`
+    for the journal, which is whole, and `named` for the answer, which names no confidential project."""
     maintenant = utcnow()
     accreditations = list(
         (
@@ -116,11 +120,14 @@ async def retire(session: AsyncSession, agent: Agent) -> dict[str, Any]:
             .join(Project, Project.id == ProjectAgent.project_id)
             .where(ProjectAgent.agent_id == agent.id)
             .order_by(Project.slug)
+            .execution_options(**ALL_PROJECTS)
         )
     ).tuples()
     projects: list[str] = []
+    named: list[str] = []
     for pin, project in pins.all():
         projects.append(str(project))
+        named.append(spoken(session, pin.project_id, str(project)))
         await session.delete(pin)
     agent.lifecycle = "retired"
     agent.retired_at = maintenant
@@ -136,7 +143,7 @@ async def retire(session: AsyncSession, agent: Agent) -> dict[str, Any]:
     ).scalars():
         waiting.status = "cancelled"
     await session.flush()
-    return {"revoked_credentials": len(accreditations), "unpinned_projects": projects}
+    return {"revoked_credentials": len(accreditations), "unpinned_projects": projects, "named": named}
 
 
 #: The state of the work item an agent trial runs on (`routing.new_trial_work_item`): a trial is
@@ -153,13 +160,14 @@ async def delete_blockers(session: AsyncSession, org_id: str, agent: Agent) -> l
     reasons: list[str] = []
     pinned = (
         await session.execute(
-            select(Project.slug)
+            select(Project.id, Project.slug)
             .join(ProjectAgent, ProjectAgent.project_id == Project.id)
             .where(ProjectAgent.agent_id == agent.id)
             .order_by(Project.slug)
+            .execution_options(**ALL_PROJECTS)
         )
-    ).scalars()
-    if projects := list(pinned):
+    ).tuples()
+    if projects := [spoken(session, project_id, slug) for project_id, slug in pinned]:
         reasons.append(f"it is pinned by {', '.join(projects)}")
     runs = (
         await session.execute(
@@ -168,6 +176,7 @@ async def delete_blockers(session: AsyncSession, org_id: str, agent: Agent) -> l
             .join(Project, Project.id == Run.project_id)
             .join(WorkItem, WorkItem.id == Run.work_item_id)
             .where(Project.org_id == org_id, Run.agent_slug == agent.slug, WorkItem.state != TRIAL_STATE)
+            .execution_options(**ALL_PROJECTS)
         )
     ).scalar_one()
     if runs:
@@ -178,10 +187,11 @@ async def delete_blockers(session: AsyncSession, org_id: str, agent: Agent) -> l
             .join(Project, Project.id == WorkflowDef.project_id)
             .where(Project.org_id == org_id, WorkflowDef.is_active.is_(True))
             .order_by(Project.slug, WorkflowDef.name)
+            .execution_options(**ALL_PROJECTS)
         )
     ).tuples()
     workflows = [
-        f"{project}/{row.name}"
+        spoken(session, row.project_id, f"{project}/{row.name}")
         for project, row in naming.all()
         if any(slug == agent.slug for _, slug, _ in named_agents(workflow_model(row)))
     ]

@@ -31,6 +31,7 @@ from ..keyset import position_page
 from ..rbac import Permission, Principal
 from ..schemas import PageMeta
 from ..schemas.agents import AgentSpec
+from .confidential import hidden_slugs
 
 if TYPE_CHECKING:  # `deps` imports the services
     from ..deps import Page
@@ -42,6 +43,8 @@ def can_manage(principal: Principal, org: str) -> bool:
 
 def visible_to(principal: Principal, org: str, store: Any) -> bool:
     """Whether a human (or a token acting for one) may see this memory."""
+    if store.scope == "project" and set(store.projects or []) & hidden_slugs(principal, org):
+        return False  # a confidential project's own: the administrator's shortcut does not open it (ADR 0372)
     if can_manage(principal, org):
         return True
     if store.scope == "project":

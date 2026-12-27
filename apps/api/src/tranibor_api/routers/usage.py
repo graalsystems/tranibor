@@ -19,6 +19,7 @@ from ..db.session import in_platform_scope
 from ..deps import Db, Me, require_platform_admin
 from ..errors import forbidden
 from ..schemas.usage import PlatformUsage, UsageMonth, UsageReport
+from ..services.confidential import unfiltered
 from ..services.organisations import organisation_by_slug
 from ..services.project_health import CANCELLED, DECLINED, DELIVERED, ORIGINS
 from ..services.usage_activity import DOORS
@@ -37,7 +38,8 @@ async def get_org_usage(org: str, session: Db, principal: Me, months: Months = M
     organisation = await organisation_by_slug(session, org)
     # The platform's scope: what happens in the members' personal spaces is counted, which no organisation's
     # reader sees (ADR 0348 §4). Only counts leave it.
-    async with in_platform_scope(session):
+    # Unfiltered: a confidential project is counted here as it is when the month is closed (ADR 0372 §3).
+    async with in_platform_scope(session), unfiltered(session):
         return await organisation_usage(session, organisation, months)
 
 
@@ -50,7 +52,7 @@ async def export_org_usage(org: str, session: Db, principal: Me, months: Months 
 @router.get("/platform/usage", tags=["admin"], response_model=PlatformUsage, operation_id="getPlatformUsage")
 async def get_platform_usage(session: Db, principal: Me, months: Months = MONTHS_DEFAULT) -> PlatformUsage:
     await require_platform_admin(session, principal)
-    async with in_platform_scope(session):
+    async with in_platform_scope(session), unfiltered(session):
         return await platform_usage(session, months)
 
 

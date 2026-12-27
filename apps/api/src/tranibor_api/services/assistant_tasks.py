@@ -74,7 +74,15 @@ from ..errors import ApiError, conflict, not_found, unprocessable
 from ..rbac import SYSTEM, Permission, Principal
 from ..schemas import WorkItemCreate
 from ..schemas.tasks import TaskSubscriptionPut
-from . import assistant_delegations, assistants, personal_notices, place_notices, plugin_files, space_policy
+from . import (
+    assistant_delegations,
+    assistants,
+    confidential,
+    personal_notices,
+    place_notices,
+    plugin_files,
+    space_policy,
+)
 from .assistant_access import caps_of, holds, month_spend
 from .assistant_conversations import audience_installation
 from .assistant_memory import subjects_in
@@ -848,6 +856,7 @@ async def gate(session: AsyncSession, sub: Subscription, now: datetime) -> Gate 
             user_id=user.id,
             email=user.email,
             org_roles={organisation.slug: role},
+            confidential=await confidential.marked(session, {organisation.id: organisation.slug}),
             groups=await groups_of(session, user),
         ),
         Permission.ASSISTANT_USE,

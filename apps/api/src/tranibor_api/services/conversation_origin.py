@@ -19,6 +19,7 @@ from dataclasses import replace
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
+from tranibor_contracts import Role
 
 from ..db.models import AgentSessionRecord, Organization, Project
 from ..rbac import Principal, rank_of
@@ -60,12 +61,16 @@ async def narrowed(session: AsyncSession, person: Principal, record: AgentSessio
         if owner_of(project) != person.user_id:
             return None
         return replace(person, org_roles={}, project_roles={}, spaces={organisation.slug: project.slug})
-    best = max(
-        (
-            person.org_roles.get(organisation.slug),
-            person.project_roles.get(f"{organisation.slug}/{project.slug}"),
-        ),
-        key=rank_of,
+    key = f"{organisation.slug}/{project.slug}"
+    org_role = person.org_roles.get(organisation.slug)
+    if key in person.confidential and org_role is not Role.ORG_ADMIN:
+        org_role = None  # a confidential project: the project's role alone (ADR 0372 §2)
+    # `role_for` is None on a confidential project without a role of its own, so the organisation's cannot
+    # become a project's.
+    best = (
+        None
+        if person.role_for(organisation.slug, project.slug) is None
+        else max((org_role, person.project_roles.get(key)), key=rank_of)
     )
     if best is None:
         return None

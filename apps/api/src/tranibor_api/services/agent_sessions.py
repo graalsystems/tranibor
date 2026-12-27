@@ -70,6 +70,7 @@ from ..schemas.agent_sessions import (
     AgentSessionEventDto,
 )
 from ..secret_store import get_secret_store
+from .confidential import unfiltered
 from .conversation_steps import Emit, finished, note_proposal, observing, shown
 from .discussion_images import image_writer
 from .discussion_mentions import MENTIONS_KEY, for_the_model
@@ -614,22 +615,23 @@ async def reserve_budget(
         "session": max_usd if max_usd is not None else DEFAULT_SESSION_USD,
         "agent_run": budget.run_usd,
     }
-    if budget.daily_usd is not None:
-        left["agent_day"] = budget.daily_usd - await spend_today(session, org_id, agent_slug)
-    if budget.monthly_usd is not None:
-        left["agent_month"] = budget.monthly_usd - await spend_this_month(session, org_id, agent_slug)
-    if (day := engine.daily_budget()) is not None:
-        left["project_day"] = (
-            day
-            - await project_spent_since(session, project.id, start_of_day())
-            - await open_reservations(session, project_id=project.id)
-        )
-    if org_cap is not None:
-        left["org_month"] = (
-            org_cap
-            - await org_spent_since(session, org_id, start_of_month())
-            - await open_reservations(session, org_id=org_id)
-        )
+    async with unfiltered(session):  # a cap counts every spend, a confidential project's too
+        if budget.daily_usd is not None:
+            left["agent_day"] = budget.daily_usd - await spend_today(session, org_id, agent_slug)
+        if budget.monthly_usd is not None:
+            left["agent_month"] = budget.monthly_usd - await spend_this_month(session, org_id, agent_slug)
+        if (day := engine.daily_budget()) is not None:
+            left["project_day"] = (
+                day
+                - await project_spent_since(session, project.id, start_of_day())
+                - await open_reservations(session, project_id=project.id)
+            )
+        if org_cap is not None:
+            left["org_month"] = (
+                org_cap
+                - await org_spent_since(session, org_id, start_of_month())
+                - await open_reservations(session, org_id=org_id)
+            )
     left.update(extra_caps or {})
     # A member's space (ADR 0348 §6): the organisation's audience, and the person's month across the space.
     from . import space_policy
