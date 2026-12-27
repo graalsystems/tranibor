@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_adapters.errors import AdapterError
 from tranibor_contracts import CHANGE_REQUEST, EventType, HumanRequestKind, StateOutcome, Workflow, wire
 from tranibor_contracts.open_lists import STORED
-from tranibor_core.domain import PARENT, NewItem
+from tranibor_core.domain import PARENT, TRACKER_FIELD, NewItem
 from tranibor_core.errors import ValidationError as DocumentInvalid
 from tranibor_core.restricted import RESTRICTED_TITLE, WITHHELD, mark
 from tranibor_core.secrets import SecretNotFound
@@ -807,6 +807,7 @@ async def create_work_item(  # noqa: PLR0913 - one creation path, the birth fact
             raise unprocessable("a work item held in the platform is born under the key its caller gives")
         adapter = None
     url: str | None = None
+    said: dict[str, Any] | None = None
     if adapter is None:
         # A schedule gives its own key, one per window, so that a second firing finds the first (S38-11).
         key = key or await internal_work_item_key(session, project)
@@ -833,7 +834,7 @@ async def create_work_item(  # noqa: PLR0913 - one creation path, the birth fact
             if restricted_knowledge
             else request
         )
-        key, url = await _file_in_tracker(row.type, adapter, principal, outward)
+        key, url, said = await _file_in_tracker(row.type, adapter, principal, outward)
     item = await new_work_item(
         session,
         project,
@@ -854,6 +855,8 @@ async def create_work_item(  # noqa: PLR0913 - one creation path, the birth fact
             fields=dict(request.fields),
             budget_usd=request.budget_usd,
             item_id=item_id,
+            # Its first step may start before any webhook: it is born with what the tracker says about it.
+            tracker=said,
         ),
     )
     # Said on the row: without it, the catch-up cannot tell a ticket held on purpose from one nobody saw.
@@ -952,8 +955,9 @@ def interpreter_payload(project: Project, item: WorkItem) -> dict[str, Any]:
 
 async def _file_in_tracker(
     tracker_type: str, adapter: Any, principal: Principal, request: WorkItemCreate
-) -> tuple[str, str | None]:
-    """Creates the issue in the external tracker; returns its key and, best effort, its URL."""
+) -> tuple[str, str | None, dict[str, Any] | None]:
+    """Creates the issue in the external tracker; returns its key and, best effort, its URL and what the
+    tracker says about it (`fields.tracker`, S51-04): its labels, which a job of the first step reads."""
     body = f"{request.body or ''}\n\n{ORIGIN_MARKER}Filed from Tranibor by {principal.email}".strip()
     labels = [*dict.fromkeys([*request.labels, FILED_LABEL])]
     try:
@@ -964,10 +968,11 @@ async def _file_in_tracker(
             f"the tracker {tracker_type} refused the issue: {error}. Nothing was created in Tranibor.",
         ) from error
     try:
-        return key, (await adapter.fetch_item(key)).url
+        filed = await adapter.fetch_item(key)
+        return key, filed.url, filed.fields.get(TRACKER_FIELD)
     except Exception as error:
-        structlog.get_logger().warning("issue_url_unavailable", key=key, error=str(error))
-        return key, None
+        structlog.get_logger().warning("filed_issue_unread", key=key, error=str(error))
+        return key, None, None
 
 
 def _via(value: Any) -> TrackerWrite | None:
