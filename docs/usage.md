@@ -4698,7 +4698,8 @@ transitions:
   `user_exchange` and not `service`) is called as the person whose approval releases the action
   ([ADR 0385](adr/0385-an-action-on-a-service-that-answers-a-person-only-is-made-as-its-approver.md)). The
   action's page says so before the decision; without a connected account the approval is refused
-  (`409 account_not_connected`) with where to connect it, and nothing is decided. A person decides such an action
+  (`409 account_not_connected`) and nothing is decided: `accounts` names every account to connect, each with a
+  link that comes back to the action once the account is connected. A person decides such an action
   even when the operation is `allowed`.
 - **What follows.** The transition passes when its action **succeeded** (`action_succeeded`, an
   implicit guarantee). Rejected, it follows `on_reject` when there is one; failed — compensated —,

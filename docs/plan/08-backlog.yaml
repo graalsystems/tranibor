@@ -10281,6 +10281,8 @@ stories:
     notes: "Found on 2026-12-26 while playing 0.34.8 in a browser: the approver of a LinkedIn post read `{{ params.linkedin }}`."
   - id: S100-15
     title: "fix(api): a source that renews no token can still be connected"
+  - id: S100-16
+    title: "fix(api, web): connecting an account from an action comes back to the action"
     stream: S100
     sprint: 2
     priority: 1
@@ -10291,6 +10293,9 @@ stories:
       - "A token that has ended is never sent, and the person is told to connect again before they approve"
       - "A connector with a client secret may leave PKCE out; a shorter-lived token without a refresh token is refused as before"
     notes: "ADR 0388. Found on 2026-12-27 while preparing the connection of LinkedIn with an ordinary application."
+      - "After the consent, the person is back on the action she was approving, which says the account is connected"
+      - "A refused approval names every account to connect, each with its link"
+    notes: "Finding #3919, origin S100-14."
   - id: S100-07
     title: "fix(runner): five edits of one file are not one call made five times"
     stream: S100

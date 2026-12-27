@@ -1256,7 +1256,9 @@ At each call the platform draws an access token from the refresh token (re-seali
 source with it as bearer, and keeps nothing. A plugin's server receives it in `X-Tranibor-User-Token` next to
 the platform's own bearer. With no account (or one the source stopped honouring) the call fails with the
 typed tool error `account_not_connected` carrying the console's connect URL
-(`<public url>/me/connected-accounts/{connector}/connect?org=<org>`); the agent tells the person and goes on
+(`<public url>/me/connected-accounts/{connector}/connect?org=<org>`, with `return=<console path>` when a page
+asked for it: the console keeps that path in the person's own tab, only when it is a path of the console, and
+goes back to it after the consent; the API's callback never redirects to an address it was given); the agent tells the person and goes on
 without that source. There is no fallback to the connector's own identity. The MCP catalogue's `needs_oauth`
 refusal no longer applies to an entry installed with `user_consent` (`POST .../mcp-catalogue/{id}/install`
 with a `user_consent` body; the client secret is sealed).

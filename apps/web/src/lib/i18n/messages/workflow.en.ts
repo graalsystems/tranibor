@@ -537,6 +537,7 @@ export const workflow = {
   "workflow.action.calledAsApprover": "If you approve, this goes out from your own account on {services}.",
   "workflow.action.accountToConnect": "Nothing was decided: your {service} account is not connected.",
   "workflow.action.connectAccount": "Connect it, then approve",
+  "workflow.action.accountConnected": "Your {service} account is connected. You can approve now.",
   "workflow.action.agentReadsReason": "The agent that proposed this call reads your reason, and may propose again.",
   "workflow.action.approveWithChanges": "Approve with changes",
   "workflow.action.changedArguments": "The call's arguments, as they will run",
