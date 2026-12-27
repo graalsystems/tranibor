@@ -13,6 +13,7 @@ import { useMessages } from "@/lib/i18n";
 import { listMentionables, type MentionChoice, type MentionKind } from "@/lib/mentionables-api";
 import { mentionOf, splitByTokens } from "@/lib/mentions";
 import type { ComposerBox } from "../composer";
+import { codesInWords } from "./codes";
 import { KINDS } from "./kinds";
 import { plain } from "./plain";
 import type { AssistChip, AssistOption, Suggestions } from "./types";
@@ -85,7 +86,7 @@ export function useAtSource(box: ComposerBox, org: string | undefined, project: 
       options.push({
         id: `${choice.kind}:${choice.ref}`,
         title: choice.title,
-        detail: choice.layout ? t(`ask.artifactLayout.${choice.layout}`) : choice.detail,
+        detail: choice.layout ? t(`ask.artifactLayout.${choice.layout}`) : [...codesInWords(choice.kind, choice.codes ?? [], t), choice.detail].filter(Boolean).join(" · "),
         group: label(group.kind),
         icon: KINDS[choice.kind]?.[0],
         verbatim: true,

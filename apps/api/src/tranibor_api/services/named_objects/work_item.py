@@ -10,18 +10,19 @@ from ...errors import ApiError
 from ...schemas.assistants import ConversationScope
 from ..conversation_scope import resolve_scope
 from ..global_search import readable_projects
+from ..tickets import states_read
 from ..work_item_access import reads_now
 from .base import DESCRIBED_MAX, Asker, Named, Query
 from .matching import contains, ordered
 from .readable import first_readable
 
 
-def _named(item: WorkItem, project: str) -> Named:
+def _named(item: WorkItem, project: str, state: str) -> Named:
     return Named(
         "work_item",
         item.id,
         f"{item.tracker_key} {item.title}",
-        detail=item.state,
+        detail=state,
         project=project,
         opens=True,
         marks=tuple(item.restricted_knowledge or ()),
@@ -50,7 +51,8 @@ class _WorkItems:
             wanted = wanted.where(contains(query.words, *names))
         order = ordered(query.words, names, first, WorkItem.updated_at.desc(), WorkItem.id)
         rows, more = await first_readable(who, wanted.order_by(*order), lambda row: row[0], query.limit)
-        return [_named(item, slug) for item, slug in rows], more
+        states = await states_read(who.session, [item for item, _ in rows])
+        return [_named(item, slug, states[item.id]) for item, slug in rows], more
 
     async def resolve(self, who: Asker, ref: str) -> Named | None:
         try:  # an id or a tracker key of this organisation
@@ -60,11 +62,13 @@ class _WorkItems:
             return None
         item = await reads_now(who.session, who.principal, item_id or "")
         project = await who.session.get(Project, item.project_id) if item else None
-        return _named(item, project.slug) if item and project else None
+        if item is None or project is None:
+            return None
+        return _named(item, project.slug, (await states_read(who.session, [item]))[item.id])
 
     async def describe(self, who: Asker, named: Named) -> str:
         item: WorkItem = named.row
-        lines = [named.title, f"state: {item.state}", f"project: {named.project}", item.body_snapshot or ""]
+        lines = [named.title, f"state: {named.detail}", f"project: {named.project}", item.body_snapshot or ""]
         return "\n".join(lines).strip()[:DESCRIBED_MAX]
 
 

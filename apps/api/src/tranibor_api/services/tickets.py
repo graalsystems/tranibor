@@ -17,6 +17,7 @@ from tranibor_adapters.errors import AdapterError
 from tranibor_contracts import CHANGE_REQUEST, EventType, HumanRequestKind, StateOutcome, Workflow, wire
 from tranibor_contracts.open_lists import STORED
 from tranibor_core.domain import PARENT, NewItem
+from tranibor_core.errors import ValidationError as DocumentInvalid
 from tranibor_core.restricted import RESTRICTED_TITLE, WITHHELD, mark
 from tranibor_core.secrets import SecretNotFound
 from tranibor_core.temporal_connection import organisation_scope
@@ -424,6 +425,36 @@ def state_read(item: WorkItem, state: Any) -> tuple[str, str | None]:
     if item.closed_at is not None and not item.imported:
         return STOPPED_DISPLAY, StateOutcome.CANCELLED.value
     return (state.display if state else item.state), None
+
+
+async def workflow_states(session: AsyncSession, rows: Sequence[WorkItem]) -> dict[str, dict[str, Any]]:
+    """Each work item's states, as the workflow it was born in declares them. The workflows of the whole
+    page are read at once (`work_item_workflows`, #2285) and each distinct definition is parsed once: not
+    one read per work item."""
+    workflows = await work_item_workflows(session, rows)
+    by_definition: dict[str | None, dict[str, Any]] = {}
+    states: dict[str, dict[str, Any]] = {}
+    for item in rows:
+        row = workflows.get(item.id)
+        key = row.id if row is not None else None
+        if key not in by_definition:
+            try:
+                workflow = workflow_model(row)
+            except (ValidationError, DocumentInvalid):
+                # A stored definition that no longer parses names nothing: each state is said as it is,
+                # and the read still answers (S63-94, after the adversarial review).
+                by_definition[key] = {}
+            else:
+                by_definition[key] = dict(workflow.states)
+        states[item.id] = by_definition[key]
+    return states
+
+
+async def states_read(session: AsyncSession, rows: Sequence[WorkItem]) -> dict[str, str]:
+    """Each work item's state in words, read as the console reads it (`state_read`): one stopped outside a
+    terminal state reads `Stopped`, not as the step it waited in."""
+    states = await workflow_states(session, rows)
+    return {item.id: state_read(item, states[item.id].get(item.state))[0] or item.state for item in rows}
 
 
 def _platform_wait(item: WorkItem) -> PlatformWait | None:

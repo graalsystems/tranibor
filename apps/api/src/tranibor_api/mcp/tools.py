@@ -29,7 +29,6 @@ from sqlalchemy.orm import aliased, defer, load_only
 from tranibor_adapters.storage import ObjectStoreError
 from tranibor_contracts import ArtifactKind, EventType, wire
 from tranibor_core import utcnow
-from tranibor_core.errors import ValidationError as DocumentInvalid
 
 from .. import __version__
 from ..audit import record
@@ -65,14 +64,14 @@ from ..services import (
 )
 from ..services.artifacts import ArtifactCorruptedError, filename_of, handed, read_content
 from ..services.decision_drafts import KINDS, DraftRefused, OwnRequest, deposit, draft_of, own_requests
-from ..services.definitions import active_policy, active_workflow_named, policy_model, work_item_workflows
+from ..services.definitions import active_policy, active_workflow_named, policy_model
 from ..services.human_assignee import assignee_of_the_request
 from ..services.organisations import organisation_by_slug
 from ..services.project_health import project_health
 from ..services.project_notes import notes_block
 from ..services.project_sources import sources_of
 from ..services.spaces import listed
-from ..services.tickets import state_read
+from ..services.tickets import states_read, workflow_states
 from . import docs
 from .builder_tools import builder_tools
 from .caller import Caller
@@ -598,42 +597,12 @@ def _like(needle: str) -> str:
     return f"%{escaped}%"
 
 
-async def _workflow_states(ctx: Context, rows: list[WorkItem]) -> dict[str, dict[str, Any]]:
-    """Each work item's states, as the workflow it was born in declares them. The workflows of the whole
-    page are read at once (`work_item_workflows`, #2285) and each distinct definition is parsed once: not
-    one read per work item."""
-    workflows = await work_item_workflows(ctx.session, rows)
-    by_definition: dict[str | None, dict[str, Any]] = {}
-    states: dict[str, dict[str, Any]] = {}
-    for item in rows:
-        row = workflows.get(item.id)
-        key = row.id if row is not None else None
-        if key not in by_definition:
-            try:
-                workflow = workflow_model(row)
-            except (ValidationError, DocumentInvalid):
-                # A stored definition that no longer parses names nothing: each state is said as it is,
-                # and the read still answers (S63-94, after the adversarial review).
-                by_definition[key] = {}
-            else:
-                by_definition[key] = dict(workflow.states)
-        states[item.id] = by_definition[key]
-    return states
-
-
 async def _state_names(ctx: Context, rows: list[WorkItem]) -> dict[str, dict[str, str]]:
     """Each work item's states in words (state → display), as the workflow it was born in names them."""
-    states = await _workflow_states(ctx, rows)
+    states = await workflow_states(ctx.session, rows)
     return {
         item_id: {name: s.display for name, s in own.items() if s.display} for item_id, own in states.items()
     }
-
-
-async def _state_displays(ctx: Context, rows: list[WorkItem]) -> dict[str, str]:
-    """Each work item's state in words, read as the console reads it (`state_read`): one stopped outside a
-    terminal state reads `Stopped`, not as the step it waited in."""
-    states = await _workflow_states(ctx, rows)
-    return {item.id: state_read(item, states[item.id].get(item.state))[0] or item.state for item in rows}
 
 
 def ending(item: WorkItem) -> dict[str, Any]:
@@ -695,7 +664,7 @@ async def _search_work_items(ctx: Context, arguments: dict[str, Any]) -> tuple[s
             org_id,
         )
     found = []
-    displays = await _state_displays(ctx, rows)
+    displays = await states_read(ctx.session, rows)
     for item in rows:
         project = scope[item.project_id][0]
         found.append(
