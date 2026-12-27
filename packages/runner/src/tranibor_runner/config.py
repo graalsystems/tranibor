@@ -96,7 +96,7 @@ class RunnerSettings(BaseSettings):
     #: containers share, never the runner's checkout.
     hosted_workspace: Path = Path("/hosted-workspace")
     tools_url: str = "http://localhost:7777/mcp"
-    git_user_name: str = "choregos-bot"
+    git_user_name: str = "tranibor-bot"
     git_user_email: str = PUBLISHING.commit_email
     event_batch_size: int = 25
     event_flush_seconds: float = 5.0

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Run workspace: clone, branch, context files, diff, commit, push.
 
-All git commands go through here, with a non-interactive `git` and a `choregos-bot`
+All git commands go through here, with a non-interactive `git` and a `tranibor-bot`
 identity. No credential is written into the image: the token is mounted in memory.
 """
 
@@ -455,7 +455,7 @@ class Workspace:
     def __init__(
         self,
         path: Path,
-        user_name: str = "choregos-bot",
+        user_name: str = "tranibor-bot",
         user_email: str = "bot@choregos",
         *,
         git_dir: Path | None = None,

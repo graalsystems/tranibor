@@ -576,7 +576,7 @@ platform's per-operation policy and approvals; it does not invoke the Rovo agent
 ```bash
 curl -X POST $API/orgs/acme/connectors -d '{"kind": "mcp", "name": "rovo", "type": "mcp",
   "config": {"url": "https://mcp.atlassian.com/v2/mcp", "auth_scheme": "basic",
-             "username": "choregos-bot@example.com"},
+             "username": "tranibor-bot@example.com"},
   "secret_refs": {"token": "env:CONNECTOR_ROVO_API_TOKEN"}}'
 ```
 
@@ -795,7 +795,7 @@ What Rovo exposes, and what it does not (checked on 2026-10-15):
 - **Authentication is OAuth 2.0 authorization code with PKCE and Dynamic Client Registration, and
   nothing else**: no API token, no service account. The agent therefore acts **as the Atlassian user
   who authorised it**, within that user's permissions. Use a dedicated account (for example
-  `choregos-bot@your-domain`) licensed for Rovo, with exactly the Jira and Confluence access the agent
+  `tranibor-bot@your-domain`) licensed for Rovo, with exactly the Jira and Confluence access the agent
   should have.
 - No cost or token figure comes back; Rovo usage counts against the Atlassian subscription.
 
