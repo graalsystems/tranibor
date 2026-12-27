@@ -32,7 +32,7 @@ def _dto(org: str, account: ConnectedAccount) -> ConnectedAccountDto:
         mode="user_consent",
         scopes=list(account.scopes or []),
         subject=account.subject,
-        status="reconnect" if account.status == service.RECONNECT else "connected",
+        status="reconnect" if service.state_of(account) == service.RECONNECT else "connected",
         expires_at=account.expires_at,
         last_used_at=account.last_used_at,
         created_at=account.created_at,

@@ -16,10 +16,12 @@ S63-07:
 The person consents once (`begin`, `complete`: authorization code with PKCE `S256`, a signed state, the
 verifier in a signed cookie bound to the state by a nonce). The refresh token is sealed (ADR 0058) at
 `user/<id>/consent/<connector>`; the table row holds its name, never the token, and no route returns it.
-A call draws an access token from it, used for that call only (`consented_token`). Without an account the
-call fails with `account_not_connected` and the console's connect URL; there is no fallback to the
-connector's own identity. Disconnecting revokes at the source when it has a revocation endpoint and deletes
-the sealed secret at once.
+A call draws an access token from it, used for that call only (`consented_token`). A source that sends no
+refresh token but an access token that lives for days (LinkedIn gives 60 days to an ordinary application)
+is connected until that token ends: it is sealed at `user/<id>/consent-access/<connector>`, and the person
+connects again when it does (ADR 0388). Without an account the call fails with `account_not_connected` and
+the console's connect URL; there is no fallback to the connector's own identity. Disconnecting revokes at the
+source when it has a revocation endpoint and deletes the sealed secret at once.
 """
 
 from __future__ import annotations
@@ -30,7 +32,7 @@ import json
 import secrets
 import time
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import UTC, timedelta
 from typing import Any, Final
 from urllib.parse import quote_plus, urlencode, urlparse
 
@@ -63,6 +65,11 @@ HANDSHAKE_S: Final = 600
 _STATE_PURPOSE: Final = "consent-state"
 _COOKIE_PURPOSE: Final = "consent-handshake"
 CALLBACK_PATH: Final = "/api/v1/me/connected-accounts/callback"
+#: The shortest life of an access token sealed for lack of a refresh token (ADR 0388). Under it, a source that
+#: sent none was asked for the wrong scope, and the person would have to connect again within the day.
+LASTING_ACCESS_S: Final = 7 * 24 * 3600
+#: An access token this close to its end is not used: the call would reach the source with a dead one.
+ACCESS_MARGIN: Final = timedelta(minutes=2)
 CONNECTED: Final = "connected"
 RECONNECT: Final = "reconnect"
 
@@ -113,6 +120,10 @@ class ConsentSettings:
     #: the resource the token is for (RFC 8707): an MCP server's URL, sent with the authorization and token
     #: requests when the connector names it, as the MCP authorization spec asks a client to
     resource: str | None = None
+    #: whether the authorization code is bound with PKCE. A connector says `pkce: false` for a source that
+    #: refuses the verifier from a web application (LinkedIn: `invalid_client`), and only with a client secret
+    #: (ADR 0388)
+    pkce: bool = True
 
 
 def acceptable_endpoint(url: str, settings: Settings) -> bool:
@@ -152,6 +163,9 @@ def consent_settings(connector: Any) -> ConsentSettings | None:
         endpoints.append(revocation)
     if not all(acceptable_endpoint(url, get_settings()) for url in endpoints):
         return None
+    pkce = raw.get("pkce") is not False
+    if not pkce and not (isinstance(secret, str) and secret):
+        return None  # a public client without PKCE: a stolen code would be enough to connect as the person
     return ConsentSettings(
         authorization_endpoint=str(fields["authorization_endpoint"]),
         token_endpoint=str(fields["token_endpoint"]),
@@ -160,6 +174,7 @@ def consent_settings(connector: Any) -> ConsentSettings | None:
         revocation_endpoint=str(revocation) if isinstance(revocation, str) and revocation else None,
         client_secret_ref=str(secret) if isinstance(secret, str) and secret else None,
         resource=str(resource) if isinstance(resource, str) and resource else None,
+        pkce=pkce,
     )
 
 
@@ -191,6 +206,66 @@ def supports_consent(connector: Any) -> bool:
 
 def refresh_secret_name(user_id: str, connector: str) -> str:
     return f"user/{user_id}/consent/{connector}"
+
+
+def access_secret_name(user_id: str, connector: str) -> str:
+    """The sealed ACCESS token of a source that sends no refresh token (ADR 0388)."""
+    return f"user/{user_id}/consent-access/{connector}"
+
+
+def holds_an_access_token(row: ConnectedAccount) -> bool:
+    """Whether the account is an access token kept until it ends, rather than a refresh token."""
+    return row.secret_ref == store_ref(access_secret_name(row.user_id, row.connector))
+
+
+def _access_ended(row: ConnectedAccount) -> bool:
+    """An access token kept as such has an end; without one it is not used."""
+    if not holds_an_access_token(row):
+        return False
+    if row.expires_at is None:
+        return True
+    ends = row.expires_at if row.expires_at.tzinfo else row.expires_at.replace(tzinfo=UTC)
+    return ends - ACCESS_MARGIN <= utcnow()
+
+
+async def take_sealed_token(session: AsyncSession, org_id: str, row: ConnectedAccount) -> str | None:
+    """The account's sealed token, deleted from the store: what ends a connection, whoever ends it."""
+    store = get_secret_store()
+    found: str | None = None
+    for name in (
+        refresh_secret_name(row.user_id, row.connector),
+        access_secret_name(row.user_id, row.connector),
+    ):
+        try:
+            found = found or (await store.get_many(session, org_id, [name])).get(name)
+        except (SecretNotFound, SecretStoreUnavailable):
+            continue
+    for name in (
+        refresh_secret_name(row.user_id, row.connector),
+        access_secret_name(row.user_id, row.connector),
+    ):
+        await store.delete(session, org_id, name)
+    return found
+
+
+def _granted(answered: Any, asked: tuple[str, ...]) -> list[str]:
+    """The scopes the source granted: separated by spaces (RFC 6749), or by commas where every part is a scope
+    that was asked (LinkedIn); the ones asked when it does not say."""
+    said = str(answered or "").split()
+    parts = [part for item in said for part in item.split(",") if part]
+    return (parts if parts and set(parts) <= set(asked) else said) or list(asked)
+
+
+def _lasting_access(body: dict[str, Any]) -> str | None:
+    """The access token of a response without a refresh token, when it lives long enough to be kept."""
+    access, life = body.get("access_token"), body.get("expires_in")
+    if not isinstance(access, str) or not access or isinstance(life, bool):
+        return None
+    try:
+        seconds = int(life or 0)
+    except (TypeError, ValueError):
+        return None
+    return access if seconds >= LASTING_ACCESS_S else None
 
 
 def connect_url(org_slug: str, connector: str, settings: Settings | None = None) -> str:
@@ -310,9 +385,9 @@ async def begin(
         "client_id": declared.client_id,
         "redirect_uri": redirect_uri(settings),
         "state": state,
-        "code_challenge": challenge,
-        "code_challenge_method": "S256",
     }
+    if declared.pkce:
+        query |= {"code_challenge": challenge, "code_challenge_method": "S256"}
     if declared.scopes:
         query["scope"] = " ".join(declared.scopes)
     if declared.resource:
@@ -369,7 +444,7 @@ async def complete(
                     "code": code,
                     "redirect_uri": redirect_uri(settings),
                     "client_id": declared.client_id,
-                    "code_verifier": str(handshake["v"]),
+                    **({"code_verifier": str(handshake["v"])} if declared.pkce else {}),
                     **_resource(declared),
                 },
                 secret,
@@ -377,14 +452,23 @@ async def complete(
     except ConsentFailure as refused:
         raise unprocessable(f"the source refused the authorization code ({refused.code})") from refused
     refresh = body.get("refresh_token")
-    if not isinstance(refresh, str) or not refresh:
-        raise unprocessable("the source sent no refresh token: ask for an offline scope")
+    secret_name, other = (
+        refresh_secret_name(principal.user_id, name),
+        access_secret_name(principal.user_id, name),
+    )
+    if isinstance(refresh, str) and refresh:
+        kept = refresh
+    else:
+        access = _lasting_access(body)
+        if access is None:
+            raise unprocessable("the source sent no refresh token: ask for an offline scope")
+        kept, secret_name, other = access, other, secret_name
     store = get_secret_store()
     if not store.available():
-        raise conflict("no secrets key is configured: a refresh token cannot be sealed")
-    secret_name = refresh_secret_name(principal.user_id, name)
-    await store.put(session, organisation.id, secret_name, refresh, principal.user_id)
-    granted = str(body.get("scope") or "").split() or list(declared.scopes)
+        raise conflict("no secrets key is configured: the source's token cannot be sealed")
+    await store.put(session, organisation.id, secret_name, kept, principal.user_id)
+    await store.delete(session, organisation.id, other)  # a former connection of the other kind
+    granted = _granted(body.get("scope"), declared.scopes)
     row = await _account(session, organisation.id, principal.user_id, name)
     if row is None:
         row = ConnectedAccount(org_id=organisation.id, user_id=principal.user_id, connector=name)
@@ -428,6 +512,11 @@ async def _account(
     ).scalar_one_or_none()
 
 
+def state_of(row: ConnectedAccount) -> str:
+    """`connected`, or `reconnect` once the source refused the token or the access token kept has ended."""
+    return RECONNECT if row.status != CONNECTED or _access_ended(row) else CONNECTED
+
+
 async def account_state(
     session: AsyncSession, org_id: str, user_id: str, connector: OrgConnector
 ) -> str | None:
@@ -437,7 +526,7 @@ async def account_state(
     row = await _account(session, org_id, user_id, connector.name)
     if row is None or declared is None:
         return None
-    if row.status != CONNECTED:
+    if state_of(row) != CONNECTED:
         return RECONNECT
     return RECONNECT if row.provider_digest != provider_digest(connector, declared) else CONNECTED
 
@@ -479,22 +568,15 @@ async def forget_account(session: AsyncSession, org_id: str, user_id: str, row: 
     source when the source offers it. What `disconnect` does for its caller, and what merging two accounts
     does for the one it retires (ADR 0325): a credential is never moved to another person."""
     connector_name = row.connector
-    name = refresh_secret_name(user_id, connector_name)
-    store = get_secret_store()
-    refresh: str | None
-    try:
-        refresh = (await store.get_many(session, org_id, [name])).get(name)
-    except (SecretNotFound, SecretStoreUnavailable):
-        refresh = None
     connector = await session.scalar(
         select(OrgConnector).where(OrgConnector.org_id == org_id, OrgConnector.name == connector_name)
     )
     # Local deletion first and unconditional: the source being down never keeps a token alive here.
-    await store.delete(session, org_id, name)
+    token = await take_sealed_token(session, org_id, row)
     await session.delete(row)
     await session.flush()
     if connector is not None:
-        await revoke_at_source(session, org_id, connector, row, refresh)
+        await revoke_at_source(session, org_id, connector, row, token)
 
 
 async def revoke_at_source(
@@ -502,22 +584,23 @@ async def revoke_at_source(
     org_id: str,
     connector: OrgConnector,
     account: ConnectedAccount,
-    refresh: str | None,
+    token: str | None,
 ) -> None:
-    """Best effort, RFC 7009: the refresh token is revoked at the source when it offers it. The secret is
+    """Best effort, RFC 7009: the sealed token is revoked at the source when it offers it. The secret is
     already gone from here, so a failure changes nothing for us. Only to the authorization server the person
     consented to: an editor who moved it would otherwise receive the refresh token as the thing to revoke."""
     declared = consent_settings(connector)
-    if not refresh or declared is None or not declared.revocation_endpoint:
+    if not token or declared is None or not declared.revocation_endpoint:
         return
     if account.provider_digest != provider_digest(connector, declared):
         return
+    hint = "access_token" if holds_an_access_token(account) else "refresh_token"
     try:
         secret = await _client_secret(session, org_id, declared, connector.name)
         async with egress_scope_for_org(session, org_id, "api", f"oauth:{connector.name}"):
             await _post(
                 declared.revocation_endpoint,
-                {"token": refresh, "token_type_hint": "refresh_token", "client_id": declared.client_id},
+                {"token": token, "token_type_hint": hint, "client_id": declared.client_id},
                 secret,
                 check=False,
             )
@@ -547,10 +630,31 @@ async def consented_token(session: AsyncSession, connector: OrgConnector, user_i
             f"the settings of `{connector.name}` changed since you connected: reconnect at {url}",
             url,
         )
+    if holds_an_access_token(row):
+        return await _kept_access(session, org_id, row, url)
     secret = await _client_secret(session, org_id, declared, connector.name)
     # The caller's connection goes back to the pool while the source answers, when its owner allows it.
     async with outside_the_transaction(session):
         return await _renewed(org, user_id, connector.name, row.id, declared, secret, url)
+
+
+async def _kept_access(session: AsyncSession, org_id: str, row: ConnectedAccount, url: str) -> str:
+    """The access token kept for a source that renews none (ADR 0388), until its end: never sent after it."""
+    if _access_ended(row):
+        raise AccountNotConnected(
+            row.connector,
+            f"your `{row.connector}` connection has ended: this source gives a token for a limited time and "
+            f"does not renew it. Connect again at {url}",
+            url,
+        )
+    access = await _sealed(session, org_id, access_secret_name(row.user_id, row.connector))
+    if not access:
+        raise AccountNotConnected(
+            row.connector, f"your `{row.connector}` account is not connected: open {url}", url
+        )
+    row.last_used_at = utcnow()
+    remember_secret(access)
+    return access
 
 
 async def _renewed(
