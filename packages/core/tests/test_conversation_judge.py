@@ -8,8 +8,9 @@ from __future__ import annotations
 import json
 from typing import Any
 
+import pytest
 from tranibor_core.conversation_evals import play_suite
-from tranibor_core.conversation_judge import INSTRUCTIONS, PURPOSE, judge_with
+from tranibor_core.conversation_judge import INSTRUCTIONS, PURPOSE, JudgeError, judge_with, parse_scores
 from tranibor_core.prompt_loop import LoopTool
 
 QUOTE = "market_data__get_quote"
@@ -176,3 +177,26 @@ async def test_failing_assertions_skip_the_judge() -> None:
     assert not result.passed
     assert judge.bodies == [], "the judge is never asked about a case the assertions already failed"
     assert [c.kind for c in result.results[0].checks] == [f"must_call:{QUOTE}"]
+
+
+def _verdict(*named: tuple[str, float]) -> str:
+    return json.dumps({"scores": [{"criterion": c, "score": n, "reason": "so"} for c, n in named]})
+
+
+def test_a_criterion_copied_with_other_punctuation_is_still_that_criterion() -> None:
+    """S63-183: a real judge added a comma to the criterion, its verdict was thrown away and Ask was held."""
+    given = "one line for each change starting with a verb, its last line"
+    copied = "One line for each change, starting with a verb, its last line."
+    assert parse_scores(_verdict((copied, 0.9), (CALM, 0.2)), [given, CALM]) == {
+        given: (0.9, "so"),
+        CALM: (0.2, "so"),
+    }
+
+
+def test_other_words_or_a_copy_that_fits_two_criteria_are_refused() -> None:
+    with pytest.raises(JudgeError, match="not given"):
+        parse_scores(_verdict(("explains the figures", 1)), [CLEAR])
+    with pytest.raises(JudgeError, match="not given"):
+        parse_scores(_verdict(("says it, plainly", 1)), ["says it plainly", "says: it plainly"])
+    with pytest.raises(JudgeError, match="twice"):
+        parse_scores(_verdict((CLEAR, 1), (CLEAR + ".", 0)), [CLEAR])
