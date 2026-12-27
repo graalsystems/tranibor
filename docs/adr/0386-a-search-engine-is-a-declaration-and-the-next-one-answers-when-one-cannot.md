@@ -1,0 +1,79 @@
+# 0386 — A search engine is a declaration, and the next one answers when one cannot
+
+- **Status**: accepted, 2026-12-27
+- **Concerns**: `packages/adapters` (`web_search/`, the `web_search` connector types), `packages/core`
+  (`web_search.py`, `policy_ceiling.py`), `apps/api` (`services/web_search.py`), the setup procedures; amends
+  [ADR 0083](0083-web-search-is-a-governed-tool-whose-backend-declares-what-it-keeps.md) §2, keeps
+  [ADR 0086](0086-firecrawl-is-self-hosted-only.md), builds on
+  [ADR 0066](0066-the-organisation-egress-allowlist.md), [ADR 0087](0087-an-organisation-has-one-outbound-proxy.md)
+  and [ADR 0224](0224-a-plugin-server-implements-a-profile-a-plugin-declares-and-runs-as-named-instances.md)
+
+## Context
+
+A search backend was one Python class: adding an engine took a release of the platform. And although an
+organisation could declare several `web_search` connectors, only the first by name was ever asked: when it
+failed, the agent got an error with a working engine declared beside it.
+
+The quality of a self-hosted metasearch engine depends on public pages that refuse automated queries. Measured
+on 2026-12-27: of the four engines one instance was given, three answered with a refusal and the fourth
+returned the results of the query's first word alone, on six questions out of seven. Changing the version or
+the settings changed nothing. An engine that offers an API to programs answered the seven questions.
+
+So an organisation needs to change engine, or add one, on the day it finds out.
+
+Two wishes were weighed against what a search query is: text written by an agent that read the work item. **An
+engine is a third party that reads every question.** That makes "easy to plug" a matter of who decides, as much
+as of code.
+
+## Decision
+
+1. **An engine is data.** `Engine` (`web_search/engine.py`) says where to ask, how the parameters and the key's
+   header are named, and where the results are in the JSON answer. One piece of code reads it. A shipped engine
+   (`brave`, `tavily`, `staan`) is its declaration and nothing else.
+   **None is the platform's default.** Tranibor is installed on several continents, and which engine fits, where it
+   processes a query and whose results it ranks best differ. An organisation chooses its engines, their order and
+   the regions it accepts (`regions`); a project uses the connectors that are enabled for it, so two projects of one
+   organisation may search through different engines. A setting that ties an engine to a country (`staan`'s
+   `market`) has no default: the organisation gives it.
+2. **An organisation declares its own engine**, without a release: connector type `web_search/http`, whose
+   configuration is the declaration. It holds data only: it cannot run code, choose the text that is sent, or
+   return anything but titles, links, extracts and dates. The address is `https` and carries no query string;
+   an engine of the organisation's own network says `internal: true`. Firecrawl's cloud stays refused.
+3. **It is named to be opened.** Its backend name is `http/<engine>`, in the ceiling, the ledger and the event.
+   A ceiling that lists no `backends` opens the shipped engines, never a declared one. Its data handling is
+   unknown until the organisation states it.
+4. **The next engine answers when one cannot.** The eligible connectors are asked by `priority`, then by name.
+   A failure, a quota, a refused host or a missing key moves to the next. Every one of them already meets the
+   ceiling and the project's policy: falling back never reaches an engine the organisation did not accept.
+   - One question reaches **two engines at most**.
+   - An engine that failed is asked last for a minute (or for the wait it gave), in each process.
+   - One search is one ledger line and one call of the run's cap, booked to the engine that answered. The event
+     names the others and why (`search_tried`).
+5. **What an engine cannot do is said.** One that has no date filter answers with a note that `recency` was not
+   applied, instead of letting an agent take an old page for this week's.
+6. **An answer the declaration does not describe is an error**, never an empty list: a wrong `results_path`
+   must not read as "nothing was found".
+7. **A plugin may bring a declaration, not an engine at work** (decided here, not built here). It would carry the
+   fields of §2, never a key. Installing it opens nothing: an administrator sees the host, gives the key, states
+   the data handling, and the ceiling must name it. A plugin that turned its own engine on would be a way out for
+   every question of the organisation.
+
+## Alternatives rejected
+
+- **Ask several engines at once and merge.** Each query would be paid several times and read by several third
+  parties, to repair a ranking that one good engine already gives. A fallback covers the outage, which is the
+  need that was measured.
+- **An engine as code in a plugin.** The code would have to run in the API, beside the keys, or in a server of its
+  own. The second exists (a plugin's MCP server) and stays the answer for an engine that needs code; the first is
+  not worth the few engines whose answer is not JSON.
+- **The engine's key in the metasearch instance** (its own JSON engine). It works without a line of the platform,
+  but the ceiling and the ledger would name the instance, not the third party that reads the question.
+- **Any declared engine open under a ceiling without a list.** The list was read as "any shipped one"; keeping
+  that meaning keeps a ceiling written yesterday from opening what is declared tomorrow.
+
+## Consequences
+
+- An organisation with two connectors sees its searches go to the second when the first fails. One that wants
+  a single engine lists it alone in `backends`.
+- `staan` declares its fields unknown: what it publishes does not settle retention, reuse and region for its API.
+- An organisation's web search connector still has no test button: a bad declaration shows at the first search.

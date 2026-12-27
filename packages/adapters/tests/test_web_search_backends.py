@@ -5,6 +5,7 @@ no backend asks its provider to fetch pages."""
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from typing import Any
 
 import httpx
@@ -203,7 +204,7 @@ async def test_inputs_are_checked_before_anything_is_sent() -> None:
 def test_the_real_backends_declare_nothing_they_have_not_reviewed() -> None:
     """Their terms were not reviewed: every field unknown, so an organisation must state its contract."""
     for name in BACKENDS:
-        assert declared(name) == DataHandling(), name
+        assert replace(declared(name), terms_ref=None) == DataHandling(), name
     assert declared("fake").query_retention_days == 0 and declared("fake").query_reuse is False
     assert declared("unheard-of") == DataHandling()
 

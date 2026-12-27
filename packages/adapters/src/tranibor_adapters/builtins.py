@@ -525,6 +525,10 @@ def _register_web_search() -> None:
             if name == "firecrawl":
                 # No default: an absent base_url is refused by the adapter, never replaced by the cloud.
                 options["base_url"] = str(cfg.get("base_url") or "")
+            if name == "staan":
+                options["market"] = str(cfg.get("market") or "")
+            if name == "http":
+                options["config"] = cfg
             return BACKENDS[name](**options)
 
         return construct

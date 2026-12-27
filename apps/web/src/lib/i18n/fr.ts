@@ -313,6 +313,7 @@ export const fr: Messages = {
   "ask.step.knowledge_list.doing": "Liste en cours : {what}", // lang: fr-ok
   "ask.step.knowledge_list.done": "Liste établie : {what}", // lang: fr-ok
   "ask.step.web_search.doing": "Recherche sur le web", // lang: fr-ok
+  "ask.stepSearchedWith": "Recherche sur le web avec {engine}", // lang: fr-ok
   "ask.step.web_search.done": "Recherche sur le web terminée", // lang: fr-ok
   "ask.step.web_fetch.doing": "Lecture : {what}", // lang: fr-ok
   "ask.step.web_fetch.done": "Lu : {what}", // lang: fr-ok

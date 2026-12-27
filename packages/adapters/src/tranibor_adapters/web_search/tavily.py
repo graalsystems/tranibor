@@ -11,38 +11,27 @@ the organisation states its contract.
 
 from __future__ import annotations
 
-from typing import Any, ClassVar
+from typing import ClassVar
 
-from .base import Recency, SearchBackend, result
-
-URL = "https://api.tavily.com/search"
+from .engine import Engine, EngineSearch
 
 
-class TavilySearch(SearchBackend):
+class TavilySearch(EngineSearch):
     name: ClassVar[str] = "tavily"
-
-    async def _search(
-        self, query: str, count: int, site: str | None, recency: Recency | None
-    ) -> list[dict[str, Any] | None]:
-        self._require_key()
-        payload: dict[str, Any] = {
-            "query": query,
-            "max_results": count,
+    ENGINE: ClassVar[Engine] = Engine(
+        url="https://api.tavily.com/search",
+        method="POST",
+        query_param="query",
+        count_param="max_results",
+        fixed_params={
             "search_depth": "basic",
             "include_answer": False,
             "include_raw_content": False,
             "include_images": False,
-        }
-        if site:
-            payload["include_domains"] = [site]
-        if recency:
-            payload["time_range"] = recency
-        body = await self._send(
-            "POST", URL, json=payload, headers={"Authorization": f"Bearer {self._api_key}"}
-        )
-        hits = (body or {}).get("results") or []
-        return [
-            result(h.get("title"), h.get("url"), h.get("content"), h.get("published_date"))
-            for h in hits
-            if isinstance(h, dict)
-        ]
+        },
+        site_list_param="include_domains",
+        recency_param="time_range",
+        recency_values={"day": "day", "week": "week", "month": "month", "year": "year"},
+        snippet_field="content",
+        date_field="published_date",
+    )

@@ -36,6 +36,15 @@ class DataHandling:
         return asdict(self)
 
 
+#: What the name of an engine the organisation declared itself starts with (ADR 0386): `http/<engine>`.
+_DECLARED_PREFIX = "http/"
+
+
+def declared_engine(engine: str) -> str:
+    """The backend name of an engine the organisation declared itself, as a ceiling and the ledger say it."""
+    return f"{_DECLARED_PREFIX}{engine}"
+
+
 _FIELDS = ("query_retention_days", "query_reuse", "region", "terms_ref")
 
 
@@ -140,6 +149,8 @@ def shortfalls(
         reasons.append("the project's policy switches web search off")
     if ceiling.backends is not None and backend not in ceiling.backends:
         reasons.append(f"the backend `{backend}` is not among the organisation's {sorted(ceiling.backends)}")
+    if ceiling.backends is None and backend.startswith(_DECLARED_PREFIX):
+        reasons.append(f"`{backend}` is an engine the organisation declared itself: `backends` must name it")
     reasons += _bound_shortfalls(
         handling,
         caps=[
@@ -151,4 +162,4 @@ def shortfalls(
     return reasons
 
 
-__all__ = ["DataHandling", "ceiling_shortfalls", "shortfalls", "stricter"]
+__all__ = ["DataHandling", "ceiling_shortfalls", "declared_engine", "shortfalls", "stricter"]

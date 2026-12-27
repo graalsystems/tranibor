@@ -32,7 +32,7 @@ import contextvars
 import json
 import re
 from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, Literal
 from urllib.parse import quote, urlparse
@@ -369,6 +369,8 @@ class TurnObserver:
     _steps: int = 0
     #: What the call being made was about (set by a tool that numbers its result), for its "done" label.
     named: str | None = None
+    #: The search engine that answered the call being made (`note_engine`): its "done" step names it.
+    engine: str | None = None
     #: `(connector, connect_url)` when the call being made answered `account_not_connected` (S63-67).
     unconnected: tuple[str, str] | None = None
 
@@ -509,7 +511,7 @@ class TurnObserver:
         started_step = _step(step_id, started, "started")
         await self._send(STEP, _live(started_step, name, arguments))
         token = _CURRENT.set(self)
-        self.named = None
+        self.named = self.engine = None
         self.unconnected = None
         try:
             result = await call()
@@ -541,6 +543,12 @@ class TurnObserver:
         done = label_of(
             name, arguments, result, title=title, family=family, bases=self.bases, named=self.named
         )
+        if self.engine is not None:
+            # The same key, so what reads the journal finds every search under one; the console words the
+            # step with the engine when `params.engine` is there, and an older one leaves it out.
+            done = replace(
+                done, text=f"{done.text} with {self.engine}", params={**done.params, "engine": self.engine}
+            )
         await self._flush()
         # "Wrote the deck" over a version that does not exist would be a lie (ADR 0293). The refusal follows
         # the line a failed call opens with; a success never quotes the artifact's text.
@@ -623,6 +631,14 @@ def note_unconnected(connector: str, connect_url: str) -> None:
     observer = current()
     if observer is not None:
         observer.unconnected = (connector, connect_url)
+
+
+def note_engine(backend: str) -> None:
+    """The search engine that answered (`staan`, or `http/<engine>` for one the organisation declared): the
+    person is told who read their question (ADR 0386)."""
+    observer = current()
+    if observer is not None:
+        observer.engine = service_name(backend.rpartition("/")[2])
 
 
 def note_proposal(action_id: str, summary: str, phrase: Phrase | None = None) -> None:

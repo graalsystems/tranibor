@@ -83,7 +83,8 @@ const isKey = (key: string): key is MessageKey => key in CATALOGUES.en;
 /**
  * A step in the person's language (S63-97): the server's `label_key` and `params`, said by the catalogue. A
  * `what_key` param is itself a key (the generic words of a call: "the documents"), said first and filling
- * `what`; a `query` follows the label, as the server's English `label` has it. A step without a key, or
+ * `what`; a `query` follows the label, as the server's English `label` has it. An `engine` is the search engine
+ * that answered a web search: the step names it, since it is who read the question. A step without a key, or
  * with one this console does not know (an older console, a newer server; a journal row written before the
  * keys), is shown as its `label`, in English.
  */
@@ -92,7 +93,7 @@ export function stepLabel(step: AgentStep, t: Translate): string {
   if (!key || !isKey(key)) return step.label;
   const { what_key: whatKey, query, ...values } = step.params ?? {};
   if (whatKey && isKey(whatKey)) values.what = t(whatKey, values);
-  const text = t(key, values);
+  const text = values.engine ? t("ask.stepSearchedWith", { engine: values.engine }) : t(key, values);
   return query ? `${text}: ${query}` : text;
 }
 

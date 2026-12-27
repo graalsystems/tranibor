@@ -30,7 +30,8 @@ extra tool of a conversation goes through):
   tool's price and the guard run in `block` mode (a web page is not trusted whatever the policy says) —,
   with the query's fingerprint and length in the event and the reads journal, never its text;
 - the person sees each search as a step of the turn (S63-52 wraps every extra tool call: "Searching the web",
-  then "Searched the web"). The live label carries the query, truncated (never one that redaction would
+  then "Searched the web with Staan": the engine that answered, whose terms cover the question). The live
+  label carries the query, truncated (never one that redaction would
   change, `conversation_steps._with_query`), the journal's row keeps the plain label (its event holds the
   fingerprint and length only: the query may be the secret that was refused).
 
@@ -303,13 +304,15 @@ async def call_web(
             None,
             {},
         )
-    query = str(arguments["query"])
-    about = {"query_sha256": web_search.fingerprint(query), "query_length": len(query)}
     code, body, backend = await web_search.search(session, WebCaller.for_turn(record, project), arguments)
+    about = web_search.audit_of(str(arguments["query"]), backend)
     if backend is None:
         return str(body.get("error") or "web_search is not offered"), 404, body, 0.0, None, about
     price = web_search.price_usd(backend) if code == 200 else 0.0
     if code == 200:
+        from .conversation_steps import note_engine
+
+        note_engine(backend.name)
         _remember_results(record, _results_of(body))
         content = body.get("content") or []
         text = str(content[0].get("text", "")) if content and isinstance(content[0], dict) else ""

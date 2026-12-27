@@ -269,12 +269,19 @@ async def test_each_query_is_a_step_the_person_sees_and_the_journal_keeps_no_que
     steps = [e[2] for e in events_of(answered.text) if e[1] == "step"]
     assert [(s["kind"], s["state"], s["label"]) for s in steps] == [
         ("web", "started", f"Searching the web: {QUERY}"),
-        ("web", "done", f"Searched the web: {QUERY}"),
+        ("web", "done", f"Searched the web with Brave: {QUERY}"),
         ("web", "started", "Searching the web"),
         ("web", "done", "Searched the web"),
-    ], "the person sees the query; a query holding a secret is never echoed"
+    ], "the person sees the query and who read it; a query holding a secret is never echoed, nor sent"
+    assert steps[1]["params"] == {"engine": "Brave", "query": QUERY}
     journal = (await _lines(conversation))["journal"]
-    assert [p["label"] for t, p in journal if t == "turn.step"] == ["Searched the web"] * 2
+    assert [p["label"] for t, p in journal if t == "turn.step"] == [
+        "Searched the web with Brave",
+        "Searched the web",
+    ]
+    assert {p["label_key"] for t, p in journal if t == "turn.step"} == {"ask.step.web_search.done"}, (
+        "one key for every search: what reads the journal looks for it"
+    )
     assert QUERY not in json.dumps(journal) and "AKIAIOSFODNN7EXAMPLE" not in json.dumps(journal)
     assert "AKIAIOSFODNN7EXAMPLE" not in answered.text and "hunter2" not in answered.text
 
