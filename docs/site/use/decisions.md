@@ -146,7 +146,9 @@ Three rules apply:
 
 Some services, such as X or LinkedIn, know people and not organisations. The page then says that approving
 sends **from your own account** there. If that account is not connected, the approval is refused with a link to
-connect it, and the action keeps waiting. With several approvers, the last one's account is used.
+connect it, and the action keeps waiting; when several accounts are missing, each has its link. Once the
+account is connected, you are back on the action's page, where you approve. With several approvers, the last
+one's account is used.
 
 The action's page then shows its journal: every effect, its attempts, its answer or its error. When a
 step fails, the steps before it are undone; a step that declares nothing to undo it, such as a read, is
