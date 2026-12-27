@@ -2,6 +2,7 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import Link from "next/link";
 import { useState } from "react";
 import { Alert, Button, Card, ErrorNote, ReadState } from "@/components/ui";
 import { api } from "@/lib/api";
@@ -147,6 +148,12 @@ export function MyLinkedAccountsCard({
           {t("admin.accounts.noForge")}
         </p>
       )}
+      <p className="mt-3 text-xs text-ink-muted">
+        {t("admin.accounts.toolsElsewhere")}{" "}
+        <Link href="/me/connected-accounts">
+          {t("shell.connectedAccounts.title")}
+        </Link>
+      </p>
       {error && <ErrorNote>{error}</ErrorNote>}
       <ReadState lecture={mine} quoi={t("admin.accounts.readingYours")} />
     </Card>

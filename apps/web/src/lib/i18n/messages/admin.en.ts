@@ -160,6 +160,8 @@ export const admin = {
   "admin.accounts.linkCouldNotStart": "The link could not start",
   "admin.accounts.myIntro":
     "Your accounts on code forges and chat tools. Linking one signs you in there once: the platform keeps its id and login, never a token. On a forge, a comment signed by that account counts as yours; on a chat tool, it is how your notifications reach you.",
+  "admin.accounts.toolsElsewhere":
+    "The tools an assistant uses in your name are connected on another page:",
   "admin.accounts.yours": "Your linked accounts",
   "admin.accounts.noneYet": "No account linked yet.",
   "admin.accounts.link": "Link {forge}",

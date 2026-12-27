@@ -110,6 +110,13 @@ describe("my linked accounts", () => {
     expect(await screen.findByText("Your GitLab account is linked.")).toBeTruthy();
   });
 
+  it("leads to the page of the tools an assistant uses, where a person looks for them here", async () => {
+    vi.mocked(api.myLinkedAccounts).mockResolvedValue({ items: [], instances: [] });
+    wrap(<MyLinkedAccountsCard />);
+    const link = await screen.findByRole("link", { name: "Connected accounts" });
+    expect(link).toHaveAttribute("href", "/me/connected-accounts");
+  });
+
   it("unlinks after a confirmation", async () => {
     vi.mocked(api.myLinkedAccounts).mockResolvedValue({ items: [VERIFIED], instances: [] });
     vi.mocked(api.deleteMyLinkedAccount).mockResolvedValue(undefined);
