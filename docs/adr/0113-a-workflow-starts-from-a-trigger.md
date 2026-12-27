@@ -73,7 +73,7 @@ system that is not a tracker — a monitoring tool, a form, a CRM, a ServiceNow 
    call is recorded — it is what "why did nothing start?" needs — and its summary keeps the platform's
    own words (workflow, field paths), never a value from the payload. A refused schedule window is
    recorded once, not at every pass of its catch-up hour.
-7. **The internal tracker only, as schedules.** A project whose tracker is external refuses its triggers
+7. **The internal tracker only, as schedules** (schedules since: "Amendment, 2026-12-27"). A project whose tracker is external refuses its triggers
    (409, recorded): creating the issue in Jira or GitHub inside a webhook request cannot be undone if the
    transaction then fails, and that tracker already has its own door.
 
@@ -147,3 +147,22 @@ contract does not move: the form writes the same `triggers` and `start_rules`, k
 the API still validates. The JSON pointers stay what a person sees of a message; an example of the sender's message,
 pasted in the page and never sent nor kept, offers them with their values. A trigger's name is fixed once saved: its
 URL and its token are found by it.
+
+## Amendment, 2026-12-27: a schedule files its issue in an external tracker
+
+Point 7 left a team whose requests live in Jira without any recurring work: a weekly round had to be opened by
+hand, or by a machine of its own holding its own Jira credentials, beside the connector the project already has.
+A person's request was never limited so: `create_work_item` files the issue first (ADR 0059).
+
+- A schedule fires whatever the tracker. With an external one the issue is created there through the project's
+  connector, the work item carries its key, and it starts once its row is committed.
+- **One issue per window, in doubt none.** The key no longer says the window, so the window's `received_events`
+  row does: its id is derived from the project and the window, and it is committed before the issue is asked for.
+  An answer that never came (a timeout, a 5xx, a worker that died) leaves the row `schedule.filing`, whose summary
+  says to look in the tracker, and the window is not opened again: a missed round is seen on the project's page
+  and the next window opens, two issues for one round are not. A clear refusal (a 4xx, fields the workflow does not
+  accept) proves that nothing exists: the next pass of the hour tries again.
+- A schedule gives `labels` and a `body`, which an issue read in the tracker needs, and `skip_while_open`: while an
+  earlier work item of the schedule is open the window is recorded `already_open`, with either tracker.
+- **HTTP triggers stay on the internal tracker.** Their caller waits for the answer and calls again on its own: the
+  reasoning above, a claim that outlives the request, would have to be made for them.

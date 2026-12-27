@@ -135,19 +135,39 @@ class ScheduleConfig(Strict):
             cron: "0 6 * * mon"
             title: Weekly campaign
             fields: { symbols: [SPY.US, QQQ.US], start: "2018-01-01", end: "{window}" }
+
+    With an external tracker the issue is created there, and the work item carries the issue's key: the
+    window is then remembered beside the project's received events, never in the key.
     """
 
     name: Slug
     cron: str
     title: str = Field(min_length=1, max_length=500)
+    #: What is asked, in Markdown; `{window}` becomes the window's date, as in a field.
+    body: str = Field(default="", max_length=20_000)
     fields: dict[str, Any] = Field(default_factory=dict)
+    #: The work item's labels, beside `schedule:<name>`: the routing reads them, and an external tracker's
+    #: issue carries them.
+    labels: list[Annotated[str, Field(min_length=1, max_length=255)]] = Field(
+        default_factory=list, max_length=20
+    )
     workflow: str | None = None
+    #: Open nothing while the last work item this schedule opened is still open: the window is recorded
+    #: `already_open`.
+    skip_while_open: bool = False
 
     @field_validator("cron")
     @classmethod
     def _five_fields(cls, value: str) -> str:
         if len(value.split()) != 5:
             raise ValueError("a cron has five fields: minute hour day-of-month month day-of-week")
+        return value
+
+    @field_validator("labels")
+    @classmethod
+    def _not_the_start_label(cls, value: list[str]) -> list[str]:
+        if "agent-ready" in value:
+            raise ValueError("`agent-ready` starts an item from the tracker: a schedule starts its own")
         return value
 
 

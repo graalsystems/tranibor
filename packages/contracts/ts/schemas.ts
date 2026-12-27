@@ -1990,18 +1990,24 @@ export type Project = {
   };
   /** Catalogue tools this project may call, by name. Empty = none. ['*'] opens the whole catalogue. */
   tools?: Array<string>;
-  /** Work items the platform opens by itself, on a cron (S38-11). One per window: two firings of the same window open one work item. Needs the internal tracker. */
+  /** Work items the platform opens by itself, on a cron (S38-11). One per window: two firings of the same window open one work item. With an external tracker the issue is created there. */
   schedules?: Array<{
     name: string;
     /** Five fields, UTC, minute resolution. */
     cron: string;
     title: string;
+    /** What is asked, in Markdown; `{window}` becomes the window's date. */
+    body?: string;
     /** The work item's fields; `{window}` in a text value becomes the window's date. */
     fields?: {
       [key: string]: unknown;
     };
+    /** The work item's labels, beside `schedule:<name>`: the routing reads them, and an external tracker's issue carries them. `agent-ready` is refused. */
+    labels?: Array<string>;
     /** The workflow of the work item; the project's routing when absent. */
     workflow?: string | null;
+    /** Open nothing while an earlier work item of this schedule is still open; the window is recorded `already_open`. */
+    skip_while_open?: boolean;
   }>;
   /** HTTP doors that open a work item when another system calls them (S56-01, ADR 0113): `POST /webhooks/triggers/{org}/{project}/{name}` with the trigger's token. Needs the internal tracker. */
   triggers?: Array<{

@@ -833,7 +833,8 @@ async def create_work_item(  # noqa: PLR0913 - one creation path, the birth fact
             if restricted_knowledge
             else request
         )
-        key, url = await _file_in_tracker(row.type, adapter, principal, outward)
+        by = _filed_by(principal, initiated_by)
+        key, url = await _file_in_tracker(row.type, adapter, by, outward)
     item = await new_work_item(
         session,
         project,
@@ -950,11 +951,17 @@ def interpreter_payload(project: Project, item: WorkItem) -> dict[str, Any]:
     }
 
 
+def _filed_by(principal: Principal, initiated_by: str | None) -> str:
+    """Who the issue says filed it: a schedule is named, not the platform's own account."""
+    kind, _, name = (initiated_by or "").partition(":")
+    return f"the schedule `{name}`" if kind == "schedule" and name else principal.email
+
+
 async def _file_in_tracker(
-    tracker_type: str, adapter: Any, principal: Principal, request: WorkItemCreate
+    tracker_type: str, adapter: Any, by: str, request: WorkItemCreate
 ) -> tuple[str, str | None]:
     """Creates the issue in the external tracker; returns its key and, best effort, its URL."""
-    body = f"{request.body or ''}\n\n{ORIGIN_MARKER}Filed from Tranibor by {principal.email}".strip()
+    body = f"{request.body or ''}\n\n{ORIGIN_MARKER}Filed from Tranibor by {by}".strip()
     labels = [*dict.fromkeys([*request.labels, FILED_LABEL])]
     try:
         key = str(await adapter.create_item(NewItem(title=request.title, body=body, labels=labels)))

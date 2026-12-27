@@ -17,6 +17,9 @@ row (`schedule:<name>`, S56-01): the project's page answers "did the cron fire?"
 webhook. A window already served writes nothing more. A window skipped because it was found too late
 leaves one too, `missed`, for a schedule that has fired before: nothing says when a schedule that
 never fired was declared.
+
+With an external tracker the issue is created there and gives the work item its key: the window is claimed in
+`received_events` first, in a transaction of its own (`services/schedule_windows.py`).
 """
 
 from __future__ import annotations
@@ -25,10 +28,12 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from temporalio import activity
 from tranibor_api.db.models import ReceivedEvent, WorkItem
 from tranibor_api.errors import ApiError
 from tranibor_api.logging import get_logger
+from tranibor_core.temporal_connection import organisation_scope
 
 from .base import db, project_bundle, project_key
 
@@ -135,9 +140,10 @@ async def fire_schedules(payload: dict[str, Any]) -> dict[str, Any]:
     from tranibor_api.schemas.tickets import WorkItemCreate
 
     # One statement for both: the orchestrator's imports of the API are capped (ADR 0099).
-    from tranibor_api.services import initiator, received_events
+    from tranibor_api.services import initiator, received_events, schedule_windows
     from tranibor_api.services.tickets import create_work_item, internal_work_item_key, tracker_is_internal
 
+    due: list[tuple[Any, datetime, str]] = []
     now = datetime.fromisoformat(payload["now"]) if payload.get("now") else datetime.now(UTC)
     opened: list[str] = []
     served: list[str] = []
@@ -146,9 +152,10 @@ async def fire_schedules(payload: dict[str, Any]) -> dict[str, Any]:
         bundle = await project_bundle(session, await project_key(session, payload))
         if not bundle.config.schedules:
             return {"opened": opened, "served": served, "refused": refused}
-        if not await tracker_is_internal(session, bundle.project):
-            logger.warning("schedules ignored: the project's tracker is external", project=bundle.slug)
-            return {"opened": opened, "served": served, "skipped": "external tracker"}
+        internal = await tracker_is_internal(session, bundle.project)
+        if not internal and bundle.project.status in {"archived", "suspended"}:
+            # Nothing is filed outside for a project that takes nothing on.
+            return {"opened": opened, "served": served, "refused": refused, "skipped": bundle.project.status}
         prefix = await internal_work_item_key(session, bundle.project, numerotee=False)
         for schedule in bundle.config.schedules:
             # Before this pass's own row, which would hide what came between the two.
@@ -157,6 +164,9 @@ async def fire_schedules(payload: dict[str, Any]) -> dict[str, Any]:
             if start is None:
                 continue
             key = schedule_key(prefix, schedule.name, start)
+            if not internal:
+                due.append((schedule, start, key))
+                continue
             exists = (
                 await session.execute(
                     select(WorkItem.id).where(
@@ -164,7 +174,15 @@ async def fire_schedules(payload: dict[str, Any]) -> dict[str, Any]:
                     )
                 )
             ).scalar_one_or_none()
-            if exists is not None:
+            if (
+                exists is not None
+                or await _outcome(session, bundle.project.id, schedule, key) == "already_open"
+            ):
+                served.append(key)
+                continue
+            still = await schedule_windows.still_open(session, bundle.project, schedule)
+            if still is not None:
+                _audit(received_events, session, bundle.project, schedule.name, key, "already_open", still)
                 served.append(key)
                 continue
             try:
@@ -172,13 +190,7 @@ async def fire_schedules(payload: dict[str, Any]) -> dict[str, Any]:
                     session,
                     SYSTEM,
                     bundle.project,
-                    WorkItemCreate(
-                        title=f"{schedule.title} — {start:%Y-%m-%d %H:%M} UTC",
-                        fields=window_fields(schedule.fields, start),
-                        workflow=schedule.workflow,
-                        labels=[f"schedule:{schedule.name}"],
-                        start=False,
-                    ),
+                    WorkItemCreate(**_request(schedule, start)),
                     canal="schedule",
                     key=key,
                     initiated_by=initiator.initiator("schedule", schedule.name),
@@ -193,7 +205,7 @@ async def fire_schedules(payload: dict[str, Any]) -> dict[str, Any]:
                     "schedule refused", project=bundle.slug, schedule=schedule.name, error=erreur.detail
                 )
                 refused[schedule.name] = erreur.detail
-                if not await _refusal_recorded(session, bundle.project.id, schedule.name, key):
+                if await _outcome(session, bundle.project.id, schedule, key) is None:
                     _audit(
                         received_events,
                         session,
@@ -209,7 +221,62 @@ async def fire_schedules(payload: dict[str, Any]) -> dict[str, Any]:
             )
             opened.append(key)
             logger.info("schedule fired", project=bundle.slug, schedule=schedule.name, key=key)
+    # Each window in transactions of its own, once the pass's has ended: its claim commits first.
+    for schedule, start, key in due:
+        filed, refusal = await _file(payload, schedule_windows, schedule, start, key)
+        if refusal is not None:
+            refused[schedule.name] = refusal
+        elif filed is not None:
+            opened.append(filed)
+        else:
+            served.append(key)
     return {"opened": opened, "served": served, "refused": refused}
+
+
+def _request(schedule: Any, start: datetime) -> dict[str, Any]:
+    """The work item a window opens. Never started by its creation: the internal tracker's is started by the
+    catch-up of the same pass, an external one's once its row is committed."""
+    return {
+        "title": f"{schedule.title} — {start:%Y-%m-%d %H:%M} UTC",
+        "body": schedule.body.replace("{window}", start.date().isoformat()),
+        "fields": window_fields(schedule.fields, start),
+        "workflow": schedule.workflow,
+        "labels": [*dict.fromkeys([f"schedule:{schedule.name}", *schedule.labels])],
+        "start": False,
+    }
+
+
+async def _file(
+    payload: dict[str, Any], windows: Any, schedule: Any, start: datetime, key: str
+) -> tuple[str | None, str | None]:
+    """Files a window's issue in the external tracker: claimed, filed, then started, each in its own
+    transaction. Returns the work item's key and no refusal; `(None, None)` for a window already served."""
+    from ..train_client import start_workflow_once
+
+    try:
+        async with db() as session:
+            project = (await project_bundle(session, await project_key(session, payload))).project
+            if not await windows.claim(session, project, schedule, key):
+                return None, None
+    except IntegrityError:
+        return None, None  # another attempt of this activity wrote the claim first
+    try:
+        async with db() as session:
+            project = (await project_bundle(session, await project_key(session, payload))).project
+            item, start_with = await windows.file(session, project, schedule, key, _request(schedule, start))
+            org_id, workflow_id, filed = project.org_id, item.temporal_wf_id, item.tracker_key
+    except Exception as error:
+        logger.error("schedule refused", schedule=schedule.name, key=key, error=str(error)[:300])
+        async with db() as session:
+            project = (await project_bundle(session, await project_key(session, payload))).project
+            return None, await windows.refused(session, project, schedule, key, error)
+    try:
+        with organisation_scope(org_id):
+            await start_workflow_once("WorkflowInterpreter", workflow_id, start_with)
+    except Exception as error:
+        logger.warning("schedule start left to the relay", work_item=filed, error=str(error)[:300])
+    logger.info("schedule fired", schedule=schedule.name, key=key, work_item=filed)
+    return filed, None
 
 
 async def _say_what_was_missed(
@@ -243,17 +310,21 @@ async def _say_what_was_missed(
     )
 
 
-async def _refusal_recorded(session: Any, project_id: str, name: str, key: str) -> bool:
-    """A refused window is retried by every pass of its catch-up hour: its row is written once."""
-    return (
+async def _outcome(session: Any, project_id: str, schedule: Any, key: str) -> str | None:
+    """What the ledger says of a window with the internal tracker: a refused one is retried by every pass of
+    its catch-up hour, and its row is written once; one skipped as `already_open` is not looked at again."""
+    found = (
         await session.execute(
-            select(ReceivedEvent.id).where(
+            select(ReceivedEvent.outcome)
+            .where(
                 ReceivedEvent.project_id == project_id,
-                ReceivedEvent.source == f"schedule:{name}",
+                ReceivedEvent.source == f"schedule:{schedule.name}",
                 ReceivedEvent.delivery_id == key,
             )
+            .limit(1)
         )
-    ).first() is not None
+    ).scalar_one_or_none()
+    return str(found) if found is not None else None
 
 
 def _audit(

@@ -186,7 +186,7 @@
       "default": []
     },
     "schedules": {
-      "description": "Work items the platform opens by itself, on a cron (S38-11). One per window: two firings of the same window open one work item. Needs the internal tracker.",
+      "description": "Work items the platform opens by itself, on a cron (S38-11). One per window: two firings of the same window open one work item. With an external tracker the issue is created there.",
       "type": "array",
       "items": {
         "type": "object",
@@ -196,8 +196,11 @@
           "name": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,62}$" },
           "cron": { "description": "Five fields, UTC, minute resolution.", "type": "string" },
           "title": { "type": "string", "minLength": 1, "maxLength": 500 },
+          "body": { "description": "What is asked, in Markdown; `{window}` becomes the window's date.", "type": "string", "maxLength": 20000, "default": "" },
           "fields": { "description": "The work item's fields; `{window}` in a text value becomes the window's date.", "type": "object", "default": {} },
-          "workflow": { "description": "The workflow of the work item; the project's routing when absent.", "type": ["string", "null"], "default": null }
+          "labels": { "description": "The work item's labels, beside `schedule:<name>`: the routing reads them, and an external tracker's issue carries them. `agent-ready` is refused.", "type": "array", "maxItems": 20, "items": { "type": "string", "minLength": 1, "maxLength": 255 }, "default": [] },
+          "workflow": { "description": "The workflow of the work item; the project's routing when absent.", "type": ["string", "null"], "default": null },
+          "skip_while_open": { "description": "Open nothing while an earlier work item of this schedule is still open; the window is recorded `already_open`.", "type": "boolean", "default": false }
         }
       },
       "default": []
