@@ -14,6 +14,7 @@ from typing import Any
 import pytest
 from httpx import AsyncClient
 
+from .agent_scopes_kit import SPEC, add_member, as_user
 from .kits.skill_library import SKILL_FILES, SKILL_MD
 
 
@@ -50,6 +51,64 @@ async def test_a_skill_is_born_and_its_versions_are_not_rewritten(client: AsyncC
     assert (
         await client.post("/api/v1/orgs/northwind/skills", json={"files": SKILL_FILES})
     ).status_code == 409
+
+
+async def test_an_archived_skill_is_kept_and_offered_to_nobody_until_brought_back(
+    client: AsyncClient, admin: str
+) -> None:
+    """S109-13: the way to withdraw a skill from the organisation, a shared one included."""
+    org = "/api/v1/orgs/northwind"
+    one = f"{org}/skills/procedure-onboarding"
+    assert (await client.post(f"{org}/skills", json={"files": SKILL_FILES})).status_code == 201
+
+    async def offered() -> list[str]:
+        groups = (await client.post(f"{org}/usable-skills", json={"q": "procedure"})).json()["groups"]
+        return [skill["name"] for group in groups for skill in group["items"]]
+
+    async def named() -> list[str]:
+        body = {"q": "procedure", "kind": "skill"}
+        groups = (await client.post(f"{org}/mentionables", json=body)).json()["groups"]
+        return [choice["title"] for group in groups for choice in group["items"]]
+
+    assert await offered() == await named() == ["procedure-onboarding"]
+    agent = {
+        "slug": "porter",
+        "display_name": "Porter",
+        "spec": {**SPEC, "skills": [{"slug": "procedure-onboarding"}]},
+    }
+    published = await client.post(f"{org}/agents", json=agent)
+    assert published.status_code == 201, published.text
+
+    archived = await client.patch(one, json={"status": "archived"})
+    assert archived.status_code == 200, archived.text
+    assert archived.json()["status"] == "archived" and archived.json()["used_by"] == ["porter@1"]
+    assert await offered() == await named() == []
+    assert (await client.get(f"{one}/versions/1")).json()["files"] == SKILL_FILES
+    refused = await client.post(f"{org}/agents", json={**agent, "slug": "second", "display_name": "Second"})
+    assert refused.status_code in {409, 422} and "is archived" in refused.text, refused.text
+    taken = await client.post(f"{org}/skills", json={"files": SKILL_FILES})
+    assert taken.status_code == 409, "its name stays taken"
+
+    assert (await client.patch(one, json={"status": "active"})).json()["status"] == "active"
+    assert (await client.patch(one, json={"status": "active"})).status_code == 200
+    assert await offered() == ["procedure-onboarding"]
+    audit = (await client.get("/api/v1/audit", params={"org": "northwind", "limit": 100})).json()["items"]
+    said = [e["payload"]["archived"] for e in audit if e["action"] == "skill.archive"]
+    assert sorted(said) == [False, True], "one entry a change, none for a change that is not one"
+
+
+async def test_only_an_administrator_archives_a_skill(client: AsyncClient, project: dict[str, Any]) -> None:
+
+    org = "/api/v1/orgs/northwind"
+    one = f"{org}/skills/procedure-onboarding"
+    assert (await client.post(f"{org}/skills", json={"files": SKILL_FILES})).status_code == 201
+    assert (await client.patch(f"{org}/skills/no-such", json={"status": "archived"})).status_code == 404
+    assert (await client.patch(one, json={"status": "deleted"})).status_code == 422
+    await add_member(client, "owner@northwind.test", "project_owner", project="billing-api")
+    await as_user(client, "owner@northwind.test")
+    refused = await client.patch(one, json={"status": "archived"})
+    assert refused.status_code == 403, refused.text
+    assert (await client.get(one)).json()["status"] == "active"
 
 
 async def test_an_archive_with_its_root_folder_imports(client: AsyncClient, admin: str) -> None:

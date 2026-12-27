@@ -36,6 +36,7 @@ from ..schemas import (
     SkillPage,
     SkillSourceDto,
     SkillSources,
+    SkillStatusChange,
     SkillUpdate,
     SkillVersionDto,
 )
@@ -166,6 +167,30 @@ async def get_skill(org: str, slug: Slug, session: Db, principal: Me) -> SkillDt
     return await skill_dto(
         session, organisation, await _skill(session, organisation, slug), with_versions=True
     )
+
+
+@router.patch("/orgs/{org}/skills/{slug}", response_model=SkillDto, operation_id="updateSkill")
+async def update_skill(org: str, slug: Slug, body: SkillStatusChange, session: Db, principal: Me) -> SkillDto:
+    """Archives it, or brings it back. What offers a skill reads `status` at each call (`usable_skills`,
+    `skill_review`); the agents published with it keep the version they carry."""
+    if not principal.can(Permission.AGENT_MANAGE, org):
+        raise forbidden("archiving a skill needs the org_admin role")
+    organisation = await organisation_by_slug(session, org)
+    skill = await _skill(session, organisation, slug)
+    if skill.status != body.status:
+        skill.status = body.status
+        await session.flush()
+        await record(
+            session,
+            principal,
+            "skill.archive",
+            org_id=organisation.id,
+            target_type="skill",
+            target_id=skill.id,
+            slug=skill.slug,
+            archived=body.status == "archived",
+        )
+    return await skill_dto(session, organisation, skill, with_versions=True)
 
 
 @router.post(

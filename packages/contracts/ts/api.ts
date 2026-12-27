@@ -5058,6 +5058,7 @@ export type SkillPage = {
 export type Skill = {
   slug: string;
   description?: string | null;
+  /** active, or archived: kept, and offered to nobody */
   status: string;
   latest_version: number;
   used_by?: Array<string>;
@@ -5065,6 +5066,10 @@ export type Skill = {
   /** the gate's tier of the latest version; null before the gate existed */
   risk?: "low" | "medium" | "high" | null;
   review_status?: "approved" | "pending_review";
+};
+
+export type SkillStatusChange = {
+  status: "active" | "archived";
 };
 
 /** an `external` base (ADR 0291): where its documents live in the index and how a person's permissions are derived */
@@ -12991,6 +12996,7 @@ export interface Operations {
   updateProject: { method: "PATCH"; path: "/projects/{id}"; body: ProjectUpdate; response: Project };
   updateProjectMemory: { method: "PATCH"; path: "/projects/{id}/memories/{slug}"; body: MemoryStorePatch; response: MemoryStore };
   updateScopedSkill: { method: "PATCH"; path: "/orgs/{org}/scoped-skills/{skill_id}"; body: ScopedSkillUpdate; response: ScopedSkill };
+  updateSkill: { method: "PATCH"; path: "/orgs/{org}/skills/{slug}"; body: SkillStatusChange; response: Skill };
   updateTemplate: { method: "PUT"; path: "/templates/{name}"; body: TemplateUpsert; response: TemplateSummary };
   updateWorkItem: { method: "PATCH"; path: "/work-items/{id}"; body: WorkItemUpdate; response: WorkItem };
   upgradePlugin: { method: "POST"; path: "/orgs/{org}/plugins/{name}/upgrade"; body: PluginUpgrade; response: PluginUpgradeResult };

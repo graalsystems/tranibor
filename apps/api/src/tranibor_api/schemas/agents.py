@@ -9,6 +9,7 @@ from datetime import datetime
 from typing import Annotated, Any, Literal
 
 from pydantic import (
+    ConfigDict,
     Field,
     SerializerFunctionWrapHandler,
     computed_field,
@@ -1539,6 +1540,12 @@ class SkillDto(Dto):
     #: The gate of the latest version.
     risk: Literal["low", "medium", "high"] | None = None
     review_status: Literal["approved", "pending_review"] = "approved"
+
+
+class SkillStatusChange(Dto):
+    model_config = ConfigDict(extra="forbid")
+
+    status: Literal["active", "archived"]
 
 
 class SkillPage(Dto):

@@ -846,6 +846,7 @@ export const agents = {
   "agents.skill.readingFiles": "Reading the files…",
   "agents.skill.carriedBy": "Carried by",
   "agents.skill.noAgent": "No agent names it yet.",
+  "agents.skill.archivedNote": "Neither Ask nor a new version of an agent takes it. An agent already published with it keeps it.",
   "agents.skill.content": "Content",
   "agents.skill.mode": "How to show the files",
   "agents.skill.preview": "Preview",
