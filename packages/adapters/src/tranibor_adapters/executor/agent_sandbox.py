@@ -102,6 +102,7 @@ from ..errors import ConfigurationError, UpstreamError
 from ..sealing import key_from_log, seal
 from . import egress_gate
 from .isolation import refuse_unless_separate
+from .label_value import label_values, refuse_a_long_run_id
 from .namespace_room import namespace_room
 from .queue_order import (
     admission_order,
@@ -233,6 +234,7 @@ class AgentSandboxExecutor:
     async def start(self, spec: StageJobSpec) -> ExecRef:
         """Idempotent by `run_id`: a second start finds the claim, or the run still queued."""
         refuse_unless_separate(str(self.kind), self.capabilities, spec)
+        refuse_a_long_run_id(spec.run_id)
         if spec.agent_container is not None:
             raise ConfigurationError(
                 "a hosted agent's container runs beside the runner in one pod (ADR 0080), which a "
@@ -350,7 +352,7 @@ class AgentSandboxExecutor:
             "metadata": {
                 "name": name,
                 "namespace": namespace,
-                "labels": {k: _label_value(v) for k, v in (assignment.get("labels") or {}).items()},
+                "labels": label_values(assignment.get("labels")),
             },
             "spec": {
                 "warmPoolRef": {"name": self.warm_pool},
@@ -1036,11 +1038,6 @@ def _finished(claim: dict[str, Any]) -> bool:
 def _suspended(claim: dict[str, Any]) -> bool:
     """The claim's sandbox is suspended (S35-03): no pod, its volume kept, waiting for an answer."""
     return str(_condition(claim, "Ready").get("reason") or "") == "SandboxSuspended"
-
-
-def _label_value(value: Any) -> str:
-    text = "".join(c if c.isalnum() or c in "-_." else "-" for c in str(value))[:63]
-    return text.strip("-_.")
 
 
 def _rfc3339(instant: datetime) -> str:
