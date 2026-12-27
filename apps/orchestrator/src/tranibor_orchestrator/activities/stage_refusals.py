@@ -12,6 +12,7 @@ import structlog
 from sqlalchemy import select
 from tranibor_api.db.models import CostLedger, Event, Organization, Run
 from tranibor_api.services import persist_event, space_policy
+from tranibor_api.services.agents import spend_this_month, spend_today
 from tranibor_contracts import (
     Budget,
     EventType,
@@ -110,7 +111,6 @@ async def _reservation(
     `owed`: the reserve of a retry after a guard stop on green evidence (ADR 0287). The work item's remainder
     is read, `owed` is told it and what the budget lacks, and the ticket's cap is raised by that, here, so the
     decision is taken on the same figures as the reservation: nothing is written."""
-    from tranibor_api.services.agents import spend_this_month, spend_today
     from tranibor_api.services.budgets import (
         lock_budget_scopes,
         open_reservations,
@@ -257,7 +257,6 @@ async def _daily_budget(session: Any, bundle: Any, agent: Any) -> None:
     """An agent that has spent its daily budget (models and tools) launches no run before
     midnight (UTC). The refusal is not retried: retrying would not give the budget back."""
     from temporalio.exceptions import ApplicationError
-    from tranibor_api.services.agents import spend_this_month, spend_today
     from tranibor_api.services.budget_alerts import suspend_for_budget
 
     slug = agent.agent.slug
@@ -418,3 +417,13 @@ async def _journal_reserve(
 def _run_id(plan: StagePlan) -> str:
     """Deterministic identifier: replaying the activity does not create a second run."""
     return f"{plan.work_item_id}-{plan.transition_id}-{plan.attempt}"
+
+
+def _stage_budget(engine: Any, plan: StagePlan, item: Any, resolved: Any) -> Budget:
+    """The stage's budget: the role's, tightened by what the actor says of turns and minutes."""
+    budget: Budget = engine.budget_for(plan.role, item.size, turns_factor=resolved.turns_factor)
+    if plan.max_turns:
+        budget = Budget(usd=budget.usd, max_turns=plan.max_turns, max_minutes=budget.max_minutes)
+    if plan.max_minutes:
+        budget = Budget(usd=budget.usd, max_turns=budget.max_turns, max_minutes=plan.max_minutes)
+    return budget
