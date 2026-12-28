@@ -111,7 +111,7 @@ async def _action(project_id: str, effects: list[dict[str, Any]], status: str = 
             effects=effects,
             proposed_by={"kind": "system", "id": "system"},
             approval={},
-            decisions=[],
+            decisions=[{"by": "owner@northwind.dev", "decision": "approve"}],
             status=status,
         )
         session.add(row)

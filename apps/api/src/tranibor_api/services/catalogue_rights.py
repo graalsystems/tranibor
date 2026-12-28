@@ -156,8 +156,8 @@ async def connector_named(session: AsyncSession, project: Project, name: str) ->
 
 #: The key of a stored `connector.call` effect (and of its `compensate`) that names, by id, the instance the
 #: action was proposed for: the tool's, else what the project called by the written name. The platform alone
-#: writes it (`actions.propose`); a name only a result of an earlier effect gives has none, and means what the
-#: project calls so when it is delivered.
+#: writes it (`actions.propose`). An action stored before the key was written has none: `chosen_instance` says
+#: what it means.
 INSTANCE_KEY = "instance"
 #: What a tool's effect stored without the key means: the instance of the OWN name it wrote, no `serves_as`.
 BY_OWN_NAME = "own-name"
