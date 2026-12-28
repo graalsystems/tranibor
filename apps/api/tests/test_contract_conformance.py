@@ -20,7 +20,6 @@ CONTRACT_ONLY: dict[str, str] = {
     "decideInApp": "S112-26",
     "startFromApp": "S112-26",
     "uploadToApp": "S112-26",
-    "transcribeInApp": "S112-33",
     "streamAppEvents": "S112-27",
     "openAppPage": "S112-40",
     "listMyAppPushSubscriptions": "S112-27",
@@ -76,7 +75,6 @@ CONTRACT_ONLY_PATHS: set[str] = {
     "/me/apps/{org}/{app}/items/{item}/decisions",  # S112-26
     "/me/apps/{org}/{app}/starts",  # S112-26
     "/me/apps/{org}/{app}/uploads",  # S112-26
-    "/me/apps/{org}/{app}/transcriptions",  # S112-33
     "/me/apps/{org}/{app}/events/stream",  # S112-27
     "/me/apps/{org}/{app}/screens/{screen}/page",  # S112-40
     "/me/apps/{org}/{app}/push-subscriptions",  # S112-27
