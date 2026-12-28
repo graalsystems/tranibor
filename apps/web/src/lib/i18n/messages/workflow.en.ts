@@ -549,6 +549,12 @@ export const workflow = {
     "In doubt: this write was sent, and nobody knows whether it was made",
   "workflow.inDoubt.explain":
     "An instance of the outpost took the write and its answer never came back. Tranibor does not send it again and has undone nothing: the effects already done stay done, the ones after it did not run.",
+  "workflow.inDoubt.explainAwaited":
+    "It was sent and nothing confirmed that it was done. Tranibor does not send it again and has undone nothing: the effects already done stay done, the ones after it did not run. A proof that comes later settles it.",
+  "workflow.inDoubt.explainServer":
+    "The server answered that it cannot tell whether it did it. Tranibor does not send it again and has undone nothing: the effects already done stay done, the ones after it did not run.",
+  "workflow.inDoubt.nextElsewhere":
+    "Check where it was sent to see whether it was done, then record what you found below. Made, the action resumes after it; not made, it fails and undoes what it had done before. Until then it stays in doubt, and a work item that waits for it waits.",
   "workflow.inDoubt.where": "at the outpost {outpost}, endpoint {endpoint}",
   "workflow.inDoubt.taken": "taken {when} by the instance {instance}",
   "workflow.inDoubt.unknownTime": "at an unknown time",

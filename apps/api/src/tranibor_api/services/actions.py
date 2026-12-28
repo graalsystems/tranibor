@@ -498,10 +498,13 @@ async def _notify_work_item(session: AsyncSession, project: Project, action: Act
     )
 
 
-async def signal_evidence(action_id: str, position: int, ok: bool, detail: str) -> None:
+async def signal_evidence(
+    action_id: str, position: int, ok: bool, detail: str, *, doubt: bool = False
+) -> None:
     """The seam of an EVIDENCE (S20-08): an effect asked to wait for it; what
     establishes it, a collector report or an outside event, hands it to the action.
-    Favourable, the action resumes; unfavourable, it fails and what it had done is compensated."""
+    Favourable, the action resumes; unfavourable, it fails and what it had done is compensated;
+    `doubt` (with `ok` false), nobody knows: it ends `in_doubt` and nothing is compensated."""
     from ..temporal import action_id as workflow_id_of
     from ..temporal import get_temporal
 
@@ -509,7 +512,7 @@ async def signal_evidence(action_id: str, position: int, ok: bool, detail: str) 
         # `evidence`: the English name of the signal (S34-02); the workflow still accepts `preuve`.
         workflow_id_of(action_id),
         "evidence",
-        {"position": position, "ok": ok, "detail": detail},
+        {"position": position, "ok": ok, "detail": detail, **({"doubt": True} if doubt else {})},
     )
 
 
@@ -817,7 +820,10 @@ async def dto(session: AsyncSession, action: Action, *, in_list: bool = False) -
     if not in_list:
         result.sends = sent_by(action.effects or [], action.params or {}, journal)
     result.journal = [ActionEffectDto.model_validate(e) for e in journal]
-    result.settlement = next((e.settlement for e in result.journal if e.settlement is not None), None)
+    # The last one: an action can end in doubt again, at a later effect.
+    result.settlement = next(
+        (e.settlement for e in reversed(result.journal) if e.settlement is not None), None
+    )
     project = await session.get(Project, action.project_id)
     result.project_slug = project.slug if project is not None else None
     if action.status == ActionStatus.PENDING_APPROVAL.value:
@@ -907,8 +913,11 @@ async def settle(
             )
         ).scalars()
     )
-    settled = next((e for e in effects if e.settlement is not None), None)
-    if settled is not None:
+    doubted = next((e for e in effects if e.status == ActionStatus.IN_DOUBT.value), None)
+    in_doubt = action.status == ActionStatus.IN_DOUBT.value and doubted is not None
+    # An action sends more than once: an effect settled before says nothing of the one in doubt now.
+    settled = next((e for e in reversed(effects) if e.settlement is not None), None)
+    if settled is not None and not in_doubt:
         # Settled already: the same outcome again changes nothing (a second click, a retried request);
         # the other one is a conflict a person resolves, never a second settlement.
         if (settled.settlement or {}).get("outcome") == outcome.value:
@@ -918,28 +927,119 @@ async def settle(
             f"{(settled.settlement or {}).get('by')}",
             extra={"code": ALREADY_SETTLED},
         )
-    doubted = next((e for e in effects if e.status == ActionStatus.IN_DOUBT.value), None)
-    if action.status != ActionStatus.IN_DOUBT.value or doubted is None:
+    if doubted is None or not in_doubt:
         raise conflict(f"the action is {action.status}, not in doubt", extra={"code": NOT_IN_DOUBT})
-    now = utcnow()
-    record_of_it = {
-        "position": doubted.position,
+    found = {
         "outcome": outcome.value,
         "by": principal.email,
-        "at": now.isoformat(),
         "note": body.note,
         "result": body.result if outcome is SettlementOutcome.MADE else None,
         "auth_age_seconds": age,
-        "in_doubt": list((doubted.result or {}).get("in_doubt") or []),
         **decided_alone(met_alone),
+    }
+    await _settled(session, project, action, doubted, principal, found)
+    return action
+
+
+class NotClosedYet(Exception):  # noqa: N818 - not a refusal: ask again
+    """The action has not closed yet: a proof recorded now would be lost. The caller asks again."""
+
+
+async def settle_by_evidence(
+    session: AsyncSession, action_id: str, position: int, *, made: bool, by: str, detail: str
+) -> Literal["settled", "already_settled", "not_in_doubt"]:
+    """A proof that comes late settles the doubt of an effect that waited for it (ADR 0394 §6), under
+    the platform's own principal, `by` naming what proves (`phone:<device>`).
+
+    `made`: the effect is `done` with what it had answered, and the action resumes after it; else it is
+    `not_made`, and what came before is compensated. Only the row of `position`, and only an awaited
+    doubt: one the sender itself raised is a person's. A settlement already recorded wins: the late proof
+    is written to the audit and changes nothing. `NotClosedYet` while the action is still running."""
+    from ..rbac import SYSTEM
+
+    action = (
+        await session.execute(select(Action).where(Action.id == action_id).with_for_update())
+    ).scalar_one_or_none()
+    if action is None:
+        raise ApiError(404, "Action not found", action_id)
+    effect = (
+        await session.execute(
+            select(ActionEffect)
+            .where(ActionEffect.action_id == action_id, ActionEffect.position == position)
+            .with_for_update()
+        )
+    ).scalar_one_or_none()
+    if effect is None:
+        return "not_in_doubt"
+    if effect.settlement is not None:
+        await record(
+            session,
+            SYSTEM,
+            "action.evidence_late",
+            org_id=action.org_id,
+            target_type="action",
+            target_id=action.id,
+            position=position,
+            by=by,
+            made=made,
+            detail=detail,
+            settled=(effect.settlement or {}).get("outcome"),
+        )
+        return "already_settled"
+    if effect.status != ActionStatus.IN_DOUBT.value:
+        waiting = (action.result or {}).get("waiting") or {}
+        if action.status == ActionStatus.AWAITING_EVIDENCE.value and waiting.get("position") == position:
+            raise NotClosedYet(f"the action {action_id} still waits for the evidence of effect {position}")
+        return "not_in_doubt"
+    sent = (effect.result or {}).get("in_doubt") or []
+    if not any(entry.get("awaited") for entry in sent):
+        return "not_in_doubt"
+    if action.status != ActionStatus.IN_DOUBT.value:
+        raise NotClosedYet(f"the action {action_id} is {action.status}: it has not closed in doubt yet")
+    project = await session.get(Project, action.project_id)
+    assert project is not None  # an action's project outlives it (foreign key)
+    proven = {
+        "outcome": "made" if made else "not_made",
+        "by": by,
+        "note": detail or "settled by its evidence",
+        "result": None,
+        "auth_age_seconds": None,
+    }
+    await _settled(session, project, action, effect, SYSTEM, proven)
+    return "settled"
+
+
+async def _settled(
+    session: AsyncSession,
+    project: Project,
+    action: Action,
+    doubted: ActionEffect,
+    principal: Any,
+    found: dict[str, Any],
+) -> None:
+    """What a settlement writes, whoever settles: the caller has decided that they may, and holds the
+    action's and the effect's rows locked. `found` is what was found: `outcome`, `by`, `note`, `result`
+    (stated, `made` only), `auth_age_seconds`, and the sole member's marks."""
+    outcome, by, note, result = found["outcome"], found["by"], found["note"], found["result"]
+    auth_age_seconds = found["auth_age_seconds"]
+    alone = {key: found[key] for key in ("sole_member", "rule_asked") if key in found}
+    made = outcome == "made"
+    now = utcnow()
+    answered = dict((doubted.result or {}).get("answered") or {})
+    record_of_it = {
+        "position": doubted.position,
+        "at": now.isoformat(),
+        "in_doubt": list((doubted.result or {}).get("in_doubt") or []),
+        **found,
     }
     doubted.settlement = record_of_it
     doubted.finished_at = now
-    if outcome is SettlementOutcome.MADE:
-        doubted.status, doubted.result, doubted.error = "done", dict(body.result or {}), None
+    if made:
+        # What the effect had answered before the doubt, then what was read where it was sent.
+        doubted.status, doubted.result, doubted.error = "done", {**answered, **(result or {})}, None
     else:
         doubted.status, doubted.result = "not_made", None
-        doubted.error = f"not made, as {principal.email} recorded: {body.note}"[:2000]
+        doubted.error = f"not made, as {by} recorded: {note}"[:2000]
     # Compare-and-set, as a decision: of two settlements at once only one moves the action.
     moved = await session.execute(
         update(Action)
@@ -957,10 +1057,12 @@ async def settle(
         org_id=project.org_id,
         target_type="action",
         target_id=action.id,
-        outcome=outcome.value,
+        outcome=outcome,
         position=doubted.position,
-        auth_age_seconds=age,
-        **decided_alone(met_alone),
+        auth_age_seconds=auth_age_seconds,
+        # A person is the entry's actor; what proves is nobody's account, so it is named.
+        **({"by": by} if principal.kind == "system" else {}),
+        **alone,
     )
     await persist_event(
         session,
@@ -969,9 +1071,8 @@ async def settle(
         work_item_id=action.work_item_id,
         project_slug=project.slug,
         subject=action.id,
-        outcome=outcome.value,
+        outcome=outcome,
         position=doubted.position,
-        by=principal.email,
+        by=by,
     )
     start_once_committed(session, action, again=True)
-    return action

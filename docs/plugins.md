@@ -1145,6 +1145,25 @@ approval) runs each of its servers and governs it:
   upper case (`base_url` → `BASE_URL`). A list of scalars is joined with commas, an object is JSON.
   `TRANIBOR_*` names are the platform's.
 
+### When the server cannot tell whether it wrote
+
+A write whose outcome the server does not know (the connection to the provider dropped after the request
+left) is not a refusal: answering one would let the action compensate and somebody send it again. The
+server answers the `tools/call` with an error that says doubt:
+
+```json
+{
+  "isError": true,
+  "content": [{"type": "text", "text": "the connection dropped after the message left"}],
+  "structuredContent": {"in_doubt": {"reason": "the connection dropped after the message left"}}
+}
+```
+
+The governed action that made the call then ends `in_doubt`: the call is not made again, nothing is
+compensated, and a person records what they find ([ADR 0395](adr/0395-a-mailbox-is-a-connector-of-one-project-and-an-effect-can-carry-a-file.md)
+§6). `reason` is shown to that person, cut at 240 characters. Only a server the platform runs from a
+plugin is believed; the same answer from a remote server is a refusal.
+
 ### Saying the data class of what a server serves
 
 A server, plugin or remote, may tell the platform the [data class](adr/0351-data-classes-bound-the-model-a-run-may-use.md)

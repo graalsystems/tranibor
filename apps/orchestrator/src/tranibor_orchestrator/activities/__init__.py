@@ -62,6 +62,8 @@ ALL_ACTIVITIES = [
     actions.action_state,
     actions.awaited_actions_of_run,
     actions.mark_awaiting_evidence,
+    actions.doubt_effect,
+    actions.settle_late_evidence,
     # The French names stay registered: recorded histories and workflows in flight use them
     # (S34-02). Same implementation.
     actions.charger_l_action,  # lang: fr-ok

@@ -4598,7 +4598,12 @@ curl -X POST $API/projects/acme:hr/actions/<id>/decision -d '{"decision": "appro
   `action.settle`. Until it is settled, a work item whose transition proposed it waits where it
   is, as it waits for an approval nobody gave: reading the doubt as a failure would follow
   `on_fail` and propose the action again, a second delivery of the write. Once settled, the
-  action's end (`succeeded` or `failed`) moves the work item on. The one exception is a write whose rule says its tool takes the platform's
+  action's end (`succeeded` or `failed`) moves the work item on. An effect that **waits for its
+  evidence** ends in doubt too when the evidence says doubt, or when none came and the effect declared
+  that silence is one ([ADR 0394](adr/0394-a-phone-reports-and-sends-for-an-app-and-decides-nothing.md)
+  §6); so does a write a plugin's server says it cannot tell about
+  ([plugins](plugins.md#when-the-server-cannot-tell-whether-it-wrote)). A proof that comes later settles
+  an awaited doubt by itself, unless a person settled it first. The one exception is a write whose rule says its tool takes the platform's
   idempotency key (`platform_arguments: ["action_key"]`): after a doubt the effect's own retries
   deliver it again with the same key, and the action is in doubt only if every delivery was.
   The event is `tranibor.action.failed` with `status: in_doubt` in its data; `GET

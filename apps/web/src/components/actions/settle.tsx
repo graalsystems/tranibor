@@ -29,6 +29,17 @@ export function settlementOf(action: Action): Settlement | null {
   return record ?? null;
 }
 
+/**
+ * Whether what was recorded settles the effect in doubt now: an action can be in doubt again, at a later
+ * effect, and then the form is offered again.
+ */
+function alreadySettled(action: Action): boolean {
+  const record = settlementOf(action);
+  if (!record) return false;
+  const doubted = (action.result as { in_doubt?: { position?: number } } | null | undefined)?.in_doubt?.position;
+  return doubted === undefined || doubted === record.position;
+}
+
 /** The API's refusal, as it words it, with the code of a 409 when it carries one. */
 function refusal(cause: unknown, t: Translate): string {
   if (cause instanceof ApiError) {
@@ -60,7 +71,7 @@ export function SettleInDoubt({
   const [result, setResult] = useState<Row[]>([]);
   const [erreur, setErreur] = useState<string | null>(null);
   const [occupe, setOccupe] = useState(false);
-  if (action.status !== "in_doubt" || settlementOf(action)) return null;
+  if (action.status !== "in_doubt" || alreadySettled(action)) return null;
   const read = objectOf(result);
   const stated = "value" in read ? read.value : null;
   const ready =

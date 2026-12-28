@@ -50,7 +50,8 @@ class EffectRefused(Exception):  # noqa: N818 - a final refusal, answered as it 
 
 class EffectInDoubt(Exception):  # noqa: N818 - an outcome, neither a refusal nor a failure
     """The effect was sent and nobody knows whether it was executed (ADR 0149 §5): a write through an
-    outpost that an instance claimed and never answered. The effect and its action end `in_doubt`:
+    outpost that an instance claimed and never answered, or a write a plugin's server says it cannot
+    tell about (ADR 0395 §6). The effect and its action end `in_doubt`:
     never attempted again, and nothing the action had done is compensated automatically, since both
     would act on a state nobody knows.
 
@@ -404,6 +405,7 @@ async def _reach_the_server(
             with calling_with(_carried_with_the_call(ctx, instance, row)):
                 result = await client.call_tool(operation, arguments)
             if result.get("isError"):
+                _unless_the_server_is_in_doubt(instance, operation, arguments, result)
                 detail = _error_detail(result)
                 raise EffectRefused(f"{name}/{operation}: the server answered with an error{detail}")
             # What the tool STRUCTURED, when it does: a following effect cites `effects[0].serial`
@@ -444,6 +446,31 @@ async def _reach_the_server(
         raise
     except AdapterError as refusal:
         raise EffectRefused(f"{name}/{operation} : {refusal}") from refusal
+
+
+def _unless_the_server_is_in_doubt(
+    instance: OrgConnector, operation: str, arguments: dict[str, Any], result: dict[str, Any]
+) -> None:
+    """A server the platform runs from a plugin (ADR 0096) may answer that it cannot tell whether the
+    write was made: `isError` with `structuredContent.in_doubt: {reason}` (ADR 0395 §6). Its word is taken
+    for no other server: a remote one's error stays a refusal."""
+    structured = result.get("structuredContent")
+    doubt = structured.get("in_doubt") if isinstance(structured, dict) else None
+    if instance.plugin_server is None or doubt is None or doubt is False:
+        return
+    from tranibor_contracts import arguments_sha256
+
+    stated = str(doubt.get("reason") or "") if isinstance(doubt, dict) else ""
+    reason = " ".join(stated.split())[:240] or "it gave no reason"
+    raise EffectInDoubt(
+        f"{instance.name}/{operation}: the server cannot tell whether it was done: {reason}",
+        sent={
+            "server": instance.name,
+            "operation": operation,
+            "reason": reason,
+            "arguments_sha256": arguments_sha256(arguments),
+        },
+    )
 
 
 def _carried_with_the_call(
