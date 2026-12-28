@@ -58,7 +58,7 @@ from . import (
     plugin_files,
 )
 from .assistant_access import MEMBERS, holds
-from .catalogue_rights import SELECTED_PROJECTS, CatalogueAction, decide
+from .catalogue_rights import SELECTED_PROJECTS, CatalogueAction, decide, exclusive_refusal
 from .connector_identity import supports_identity
 
 INCOMPLETE = "incomplete"
@@ -765,6 +765,8 @@ async def bind(
     ).scalar_one_or_none()
     if connector is None:
         raise unprocessable(f"`{body.connector}` is not a connector of {org}")
+    if connector.exclusive_project_id is not None:  # an assistant serves people, not one project (ADR 0393)
+        raise exclusive_refusal(connector.name)
     approval = _approval_of_binding(tool, body.approval, need)
     if not body.enabled and tool.get("required", True):
         raise unprocessable(f"`{need}` is a required need: it cannot be switched off")

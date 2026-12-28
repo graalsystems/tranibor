@@ -42,6 +42,7 @@ from ..rbac import rank_of
 from ..schemas.actions import ActionCreate, ActionDto, ActionEffectDto, ActionSettlementBody, ApprovalSpec
 from .action_identity import called_as_the_approver, refuse_without_an_account
 from .action_outputs import outputs_for
+from .catalogue_rights import INSTANCE_KEY, instance_meant
 from .ended_actions import ended_reason
 from .events import persist_event
 from .human_groups import groups_for_org
@@ -89,11 +90,12 @@ async def action_policy(
 
     worst, reasons = "allowed", []
     refused: list[str] = []
-    as_a_person = {c.name for c in await called_as_the_approver(session, project.org_id, effects, params)}
+    as_a_person = set(await called_as_the_approver(session, project, effects, params))  # by id
     for spec in [*effects, *(dict(e["compensate"]) for e in effects if e.get("compensate"))]:
         name = str(spec.get("effect"))
         why: dict[str, str] | None = None
         cause: str | None = None
+        chosen = str(spec[INSTANCE_KEY]) if spec.get(INSTANCE_KEY) else None
         if name == "connector.call":
             try:
                 call = render(dict(spec.get("with") or {}), {"params": params, "effects": []})
@@ -107,12 +109,18 @@ async def action_policy(
                 # person as an agent's call would.
                 arguments = call.get("arguments")
                 policy, why = await policy_for_call(
-                    session, project, connector, operation, arguments if isinstance(arguments, dict) else {}
+                    session,
+                    project,
+                    connector,
+                    operation,
+                    arguments if isinstance(arguments, dict) else {},
+                    chosen=chosen,
                 )
                 if policy == "forbidden":
-                    cause = await why_forbidden(session, project, connector, operation)
+                    cause = await why_forbidden(session, project, connector, operation, chosen=chosen)
             subject = f"{connector}/{operation}"
-            if policy == "allowed" and connector in as_a_person:
+            meant = await instance_meant(session, project, connector, chosen) if as_a_person else None
+            if policy == "allowed" and meant is not None and meant.id in as_a_person:
                 # Its server answers a person only: the approver is who the call is made as (ADR 0385).
                 policy, why = "approval", None
                 subject += ", called as the person who approves"
@@ -177,6 +185,22 @@ async def refuse_what_nobody_could_decide(
         )
 
 
+def _naming_the_instance(effects: list[dict[str, Any]], instance: str | None) -> list[dict[str, Any]]:
+    """The effects as they are stored: the key that names an instance is refused where anybody wrote it (422),
+    and set by the platform on the calls of a tool's action."""
+    named: list[dict[str, Any]] = []
+    for written in effects:
+        spec, undo = written, written.get("compensate")
+        if INSTANCE_KEY in spec or (undo and INSTANCE_KEY in undo):
+            raise unprocessable(f"`{INSTANCE_KEY}` is the platform's: an effect names its connector")
+        if instance is not None and spec.get("effect") == "connector.call":
+            spec = {**spec, INSTANCE_KEY: instance}
+            if undo and undo.get("effect") == "connector.call":
+                spec["compensate"] = {**undo, INSTANCE_KEY: instance}
+        named.append(spec)
+    return named
+
+
 async def propose(  # noqa: PLR0913 - a proposal is these facts, keyword-only past the body
     session: AsyncSession,
     project: Project,
@@ -188,12 +212,14 @@ async def propose(  # noqa: PLR0913 - a proposal is these facts, keyword-only pa
     run_id: str | None = None,
     action_id: str | None = None,
     decided_by: Decider = "approvers",
+    instance: str | None = None,
 ) -> Action:
     """Record an action awaiting a decision; its effects must be declared, and none may call what
     this project forbids itself: a doomed action is not presented. Nor is one a person must decide in a
     space whose rule its owner can never meet (`undecidable_in_space`). `decided_by` says who decides it: the
     rule's approvers; the policy when every operation it calls is allowed, else the approvers; or the caller,
-    who approves it at once (a batch its owner confirmed)."""
+    who approves it at once (a batch its owner confirmed). `instance`: the connector instance the effects'
+    tool was chosen from, which they then name by id (ADR 0393); nobody else writes it."""
     from ..effects import EffectRefused, declared_effects
     from ..planned_effects import expand, is_planned, justified
 
@@ -228,6 +254,7 @@ async def propose(  # noqa: PLR0913 - a proposal is these facts, keyword-only pa
         except EffectRefused as refused:
             raise unprocessable(str(refused)) from refused
         justification = justified(justification, plan)
+    effects = _naming_the_instance(effects, instance)
     worst, reasons = await action_policy(session, project, effects, body.params)
     if worst == "forbidden":
         raise unprocessable(f"action forbidden in this project: {'; '.join(reasons)}")
@@ -746,7 +773,7 @@ async def decide(
             session,
             project,
             principal.user_id,
-            action.id,
+            action,
             values.get("effects", action.effects or []),
             values.get("params", action.params or {}),
         )
@@ -826,11 +853,16 @@ async def dto(session: AsyncSession, action: Action, *, in_list: bool = False) -
     )
     project = await session.get(Project, action.project_id)
     result.project_slug = project.slug if project is not None else None
-    if action.status == ActionStatus.PENDING_APPROVAL.value:
+    if action.status == ActionStatus.PENDING_APPROVAL.value and project is not None:
         called = await called_as_the_approver(
-            session, action.org_id, action.effects or [], action.params or {}
+            session,
+            project,
+            action.effects or [],
+            action.params or {},
+            origin=action.origin,
+            proposed_by=action.proposed_by,
         )
-        result.called_as_approver = [connector.name for connector in called]
+        result.called_as_approver = sorted({c.name for c in called.values()})
     return result
 
 

@@ -175,7 +175,13 @@ async def execute_effect(payload: dict[str, Any]) -> dict[str, Any]:
         async with db() as session:
             action, project = await _load(session, action_id)
             played = EffectContext(
-                session, action, project, key=key, doubts=tuple(doubts), once_durable=once_durable
+                session,
+                action,
+                project,
+                key=key,
+                doubts=tuple(doubts),
+                once_durable=once_durable,
+                spec=dict((action.effects or [])[position]),
             )
             result = await effect(str(spec["effect"]))(played, params)
     except EffectInDoubt as doubt:
@@ -370,7 +376,7 @@ async def compensate_effect(payload: dict[str, Any]) -> dict[str, Any]:
         }
         # The effect's key, and another call: through the connector its effect went through, a
         # compensation is a write of its own and must not meet its effect's id (ADR 0149 §5).
-        undoing = EffectContext(session, action, project, key=f"{key}:compensation")
+        undoing = EffectContext(session, action, project, key=f"{key}:compensation", spec=compensation)
         try:
             params = render(compensation.get("with") or {}, context)
             await effect(str(compensation["effect"]))(undoing, params)

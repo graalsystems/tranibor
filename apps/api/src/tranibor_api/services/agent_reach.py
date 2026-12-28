@@ -30,7 +30,6 @@ from ..db.models import (
     AgentVersion,
     KnowledgeBase,
     ModelProfileRow,
-    OrgConnector,
     Project,
     ProjectAgent,
     Run,
@@ -60,6 +59,7 @@ from .broker import (
     spec_of_run_in,
     tools_of_selection,
 )
+from .catalogue_rights import connectors_named
 from .connector_persons import EVERY_GROUP, groups_of_run
 from .extension_tools import extension_access, extension_tools
 from .guardrails import guardrails_of
@@ -132,13 +132,8 @@ async def _restricted_connectors(
     for a run with nobody behind it."""
     if not selection:
         return []
-    rows = (
-        await session.execute(
-            select(OrgConnector.name, OrgConnector.user_groups).where(
-                OrgConnector.org_id == project.org_id, OrgConnector.name.in_(list(selection))
-            )
-        )
-    ).all()
+    meant = await connectors_named(session, project, selection)
+    rows = [(name, instance.user_groups) for name, instance in meant.items()]
     why = "nobody acts for this run" if person is None else "the person this run acts for is not in them"
     return [
         _refusal(name, "connector", f"restricted to the groups {', '.join(sorted(groups))}: {why}")

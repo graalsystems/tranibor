@@ -32,6 +32,7 @@ from ...knowledge.sync import (
 )
 from ...secret_store import resolved_configuration
 from ...services import github_app_credentials
+from ...services.catalogue_rights import not_reserved
 from ...services.egress import egress_scope, ensure_or_409, knowledge_source_targets, targets_of_connector
 from ...services.github_app import claimed_installation_for, implicit_claim_enabled
 from ...services.outbound_proxy import proxy_scope
@@ -53,7 +54,11 @@ async def _documents_connector(
     """
     kind = SOURCE_CONNECTOR_KIND.get(source_kind, "documents")
     rows = (
-        (await session.execute(select(OrgConnector).where(OrgConnector.org_id == organisation.id)))
+        (
+            await session.execute(
+                select(OrgConnector).where(OrgConnector.org_id == organisation.id, not_reserved())
+            )
+        )
         .scalars()
         .all()
     )

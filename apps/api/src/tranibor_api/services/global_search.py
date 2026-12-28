@@ -42,6 +42,7 @@ from ..schemas.search import SearchGroup, SearchHit, SearchKind, SearchResults
 from . import person_artifacts
 from .agent_governance import is_member, visible_clause
 from .assistant_access import holds
+from .catalogue_rights import hidden_from
 from .spaces import listed
 
 #: How many rows of a kind whose rule is not SQL (knowledge bases, assistants) are read to fill a group.
@@ -297,9 +298,14 @@ async def _connectors(
 ) -> SearchGroup | None:
     if not principal.can(Permission.PROJECT_READ, organisation.slug):  # `listOrgConnectors`
         return None
+    hidden = await hidden_from(session, principal, organisation.id, organisation.slug)  # ADR 0393
     rows = await session.execute(
         select(OrgConnector)
-        .where(OrgConnector.org_id == organisation.id, OrgConnector.name.icontains(needle, autoescape=True))
+        .where(
+            OrgConnector.org_id == organisation.id,
+            OrgConnector.id.not_in(hidden),
+            OrgConnector.name.icontains(needle, autoescape=True),
+        )
         .order_by(OrgConnector.name)
         .limit(limit + 1)
     )

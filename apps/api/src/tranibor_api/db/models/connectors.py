@@ -33,7 +33,10 @@ class OrgConnector(Base, PkMixin, TimestampMixin):
     operations carries its policy. Projects use it; they do not declare it."""
 
     __tablename__ = "org_connectors"
-    __table_args__ = (UniqueConstraint("org_id", "name", name="uq_org_connectors_org_name"),)
+    __table_args__ = (
+        UniqueConstraint("org_id", "name", name="uq_org_connectors_org_name"),
+        UniqueConstraint("exclusive_project_id", "serves_as", name="uq_org_connectors_exclusive_serves_as"),
+    )
 
     org_id: Mapped[str] = mapped_column(ForeignKey("organizations.id", ondelete="CASCADE"), index=True)
     name: Mapped[str] = mapped_column(String(64))
@@ -103,6 +106,16 @@ class OrgConnector(Base, PkMixin, TimestampMixin):
     #: replaces turning a `selected_projects` connector on for a space's hidden project; an `all_projects`
     #: connector reaches every space whatever it says (`catalogue_rights.connector_enabled_for`).
     available_in_spaces: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    #: The only project this instance serves (ADR 0393): no other project, assistant or person reaches it,
+    #: whatever `availability` says (`catalogue_rights.serves`). `NULL`: not reserved. It becomes `NULL` again
+    #: when the project is deleted, the instance then `selected_projects` with no project: open to nobody.
+    exclusive_project_id: Mapped[str | None] = mapped_column(
+        ForeignKey("projects.id", ondelete="SET NULL", name="fk_org_connectors_exclusive_project"),
+        nullable=True,
+    )
+    #: The connector name the reserved project's workflows use for it (`mailbox`): the instance's own name
+    #: is unique in the organisation, and two customers run one workflow.
+    serves_as: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
 
 class OrgConnectorProject(Base, PkMixin, TimestampMixin):

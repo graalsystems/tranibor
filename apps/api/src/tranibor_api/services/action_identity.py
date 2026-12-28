@@ -16,11 +16,11 @@ from __future__ import annotations
 
 from typing import Any
 
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..db.models import Action, Organization, OrgConnector, Project, User
 from ..errors import conflict
+from .catalogue_rights import chosen_instance, instance_meant
 from .changed_arguments import since_the_last_change
 from .connected_accounts import CONNECTED, NOT_CONNECTED, account_state, connect_url
 from .identity_exchange import (
@@ -55,36 +55,42 @@ def person_only(connector: OrgConnector) -> bool:
 
 
 async def called_as_the_approver(
-    session: AsyncSession, org_id: str, effects: list[dict[str, Any]], params: dict[str, Any]
-) -> list[OrgConnector]:
-    """The person-only connectors these effects and their compensations call, by name. A connector named by an
-    earlier effect's result is not known yet and is left out: its call is judged when it is made."""
+    session: AsyncSession,
+    project: Project,
+    effects: list[dict[str, Any]],
+    params: dict[str, Any],
+    *,
+    origin: str = "",
+    proposed_by: dict[str, Any] | None = None,
+) -> dict[str, OrgConnector]:
+    """The person-only connectors these effects and their compensations call, by id, read in `project`: the
+    instance an effect was built for (`chosen_instance`), else what the project calls by its name (ADR 0393).
+    A connector named by an earlier effect's result is not known yet and is left out: its call is judged when
+    it is made."""
     from ..effects import EffectRefused, render
 
-    names: set[str] = set()
+    found: dict[str, OrgConnector] = {}
     for spec in [*effects, *(dict(e["compensate"]) for e in effects if e.get("compensate"))]:
         if spec.get("effect") != "connector.call":
             continue
-        named = (spec.get("with") or {}).get("connector", "")
         try:
-            names.add(str(render(named, {"params": params, "effects": []})))
+            name = str(
+                render((spec.get("with") or {}).get("connector", ""), {"params": params, "effects": []})
+            )
         except EffectRefused:
             continue
-    if not names:
-        return []
-    rows = await session.execute(
-        select(OrgConnector)
-        .where(OrgConnector.org_id == org_id, OrgConnector.name.in_(names))
-        .order_by(OrgConnector.name)
-    )
-    return [connector for connector in rows.scalars() if person_only(connector)]
+        chosen = chosen_instance(spec, origin, proposed_by)
+        meant = await instance_meant(session, project, name, chosen)
+        if meant is not None and person_only(meant):
+            found[meant.id] = meant
+    return dict(sorted(found.items(), key=lambda item: item[1].name))
 
 
 async def refuse_without_an_account(
     session: AsyncSession,
     project: Project,
     user_id: str,
-    action_id: str,
+    action: Action,
     effects: list[dict[str, Any]],
     params: dict[str, Any],
 ) -> None:
@@ -92,7 +98,10 @@ async def refuse_without_an_account(
     connector it calls as them. Every missing account is named at once (`accounts`), each link coming back to
     the action. An exchanged identity is drawn at the call: nothing to check before it."""
     missing: list[str] = []
-    for connector in await called_as_the_approver(session, project.org_id, effects, params):
+    called = await called_as_the_approver(
+        session, project, effects, params, origin=action.origin, proposed_by=action.proposed_by
+    )
+    for connector in called.values():
         if not supports_identity(connector, USER_CONSENT):
             continue
         if await account_state(session, project.org_id, user_id, connector) == CONNECTED:
@@ -102,7 +111,7 @@ async def refuse_without_an_account(
         return
     org = await session.get(Organization, project.org_id)
     slug = org.slug if org is not None else ""
-    back = f"/p/{project.slug}/actions/{action_id}"
+    back = f"/p/{project.slug}/actions/{action.id}"
     accounts = [{"connector": name, "connect_url": connect_url(slug, name, back=back)} for name in missing]
     raise conflict(
         "approving this action calls "

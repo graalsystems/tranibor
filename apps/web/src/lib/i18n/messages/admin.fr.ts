@@ -293,6 +293,15 @@ export const admin: Record<keyof typeof english, string> = {
     "Un membre demande un projet à un administrateur.", // lang: fr-ok
   "admin.projectCreation.meaning.members":
     "Chaque membre de l'organisation, y compris en simple lecture, peut créer un projet dont il est responsable et le connecter aux dépôts et aux outils que l'organisation a ouverts aux projets.", // lang: fr-ok
+  "admin.connectorsEnabling.label": "Qui active les connecteurs", // lang: fr-ok
+  "admin.connectorsEnabling.intro":
+    "Qui peut activer un connecteur de l'organisation pour un projet.", // lang: fr-ok
+  "admin.connectorsEnabling.option.owners": "Responsables de projet", // lang: fr-ok
+  "admin.connectorsEnabling.option.administrators": "Administrateurs seulement", // lang: fr-ok
+  "admin.connectorsEnabling.meaning.owners":
+    "Le responsable d'un projet active les connecteurs que l'organisation propose aux projets.", // lang: fr-ok
+  "admin.connectorsEnabling.meaning.administrators":
+    "Seul un administrateur de l'organisation active un connecteur pour un projet. Le responsable du projet peut encore le désactiver.", // lang: fr-ok
   "admin.startWorkflows.option.person":
     "Toute personne autorisée à lancer le workflow", // lang: fr-ok
   "admin.startWorkflows.option.bound": "Uniquement via un besoin associé", // lang: fr-ok
@@ -1374,6 +1383,16 @@ export const admin: Record<keyof typeof english, string> = {
     "Définissez d'abord la passerelle MCP de l'organisation, dans {link}.", // lang: fr-ok
   "admin.connectors.availableTo": "Disponible pour", // lang: fr-ok
   "admin.connectors.selectedProjects": "Projets sélectionnés", // lang: fr-ok
+  "admin.connectors.reserveTo": "Réserver à un projet", // lang: fr-ok
+  "admin.connectors.reserveToNone": "Aucune réservation", // lang: fr-ok
+  "admin.connectors.servesAs": "Nom utilisé par ses workflows (facultatif)", // lang: fr-ok
+  "admin.connectors.reserveHint":
+    "Une instance réservée ne sert que ce projet, et la réservation ne peut pas être levée. Sans réservation, activez-la projet par projet. ", // lang: fr-ok
+  "admin.connectors.reservedTo": "Réservé au projet {project}", // lang: fr-ok
+  "admin.connectors.reservedRemoval":
+    "Elle est réservée au projet {project}, qui l'appelle {name}. Une fois supprimée, ce projet atteint le connecteur {name} de l'organisation, s'il existe.", // lang: fr-ok
+  "admin.connectors.reservedAs":
+    "Réservé au projet {project}, dont les workflows l'appellent {name}", // lang: fr-ok
   "admin.connectors.onInNone": "activé dans aucun projet pour l'instant", // lang: fr-ok
   "admin.connectors.onIn": "activé dans {list}", // lang: fr-ok
   "admin.connectors.restrictQuestion":

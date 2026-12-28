@@ -1350,6 +1350,25 @@ administrator's; a member reads. `GET /orgs/{org}/plugin-profiles` (S86-05) list
 plugins declare with the servers that implement each and their instances; a profile's page
 (`/library/plugins/profile?name=<plugin>/<name>@<version>`) shows them.
 
+### Which project reaches an instance (ADR 0393)
+
+A named instance is born closed (`selected_projects`, turned on in no project); the default instance keeps the
+availability it had. At creation it may be **reserved to one project** (`exclusive_project`), optionally under the
+name that project's workflows use (`serves_as`): two projects whose workflows both say `mailbox` then reach two
+instances. A reserved instance needs no enablement in its project, serves no other project, and nothing of the
+organisation or of a person (Ask, an assistant, a member's secret or account, a knowledge source) names it;
+enabling or binding it answers 409 `connector_exclusive`. A reservation cannot be lifted; once its project is
+deleted the instance stays closed.
+
+**Deleting a reserved instance does not keep its project away from the organisation's connectors.** If the
+organisation has another instance named as the project calls it (`mailbox`), that project's workflows and
+agents reach that one from then on, when it is open to the project: what they write leaves through the other
+account. The console says it before deleting a named instance; uninstalling the plugin, or an upgrade that
+drops the server, does not. Turn the organisation's instance of that name off for the project, or point the
+project's workflows elsewhere, before deleting. An action already proposed through a tool names its instance
+by id: it is refused, never sent through another. The organisation setting `connectors_enabling: administrators` leaves
+turning a connector on to the organisation's administrators (default `owners`).
+
 ### Network
 
 The server's pods admit only the platform's: the API's and the orchestrator workers' pods, which call

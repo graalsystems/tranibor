@@ -21,6 +21,7 @@ from tranibor_contracts import ActionOrigin
 
 from ..db.models import Action, Project, Run
 from ..errors import ApiError, conflict, unprocessable
+from .catalogue_rights import INSTANCE_KEY
 
 #: What an approver reads when the rule leaves nobody to confirm a change.
 ONE_APPROVAL = (
@@ -82,10 +83,11 @@ async def changed_call(
     if len(calls) != 1:
         raise unprocessable("only an action of one call can be approved with changes")
     target = calls[0].setdefault("with", {})
+    chosen = calls[0].get(INSTANCE_KEY)
     original = target.get("arguments") or {}
     if arguments == original:
         raise unprocessable("the arguments are unchanged: approve without `arguments`")
-    tool = await _tool_of_run(session, project, action.run_id, target)
+    tool = await _tool_of_run(session, project, action.run_id, target, chosen)
     from .broker import ArgumentsRefused, check_arguments, without_confirm
 
     arguments = without_confirm(tool, arguments)  # ADR 0290: the confirm argument is the platform's
@@ -98,7 +100,9 @@ async def changed_call(
     return {"arguments": arguments, "replaces": original}, effects, params
 
 
-async def _tool_of_run(session: AsyncSession, project: Project, run_id: str, call: dict[str, Any]) -> Any:
+async def _tool_of_run(
+    session: AsyncSession, project: Project, run_id: str, call: dict[str, Any], chosen: str | None = None
+) -> Any:
     """The broker's tool the run reaches for this call, with its constraints as they stand now."""
     from .agent_reach import spec_of_run, tool_reach
 
@@ -113,7 +117,11 @@ async def _tool_of_run(session: AsyncSession, project: Project, run_id: str, cal
         session, run, project, await spec_of_run(session, run, project), list_extensions=no_extensions
     )
     for tool in reach.brokered.values():
-        if tool.connector.name == call.get("connector") and tool.operation.name == call.get("operation"):
+        if (
+            tool.connector.name == call.get("connector")
+            and tool.operation.name == call.get("operation")
+            and (chosen is None or tool.connector.id == chosen)
+        ):
             return tool
     raise conflict(
         f"the run no longer reaches {call.get('connector')}.{call.get('operation')}: reject it with a message"

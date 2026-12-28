@@ -74,6 +74,7 @@ from ..schemas import (
     ProvisionStep,
 )
 from ..services import first_pass_merge_rates, notice_routes, persist_event, project_dto
+from ..services.catalogue_rights import CONNECTORS_ENABLING_SETTING, connectors_enabling_of
 from ..services.connector_discovery import ORG_SETTING
 from ..services.organisations import organisation_by_slug
 from ..services.project_creation import create_project_as
@@ -223,6 +224,7 @@ def _display_fields(organisation: Organization) -> dict[str, Any]:
         "code_session_budget_usd": code_session_budget_usd_of(organisation.settings),
         "code_session_max_hours": code_session_max_hours_of(organisation.settings),
         "project_creation": project_creation_of(organisation.settings),
+        "connectors_enabling": connectors_enabling_of(organisation.settings),
     }
 
 
@@ -277,6 +279,7 @@ def _audited(organisation: Organization) -> dict[str, Any]:
         "code_session_budget_usd": code_session_budget_usd_of(organisation.settings),
         "code_session_max_hours": code_session_max_hours_of(organisation.settings),
         "project_creation": project_creation_of(organisation.settings),
+        "connectors_enabling": connectors_enabling_of(organisation.settings),
     }
 
 
@@ -294,6 +297,8 @@ def _refuse_admin_switches(org: str, body: OrgUpdate) -> None:
         raise forbidden(f"who may start a workflow from a discussion in {org} is its org_admin's choice")
     if "project_creation" in body.model_fields_set:
         raise forbidden(f"who creates a project in {org} is its org_admin's choice")
+    if "connectors_enabling" in body.model_fields_set:
+        raise forbidden(f"who turns connectors on in {org} is its org_admin's choice")
     if "connector_discovery_interval_s" in body.model_fields_set:
         raise forbidden(f"how often the connectors of {org} are discovered is its org_admin's choice")
     if "project_subscriptions" in body.model_fields_set:
@@ -402,6 +407,7 @@ async def update_org(org: str, body: OrgUpdate, session: Db, principal: Me) -> O
         ("complete_agents", COMPLETE_AGENTS_SETTING),
         ("start_workflows", START_WORKFLOWS_SETTING),
         ("project_creation", PROJECT_CREATION_SETTING),
+        ("connectors_enabling", CONNECTORS_ENABLING_SETTING),
         ("language", LANGUAGE_SETTING),
         ("connector_discovery_interval_s", DISCOVERY_SETTING),
         ("project_subscriptions", PROJECT_SUBSCRIPTIONS_SETTING),

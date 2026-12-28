@@ -399,6 +399,9 @@ class OrgConnectorDto(Dto):
     availability: Literal["all_projects", "selected_projects"] = "all_projects"
     #: the projects it is on for, among those the caller sees; empty with `all_projects`
     enabled_projects: list[str] = Field(default_factory=list)
+    #: the id of the only project it serves (ADR 0393), and the name that project's workflows use for it
+    exclusive_project: str | None = None
+    serves_as: str | None = None
     #: whether its members' spaces reach it (ADR 0348 §6): `available_in_spaces`, or on for all projects
     available_in_spaces: bool = False
     #: the plugin server it runs: its configuration is the server's schema, not the `mcp` type's

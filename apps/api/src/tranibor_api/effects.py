@@ -84,6 +84,8 @@ class EffectContext:
     #: result recorded `done`, or its doubt recorded), in that same transaction. An effect that
     #: holds its answer elsewhere until then registers here what empties it (ADR 0148 §11).
     once_durable: list[Settle] = field(default_factory=list)
+    #: The stored effect being played: it may say which instance it was built for (`chosen_instance`).
+    spec: dict[str, Any] | None = None
 
 
 Execute = Callable[[EffectContext, dict[str, Any]], Awaitable[dict[str, Any]]]
@@ -203,6 +205,15 @@ async def _call_the_connector(ctx: EffectContext, params: dict[str, Any]) -> dic
     return await _deliver(ctx, name, operation, dict(params.get("arguments") or {}))
 
 
+def chosen_of(ctx: EffectContext) -> str | None:
+    """The instance the effect being played was built for; None when it was written by name (ADR 0393)."""
+    from .services.catalogue_rights import chosen_instance
+
+    if ctx.spec is None:
+        return None
+    return chosen_instance(ctx.spec, ctx.action.origin, ctx.action.proposed_by)
+
+
 async def call_of_operation(
     ctx: EffectContext, connector: str, operation: str, arguments: dict[str, Any]
 ) -> dict[str, Any]:
@@ -218,11 +229,9 @@ async def _deliver(
     ctx: EffectContext, name: str, operation: str, arguments: dict[str, Any]
 ) -> dict[str, Any]:
     """The operation's row, everything that decides the call, then the call."""
-    instance = (
-        await ctx.session.execute(
-            select(OrgConnector).where(OrgConnector.org_id == ctx.project.org_id, OrgConnector.name == name)
-        )
-    ).scalar_one_or_none()
+    from .services.catalogue_rights import instance_meant
+
+    instance = await instance_meant(ctx.session, ctx.project, name, chosen_of(ctx))
     if instance is None:
         raise EffectRefused(f"no connector {name} in the organisation")
     row = (
@@ -254,7 +263,8 @@ async def _decided(
     name, operation = instance.name, row.name
     # The PROJECT's: the organisation's, tightened by the project, bounded by its groups. An approved
     # action plays an `approval` operation; an operation this project forbids itself, never.
-    if await policy_for_project(ctx.session, ctx.project, name, operation) == "forbidden":
+    policy = await policy_for_project(ctx.session, ctx.project, name, operation, chosen=instance.id)
+    if policy == "forbidden":
         raise EffectRefused(f"{name}/{operation} is forbidden to this project, or unknown")
     # ADR 0290: a two-step server's confirm argument is the PLATFORM's. Whatever an action carries under
     # that name is dropped, the arguments are checked as the platform will send them (false), the

@@ -242,6 +242,9 @@ class OrgDto(Dto):
     #: Who creates a project (ADR 0382): `admins` (the default) or `members`, every person of the
     #: organisation, who owns what they create. Its administrator changes it.
     project_creation: ProjectCreation = "admins"
+    #: Who turns an organisation connector on for a project (ADR 0393): its owners and the administrators
+    #: (`owners`, the default), or the administrators only. Its administrator changes it.
+    connectors_enabling: Literal["owners", "administrators"] = "owners"
 
 
 class OrgPage(Dto):
@@ -307,6 +310,9 @@ class OrgUpdate(Dto):
     #: Absent: unchanged. `admins` or `members`: who creates a project (ADR 0382). `null`: back to the
     #: default (`admins`).
     project_creation: ProjectCreation | None = None
+    #: Absent: unchanged. `owners` or `administrators`: the organisation's choice (ADR 0393). `null`: back to
+    #: the default (`owners`), like `tool_scripts`.
+    connectors_enabling: Literal["owners", "administrators"] | None = None
 
 
 class OAuthClientDto(Dto):

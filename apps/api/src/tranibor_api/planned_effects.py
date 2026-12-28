@@ -29,6 +29,7 @@ from .effects import (
     EffectInDoubt,
     EffectRefused,
     call_of_operation,
+    chosen_of,
     declare_effect,
     render,
 )
@@ -82,7 +83,9 @@ async def call_unattended(
 
     from .services.connectors import policy_for_call
 
-    policy, _why = await policy_for_call(ctx.session, ctx.project, connector, operation, arguments)
+    policy, _why = await policy_for_call(
+        ctx.session, ctx.project, connector, operation, arguments, chosen=chosen_of(ctx)
+    )
     if policy == "forbidden":
         raise EffectRefused(f"{connector}/{operation} is forbidden to this project, or unknown")
     if policy != "allowed":
