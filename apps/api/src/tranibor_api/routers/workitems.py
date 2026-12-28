@@ -9,7 +9,7 @@ from typing import Annotated, Any, Literal, cast
 from fastapi import APIRouter, Header, Query, Request, Response, status
 from sqlalchemy import or_, select
 from starlette.datastructures import UploadFile
-from tranibor_contracts import Artifact, Control, EventType, HumanDecision, HumanRequestKind, Role, Workflow
+from tranibor_contracts import Artifact, Control, EventType, Role
 from tranibor_core import WorkflowEngine, utcnow
 from tranibor_core.dsl.groups import group_for
 from tranibor_core.temporal_connection import organisation_scope
@@ -19,13 +19,11 @@ from ..db.models import ArtifactRecord, HumanRequest, Project, Run, WorkflowDef,
 from ..decision_session import POST_DECISION, require_person_session
 from ..deps import Config, Db, Me, Pagination, SpaceCapableProjectCtx, resolve_project
 from ..errors import ApiError, conflict, forbidden, not_found, unprocessable
-from ..extensions import GestureRequest, check_gesture
 from ..keyset import keyset_page
 from ..knowledge.marked import listed_only, readable_ids
 from ..logging import get_logger
 from ..object_store import object_store
 from ..origin_guard import console_of
-from ..personal_installation import decided_alone, decides_alone, require_fresh_alone
 from ..rbac import Permission
 from ..schemas import (
     AssigneeChange,
@@ -46,6 +44,7 @@ from ..services import (
     active_workflow_named,
     artifact_exports,
     artifact_pages,
+    human_decisions,
     human_request_dto,
     persist_event,
     personal_notices,
@@ -65,8 +64,7 @@ from ..services import (
     timeline_page as timeline_of,
 )
 from ..services.artifacts import content_headers, content_or_conflict, revision, to_contract
-from ..services.capabilities import GRANTED, REFUSED, grant
-from ..services.decision_drafts import compared, may_answer
+from ..services.decision_drafts import may_answer
 from ..services.handed_files import (
     ENVELOPE,
     HandedFile,
@@ -78,22 +76,14 @@ from ..services.handed_files import (
 from ..services.human_assignee import (
     StepAssignee,
     assignee_of_the_request,
-    refusal,
-    sla_passed,
-    step_verdict,
     users_known_in,
 )
+from ..services.human_decisions import interpreter_not_running
 from ..services.pending_requests import (
-    ParkedStage,
-    already_answered_here,
-    is_parking_request,
-    pending_request,
-    sends_back_to_the_parked_stage,
     supersede_parking_requests,
 )
 from ..services.receipts import work_item_handoffs
 from ..services.routing import refuse_reserved_fields, validate_fields
-from ..services.scope_grants import grant_approved_scope_change
 from ..services.sensitive_reads import output_exported
 from ..services.shared_outputs import shares_of
 from ..services.usage_activity import record_activity
@@ -117,11 +107,9 @@ from ..services.work_item_dependencies import (
     set_blockers,
 )
 from ..services.work_item_repository import apply_repository_change
-from ..services.workflow_publications import approved_versions
 from ..temporal import (
     InterpreterNotRunningError,
     deliver_control,
-    deliver_decision,
     get_temporal,
     interpreter_id,
 )
@@ -480,39 +468,6 @@ async def journey(id: str, session: Db, principal: Me) -> WorkItemJourney:
     return await journey_of(session, item)
 
 
-async def _complete_the_task(
-    session: Any, project: Project, item: WorkItem, payload: dict[str, Any], body: DecisionRequest
-) -> tuple[dict[str, Any], str | None]:
-    """A task done (S20-06): its values validated by ITS form — nothing that is not in it —,
-    the attestation when it asks for one, then the values poured into the ticket's fields,
-    validated in turn by the pinned workflow. The decision keeps them, with the attested sentence exactly
-    as it was shown: that is the proof. `payload` is the request's, or the choice the decision names (ADR
-    0320): its own form and attestation."""
-    import jsonschema
-
-    form = dict(payload.get("form") or {})
-    outside = sorted(set(body.values) - set(form.get("properties") or {}))
-    if outside:
-        raise unprocessable(f"not in the task's form: {', '.join(outside)}")
-    errors = sorted(
-        jsonschema.Draft202012Validator(form).iter_errors(body.values), key=lambda e: list(e.path)
-    )
-    if errors:
-        raise unprocessable(
-            "the task is not filled in", [{"loc": ["values", *e.path], "msg": e.message} for e in errors]
-        )
-    attest = payload.get("attest")
-    if attest and not body.attested:
-        raise unprocessable(f"the task asks you to attest: “{attest}”")
-    workflow = workflow_model(await work_item_workflow(session, item))
-    refuse_reserved_fields(body.values)
-    await apply_repository_change(session, project, item, body.values)
-    field_values = {**(item.fields or {}), **body.values}
-    validate_fields(workflow.metadata.inputs, field_values, workflow.metadata.name)
-    item.fields = field_values
-    return dict(body.values), (str(attest) if attest else None)
-
-
 @router.post(
     "/work-items/{id}/decisions",
     response_model=HumanRequestDto,
@@ -530,281 +485,10 @@ async def post_decision(
     if not principal.can(Permission.ITEM_DECIDE, org_slug, project.slug):
         raise forbidden("deciding needs at least the developer role")
 
-    workflow = workflow_model(await work_item_workflow(session, item))
-    request_row = await _request_to_decide(session, item, workflow, body.request_id)
-    # A step addressed to a group is answered by a member of it (ADR 0044, ADR 0052), one addressed to
-    # a person by that person, the group joining once the SLA has passed (ADR 0153): the rank above is
-    # necessary, not sufficient. An organisation administrator may override — audited, never silent.
-    # A personal installation's one person answers a group's step as its member, and the decision says so;
-    # every step they answer, addressed to a group, to them or to nobody, is answered freshly signed in
-    # (ADR 0242 §3).
-    assignee = await assignee_of_the_request(session, item, request_row)
-    after_sla = sla_passed(request_row)
-    verdict, met_alone = await step_verdict(
-        session, principal, org_slug, project.org_id, assignee, after_sla=after_sla
-    )
-    if verdict == "refused" and assignee is not None:
-        raise forbidden(refusal(assignee, after_sla=after_sla))
-    if met_alone or await decides_alone(session, project.org_id, principal):
-        require_fresh_alone(principal, None, gesture="answering this step")
-    if verdict == "override" and assignee is not None:
-        await record(
-            session,
-            principal,
-            "workitem.decision.group_override",
-            org_id=project.org_id,
-            target_type="work_item",
-            target_id=item.id,
-            group=assignee.group,
-            transition=request_row.transition_id,
-            **({"user": assignee.user} if assignee.user else {}),
-            **({"reassigned": True} if assignee.reassigned else {}),
-        )
-    # The transition the decision takes (ADR 0320): a policy on a transition judges the one taken.
-    # A send-back or an answer names no transition: it follows the request's own (ADR 0320).
-    offered = _offered(request_row, body.transition_id if body.kind in {"approve", "complete"} else None)
-    taken = offered.get("transition_id") or request_row.transition_id
-    await check_gesture(
-        session,
-        GestureRequest(
-            "workitem.decision",
-            org_slug,
-            principal,
-            {
-                "project": project.slug,
-                "work_item": item.tracker_key,
-                "transition_id": taken,
-                "request_kind": request_row.kind,
-                "request_payload": request_row.payload,
-                "decision": body.kind,
-            },
-        ),
-    )
-
-    replays = _replays_with(workflow, item, request_row, body)
-    # The abandon step of a work item a failed step parked, sent back: that step replays (LEARNING-53).
-    sent_back_to = (
-        await sends_back_to_the_parked_stage(session, workflow, item, request_row)
-        if body.kind == "reject"
-        else None
-    )
-    # A choice says what it is (ADR 0320): a task's choice is completed, an approval's approved.
-    is_task = (offered.get("kind") or request_row.kind) == HumanRequestKind.TASK.value
-    is_capability = request_row.kind == HumanRequestKind.CAPABILITY.value
-    if is_capability and body.kind not in {"approve", "reject"}:
-        raise unprocessable("a capability request is approved or rejected (`approve`, `reject`)")
-    if body.kind == "complete" and not is_task:
-        raise unprocessable("only a task is completed (`complete`); here: approve, reject or answer")
-    if is_task and body.kind not in {"complete", "reject"}:
-        raise unprocessable("a task is completed (`complete`, with its values) or sent back (`reject`)")
-    values, attested_sentence = (
-        await _complete_the_task(session, project, item, offered, body)
-        if body.kind == "complete"
-        else ({}, None)
-    )
-
-    kind_map = {
-        "approve": HumanRequestKind.APPROVAL,
-        "reject": HumanRequestKind.APPROVAL,
-        "answer": HumanRequestKind.QUESTION,
-        "scope_change": HumanRequestKind.SCOPE_CHANGE,
-        "complete": HumanRequestKind.TASK,
-    }
-    decision = HumanDecision(
-        request_id=request_row.id,
-        # Named only when the person took another transition than the request's own (ADR 0320).
-        transition_id=taken if taken != request_row.transition_id else None,
-        kind=_decided_kind(request_row, is_task, kind_map[body.kind]),
-        approved=body.kind in {"approve", "scope_change", "complete"} if body.kind != "reject" else False,
-        answer=body.answer,
-        granted_paths=body.granted_paths,
-        reason=body.reason,
-        values=values,
-        attestation=attested_sentence,
-        decided_by=principal.email,
-        channel="web",
-    )
-    if decision.approved and request_row.kind == HumanRequestKind.SCOPE_CHANGE.value:
-        # The approved paths join the work item's scope before the stage replays or the decision travels:
-        # the next run writes under them instead of asking for them again (#3262). The policy's
-        # `deny_paths` is read again here, whatever the request's payload says.
-        decision.granted_paths = await grant_approved_scope_change(session, project, item, request_row)
-    if decision.approved:
-        # What they approve, before anything else is written: the step publishes these versions (S95-12).
-        decision.outputs = await approved_versions(session, item, taken)
-    request_row.decided_at = utcnow()
-    request_row.decided_by = principal.email
-    # The interpreter receives the decision as the contract writes it; the row keeps the mark beside it.
-    request_row.decision = {**decision.model_dump(mode="json"), **decided_alone(met_alone)}
-
-    # A work item a demonstration history imported has no workflow (ADR 0216): its decision is recorded
-    # and audited, and passed to nothing — no interpreter is signalled, so no agent runs and nothing is
-    # written outside the platform. The column is the import's alone to set; a payload is not trusted.
-    imported = {"imported": True} if item.imported else {}
-    if is_capability:
-        # No stage waits on it: the run went on, told `pending`. The approval is a grant for that run.
-        await _decide_capability(session, principal, project, request_row, decision)
-    elif not item.imported:
-        try:
-            if sent_back_to is not None:
-                await _replay_instead_of_abandoning(session, principal, project, item, sent_back_to, body)
-            elif replays is None:
-                await deliver_decision(project.slug, item.tracker_key, decision)
-            else:
-                await _replay_the_parked_stage(session, principal, project, item, request_row, replays)
-        except InterpreterNotRunningError as gone:
-            # The request transaction rolls back: the request stays pending, and the same request is
-            # answered once the interpreter runs again. Restarting it here would undo a `stop`, and would
-            # not restart one that completed (ALLOW_DUPLICATE_FAILED_ONLY) while saying it had.
-            raise await _interpreter_not_running(gone, "this decision") from gone
-    await persist_event(
-        session,
-        EventType.WORKITEM_HUMAN_DECIDED,
-        project_id=project.id,
-        work_item_id=item.id,
-        project_slug=project.slug,
-        subject=item.tracker_key,
-        kind=body.kind,
-        by=principal.email,
-        **({"fields": sorted(values), "attestation": attested_sentence} if is_task else {}),
-        **({"transition_id": decision.transition_id} if decision.transition_id else {}),
-        **imported,
-    )
-    # Whether the person decided what their client drafted (ADR 0163 point 7): how often a draft is taken.
-    drafted = compared(request_row.draft, body.kind, body.model_dump(mode="json"))
-    await record(
-        session,
-        principal,
-        "workitem.decision",
-        org_id=project.org_id,
-        target_type="work_item",
-        target_id=item.id,
-        kind=body.kind,
-        **({"draft": drafted} if drafted else {}),
-        # The person the template resolved to when the request was answered (ADR 0247 §9).
-        **(
-            {"resolved_responsible": assignee.user}
-            if assignee and assignee.responsible and assignee.user
-            else {}
-        ),
-        **imported,
-        **decided_alone(met_alone),
+    request_row = await human_decisions.decide(
+        session, principal, item, project, org_slug, body, settings=settings
     )
     return human_request_dto(request_row)
-
-
-def _offered(request_row: HumanRequest, transition_id: str | None) -> dict[str, Any]:
-    """What the decision answers: the choice it names among those the request offers (ADR 0320, #2110), with
-    its own form and attestation; the request's own payload when it names none, or names the request's own
-    transition on a request that offers no choice. 422 for a transition the request does not offer."""
-    payload = dict(request_row.payload or {})
-    choices = [dict(c) for c in payload.get("choices") or [] if isinstance(c, dict)]
-    if not transition_id or (not choices and transition_id == request_row.transition_id):
-        return payload
-    chosen = next((c for c in choices if c.get("transition_id") == transition_id), None)
-    if chosen is None:
-        offered = ", ".join(str(c.get("transition_id")) for c in choices) or str(request_row.transition_id)
-        raise unprocessable(f"this request does not offer `{transition_id}`: {offered}")
-    return chosen
-
-
-async def _request_to_decide(
-    session: Db, item: WorkItem, workflow: Workflow, request_id: str | None
-) -> HumanRequest:
-    """The request a decision answers: the one it names, or the one the console shows."""
-    if request_id:
-        # The request is one of THIS work item's: a decision never answers (and closes) another item's
-        # request, which that item's interpreter would not receive (S67-15).
-        named = select(HumanRequest).where(
-            HumanRequest.id == request_id, HumanRequest.work_item_id == item.id
-        )
-        row = (await session.execute(named)).scalar_one_or_none()
-    else:
-        # Never the abandon step while another request is open (FON-319): see `pending_requests`.
-        row = await pending_request(session, item, workflow)
-    if row is None:
-        raise conflict("no human request is pending on this work item")
-    if row.decided_at is not None:
-        raise conflict("this request has already been decided")
-    if (earlier := await already_answered_here(session, workflow, item, row)) is not None:
-        raise conflict(
-            f"{earlier.decided_by or 'someone'} already decided another request of this work item at "
-            f"{earlier.decided_at:%H:%M:%S} UTC, and the work item is acting on it: this request no longer "
-            "applies. Wait for the work item to move, then decide what it asks next."
-        )
-    return row
-
-
-def _replays_with(
-    workflow: Workflow, item: WorkItem, request_row: HumanRequest, body: DecisionRequest
-) -> str | None:
-    """The words an approval or a send-back gives the step that parked the work item, which replays with
-    them (empty: it just replays); None when the decision goes to the workflow as it is."""
-    if body.kind not in {"approve", "reject"} or not is_parking_request(workflow, item, request_row):
-        return None
-    words = (body.reason or body.answer or "").strip()
-    if not words and request_row.kind == HumanRequestKind.QUESTION.value:
-        raise unprocessable("a question is answered with a text (`answer`), not approved or sent back empty")
-    return words
-
-
-async def _replay_the_parked_stage(
-    session: Db, principal: Me, project: Project, item: WorkItem, request_row: HumanRequest, words: str
-) -> None:
-    """A person approved or sent back what the step that parked the work item asked: the step replays
-    (FON-319, FON-346).
-
-    Their words go to the interpreter as the answer to the request: the agent that resumes reads them,
-    whatever inputs its step declares. Without a word, an approval is "Replay the stage". Either way the
-    interpreter closes the abandon step left open and gives the stage one more attempt. Sent as an approval,
-    the interpreter ignored it as stale (#1795), and the only button that did something abandoned the work
-    item. An escalation's spent budget is refused here, as for "Replay the stage": the replay would be
-    refused its key at once and park the work item again."""
-    if request_row.kind != HumanRequestKind.QUESTION.value:
-        await grant_top_up(session, principal, project, item, None)
-    if words:
-        answer = HumanDecision(
-            request_id=request_row.id,
-            kind=HumanRequestKind.QUESTION,
-            approved=True,
-            answer=words,
-            decided_by=principal.email,
-            channel="web",
-        )
-        await deliver_decision(project.slug, item.tracker_key, answer)
-        return
-    replay = Control(action="rerun_stage", reason="the escalation was approved", by=principal.email)
-    await deliver_control(project.slug, item.tracker_key, replay)
-
-
-async def _replay_instead_of_abandoning(
-    session: Db, principal: Me, project: Project, item: WorkItem, parked: ParkedStage, body: DecisionRequest
-) -> None:
-    """The abandon step of a parked work item, sent back: not abandoned, the step that parked it replays
-    (LEARNING-53). Before, the send-back went to the workflow as it is: no `on_reject`, the work item stayed
-    where it stood and the same abandon step was asked again, so "Approve" was the only gesture that did
-    anything.
-
-    It goes as "Replay the stage" does (`rerun_stage`): a control, never an approval-shaped answer, so an
-    interpreter that cannot resume (nothing parked it, as far as it knows) forgets it instead of abandoning.
-    The reason, if one was typed, is put where the replayed step's agent reads a person's answer, at the
-    head of its prompt (`human_answer`). A spent budget is refused here, as for "Replay the stage"."""
-    await grant_top_up(session, principal, project, item, None)
-    words = (body.reason or "").strip()
-    if words:
-        documents = dict(item.documents or {})
-        documents["human_answer"] = (
-            f"The step {parked.display} failed and the work item was not abandoned: it was sent back to that "
-            f"step.\n\nWhy it failed: {parked.summary or parked.reason or 'not recorded'}\n\n"
-            f"What the person said: {words}"
-        )
-        documents["human_answer_by"] = (
-            f"Sent back by {principal.email} at {utcnow().isoformat(timespec='seconds')}"
-        )
-        item.documents = documents
-    await supersede_parking_requests(session, item, principal.email)
-    replay = Control(action="rerun_stage", reason="the abandon was sent back", by=principal.email)
-    await deliver_control(project.slug, item.tracker_key, replay)
 
 
 @router.delete(
@@ -1031,34 +715,6 @@ EVAL_ITEM_HAS_NO_INTERPRETER = (
 )
 
 
-async def _interpreter_not_running(gone: InterpreterNotRunningError, what: str) -> ApiError:
-    """409, not 500, when the interpreter a signal is for has ended (#679): the cause, and what to do."""
-    state = await get_temporal().describe(gone.workflow_id)
-    logger.warning(
-        "signal to an interpreter that is not running",
-        workflow_id=gone.workflow_id,
-        status=state.status if state else None,
-        error=gone.cause,
-    )
-    if state is not None and state.status == "COMPLETED":
-        detail = (
-            f"the interpreter of this work item has completed: nothing received {what}, and a completed "
-            "interpreter is not started again under the same id, so this work item no longer waits for it"
-        )
-    else:
-        how = f"its last run is {state.status}" if state is not None else "Temporal has no run of it"
-        detail = (
-            f"the interpreter of this work item is not running ({how}): nothing received {what}; send the "
-            f"action `mark_agent_ready` to start it again, then send {what} again"
-        )
-    return ApiError(
-        status.HTTP_409_CONFLICT,
-        "Interpreter not running",
-        detail,
-        errors=[{"code": "interpreter_not_running", "msg": detail}],
-    )
-
-
 async def _control_not_delivered(item: WorkItem, action: str, gone: InterpreterNotRunningError) -> ApiError:
     if item.created_by == "eval":
         # An eval item is run by `EvalMatrix` itself and never gets an interpreter (#715).
@@ -1068,7 +724,7 @@ async def _control_not_delivered(item: WorkItem, action: str, gone: InterpreterN
             EVAL_ITEM_HAS_NO_INTERPRETER,
             errors=[{"code": "driven_by_eval_matrix", "msg": EVAL_ITEM_HAS_NO_INTERPRETER}],
         )
-    return await _interpreter_not_running(gone, f"the `{action}` action")
+    return await interpreter_not_running(gone, f"the `{action}` action")
 
 
 async def _control(
@@ -1268,35 +924,4 @@ async def _refuse_while_blocked(
             "blocked_by": [blocker.tracker_key for blocker in still_open],
             "start_when_unblocked": True,
         },
-    )
-
-
-def _decided_kind(request_row: HumanRequest, is_task: bool, mapped: HumanRequestKind) -> HumanRequestKind:
-    if is_task:
-        return HumanRequestKind.TASK
-    return HumanRequestKind.CAPABILITY if request_row.kind == HumanRequestKind.CAPABILITY.value else mapped
-
-
-async def _decide_capability(
-    session: Any,
-    principal: Any,
-    project: Project,
-    request_row: HumanRequest,
-    decision: HumanDecision,
-) -> None:
-    """A person's answer to a capability request: a grant for the run, or a refusal; audited either way."""
-    payload = request_row.payload or {}
-    if decision.approved:
-        await grant(session, request_row, project, principal.email)
-    await record(
-        session,
-        principal,
-        GRANTED if decision.approved else REFUSED,
-        org_id=project.org_id,
-        target_type="run",
-        target_id=payload.get("run_id"),
-        kind=payload.get("kind"),
-        name=payload.get("name"),
-        request_id=request_row.id,
-        **({"reason": decision.reason} if decision.reason else {}),
     )
