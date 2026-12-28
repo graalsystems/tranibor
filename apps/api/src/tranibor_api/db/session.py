@@ -4,9 +4,9 @@
 from __future__ import annotations
 
 import json
-from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
 from contextlib import asynccontextmanager, suppress
-from typing import Any
+from typing import Any, Final, Literal, get_args
 
 from sqlalchemy import event, text
 from sqlalchemy.exc import SQLAlchemyError
@@ -165,6 +165,7 @@ _CARRIED = (
     "app.current_outpost",
     "app.current_door",
     "app.current_subjects",
+    "app.current_project",
 )
 
 
@@ -373,6 +374,57 @@ async def name_the_outpost(session: AsyncSession, outpost_id: str | None) -> Non
     await session.execute(
         text("SELECT set_config('app.current_outpost', :outpost, true)"), {"outpost": outpost_id or ""}
     )
+
+
+async def limit_to_project(session: AsyncSession, project_id: str) -> None:
+    """Set `app.current_project`: the session reads and writes one project's rows only, for THE current
+    transaction (`release_connection` carries it to the next, a plain `commit` drops it). The verdict of
+    each table is in `project_wall.py` (ADR 0393). It narrows the organisations' scope, never widens it.
+
+    An empty id is refused: to the policies it reads as "no project stated", which is no wall at all."""
+    if not project_id:
+        raise ValueError("a session is limited to a project that is named")
+    if get_settings().is_sqlite:
+        return
+    await _set_project(session, project_id)
+
+
+async def _set_project(session: AsyncSession, project_id: str) -> None:
+    await session.execute(
+        text("SELECT set_config('app.current_project', :project, true)"), {"project": project_id}
+    )
+
+
+#: Why the wall is lifted: there are two reads that belong to no project, and no third.
+WallLift = Literal["who_administers_the_organisation", "the_organisations_models"]
+#: The modules that may call `without_the_project_wall`, each with its read. Relative to `tranibor_api`.
+LIFTS_THE_WALL: Final[Mapping[str, WallLift]] = {
+    "services/apps/account.py": "who_administers_the_organisation",
+    "services/apps/conversations.py": "the_organisations_models",
+}
+
+
+@asynccontextmanager
+async def without_the_project_wall(session: AsyncSession, reason: WallLift) -> AsyncIterator[None]:
+    """For the length of a block, the session reads the organisation again; the project stated before is
+    stated again after it. For a read of what belongs to the organisation and to no project, whose result
+    leaves the block as plain values. The callers are the closed list `LIFTS_THE_WALL`."""
+    if reason not in get_args(WallLift):
+        raise ValueError(f"the wall is not lifted for {reason!r}")
+    if get_settings().is_sqlite:
+        yield
+        return
+    read = text("SELECT current_setting('app.current_project', true)")
+    before = (await session.execute(read)).scalar_one() or ""
+    await _set_project(session, "")
+    try:
+        yield
+    except BaseException:
+        # A statement that failed leaves a transaction that takes no other, and its settings die with it.
+        with suppress(SQLAlchemyError):
+            await _set_project(session, before)
+        raise
+    await _set_project(session, before)
 
 
 #: What `app.current_door` holds in a session of the outposts' door (`mark_the_door`).

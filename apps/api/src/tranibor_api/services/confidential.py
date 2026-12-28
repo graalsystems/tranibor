@@ -31,7 +31,16 @@ from sqlalchemy.orm import Mapper, ORMExecuteState, Session, with_loader_criteri
 from tranibor_contracts import Role
 
 from ..db.base import Base
-from ..db.models import ApiToken, ArtifactHead, BudgetAlert, KnowledgeBase, Membership, Project
+from ..db.models import (
+    ApiToken,
+    ArtifactHead,
+    BudgetAlert,
+    KnowledgeBase,
+    Membership,
+    Project,
+    PushSubscription,
+    UserSession,
+)
 from ..rbac import Permission, Principal
 
 #: In `Session.info`: the ids of the projects this session's reads leave out.
@@ -43,11 +52,18 @@ SOME_PROJECT: Final = "a confidential project"
 _OPTION: Final = "all_projects"
 #: The execution options of a statement that reads every project, whoever asks: a slug's uniqueness.
 ALL_PROJECTS: Final[dict[str, bool]] = {_OPTION: True}
-#: Tables whose link to a project hides nothing, and leads to nothing hidden: who is a member of what, a
-#: person's own tokens, and what a person keeps under their own name, which its author chose to take out of
-#: the work item (ADR 0295 §2) and shares or not (ADR 0372, 'Consequences').
+#: Tables whose link to a project hides nothing, and leads to nothing hidden: who is a member of what; a
+#: person's own tokens, sessions and devices (an app's session is one: revoking it must reach it); and what a
+#: person keeps under their own name, which its author chose to take out of the work item (ADR 0295 §2) and
+#: shares or not (ADR 0372, 'Consequences').
 NOT_FOLLOWED: Final = frozenset(
-    {Membership.__tablename__, ApiToken.__tablename__, ArtifactHead.__tablename__}
+    {
+        Membership.__tablename__,
+        ApiToken.__tablename__,
+        ArtifactHead.__tablename__,
+        UserSession.__tablename__,
+        PushSubscription.__tablename__,
+    }
 )
 
 #: The writes that maintain the organisation or the platform in every project, whoever asks: the route → what

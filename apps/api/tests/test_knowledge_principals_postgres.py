@@ -116,7 +116,11 @@ async def test_the_owner_only_policy_hides_an_account_from_a_session_that_does_n
                 )
             ).all()
         }
-    assert policies == {"connected_accounts_org_isolation": True, "connected_accounts_owner_only": False}
+    assert policies == {
+        "connected_accounts_org_isolation": True,
+        "connected_accounts_owner_only": False,
+        "connected_accounts_project_wall": False,
+    }
 
     async def principals(orgs: Any, named: str | None) -> tuple[str, ...]:
         async with session_scope(orgs=orgs) as session:

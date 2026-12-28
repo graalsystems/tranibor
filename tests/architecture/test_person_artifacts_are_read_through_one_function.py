@@ -64,11 +64,14 @@ NAMES_THE_MODEL: dict[str, frozenset[str]] = {
     "db/models/tasks.py": frozenset({MODEL}),
     # ADR 0372: the filter of confidential projects names the table to leave it out; it reads none
     "services/confidential.py": frozenset({MODEL}),
+    # S112-11: the wall by project says which project a row is of, by the tables' names; it reads none
+    "db/project_wall.py": MODELS,
 }
 #: Where `head_id` may be named: `None` for a whole module, else the functions that may.
 NAMES_THE_COLUMN: dict[str, frozenset[str] | None] = {
     "db/models/runs.py": None,
     "db/models/artifact_sharing.py": None,
+    "db/project_wall.py": None,
     "services/person_artifacts.py": None,
     # the rule itself: a grant and a published revision count only for the head they belong to
     "services/artifact_access.py": frozenset({"readable", "edits"}),
