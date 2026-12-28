@@ -4638,7 +4638,7 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
     return mockAppApi<T>(method, path, body);
   }
   // The partner's page of customers (S112-34).
-  if (/^\/orgs\/[^/]+\/(apps|app-catalogue)(\/|\?|$)/.test(path)) {
+  if (/^\/orgs\/[^/]+\/(apps|app-catalogue|app-rollouts)(\/|\?|$)/.test(path)) {
     const { mockOrgAppApi } = await import("./apps");
     return mockOrgAppApi<T>(method, path, body);
   }
@@ -6278,7 +6278,7 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
     [/^\/platform\/github-app$/, platformGitHubApp],
     [/^\/edition$/, {
         edition: "community",
-        features: [],
+        features: ["app_fleet"],
         version: "0.13.1",
         publisher: null,
         edition_version: null,

@@ -9,6 +9,10 @@ import type {
   AppCard,
   AppInstallation,
   AppPeople,
+  AppRollout,
+  AppRolloutControl,
+  AppRolloutStart,
+  AppRolloutStep,
   AppScreen,
   MyApp,
   MyAppAccount,
@@ -306,7 +310,7 @@ const installation = (
 });
 
 const installations: AppInstallation[] = [
-  installation("north-workshop", "North workshop", { waiting_since: "2026-12-28T07:00:00Z", last_seen_at: "2026-12-28T08:00:00Z" }),
+  installation("north-workshop", "North workshop", { version: "1.1.0", waiting_since: "2026-12-28T07:00:00Z", last_seen_at: "2026-12-28T08:00:00Z" }),
   installation("south-workshop", "South workshop", {
     status: "incomplete",
     held: 2,
@@ -319,8 +323,121 @@ const installations: AppInstallation[] = [
       { code: "person", says: "" },
     ],
   }),
-  installation("east-bakery", "East bakery", { may_open: false, status: "suspended" }),
+  installation("east-bakery", "East bakery", { may_open: false, status: "suspended", available_version: "1.1.0" }),
+  installation("west-garage", "West garage", { available_version: "1.1.0" }),
+  installation("harbour-studio", "Harbour studio", { available_version: "1.1.0" }),
 ];
+
+/**
+ * Updates (S112-44): one that waits for a person, with a customer moved, one that failed and two not begun.
+ * Each gesture moves it on, and each reading of one under way takes it a step further.
+ */
+const rolloutStep = (
+  slug: string,
+  status: AppRolloutStep["status"],
+  changes: Partial<AppRolloutStep> = {},
+): AppRolloutStep => ({
+  installation: slug,
+  project: slug,
+  customer: installations.find((i) => i.slug === slug)?.customer ?? slug,
+  from_version: "1.0.0",
+  status,
+  ...changes,
+});
+
+function counted(rollout: Omit<AppRollout, "counts">): AppRollout {
+  const counts = { planned: 0, running: 0, done: 0, unchanged: 0, failed: 0, skipped: 0 };
+  for (const step of rollout.steps) counts[step.status] += 1;
+  return { ...rollout, counts };
+}
+
+const edited = { code: "workflow_edited" as const, blocked_by: ["reminder"] };
+
+let rollouts: AppRollout[] = [
+  counted({
+    id: "rollout-1",
+    app: "field/desk",
+    to_version: "1.1.0",
+    status: "waiting",
+    started_by: "u1",
+    started_at: "2026-12-28T08:30:00Z",
+    steps: [
+      rolloutStep("north-workshop", "done"),
+      rolloutStep("south-workshop", "failed", edited),
+      rolloutStep("west-garage", "planned"),
+      rolloutStep("harbour-studio", "planned"),
+      rolloutStep("east-bakery", "skipped", { code: "setting_invalid" }),
+    ],
+  }),
+];
+
+/** A customer moved: its version is the run's. */
+function arrive(step: AppRolloutStep, version: string): AppRolloutStep {
+  const found = installations.find((i) => i.slug === step.installation);
+  if (found) Object.assign(found, { version, available_version: version === "1.1.0" ? null : "1.1.0" });
+  return { ...step, status: "done" };
+}
+
+/** The next moment of a run under way: the one updating arrives, the next one begins. */
+function further(rollout: AppRollout): AppRollout {
+  if (rollout.status !== "planned" && rollout.status !== "running") return rollout;
+  let began = false;
+  const steps = rollout.steps.map((step) => {
+    if (step.status === "running") return arrive(step, rollout.to_version);
+    if (step.status === "planned" && !began) {
+      began = true;
+      return { ...step, status: "running" as const };
+    }
+    return step;
+  });
+  const left = steps.some((s) => s.status === "running" || s.status === "planned");
+  return counted({ ...rollout, steps, status: left ? "running" : "done" });
+}
+
+function startRollout(body: AppRolloutStart): AppRollout {
+  const asked = installations.filter(
+    (i) => i.version !== body.version && (body.installations?.includes(i.slug) ?? true),
+  );
+  const steps = asked.map((i) => {
+    const step = rolloutStep(i.slug, "planned", { from_version: i.version });
+    if (i.slug === "south-workshop" && body.version === "1.1.0") return { ...step, status: "failed" as const, ...edited };
+    if (!body.dry_run) return step;
+    return {
+      ...step,
+      changes: ["The workflow “reminder” changes.", "The screen “Today” changes."],
+      ...(i.slug === "west-garage" ? { missing: [{ code: "setting" as const, says: "", name: "signature" }] } : {}),
+    };
+  });
+  const rollout = counted({
+    id: body.dry_run ? null : `rollout-${rollouts.length + 1}`,
+    dry_run: body.dry_run ?? false,
+    app: body.app,
+    to_version: body.version,
+    status: "planned",
+    started_by: body.dry_run ? null : "u1",
+    started_at: body.dry_run ? null : new Date().toISOString(),
+    steps,
+  });
+  if (!body.dry_run) rollouts = [rollout, ...rollouts];
+  return rollout;
+}
+
+function rolloutRoute(method: string, id: string | undefined, part: string | undefined, body: unknown): unknown {
+  if (!id) {
+    if (method === "POST") return startRollout(body as AppRolloutStart);
+    return { items: rollouts, meta: { has_more: false, next_cursor: null } };
+  }
+  const at = rollouts.findIndex((r) => r.id === id);
+  const found = rollouts[at];
+  if (!found) throw refuse(404, "Not found");
+  if (part === "control") {
+    const { action } = body as AppRolloutControl;
+    rollouts[at] = { ...found, status: action === "stop" ? "stopped" : "running" };
+  } else {
+    rollouts[at] = further(found);
+  }
+  return rollouts[at];
+}
 
 const people: AppPeople = {
   people: [{ id: "grant-1", email: "owner@example.org", display_name: "Camille Martin", role: "owner", since: "2026-12-02T08:00:00Z", last_seen_at: "2026-12-28T08:00:00Z" }],
@@ -335,8 +452,9 @@ const invited = (slug: string, email: string, role: string) => ({
 
 export async function mockOrgAppApi<T>(method: string, path: string, body: unknown): Promise<T> {
   const [bare = "", search = ""] = path.split("?");
-  const [, root = "", slug, part] = /^\/orgs\/[^/]+\/(apps|app-catalogue)(?:\/([^/]+))?(?:\/([^/]+))?/.exec(bare) ?? [];
+  const [, root = "", slug, part] = /^\/orgs\/[^/]+\/(apps|app-catalogue|app-rollouts)(?:\/([^/]+))?(?:\/([^/]+))?/.exec(bare) ?? [];
   const answer = (value: unknown) => structuredClone(value) as T;
+  if (root === "app-rollouts") return answer(rolloutRoute(method, slug, part, body));
   if (root === "app-catalogue")
     return answer({
       items: [
@@ -345,7 +463,7 @@ export async function mockOrgAppApi<T>(method: string, path: string, body: unkno
           app: "desk",
           display: "Field desk",
           description: "Reminders, requests and quotes on a phone.",
-          version: "1.0.0",
+          version: "1.1.0",
           settings: { type: "object", required: ["signature"], properties: { signature: { type: "string", title: "Signature of the messages" } } },
           roles: [{ name: "owner", display: "Owner of the business" }, { name: "staff", display: "Staff" }],
           needs: {},
@@ -370,7 +488,12 @@ export async function mockOrgAppApi<T>(method: string, path: string, body: unkno
     const items = installations.filter(
       (i) => i.customer.toLowerCase().includes(q) && (!said.get("status") || i.status === said.get("status")),
     );
-    return answer({ items, meta: { has_more: false, next_cursor: null }, versions: [{ app: "field/desk", version: "1.0.0", installations: installations.length }] });
+    const versions = [...new Set(installations.map((i) => i.version))].sort().map((version) => ({
+      app: "field/desk",
+      version,
+      installations: installations.filter((i) => i.version === version).length,
+    }));
+    return answer({ items, meta: { has_more: false, next_cursor: null }, versions });
   }
   const found = installations.find((i) => i.slug === slug);
   if (!found) throw refuse(404, "Not found");

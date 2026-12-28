@@ -635,7 +635,13 @@ export function adminTrail(
       { href: section.href, label: section.label },
       {
         label:
-          below[0] === "new" ? t("appsAdmin.addCustomer") : <span data-verbatim>{decodeURIComponent(below.at(-1)!)}</span>,
+          below[0] === "new" ? (
+            t("appsAdmin.addCustomer")
+          ) : below[0] === "updates" ? (
+            t("appsRollouts.title")
+          ) : (
+            <span data-verbatim>{decodeURIComponent(below.at(-1)!)}</span>
+          ),
       },
     ];
   // A section's list has its creation page and its rows' pages below it (ADR 0265).

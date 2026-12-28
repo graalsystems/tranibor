@@ -7,6 +7,7 @@ const PAGES = [
   { path: "/admin/apps", ready: "North workshop" },
   { path: "/admin/apps/new", ready: "Create the customer" },
   { path: "/admin/apps/customers/south-workshop", ready: "Remove this customer" },
+  { path: "/admin/apps/updates", ready: "Waiting for you" },
 ];
 
 for (const width of [390, 1280]) {
