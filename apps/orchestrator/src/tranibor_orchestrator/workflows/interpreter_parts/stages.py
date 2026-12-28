@@ -13,7 +13,7 @@ from temporalio import workflow
 from temporalio.exceptions import ActivityError
 
 from ..places import ENDED_ALREADY, prepared_with_a_place
-from ..scheduling import execute_on_its_queue
+from ..scheduling import execute_on_its_queue, where_it_waits
 
 with workflow.unsafe.imports_passed_through():
     from tranibor_contracts import StageResult, StageStatus
@@ -59,6 +59,7 @@ from ..interpreter import (
 )
 from .base import InterpreterBase
 from .helpers import DEFAULT_RETRY, NO_RETRY, POLL_RETRY, InterpreterInput
+from .outage import FOLLOWED_WITHIN
 
 #: What `_not_an_attempt` answers for a run its stage decides on.
 GOES_ON = object()
@@ -118,7 +119,8 @@ class StagesMixin(InterpreterBase):
         resumed = await self._resume_suspension(params, key)
         queued_at_start = False
         if resumed is not None:
-            run_id, budget = resumed
+            run_id, started = resumed
+            budget = started["budget"]
             self.current_run = run_id
             # It was suspended because its executor can: asked again, it is suspended again.
             capabilities = ["resume", "suspend"]
@@ -176,6 +178,11 @@ class StagesMixin(InterpreterBase):
             if queued_at_start and workflow.patched(AWAIT_RUN_COVERS_ITS_QUEUE)
             else 0
         )
+        # Apart from the activities that prepare and start the other runs, where its start says so (ADR 0371).
+        # A wait nobody takes there, after a rollback, comes back to `executor` (`_call`).
+        waits_on = where_it_waits(started)
+        if waits_on:
+            waits_on["schedule_to_start_timeout"] = FOLLOWED_WITHIN
         awaited = await self._call(
             stage_activities.await_run,
             {
@@ -189,6 +196,7 @@ class StagesMixin(InterpreterBase):
             schedule_to_close_timeout=timedelta(minutes=int(budget["max_minutes"]) + 90 + queue_minutes),
             heartbeat_timeout=timedelta(minutes=5),
             retry_policy=POLL_RETRY,
+            **waits_on,
         )
         # A recorded activity result: read whatever extensions are installed (ADR 0098 §4), so a history
         # holding a plugin's finding type replays without the plugin.

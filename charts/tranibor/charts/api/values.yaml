@@ -163,6 +163,12 @@ mcpCatalogue:
     enabled: false
     url: https://github.com/graalsystems/tranibor/releases/download/catalogue-feed/mcp-catalogue.tar.gz
     publicKey: ""
+# The documentation of the other products this deployment runs (ADR 0150): an id, and the address where the
+# installed product publishes that of its own version (`product-documentation/1`), for instance
+# `{warehouse: "https://warehouse.example.com/documentation.json"}`. Each API replica reads it at start and
+# every quarter of an hour, and keeps it in memory; Ask and the MCP door search it for EVERY organisation. When
+# `egressHosts` is set, the hosts are added to it. Empty: the platform's own documentation alone.
+productDocs: {}
 # What the API's ExternalSecret (`global.externalSecrets.enabled`) lists beyond the structural keys.
 # `sessionSecretPrevious: true` adds `session-secret-previous` (the verification-only key of a session
 # secret rotation, `TRANIBOR_SESSION_SECRET_PREVIOUS`). Set it only when the vault holds the property:

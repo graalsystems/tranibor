@@ -4554,6 +4554,13 @@ curl -X POST $API/projects/acme:hr/actions/<id>/decision -d '{"decision": "appro
   an organisation administrator included — gets `403`. The validator refuses any other template, and
   a field `metadata.inputs` does not declare. Keep a literal prefix (`owners-`): the field then only
   chooses among the groups the organisation named that way, and the rank is still asked.
+- **When what it was proposed for is over**: an action still waiting can no longer be approved once its
+  project is archived or its work item ended without success (stopped, abandoned, declined). The approval
+  answers `409` with the reason, a rejection is still taken, and the action leaves the inboxes (`GET
+  /me/pending`, `GET /orgs/{org}/actions?status=pending_approval`, the MCP door). A work item that ends
+  rejects the actions that waited for it, in the platform's name, with an `action.end` line in the audit log;
+  archiving a project changes no action. On a work item that ended with success, only the actions of its
+  transitions are over: one an agent proposed through a tool may still be approved after the delivery.
 - **Running**: the approval starts `ActionWorkflow` (`action-<id>`) once it is committed, and
   answers at once. If Temporal was unreachable at that moment, the action stays `approved` and every
   API replica starts it again within about a minute; a workflow started for an action that is not
@@ -4715,7 +4722,8 @@ transitions:
   `user_exchange` and not `service`) is called as the person whose approval releases the action
   ([ADR 0385](adr/0385-an-action-on-a-service-that-answers-a-person-only-is-made-as-its-approver.md)). The
   action's page says so before the decision; without a connected account the approval is refused
-  (`409 account_not_connected`) with where to connect it, and nothing is decided. A person decides such an action
+  (`409 account_not_connected`) and nothing is decided: `accounts` names every account to connect, each with a
+  link that comes back to the action once the account is connected. A person decides such an action
   even when the operation is `allowed`.
 - **What follows.** The transition passes when its action **succeeded** (`action_succeeded`, an
   implicit guarantee). Rejected, it follows `on_reject` when there is one; failed — compensated —,
@@ -5101,7 +5109,7 @@ Do not read `unknown` as zero. `people_partial` marks the month in which the rec
 
 ### Work items on a schedule
 
-With `tracker: internal`, a project can open work items by itself (S38-11):
+A project can open work items by itself (S38-11):
 
 ```yaml
 schedules:
@@ -5110,6 +5118,9 @@ schedules:
     title: Weekly campaign
     fields: { symbols: [SPY.US, QQQ.US], start: "2018-01-01", oos_start: "2024-01-01", end: "{window}" }
     workflow: campaign           # optional; the project's routing otherwise
+    labels: [research]           # optional, beside `schedule:weekly`; `agent-ready` is refused
+    body: "Campaign of {window}" # optional, Markdown
+    skip_while_open: true        # optional: nothing new while the last one is still open
 ```
 
 The reconciliation pass opens the work item of the current window, keyed by the window
@@ -5117,9 +5128,17 @@ The reconciliation pass opens the work item of the current window, keyed by the 
 open nothing more. `{window}` in a text field becomes the window's date. A window missed by more than an
 hour — the workers were down — is skipped, not run late, and the project's received events say so (`missed`,
 with the latest window skipped), for a schedule that has fired at least once. Cron expressions are read in
-UTC: a schedule has no time zone, so a local hour moves with daylight saving time. With an external tracker, or with the reconciliation loop off
+UTC: a schedule has no time zone, so a local hour moves with daylight saving time. With the reconciliation loop off
 (`reconcile_interval_seconds: 0`), nothing fires. Fields the workflow refuses are logged and the
 pass reports the schedule under `refused`; the other schedules still fire.
+
+With an external tracker (GitHub, Jira, GitLab, a plugin's) the issue is created there, through the project's own
+tracker connector, and the work item carries the issue's key; no other credential is needed. The window is kept on
+the project's received events. If the tracker never confirms the creation (a timeout, a 5xx), the event is
+`schedule.filing` and says to look in the tracker: the window is not opened twice, so open the work item by hand if
+the issue is not there. A clear refusal (a wrong token, a refused field) is tried again until the hour ends.
+With `skip_while_open`, a window that finds an earlier work item of the schedule still open is recorded
+`already_open` and opens nothing.
 
 ### Who is responsible for a new work item
 

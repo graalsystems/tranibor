@@ -11,6 +11,7 @@ tests' invented supplier, declared `user_consent` and nothing else; the source r
 from __future__ import annotations
 
 from typing import Any
+from urllib.parse import urlencode
 
 import pytest
 from httpx import ASGITransport, AsyncClient
@@ -103,7 +104,11 @@ async def test_the_call_goes_out_with_the_approver_s_token_once_their_account_is
     assert refused.status_code == 409, refused.text
     problem = refused.json()
     assert problem["code"] == "account_not_connected" and problem["connector"] == "fournisseur"
-    assert problem["connect_url"].endswith("/me/connected-accounts/fournisseur/connect?org=northwind")
+    assert problem["connect_url"].endswith(
+        "/me/connected-accounts/fournisseur/connect?"
+        + urlencode({"org": "northwind", "return": f"/p/{project['slug']}/actions/{action['id']}"})
+    ), "the link comes back to the action (#3919)"
+    assert problem["accounts"] == [{"connector": "fournisseur", "connect_url": problem["connect_url"]}]
     still = (await client.get(f"/api/v1/projects/{project['id']}/actions/{action['id']}")).json()
     assert still["status"] == "pending_approval" and still["decisions"] == [], "nothing was decided"
 
@@ -145,6 +150,45 @@ async def test_an_account_whose_token_has_ended_is_asked_for_again_before_the_ap
     await _consent(client, provider, [])
     approved = await client.post(decision, json={"decision": "approve"})
     assert approved.status_code == 200, approved.text
+
+
+async def test_every_missing_account_is_named_at_once(
+    client: AsyncClient,
+    project: dict[str, Any],
+    app: Any,
+    provider: FakeOAuthProvider,
+    source: Any,
+    sealed_store: None,
+) -> None:
+    """Two services to connect cost one refusal, not one each; a connected one is not asked again (#3919)."""
+    from sqlalchemy import update
+    from tranibor_api.db.models import Action
+    from tranibor_api.db.session import session_scope
+
+    await _declared(client, provider)
+    config = _consent_config() | {"identity_modes": ["user_consent"]}
+    second = {"name": "transporteur", "type": "mcp", "config": config}
+    assert (await client.post(f"{ORG}/connectors", json=second)).status_code == 201
+    action = await _proposed(client, app, project["id"])
+    async with session_scope() as session:
+        both = [
+            {"effect": "connector.call", "with": CALL | {"connector": n}}
+            for n in ("fournisseur", "transporteur")
+        ]
+        await session.execute(update(Action).where(Action.id == action["id"]).values(effects=both))
+    decision = f"/api/v1/projects/{project['id']}/actions/{action['id']}/decision"
+
+    refused = (await client.post(decision, json={"decision": "approve"})).json()
+    assert refused["code"] == "account_not_connected"
+    assert [account["connector"] for account in refused["accounts"]] == ["fournisseur", "transporteur"]
+    back = urlencode({"return": f"/p/{project['slug']}/actions/{action['id']}"})
+    for account in refused["accounts"]:
+        assert account["connect_url"].endswith(back) and account["connect_url"] in refused["detail"]
+    assert refused["connector"] == "fournisseur", "the first, for a client that reads one"
+
+    await _consent(client, provider, [])
+    again = (await client.post(decision, json={"decision": "approve"})).json()
+    assert [account["connector"] for account in again["accounts"]] == ["transporteur"]
 
 
 async def test_a_rejection_and_a_first_approval_of_two_need_no_account(

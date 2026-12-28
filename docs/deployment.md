@@ -3109,6 +3109,42 @@ The API serves it as `docs_url` in `GET /edition`, without its trailing slash; t
 page's path to it (`/integrate/a2a`, `/cli/install`…). A value that is not an `http(s)` address is
 ignored and the public site is used.
 
+## The documentation of the deployment's other products
+
+Ask and the MCP door answer from the documentation of the version of Tranibor that runs
+([ADR 0150](adr/0150-the-instance-serves-its-own-documentation-over-mcp.md)). A product installed beside it that
+publishes its own is read the same way:
+
+```yaml
+tranibor-api:
+  productDocs:
+    warehouse: https://warehouse.example.com/documentation.json   # an id, and the address of the file
+```
+
+**Every organisation of the deployment reads it**: name only a documentation everyone may read. Each API replica reads
+the address at start and every fifteen minutes (`TRANIBOR_PRODUCT_DOCS_REFRESH_S`, 60 at least) and keeps the pages in
+memory; nothing is written to the database. A product that is updated is followed within that time. When it does not
+answer, or answers something else, what was read stays and the API logs `product_docs.unreachable` or
+`product_docs.refused` with the reason; a redirect is not followed. Open the host in the API's network policy; when
+`egressHosts` is set, it is added to it. Outside the chart, the setting is `TRANIBOR_PRODUCT_DOCS`, a JSON object.
+
+The file is JSON, at most 10 MB:
+
+```json
+{
+  "format": "product-documentation/1",
+  "title": "Acme Warehouse",
+  "url": "https://docs.example.com/warehouse",
+  "revision": "a digest or a version: it changes with the pages",
+  "pages": [{ "path": "guides/first-job.md", "markdown": "# A first job\n..." }],
+  "names": { "language": "French", "names": { "New connection": ["..."] } }
+}
+```
+
+`url` is where the same pages are public (`<url>/guides/first-job`), for the links of an answer. The pages are searched by
+words, in English. `names` is optional: what the product's console shows, in another language, where the pages put an
+English name in bold.
+
 ## Plugins
 
 A plugin packages agents, skills, templates, evals, procedures and MCP servers in one signed format
@@ -5925,8 +5961,8 @@ What the chart does for a multi-node installation, and the knobs behind it:
 | A serious environment must not run on bench dependencies | the chart **refuses to render** in `staging` and `prod` when any `embedded` dependency, `devSecrets`, `devLogin`, `demoFakes`, the fakes (`global.fakes`) or fakes handed to every run (`tranibor-orchestrator.runner.env.TRANIBOR_FAKES`) is on, and names the value; the API, the outposts' door, the workers and the runner refuse to start on `TRANIBOR_FAKES` there too (S80-03) | `templates/guard.yaml`, `tranibor_core/production.py` |
 | A worker must not stay attached to a dead node | tolerations of 20 s instead of Kubernetes' 300 s | `tranibor-orchestrator.unreachableTolerationSeconds` |
 | A release must not stall the runs in flight | a worker told to stop takes no more work, lets its activities finish for 20 s, then cancels them, and Temporal hands them to another worker at once. A worker killed without a word is only noticed at an activity's heartbeat or time limit (5 min for the wait of a run) | `orchestrator.terminationGracePeriodSeconds` (45), above `TRANIBOR_WORKER_GRACEFUL_SHUTDOWN_S` (20) |
-| A worker pod's load is bounded, and the bound is yours to set | the Temporal worker's slots, as `TRANIBOR_WORKER_MAX_CONCURRENT_ACTIVITIES` / `_WORKFLOW_TASKS` / `_LOCAL_ACTIVITIES` and `TRANIBOR_WORKER_MAX_CACHED_WORKFLOWS`. Defaults 20 / 100 / 100 / 1000, the values the worker always had. An executor activity holds a run's stage for its whole length, so `activities` × executor replicas bounds the simultaneous runs (20 × 2 = 40 by default). A pod's activities share its database pool (`global.database.pool`, 10 + 5): when they outnumber it, they wait up to `TRANIBOR_WORKER_DB_POOL_TIMEOUT_S` (120 s, bounded by each activity's own deadline) for a connection, where they used to fail after the API's 10 s (#2331), and the pod's start logs `worker.activities_outnumber_connections` with both numbers | `tranibor-orchestrator.concurrency.{activities,workflowTasks,localActivities,cachedWorkflows}`, overridden per queue by `queues[].concurrency` |
-| A run's outcome must reach its work item within seconds, not at the executor's next poll | `await_run` asks the executor how the run stands every `heartbeat_seconds` (60 s), and between two of those asks it reads the run's row every `TRANIBOR_RUN_RESULT_POLL_SECONDS` (1 s by default; `0` turns the read off): the runner posts its result before its pod ends, so the outcome is applied within about a second of the post. The run's diff is collected beside its spend and outcome, not after them. What remains is the settling activities themselves, most of them on the `tracker` queue's worker: measured on 2026-12-17, that worker (500m, one replica, beside the trackers' reconciliation loops) was CPU-throttled in 80 to 92 % of its scheduling periods, and its activities spent most of their time before their first call to the forge. Give it the CPU of the other queues when the settling lags ([ADR 0328](adr/0328-a-run-s-end-is-read-from-its-result-not-from-the-executor-s-poll.md)) | `TRANIBOR_RUN_RESULT_POLL_SECONDS` in the workers' environment (no chart value: the default serves); `tranibor-orchestrator.queues[name=tracker].resources` |
+| A worker pod's load is bounded, and the bound is yours to set | the Temporal worker's slots, as `TRANIBOR_WORKER_MAX_CONCURRENT_ACTIVITIES` / `_WORKFLOW_TASKS` / `_LOCAL_ACTIVITIES` and `TRANIBOR_WORKER_MAX_CACHED_WORKFLOWS`. Defaults 20 / 100 / 100 / 1000, the values the worker always had. The runs an `executor` pod follows, waiting or at work, have a bound of their own, `TRANIBOR_WORKER_MAX_CONCURRENT_WAITS` (200): times the executor replicas, it bounds the simultaneous runs (200 × 2 = 400 by default), and they take no slot of the activities that prepare, start, stop and close runs ([ADR 0371](adr/0371-a-run-that-waits-should-not-hold-a-slot-of-the-runs-that-work.md)). The pod serves their queue, `executor-wait`, beside `executor`: nothing to declare. Rolled back to a release before that queue, a run in flight is followed again after about ten minutes (0.34.8), or fails (0.34.7 and before: let the runs end first). A pod's activities share its database pool (`global.database.pool`, 10 + 5): when they outnumber it, they wait up to `TRANIBOR_WORKER_DB_POOL_TIMEOUT_S` (120 s, bounded by each activity's own deadline) for a connection, where they used to fail after the API's 10 s (#2331), and the pod's start logs `worker.activities_outnumber_connections` with both numbers | `tranibor-orchestrator.concurrency.{activities,waits,workflowTasks,localActivities,cachedWorkflows}`, overridden per queue by `queues[].concurrency` |
+| A run's outcome must reach its work item within seconds, not at the executor's next poll | `await_run` asks the executor how the run stands every `heartbeat_seconds` (60 s), and between two of those asks it reads the run's row every `TRANIBOR_RUN_RESULT_POLL_SECONDS` (1 s by default; `0` turns the read off; 5 s while the run is still in the queue): the runner posts its result before its pod ends, so the outcome is applied within about a second of the post. The run's diff is collected beside its spend and outcome, not after them. What remains is the settling activities themselves, most of them on the `tracker` queue's worker: measured on 2026-12-17, that worker (500m, one replica, beside the trackers' reconciliation loops) was CPU-throttled in 80 to 92 % of its scheduling periods, and its activities spent most of their time before their first call to the forge. Give it the CPU of the other queues when the settling lags ([ADR 0328](adr/0328-a-run-s-end-is-read-from-its-result-not-from-the-executor-s-poll.md)) | `TRANIBOR_RUN_RESULT_POLL_SECONDS` in the workers' environment (no chart value: the default serves); `tranibor-orchestrator.queues[name=tracker].resources` |
 | An agent must not reach the Internet except where the policy says | in **per-project runner namespaces** the provisioning deploys a **Squid proxy per project** with the policy's `allow_domains` (project-level, host-level, no per-agent wall), and every agent pod gets `HTTPS_PROXY` pointing to it. No allowed domain, no proxy, no door. In the **release namespace** (the `agent_sandbox` executor) the chart's **`choregos-egress`** proxy is per run: it knows which run is calling, applies the agent ∩ project ∩ organisation network, and reports every decision ([ADR 0070](adr/0070-network-access-is-bounded-and-enforced-per-run.md)) | `policy.sandbox.network.allow_domains`, `tranibor-orchestrator.runner.egressProxy` (empty on a bench), `runner.egressImage` to pin by digest; `global.egress.*` for `choregos-egress` |
 | Temporal must be restorable | it holds the position of every ticket in flight; `docs/runbooks/temporal-backup.md` says what to copy and how to reconcile afterwards | — |
 

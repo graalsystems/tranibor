@@ -14,6 +14,7 @@ from tranibor_api.services import (
     ForgeAssignees,
     WorkItemBirth,
     came_back_since,
+    ended_actions,
     new_human_request,
     new_work_item,
     offer_tracker_assignee,
@@ -660,6 +661,7 @@ async def close_out(payload: dict[str, Any]) -> dict[str, Any]:
         item.pending_migration = None
         await record_terminal_outcome(session, item.id, outcome)
         await _close_open_requests(session, item)
+        await ended_actions.end_with_the_work_item(session, bundle.project, item, outcome)
         # A child work item (S38-12) tells its parent once it is closed, after the commit below.
         settled = parent_of(item)
         await persist_event(

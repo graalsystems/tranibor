@@ -8,7 +8,7 @@ that the list never offers what the decision would refuse:
   `item:decide`, the request addressed to them or their groups, never an administrator's override).
 - `governed_action`: an action `pending_approval` of a project they read, that they may approve: the rule's
   rank, its group, its separation of duties (`_one_of_its_approvers`, the very check `decide` applies), and
-  not one they have already decided.
+  not one they have already decided, nor one whose work item or project is over (`ended_actions`).
 - `conversation_action` and `launch`: the writes and the workflow starts an assistant proposed in THEIR
   conversations (`ConversationAction.kind`), `proposed`, not decided and not expired.
 
@@ -36,6 +36,7 @@ from . import event_proposals
 from .action_preview import summary_phrase_of
 from .conversation_actions import awaits_the_person, confirm_url
 from .decision_drafts import own_requests
+from .ended_actions import ended_ids
 from .spaces import listed
 
 #: How many of each kind are read before the merge. The organisation and the project are applied IN the
@@ -124,6 +125,8 @@ async def governed_actions(
     found: list[PendingItem] = []
     me = principal.email.lower()
     rows = [(a, p, o) for a, p, o in read if principal.can(Permission.PROJECT_READ, o, p.slug)]
+    over = await ended_ids(session, [a for a, _, _ in rows])  # its work item or its project is over (S100-17)
+    rows = [row for row in rows if row[0].id not in over]
     # Their work items in one query, and whether the caller reads each, once per organisation (#2285).
     wanted = sorted({action.work_item_id for action, _, _ in rows if action.work_item_id})
     items: dict[str, WorkItem] = {}

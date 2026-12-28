@@ -42,6 +42,18 @@ async def test_a_planned_effect_is_replaced_where_it_stands(planned: list[dict[s
     assert summary == "two calls"
 
 
+async def test_a_planned_call_leaves_as_the_plan_wrote_it(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A plan writes what it read from a system: `{{ }}` in it is text."""
+    call = {"effect": "connector.call", "with": {"connector": "c", "arguments": {"name": "{{ 1 + 1 }}"}}}
+
+    async def plan(_ctx: Any, _params: dict[str, Any]) -> Plan:
+        return Plan(effects=[call])
+
+    monkeypatch.setitem(planned_effects._PLANNERS, "test.read", plan)
+    [found], _ = await _expanded({"effect": "test.read"})
+    assert effects.sent_with(found, {"params": {}, "effects": []}) == call["with"]
+
+
 async def test_what_no_action_can_hold_is_refused(planned: list[dict[str, Any]]) -> None:
     for spec, why in (
         ({"effect": "test.plan", "with": {"names": []}}, "nothing to do"),

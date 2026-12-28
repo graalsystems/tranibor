@@ -25,6 +25,7 @@ from tranibor_testkit.interpreter import scripted, start, ticket, wait_state, wa
 from .conftest import Fixture, recording_history, refine_result
 from .kits.agent_places import Organisations, _ends, _item, _prepare, _run, limited_organisations
 from .kits.stopped_run import stop_as_the_api_does
+from .kits.waiting_runs import scheduled_on
 
 pytestmark = pytest.mark.asyncio
 
@@ -167,7 +168,7 @@ def _stubs(asked: dict[str, list[Any]], waits: int, *, ended: bool = False) -> l
     return [
         stub("prepare_stage", prepare),
         stub("ask_for_a_place", ask),
-        stub("start_run", {"run_id": "r1", "capabilities": []}),
+        stub("start_run", {"run_id": "r1", "capabilities": [], "wait_queue": "executor-wait"}),
         stub("await_run", {"status": "finished", "result": {"status": "done", "summary": "sorted"}}),
         stub("collect_spend", {"cost_usd": 0.12}),
         stub("record_run_outcome", {"recorded": True}),
@@ -203,6 +204,7 @@ async def test_a_trial_waits_for_its_place(temporal_env: Any) -> None:
     assert result["status"] == "done" and result["budget_usd"] == 0.3
     assert asked["prepare_stage"][0] == asked["prepare_stage"][1], "the same run, the same attempt"
     assert len(asked["ask_for_a_place"]) == 4 and len(asked["start_run"]) == 1
+    assert scheduled_on(history, "await_run") == ["executor-wait"], "apart from the starts (ADR 0371)"
     await _replays(history, "agent-trial-waits-for-a-place-S110-10")
 
 
@@ -218,6 +220,7 @@ async def test_an_eval_case_waits_for_its_place(temporal_env: Any) -> None:
     result, history = await _play(temporal_env, "EvalMatrix", MATRIX, _stubs(asked, 2))
     assert [case["ok"] for case in result["results"][0]["outcomes"]] == [True]
     assert len(asked["start_run"]) == 1 and len(asked["ask_for_a_place"]) == 3
+    assert scheduled_on(history, "await_run") == ["executor-wait"], "apart from the starts (ADR 0371)"
     await _replays(history, "evals-wait-for-a-place-S110-10")
 
 

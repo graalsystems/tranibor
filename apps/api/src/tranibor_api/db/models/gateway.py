@@ -8,12 +8,15 @@ from typing import Any
 
 from sqlalchemy import (
     Boolean,
+    CheckConstraint,
     DateTime,
     Float,
     ForeignKey,
+    Index,
     String,
     Text,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -86,3 +89,58 @@ class ModelCatalogueRow(Base, PkMixin, TimestampMixin):
     missing_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     notes: Mapped[str] = mapped_column(Text, default="")
     updated_by: Mapped[str | None] = mapped_column(String(200), nullable=True)
+
+
+class ModelCatalogueGrantRow(Base, PkMixin):
+    """A model of the catalogue granted to one project (ADR 0384): an entry that is not enabled is usable
+    in the projects that hold a grant for it, and nowhere else. Written by `services.model_grants` only."""
+
+    __tablename__ = "model_catalogue_grants"
+    __table_args__ = (
+        UniqueConstraint("entry_id", "project_id", name="uq_model_catalogue_grants_entry_project"),
+    )
+
+    org_id: Mapped[str] = mapped_column(ForeignKey("organizations.id", ondelete="CASCADE"), index=True)
+    entry_id: Mapped[str] = mapped_column(ForeignKey("model_catalogue.id", ondelete="CASCADE"), index=True)
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    granted_by: Mapped[str] = mapped_column(String(320))
+    granted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    #: The request whose approval wrote the grant; null: an administrator edited the list.
+    request_id: Mapped[str | None] = mapped_column(
+        ForeignKey("model_requests.id", ondelete="SET NULL"), nullable=True
+    )
+
+
+class ModelRequestRow(Base, PkMixin, TimestampMixin):
+    """A member's request for a model in a project (ADR 0384): `pending`, then `approved`, `refused` or
+    `withdrawn`, once. One pending request per entry and project."""
+
+    __tablename__ = "model_requests"
+    __table_args__ = (
+        CheckConstraint("status IN ('pending', 'approved', 'refused', 'withdrawn')", name="status"),
+        CheckConstraint("decision_scope IN ('project', 'organisation')", name="decision_scope"),
+        Index("ix_model_requests_org_id_status", "org_id", "status"),
+        Index(
+            "uq_model_requests_pending",
+            "entry_id",
+            "project_id",
+            unique=True,
+            postgresql_where=text("status = 'pending'"),
+            sqlite_where=text("status = 'pending'"),
+        ),
+    )
+
+    org_id: Mapped[str] = mapped_column(ForeignKey("organizations.id", ondelete="CASCADE"))
+    entry_id: Mapped[str] = mapped_column(ForeignKey("model_catalogue.id", ondelete="CASCADE"), index=True)
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    #: The email of the person who asks.
+    requested_by: Mapped[str] = mapped_column(String(320))
+    reason: Mapped[str] = mapped_column(String(500))
+    status: Mapped[str] = mapped_column(String(16), default="pending")
+    #: In `report` and `off`, the sentence `enforce` would have refused the request with.
+    data_warning: Mapped[str | None] = mapped_column(Text, nullable=True)
+    decided_by: Mapped[str | None] = mapped_column(String(320), nullable=True)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    decision_reason: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    #: `project` (a grant) or `organisation` (the entry enabled), on an approved request.
+    decision_scope: Mapped[str | None] = mapped_column(String(16), nullable=True)

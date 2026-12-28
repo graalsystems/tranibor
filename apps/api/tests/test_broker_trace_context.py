@@ -189,6 +189,8 @@ async def test_a_governed_write_carries_the_trace_and_a_key_stable_across_retrie
         action = Action(
             id="a-trace", project_id=project["id"], kind="x", title="t", status="approved", run_id=RUN
         )
+        action.effects = [{"effect": "connector.call", "with": params}]
+        action.decisions = [{"by": "ops@northwind.dev", "decision": "approve"}]
         for _ in range(2):  # the same effect, delivered twice
             await _connector_call(EffectContext(session, action, stored, key="a-trace:0"), dict(params))
         await _connector_call(EffectContext(session, action, stored, key="a-trace:1"), dict(params))

@@ -11,6 +11,9 @@
   `version_ready_of` tells an artifact's owner that a later version waits for them to publish it
   (`artifact_version_ready`, ADR 0335), or that a scheduled run of their automation wrote one (ADR 0356 §6),
   readers or not: its line names the output and version numbers.
+- **`promotion_notice_of`** tells whoever decides a personal agent's promotion that it waits for them, and its
+  owner that it was accepted or refused (ADR 0348 §13): a fixed line, never the agent's description, the
+  owner's message or the refusal's reason, which are read behind the link.
 - **`tell_the_step`** tells the person a step names and, when its group may answer it, each member of that
   group who may decide it (ADR 0246, amendment of 2026-12-24).
 - **`deliver_due`** is the API loop's: it claims the rows due (`FOR UPDATE SKIP LOCKED`), closes `moot` the
@@ -117,6 +120,13 @@ RUN_STALE: Final = "run_stale"
 #: A work item of the person stopped on an error and will not move until it is restarted. Its reference
 #: is the work item's id and the interpreter's run, so each stop is told once.
 WORK_STOPPED: Final = "work_stopped"
+#: A personal agent's owner asks for its promotion: whoever decides it is told it waits for them; once it
+#: is accepted or refused, its owner is told (S105-20, ADR 0348 §13). Their reference is the request's id,
+#: so each request tells each person once.
+AGENT_PROMOTION_ASKED: Final = "agent_promotion_asked"
+AGENT_PROMOTION_ACCEPTED: Final = "agent_promotion_accepted"
+AGENT_PROMOTION_REFUSED: Final = "agent_promotion_refused"
+PROMOTION_KINDS: Final = (AGENT_PROMOTION_ASKED, AGENT_PROMOTION_ACCEPTED, AGENT_PROMOTION_REFUSED)
 SEVERAL: Final = "several"
 KINDS: Final = (
     HUMAN_STEP,
@@ -128,6 +138,7 @@ KINDS: Final = (
     CODE_SESSION_EXPIRED,
     RUN_STALE,
     WORK_STOPPED,
+    *PROMOTION_KINDS,
 )
 
 TITLES: Final = {
@@ -146,6 +157,9 @@ TITLES: Final = {
     CODE_SESSION_EXPIRED: "Your code session ended",
     RUN_STALE: "A run in your space was stopped",
     WORK_STOPPED: "Your work stopped on an error",
+    AGENT_PROMOTION_ASKED: "An agent's promotion waits for your decision",
+    AGENT_PROMOTION_ACCEPTED: "Your agent's promotion was accepted",
+    AGENT_PROMOTION_REFUSED: "Your agent's promotion was refused",
     SEVERAL: "Several things are waiting for you",
 }
 #: The line of an `artifact_shared` notice: the same for every artifact, since nothing of it is said.
@@ -160,6 +174,13 @@ AUTOMATION_LINES: Final = {
     AUTOMATION_SUSPENDED: "Nothing runs on its schedule. Open it in the console to read why.",
     AUTOMATION_RESUMED: "Its schedule goes on as you set it. Open it in the console to check it.",
     AUTOMATION_AGREEMENT_ENDING: "Renew it in the console to keep its scheduled runs going.",
+}
+#: The lines of a promotion's notices: fixed, since the owner's message and the refusal's reason are read on
+#: the agent's page, behind the link, by whoever may read them.
+PROMOTION_LINES: Final = {
+    AGENT_PROMOTION_ASKED: "Open it in the console to read the agent, then accept or refuse it.",
+    AGENT_PROMOTION_ACCEPTED: "Open it in the console to see where it is shared now.",
+    AGENT_PROMOTION_REFUSED: "Open it in the console to read why.",
 }
 
 #: The installation's own channel; a connector's name holds no underscore, so none can take it.
@@ -261,6 +282,23 @@ def automation_notice_of(kind: str, *, url: str, refs: dict[str, str]) -> dict[s
     if kind not in AUTOMATION_LINES:
         raise ValueError(f"`{kind}` is not an automation's notice")
     return {"kind": kind, "title": TITLES[kind], "line": AUTOMATION_LINES[kind], "url": url, "refs": refs}
+
+
+def promotion_notice_of(kind: str, *, url: str, request_id: str) -> dict[str, Any]:
+    """The words of a personal agent's promotion notice (S105-20, ADR 0348 §13): the closed title, a fixed
+    line and a link to the agent's promotion card. It takes no content: neither the agent's name or
+    description, the owner's message nor the refusal's reason have a parameter here. `refs` holds the
+    request's id, which the delivery reads to ask whether it still waits for the person
+    (`agent_promotions.still_told`)."""
+    if kind not in PROMOTION_LINES:
+        raise ValueError(f"`{kind}` is not a promotion's notice")
+    return {
+        "kind": kind,
+        "title": TITLES[kind],
+        "line": PROMOTION_LINES[kind],
+        "url": url,
+        "refs": {"promotion_id": request_id},
+    }
 
 
 def code_session_expired_of(*, url: str, project_slug: str, tracker_key: str | None) -> dict[str, Any]:
@@ -719,6 +757,10 @@ async def _still_waits(session: AsyncSession, notice: PersonalNotice, user: User
         return await _batch_waits(session, str(refs.get("batch_id") or ""), user)
     if notice.kind == AUTOMATION_AGREEMENT_ENDING:
         return await _agreement_still_ends(session, str(refs.get("delegation_id") or ""), user)
+    if notice.kind in PROMOTION_KINDS:
+        from .agent_promotions import still_told
+
+        return await still_told(session, notice.kind, str(refs.get("promotion_id") or ""), user)
     request_id = refs.get("request_id")
     if not request_id:
         return True

@@ -32,7 +32,7 @@ import json
 import secrets
 import time
 from dataclasses import dataclass
-from datetime import UTC, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any, Final
 from urllib.parse import quote_plus, urlencode, urlparse
 
@@ -228,6 +228,13 @@ def _access_ended(row: ConnectedAccount) -> bool:
     return ends - ACCESS_MARGIN <= utcnow()
 
 
+def ends_at(row: ConnectedAccount) -> datetime | None:
+    """When the person has to connect again: the end of an access token kept for a source that renews none.
+    None for a source that renews: `expires_at` is then the end of one access token, an hour away and of no
+    concern to the person."""
+    return row.expires_at if holds_an_access_token(row) else None
+
+
 async def take_sealed_token(session: AsyncSession, org_id: str, row: ConnectedAccount) -> str | None:
     """The account's sealed token, deleted from the store: what ends a connection, whoever ends it."""
     store = get_secret_store()
@@ -268,10 +275,15 @@ def _lasting_access(body: dict[str, Any]) -> str | None:
     return access if seconds >= LASTING_ACCESS_S else None
 
 
-def connect_url(org_slug: str, connector: str, settings: Settings | None = None) -> str:
-    """The console's page that starts the consent: what `account_not_connected` hands the person."""
+def connect_url(
+    org_slug: str, connector: str, settings: Settings | None = None, *, back: str | None = None
+) -> str:
+    """The console's page that starts the consent: what `account_not_connected` hands the person. `back` is
+    the console path that asked for the account: the page keeps it in the person's own tab, checks it is a
+    path of the console and returns there once the account is connected. The API never redirects to it."""
     base = (settings or get_settings()).public_url.rstrip("/")
-    return f"{base}/me/connected-accounts/{connector}/connect?{urlencode({'org': org_slug})}"
+    query = {"org": org_slug} | ({"return": back} if back else {})
+    return f"{base}/me/connected-accounts/{connector}/connect?{urlencode(query)}"
 
 
 def redirect_uri(settings: Settings | None = None) -> str:
@@ -466,6 +478,8 @@ async def complete(
     store = get_secret_store()
     if not store.available():
         raise conflict("no secrets key is configured: the source's token cannot be sealed")
+    # The former token is forgotten here and not revoked at the source: a source may end the whole grant with
+    # one of its tokens (RFC 7009 §2.1), the connection made a moment ago included (ADR 0388 point 4).
     await store.put(session, organisation.id, secret_name, kept, principal.user_id)
     await store.delete(session, organisation.id, other)  # a former connection of the other kind
     granted = _granted(body.get("scope"), declared.scopes)

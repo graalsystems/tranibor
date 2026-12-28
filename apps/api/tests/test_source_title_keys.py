@@ -12,7 +12,7 @@ import re
 
 import pytest
 from tranibor_api.services.conversation_platform_reads import SOURCE_PHRASES, _list_title, _run_title
-from tranibor_api.services.conversation_steps import DOCS_PAGE
+from tranibor_api.services.conversation_steps import DOCS_PAGE, PRODUCT_DOCS_PAGE
 
 from .kits.web_catalogues import catalogue as _catalogue
 
@@ -51,6 +51,7 @@ def _emitted() -> list[tuple[str, dict[str, str]]]:
         out.append((titled[0], titled[1]))
     out.append(("ask.source.code_read", {"repository": "billing", "path": "api/app.py"}))
     out.append((DOCS_PAGE, {"title": "Workflows", "version": "1.2.3"}))
+    out.append((PRODUCT_DOCS_PAGE, {"title": "Tables", "product": "Acme Warehouse"}))
     for repository in ("ask.source.code_searched", "ask.source.code_listed"):  # `_numbered_code`
         out.append((repository, {"repository": "northwind/billing"}))
     for structured in ({"stage": "triage", "status": "succeeded"}, {"status": "failed"}, {}):

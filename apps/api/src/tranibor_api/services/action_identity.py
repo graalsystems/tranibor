@@ -7,8 +7,8 @@ action, never under another identity:
 
 - **`person_only`**: which connectors these are;
 - **`called_as_the_approver`**: those an action calls, which its page names before the decision;
-- **`refuse_without_an_account`**: the releasing approval is refused, with where to connect, when the approver
-  has no account there: the action stays pending instead of failing after the decision;
+- **`refuse_without_an_account`**: the releasing approval is refused, with where to connect each account the
+  approver lacks and the way back to the action: it stays pending instead of failing after the decision;
 - **`acting_of_approver`**: the identity its effects are played under, read again at each call.
 """
 
@@ -57,19 +57,17 @@ def person_only(connector: OrgConnector) -> bool:
 async def called_as_the_approver(
     session: AsyncSession, org_id: str, effects: list[dict[str, Any]], params: dict[str, Any]
 ) -> list[OrgConnector]:
-    """The person-only connectors these effects and their compensations call, by name. A connector named by an
-    earlier effect's result is not known yet and is left out: its call is judged when it is made."""
-    from ..effects import EffectRefused, render
+    """The person-only connectors these effects and their compensations call, by name.
 
-    names: set[str] = set()
-    for spec in [*effects, *(dict(e["compensate"]) for e in effects if e.get("compensate"))]:
-        if spec.get("effect") != "connector.call":
-            continue
-        named = (spec.get("with") or {}).get("connector", "")
-        try:
-            names.add(str(render(named, {"params": params, "effects": []})))
-        except EffectRefused:
-            continue
+    A call whose connector is not known before it leaves is refused when it is proposed
+    (`action_gate.target`): there is none to name here."""
+    from .action_gate import calls_of, target
+
+    names = {
+        named[0]
+        for call, written in calls_of(effects)
+        if (named := target(call, params, written=written)) is not None
+    }
     if not names:
         return []
     rows = await session.execute(
@@ -84,23 +82,34 @@ async def refuse_without_an_account(
     session: AsyncSession,
     project: Project,
     user_id: str,
+    action_id: str,
     effects: list[dict[str, Any]],
     params: dict[str, Any],
 ) -> None:
     """409 `account_not_connected` when the person about to release the action has no usable account at a
-    connector it calls as them. An exchanged identity is drawn at the call: nothing to check before it."""
+    connector it calls as them. Every missing account is named at once (`accounts`), each link coming back to
+    the action. An exchanged identity is drawn at the call: nothing to check before it."""
+    missing: list[str] = []
     for connector in await called_as_the_approver(session, project.org_id, effects, params):
         if not supports_identity(connector, USER_CONSENT):
             continue
         if await account_state(session, project.org_id, user_id, connector) == CONNECTED:
             continue
-        org = await session.get(Organization, project.org_id)
-        url = connect_url(org.slug if org is not None else "", connector.name)
-        raise conflict(
-            f"approving this action calls `{connector.name}` as you, and your account there is not "
-            f"connected: open {url}, then approve. Nothing was decided.",
-            extra={"code": NOT_CONNECTED, "connector": connector.name, "connect_url": url},
-        )
+        missing.append(connector.name)
+    if not missing:
+        return
+    org = await session.get(Organization, project.org_id)
+    slug = org.slug if org is not None else ""
+    back = f"/p/{project.slug}/actions/{action_id}"
+    accounts = [{"connector": name, "connect_url": connect_url(slug, name, back=back)} for name in missing]
+    raise conflict(
+        "approving this action calls "
+        + ", ".join(f"`{name}`" for name in missing)
+        + " as you, and you have no account connected there: open "
+        + " and ".join(account["connect_url"] for account in accounts)
+        + ", then approve. Nothing was decided.",
+        extra={"code": NOT_CONNECTED, **accounts[0], "accounts": accounts},
+    )
 
 
 def releasing_approver(action: Action) -> str | None:

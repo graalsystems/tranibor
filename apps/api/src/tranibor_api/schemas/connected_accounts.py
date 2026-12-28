@@ -19,6 +19,8 @@ class ConnectedAccountDto(Dto):
     #: `connected`, or `reconnect` once the source stopped honouring the consent.
     status: Literal["connected", "reconnect"]
     expires_at: datetime | None = None
+    #: When the person has to connect again: only for a source that does not renew its token (ADR 0388).
+    ends_at: datetime | None = None
     last_used_at: datetime | None = None
     created_at: datetime
 

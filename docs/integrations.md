@@ -77,6 +77,11 @@ should call `docs_search`, then `docs_read`. The pages are in English and matche
 client for English keywords whatever the language of the question. A discussion with Ask reads the same pages, in
 smaller parts.
 
+The same two tools read the documentation of the **other products the deployment runs**, when its operator names them
+([`tranibor-api.productDocs`](deployment.md#the-documentation-of-the-deployments-other-products)): a search then gives
+the best pages of each documentation under its own name (`product` keeps to one), and a page of a product is named
+`<id>:<slug>`. Every organisation of the deployment reads them.
+
 **The organisation's knowledge, with your rights** ([ADR 0291](adr/0291-knowledge-at-scale-an-external-index-and-per-document-permissions.md)).
 `knowledge_search` and `knowledge_read` let your own Claude read what you may read in the console's
 *Knowledge*: the bases you see there (a restricted base needs your grant), searched by the same index,
@@ -578,7 +583,7 @@ platform's per-operation policy and approvals; it does not invoke the Rovo agent
 ```bash
 curl -X POST $API/orgs/acme/connectors -d '{"kind": "mcp", "name": "rovo", "type": "mcp",
   "config": {"url": "https://mcp.atlassian.com/v2/mcp", "auth_scheme": "basic",
-             "username": "choregos-bot@example.com"},
+             "username": "tranibor-bot@example.com"},
   "secret_refs": {"token": "env:CONNECTOR_ROVO_API_TOKEN"}}'
 ```
 
@@ -797,7 +802,7 @@ What Rovo exposes, and what it does not (checked on 2026-10-15):
 - **Authentication is OAuth 2.0 authorization code with PKCE and Dynamic Client Registration, and
   nothing else**: no API token, no service account. The agent therefore acts **as the Atlassian user
   who authorised it**, within that user's permissions. Use a dedicated account (for example
-  `choregos-bot@your-domain`) licensed for Rovo, with exactly the Jira and Confluence access the agent
+  `tranibor-bot@your-domain`) licensed for Rovo, with exactly the Jira and Confluence access the agent
   should have.
 - No cost or token figure comes back; Rovo usage counts against the Atlassian subscription.
 

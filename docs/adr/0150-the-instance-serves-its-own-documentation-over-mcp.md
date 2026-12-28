@@ -102,3 +102,27 @@ So the tool asks for English keywords whatever the language of the question: the
 translator, and no index, model or translated copy of the pages is added. The questions were written by models, not
 by members; the choice is to be measured again on real ones. A caller that is no model, sending a question as typed,
 is not served well by this search.
+
+## Amendment, 2026-12-27: the other products of the deployment are read too (S63-185)
+
+A deployment runs the platform beside other products, and its people ask one assistant about all of them. A
+knowledge base per organisation was the wrong place for a product's documentation: it belongs to one organisation,
+each one copies it, it is written to PostgreSQL, and a git source follows a branch, not the version installed.
+
+1. **The product publishes the documentation of its own version**, in one JSON file at an address of its own
+   (`product-documentation/1`: `title`, `url`, `revision`, `pages`, and optionally the console's `names` in another
+   language). What is read is then what runs, with nothing to keep in step.
+2. **The operator names it, for the whole deployment**: `TRANIBOR_PRODUCT_DOCS` (the chart's
+   `tranibor-api.productDocs`), an id and an address. Every organisation reads it, through the same two tools. It is
+   not a setting of an organisation: only name a documentation everyone may read.
+3. **Each API replica reads the file** at start and every fifteen minutes, and keeps the pages in memory with an
+   index of their own. Nothing is written to the database. A file that is refused or does not come leaves what was
+   served; before a first one, the search says that this documentation could not be read.
+4. **Two documentations are never ranked together**: the weight of a word is its own index's. A search gives the
+   best pages of each, under its name, or of one (`product`). A page of a product is `<id>:<slug>`.
+5. **Tranibor names no product** (ADR 0079): the title comes from the file. Without the setting, the tools are
+   described and answer as before.
+
+Discarded: *the pages baked in this image* (they would be those of another product's version, chosen when this one was
+built); *the product's own MCP server as a connector* (one per organisation, with its rights and its approval, for
+pages that are public).

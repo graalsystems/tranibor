@@ -21,7 +21,8 @@ import re
 from collections import Counter
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from pathlib import Path
+from pathlib import Path, PurePath
+from typing import Any
 
 from tranibor_core.publishing import PUBLISHING
 
@@ -177,7 +178,7 @@ def _sections(markdown: str) -> list[Section]:
     return sections
 
 
-def slug_of(relative: Path) -> tuple[str, bool]:
+def slug_of(relative: PurePath) -> tuple[str, bool]:
     """The public slug of a file under `docs/site/`, and whether it is a folder's index page.
 
     Docusaurus strips number prefixes (`01-concepts/` → `concepts/`) and serves `index.md`,
@@ -195,10 +196,21 @@ def _page(path: Path, relative: Path) -> Page | None:
         stat = path.stat()
         if stat.st_size > MAX_PAGE_BYTES:
             return None
-        text = path.read_text(encoding="utf-8").replace("\r\n", "\n")
+        text = path.read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError):
         return None
-    meta, markdown = _split_front_matter(text)
+    modified = datetime.fromtimestamp(stat.st_mtime, UTC).isoformat(timespec="seconds")
+    return page_of(relative, text, modified)
+
+
+def is_page(relative: PurePath) -> bool:
+    """A Markdown file whose name, and whose folders' names, do not start with `_` (partials) or `.`."""
+    return relative.name.endswith(_EXTENSIONS) and not any(p.startswith((".", "_")) for p in relative.parts)
+
+
+def page_of(relative: PurePath, text: str, modified: str = "") -> Page:
+    """The page a Markdown file makes: `relative` is its place in the documentation, which gives its slug."""
+    meta, markdown = _split_front_matter(text.replace("\r\n", "\n"))
     slug, is_index = slug_of(relative)
     sections = _sections(markdown)
     title = meta.get("title") or next((s.title for s in sections if s.level == 1), "")
@@ -216,7 +228,7 @@ def _page(path: Path, relative: Path) -> Page | None:
         body_terms=body_terms,
         title_terms=frozenset(terms(f"{title} {slug.replace('/', ' ')}")),
         length=sum(body_terms.values()),
-        modified=datetime.fromtimestamp(stat.st_mtime, UTC).isoformat(timespec="seconds"),
+        modified=modified,
     )
 
 
@@ -245,13 +257,20 @@ class ConsoleNames:
         return f"[Names on a console in {self.language}: {'; '.join(said)}]" if said else ""
 
 
-def _console_names(root: Path) -> ConsoleNames:
+def console_names(read: Any) -> ConsoleNames:
+    """`{"language": …, "names": {name: [names]}}`, or nothing when it is not that."""
     try:
-        read = json.loads((root / CONSOLE_NAMES).read_text(encoding="utf-8"))
         return ConsoleNames(
             str(read["language"]), {str(k): [str(v) for v in vs] for k, vs in read["names"].items()}
         )
-    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+    except (KeyError, TypeError, AttributeError):
+        return ConsoleNames()
+
+
+def _console_names(root: Path) -> ConsoleNames:
+    try:
+        return console_names(json.loads((root / CONSOLE_NAMES).read_text(encoding="utf-8")))
+    except (OSError, ValueError):
         return ConsoleNames()
 
 

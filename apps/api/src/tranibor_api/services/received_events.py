@@ -130,9 +130,11 @@ def record_firing(  # noqa: PLR0913 - one row, field by field, keyword-only
     summary: str,
     item_id: str | None = None,
     item_key: str | None = None,
+    row_id: str | None = None,
 ) -> None:
     """The row itself, for a door that has no `InboundEvent` (a trigger, a schedule, S56-01). The
-    caller builds `summary` from what it decided — never from the payload's free text."""
+    caller builds `summary` from what it decided — never from the payload's free text. `row_id`: an id the
+    caller derives, when the row is also its claim on what it is about to do (a schedule's window)."""
     if outcome not in OUTCOMES:
         raise ValueError(f"unknown outcome `{outcome}`")
     session.add(
@@ -147,5 +149,6 @@ def record_firing(  # noqa: PLR0913 - one row, field by field, keyword-only
             outcome=outcome,
             summary=_short(summary, 300),
             received_at=utcnow(),
+            **({"id": row_id} if row_id else {}),
         )
     )

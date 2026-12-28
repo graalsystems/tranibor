@@ -233,11 +233,16 @@ def _named(spec: dict[str, Any]) -> str:
     return str(spec.get("effect"))
 
 
+def _is_template(text: str) -> bool:
+    """What `effects.render` fills in; it leaves any other string as it is."""
+    return "{{" in text or "{%" in text
+
+
 def _text(
     template: str, params: dict[str, Any], results: list[dict[str, Any] | None], names: list[str]
 ) -> str:
     """The text that leaves, or the template itself when nothing says for certain which it is."""
-    if "{{" not in template and "{%" not in template:
+    if not _is_template(template):
         return template
 
     def stand_in(position: int, path: str) -> str | None:
@@ -268,10 +273,38 @@ def _text(
         return template
 
 
+def cites_a_result(value: Any) -> bool:
+    """Whether a value reads what an effect returned (`effects`, or `result` in a compensation), so that
+    nobody can tell it before that effect ran. A template that does not parse is refused when rendered."""
+    if isinstance(value, dict):
+        return any(cites_a_result(v) for v in value.values())
+    if isinstance(value, list):
+        return any(cites_a_result(v) for v in value)
+    if not isinstance(value, str) or not _is_template(value):
+        return False
+    try:
+        tree = _Certain().parse(value)
+    except TemplateError:
+        return False
+    return any(name.name in {"effects", "result", "self"} for name in tree.find_all(nodes.Name))
+
+
+def certain_text(template: str, params: dict[str, Any]) -> str | None:
+    """What a string gives whatever the effects return, or None when that is not certain."""
+    if not _is_template(template):
+        return template
+    if cites_a_result(template):
+        return None
+    text = _text(template, params, [], [])
+    return None if text == template else text
+
+
 def sent_by(
     effects: Sequence[dict[str, Any]], params: dict[str, Any], journal: Sequence[ActionEffect]
 ) -> list[dict[str, Any]]:
     """The `with` of each effect as it leaves, in the order of `effects`."""
+    from ..effects import is_as_written
+
     returned = {e.position: dict(e.result or {}) for e in journal if e.status in RAN}
     results = [returned.get(n) for n in range(len(effects))]
     names = [_named(spec) for spec in effects]
@@ -285,4 +318,7 @@ def sent_by(
             return [filled(v, position) for v in value]
         return value
 
-    return [filled(dict(spec.get("with") or {}), n) for n, spec in enumerate(effects)]
+    return [
+        dict(spec.get("with") or {}) if is_as_written(spec) else filled(dict(spec.get("with") or {}), n)
+        for n, spec in enumerate(effects)
+    ]

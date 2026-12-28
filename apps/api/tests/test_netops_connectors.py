@@ -149,6 +149,7 @@ async def _approve(action_id: str) -> None:
         action = await session.get(Action, action_id)
         assert action is not None
         action.status = "approved"
+        action.decisions = [{"by": "ops@northwind.dev", "decision": "approve"}]
 
 
 async def test_a_pfsense_write_is_approved_by_a_person_always(

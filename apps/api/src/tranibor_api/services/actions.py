@@ -40,8 +40,11 @@ from ..freshness import authentication_age, require_fresh_authentication
 from ..personal_installation import decided_alone, decides_alone, require_fresh_alone, the_sole_member
 from ..rbac import rank_of
 from ..schemas.actions import ActionCreate, ActionDto, ActionEffectDto, ActionSettlementBody, ApprovalSpec
+from .action_gate import target, why_open
 from .action_identity import called_as_the_approver, refuse_without_an_account
 from .action_outputs import outputs_for
+from .action_sends import cites_a_result
+from .ended_actions import ended_reason
 from .events import persist_event
 from .human_groups import groups_for_org
 from .spaces import UNDECIDABLE_IN_SPACE, capabilities
@@ -83,24 +86,39 @@ async def action_policy(
     """The strictest of the policies that its effects, and their compensations, demand for THIS
     project (ADR 0034), and what imposes it. `forbidden` refuses the action; `approval` asks for a
     person; `allowed`: the organisation's policy is enough."""
-    from ..effects import EffectRefused, effect_policy, render
+    from ..effects import EffectRefused, effect_policy, is_as_written, render
     from .connectors import RANK, policy_for_call, why_forbidden
 
     worst, reasons = "allowed", []
     refused: list[str] = []
     as_a_person = {c.name for c in await called_as_the_approver(session, project.org_id, effects, params)}
-    for spec in [*effects, *(dict(e["compensate"]) for e in effects if e.get("compensate"))]:
+    compensations = [(dict(e["compensate"]), False) for e in effects if e.get("compensate")]
+    for spec, written in [*((e, is_as_written(e)) for e in effects), *compensations]:
         name = str(spec.get("effect"))
         why: dict[str, str] | None = None
         cause: str | None = None
         if name == "connector.call":
+            declared = dict(spec.get("with") or {})
+            named = target(declared, params, written=written)
+            if named is None:
+                # Nobody could read which call they approve, and the call would be refused when it leaves.
+                asked = f"{declared.get('connector')}/{declared.get('operation')}"
+                refused.append(f"{asked}: forbidden ({why_open(declared)})")
+                worst = "forbidden"
+                continue
+            connector, operation = named
             try:
-                call = render(dict(spec.get("with") or {}), {"params": params, "effects": []})
-                connector, operation = str(call.get("connector", "")), str(call.get("operation", ""))
+                call = declared if written else render(declared, {"params": params, "effects": []})
             except EffectRefused:
-                # The connector is deduced from a previous effect: we do not know yet which one,
-                # a person decides.
-                connector, operation, policy = "?", "?", "approval"
+                call = None
+            if call is None or (not written and cites_a_result(declared.get("arguments"))):
+                # An argument waits for what an earlier effect returns: a person decides, unless the project
+                # forbids the operation whatever its arguments.
+                policy, _none = await policy_for_call(session, project, connector, operation, None)
+                if policy == "forbidden":
+                    cause = await why_forbidden(session, project, connector, operation)
+                else:
+                    policy = "approval"
             else:
                 # The rendered arguments decide too (ADR 0250 §4): a transition that pays 5,000 waits for a
                 # person as an agent's call would.
@@ -187,13 +205,15 @@ async def propose(  # noqa: PLR0913 - a proposal is these facts, keyword-only pa
     run_id: str | None = None,
     action_id: str | None = None,
     decided_by: Decider = "approvers",
+    as_written: bool = False,
 ) -> Action:
     """Record an action awaiting a decision; its effects must be declared, and none may call what
     this project forbids itself: a doomed action is not presented. Nor is one a person must decide in a
     space whose rule its owner can never meet (`undecidable_in_space`). `decided_by` says who decides it: the
     rule's approvers; the policy when every operation it calls is allowed, else the approvers; or the caller,
-    who approves it at once (a batch its owner confirmed)."""
-    from ..effects import EffectRefused, declared_effects
+    who approves it at once (a batch its owner confirmed). `as_written`: the effects are data, the call an
+    agent wrote, and leave as they are judged here (`broker.tool_action` alone says so)."""
+    from ..effects import AS_WRITTEN, EffectRefused, declared_effects
     from ..planned_effects import expand, is_planned, justified
 
     known = declared_effects()
@@ -204,6 +224,8 @@ async def propose(  # noqa: PLR0913 - a proposal is these facts, keyword-only pa
     if unknown:
         raise unprocessable(f"unknown effects: {', '.join(unknown)} (known: {', '.join(sorted(known))})")
     effects = [e.model_dump(by_alias=True, exclude_none=True) for e in body.effects]
+    if as_written:
+        effects = [{**e, AS_WRITTEN: True} for e in effects]
     justification = body.justification
     if any(is_planned(name) for name in named):
         # What a planned effect comes down to is read now, so the person approves what will run (ADR 0302).
@@ -689,6 +711,8 @@ async def decide(
     met_alone = await _one_of_its_approvers(
         session, project, org_slug, action, principal, "deciding", "decide"
     )
+    if decision == "approve" and (over := await ended_reason(session, action)):
+        raise conflict(f"this action can no longer be approved: {over}. Nothing was sent; you may reject it")
     standing = since_the_last_change(action.decisions or [])
     if any(d.get("by", "").lower() == principal.email.lower() for d in standing):
         raise conflict("you have already decided this action")
@@ -740,6 +764,7 @@ async def decide(
             session,
             project,
             principal.user_id,
+            action.id,
             values.get("effects", action.effects or []),
             values.get("params", action.params or {}),
         )

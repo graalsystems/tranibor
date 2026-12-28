@@ -21,6 +21,7 @@ from ..rbac import Permission
 from ..schemas import PageMeta
 from ..schemas.actions import ActionCreate, ActionDecisionBody, ActionDto, ActionPage, ActionSettlementBody
 from ..services import actions as service
+from ..services.ended_actions import ended_ids
 
 router = APIRouter(tags=["actions"])
 
@@ -92,6 +93,9 @@ async def list_org_actions(
     if status_:
         query = query.where(Action.status == status_)
     rows, meta = await keyset_page(session, query, sort=Action.created_at, tiebreak=Action.id, page=page)
+    if status_ == "pending_approval":  # the inbox: not what an ended work item or project left (S100-17)
+        over = await ended_ids(session, rows)
+        rows = [a for a in rows if a.id not in over]
     return ActionPage(items=[await service.dto(session, a, in_list=True) for a in rows], meta=meta)
 
 
