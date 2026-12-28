@@ -42,16 +42,19 @@ async def _other_owner(client: AsyncClient, project: dict[str, Any]) -> None:
     await project_only(client, "owner@northwind.dev")
 
 
-async def _sealed(prefix: str) -> list[str]:
+async def _sealed(org_id: str, prefix: str) -> list[str]:
+    """One organisation's sealed names: the store in memory outlives a test, and so do its other names."""
     from tranibor_api.db.models import OrgSecret
     from tranibor_api.db.session import session_scope
     from tranibor_api.secret_store import FakeSecretStore, get_secret_store
 
     store = get_secret_store()
     async with session_scope(orgs="*") as session:
-        names = set((await session.execute(select(OrgSecret.name))).scalars())
+        names = set(
+            (await session.execute(select(OrgSecret.name).where(OrgSecret.org_id == org_id))).scalars()
+        )
     if isinstance(store, FakeSecretStore):
-        names |= {name for _org, name in store.values}
+        names |= {name for org, name in store.values if org == org_id}
     return sorted(n for n in names if n.startswith(prefix))
 
 
@@ -111,7 +114,7 @@ async def test_a_reserved_plugin_instance_goes_whole_with_its_project(
                 secret_ref=f"store:user/{person.id}/consent/acme-hello",
             )
         )  # fmt: skip
-    assert await _sealed("connector/acme-hello/")
+    assert await _sealed(instance.org_id, "connector/acme-hello/")
     workload = instance.plugin_server["object"]
     assert workload in str(kube.objects["deployments"])
 
@@ -120,7 +123,7 @@ async def test_a_reserved_plugin_instance_goes_whole_with_its_project(
     assert erased["connectors"] == ["acme-hello"]
     assert await _count(OrgConnector, OrgConnector.name == "acme-hello") == 0
     assert await _count(ConnectedAccount) == 0
-    assert await _sealed("connector/acme-hello/") == []
+    assert await _sealed(instance.org_id, "connector/acme-hello/") == []
     assert workload not in str(kube.objects.get("deployments"))
     assert await _count(OrgConnector, OrgConnector.name == "hello") == 1, "the default instance stays"
 
