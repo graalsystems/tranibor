@@ -153,13 +153,20 @@ async def latest(session: AsyncSession, item: WorkItem) -> list[WorkItemMessage]
 async def last_id(session: AsyncSession, item: WorkItem) -> str | None:
     """The message recorded last, whenever it says it was sent: what a card that was read before it
     arrived did not show."""
-    found = await session.execute(
-        select(WorkItemMessage.id)
-        .where(WorkItemMessage.work_item_id == item.id)
-        .order_by(WorkItemMessage.created_at.desc(), WorkItemMessage.id.desc())
-        .limit(1)
+    return (await last_ids(session, [item.id])).get(item.id)
+
+
+async def last_ids(session: AsyncSession, item_ids: Sequence[str]) -> dict[str, str]:
+    """`last_id` of several work items in one query; an item with no message is not in the answer."""
+    newest = (WorkItemMessage.created_at.desc(), WorkItemMessage.id.desc())
+    place = func.row_number().over(partition_by=WorkItemMessage.work_item_id, order_by=newest)
+    ranked = (
+        select(WorkItemMessage.work_item_id, WorkItemMessage.id, place.label("place"))
+        .where(WorkItemMessage.work_item_id.in_(item_ids))
+        .subquery()
     )
-    return found.scalar_one_or_none()
+    found = await session.execute(select(ranked.c.work_item_id, ranked.c.id).where(ranked.c.place == 1))
+    return {str(item_id): str(message_id) for item_id, message_id in found.all()}
 
 
 def with_messages(body: str, rows: Sequence[WorkItemMessage]) -> str:

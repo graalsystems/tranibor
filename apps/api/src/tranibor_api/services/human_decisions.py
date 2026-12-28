@@ -249,7 +249,7 @@ async def _who_answers(
     assignee = await assignee_of_the_request(session, item, request_row)
     after_sla = sla_passed(request_row)
     if answers_for is not None:
-        _require_answers_for(principal, assignee, answers_for, project, after_sla=after_sla)
+        require_answers_for(principal, assignee, answers_for, project, after_sla=after_sla)
         return assignee, []
     verdict, met_alone = await step_verdict(
         session, principal, org_slug, project.org_id, assignee, after_sla=after_sla
@@ -274,7 +274,7 @@ async def _who_answers(
     return assignee, met_alone
 
 
-def _require_answers_for(
+def require_answers_for(
     principal: Principal,
     assignee: StepAssignee | None,
     answers_for: frozenset[str],
