@@ -12,7 +12,7 @@ from sqlalchemy import create_engine, inspect, text
 from tranibor_api.config import get_settings
 
 API = pathlib.Path(__file__).resolve().parents[1]
-BEFORE = "3c7a9e51d2b8"
+BEFORE = "8d2f4a6c1b90"
 AFTER = "b6d3f8a1c472"
 TABLES = {"model_requests", "model_catalogue_grants"}
 

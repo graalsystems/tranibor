@@ -9,7 +9,7 @@ forced RLS on the organisation. No row exists before this revision, so nothing c
 downgrade drops the two tables and the grants and requests with them.
 
 Revision ID: b6d3f8a1c472
-Revises: 3c7a9e51d2b8
+Revises: 8d2f4a6c1b90
 Create Date: 2026-12-25 15:00:00+00:00
 """
 
@@ -21,7 +21,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "b6d3f8a1c472"
-down_revision: str | None = "3c7a9e51d2b8"
+down_revision: str | None = "8d2f4a6c1b90"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
