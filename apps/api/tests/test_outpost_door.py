@@ -53,6 +53,20 @@ def quick_looks(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(rendezvous, "LOOK_S", (0.02, 0.05))
 
 
+#: How long a test waits for a poll that must end. It proves nothing: it only stops a test that hangs.
+HANGS_AFTER_S = 60
+
+
+@pytest.fixture
+def endless_wait(quick_looks: None, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A poll whose wait never ends by itself: its clock stands still. What ends it is then what the test
+    does (a call placed, a client gone, a slot taken, a key revoked), however slow the machine. Told apart
+    by the time it took instead, the two were confused on a loaded runner."""
+    from tranibor_api.outposts import door as door_module
+
+    monkeypatch.setattr(door_module, "_now", lambda: 1000.0)
+
+
 def _settings() -> Any:
     from tranibor_api.config import get_settings
 
@@ -1101,20 +1115,19 @@ async def test_a_poll_with_nothing_to_hand_over_answers_at_the_end_of_its_wait(
 
 
 async def test_a_waiting_poll_answers_as_soon_as_a_call_is_placed(
-    client: AsyncClient, daemon: Daemon, quick_looks: None
+    client: AsyncClient, daemon: Daemon, endless_wait: None
 ) -> None:
     waiting = asyncio.create_task(daemon.calls(client, wait_s=20))
     await _poll_waits(daemon)
     await asyncio.sleep(0.2)
     assert not waiting.done()
-    started = time.monotonic()
     placed = await daemon_kit.place()
-    (call,) = await asyncio.wait_for(waiting, timeout=5)
-    assert call["id"] == placed.id and time.monotonic() - started < 5
+    (call,) = await asyncio.wait_for(waiting, timeout=HANGS_AFTER_S)
+    assert call["id"] == placed.id
 
 
 async def test_a_second_concurrent_poll_is_a_conflict_and_raises_an_alert(
-    client: AsyncClient, daemon: Daemon, quick_looks: None
+    client: AsyncClient, daemon: Daemon, endless_wait: None
 ) -> None:
     """One poll per instance at a time: two holders of one key is what a stolen key looks like."""
     from tranibor_api.metrics import refresh
@@ -1145,7 +1158,7 @@ async def test_a_second_concurrent_poll_is_a_conflict_and_raises_an_alert(
     assert len(await kit.audit_rows(POLL_CONFLICT)) == 1
     # The poll that waits is not disturbed: it is handed the next call, and then the slot is free.
     placed = await daemon_kit.place()
-    answered = await asyncio.wait_for(first, timeout=5)
+    answered = await asyncio.wait_for(first, timeout=HANGS_AFTER_S)
     assert [call["id"] for call in answered.json()["calls"]] == [placed.id]
     assert (await daemon.poll(client)).status_code == 200
     # A minute later a conflict is an alert again.
@@ -1161,7 +1174,7 @@ async def test_a_second_concurrent_poll_is_a_conflict_and_raises_an_alert(
 
 
 async def test_the_slot_is_given_back_when_the_client_goes_away(
-    app: Any, client: AsyncClient, daemon: Daemon, quick_looks: None
+    app: Any, client: AsyncClient, daemon: Daemon, endless_wait: None
 ) -> None:
     """A daemon that restarts must not meet 25 seconds of conflict from its own dead poll."""
     body = compact(daemon.poll_body(wait_s=25))
@@ -1170,10 +1183,9 @@ async def test_the_slot_is_given_back_when_the_client_goes_away(
     waiting = asyncio.create_task(_raw_post(app, POLL, [body], headers, gone))
     await _poll_waits(daemon)
     refused(await daemon.poll(client), "poll_conflict", 409)
-    started = time.monotonic()
     gone.set()
-    await asyncio.wait_for(waiting, timeout=5)
-    assert time.monotonic() - started < 5, "the poll ends when its client is gone, not 25 seconds later"
+    # The poll ends because its client is gone: its wait does not end.
+    await asyncio.wait_for(waiting, timeout=HANGS_AFTER_S)
     assert (await daemon_kit.instance_row(str(daemon.instance_id))).poll_holder is None
     assert (await daemon.poll(client)).status_code == 200
 
@@ -1231,7 +1243,7 @@ async def test_a_slot_nobody_gave_back_lapses_by_itself(client: AsyncClient, dae
 
 
 async def test_a_poll_that_overstayed_its_slot_hands_nothing_over(
-    client: AsyncClient, daemon: Daemon, quick_looks: None
+    client: AsyncClient, daemon: Daemon, endless_wait: None
 ) -> None:
     """A slot lapses, and another poll takes it: the poll that held it finds the row is no longer its
     own at its next look, and ends with nothing rather than claim beside the other."""
@@ -1240,7 +1252,7 @@ async def test_a_poll_that_overstayed_its_slot_hands_nothing_over(
     waiting = asyncio.create_task(daemon.poll(client, wait_s=20))
     await _poll_waits(daemon)
     await daemon_kit.change(OutpostInstance, str(daemon.instance_id), poll_holder="another-poll")
-    response = await asyncio.wait_for(waiting, timeout=5)
+    response = await asyncio.wait_for(waiting, timeout=HANGS_AFTER_S)
     placed = await daemon_kit.place()
     assert response.status_code == 200 and response.json()["calls"] == []
     row = await daemon_kit.instance_row(str(daemon.instance_id))
@@ -1264,12 +1276,12 @@ async def test_a_poll_closes_what_ran_out_of_time_at_its_outpost(client: AsyncCl
 
 
 async def test_a_poll_whose_instance_is_revoked_while_it_waits_ends_refused(
-    client: AsyncClient, daemon: Daemon, quick_looks: None
+    client: AsyncClient, daemon: Daemon, endless_wait: None
 ) -> None:
     waiting = asyncio.create_task(daemon.poll(client, wait_s=20))
     await _poll_waits(daemon)
     assert (await client.post(f"{kit.BASE}/{SLUG}/instances/{daemon.instance_id}/revoke")).status_code == 200
-    refused(await asyncio.wait_for(waiting, timeout=5), "instance_revoked", 403)
+    refused(await asyncio.wait_for(waiting, timeout=HANGS_AFTER_S), "instance_revoked", 403)
 
 
 # ───────────────────────── answer, refuse ─────────────────────────
