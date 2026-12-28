@@ -210,13 +210,34 @@ async def _model_of(session: AsyncSession, organisation: Organization, project: 
     return model
 
 
+async def _class_refusal(
+    session: AsyncSession, organisation: Organization, project: Project, model: str, *, app: str | None = None
+) -> str | None:
+    """Why the data of this project may not reach `model` (ADR 0351), or None. `app`: who asks for it; without
+    one, a screen wants to know whether to offer it, and nothing is recorded."""
+    return await data_class_refusal(
+        session,
+        organisation,
+        model_name=model,
+        provider_model=await provider_model_of(session, organisation.id, model),
+        reach=project_reach(organisation, project),
+        where={
+            "site": "app.transcription",
+            "project": project.slug,
+            "project_id": project.id,
+            "subject": app,
+        },
+        asked=app is not None,
+    )
+
+
 async def transcription_on(session: AsyncSession, organisation: Organization, project: Project) -> bool:
-    """Whether `features` of an app holds `transcription`."""
+    """Whether `features` of an app holds `transcription`: what `transcribe` would refuse is not offered."""
     try:
-        await _model_of(session, organisation, project)
+        model = await _model_of(session, organisation, project)
     except ApiError:
         return False
-    return True
+    return await _class_refusal(session, organisation, project, model) is None
 
 
 # ───────────────────────────── the call ─────────────────────────────
@@ -268,19 +289,7 @@ async def _open(session: AsyncSession, ctx: AppContext) -> _Note:
     assert organisation is not None, "an installation's organisation exists"
     model = await _model_of(session, organisation, project)
 
-    refusal = await data_class_refusal(
-        session,
-        organisation,
-        model_name=model,
-        provider_model=await provider_model_of(session, organisation.id, model),
-        reach=project_reach(organisation, project),
-        where={
-            "site": "app.transcription",
-            "project": project.slug,
-            "project_id": project.id,
-            "subject": ctx.app,
-        },
-    )
+    refusal = await _class_refusal(session, organisation, project, model, app=ctx.app)
     if refusal is not None:
         raise _off(refusal)
     gateway = await project_gateway(session, project)

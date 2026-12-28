@@ -73,11 +73,13 @@ async def data_class_refusal(
     reach: ReachSource,
     where: Where,
     provider_model: str | None = None,
+    asked: bool = True,
 ) -> str | None:
     """The sentence that refuses `model_name` for what its caller can reach, or None.
 
     None in `off` and in `report` (which records the event), the sentence in `enforce`. `provider_model` is
-    the model behind an alias, the catalogue row's second chance."""
+    the model behind an alias, the catalogue row's second chance. `asked` false: nobody asked for the model,
+    a screen wants to know whether to offer it, and no event is recorded."""
     policy = data_policy.load_policy(organisation)
     if policy["mode"] == "off":
         return None
@@ -90,6 +92,8 @@ async def data_class_refusal(
     if sentence is None:
         return None
     enforced = policy["mode"] == "enforce"
+    if not asked:
+        return sentence if enforced else None
     await _record(
         session,
         organisation,

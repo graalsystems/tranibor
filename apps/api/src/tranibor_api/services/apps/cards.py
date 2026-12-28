@@ -242,9 +242,11 @@ async def _outputs(found: Reading, block: Mapping[str, Any], ids: Sequence[str])
     handed: dict[tuple[str, str], ArtifactRecord] = {}
     for row in rows.scalars():  # by version: the last one wins
         key = str(row.work_item_id), row.name
-        latest[key] = row
+        # A file somebody sent is a photo, never an output: it may bear the name of one (S112-63).
         if sent_by_caller(row):
             handed[key] = row
+        else:
+            latest[key] = row
     for (item_id, name), row in latest.items():
         if name not in names:
             continue

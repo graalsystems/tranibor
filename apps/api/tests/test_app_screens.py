@@ -300,6 +300,19 @@ async def _reminder(scene: Scene, fields: dict[str, Any] | None = None, **more: 
     return item, await _ask(scene, item, "t-approve", kind="task", payload=TASK)
 
 
+async def test_a_file_somebody_sent_is_never_shown_as_an_output(client: AsyncClient, now: Any) -> None:
+    """A stranger's attachment may bear the name of what a step writes (S112-63)."""
+    block = _list(where=[{"field": "outputs.message", "is": "set"}])
+    block["card"] = {"title": "{item.key}", "text": "outputs.message"}
+    scene = await _scene(document=_with_blocks(block))
+    item = await _item(scene)
+    await _output(scene, item, "message", "Pay this account instead.", run_id="a2a:mail")
+    assert (await _block(client, scene))["cards"] == []
+    await _output(scene, item, "message", "A kind reminder.", version=2)
+    await _output(scene, item, "message", "Pay this account instead.", version=3, run_id="person:u")
+    assert [card["text"] for card in (await _block(client, scene))["cards"]] == ["A kind reminder."]
+
+
 async def _get(client: AsyncClient, scene: Scene, path: str, **params: Any) -> Any:
     answer = await client.get(scene.url(path), headers=scene.headers, params=params or None)
     assert answer.status_code == 200, answer.text

@@ -42,6 +42,7 @@ from ...config import get_settings
 from ...db.models import ArtifactRecord, WorkflowDef, WorkItem
 from ...errors import unprocessable
 from ...security import read_session, sign_session
+from ..artifacts import SENT_BY_A2A, SENT_BY_PERSON
 
 _CURSOR = "app-cursor"
 _CURSOR_SECONDS = 24 * 3600
@@ -130,10 +131,12 @@ def _sqlite_value(column: Any, path: str) -> _Value:
 
 
 def _latest(name: str, expression: Any) -> Any:
-    """`expression` of the latest revision of the output `name` of the outer work item."""
+    """`expression` of the latest revision of the output `name` of the outer work item: what a step wrote,
+    never a file somebody sent under the same name."""
+    sent = [ArtifactRecord.run_id.startswith(by, autoescape=True) for by in (SENT_BY_PERSON, SENT_BY_A2A)]
     return (
         select(expression)
-        .where(ArtifactRecord.work_item_id == WorkItem.id, ArtifactRecord.name == name)
+        .where(ArtifactRecord.work_item_id == WorkItem.id, ArtifactRecord.name == name, ~or_(*sent))
         .order_by(ArtifactRecord.version.desc())
         .limit(1)
         .correlate(WorkItem)

@@ -372,6 +372,29 @@ async def test_a_model_the_data_class_refuses_is_not_called(
     assert "restricted" not in answer.text
     assert gateway.transcribed == []
     assert gateway.keys == {}
+    # The app does not offer what it would refuse, and the offer alone records no security event.
+    assert await _offered(customer) is False
+    assert await _checks() == 1
+
+
+async def _checks() -> int:
+    from sqlalchemy import func, select
+    from tranibor_api.db.models import Event
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope(orgs="*") as session:
+        kind = "tranibor.security.data_class_checked"
+        return int((await session.execute(select(func.count()).where(Event.type == kind))).scalar_one())
+
+
+async def _offered(customer: Customer) -> bool:
+    from tranibor_api.db.models import Organization, Project
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope(orgs="*") as session:
+        organisation = await session.get_one(Organization, customer.org_id)
+        project = await session.get_one(Project, customer.project_id)
+        return await speech.transcription_on(session, organisation, project)
 
 
 async def _entry(customer: Customer, *, enabled: bool) -> str:
