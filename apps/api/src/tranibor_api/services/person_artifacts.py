@@ -2623,12 +2623,23 @@ async def _purge(session: AsyncSession, store: ObjectStore, heads: list[Artifact
 
 
 def discussion_held_by_a_schedule() -> ColumnElement[bool]:
-    """For the retention's query on `AgentSessionRecord` (ADR 0356 §7): whether a schedule that is on makes an
-    artifact of that discussion again, since each run reads the discussion's files (`make_again.prepared`).
-    `enabled` alone: a suspended schedule is one an administrator may resume. A condition, no head."""
+    """For the retention's query on `AgentSessionRecord` (ADR 0356 §7 as amended): whether a schedule that is
+    on, or that its owner paused, makes an artifact of that discussion again, since each run reads the
+    discussion's files (`make_again.prepared`). Suspended or not: an administrator may resume it.
+
+    A paused one is off without having stopped by itself (`stopped`), and its owner may resume it only while
+    they are a member: a departure turns their schedules off in the same way (`spaces.freeze`), and what they
+    leave is not kept longer for it. A condition, no head."""
+    paused = and_(
+        ArtifactSchedule.stopped.is_(None),
+        exists().where(
+            Membership.org_id == ArtifactSchedule.org_id,
+            Membership.user_id == ArtifactSchedule.owner_user_id,
+        ),
+    )
     return exists().where(
         ArtifactSchedule.artifact_id == ArtifactHead.id,
-        ArtifactSchedule.enabled.is_(True),
+        or_(ArtifactSchedule.enabled.is_(True), paused),
         ArtifactHead.origin == AgentSessionRecord.id,
         ArtifactHead.org_id == AgentSessionRecord.org_id,
         ArtifactHead.owner_user_id == AgentSessionRecord.user_id,

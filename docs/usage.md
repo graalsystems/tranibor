@@ -5609,8 +5609,8 @@ provider may ask you to agree there first, and you come back to the page. The ag
 less when your identity provider ends the session sooner: the page then says "Until …: your identity provider ends
 the session then". While the automation is scheduled you are told in person before it ends; **Renew the agreement**,
 there while it still holds, replaces it and leaves the schedule as it is. **Revoke the agreement** ends it at once.
-A discussion whose artifact has a schedule that is on is not erased by its retention, and each scheduled run counts
-as activity in it: once the schedule is removed or stops, the discussion has its full retention after the last run.
+A discussion whose artifact has a schedule that is on, or that you paused, is not erased by its retention. Each
+scheduled run, and turning the schedule on again, count as activity in it: once the schedule is removed or stops, the discussion has its full retention after the last run.
 Deleting it yourself, or an erasure, is not held back. Without an agreement, a scheduled
 run does not start: the schedule stops with "agree to the reads on its page" and you are told. An agreement covers
 reads, not one script: every revision of the automation that reads no more in your name, in the same way, runs

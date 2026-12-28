@@ -42,8 +42,9 @@ stops saying "agree to the reads on its page"; the run's work item names the del
 its reads in their name is judged. Moving the schedule to a revision the delegation does not cover asks for a
 new agreement first. A revision that names a read the organisation's policy forbids, or one of a connector
 kept off schedules, is neither scheduled nor started (409 `not_on_schedule`, S108-02, ADR 0356 §3).
-A schedule that is on holds its discussion against the retention (`assistant_retention`), and each run it
-starts moves the discussion's clock (ADR 0356 §7).
+A schedule that is on, or that its owner paused, holds its discussion against the retention
+(`assistant_retention`); each run it starts, and turning it on again, move the discussion's clock (ADR 0356 §7
+as amended).
 
 **Testing the schedule now.** `rehearse` (S102-27, ADR 0338 §2): the owner, in their session, starts now the
 run the schedule would start at its next window, by the same path (the revision the schedule runs, as the
@@ -617,6 +618,8 @@ async def put_schedule(  # noqa: PLR0913 - the schedule's fields, one by one
             timezone=timezone,
         )
         session.add(found)
+    if enabled and found.enabled is False:
+        ready.record.retention_until = retention_until(ready.record, now)  # as `turned_on` says
     found.cron, found.timezone, found.enabled = cron, timezone, enabled
     found.version = None if following else ready.version
     found.stopped = found.last_refusal = None
@@ -638,6 +641,16 @@ async def put_schedule(  # noqa: PLR0913 - the schedule's fields, one by one
         follows_latest=following,
     )
     return found
+
+
+async def turned_on(session: AsyncSession, found: ArtifactSchedule, now: datetime) -> None:
+    """Turning a schedule on again moves its discussion's clock as a run does (ADR 0356 §7 as amended). The
+    clock may have passed during the pause: without this, a schedule that stops at its first window (its
+    agreement ended meanwhile) would lose its discussion before its owner could settle it."""
+    held = await _held(session, found)
+    record = await session.get(AgentSessionRecord, held[0]) if held is not None else None
+    if record is not None and record.user_id == found.owner_user_id:
+        record.retention_until = retention_until(record, now)
 
 
 async def get_schedule(session: AsyncSession, principal: Principal, artifact_id: str) -> ArtifactSchedule:

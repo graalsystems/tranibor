@@ -75,16 +75,17 @@ To change it, press **Save the schedule**.
 
 - **To pause it and keep its schedule**, open **My space**, then **Runs in my name**, and press **Pause** on its
   row. Nothing starts until you press **Resume**, in the same place. A run missed in between is not made up. While
-  it is paused, the retention period of your organisation can delete its discussion, and the automation could then
-  not run any more. See [What runs in your name](my-space.md#what-runs-in-your-name).
+  it is paused, its discussion is kept: the retention period of your organisation does not delete it. See
+  [What runs in your name](my-space.md#what-runs-in-your-name).
 - **To remove the schedule**, press **Remove the schedule** on the artifact's page. The artifact and its versions
   stay, and you can still press **Run it now**.
 
 ### What a scheduled run may do
 
 A scheduled run acts as you, with your rights at that moment. It reads the files of the discussion as they are then.
-So do not delete the discussion: the automation could not run any more. While the schedule is on, the discussion is
-not deleted by the retention period of your organisation.
+So do not delete the discussion: the automation could not run any more. While the schedule is on or paused, the
+discussion is not deleted by the retention period of your organisation. Once you remove the schedule, the retention
+period applies again.
 
 ## Agree to the reads made in your name
 
