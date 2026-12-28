@@ -14819,6 +14819,8 @@ components:
         month_spent_usd: { type: [number, "null"], description: "The person's month on the installation, from the first of the month (UTC), with what their turns running now reserved; null when the installation sets no `per_user_month_usd`." }
         month_cap_usd: { type: [number, "null"], description: "The installation's `per_user_month_usd`; null when it sets none, or the discussion is no assistant's." }
         extension_usd: { type: [number, "null"], description: "S102-29: what `POST /me/conversations/{conversation_id}/extend` would add to the discussion's cap; null when the person's month is spent, which extending would not change." }
+        reduced_model: { type: string, description: "ADR 0389: the cheaper model this discussion answers with, because its installation's month is nearly spent and the installation asks for it. Left out otherwise." }
+        reduced_from: { type: string, description: "ADR 0389: the model the discussion goes back to once that no longer holds. Left out otherwise." }
     ConversationExtend:
       type: object
       required: [seen_cap_usd]

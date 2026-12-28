@@ -265,6 +265,7 @@ export const en = {
   "ask.budget.line": "{spent} of {cap} spent in this discussion",
   "ask.budget.lineMonth": "{spent} of {cap} spent in this discussion · {monthSpent} of {monthCap} this month",
   "ask.budget.nearConversation": "This discussion is close to its limit: extend it to keep going.",
+  "ask.budget.reduced": "This assistant is near its budget for the month: answers now come from {model} instead of {instead}.",
   "ask.budget.nearMonth":
     "Your month with this assistant is close to its limit: an administrator can raise it, or it starts again on the 1st.",
   "ask.budget.refused.conversation":

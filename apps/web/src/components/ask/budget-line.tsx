@@ -15,7 +15,8 @@ import type { MessageKey } from "@/lib/i18n/en";
  * do, one per cap that is near (the month's is not hidden by the discussion's, which extending does not move); a
  * refused turn names its cap (`budgetRefusalKey`). Found in production: a person had spent 3.85 $ of a 5 $
  * discussion without it ever saying so. Near the discussion's own cap, a button adds to it (S102-29): the discussion
- * goes on with its history, and the person's month still binds.
+ * goes on with its history, and the person's month still binds. When the installation's month is nearly spent and it
+ * answers with a cheaper model (ADR 0389), the line says which, and instead of which.
  */
 
 /** From this share of a cap on, the line warns. */
@@ -58,8 +59,11 @@ export function budgetRefusalKey(cap: string | null | undefined, budget: Convers
 export function BudgetLine({
   budget,
   onExtend,
+  labelOf = (model) => model,
 }: {
   budget: ConversationBudget | null | undefined;
+  /** What a model's name reads as; the name itself without it. */
+  labelOf?: (model: string) => string;
   /** Adds to the discussion's cap, given the cap shown; without it no button is offered. */
   onExtend?: (seenCap: number) => Promise<unknown>;
 }) {
@@ -98,6 +102,11 @@ export function BudgetLine({
         className={cn("text-xs", warnings.length > 0 ? "text-warn" : "text-ink-muted")}
       >
         <span>{line}</span>
+        {budget.reduced_model && budget.reduced_from && (
+          <span role="status" className="block font-medium text-warn">
+            {t("ask.budget.reduced", { model: labelOf(budget.reduced_model), instead: labelOf(budget.reduced_from) })}
+          </span>
+        )}
         {warnings.map((warning) => (
           <span key={warning} className="block font-medium">
             {t(warning)}

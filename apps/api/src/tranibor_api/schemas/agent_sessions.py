@@ -458,6 +458,10 @@ class ConversationBudget(Dto):
     #: What `POST …/extend` would add to the discussion's cap; null when the person's month is spent, which
     #: extending would not change.
     extension_usd: float | None = None
+    #: ADR 0389: set while the discussion answers with the cheaper model because the installation's month is
+    #: nearly spent: the model answering, and the one it goes back to.
+    reduced_model: str | None = Field(default=None, exclude_if=absent)
+    reduced_from: str | None = Field(default=None, exclude_if=absent)
 
 
 class ConversationExtend(Dto):

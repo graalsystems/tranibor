@@ -653,7 +653,11 @@ export function AskThread({
               </div>
             )}
             {idle && <PrepareAnswer onPrepare={prepare} />}
-            <BudgetLine budget={conversation?.budget} onExtend={extend} />
+            <BudgetLine
+              budget={conversation?.budget}
+              onExtend={extend}
+              labelOf={(name) => models.data?.items.find((m) => m.name === name)?.label ?? name}
+            />
             {choiceError && (
               <p className="px-3 text-xs text-danger-text" role="alert">
                 {choiceError}
