@@ -72,6 +72,7 @@ from .routers import (
     agent_sessions,
     agent_social,
     agents,
+    apps,
     artifact_records,
     ask_skills,
     ask_sources,
@@ -180,6 +181,7 @@ from .security import check_session_secret
 from .services import artifact_pages, turn_drain
 from .services import chat_socket as chat_socket_service
 from .services.action_relay import relay_loop
+from .services.apps.passes import apps_loop
 from .services.assistant_retention import retention_loop
 from .services.assistant_tasks import task_loop
 from .services.connector_discovery import discovery_loop
@@ -369,6 +371,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:  # noqa: PLR0915 - the 
             *_housekeeping(settings),
             usage_loop(settings.usage_interval_s),
             product_docs_loop(settings),
+            # What apps leave to a pass of every minute (S112-12): one replica at a time does it.
+            apps_loop(settings),
         )
     ]
     yield
@@ -809,6 +813,7 @@ def create_app() -> FastAPI:
         received_events.router,
         machine_accounts.router,
         triggers.router,
+        *apps.routers,
         internal.router,
     )
     for router in core_routers:

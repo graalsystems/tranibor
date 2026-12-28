@@ -1,0 +1,277 @@
+// SPDX-License-Identifier: Apache-2.0
+/**
+ * The demo's answers to a person of an app (S112-12): one app, "Field desk", and two customers of it, each
+ * with its own work. `data.ts` sends every `/me/apps/…` and `/public/apps/…` path here; `lib/api.ts` asks
+ * for a card's file. A live build gets `absent.ts` in its place.
+ */
+import type {
+  AppBlock,
+  AppCard,
+  AppScreen,
+  MyApp,
+  MyAppAccount,
+  PublicApp,
+} from "@tranibor/contracts/api";
+import { ApiError } from "@/lib/api";
+
+type Customer = {
+  customer: string;
+  colour: string;
+  language: "en" | "fr";
+  reminders: AppCard[];
+  requests: AppCard[];
+};
+
+const reminder = (
+  item: string,
+  title: string,
+  amount: number,
+  date: string,
+  text: string,
+): AppCard => ({
+  item,
+  title,
+  amount: { value: amount, format: "money" },
+  date,
+  text,
+  status: "waiting",
+  seen: `seen-${item}`,
+  request_id: `request-${item}`,
+  documents: [
+    { id: `file-${item}`, name: "statement.pdf", media_type: "application/pdf", bytes: 1204 },
+  ],
+  choices: [
+    {
+      id: "send",
+      label: "Send",
+      tone: "primary",
+      done: "Sent",
+      needs_reason: false,
+      form: {
+        type: "object",
+        properties: { message: { type: "string", title: "Message", format: "multiline" } },
+      },
+      values: { message: text },
+    },
+    { id: "leave", label: "Leave it", tone: "quiet", needs_reason: false },
+  ],
+});
+
+const request = (item: string, title: string, town: string, text: string): AppCard => ({
+  item,
+  title,
+  subtitle: town,
+  text,
+  phone: "+33600000000",
+  status: "working",
+  seen: `seen-${item}`,
+});
+
+const CUSTOMERS: Record<string, Customer> = {
+  "north-workshop": {
+    customer: "North workshop",
+    colour: "#1d4ed8",
+    language: "en",
+    reminders: [
+      reminder("n-1", "Camille Martin", 480, "2026-12-12", "A kind reminder about the amount still open."),
+      reminder("n-2", "Sacha Bernard", 1250.5, "2026-12-18", "Your payment is now ten days late."),
+    ],
+    requests: [request("n-3", "Alex Petit", "Lyon", "Could you come on Tuesday morning?")],
+  },
+  "south-workshop": {
+    customer: "South workshop",
+    colour: "#047857",
+    language: "en",
+    reminders: [
+      reminder("s-1", "Dominique Roux", 90, "2026-12-20", "A short note about the open amount."),
+    ],
+    requests: [request("s-2", "Charlie Faure", "Lyon", "The gate does not close any more.")],
+  },
+};
+
+/** The cards decided or started in this page view, per customer. */
+const decided = new Set<string>();
+
+const refuse = (status: number, title: string, code?: string) =>
+  new ApiError(status, { title, ...(code ? { code } : {}) });
+
+const waiting = (customer: Customer) =>
+  customer.reminders.filter((card) => !decided.has(card.item));
+
+function myApp(org: string, slug: string, customer: Customer): MyApp {
+  return {
+    org,
+    slug,
+    name: "Field desk",
+    customer: customer.customer,
+    partner: "Acme",
+    look: { colour: customer.colour },
+    language: customer.language,
+    currency: "EUR",
+    time_zone: "Europe/Paris",
+    version: "1.0.0",
+    digest: `demo-${slug}`,
+    role: "owner",
+    screens: [
+      { id: "today", title: "Today", icon: "sun", tab: true, page: false, waiting: 0 },
+      { id: "reminders", title: "Reminders", icon: "euro", tab: true, page: false, waiting: waiting(customer).length },
+      { id: "new-quote", title: "New quote", icon: "mic", tab: true, page: false, waiting: 0 },
+    ],
+    features: ["transcription"],
+  };
+}
+
+function screens(customer: Customer): Record<string, AppScreen> {
+  const due = waiting(customer);
+  const read_at = "2026-12-28T09:00:00Z";
+  const blocks: Record<string, { title: string; blocks: AppBlock[] }> = {
+    today: {
+      title: "Today",
+      blocks: [
+        {
+          id: "due",
+          type: "total",
+          title: "Waiting to be sent",
+          opens: "reminders",
+          value: {
+            value: due.reduce((sum, card) => sum + Number(card.amount?.value ?? 0), 0),
+            format: "money",
+          },
+        },
+        { id: "requests", type: "list", title: "Requests", empty: "Nothing waits for you.", cards: customer.requests },
+      ],
+    },
+    reminders: {
+      title: "Reminders",
+      blocks: [
+        { id: "to-send", type: "decisions", empty: "Nothing waits for you.", cards: due, all_at_once: true },
+      ],
+    },
+    "new-quote": {
+      title: "New quote",
+      blocks: [
+        {
+          id: "dictate",
+          type: "start",
+          title: "New quote",
+          start: {
+            label: "Prepare the quote",
+            form: {
+              type: "object",
+              required: ["client"],
+              properties: {
+                client: { type: "string", title: "Client" },
+                notes: { type: "string", title: "Notes", format: "multiline" },
+              },
+              "x-order": ["client", "notes"],
+            },
+            dictate: "notes",
+            photos: 5,
+            done: "The quote is being prepared",
+          },
+        },
+      ],
+    },
+  };
+  return Object.fromEntries(
+    Object.entries(blocks).map(([id, screen]) => [id, { id, read_at, ...screen }]),
+  );
+}
+
+function account(customer: Customer): MyAppAccount {
+  return {
+    email: "owner@example.org",
+    role: "owner",
+    sessions: [{ id: "this-one", current: true, name: "This browser", opened_at: "2026-12-28T08:00:00Z" }],
+    partner: { name: "Acme", people: [`Who looks after ${customer.customer}`] },
+  };
+}
+
+function publicApp(customer: Customer): PublicApp {
+  return {
+    name: "Field desk",
+    customer: customer.customer,
+    partner: "Acme",
+    look: { colour: customer.colour },
+    language: customer.language,
+  };
+}
+
+function find(customer: Customer, item: string): AppCard {
+  const card = [...waiting(customer), ...customer.requests].find((c) => c.item === item);
+  if (!card) throw refuse(404, "Not found");
+  return card;
+}
+
+function publicRoute(method: string, org: string, slug: string, customer: Customer, rest: string, body: unknown): unknown {
+  const route = `${method} ${rest}`;
+  if (route === "GET ") return publicApp(customer);
+  if (route === "POST sign-in-codes") return undefined;
+  if (route === "POST join" || route === "POST sign-in") {
+    const phone = (body as { client?: string } | undefined)?.client === "phone";
+    return {
+      app: { org, slug, name: "Field desk", customer: customer.customer },
+      ...(phone ? { credential: "cha_demo" } : {}),
+    };
+  }
+  throw refuse(404, "Not found");
+}
+
+function ownRoute(method: string, org: string, slug: string, customer: Customer, rest: string, body: unknown): unknown {
+  const route = `${method} ${rest}`;
+  if (route === "GET ") return myApp(org, slug, customer);
+  if (route === "GET account") return account(customer);
+  if (route === "GET questions") return { items: [] };
+  if (route === "GET push-subscriptions") return { public_key: null, items: [] };
+  if (route === "POST sign-out" || /^DELETE sessions\/[^/]+$/.test(route)) return undefined;
+  if (route === "POST transcriptions") return { text: "Two rooms to paint, next week.", language: "en" };
+  if (route === "POST uploads")
+    return { id: "upload-1", name: "photo.jpg", media_type: "image/jpeg", bytes: 1024, expires_at: "2999-01-01T00:00:00Z" };
+  if (route === "POST starts") return { item: "started-1", done: "The quote is being prepared", screen: null };
+  const read = /^GET screens\/([^/]+)(?:\/blocks\/([^/]+))?$/.exec(route);
+  if (read) {
+    const screen = screens(customer)[read[1] ?? ""];
+    const block = read[2] ? screen?.blocks.find((b) => b.id === read[2]) : undefined;
+    const found = read[2] ? block : screen;
+    if (!found) throw refuse(404, "Not found");
+    return found;
+  }
+  if (/^POST screens\/[^/]+\/page$/.test(route)) throw refuse(409, "Pages do not run in the demo", "pages_off");
+  const item = /^(GET|POST) items\/([^/]+)(\/decisions)?$/.exec(route);
+  if (item) {
+    const [, verb, id = "", decision] = item;
+    if (verb === "GET" && !decision) return find(customer, id);
+    if (verb === "POST" && decision) {
+      if (decided.has(id)) throw refuse(409, "Already done", "already_decided");
+      const card = find(customer, id);
+      decided.add(id);
+      const sent = (body as { choice?: string } | undefined)?.choice === "send";
+      return { card: { ...card, status: sent ? "done" : "stopped", choices: [], request_id: null } };
+    }
+  }
+  // A conversation, a phone: the stories that draw them add their answers here.
+  throw refuse(404, "Not found");
+}
+
+export async function mockAppApi<T>(method: string, path: string, body: unknown): Promise<T> {
+  const bare = path.split("?")[0] ?? path;
+  const match = /^\/(me|public)\/apps\/([^/]+)\/([^/]+)(?:\/(.*))?$/.exec(bare);
+  const slug = decodeURIComponent(match?.[3] ?? "");
+  const customer = Object.hasOwn(CUSTOMERS, slug) ? CUSTOMERS[slug] : undefined;
+  // An unknown app and one the person has no grant on answer in the same words.
+  if (!match || !customer) throw refuse(404, "Not found");
+  const org = decodeURIComponent(match[2] ?? "");
+  const answer = match[1] === "me" ? ownRoute : publicRoute;
+  return structuredClone(answer(method, org, slug, customer, match[4] ?? "", body)) as T;
+}
+
+/** A card's file: a few bytes of the type it says. */
+export async function mockAppFile(path: string): Promise<Blob> {
+  const match = /^\/me\/apps\/[^/]+\/([^/]+)\/items\/([^/]+)\/files\/([^/?]+)/.exec(path);
+  const [, slug = "", item = "", id = ""] = match ?? [];
+  const customer = Object.hasOwn(CUSTOMERS, slug) ? CUSTOMERS[slug] : undefined;
+  const card = customer && find(customer, item);
+  if (![...(card?.documents ?? []), ...(card?.photos ?? [])].some((f) => f.id === id))
+    throw refuse(404, "Not found");
+  return new Blob(["%PDF-1.4\n% demo\n"], { type: "application/pdf" });
+}

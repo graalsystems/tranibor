@@ -736,9 +736,17 @@ function versLaReauthentification(problem: { errors?: unknown[] }): void {
   window.location.assign(new URL(target, window.location.origin).toString());
 }
 
+/**
+ * What a 401 does beside failing. `console`, the default: this console's sign-in, or its re-authentication.
+ * `caller`: nothing, the refusal is the caller's to show; the pages under `/a/` have a sign-in of their own,
+ * and a `code_required` answer (S112-12).
+ */
+export type Access = { signedOut?: "console" | "caller" };
+
 export async function request<T>(
   written: string,
   init: RequestInit = {},
+  { signedOut = "console" }: Access = {},
 ): Promise<T> {
   const path = await withOrganisation(written, {
     write: (init.method ?? "GET") !== "GET",
@@ -752,6 +760,7 @@ export async function request<T>(
     } catch (error) {
       // The demo's relay door asks for a passkey as the API does, and the console follows it the same way.
       if (
+        signedOut === "console" &&
         error instanceof ApiError &&
         error.status === 401 &&
         asksForReauthentication(error.problem)
@@ -780,7 +789,7 @@ export async function request<T>(
     if (response.status === 401 && isFrameSession()) {
       // A frame under a frame token: its token expired. The frame asks the person again; it never navigates.
       clearEmbedToken();
-    } else if (response.status === 401) {
+    } else if (response.status === 401 && signedOut === "console") {
       if (asksForReauthentication(problem)) versLaReauthentification(problem);
       else versLaConnexion();
     }
@@ -837,7 +846,14 @@ export type SectionAssetDetails = {
 };
 
 /** The bytes the API serves at `path`, for a viewer and a download; a refusal is an `ApiError`. */
-export async function fileAt(path: string): Promise<Blob> {
+export async function fileAt(
+  path: string,
+  { signedOut = "console" }: Access = {},
+): Promise<Blob> {
+  if (IS_MOCK && /^\/me\/apps\//.test(path)) {
+    const { mockAppFile } = await import("@/mocks/apps");
+    return mockAppFile(path);
+  }
   const response = await fetch(`${API_BASE}${path}`, {
     credentials: "include",
     cache: "no-store",
@@ -849,7 +865,7 @@ export async function fileAt(path: string): Promise<Blob> {
     } catch {
       problem = { title: response.statusText };
     }
-    if (response.status === 401) versLaConnexion();
+    if (response.status === 401 && signedOut === "console") versLaConnexion();
     throw new ApiError(response.status, problem);
   }
   return response.blob();

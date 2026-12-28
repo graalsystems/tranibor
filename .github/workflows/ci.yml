@@ -451,6 +451,11 @@ jobs:
               - 'tools/e2e_pages_interface.py'
               # A report's page: its renderer, and the one function that computes its figures (S97-06).
               - 'apps/web/page-report/**'
+              # A partner's page in an app (ADR 0391): its relay, its frame and the route that serves it. The three
+              # are empty files until S112-40 writes the route and S112-41 the relay and the frame (S112-12).
+              - 'apps/web/src/lib/apps/page-relay.ts'
+              - 'apps/web/src/components/apps/app-page.tsx'
+              - 'apps/api/src/tranibor_api/routers/apps/pages.py'
               - 'packages/core/src/tranibor_core/report/**'
               - 'apps/api/src/tranibor_api/services/artifact_provenance.py'
               - 'apps/api/src/tranibor_api/services/person_artifacts.py'

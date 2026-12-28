@@ -5,10 +5,14 @@
 // bundled by mistake, not ten kilobytes.
 // 2026-10-16 (S40 integration, batch 1): 1600 -> 1800 kB. The S39 base measured 1599 kB; S40 adds about
 // 100 kB of console (vendored CC0 brand icons, memories, agent history and diff, project settings).
-import { readdirSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join, relative, sep } from "node:path";
+import { runInNewContext } from "node:vm";
+import { gzipSync } from "node:zlib";
 
-const CHUNKS = join(process.cwd(), ".next", "static", "chunks");
+const NEXT = join(process.cwd(), ".next");
+const CHUNKS = join(NEXT, "static", "chunks");
+const ROUTES = join(NEXT, "server", "app");
 // 2026-10-19 (merge of main 0.18.8): 1800 -> 1850 kB. Main stood at 1650 (S39-22's egress modal, S39-23's
 // procedure panel); the union measures 1833 kB.
 // 2026-10-20 (S41-22): 1850 -> 1875 kB. Main at ea273dd0 measures 1833 kB; the project's network form and
@@ -237,6 +241,10 @@ const CHUNKS = join(process.cwd(), ".next", "static", "chunks");
 // the verdict by data class, the figures, the four data facts, where it comes from, their messages in both languages)
 // adds about 6 kB: 4829 kB measured on a normal build of 7b46ca8b1. No new dependency.
 const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 4850);
+// 2026-12-28 (S112-12): what only the pages of an app (`/a/`, ADR 0391) load is measured
+// apart, with a budget of its own, and the console's total does not count it. A chunk the console loads too
+// (React, the message catalogue) stays in the console's total.
+const APP_MAX_KB = Number(process.env.BUNDLE_APP_MAX_KB ?? 300);
 const CHUNK_MAX_KB = Number(process.env.BUNDLE_CHUNK_MAX_KB ?? 600);
 
 function* files(dir) {
@@ -247,22 +255,121 @@ function* files(dir) {
   }
 }
 
+function* manifests(dir) {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) yield* manifests(path);
+    else if (/_client-reference-manifest\.js$|^(react-loadable|build)-manifest\.json$/.test(entry.name)) yield path;
+  }
+}
+
+/** The chunks a file of the build names, as `static/chunks/<name>.js`. */
+function named(path) {
+  let text = readFileSync(path, "utf8");
+  // A client reference manifest is a script that joins a prefix to each name: it is run, then read.
+  if (path.endsWith("_client-reference-manifest.js")) {
+    const box = {};
+    box.globalThis = box;
+    runInNewContext(text, box);
+    text = JSON.stringify(box.__RSC_MANIFEST);
+  }
+  return text.match(/static\/chunks\/[\w.~-]+\.js/g) ?? [];
+}
+
+/** Every chunk these load: the ones named, and those each of them loads on demand. */
+function reached(names) {
+  const seen = new Set();
+  const left = [...names];
+  while (left.length > 0) {
+    const path = join(NEXT, left.pop());
+    if (seen.has(path)) continue;
+    let further;
+    try {
+      further = named(path);
+    } catch (error) {
+      if (error.code === "ENOENT") continue;
+      throw error;
+    }
+    seen.add(path);
+    left.push(...further);
+  }
+  return seen;
+}
+
+const app = [];
+const console_ = [];
+/** Each page under /a/, by its address: what its entry names, and everything its manifests name. */
+const pages = new Map();
+let routes = 0;
+try {
+  for (const path of manifests(ROUTES)) {
+    routes += 1;
+    const route = relative(ROUTES, path).split(sep).join("/");
+    const names = named(path);
+    (route.startsWith("a/") ? app : console_).push(...names);
+    const page = route.match(/^(a\/.*?)\/page(_client-reference-manifest\.js$|\/)/);
+    if (!page) continue;
+    const loads = pages.get(page[1]) ?? { atOnce: [], all: [] };
+    pages.set(page[1], loads);
+    loads.all.push(...names);
+    if (route.endsWith("_client-reference-manifest.js")) loads.atOnce.push(...names);
+  }
+} catch (error) {
+  if (error.code !== "ENOENT") throw error;
+}
+if (routes === 0 || console_.length === 0) {
+  console.error(`no route manifest names a chunk in ${ROUTES}: nothing can be told apart`);
+  process.exit(1);
+}
+const elsewhere = reached(console_);
+const onlyApp = new Set([...reached(app)].filter((path) => !elsewhere.has(path)));
+
 let total = 0;
+let appTotal = 0;
 let biggest = { path: "", kb: 0 };
 for (const path of files(CHUNKS)) {
   const kb = statSync(path).size / 1024;
-  total += kb;
+  if (onlyApp.has(path)) appTotal += kb;
+  else total += kb;
   if (kb > biggest.kb) biggest = { path, kb };
 }
 console.log(`JS chunks: ${total.toFixed(0)} kB in total (budget ${TOTAL_MAX_KB}), the biggest ${biggest.kb.toFixed(0)} kB (budget ${CHUNK_MAX_KB}) — ${biggest.path.replace(process.cwd() + "/", "")}`);
+console.log(`Only /a/ loads: ${appTotal.toFixed(0)} kB (budget ${APP_MAX_KB}), ${onlyApp.size} chunks`);
 // S95-15 (ADR 0301 points 8 and 10): the drawing libraries of a page are not the console's JavaScript. The content
 // host serves them, on another site, to the page that names one and to a diagram; they are counted apart, as they
 // are committed (`manifest.json`, whose digests the API's tests hold), and none of them may be in a chunk above.
+// What a phone downloads for a page under /a/, the chunks it shares with the console included. No limit
+// yet: S112-30 sets one when the first real page is there. "At once": what the framework starts with and
+// what the route's entry names; "in all": with what may be asked for later, both languages included.
+let framework = [];
+try {
+  framework = JSON.parse(readFileSync(join(NEXT, "build-manifest.json"), "utf8")).rootMainFiles ?? [];
+} catch (error) {
+  if (error.code !== "ENOENT") throw error;
+}
+function weigh(paths) {
+  const chunks = [...paths].map((path) => {
+    const bytes = readFileSync(path);
+    return { name: relative(CHUNKS, path), kb: bytes.length / 1024, gzip: gzipSync(bytes).length / 1024 };
+  });
+  chunks.sort((a, b) => b.kb - a.kb);
+  const sum = (field) => chunks.reduce((total, chunk) => total + chunk[field], 0).toFixed(0);
+  return { chunks, said: `${sum("kb")} kB`, gzip: `(${sum("gzip")} kB gzip)` };
+}
+for (const [route, loads] of [...pages].sort()) {
+  const atOnce = weigh(new Set([...framework, ...loads.atOnce].map((name) => join(NEXT, name))));
+  const all = weigh(reached([...framework, ...loads.all]));
+  const biggestThree = all.chunks.slice(0, 3).map((chunk) => `${chunk.name} ${chunk.kb.toFixed(0)} kB`);
+  console.log(`A page under /a/, /${route}: ${atOnce.said} at once ${atOnce.gzip}, ${all.said} in all ${all.gzip}; its biggest chunks: ${biggestThree.join(", ")}`);
+}
+if (pages.size === 0) console.log("No page under /a/ yet.");
+
 const LIBS = join(process.cwd(), "../api/src/tranibor_api/content/libs");
 const libraries = readdirSync(LIBS).filter((name) => name.endsWith(".js"));
 for (const name of libraries) console.log(`Library of a page, counted apart: ${(statSync(join(LIBS, name)).size / 1024).toFixed(0)} kB — ${name}`);
 let failed = false;
 if (libraries.length === 0) { console.error(`no library found in ${LIBS}`); failed = true; }
 if (total > TOTAL_MAX_KB) { console.error(`budget exceeded: ${total.toFixed(0)} kB > ${TOTAL_MAX_KB} kB`); failed = true; }
+if (appTotal > APP_MAX_KB) { console.error(`budget of /a/ exceeded: ${appTotal.toFixed(0)} kB > ${APP_MAX_KB} kB`); failed = true; }
 if (biggest.kb > CHUNK_MAX_KB) { console.error(`chunk too big: ${biggest.kb.toFixed(0)} kB > ${CHUNK_MAX_KB} kB`); failed = true; }
 process.exit(failed ? 1 : 0);

@@ -15,6 +15,8 @@ import { shell } from "./messages/shell.fr";
 import { lib } from "./messages/lib.fr";
 import { home } from "./messages/home.fr";
 import { statusbar } from "./messages/statusbar.fr";
+import { appsAdmin } from "./messages/appsAdmin.fr";
+import { appsRollouts } from "./messages/appsRollouts.fr";
 
 export const fr: Messages = {
   "common.close": "Fermer", // lang: fr-ok
@@ -1061,6 +1063,8 @@ export const fr: Messages = {
   ...lib,
   ...home,
   ...statusbar,
+  ...appsAdmin,
+  ...appsRollouts,
   "ask.sourcesChip": "Sources {n}, utilisables par Ask", // lang: fr-ok
   "ask.sourcesChipWarn": "Sources {n}, utilisables par Ask, {missing} à connecter", // lang: fr-ok
   "ask.sourcesTitle": "Sources que Ask peut utiliser", // lang: fr-ok

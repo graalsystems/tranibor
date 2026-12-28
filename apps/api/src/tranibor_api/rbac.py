@@ -66,6 +66,9 @@ class Permission(StrEnum):
     #: Take a declared demonstration history into a project (ADR 0216): the organisation administrator,
     #: on an instance that opted in; no other role carries it.
     DEMO_HISTORY_IMPORT = "demo_history:import"
+    #: The apps of an organisation (ADR 0391-0396): its customers, their people, versions and data. The
+    #: organisation administrator; no other role carries it.
+    APP_MANAGE = "app:manage"
 
 
 ROLE_PERMISSIONS: dict[Role, frozenset[Permission]] = {

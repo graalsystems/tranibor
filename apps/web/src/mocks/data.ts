@@ -4632,6 +4632,11 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
   const method = (init.method ?? "GET").toUpperCase();
   await new Promise((resolve) => setTimeout(resolve, 40));
   const body: unknown = typeof init.body === "string" ? JSON.parse(init.body) : undefined;
+  // The apps' own routes and their public ones (S112-12), in a module of their own.
+  if (/^\/(me|public)\/apps\//.test(path)) {
+    const { mockAppApi } = await import("./apps");
+    return mockAppApi<T>(method, path, body);
+  }
   // `@` and `/` in the box of a discussion (ADR 0362): reads sent as a POST, what is typed in the body.
   const offered = /^\/orgs\/[^/]+\/(mentionables|usable-skills)$/.exec(path);
   if (method === "POST" && offered) return (offered[1] === "mentionables" ? mockMentionables(body ?? {}) : mockUsableSkills(body ?? {})) as T;

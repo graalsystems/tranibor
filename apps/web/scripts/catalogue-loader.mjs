@@ -127,9 +127,16 @@ export function groupCatalogue(source, path = "an English message module") {
   return `${code}\nfunction grouped(groups) {\n  const messages = {};\n  for (const [prefix, names] of groups) for (const name in names) messages[prefix + name] = names[name];\n  return messages;\n}\n`;
 }
 
+/**
+ * The French messages of the people of an app keep their keys, their prefixes shared as the English ones: a
+ * list would be read against the English module, and a phone downloads the language it reads and no other
+ * (S112-12).
+ */
+const OWN_KEYS = /messages[\\/]apps(Shell|Blocks|Start|Conversation|Phone|Fields)\.fr\.ts$/;
+
 /** The webpack loader Turbopack runs on the message modules. */
 export default function catalogueLoader(source) {
-  if (this.resourcePath.endsWith("en.ts")) return groupCatalogue(source, this.resourcePath);
+  if (this.resourcePath.endsWith("en.ts") || OWN_KEYS.test(this.resourcePath)) return groupCatalogue(source, this.resourcePath);
   const englishPath = this.resourcePath.replace(/fr\.ts$/, "en.ts");
   this.addDependency(englishPath);
   return indexCatalogue(source, readFileSync(englishPath, "utf8"), this.resourcePath);

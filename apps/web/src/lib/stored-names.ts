@@ -12,3 +12,16 @@ export const STORAGE_PREFIX = "tranibor.";
 export function storedName(name: string): string {
   return STORAGE_PREFIX + name;
 }
+
+/**
+ * The prefix of everything one app keeps in this browser: what a sign out of the app clears, without knowing
+ * who wrote it (S112-12). The two slugs are encoded, so that no app's prefix starts another's.
+ */
+export function appStoredPrefix(org: string, app: string): string {
+  return storedName(`app:${encodeURIComponent(org)}/${encodeURIComponent(app)}/`);
+}
+
+/** `tranibor.app:<org>/<app>/<name>`: what an app keeps in the browser, such as a draft. */
+export function appStoredName(org: string, app: string, name: string): string {
+  return appStoredPrefix(org, app) + name;
+}
