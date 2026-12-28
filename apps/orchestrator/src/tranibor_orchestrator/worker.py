@@ -18,7 +18,7 @@ from tranibor_core import telemetry
 from .config import ALL_QUEUES, OrchestratorSettings, get_settings
 from .extension_parts import all_activities, all_workflows, extension_parts
 from .outage import OutageInterceptor
-from .queues import ACTIVITIES_BY_QUEUE
+from .queues import ACTIVITIES_BY_QUEUE, WAIT_QUEUE, WAITS, queues_served
 
 logger = get_logger("choregos.worker")
 
@@ -35,7 +35,7 @@ def activities_for(queue: str) -> list[Any]:
     everything = all_activities()
     if queue == "orchestrator":
         return everything
-    names = ACTIVITIES_BY_QUEUE.get(queue, ())
+    names = WAITS if queue == WAIT_QUEUE else ACTIVITIES_BY_QUEUE.get(queue, ())
     selected: list[Any] = []
     for candidate in everything:
         definition = getattr(candidate, "__temporal_activity_definition", None)
@@ -186,10 +186,14 @@ class ConcurrencyOptions(TypedDict):
     max_cached_workflows: int
 
 
-def concurrency_options(settings: OrchestratorSettings) -> ConcurrencyOptions:
-    """The `Worker` keywords that bound one process's load (S80-07a): settings, not literals."""
+def concurrency_options(settings: OrchestratorSettings, queue: str = "") -> ConcurrencyOptions:
+    """The `Worker` keywords that bound one process's load (S80-07a): settings, not literals. The queue of
+    the waits has a bound of its own (ADR 0371)."""
+    waits = queue == WAIT_QUEUE
     return {
-        "max_concurrent_activities": settings.worker_max_concurrent_activities,
+        "max_concurrent_activities": settings.worker_max_concurrent_waits
+        if waits
+        else settings.worker_max_concurrent_activities,
         "max_concurrent_workflow_tasks": settings.worker_max_concurrent_workflow_tasks,
         "max_concurrent_local_activities": settings.worker_max_concurrent_local_activities,
         "max_cached_workflows": settings.worker_max_cached_workflows,
@@ -204,7 +208,10 @@ async def fit_the_pool(queues: list[str], settings: OrchestratorSettings) -> dic
     default), sized for PostgreSQL's `max_connections`, not for the activities. When the database slows
     down, the activities queue for a connection: they now wait `worker_db_pool_timeout_s` for one,
     instead of the API's 10 s, after which each failed and was retried from its start. When the
-    activities can outnumber the connections, the start says so, with the settings that move it."""
+    activities can outnumber the connections, the start says so, with the settings that move it.
+
+    The runs followed on the queue of the waits (ADR 0371) are not counted: each holds a connection for the
+    few milliseconds of a read, not for its length."""
     from .activities.base import queue_activities_for_connections
 
     capacity = await queue_activities_for_connections(settings.worker_db_pool_timeout_s)
@@ -222,7 +229,9 @@ async def fit_the_pool(queues: list[str], settings: OrchestratorSettings) -> dic
 
 def build_workers(client: Any, queues: list[str], settings: OrchestratorSettings) -> list[Any]:
     """One `Worker` per queue, registered as the chart's deployments are (shared with the inline demo
-    worker of ADR 0212, so that a demo never registers anything the product does not)."""
+    worker of ADR 0212, so that a demo never registers anything the product does not), and one for the runs
+    followed beside `executor` (ADR 0371): `start_run`, on `executor`, sends them there, so the process that
+    serves the one always serves the other."""
     from temporalio.worker import Worker
 
     # The core's workflows and the extensions' (the worker seam): a clash of names stops the start here.
@@ -235,9 +244,9 @@ def build_workers(client: Any, queues: list[str], settings: OrchestratorSettings
             activities=activities_for(queue),
             interceptors=[OutageInterceptor()],
             graceful_shutdown_timeout=timedelta(seconds=settings.worker_graceful_shutdown_s),
-            **concurrency_options(settings),
+            **concurrency_options(settings, queue),
         )
-        for queue in queues
+        for queue in queues_served(queues)
     ]
 
 
@@ -301,7 +310,8 @@ async def run_worker(queues: list[str]) -> None:
     stop = stop_on_signals()
     logger.info(
         "workers started",
-        queues=queues,
+        queues=queues_served(queues),
+        max_concurrent_waits=settings.worker_max_concurrent_waits,
         address=settings.temporal_address,
         **concurrency_options(settings),
         pool_connections=pool["connections"],

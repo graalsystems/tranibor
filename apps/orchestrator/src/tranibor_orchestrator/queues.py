@@ -21,7 +21,20 @@ sandbox.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from typing import Any
+
+#: The queue `await_run` is followed on once its run is started (ADR 0371). The activity stays open for the
+#: whole of a run, up to six hours of queue included: on `executor`, forty of them left no slot to prepare,
+#: start, stop or close any other run. It is served by the processes that serve `executor`, so that nothing is
+#: added to a deployment, and no workflow schedules on it by itself: `start_run` and `resume_run` answer it,
+#: from a worker that serves it. A worker of a release before it answers nothing, and the wait stays on
+#: `executor`, which is why `await_run` keeps its place there below.
+WAIT_QUEUE = "executor-wait"
+#: What `WAIT_QUEUE` carries.
+WAITS: tuple[str, ...] = ("await_run",)
+#: The key of `start_run`'s and `resume_run`'s answers that says where the run is followed.
+WAITS_ON = "wait_queue"
 
 #: The activities by queue: slow external calls are isolated so they do not block the decision
 #: loop. An activity missing from this table stays on the queue of the workflow that calls it
@@ -113,6 +126,16 @@ def declare_queue(name: str, queue: str) -> None:
         raise ValueError(f"the activity {name!r} is already on {known!r}, it cannot also be on {queue!r}")
     QUEUE_BY_ACTIVITY[name] = queue
     ACTIVITIES_BY_QUEUE[queue] = (*ACTIVITIES_BY_QUEUE[queue], name)
+
+
+def queues_served(queues: Iterable[str]) -> list[str]:
+    """The queues of a worker process told to serve `queues`: `WAIT_QUEUE` comes with `executor`."""
+    served: list[str] = []
+    for queue in queues:
+        for name in (queue, WAIT_QUEUE) if queue == "executor" else (queue,):
+            if name not in served:
+                served.append(name)
+    return served
 
 
 def activity_name(activity: Any) -> str | None:

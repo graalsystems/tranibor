@@ -262,6 +262,9 @@ spec:
             # What this pod takes on at once (S80-07a): the chart's `concurrency`, then the queue's.
             - name: TRANIBOR_WORKER_MAX_CONCURRENT_ACTIVITIES
               value: {{ $concurrency.activities | default 20 | quote }}
+            # The runs an `executor` pod follows at once, apart from the activities above (ADR 0371).
+            - name: TRANIBOR_WORKER_MAX_CONCURRENT_WAITS
+              value: {{ $concurrency.waits | default 200 | quote }}
             - name: TRANIBOR_WORKER_MAX_CONCURRENT_WORKFLOW_TASKS
               value: {{ $concurrency.workflowTasks | default 100 | quote }}
             - name: TRANIBOR_WORKER_MAX_CONCURRENT_LOCAL_ACTIVITIES

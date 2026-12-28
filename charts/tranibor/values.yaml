@@ -1004,11 +1004,13 @@ orchestrator:
   # Above the 20 s a worker told to stop gives its running activities (`TRANIBOR_WORKER_GRACEFUL_SHUTDOWN_S`).
   terminationGracePeriodSeconds: 45
   # What ONE worker pod takes on at once (S80-07a), passed as `TRANIBOR_WORKER_MAX_*`. These are the
-  # values the worker had before they were settings: an executor activity holds a run's stage for
-  # its whole length, so `activities` x executor replicas bounds the simultaneous runs (20 x 2 = 40).
+  # values the worker had before they were settings.
   # A queue overrides any of them with its own `concurrency:` (e.g. `{ activities: 50 }`).
   concurrency:
     activities: 20
+    # The runs one `executor` pod follows at once, waiting or at work, apart from its `activities`
+    # (ADR 0371): `waits` x executor replicas bounds the simultaneous runs (200 x 2 = 400).
+    waits: 200
     workflowTasks: 100
     localActivities: 100
     # Workflows kept in the sticky cache; 0 turns the cache off.

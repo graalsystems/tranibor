@@ -50,8 +50,11 @@ class SuspensionMixin(InterpreterBase):
             retry_policy=DEFAULT_RETRY,
         )
 
-    async def _resume_suspension(self, params: InterpreterInput, key: str) -> tuple[str, Any] | None:
-        """The answered question's run goes on, if its sandbox still waits: `(run_id, budget)`.
+    async def _resume_suspension(
+        self, params: InterpreterInput, key: str
+    ) -> tuple[str, dict[str, Any]] | None:
+        """The answered question's run goes on, if its sandbox still waits: its id and what
+        `resume_run` answered.
         None — and the stage replays as before — when nothing was suspended for this transition,
         the ticket came back another way (a replay asked for), or the sandbox is gone."""
         suspended = self.suspension
@@ -74,4 +77,4 @@ class SuspensionMixin(InterpreterBase):
         )
         if not resumed.get("resumed"):
             return None
-        return str(suspended["run_id"]), resumed["budget"]
+        return str(suspended["run_id"]), resumed

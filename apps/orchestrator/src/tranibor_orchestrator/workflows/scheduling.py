@@ -9,12 +9,13 @@ one keeps the last word.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any
 
 from temporalio import workflow
 
 with workflow.unsafe.imports_passed_through():
-    from ..queues import queue_of
+    from ..queues import WAITS_ON, queue_of
 
 #: Sentinel: `execute_activity` tells "no argument" from "the argument `None`", and an activity
 #: without a parameter exists (`list_fixtures`).
@@ -34,6 +35,17 @@ def execute_on_its_queue(activity: Any, arg: Any = _ABSENT, **options: Any) -> A
     if arg is _ABSENT:
         return workflow.execute_activity(activity, **options)
     return workflow.execute_activity(activity, arg, **options)
+
+
+def where_it_waits(started: Mapping[str, Any]) -> dict[str, Any]:
+    """The queue `await_run` is scheduled on: the one the run's start answered (ADR 0371), its declared one
+    when the start says nothing.
+
+    Read from an activity's recorded answer, so no marker is asked: a history whose start said nothing
+    schedules as it did, and Temporal compares an activity's type and id at a replay, not its queue. A worker
+    of the release before replays a history of this one, which a marker would have refused it."""
+    queue = started.get(WAITS_ON)
+    return {"task_queue": str(queue)} if queue else {}
 
 
 def start_on_its_queue(activity: Any, arg: Any = _ABSENT, **options: Any) -> Any:
