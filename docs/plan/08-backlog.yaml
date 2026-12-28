@@ -10245,6 +10245,17 @@ stories:
       - "describe_project and validate_workflow are among Ask's platform readers, with their step labels"
       - "save_workflow, set_workflow_routing, control_work_item and update_work_item are proposals the person confirms (ADR 0158)"
     notes: "ADR 0311, 'Consequences'."
+  - id: S100-19
+    title: "contract(api), fix(api, web): a connected account says when the person has to connect again"
+    stream: S100
+    sprint: 2
+    priority: 1
+    size: S
+    depends_on: [S100-15]
+    acceptance:
+      - "The account's page shows the end of a connection whose source does not renew its token, and none for a source that renews"
+      - "Connecting again does not ask the source to revoke the former token, and ADR 0388 says why"
+    notes: "Found on 2026-12-28 while trying 0.34.9: ADR 0388 announced both and the code did neither."
   - id: S100-12
     title: "feat(api, web): a member asks an administrator for a plugin"
     stream: S100
@@ -10324,6 +10335,17 @@ stories:
       - "A work item is born with the defaults of its workflow's inputs"
       - "The door shows the governed actions beside the requests, and a refusal names its field"
     notes: "Found on 2026-12-24 by setting up a publishing workflow through the door alone, with a member's rights."
+  - id: S100-18
+    title: "fix(api, web): a connector each person signs in to is set up from the console"
+    stream: S100
+    sprint: 2
+    priority: 1
+    size: S
+    depends_on: [S100-13]
+    acceptance:
+      - "The settings of a plugin's server draw `user_consent` field by field, with what its schema fixes or proposes already filled in"
+      - "The OAuth client secret is listed as missing, typed once and cleared from the same place"
+    notes: "Found on 2026-12-27 while preparing the connection of LinkedIn: the object was drawn as `key = value` lines, and the secret had a route and no field."
   - id: S100-11
     title: "feat(api, web): an organisation lets its members create projects, and an owner archives theirs"
     stream: S100
@@ -12133,6 +12155,58 @@ stories:
       - "The work item further along goes first, then the oldest wait; two runs admitted at the same moment never both take the last place"
       - "A limit of 0, lowered below the agents at work, raised or removed while runs wait counts at the next look; what an extension refuses is still refused"
       - "The wait shows in the console, in `GET /platform/capacity` and in the wait series of `/metrics`"
+  - id: S106-40
+    title: "contract(api), feat(api): a model may be granted to projects and asked for, the foundation"
+    stream: S106
+    sprint: 8
+    priority: 1
+    size: M
+    depends_on: [S106-02]
+    acceptance:
+      - "ADR 0384, the contract of section 3 of the plan and its types, one migration for `model_catalogue_grants` and `model_requests` (up and down), the ORM models and the pydantic schemas"
+      - "`services/model_grants.py` grants idempotently, revokes and replaces, each change with its audit line; a deleted project or entry takes its grants and requests"
+      - "No behaviour changes: the request routes are not mounted, and `include=all` and `granted_projects` are refused with a 422"
+  - id: S106-41
+    title: "feat(core,api,orchestrator): a model granted to a project runs there and nowhere else"
+    stream: S106
+    sprint: 9
+    priority: 1
+    size: L
+    depends_on: [S106-40]
+    acceptance:
+      - "The model policy takes the project: an entry not enabled is usable in the projects it is granted to and refused elsewhere, before any key, with a sentence that says it can be asked for; tiers refuse a non-enabled entry"
+      - "Every caller passes the project, with a test that fails if one forgets it"
+      - "`PATCH` accepts `granted_projects`; `GET /orgs/{org}/models/usable` serves `include=all`, `availability`, `availability_reason`, `requestable`, `granted` and `pending_request_id`"
+  - id: S106-42
+    title: "feat(api): a member asks for a model, an administrator decides"
+    stream: S106
+    sprint: 9
+    priority: 1
+    size: M
+    depends_on: [S106-40]
+    acceptance:
+      - "Create, list, approve for the project or the organisation, refuse with a reason, withdraw; 409 in `enforce` for a model the data forbids, `data_warning` in `report` and `off`; one pending per entry and project, 429 past 20 per person"
+      - "Administrators are told of a request and the asker of its decision through the personal notices (ADR 0364); every transition is audited"
+  - id: S106-43
+    title: "feat(web): the administrator grants a model to projects and answers the requests"
+    stream: S106
+    sprint: 9
+    priority: 1
+    size: M
+    depends_on: [S106-40]
+    acceptance:
+      - "A model's entry says who it is enabled for (everyone or a list of projects), and the catalogue has a column and a filter for it"
+      - "`/admin/models` has a Requests tab: approve for the project or everyone, refuse with a reason, the data warning, history behind a status filter"
+  - id: S106-44
+    title: "feat(web): the Library shows every model and lets a member ask for one"
+    stream: S106
+    sprint: 9
+    priority: 1
+    size: M
+    depends_on: [S106-40]
+    acceptance:
+      - "The Library lists every model with its state for a chosen project, `usable` by default"
+      - "A member asks for a model with a reason, sees the waiting request and withdraws it, and reads the decision's reason; 409 and 429 are said in words"
   - id: S111-01
     title: "docs(adr), feat(core, orchestrator): a step is told of the work in progress that may change the same files"
     stream: S111

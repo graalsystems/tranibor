@@ -9,6 +9,7 @@ image:
 # What one worker pod takes on at once (S80-07a): see the umbrella chart's values.
 concurrency:
   activities: 20
+  waits: 200
   workflowTasks: 100
   localActivities: 100
   cachedWorkflows: 1000

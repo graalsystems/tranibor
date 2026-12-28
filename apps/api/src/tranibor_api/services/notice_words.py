@@ -36,6 +36,9 @@ TITLES_FR: Final = {
     "code_session_expired": "Votre session de code est terminée",  # lang: fr-ok
     "run_stale": "Une exécution de votre espace a été arrêtée",  # lang: fr-ok
     "work_stopped": "Votre travail s'est arrêté sur une erreur",  # lang: fr-ok
+    "agent_promotion_asked": "La promotion d'un agent attend votre décision",  # lang: fr-ok
+    "agent_promotion_accepted": "La promotion de votre agent a été acceptée",  # lang: fr-ok
+    "agent_promotion_refused": "La promotion de votre agent a été refusée",  # lang: fr-ok
     "several": "Plusieurs choses vous attendent",  # lang: fr-ok
     "test": "Avis d'essai",  # lang: fr-ok
 }
@@ -82,6 +85,13 @@ LINES_FR: Final = {
     "Confirm them in the console today, or they expire unwritten.": (
         "Confirmez-les aujourd'hui dans la console, sinon elles expirent sans être écrites."  # lang: fr-ok
     ),
+    "Open it in the console to read the agent, then accept or refuse it.": (
+        "Ouvrez-la dans la console pour lire l'agent, puis acceptez-la ou refusez-la."  # lang: fr-ok
+    ),
+    "Open it in the console to see where it is shared now.": (
+        "Ouvrez-le dans la console pour voir où il est partagé désormais."  # lang: fr-ok
+    ),
+    "Open it in the console to read why.": "Ouvrez-la dans la console pour lire pourquoi.",  # lang: fr-ok
     "Personal notices reach you on this channel.": (
         "Vos avis personnels vous parviennent par ce canal."  # lang: fr-ok
     ),

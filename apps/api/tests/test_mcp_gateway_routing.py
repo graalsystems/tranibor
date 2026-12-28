@@ -204,6 +204,7 @@ async def _call_effect(project_id: str, operation: str, *, approved_by: list[str
         project = await session.get(Project, project_id)
         run = await session.get(Run, RUN)
         assert project is not None and run is not None
+        call = {"connector": "supplier", "operation": operation, "arguments": {}}
         action = Action(
             org_id=project.org_id,
             project_id=project_id,
@@ -213,7 +214,7 @@ async def _call_effect(project_id: str, operation: str, *, approved_by: list[str
             kind=f"supplier.{operation}",
             title="x",
             params={},
-            effects=[],
+            effects=[{"effect": "connector.call", "with": call}],
             proposed_by={},
             approval={},
             decisions=[{"by": by, "decision": "approve"} for by in (approved_by or [])],
@@ -221,7 +222,6 @@ async def _call_effect(project_id: str, operation: str, *, approved_by: list[str
         )
         session.add(action)
         await session.flush()
-        call = {"connector": "supplier", "operation": operation, "arguments": {}}
         done = await effect("connector.call")(EffectContext(session, action, project), call)
         return action.id, done
 

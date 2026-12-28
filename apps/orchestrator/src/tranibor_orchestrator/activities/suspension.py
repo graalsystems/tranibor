@@ -27,7 +27,7 @@ from tranibor_core.llm_guardrail import web_tools_metadata
 
 from ..config import get_settings
 from .answer_recap import answer_of, with_the_answer
-from .base import db, load_work_item, project_bundle, without_secrets
+from .base import db, followed_on_its_queue, load_work_item, project_bundle, without_secrets
 from .injection_guard import guard_sources
 from .run_key import key_ttl_seconds, mint_key, revoke
 
@@ -101,7 +101,8 @@ async def resume_run(payload: dict[str, Any]) -> dict[str, Any]:
             return {"resumed": False}
         tokens = dict(run.tokens or {})
         if answer_id and tokens.get("resumed_for") == answer_id and run.result is None:
-            return {"resumed": True, "budget": run.stage_input["budget"]}  # replayed activity
+            budget = run.stage_input["budget"]
+            return {"resumed": True, "budget": budget, **followed_on_its_queue()}  # replayed activity
         executor = bundle.adapters.executor
         if not _can_suspend(executor):
             return {"resumed": False}
@@ -172,4 +173,4 @@ async def resume_run(payload: dict[str, Any]) -> dict[str, Any]:
         # It ends again: it gets another `run.finish` entry then, and its journal grows again (ADR 0358).
         run.finish_audited_at = run.compacted_at = run.detail_pruned_at = None
         run.tokens = {**tokens, "resumed": int(tokens.get("resumed", 0)) + 1, "resumed_for": answer_id}
-        return {"resumed": True, "budget": budget}
+        return {"resumed": True, "budget": budget, **followed_on_its_queue()}

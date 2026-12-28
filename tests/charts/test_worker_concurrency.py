@@ -15,6 +15,7 @@ pytestmark = pytest.mark.skipif(shutil.which("helm") is None, reason="helm absen
 
 VARIABLES = {
     "activities": "TRANIBOR_WORKER_MAX_CONCURRENT_ACTIVITIES",
+    "waits": "TRANIBOR_WORKER_MAX_CONCURRENT_WAITS",
     "workflowTasks": "TRANIBOR_WORKER_MAX_CONCURRENT_WORKFLOW_TASKS",
     "localActivities": "TRANIBOR_WORKER_MAX_CONCURRENT_LOCAL_ACTIVITIES",
     "cachedWorkflows": "TRANIBOR_WORKER_MAX_CACHED_WORKFLOWS",
@@ -43,6 +44,7 @@ def test_every_queue_gets_the_values_the_worker_always_had() -> None:
     for variables in env.values():
         assert {name: variables[name] for name in VARIABLES.values()} == {
             "TRANIBOR_WORKER_MAX_CONCURRENT_ACTIVITIES": "20",
+            "TRANIBOR_WORKER_MAX_CONCURRENT_WAITS": "200",
             "TRANIBOR_WORKER_MAX_CONCURRENT_WORKFLOW_TASKS": "100",
             "TRANIBOR_WORKER_MAX_CONCURRENT_LOCAL_ACTIVITIES": "100",
             "TRANIBOR_WORKER_MAX_CACHED_WORKFLOWS": "1000",
@@ -74,7 +76,7 @@ def test_a_queue_overrides_the_chart_value_for_itself_only(tmp_path: pathlib.Pat
                             "name": "executor",
                             "replicas": 1,
                             "resources": {},
-                            "concurrency": {"activities": 4},
+                            "concurrency": {"activities": 4, "waits": 60},
                         },
                     ]
                 }
@@ -83,5 +85,7 @@ def test_a_queue_overrides_the_chart_value_for_itself_only(tmp_path: pathlib.Pat
     )
     env = _worker_env("-f", str(values))
     assert env["executor"]["TRANIBOR_WORKER_MAX_CONCURRENT_ACTIVITIES"] == "4"
+    assert env["executor"]["TRANIBOR_WORKER_MAX_CONCURRENT_WAITS"] == "60"
+    assert env["orchestrator"]["TRANIBOR_WORKER_MAX_CONCURRENT_WAITS"] == "200"
     assert env["executor"]["TRANIBOR_WORKER_MAX_CONCURRENT_WORKFLOW_TASKS"] == "100"
     assert env["orchestrator"]["TRANIBOR_WORKER_MAX_CONCURRENT_ACTIVITIES"] == "20"

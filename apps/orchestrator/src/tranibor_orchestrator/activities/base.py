@@ -15,6 +15,7 @@ from typing import Any
 import structlog
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from temporalio import activity
 from tranibor_adapters import (
     AdapterSet,
     account_of,
@@ -55,6 +56,8 @@ from tranibor_core.memory_scope import memory_key
 from tranibor_core.policy_ceiling import PolicyCeiling, clamp
 from tranibor_core.project_subscriptions_switch import OrgProjectSubscriptions, org_project_subscriptions
 from tranibor_core.tool_scripts_switch import OrgToolScripts, org_tool_scripts
+
+from ..queues import WAIT_QUEUE, WAITS_ON
 
 logger = structlog.get_logger("choregos.activities.base")
 
@@ -125,6 +128,18 @@ async def db() -> AsyncIterator[AsyncSession]:
     """
     async with session_scope(orgs="*") as session:
         yield session
+
+
+def followed_on_its_queue() -> dict[str, str]:
+    """What a start or a resumption adds to its answer: the queue its run is followed on (ADR 0371).
+
+    Said by a worker of the `executor` queue only, since the same process serves both: a workflow never
+    schedules a wait where nobody is there to take it, whichever half of a release is out first."""
+    try:
+        served_here = activity.info().task_queue == "executor"
+    except RuntimeError:  # outside an activity: the local runner, a unit test
+        served_here = False
+    return {WAITS_ON: WAIT_QUEUE} if served_here else {}
 
 
 async def queue_activities_for_connections(seconds: int) -> int:

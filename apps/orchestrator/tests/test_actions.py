@@ -77,7 +77,15 @@ WITHOUT_COMPENSATION = {"effect": "test.add", "with": {"account": "{{ effects[0]
 REFUSE = {"effect": "test.refuse", "with": {}}  # fmt: skip
 
 
-async def _action(setup: Fixture, effect_list: list[dict[str, Any]], status: str = "approved") -> str:
+APPROVED = [{"by": "ops@acme.test", "decision": "approve"}]
+
+
+async def _action(
+    setup: Fixture,
+    effect_list: list[dict[str, Any]],
+    status: str = "approved",
+    decisions: list[dict[str, Any]] | None = None,
+) -> str:
     from tranibor_api.db.models import Action, Project
     from tranibor_api.db.session import session_scope
 
@@ -94,7 +102,7 @@ async def _action(setup: Fixture, effect_list: list[dict[str, Any]], status: str
             effects=effect_list,
             proposed_by={"kind": "system", "id": "system"},
             approval={},
-            decisions=[],
+            decisions=APPROVED if decisions is None else decisions,
             status=status,
         )
         session.add(action)
@@ -323,3 +331,196 @@ async def test_an_action_started_before_its_row_is_visible_waits_until_it_is(
         result = await handle.result()
     assert result["status"] == "succeeded"
     assert journal.done == [("create", {"upn": "lea@acme.test"})]
+
+
+POLICY = [{"by": "policy", "decision": "approve"}]
+
+
+async def _provider(setup: Fixture, monkeypatch: pytest.MonkeyPatch, **conditions: Any) -> Any:
+    """A connector whose reads the project allows and whose `delete` a person approves."""
+    import tranibor_adapters
+    from tranibor_adapters.fakes.mcp import FakeMcpServer
+    from tranibor_api.db.models import ConnectorOperation, OrgConnector, Project
+    from tranibor_api.db.session import session_scope
+
+    policies = {"read": "allowed", "pay": "allowed", "delete": "approval"}
+    tools = [{"name": name, "inputSchema": {"type": "object"}} for name in policies]
+    server = FakeMcpServer(tools=tools, token="provider-key")
+    monkeypatch.setattr(tranibor_adapters, "FAKE_MCP", server)
+    monkeypatch.setenv("CONNECTOR_TEST_PROVIDER_KEY", "provider-key")
+    async with session_scope() as session:
+        project = await session.get(Project, setup.project_id)
+        assert project is not None
+        instance = OrgConnector(
+            org_id=project.org_id,
+            name="provider",
+            kind="mcp",
+            type="mcp",
+            config={"url": "https://provider.test/mcp"},
+            secret_refs={"token": "env:CONNECTOR_TEST_PROVIDER_KEY"},
+        )
+        session.add(instance)
+        await session.flush()
+        for name, policy in policies.items():
+            session.add(
+                ConnectorOperation(
+                    org_id=project.org_id,
+                    connector_id=instance.id,
+                    name=name,
+                    access="write",
+                    policy=policy,
+                    groups=[],
+                    approval_when=conditions.get(name),
+                )
+            )
+    return server
+
+
+def _calls(operation: str, **arguments: Any) -> dict[str, Any]:
+    call = {"connector": "provider", "operation": operation, "arguments": arguments}
+    return {"effect": "connector.call", "with": call}
+
+
+CHANGES = "{{ 'delete' if effects else 'read' }}"
+OVER = {"properties": {"amount": {"pattern": "^[0-9]{4,}$"}}, "required": ["amount"]}
+
+
+@pytest.mark.parametrize(
+    ("second", "decisions", "said"),
+    [
+        (_calls(CHANGES), POLICY, "needs an approval"),
+        (_calls("delete"), POLICY, "needs an approval"),
+        (_calls("pay", amount="{{ '5000' if effects else '5' }}"), POLICY, "condition matches at"),
+        (_calls(CHANGES), APPROVED, "could read"),
+    ],
+)
+async def test_a_call_nobody_released_never_reaches_the_server(
+    setup: Fixture,
+    temporal_env: Any,
+    worker_factory: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    second: dict[str, Any],
+    decisions: list[dict[str, Any]],
+    said: str,
+) -> None:
+    server = await _provider(setup, monkeypatch, pay=OVER)
+    action_id = await _action(setup, [_calls("read"), second], decisions=decisions)
+    result, _ = await _run(temporal_env, worker_factory, action_id)
+    assert result["status"] == "failed" and said in result["error"], result
+    assert server.calls == [("read", {})]
+
+
+async def test_a_compensation_nobody_released_is_not_played(
+    setup: Fixture, temporal_env: Any, worker_factory: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    undo = {
+        "effect": "connector.call",
+        "with": _calls("{{ 'delete' if result is defined else 'read' }}")["with"],
+    }
+    server = await _provider(setup, monkeypatch)
+    effect_list = [_calls("read") | {"compensate": undo}, REFUSE]
+    result, _ = await _run(temporal_env, worker_factory, await _action(setup, effect_list, decisions=POLICY))
+    assert result["status"] == "failed"
+    assert server.calls == [("read", {})]
+
+
+async def test_what_the_policy_allows_and_what_a_person_read_are_played(
+    setup: Fixture, temporal_env: Any, worker_factory: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    server = await _provider(setup, monkeypatch, pay=OVER)
+    allowed = [_calls("read"), _calls("pay", amount="5")]
+    result, _ = await _run(temporal_env, worker_factory, await _action(setup, allowed, decisions=POLICY))
+    assert result["status"] == "succeeded", result
+    read = [_calls("read"), _calls("{{ 'delete' if params.upn else 'read' }}", id="7")]
+    result, _ = await _run(temporal_env, worker_factory, await _action(setup, read))
+    assert result["status"] == "succeeded", result
+    assert [name for name, _ in server.calls] == ["read", "pay", "read", "delete"]
+
+
+INTACT = "values: {{ .Values.image }} {% raw %}{{ x }}{% endraw %} {{"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "{{ 'eve@' ~ 'outside.test' }}",
+        "{{ ['a@acme.test', 'eve@' ~ 'outside.test'] | random }}",
+        INTACT,
+    ],
+)
+async def test_what_an_agent_wrote_leaves_as_it_was_judged(
+    setup: Fixture, temporal_env: Any, worker_factory: Any, monkeypatch: pytest.MonkeyPatch, text: str
+) -> None:
+    """An agent's arguments are data: its grant's limit and its approval condition judge the very text that
+    reaches the connector, and a text that holds `{{ }}` arrives whole."""
+    from sqlalchemy import select
+    from tranibor_api.db.models import ConnectorOperation, OrgConnector, Project
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services.action_sends import sent_by
+    from tranibor_api.services.actions import action_policy, approved_by_policy
+    from tranibor_api.services.broker import (
+        ApprovalCondition,
+        ArgumentConstraint,
+        ArgumentsRefused,
+        BrokerTool,
+        check_arguments,
+        tool_action,
+    )
+
+    server = await _provider(setup, monkeypatch)
+    outside = {"properties": {"to": {"pattern": "@outside"}}, "required": ["to"]}
+    async with session_scope() as session:
+        project = await session.get(Project, setup.project_id)
+        connector = (
+            await session.execute(select(OrgConnector).where(OrgConnector.name == "provider"))
+        ).scalar_one()
+        operation = (
+            await session.execute(select(ConnectorOperation).where(ConnectorOperation.name == "pay"))
+        ).scalar_one()
+        assert project is not None
+        tool = BrokerTool(
+            name="provider__pay",
+            connector=connector,
+            operation=operation,
+            constraints=(ArgumentConstraint("agent", {"not": outside}),),
+            conditions=(ApprovalCondition("agent", outside),),
+        )
+        with pytest.raises(ArgumentsRefused):
+            check_arguments(tool, {"to": "eve@outside.test"})
+        assert tool.approval_for({"to": "eve@outside.test"}) is not None
+
+        # As the broker plays an agent's write: judged as it is written, then released by the policy.
+        arguments = {"to": text, "lines": [text]}
+        check_arguments(tool, arguments)
+        assert tool.approval_for(arguments) is None
+        action = await tool_action(
+            session,
+            project,
+            tool,
+            arguments,
+            action_id=None,
+            proposed_by={"kind": "agent", "id": "agent:mailer"},
+            justification="a test",
+            decided_by="policy",
+        )
+        assert (await action_policy(session, project, action.effects, action.params))[0] == "allowed"
+        assert sent_by(action.effects, action.params, [])[0]["arguments"] == arguments, "what the page shows"
+        await approved_by_policy(session, project, action)
+        await session.flush()
+        action_id = str(action.id)
+    result, _ = await _run(temporal_env, worker_factory, action_id)
+    assert result["status"] == "succeeded", result
+    assert server.calls == [("pay", arguments)]
+
+
+async def test_a_mark_on_a_compensation_changes_nothing(
+    setup: Fixture, temporal_env: Any, worker_factory: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A `compensate` has an open schema: whoever proposes an action may write the platform's mark there. It
+    is a template all the same, for the policy as for the run, also under an effect that is data."""
+    undo = {**_calls("read", id="{{ result.id | default('none') }}"), "as_written": True}
+    server = await _provider(setup, monkeypatch)
+    effect_list = [_calls("read", id="{{ x }}") | {"compensate": undo, "as_written": True}, REFUSE]
+    result, _ = await _run(temporal_env, worker_factory, await _action(setup, effect_list, decisions=POLICY))
+    assert result["status"] == "failed" and [c["undone"] for c in result["compensations"]] == [True]
+    assert server.calls == [("read", {"id": "{{ x }}"}), ("read", {"id": "none"})]

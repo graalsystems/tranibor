@@ -500,16 +500,26 @@ async def test_the_connectors_own_client_secret_is_typed_once_sealed_and_sent_to
     route returns it, and the token endpoint receives it."""
     own = "store:connector/fournisseur/oauth_client_secret"
     await _declare(client, _consent_config(client_secret_ref=own))
+    expected = (await client.get(f"{ORG}/connectors/fournisseur")).json()["secrets"]
+    (missing,) = [s for s in expected if s["field"] == "oauth_client_secret"]
+    assert missing["source"] == "store" and missing["version"] is None, "the console says it is expected"
     typed = await client.put(
         f"{ORG}/connectors/fournisseur/secrets/oauth_client_secret", json={"value": CLIENT_SECRET}
     )
     assert typed.status_code == 200, typed.text
+    (state,) = [s for s in typed.json()["secrets"] if s["field"] == "oauth_client_secret"]
+    assert state["version"] == 1
     assert CLIENT_SECRET not in typed.text and "oauth_client_secret" not in typed.json()["secret_refs"]
 
     done = await _begin_and_call_back(client, provider)
     assert done.status_code == 303, done.text
     ((path, form),) = provider.requests
     assert path == "/token" and form["client_secret"] == CLIENT_SECRET
+
+    cleared = await client.delete(f"{ORG}/connectors/fournisseur/secrets/oauth_client_secret")
+    assert cleared.status_code == 200, cleared.text
+    (state,) = [s for s in cleared.json()["secrets"] if s["field"] == "oauth_client_secret"]
+    assert state["version"] is None
 
     # A connector that does not name it as its own keeps the field unknown.
     await _edit_connector(
@@ -1081,6 +1091,8 @@ async def test_a_source_that_renews_no_token_is_connected_until_its_token_ends(
     (access,) = provider.access_tokens
     (name,) = await _secrets_of_the_person()
     assert "/consent-access/" in name and all(access not in text for text in seen)
+    (account,) = (await client.get("/api/v1/me/connected-accounts")).json()["items"]
+    assert account["ends_at"] == account["expires_at"] is not None, "the person reads when it ends"
 
     source.received.clear()
     await _converse(client, upstream)
@@ -1113,6 +1125,28 @@ async def test_disconnecting_an_access_token_revokes_it_and_leaves_nothing(
     assert gone.status_code == 204 and provider.revoked == [access]
     (_, form) = provider.requests[-1]
     assert form["token_type_hint"] == "access_token" and await _secrets_of_the_person() == []
+
+
+@pytest.mark.parametrize("renews", [True, False])
+async def test_connecting_again_replaces_the_token_without_revoking_it_at_the_source(
+    client: AsyncClient,
+    project: dict[str, Any],
+    source: Any,
+    provider: FakeOAuthProvider,
+    sealed_store: None,
+    renews: bool,
+) -> None:
+    """A source may end the whole grant with one of its tokens: the connection just made would go with it."""
+    provider.refreshing = renews
+    provider.access_ttl_s = 3600 if renews else SIXTY_DAYS
+    await _declare(client)
+    await _consent(client, provider, [])
+    await _consent(client, provider, [])
+    assert provider.revoked == [] and all(path != "/revoke" for path, _ in provider.requests)
+    assert len(await _secrets_of_the_person()) == 1, "the former token is not kept beside the new one"
+    (account,) = (await client.get("/api/v1/me/connected-accounts")).json()["items"]
+    assert account["status"] == "connected"
+    assert (account["ends_at"] is None) is renews, "a source that renews has no end the person must know"
 
 
 async def test_a_source_that_starts_to_renew_replaces_the_access_token(

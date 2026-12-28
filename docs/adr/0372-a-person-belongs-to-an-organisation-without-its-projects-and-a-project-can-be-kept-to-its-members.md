@@ -59,5 +59,9 @@ space without giving them every project, nor to keep one project to the people w
 - A process acting for the platform (a run, the orchestrator, a webhook) is not filtered: a run of a
   confidential project works as before, and what it publishes outside (a tracker, a message, a shared artifact)
   is where its authors send it.
+- An extension that acts on a whole organisation for whoever runs the platform says so
+  (`confidential.unfiltered`), or it would act on a part of it: a deletion would not see a run at work in a
+  confidential project, and an export made before a deletion would lose the project. Such an export holds the
+  content that point 3 keeps from an administrator: its audit row says how many confidential projects it holds.
 - Giving a project role from an identity provider's group is not part of this: project roles are given on the
   project's Members page.
