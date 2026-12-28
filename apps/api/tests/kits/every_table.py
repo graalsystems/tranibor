@@ -57,6 +57,8 @@ class World:
 
     def first(self, table: str, side: str) -> dict[str, Any]:
         found = self.rows.get((table, side)) or self.rows.get((table, "mine" if side == "org" else side))
+        if not found and (table, "mine") in self.rows:
+            found = self.rows[table, "mine"]  # a table of the organisation's: one row, for either side
         assert found, f"nothing seeded in {table} for {side}: add it to `order`"
         return found[0]
 
@@ -127,8 +129,19 @@ OVERRIDES: dict[str, Overrides] = {
     "agents": _one(lambda w, s: {"scope": "org" if s == "org" else "project", "candidate_percent": 0}),
     "project_agents": _one(lambda w, s: {"version": 1, "channel": None}),
     "memory_stores": _one(
-        lambda w, s: {"scope": "org" if s == "org" else "project", "kind": "facts", "user_id": None}
+        lambda w, s: {
+            "scope": "org" if s == "org" else "project",
+            "kind": "facts",
+            "user_id": None,
+            "projects": [],
+        }
     ),
+    # Ids and names held as text, which the wall checks on a write (`project_wall.JUDGED`).
+    "decision_records": _one(lambda w, s: {"project_slug": f"customer-{s}"}),
+    "hand_off_receipts": _one(lambda w, s: {"run_id": _id(w, "runs", s)}),
+    "write_batches": _one(lambda w, s: {"run_id": _id(w, "runs", s)}),
+    "outpost_runs": _one(lambda w, s: {"project_slug": f"customer-{s}"}),
+    "erased_projects": _one(lambda w, s: {"slug": f"gone-{s}"}),
     "scoped_skills": _one(
         lambda w, s: {
             "scope": "personal" if s == "org" else "project",
@@ -185,6 +198,7 @@ OVERRIDES: dict[str, Overrides] = {
     "push_subscriptions": _one(lambda w, s: {"installation_id": _id(w, "app_installations", s)}),
     "object_deletions": _one(lambda w, s: {"key": f"knowledge/{token()}"}),
     "memberships": _one(lambda w, s: {"role": "viewer"}),
+    "installation": lambda w, s: [],  # its one row is written at the first start
     "work_item_messages": _one(lambda w, s: {"via": "message"}),
 }
 
@@ -282,6 +296,8 @@ _NEEDS = {
     "artifacts": ("work_items", "runs", "artifact_heads"),
     "user_sessions": ("app_installations",),
     "push_subscriptions": ("app_installations",),
+    "hand_off_receipts": ("runs",),
+    "write_batches": ("runs",),
     "org_connectors": ("outposts",),
     "artifact_schedules": ("artifact_heads",),
 }
@@ -290,6 +306,7 @@ _NEEDS = {
 async def seed(session: AsyncSession, walled: set[str]) -> World:
     """Write it all through `session`, which the caller opened on the platform's scope with no project."""
     from tranibor_api.db.models import Organization, Project, User
+    from tranibor_api.db.project_wall import WALLS
     from tranibor_api.db.session import name_the_outpost
 
     world = World()
@@ -314,6 +331,8 @@ async def seed(session: AsyncSession, walled: set[str]) -> World:
             world.rows[table.name, side] = [dict(found.mappings().one())]
     for table in order(walled - {"users", "projects"}):
         sides = (*SIDES, "org") if table.name in WITH_ORG_ROWS else SIDES
+        if WALLS[table.name].verdict == "read":
+            sides = ("mine",)  # the organisation's: one row is enough, and some tables hold only one
         for side in sides:
             make = OVERRIDES.get(table.name, _one(lambda w, s: {}))
             extras = make(world, side)

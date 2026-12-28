@@ -319,13 +319,7 @@ async def test_a_session_of_a_cannot_write_an_event_on_the_run_of_b(attached: No
 #: The tables OUTSIDE RLS, and why. Every other table must be under forced RLS: a table
 #: added tomorrow without a policy turns `test_every_table_is_under_rls_or_exempted` red.
 EXEMPTED = {
-    # Instance catalogues, openly readable by decision (`test_bare_routers.py`):
-    # no organisation data.
-    "agent_backends": "instance catalogue",
-    "templates": "instance catalogue",
-    "retention_passes": "what the data retention last did: a kind, a time, a count (ADR 0358)",
     "alembic_version": "Alembic table",
-    "org_slug_aliases": "address -> organisation id, no content: resolved BEFORE any scope exists (ADR 0090)",
 }
 
 
@@ -1648,7 +1642,7 @@ async def two_customers(pg_app: Any) -> Any:
     from .kits.every_table import seed
 
     async with session_scope(orgs="*") as session:
-        return await seed(session, {name for name, wall in WALLS.items() if wall.verdict != "none"})
+        return await seed(session, set(WALLS))
 
 
 async def _outcome(session: Any, statement: Any) -> str:
@@ -1691,8 +1685,6 @@ async def test_a_session_limited_to_a_project_reads_no_other(two_customers: Any)
         await name_the_user(session, world.user["mine"])
         for (name, side), rows in sorted(world.rows.items()):
             wall, table = WALLS[name], Base.metadata.tables[name]
-            if wall.verdict == "none":
-                continue
             may_read = side in wall.reads_of
             may_write = side in wall.writes_of
             for index, row in enumerate(rows):
@@ -1711,16 +1703,24 @@ async def test_a_session_limited_to_a_project_reads_no_other(two_customers: Any)
                     await _wall(session, world.project["mine"])
                     after = await _outcome(session, statement)
                     allowed = may_read if act == "read" else may_write
-                    if act == "insert" and wall.links == ("id",):
+                    if act == "insert" and (wall.links == ("id",) or not wall.inserts):
                         allowed = False  # a new row has an id of its own: another project, another person
                     elif act == "insert" and wall.inserts_anything:
                         allowed = True
+                    elif act == "delete" and wall.delete == "false":
+                        allowed = False
                     where = f"{name}[{index}] {act} {side}"
                     if before != "reached":
                         # Another policy already refuses it: the wall must not open what was closed.
                         if after == "reached":
                             failures.append(f"{where}: the wall opened it")
-                        elif side == "mine" and f"{name} {act}" not in ALREADY_CLOSED:
+                        # A `read` table may be the platform's alone: its writes are tried on the
+                        # platform's scope (`test_the_organisation_s_tables_are_read_and_never_written`).
+                        elif (
+                            side == "mine"
+                            and wall.verdict != "read"
+                            and f"{name} {act}" not in ALREADY_CLOSED
+                        ):
                             failures.append(f"{where}: {before} with no wall, nothing is proven")
                     elif (after == "reached") is not allowed:
                         failures.append(f"{where}: {after}")
@@ -1858,13 +1858,16 @@ async def test_the_wall_is_absent_when_no_project_is_stated(two_customers: Any) 
                 await limit_to_project(session, "")
 
 
-async def test_the_setting_dies_with_the_transaction(two_customers: Any) -> None:
-    from tranibor_api.db.session import limit_to_organisations, limit_to_project, session_scope
+async def test_the_wall_holds_for_the_session_not_for_the_connection(two_customers: Any) -> None:
+    """The setting is the transaction's: a commit states it again in the same session, and the next session
+    on that connection has none."""
+    from tranibor_api.db.session import limit_to_project, session_scope
 
     async with session_scope(orgs=["a"]) as session:
         await limit_to_project(session, two_customers.project["mine"])
         await session.commit()
-        await limit_to_organisations(session, ["a"])
+        assert await _projects_seen(session) == ["customer-mine"]
+    async with session_scope(orgs=["a"]) as session:
         assert await _projects_seen(session) == ["customer-mine", "customer-theirs"]
 
 
@@ -1894,6 +1897,20 @@ async def test_a_walled_session_still_journals_and_queues(two_customers: Any) ->
     async with session_scope(orgs="*") as session:
         found = await session.execute(select(AuditLog.action).where(AuditLog.action == "app.proof"))
         assert found.scalars().all() == ["app.proof"]
+
+
+async def test_the_database_freezes_the_names_the_verdicts_say(two_customers: Any) -> None:
+    from tranibor_api.db.project_wall import FROZEN
+    from tranibor_api.db.session import session_scope
+
+    read = text(
+        "SELECT c.relname, a.attname FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid "
+        "JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum = ANY(t.tgattr) "
+        "WHERE t.tgname = c.relname || '_project_wall_frozen'"
+    )
+    async with session_scope(orgs="*") as session:
+        found = sorted(tuple(row) for row in await session.execute(read))
+    assert found == sorted((table, column) for table, columns in FROZEN.items() for column in columns)
 
 
 async def test_the_database_holds_the_policies_the_verdicts_say(two_customers: Any) -> None:
@@ -1926,6 +1943,5 @@ async def test_the_database_holds_the_policies_the_verdicts_say(two_customers: A
             )
         )
         open_tables = set(unforced.scalars())
-        assert sorted(name for name, wall in WALLS.items() if wall.verdict != "none") != []
-        assert sorted(open_tables & {n for n, w in WALLS.items() if w.verdict != "none"}) == []
+        assert sorted(open_tables & set(WALLS)) == []
         assert sorted(open_tables & set(NEW_TABLES)) == []

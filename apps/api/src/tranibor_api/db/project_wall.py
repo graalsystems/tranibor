@@ -3,12 +3,14 @@
 """The wall by project (S112-11, ADR 0393): what PostgreSQL lets a session limited to one project read and
 write, table by table.
 
-`db/session.py` sets `app.current_project` (`limit_to_project`); each table below that is not `none` has a
+`db/session.py` sets `app.current_project` (`limit_to_project`); each table below has a
 RESTRICTIVE policy `<table>_project_wall` that holds only while it is set: unset, nothing changes. The
 policies of the organisation and of a person stay as they were, and both must pass.
 
-A new table gets a verdict here, or `test_every_table_has_a_verdict` fails; a wall also needs a migration.
-The migration holds its own copy of these policies, and `test_rls_postgres.py` compares the two.
+Every table has a verdict: a session limited to a project writes
+the rows of that project, a person's own, and the few tables of `WRITTEN_BY_AN_APP`. A new table gets a
+verdict here, or `test_every_table_has_a_verdict` fails; it also needs a migration.
+The migration holds its own copy of these policies and triggers, and `test_rls_postgres.py` compares the two.
 
 The verdicts:
 
@@ -20,10 +22,15 @@ The verdicts:
 - `person`: a person's own, whatever the project;
 - `closed`: nothing is read or written;
 - `appended`: written, never read;
-- `none`: no wall, for the reason given.
+- `read`: the organisation's or the platform's: read as before, never written;
+- `trigger`: read as before, written by the database's own trigger only.
 
 An INSERT or an UPDATE is also refused when a foreign key of the row leads to a row the session does not see
-(`references`): a child of this project is never attached to the other one's parent.
+(`references`): a child of this project is never attached to the other one's parent. The same holds for an id
+written as text, which no foreign key covers (`JUDGED`); those nobody checks are in `UNCHECKED_REFERENCES`.
+
+A name unique in the organisation would tell, by the refusal of the key, what another project holds: what
+holds one is not made under the wall (`inserts`) and is not renamed there (`FROZEN`, a trigger).
 """
 
 from __future__ import annotations
@@ -38,17 +45,28 @@ UNSET: Final = "coalesce(current_setting('app.current_project', true), '') = ''"
 PROJECT: Final = "current_setting('app.current_project', true)"
 ME: Final = "current_setting('app.current_user', true)"
 
-VERDICTS: Final = ("own", "shared", "rows", "through", "named", "person", "closed", "appended", "none")
+VERDICTS: Final = (
+    "own",
+    "shared",
+    "rows",
+    "through",
+    "named",
+    "person",
+    "closed",
+    "appended",
+    "read",
+    "trigger",
+)
 
 
 @dataclass(frozen=True, slots=True)
 class Wall:
     verdict: str
     why: str
-    #: What a row must meet to be read. None: no wall.
-    read: str | None = None
-    #: What a row written must meet. None: no wall.
-    check: str | None = None
+    #: What a row must meet to be read.
+    read: str
+    #: What a row written must meet.
+    check: str
     #: What an existing row must meet to be updated or deleted, when that is narrower than `read`.
     change: str | None = None
     #: The columns that say which project the row is of.
@@ -57,17 +75,25 @@ class Wall:
     references: tuple[tuple[str, str], ...] = ()
     #: Whether the organisation's own rows (of no project) are read.
     organisations_rows: bool = False
+    #: The columns held as text that a write is checked on (`JUDGED`).
+    judged: tuple[str, ...] = ()
+    #: What a row must meet to be deleted, when nothing else says it.
+    delete: str | None = None
+    #: Whether a row is ever made under the wall.
+    inserts: bool = True
 
     @property
     def reads_of(self) -> frozenset[str]:
         """Whose rows a session limited to `mine` reads: `mine`, the `org`anisation's, or nobody's."""
         if self.verdict in {"closed", "appended"}:
             return frozenset()
+        if self.verdict in {"read", "trigger"}:
+            return frozenset({"mine", "theirs", "org"})
         return frozenset({"mine", "org"} if self.organisations_rows else {"mine"})
 
     @property
     def writes_of(self) -> frozenset[str]:
-        if self.verdict in {"closed", "appended"} or self.change == "false":
+        if self.verdict in {"closed", "appended", "read", "trigger"} or self.change == "false":
             return frozenset()
         return frozenset({"mine"})
 
@@ -196,8 +222,23 @@ def _appended(table: str, why: str) -> Wall:
     return Wall("appended", why, read="false", check="true")
 
 
-def _none(why: str) -> Wall:
-    return Wall("none", why)
+def _read(why: str) -> Wall:
+    return Wall("read", why, read="true", check="false", change="false", organisations_rows=True)
+
+
+def _chain_heads() -> Wall:
+    """The journal's trigger moves a chain's head on each entry; a statement of the session's own does not
+    (`pg_trigger_depth` is 0 there)."""
+    inside = "pg_trigger_depth() > 0"
+    return Wall(
+        "trigger",
+        "one sequence number and hash per chain, moved by the journal's trigger",
+        read="true",
+        check=inside,
+        change=inside,
+        delete="false",
+        organisations_rows=True,
+    )
 
 
 def _slug_is(table: str, slug: str) -> str:
@@ -205,6 +246,21 @@ def _slug_is(table: str, slug: str) -> str:
     return (
         f"EXISTS (SELECT 1 FROM projects p WHERE p.id = {PROJECT} "
         f"AND p.org_id = {table}.org_id AND p.slug = {slug})"
+    )
+
+
+def _memory_stores() -> Wall:
+    """`projects` lists who an organisation's store is shared with: a list of slugs, which are customers'."""
+    wall = _shared("memory_stores", why="a store of the organisation is read when it names no other project")
+    only_this_one = (
+        "memory_stores.projects::jsonb <@ coalesce((SELECT jsonb_build_array(p.slug) FROM projects p "
+        f"WHERE p.id = {PROJECT}), '[]'::jsonb)"
+    )
+    return replace(
+        wall,
+        read=(
+            f"memory_stores.project_id = {PROJECT} OR (memory_stores.project_id IS NULL AND {only_this_one})"
+        ),
     )
 
 
@@ -255,6 +311,8 @@ def _users() -> Wall:
         check=me,
         change=me,
         links=("id",),
+        # The cascade of a person's row ignores policies: it would take their grants in other projects.
+        delete="false",
     )
 
 
@@ -282,6 +340,8 @@ def _sessions() -> Wall:
         read=mine,
         check=mine,
         links=("app_installation_id",),
+        # A session is ended by `revoked_at`; a deleted one would take the devices it holds with it.
+        delete="false",
     )
 
 
@@ -336,7 +396,7 @@ _INSTALLATIONS = (
     "one that is not reserved is the organisation's, which the project falls back on"
 )
 
-WALLS: Final[Mapping[str, Wall]] = {
+_DECLARED: Final[Mapping[str, Wall]] = {
     # --- one project's ------------------------------------------------------------------------------------
     "actions": _own("actions", ("work_item_id", "work_items")),
     "agent_evaluations": _own("agent_evaluations", ("agent_id", "agents")),
@@ -389,7 +449,7 @@ WALLS: Final[Mapping[str, Wall]] = {
     "write_batches": _own("write_batches", ("work_item_id", "work_items")),
     # --- the organisation's, or one project's -------------------------------------------------------------
     "agents": _shared("agents", why="an agent of the organisation is every project's to use"),
-    "memory_stores": _shared("memory_stores", why="a store of the organisation is every project's to read"),
+    "memory_stores": _memory_stores(),
     "model_profiles": _shared("model_profiles", why="a profile of the organisation is every project's"),
     "org_connectors": _shared("org_connectors", column="exclusive_project_id", why=_INSTALLATIONS),
     "scoped_skills": _shared("scoped_skills", why="a person's own skill follows them into any project"),
@@ -563,46 +623,165 @@ WALLS: Final[Mapping[str, Wall]] = {
     "remote_credentials": _closed("remote_credentials", "names whom each was authorised as"),
     "device_authorizations": _closed("device_authorizations", "a sign-in of the developer surfaces"),
     "passkey_challenges": _closed("passkey_challenges", "a sign-in of the console"),
-    # --- no wall ------------------------------------------------------------------------------------------
-    "agent_backends": _none("the engines of the platform: no organisation, no project"),
-    "assistant_installations": _none("an assistant is installed for the organisation, not for a project"),
-    "assistant_tool_bindings": _none(
+    # --- the organisation's and the platform's: read, never written ---------------------------------------
+    "agent_backends": _read("the engines of the platform: no organisation, no project"),
+    "assistant_installations": _read("an assistant is installed for the organisation, not for a project"),
+    "assistant_tool_bindings": _read(
         "restrictions of an organisation's assistant: hiding one would open what it closes"
     ),
-    "audit_chain_heads": _none("one sequence number and hash per chain"),
-    "audit_checkpoints": _none("signed hashes of the journal, with no content of a row"),
-    "audit_export_cursors": _none("where each export of the journal was, a number and a hash"),
-    "github_app_registrations": _none("the platform's own applications at GitHub"),
-    "hosted_builds": _none("an organisation's agent images, built from its agents' source"),
-    "installation": _none("one row: what kind of deployment this is"),
-    "model_catalogue": _none("the models an organisation offers, with their prices"),
-    "model_providers": _none("the organisation's or the platform's providers of models"),
-    "org_group_members": _none("who of the organisation is in its groups; an app's people are in none"),
-    "org_groups": _none("the organisation's own groups of its people"),
-    "org_plugin_approvals": _none("the organisation's requests and decisions about plugins"),
-    "org_plugin_files": _none("the files of the organisation's plugins, the same for every customer"),
-    "org_plugins": _none("the plugins the organisation installed, the same for every customer"),
-    "org_saml_idps": _none("the organisation's identity provider"),
-    "org_slug_aliases": _none("the organisation's former names"),
-    "org_space_policies": _none("the organisation's limits on its members' own spaces"),
-    "organizations": _none("the organisation's own settings"),
-    "owner_tickets": _none("ids of one-time tickets and when they expire"),
-    "retention_passes": _none("counts of what each cleaning pass of the platform deleted"),
-    "runner_capacity_reports": _none("what each executor of the platform holds, in counts"),
-    "saml_consumed_assertions": _none("ids of assertions already used"),
-    "skill_versions": _none("the organisation's catalogue of skills, offered to every project"),
-    "skills": _none("the organisation's catalogue of skills, offered to every project"),
-    "temporal_data_keys": _none("an organisation's wrapped encryption keys"),
-    "templates": _none("the platform's project templates, published by its administrator"),
-    "usage_months": _none("an organisation's frozen counts of a month: numbers, no name of a project"),
+    "audit_chain_heads": _chain_heads(),
+    "audit_checkpoints": _read("signed hashes of the journal, with no content of a row"),
+    "audit_export_cursors": _read("where each export of the journal was, a number and a hash"),
+    "github_app_registrations": _read("the platform's own applications at GitHub"),
+    "hosted_builds": _read("an organisation's agent images, built from its agents' source"),
+    "installation": _read("one row: what kind of deployment this is"),
+    "model_catalogue": _read("the models an organisation offers, with their prices"),
+    "model_providers": _read("the organisation's or the platform's providers of models"),
+    "org_group_members": _read("who of the organisation is in its groups; an app's people are in none"),
+    "org_groups": _read("the organisation's own groups of its people"),
+    "org_plugin_approvals": _read("the organisation's requests and decisions about plugins"),
+    "org_plugin_files": _read("the files of the organisation's plugins, the same for every customer"),
+    "org_plugins": _read("the plugins the organisation installed, the same for every customer"),
+    "org_saml_idps": _read("the organisation's identity provider"),
+    "org_slug_aliases": _read("the organisation's former names"),
+    "org_space_policies": _read("the organisation's limits on its members' own spaces"),
+    "organizations": _read("the organisation's own settings"),
+    "owner_tickets": _read("ids of one-time tickets and when they expire"),
+    "retention_passes": _read("counts of what each cleaning pass of the platform deleted"),
+    "runner_capacity_reports": _read("what each executor of the platform holds, in counts"),
+    "saml_consumed_assertions": _read("ids of assertions already used"),
+    "skill_versions": _read("the organisation's catalogue of skills, offered to every project"),
+    "skills": _read("the organisation's catalogue of skills, offered to every project"),
+    "temporal_data_keys": _read("an organisation's wrapped encryption keys"),
+    "templates": _read("the platform's project templates, published by its administrator"),
+    "usage_months": _read("an organisation's frozen counts of a month: numbers, no name of a project"),
 }
 
-#: Foreign keys from a walled table to a walled table that a write does not check, each with the reason.
+
+def _named_by(column: str, parent: str, prefix: str = "") -> str:
+    """`column` is `prefix` followed by the id of a row of `parent` the session sees."""
+    if not prefix:
+        return f"EXISTS (SELECT 1 FROM {parent} p WHERE p.id = {column})"
+    return (
+        f"({column} LIKE '{prefix}%' AND EXISTS (SELECT 1 FROM {parent} p "
+        f"WHERE p.id = substr({column}, {len(prefix) + 1})))"
+    )
+
+
+def _own_session(table: str, console: bool) -> str:
+    """A session of the row's person, of the row's installation (or, when `console`, their console's). The
+    session is read under its own wall, so only its person hangs a row on it."""
+    of_this_app = f"s.app_installation_id = {table}.installation_id"
+    if console:
+        of_this_app = f"(s.app_installation_id IS NULL OR {of_this_app})"
+    return (
+        f"EXISTS (SELECT 1 FROM user_sessions s WHERE s.id = {table}.session_id "
+        f"AND s.user_id = {table}.user_id AND {of_this_app})"
+    )
+
+
+#: The text columns that name a row of a project, with what a value written must meet. NULL always passes.
+JUDGED: Final[Mapping[tuple[str, str], str]] = {
+    ("actions", "run_id"): _named_by("actions.run_id", "runs"),
+    ("agent_sessions", "scope_ref"): f"agent_sessions.scope_ref = {PROJECT} OR "
+    + _named_by("agent_sessions.scope_ref", "work_items"),
+    ("app_devices", "session_id"): _own_session("app_devices", console=False),
+    ("artifact_schedules", "last_work_item_id"): _named_by(
+        "artifact_schedules.last_work_item_id", "work_items"
+    ),
+    # A step's run, or who else wrote the revision (`services/artifacts.py`, `services/person_artifacts.py`).
+    ("artifacts", "run_id"): " OR ".join(
+        (
+            _named_by("artifacts.run_id", "runs"),
+            "artifacts.run_id LIKE 'person:%'",
+            "artifacts.run_id LIKE 'task:%'",
+            "artifacts.run_id LIKE 'interpreter:held:%'",
+            _named_by("artifacts.run_id", "work_items", "a2a:"),
+            _named_by("artifacts.run_id", "work_items", "work-item:"),
+            _named_by("artifacts.run_id", "agent_sessions", "assistant:"),
+            _named_by("artifacts.run_id", "agent_sessions"),
+        )
+    ),
+    ("decision_records", "project_slug"): (
+        "EXISTS (SELECT 1 FROM projects p WHERE p.slug = decision_records.project_slug)"
+    ),
+    ("event_proposals", "work_item_id"): _named_by("event_proposals.work_item_id", "work_items"),
+    # A run's key, or a discussion's, a turn's or a code session's: each is read back by this value.
+    ("gateway_keys", "run_id"): " OR ".join(
+        (
+            _named_by("gateway_keys.run_id", "runs"),
+            "(gateway_keys.run_id LIKE 'turn:%' AND EXISTS (SELECT 1 FROM agent_sessions p "
+            "WHERE p.id = split_part(gateway_keys.run_id, ':', 2)))",
+            _named_by("gateway_keys.run_id", "agent_sessions", "session:"),
+            _named_by("gateway_keys.run_id", "code_sessions", "code:"),
+            "gateway_keys.run_id LIKE 'note:%'",  # a dictated note's own id, which names no row
+        )
+    ),
+    ("hand_off_receipts", "run_id"): _named_by("hand_off_receipts.run_id", "runs"),
+    ("human_requests", "spent_by"): _named_by("human_requests.spent_by", "actions"),
+    ("outpost_calls", "action_id"): _named_by("outpost_calls.action_id", "actions"),
+    ("outpost_calls", "run_id"): _named_by("outpost_calls.run_id", "runs"),
+    ("outpost_runs", "conversation_id"): _named_by("outpost_runs.conversation_id", "agent_sessions"),
+    ("outpost_runs", "project_slug"): (
+        "EXISTS (SELECT 1 FROM projects p WHERE p.slug = outpost_runs.project_slug)"
+    ),
+    ("push_subscriptions", "session_id"): _own_session("push_subscriptions", console=True),
+    ("run_capability_grants", "request_id"): _named_by("run_capability_grants.request_id", "human_requests"),
+    ("write_batch_lines", "action_id"): _named_by("write_batch_lines.action_id", "actions"),
+    ("write_batches", "run_id"): _named_by("write_batches.run_id", "runs"),
+}
+
+
+def _judge(table: str, wall: Wall) -> Wall:
+    found = {column: condition for (name, column), condition in JUDGED.items() if name == table}
+    if not found:
+        return wall
+    checks = [f"({table}.{column} IS NULL OR {condition})" for column, condition in found.items()]
+    return replace(wall, check=" AND ".join([wall.check, *checks]), judged=tuple(found))
+
+
+#: What holds a name unique in the organisation: never made under the wall.
+_NEVER_MADE: Final = (
+    "agents",
+    "app_installations",
+    "erased_projects",
+    "knowledge_bases",
+    "memory_stores",
+    "org_connectors",
+)
+WALLS: Final[Mapping[str, Wall]] = {
+    table: _judge(table, replace(wall, inserts=False) if table in _NEVER_MADE else wall)
+    for table, wall in _DECLARED.items()
+}
+
+#: The names unique in the organisation, not changed under the wall (a trigger, `frozen`).
+FROZEN: Final[Mapping[str, tuple[str, ...]]] = {
+    "agents": ("slug",),
+    "app_installations": ("slug", "request_key"),
+    "erased_projects": ("slug",),
+    "knowledge_bases": ("slug",),
+    "memory_stores": ("slug", "owner_key"),
+    "org_connectors": ("name",),
+    "projects": ("slug",),
+}
+
+#: What a session limited to a project writes beside the rows of its project: each with the stories of S112
+#: whose routes need it. Every other table of the organisation or the platform is read only; a story that
+#: needs a write there does it outside the wall, or changes this list and the migration.
+WRITTEN_BY_AN_APP: Final[Mapping[str, str]] = {
+    "audit_log": "every act of an app is journaled (S112-23, 26, 27, 33, 45, 46, 51, 52, 64, 67)",
+    "audit_chain_heads": "the journal's trigger moves the head with each entry (S112-26 and after)",
+    "object_deletions": "a file replaced or expired queues its key (S112-26 uploads, S112-45)",
+    "personal_notices": "a notice is queued for somebody else (S112-27, S112-52)",
+    "users": "a person changes their own row, never deletes it (S112-23, S112-67)",
+    "user_sessions": "signing out and ending a session, by `revoked_at` (S112-22)",
+}
+
+#: Ids and names held as text, or foreign keys, that a write does not check, each with the reason.
 UNCHECKED_REFERENCES: Final[Mapping[tuple[str, str], str]] = {
     ("a2a_push_configs", "api_token_id"): "the caller's token is often bound to no project",
     ("agent_credentials", "api_token_id"): "an agent's token is often bound to no project",
     ("agents", "forked_from_agent_id"): "a policy of `agents` cannot read `agents`",
-    ("app_devices", "session_id"): "a session is its person's: a worker writes devices with no person",
     ("app_rollout_steps", "rollout_id"): "a pass is closed to every session limited to a project",
     ("artifact_grants", "head_id"): "`artifact_heads` reads the grants: a policy cannot read it back",
     ("org_connectors", "outpost_id"): "`outposts` is read through the connectors: it cannot be read back",
@@ -610,19 +789,128 @@ UNCHECKED_REFERENCES: Final[Mapping[tuple[str, str], str]] = {
     ("outpost_calls", "instance_id"): "an instance is seen only by a session that names its outpost",
     ("outpost_runs", "outpost_id"): "an outpost is seen through a connector, which a run needs none of",
     ("outpost_runs", "instance_id"): "an instance is seen only by a session that names its outpost",
-    ("push_subscriptions", "session_id"): "a session is its person's: the sender updates rows without one",
     ("user_sessions", "passkey_id"): "the person's own passkey, on their own session",
     ("user_sessions", "reauth_passkey_id"): "the person's own passkey, on their own session",
+    # Keys of the organisation's assistants and of persons' own rows.
+    ("agent_sessions", "installation_id"): "an assistant is installed for the organisation, not a project",
+    ("artifact_heads", "installation_id"): "an assistant is installed for the organisation, not a project",
+    ("tool_offers", "installation_id"): "an assistant is installed for the organisation, not a project",
+    ("cost_ledger", "installation_id"): "an assistant is installed for the organisation, not a project",
+    ("artifact_heads", "source_subscription_id"): "a task subscription is a person's, of no project",
+    ("artifact_heads", "taken_offer_id"): "`tool_offers` reads `artifact_heads`: it cannot be read back",
+    ("agent_sessions", "gateway_key_id"): "a key is revoked and purged while its holder is still written; "
+    "its id is random and no walled read shows another project's",
+    ("code_sessions", "gateway_key_id"): "a key is purged while its holder is still written",
+    ("runs", "gateway_key_id"): "a key is purged while its run is still written",
+    ("code_sessions", "mcp_token_id"): "the person's own token, bound to the project by what mints it",
+    ("user_sessions", "runner_enrolment_id"): "enrolments are closed to a walled session",
+    ("a2a_push_configs", "config_id"): "the caller's own name for the config, of one work item",
+    ("a2a_push_configs", "cursor_event_id"): "an event is purged with age; read only to be compared",
+    # Labels, and the ids of people and of what is outside the database.
+    ("actions", "origin"): "who prepared the action, a label",
+    ("agent_sessions", "origin"): "where the conversation began, a label",
+    ("cost_ledger", "origin"): "what a line's call came from, attribution only",
+    ("knowledge_documents", "origin"): "written here or copied from a plugin, a label",
+    ("workflow_defs", "origin"): "the catalogue entry a workflow was adopted from",
+    ("projects", "template_ref"): "the name of the template the project was made from",
+    ("decision_records", "transition_id"): "a step of the workflow, by its name",
+    ("human_requests", "transition_id"): "a step of the workflow, by its name",
+    ("runs", "transition_id"): "a step of the workflow, by its name",
+    ("runs", "executor_ref"): "the executor's own name for the run, written by the orchestrator",
+    ("agent_sessions", "user_id"): "a person, who is of no project",
+    ("conversation_actions", "user_id"): "a person, who is of no project",
+    ("conversation_feedback", "user_id"): "a person, who is of no project",
+    ("conversation_interfaces", "user_id"): "a person, who is of no project",
+    ("cost_ledger", "user_id"): "a person, who is of no project",
+    ("automation_grants", "user_ids"): "persons, on a grant a walled session never writes",
+    ("artifact_grants", "subject"): "a person or a group, on the person's own artifact",
+    ("knowledge_grants", "subject"): "a person or a group, not a row of a project",
+    ("connected_accounts", "subject"): "the person's own name in another system",
+    ("agent_credentials", "client_id"): "the client's own name, in another system",
+    ("app_installations", "reference"): "a partner's number for a customer; the row is not made here",
+    ("memory_facts", "external_id"): "the id a memory service gave the fact",
+    ("gateway_keys", "key_id"): "the key's own id in the gateway",
+    ("org_secrets", "kek_id"): "which key sealed the value",
+    ("outpost_calls", "arguments_kek_id"): "which key sealed the value",
+    ("outpost_calls", "answer_key_kek_id"): "which key sealed the value",
+    ("outpost_calls", "answer_key"): "a public key",
+    ("outpost_instances", "signing_key"): "a public key",
+    ("outpost_instances", "sealing_key"): "a public key",
+    ("outpost_runs", "work_item_key"): "a key, read within the checked `project_slug`",
+    # Text that shows or deduplicates, and is not followed to another row.
+    ("agent_sessions", "agent_slug"): "a name, resolved again in the session's own project",
+    ("conversation_feedback", "agent_slug"): "a name, shown",
+    ("cost_ledger", "agent_slug"): "a name, grouped on",
+    ("artifacts", "agent_slug"): "a name, shown",
+    ("memory_facts", "agent_slug"): "a name, shown",
+    ("network_decisions", "agent_slug"): "a name, shown",
+    ("runs", "agent_slug"): "a name, resolved again in the run's own project",
+    ("agents", "forked_from_slug"): "a name, shown",
+    ("app_installations", "request_key"): "the caller's idempotency key; the row is not made under the wall",
+    ("app_requests", "key"): "the caller's idempotency key, unique per installation and person",
+    ("app_phone_messages", "effect_key"): "composed by the server from the action's own effect",
+    ("action_effects", "key"): "composed by the server from its own action",
+    ("write_batch_lines", "key"): "a line's own key in its batch",
+    ("write_batch_lines", "action_key"): "composed by the server from its own batch",
+    ("knowledge_conflicts", "key"): "composed by the server from two documents of one base",
+    ("knowledge_conflicts", "subject"): "what two documents disagree on, shown",
+    ("memory_facts", "subject"): "what a fact is about, searched in its own store",
+    ("memory_stores", "subject_key"): "a person's subject; the row is not made under the wall",
+    ("memory_stores", "owner_key"): "frozen, and the row is not made under the wall",
+    ("memory_stores", "projects"): "who the organisation shares it with: a walled session never writes it",
+    ("knowledge_bases", "projects"): "who the base is shared with: read with a base of this project only",
+    ("events", "subject"): "a label of an event, shown",
+    ("budget_alerts", "period_key"): "a date written as text",
+    ("artifact_records", "record_id"): "the record's own id, chosen by the page that writes it",
+    ("decision_records", "work_item_key"): "a label beside the checked `work_item_id`",
+    ("received_events", "work_item_key"): "a label beside the checked `work_item_id`",
+    ("received_events", "delivery_id"): "the sender's id of a delivery, of this project's rows",
+    ("work_item_messages", "source_id"): "the sender's id of a delivery, unique per project",
+    ("work_items", "tracker_key"): "the work item's own key, unique per project",
+    ("work_items", "temporal_wf_id"): "composed by the server from the row's own project and key",
+    ("actions", "temporal_wf_id"): "composed by the server from the action's own id",
+    ("place_notices", "reference"): "the server's own row id, of the notice's project",
+    ("push_deliveries", "reference"): "the server's own, per subscription",
+    ("personal_notices", "reference"): "read by its person only",
+    ("deployments", "cd_ref"): "a name in the delivery system",
+    # Addresses of secrets and files: written by the server, never taken from a client of an app.
+    ("connectors", "secret_ref"): "chosen by the server or an administrator, never by an app's route",
+    ("connectors", "secret_refs"): "chosen by the server or an administrator, never by an app's route",
+    ("org_connectors", "secret_refs"): "chosen by an administrator, never by an app's route",
+    ("app_exports", "storage_key"): "composed by the server from the row's own ids",
+    ("app_uploads", "storage_key"): "composed by the server from the row's own ids",
+    ("artifacts", "storage_key"): "composed by the server from the holder's own ids",
+    ("knowledge_documents", "object_key"): "composed by the server from the document's own ids",
+    ("knowledge_documents", "source_ref"): "where a source of this base read it",
+    # A person's own rows: nobody else reads where they point.
+    ("assistant_reads", "conversation_id"): "a person's own row, read by that person",
+    ("assistant_reads", "work_item_key"): "a person's own row, read by that person",
+    ("assistant_reads", "subject_key"): "a person's own row, read by that person",
+    ("assistant_reads", "delegation_id"): "a person's own row, read by that person",
+    ("chat_events", "event_id"): "a person's own row, read by that person",
+    ("chat_events", "rule_id"): "a person's own row, read by that person",
+    ("connected_accounts", "secret_ref"): "the person's own secret",
+    ("delegations", "secret_ref"): "the person's own secret",
+    ("event_proposals", "event_id"): "the sender's id of an event, of the person's own rule",
+    ("event_proposals", "rule_id"): "the person's own rule",
+    ("lent_accounts", "project_ids"): "the person's own choice of projects, read for that person",
+    ("lent_accounts", "check_id"): "the person's own check",
+    ("linked_accounts", "external_id"): "the person's own id in another system",
+    ("passkeys", "credential_id"): "the person's own credential",
+    ("passkeys", "rp_id"): "an address of the platform",
+    ("task_events", "event_id"): "a person's own row, read by that person",
+    ("task_events", "work_item_key"): "a person's own row, read by that person",
+    ("task_subscriptions", "delegation_id"): "the person's own delegation",
 }
 
 
 def statements(table: str) -> list[str]:
-    """The `CREATE POLICY` statements of `table`'s wall; none for a `none`."""
+    """The `CREATE POLICY` statements of `table`'s wall."""
     wall = WALLS.get(table)
-    if wall is None or wall.read is None:
+    if wall is None:
         return []
 
-    def holds(predicate: str | None) -> str:
+    def holds(predicate: str) -> str:
         return f"({UNSET} OR ({predicate}))"
 
     create = f"CREATE POLICY {table}_project_wall"
@@ -632,5 +920,23 @@ def statements(table: str) -> list[str]:
             f"{create}_update ON {table} AS RESTRICTIVE FOR UPDATE "
             f"USING {holds(wall.change)} WITH CHECK {holds(wall.check)}"
         )
-        written.append(f"{create}_delete ON {table} AS RESTRICTIVE FOR DELETE USING {holds(wall.change)}")
+    delete = wall.delete or wall.change
+    if delete is not None:
+        written.append(f"{create}_delete ON {table} AS RESTRICTIVE FOR DELETE USING {holds(delete)}")
+    if not wall.inserts:
+        written.append(f"{create}_insert ON {table} AS RESTRICTIVE FOR INSERT WITH CHECK {holds('false')}")
     return written
+
+
+#: The function of the triggers that keep a name under the wall (`FROZEN`).
+FREEZE: Final = "tranibor_project_wall_frozen"
+
+
+def frozen(table: str) -> str:
+    """The `CREATE TRIGGER` statement that refuses a change of `table`'s frozen names under the wall."""
+    columns = FROZEN[table]
+    changed = " OR ".join(f"OLD.{column} IS DISTINCT FROM NEW.{column}" for column in columns)
+    return (
+        f"CREATE TRIGGER {table}_project_wall_frozen BEFORE UPDATE OF {', '.join(columns)} ON {table} "
+        f"FOR EACH ROW WHEN ({changed}) EXECUTE FUNCTION {FREEZE}()"
+    )

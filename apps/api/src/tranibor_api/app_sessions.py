@@ -8,10 +8,11 @@ its organisation and its project (`db/project_wall.py`). A console session whose
 the same way, without its roles.
 
 **The wall holds for the whole session.** What `limit_to_project` sets lives for one transaction, so a route
-that commits and reads again would read unwalled. A walled session is therefore pinned: every transaction it
-begins, after a commit or a rollback, states the organisation, the person and the project again before its
-first statement (`_walled`). Code that works outside the request's session (a stream, whose dependencies have
-ended when it is sent, a background task, a conversation) opens `in_project(ctx)`, never a `sessionmaker`.
+that commits and reads again would read unwalled. A walled session is therefore pinned (`pin_the_wall`,
+`db/session.py`): every transaction it begins, after a commit or a rollback, states the organisation, the
+person and the project again before its first statement. Code that works outside the request's session (a
+stream, whose dependencies have ended when it is sent, a background task, a conversation) opens
+`in_project(ctx)`, never a `sessionmaker`.
 """
 
 from __future__ import annotations
@@ -19,15 +20,13 @@ from __future__ import annotations
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, suppress
 from dataclasses import dataclass
-from typing import Annotated, Any, Final
+from typing import Annotated, Final
 
 from fastapi import Depends
-from sqlalchemy import event, select, text
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import Session
 
 from . import audit
-from .config import get_settings
 from .db.models import AppGrant, AppInstallation, Organization, Project, UserSession
 from .db.session import (
     get_sessionmaker,
@@ -35,6 +34,7 @@ from .db.session import (
     limit_to_organisations,
     limit_to_project,
     name_the_user,
+    pin_the_wall,
     run_after_commit,
     run_after_end,
 )
@@ -46,31 +46,11 @@ from .rbac import Principal
 from .services import confidential
 from .services.usage_activity import APP, record_app_visit, state_door
 
-#: In `Session.info`: (organisation's slug, person's id, project's id) of a walled session.
-_WALL: Final = "tranibor.app_wall"
 #: What the principal of a request on an app's route may be: the app's own session, or the console's cookie of
 #: a person who holds a grant. An API token, a developer surface, a frame or a runner opens no app.
 _CREDENTIALS: Final = frozenset({APP_CREDENTIAL, "cookie"})
 #: The `code` of the 409 of a suspended installation.
 APP_SUSPENDED: Final = "app_suspended"
-
-
-@event.listens_for(Session, "after_begin")
-def _walled(session: Session, transaction: Any, connection: Any) -> None:
-    """A walled session starts each of its transactions inside its wall. Registered after the listener of
-    `release_connection` (`db/session.py`), so what is pinned here has the last word."""
-    wall: tuple[str, str, str] | None = session.info.get(_WALL)
-    if wall is None or transaction.nested or get_settings().is_sqlite:
-        return
-    orgs, user, project = wall
-    connection.execute(
-        text(
-            "SELECT set_config('app.current_orgs', :orgs, true), "
-            "set_config('app.current_user', :user, true), "
-            "set_config('app.current_project', :project, true)"
-        ),
-        {"orgs": orgs, "user": user, "project": project},
-    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -108,7 +88,7 @@ async def answers_for_of(session: AsyncSession, installation: AppInstallation, r
 
 def _pin(session: AsyncSession, ctx: AppContext) -> None:
     """From now on `session` reads and writes what this context's installation holds, in every transaction."""
-    session.info[_WALL] = (ctx.org_slug, ctx.principal.user_id, ctx.project_id)
+    pin_the_wall(session, orgs=ctx.org_slug, user=ctx.principal.user_id, project=ctx.project_id)
     confidential.arm(session, ctx.principal)  # no role, no confidential project known: nothing is hidden
     state_door(session, ctx.principal.user_id, APP)
 

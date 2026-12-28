@@ -29,6 +29,9 @@ On an upgrade, the previous release still serves while the Job runs. A revision 
 request reads waits for their transactions, and they then wait behind it (#3828). So on PostgreSQL a
 migration waits at most `LOCK_TIMEOUT` for a lock, and a run that a lock stopped is run again
 (`_on_free_locks`). One transaction holds all the revisions of a run: a stopped one has changed nothing.
+A revision that has to read a large table (an index built concurrently, a constraint validated) leaves that
+transaction (`autocommit_block`): it commits what came before it, and is written so that running it again
+finishes what was left (`e7a14c9b2d35`).
 """
 
 from __future__ import annotations
