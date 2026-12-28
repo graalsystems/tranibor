@@ -42,6 +42,7 @@ from ..rbac import rank_of
 from ..schemas.actions import ActionCreate, ActionDto, ActionEffectDto, ActionSettlementBody, ApprovalSpec
 from .action_identity import called_as_the_approver, refuse_without_an_account
 from .action_outputs import outputs_for
+from .ended_actions import ended_reason
 from .events import persist_event
 from .human_groups import groups_for_org
 from .spaces import UNDECIDABLE_IN_SPACE, capabilities
@@ -689,6 +690,8 @@ async def decide(
     met_alone = await _one_of_its_approvers(
         session, project, org_slug, action, principal, "deciding", "decide"
     )
+    if decision == "approve" and (over := await ended_reason(session, action)):
+        raise conflict(f"this action can no longer be approved: {over}. Nothing was sent; you may reject it")
     standing = since_the_last_change(action.decisions or [])
     if any(d.get("by", "").lower() == principal.email.lower() for d in standing):
         raise conflict("you have already decided this action")

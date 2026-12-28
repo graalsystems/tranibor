@@ -283,6 +283,38 @@ async def test_a_rejected_action_is_not_played_and_the_work_item_follows_on_fail
     assert done_effects == [], "rejected: no effect"
 
 
+async def test_the_action_of_the_last_transition_is_approved_while_its_work_item_is_still_open(
+    setup: Fixture, temporal_env: Any, worker_factory: Any, done_effects: list[dict[str, Any]]
+) -> None:
+    """The approval is what brings the work item to its end: until then it is open, so nothing refuses the
+    approval (S100-17), and the end of the work item leaves the action it played as it is."""
+    from tranibor_api.db.models import Action
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services.ended_actions import ended_reason
+
+    start = await temporal_env.get_current_time()
+    fields = {"upn": "lea@acme.test", "arrival_date": _iso(start + timedelta(days=5))}
+    await _work_item(setup, _arrival(policy="approval"), fields)
+    async with worker_factory():
+        handle = await _start(temporal_env, setup)
+        status = await _wait_for(handle, lambda s: s.get("action"), "the action is proposed")
+        async with session_scope() as session:
+            row = await session.get(Action, status["action"])
+            assert row is not None and row.status == "pending_approval"
+            assert await ended_reason(session, row) is None
+            row.status = "approved"
+        await temporal_env.client.start_workflow(
+            "ActionWorkflow",
+            {"action_id": status["action"]},
+            id=f"action-{status['action']}",
+            task_queue="test",
+        )
+        result = await handle.result()
+    assert result["state"] == "done" and done_effects == [{"upn": "lea@acme.test"}]
+    (action,) = await _actions(setup)
+    assert (action.status, action.decisions) == ("succeeded", [])
+
+
 async def test_an_action_impossible_to_propose_says_so_and_the_work_item_follows_on_fail(
     setup: Fixture, temporal_env: Any, worker_factory: Any, done_effects: list[dict[str, Any]]
 ) -> None:

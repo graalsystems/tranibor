@@ -10349,6 +10349,18 @@ stories:
       - "Saving a workflow refuses an output no step declares, an unnamed one and one read by an effect"
       - "An output without a value, of an earlier pass, too large, or of a work item marked restricted fails the step"
     notes: "ADR 0380. A publishing workflow could write its posts and not send them."
+  - id: S100-17
+    title: "fix(api, orchestrator): an action that waits for an approval ends with its work item"
+    stream: S100
+    sprint: 2
+    priority: 1
+    size: S
+    depends_on: []
+    acceptance:
+      - "Approving an action whose work item was stopped or whose project is archived is refused with a sentence; rejecting it is not"
+      - "No inbox offers it: the person's, the organisation's, the door's"
+      - "A work item that ends rejects the actions that waited for it, with an audit line; a delivered one keeps what its agent proposed through a tool"
+    notes: "Issue #3956, found on 2026-12-27: two publications stopped four days earlier, in an archived project, could still be approved."
   - id: S97-01
     title: "docs(adr): 0309 an artifact is made at four levels, dressed by the design system, and checked before it is delivered"
     stream: S97

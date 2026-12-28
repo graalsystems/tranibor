@@ -144,6 +144,9 @@ Three rules apply:
   it, does not decide it.
 - **Several approvers.** A rule may ask for two different people.
 
+If the work item is stopped or abandoned, or the project is archived, before you decide, the action leaves your
+inbox and can no longer be approved: nothing is sent.
+
 Some services, such as X or LinkedIn, know people and not organisations. The page then says that approving
 sends **from your own account** there. If that account is not connected, the approval is refused with a link to
 connect it, and the action keeps waiting. With several approvers, the last one's account is used.
@@ -210,6 +213,7 @@ console or with their own token.
 | "this step is addressed to … first: the group … may answer it once its SLA has passed" | The named person has until the deadline; after it, the group may answer |
 | "reassigning a waiting request is an organisation administrator's gesture" | Ask an organisation admin |
 | "no human request is pending on this work item" | Someone decided before you, or the work item moved on |
+| "this action can no longer be approved: its work item ended …" (or "its project is archived") | What the action was proposed for is over. Nothing was sent; reject the action to close it |
 | "approving a release needs the approver role" | Ask a project owner for the role |
 
 ## Take charge of a work item

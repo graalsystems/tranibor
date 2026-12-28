@@ -11,7 +11,7 @@ from typing import Literal
 
 from fastapi import status
 from sqlalchemy.ext.asyncio import AsyncSession
-from tranibor_contracts import Control, EventType
+from tranibor_contracts import Control, EventType, StateOutcome
 from tranibor_core import WorkflowEngine, utcnow
 
 from ..audit import record
@@ -20,6 +20,7 @@ from ..errors import ApiError, forbidden
 from ..rbac import Permission, Principal
 from ..temporal import InterpreterNotRunningError, deliver_control
 from .definitions import work_item_workflow, workflow_model
+from .ended_actions import end_with_the_work_item
 from .events import persist_event
 from .pending_requests import open_requests, supersede_parking_requests
 from .run_cancel import cancel_current_runs
@@ -165,6 +166,7 @@ async def _close_stopped(
     item.closed_at = utcnow()
     item.paused = False
     item.pending_migration = None
+    await end_with_the_work_item(session, project, item, StateOutcome.CANCELLED.value)
     await persist_event(
         session,
         EventType.WORKITEM_CLOSED,

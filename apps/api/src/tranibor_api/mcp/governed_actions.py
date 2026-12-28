@@ -18,6 +18,7 @@ from sqlalchemy import select
 
 from ..db.models import Action, ActionEffect, Project, WorkItem
 from ..knowledge.marked import readable_ids
+from ..services.ended_actions import ended_ids
 
 if TYPE_CHECKING:
     from .tools import Context
@@ -51,6 +52,7 @@ async def actions_of(ctx: Context, item: WorkItem, project: Project) -> list[dic
     )
     if not rows:
         return []
+    over = await ended_ids(ctx.session, rows)
     effects: dict[str, list[dict[str, Any]]] = {}
     for effect in (
         await ctx.session.execute(
@@ -68,7 +70,7 @@ async def actions_of(ctx: Context, item: WorkItem, project: Project) -> list[dic
             "kind": action.kind,
             "title": action.title,
             "status": action.status,
-            "waiting_for_approval": action.status == WAITING,
+            "waiting_for_approval": action.status == WAITING and action.id not in over,
             "error": action.error,
             "effects": effects.get(action.id, []),
             "created_at": action.created_at.isoformat(),
@@ -112,10 +114,13 @@ async def waiting_in(ctx: Context, projects: list[tuple[Project, str]]) -> list[
         items = [i for a, i in rows if i is not None and by_project[a.project_id][0].org_id == org_id]
         seen |= await readable_ids(ctx.session, principal, items, org_id)
     decidable = {entry.id for entry in await _for_me(ctx)}
+    over = await ended_ids(ctx.session, [action for action, _ in rows])
     waiting = []
     for action, item in rows:
         if item is not None and item.id not in seen:
             continue  # the action is the run's content (ADR 0114)
+        if action.id in over:
+            continue  # its work item or its project is over: nobody may approve it (S100-17)
         project, org = by_project[action.project_id]
         waiting.append(
             {
