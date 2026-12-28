@@ -37,7 +37,7 @@ from ..db.models import (
 )
 from ..schemas.assistants import AssistantReadinessItem
 from .catalogue_rights import SELECTED_PROJECTS
-from .connectors import human_floor
+from .connectors import human_floor, outside_a_transition
 
 FORBIDDEN, APPROVAL = "forbidden", "approval"
 
@@ -65,7 +65,7 @@ async def closed_operations(
     closed = {FORBIDDEN} | ({APPROVAL} if tool.get("access") == "read" else set())
     found: dict[str, str] = {}
     for name, policy, groups in sorted(rows, key=lambda row: str(row[0])):
-        effective = human_floor(connector, name, policy)
+        effective = outside_a_transition(human_floor(connector, name, policy))
         if effective in closed:
             found[name] = "forbidden" if effective == FORBIDDEN else "under approval"
         elif groups:

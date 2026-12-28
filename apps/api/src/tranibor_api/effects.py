@@ -100,7 +100,8 @@ def declare_effect(name: str, execute: Execute, *, policy: str = "approval") -> 
     """Called by an extension when it loads. The same effect declared again passes; another one does not.
 
     `policy`: what a workflow action needs to play it: `approval` (a person decides, the default),
-    `allowed` (the transition is enough) or `forbidden`."""
+    `allowed` (the transition is enough), `after_person` (it leaves once a person decided on the step right
+    before it, else it waits: ADR 0391 point 7) or `forbidden`."""
     from tranibor_adapters import POLICIES
 
     if policy not in POLICIES:

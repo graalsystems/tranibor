@@ -5,10 +5,7 @@ from __future__ import annotations
 
 from typing import Any
 
-import pytest
 from httpx import AsyncClient
-from pydantic import ValidationError
-from tranibor_api.schemas.projects import OperationPatch, ProjectOperationPut
 from tranibor_api.schemas.push import PushSubscriptionCreate
 from tranibor_api.schemas.usage import UsageDepartments, UsageDoors, UsageFigures
 from tranibor_core.app_settings import app_pages_of, apps_transcription_model_of
@@ -16,13 +13,6 @@ from tranibor_core.app_settings import app_pages_of, apps_transcription_model_of
 from .conftest import login
 
 ORG = "/api/v1/orgs"
-
-
-@pytest.mark.parametrize("model", [OperationPatch, ProjectOperationPut])
-def test_after_person_is_refused_until_it_is_served(model: type[Any]) -> None:
-    with pytest.raises(ValidationError, match="S112-66"):
-        model.model_validate({"policy": "after_person"})
-    assert model.model_validate({"policy": "approval"}).policy == "approval"
 
 
 async def test_a_trigger_that_appends_is_accepted_and_kept(

@@ -14256,7 +14256,7 @@ components:
     OperationPatch:
       type: object
       properties:
-        policy: { type: [string, "null"], enum: [allowed, after_person, approval, forbidden, null], description: "`after_person`: it runs once a person decided on the step right before it. Refused (422) until S112-66 serves it" }
+        policy: { type: [string, "null"], enum: [allowed, after_person, approval, forbidden, null], description: "`after_person`: it runs once a person decided on the step right before it, and waits for an approval when none did" }
         access: { type: [string, "null"], enum: [read, write, null], description: "the organisation's classification (ADR 0253 §2). Refused (422) to lower what a plugin or a type declares; a write turned into a read asks for a fresh authentication (401 `step_up_required`). Once set, a discovery never overwrites it; absent leaves it" }
         effects: { type: [array, "null"], uniqueItems: true, items: { $ref: "#/components/schemas/OperationEffect" }, description: "the operation's effects (ADR 0253). Refused (422) to remove a declared one, and `destructive` or `external` on a read; null or empty clears the ones the organisation added; absent leaves them" }
         definition_digest: { type: [string, "null"], maxLength: 80, description: "accepts the held definition (`pending_definition`) by its digest, which then comes into force (ADR 0254 §3). Required to reopen (a policy other than `forbidden`) an operation whose server changed the tool: without it, or naming another digest, 409 `definition_held` with the held digest. With nothing held, a digest other than the one in force is a 409" }
@@ -14288,7 +14288,7 @@ components:
       type: object
       required: [policy]
       properties:
-        policy: { type: string, enum: [allowed, after_person, approval, forbidden], description: "`after_person`: it runs once a person decided on the step right before it. Refused (422) until S112-66 serves it" }
+        policy: { type: string, enum: [allowed, after_person, approval, forbidden], description: "`after_person`: it runs once a person decided on the step right before it, and waits for an approval when none did" }
         arguments: { type: [object, "null"], additionalProperties: true, description: "binds the call's arguments on top of the organisation's rule and the agent's grant (ADR 0128); same refusals as the organisation's; absent or null clears it" }
         approval_when: { type: [object, "null"], additionalProperties: true, description: "this project's approval condition (see `ConnectorOperation`), beside the organisation's; refused (422) when the effective policy already asks a person or forbids; absent or null clears it" }
     ActionEffectSpec:

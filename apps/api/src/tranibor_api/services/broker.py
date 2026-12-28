@@ -63,7 +63,7 @@ from .catalogue_rights import (
     serves,
 )
 from .connected_accounts import NOT_CONNECTED, AccountNotConnected, connect_url, consented_token
-from .connectors import declared_operation, held_back, human_floor, stricter
+from .connectors import declared_operation, held_back, human_floor, outside_a_transition, stricter
 from .identity_exchange import (
     UNAVAILABLE,
     USER_CONSENT,
@@ -553,8 +553,11 @@ async def _tools_of_connectors(  # noqa: PLR0913 - one selection, as `tools_of_s
                 continue
             effective = "allowed"
         else:
-            effective = human_floor(
-                connector, operation.name, stricter(operation.policy, tightened.get(operation.id))
+            # A run's tool is no transition's action: `after_person` asks a person (ADR 0391 point 7).
+            effective = outside_a_transition(
+                human_floor(
+                    connector, operation.name, stricter(operation.policy, tightened.get(operation.id))
+                )
             )
         if effective == "forbidden":
             skipped[name] = _why_forbidden(operation, tightened.get(operation.id))

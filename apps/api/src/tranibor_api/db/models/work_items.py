@@ -347,7 +347,7 @@ class HumanRequest(Base, PkMixin, TimestampMixin):
     #: What a person's client prepared for this request through the MCP door (ADR 0163): `{kind, answer,
     #: reason, values, note, summary, by, via, at}`. A proposal, never a decision; one per request.
     draft: Mapped[dict[str, Any] | None] = mapped_column(Json, nullable=True)
-    #: The person of an app whose decision released what this request held (ADR 0394), used once.
+    #: The action this request's decision released, once (ADR 0391 point 7, `services/decision_permits.py`).
     spent_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
 
 

@@ -1317,6 +1317,7 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.gateway.rotate": "Renouveler la clé", // lang: fr-ok
   "admin.connectors.allows.allowed":
     "les agents l'exécutent sans rien demander à personne", // lang: fr-ok
+  "admin.connectors.allows.afterPerson": "l'étape d'un workflow l'exécute quand une personne a décidé à l'étape juste avant ; tout le reste attend une approbation", // lang: fr-ok
   "admin.connectors.allows.approval":
     "les agents l'exécutent une fois qu'une personne a approuvé", // lang: fr-ok
   "admin.connectors.allows.forbidden": "personne ne l'exécute", // lang: fr-ok
@@ -1359,8 +1360,8 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.connectors.saveSettings": "Enregistrer les réglages", // lang: fr-ok
   "admin.connectors.policyOf": "Politique de {name}", // lang: fr-ok
   "admin.connectors.loosen":
-    "Assouplir {name} en {policy} ? {allows}, dans chaque projet concerné.", // lang: fr-ok
-  "admin.connectors.setPolicy": "Passer en {policy}", // lang: fr-ok
+    "Assouplir {name} en « {policy} » ? {allows}, dans chaque projet concerné.", // lang: fr-ok
+  "admin.connectors.setPolicy": "Passer en « {policy} »", // lang: fr-ok
   "admin.connectors.groupsOf": "Groupes de projets de {name}", // lang: fr-ok
   "admin.connectors.everyProject": "Tous les projets", // lang: fr-ok
   "admin.connectors.approverOf": "Groupe d'approbation de {name}", // lang: fr-ok
@@ -1408,6 +1409,13 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.connectors.panel.allowed": "Autorisé", // lang: fr-ok
   "admin.connectors.panel.approval": "Approbation", // lang: fr-ok
   "admin.connectors.panel.forbidden": "Interdit", // lang: fr-ok
+  "admin.connectors.policy.allowed": "S'exécute seule", // lang: fr-ok
+  "admin.connectors.policy.afterPerson": "S'exécute quand une personne a décidé à l'étape précédente", // lang: fr-ok
+  "admin.connectors.policy.approval": "Attend une approbation", // lang: fr-ok
+  "admin.connectors.policy.forbidden": "Fermée", // lang: fr-ok
+  "admin.connectors.panel.afterPerson": "Après une personne", // lang: fr-ok
+  "admin.connectors.panel.afterPersonCount": "après une personne : {count}", // lang: fr-ok
+  "admin.connectors.panel.putAfterPerson": "Exécuter après une personne", // lang: fr-ok
   "admin.connectors.panel.toolCount": "Outils : {count}", // lang: fr-ok
   "admin.connectors.panel.operationCount": "Opérations : {count}", // lang: fr-ok
   "admin.connectors.panel.allowedCount": "autorisés : {count}", // lang: fr-ok
@@ -1441,8 +1449,8 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.connectors.panel.outpostOwnRow":
     "Une écriture sur un avant-poste se règle sur sa propre ligne, avec ses déclarations.", // lang: fr-ok
   "admin.connectors.panel.bulkQuestion":
-    "Passer {what} en {policy} ? {allows}, dans chaque projet concerné.", // lang: fr-ok
-  "admin.connectors.panel.bulkConfirm": "Passer {count} en {policy}", // lang: fr-ok
+    "Passer {what} en « {policy} » ? {allows}, dans chaque projet concerné.", // lang: fr-ok
+  "admin.connectors.panel.bulkConfirm": "Passer {count} en « {policy} »", // lang: fr-ok
   "admin.connectors.panel.noMatch": "Aucun outil ne correspond.", // lang: fr-ok
   "admin.connectors.panel.select": "Sélectionner {name}", // lang: fr-ok
   "admin.connectors.panel.customised": "personnalisé", // lang: fr-ok
@@ -1513,8 +1521,7 @@ export const admin: Record<keyof typeof english, string> = {
     "Cette opération n'a pas cet argument. Elle prend : {names}.", // lang: fr-ok
   "admin.connectors.condition.problem.number": "Écrivez un nombre.", // lang: fr-ok
   "admin.connectors.condition.clear": "Retirer la condition", // lang: fr-ok
-  "admin.connectors.condition.onlyAllowed":
-    "Une condition ne s'écrit que sur une opération autorisée : en approbation ou interdite, chaque appel attend déjà ou est refusé.", // lang: fr-ok
+  "admin.connectors.condition.onlyAllowed": "Une condition ne s'écrit que sur une opération qui peut s'exécuter sans approbation : en approbation ou fermée, chaque appel attend déjà ou est refusé.", // lang: fr-ok
   "admin.connectors.condition.level.plugin": "serveur du plugin", // lang: fr-ok
   "admin.connectors.condition.level.organisation": "organisation", // lang: fr-ok
   "admin.connectors.condition.level.project": "projet", // lang: fr-ok

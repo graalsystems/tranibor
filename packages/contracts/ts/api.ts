@@ -1913,7 +1913,7 @@ export type OrgConnectorUpdate = {
 };
 
 export type OperationPatch = {
-  /** `after_person`: it runs once a person decided on the step right before it. Refused (422) until S112-66 serves it */
+  /** `after_person`: it runs once a person decided on the step right before it, and waits for an approval when none did */
   policy?: "allowed" | "after_person" | "approval" | "forbidden" | null;
   /** the organisation's classification (ADR 0253 §2). Refused (422) to lower what a plugin or a type declares; a write turned into a read asks for a fresh authentication (401 `step_up_required`). Once set, a discovery never overwrites it; absent leaves it */
   access?: "read" | "write" | null;
@@ -1970,7 +1970,7 @@ export type ProjectOperation = {
 };
 
 export type ProjectOperationPut = {
-  /** `after_person`: it runs once a person decided on the step right before it. Refused (422) until S112-66 serves it */
+  /** `after_person`: it runs once a person decided on the step right before it, and waits for an approval when none did */
   policy: "allowed" | "after_person" | "approval" | "forbidden";
   /** binds the call's arguments on top of the organisation's rule and the agent's grant (ADR 0128); same refusals as the organisation's; absent or null clears it */
   arguments?: {

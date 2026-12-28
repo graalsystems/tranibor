@@ -29,6 +29,7 @@ from ..personal_installation import decided_alone, decides_alone, require_fresh_
 from ..rbac import Principal
 from ..schemas import DecisionRequest
 from ..temporal import InterpreterNotRunningError, deliver_control, deliver_decision, get_temporal
+from . import decision_permits
 from .capabilities import GRANTED, REFUSED, grant
 from .decision_drafts import compared
 from .definitions import work_item_workflow, workflow_model
@@ -161,7 +162,14 @@ async def decide(  # noqa: PLR0913 — who decides, on what, and the two things 
     request_row.decided_at = utcnow()
     request_row.decided_by = principal.email
     # The interpreter receives the decision as the contract writes it; the row keeps the mark beside it.
-    request_row.decision = {**decision.model_dump(mode="json"), **decided_alone(met_alone)}
+    request_row.decision = {
+        **decision.model_dump(mode="json"),
+        **decided_alone(met_alone),
+        **decision_permits.signed(principal),
+    }
+    # Written, and its row locked, before the interpreter hears of it: `close_human_request` waits for this
+    # transaction instead of writing what the signal carries over it.
+    await session.flush()
 
     # A work item a demonstration history imported has no workflow (ADR 0216): its decision is recorded
     # and audited, and passed to nothing — no interpreter is signalled, so no agent runs and nothing is

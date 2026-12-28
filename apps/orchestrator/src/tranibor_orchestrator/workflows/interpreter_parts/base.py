@@ -39,6 +39,11 @@ class InterpreterBase:
     last_outputs: dict[str, Any] | None
     last_stage: str | None
     accepted_versions: dict[str, int]
+    #: ADR 0391 point 7: the request whose approval moved the work item into the state it is in, and the one
+    #: just decided. `entered_by` is emptied by every other move: only a transition that leaves straight from
+    #: where a person sent the work item may spend it.
+    entered_by: str | None
+    decided_request: str | None
     workflow_override: dict[str, Any] | None
     state_mapping: dict[str, str]
     migration: dict[str, Any]

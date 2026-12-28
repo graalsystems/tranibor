@@ -22,7 +22,7 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..db.models import Action, OrgConnector, Project
-from .action_identity import releasing_approver
+from .action_identity import person_only, released_by_permit, releasing_approver
 from .action_sends import certain_text, cites_a_result
 from .catalogue_rights import chosen_instance, instance_meant
 
@@ -76,7 +76,12 @@ async def refuse_what_nobody_released(
     from ..effects import EffectRefused
     from .connectors import policy_for_call
 
-    policy, why = await policy_for_call(session, project, connector, operation, arguments, chosen=instance.id)
+    # `after_person` is `approval` here but for the action a person's decision released (ADR 0391 point 7):
+    # one that nobody released, and one the policy approved before the rule was tightened, do not leave.
+    permitted = released_by_permit(action)
+    policy, why = await policy_for_call(
+        session, project, connector, operation, arguments, chosen=instance.id, by_transition=permitted
+    )
     if policy == "forbidden":
         raise EffectRefused(f"{connector}/{operation} is forbidden to this project, or unknown")
     if releasing_approver(action) is None:
@@ -86,6 +91,12 @@ async def refuse_what_nobody_released(
                 f"{connector}/{operation} needs an approval in this project{matched}, and nobody approved it"
             )
         return
+    # The person decided on the step, not on this call: what raises the policy raises it still.
+    if permitted and (policy not in ("allowed", "after_person") or person_only(instance)):
+        raise EffectRefused(
+            f"{connector}/{operation} now needs a person who reads the action itself, and the decision "
+            "on the step before it is not that: nothing is done"
+        )
     params = action.params or {}
     for declared, written in calls_of(action.effects or []):
         if target(dict(declared.get("with") or {}), params, written=written) != (connector, operation):

@@ -490,6 +490,7 @@ async def propose_transition_action(payload: dict[str, Any]) -> dict[str, Any]:
                 transition=str(payload["transition"]),
                 attempt=int(payload["attempt"]),
                 workflow_id=str(payload["workflow_id"]),
+                decided_by_request=str(payload.get("decided_by_request") or "") or None,
             )
         except EffectRefused as refused:
             return {"refusal": str(refused)}

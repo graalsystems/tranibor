@@ -84,7 +84,7 @@ class ExternalMixin(InterpreterBase):
             start_to_close_timeout=timedelta(seconds=30),
             retry_policy=DEFAULT_RETRY,
         )
-        self.state = new_state
+        self.state, self.entered_by = new_state, None
         await self._mirror(params, f"migrated to {target.metadata.name}@{target.metadata.version}")
         return WorkflowEngine(target)
 
@@ -96,6 +96,7 @@ class ExternalMixin(InterpreterBase):
         target = Workflow.model_validate(definition, context={STORED: True})
         new_engine = WorkflowEngine(target)
         self.state = WorkflowEngine(engine.wf).can_migrate_to(target, self.state, self.state_mapping)
+        self.entered_by = None
         return new_engine
 
     async def _wait_external(self, engine: WorkflowEngine, context: dict[str, Any]) -> str | None:

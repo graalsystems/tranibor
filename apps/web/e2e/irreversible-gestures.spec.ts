@@ -62,10 +62,10 @@ test("loosening an operation's policy is confirmed, tightening it is not", async
   const policy = page.getByRole("radiogroup", { name: "Policy of create_account" });
   await policy.getByText("Allowed", { exact: true }).click();
   const confirmation = page.getByTestId("confirmation");
-  await expect(confirmation).toContainText("Loosen create_account to allowed?");
+  await expect(confirmation).toContainText("Loosen create_account to “Runs by itself”?");
   await expect(confirmation).toContainText("agents run it without asking anyone");
   await confirmation.getByRole("button", { name: "Cancel" }).click();
-  await expect(policy.getByRole("radio", { name: "Approval" })).toBeChecked();
+  await expect(policy.getByRole("radio", { name: "Waits for an approval" })).toBeChecked();
   await policy.getByText("Forbidden", { exact: true }).click();
   await expect(confirmation).toHaveCount(0);
 });

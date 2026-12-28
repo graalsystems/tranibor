@@ -509,7 +509,7 @@ operations as `<connector>__<operation>`, at every turn, whoever the member is. 
 
 - **every operation the connector has** (ADR 0282): the service that exposes the MCP server decides what each
   member may do, since the connector is called as the person. The organisation's per-operation policy
-  (`allowed`, `approval`, `forbidden`), the plugin's `human_approval` floor and an operation's project groups
+  (`allowed`, `after_person`, `approval`, `forbidden`), the plugin's `human_approval` floor and an operation's project groups
   no longer filter what Ask offers or runs. A **read** is called. A **write** is a proposal (S63-121): calling
   it changes nothing, the member sees a card and confirms or refuses it, and only then does the source act, as
   them. Still held back: a plugin server's undeclared tool, an operation whose definition drifted and awaits a

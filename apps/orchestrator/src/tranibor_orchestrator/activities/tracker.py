@@ -544,7 +544,12 @@ async def close_human_request(payload: dict[str, Any]) -> dict[str, Any]:
     transition that declares `inputs: [human_feedback]` receives it. It used to be lost: the agent
     redid the same work without knowing why it was sent back. An approval erases it: it has served."""
     async with db() as session:
-        row = await session.get(HumanRequest, payload["request_id"]) if payload.get("request_id") else None
+        # Locked: a decision the API is still committing is waited for, never written over (S112-66).
+        row = (
+            await session.get(HumanRequest, payload["request_id"], with_for_update=True)
+            if payload.get("request_id")
+            else None
+        )
         if row is None:
             return {"closed": False}
         if row.decided_at is None:

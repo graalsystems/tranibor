@@ -613,7 +613,7 @@ describe("one installation, for its owners", () => {
     expect(within(card).queryByText("delete_feed")).not.toBeInTheDocument();
     expect(within(card).getByText("news-feed does not serve: archive.")).toBeInTheDocument();
     const rule = within(card).getByRole("radiogroup", { name: /search_news/ });
-    fireEvent.click(within(rule).getByLabelText("Forbidden"));
+    fireEvent.click(within(rule).getByLabelText("Closed"));
     await waitFor(() =>
       expect(api.updateConnectorOperation).toHaveBeenCalledWith("northwind", "news-feed", "search_news", { policy: "forbidden" }),
     );
@@ -623,7 +623,7 @@ describe("one installation, for its owners", () => {
     const read = await screen.findByRole("region", { name: "Operations of news" });
     expect(within(read).queryByRole("radiogroup")).not.toBeInTheDocument();
     expect(within(read).getByText("An administrator of the organisation changes these rules.")).toBeInTheDocument();
-    expect(within(read).getByText("Allowed")).toBeInTheDocument();
+    expect(within(read).getByText("Runs by itself")).toBeInTheDocument();
   });
 
   it("narrows the operations THIS assistant calls, never past the connector's rule (OR-1210, ADR 0281)", async () => {

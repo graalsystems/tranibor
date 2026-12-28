@@ -290,12 +290,21 @@ the usual failures mean, with this platform's webhook and callback addresses fil
 by the organisation's administrator (*Connectors → Installed*, `POST /orgs/{org}/connectors`),
 named, and shared by its projects. It is born with the operations its type declares — a read
 `allowed`, a write `approval` (a governed action, [ADR 0035](adr/0035-governed-actions-in-the-core.md)) —
-and each operation carries its **policy** (`allowed`, `approval`, `forbidden`), the **project
+and each operation carries its **policy** (`allowed` *Runs by itself*, `after_person` *Runs once a person
+decided on the step before*, `approval` *Waits for an approval*, `forbidden` *Closed*; see below), the **project
 groups** it opens to (none: every project) and a price. Only the administrator decides them
 (`tools:grant`). A project sees the operations its groups open (`GET /projects/{id}/operations`, paged by the server and filterable by `q` and `connector`, ADR 0206)
 and may only **tighten** one: `PUT /projects/{id}/operations/{connector}/{operation}` refuses an
 `approval` turned into `allowed` (`422`); `DELETE` returns to the organisation's policy, which a
 later hardening by the organisation always overrides.
+
+**`after_person`** (ADR 0391) is read by one thing only: the governed action of a workflow's system transition.
+It is born approved when a person's approval or completed task has just moved the work item into the step, once
+per decision, with the values and output versions they saw still in place; the action names them. After any
+other way in (a timeout, an escalation, an agent or a gate between, a retry, a tracker move, a migration) it
+waits for an approval and says "No person decided right before this step". An agent's tool, Ask, an automation
+and a planned effect wait for an approval as under `approval`. A decision taken with an API token releases
+nothing. Values of the work item that are not in the step's form are not compared.
 
 **An MCP server** is a connector of type `mcp`: its URL, and its key by reference
 (`secret_refs: {"token": "env:CONNECTOR_SUPPLIER_KEY"}`); the token is sent as a Bearer by default, or as
