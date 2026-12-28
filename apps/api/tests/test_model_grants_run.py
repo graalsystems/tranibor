@@ -62,7 +62,7 @@ async def _granted(client: AsyncClient, *slugs: str, name: str = MODEL) -> str:
 
 
 async def _row(slug: str) -> Project:
-    async with session_scope() as session:
+    async with session_scope(orgs="*") as session:
         found = (await session.execute(select(Project).where(Project.slug == slug))).scalar_one()
         session.expunge(found)
         return found
@@ -137,7 +137,7 @@ async def test_the_built_in_agent_preview_and_the_agents_access(
     from tranibor_api.services.agent_reach import access_resolver, model_with
 
     spec = AgentSpec(instructions="x", model=MODEL)
-    async with session_scope() as session:
+    async with session_scope(orgs="*") as session:
         organisation = (await session.execute(select(Organization.id))).scalars().first()
         resolver = await access_resolver(session, str(organisation))
     granted = model_with(resolver, spec, await _row(HERE))
@@ -260,7 +260,7 @@ async def test_a_conversation_on_a_runner(
     name = "anthropic/claude-sonnet-5"
     await _granted(client, HERE, name=name)
     spec = AgentSpec(instructions="x", model=name)
-    async with session_scope() as session:
+    async with session_scope(orgs="*") as session:
         await resolve_model(session, await _row(HERE), spec)
         with pytest.raises(ApiError) as refused:
             await resolve_model(session, await _row(ELSEWHERE), spec)
@@ -283,7 +283,7 @@ async def test_a_decision_step_when_a_workflow_is_saved(
     actor = DecisionActor.model_construct(model=name)
     transition = type("T", (), {"by": "judge"})()
     workflow = Workflow.model_construct(transitions=[transition], actors={"judge": actor})
-    async with session_scope() as session:
+    async with session_scope(orgs="*") as session:
         await _check_decision_steps(session, await _row(HERE), workflow)
         with pytest.raises(ApiError) as refused:
             await _check_decision_steps(session, await _row(ELSEWHERE), workflow)
