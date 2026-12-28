@@ -117,8 +117,12 @@ async def test_nothing_of_a_run_is_left_once_its_exit_is_read_and_no_token_was_e
     for _ in range(20):
         for path in (tmp_path / "native").rglob("*"):
             if path.is_file():
-                assert TOKEN.encode() not in path.read_bytes()
-                assert RUN_TOKEN.encode() not in path.read_bytes()
+                try:
+                    held = path.read_bytes()
+                except FileNotFoundError:  # renamed or removed since it was listed: `exit.tmp` is
+                    continue
+                assert TOKEN.encode() not in held
+                assert RUN_TOKEN.encode() not in held
         await asyncio.sleep(0.02)
     await _until(host, run.id)
     assert not (tmp_path / "native" / run.id).exists()
