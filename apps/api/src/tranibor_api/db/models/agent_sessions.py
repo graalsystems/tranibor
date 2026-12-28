@@ -74,6 +74,9 @@ class AgentSessionRecord(Base, PkMixin, TimestampMixin):
     #: The model the person chose for this conversation (S63-92, ADR 0327), among those the organisation
     #: allows; null: the agent version's. `model` is what the turns call, resolved from it.
     model_choice: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    #: ADR 0389: set while `model` is the organisation's cheap tier because the installation's month is
+    #: nearly spent: the model to go back to. Null otherwise. `model_choice` is never touched by it.
+    reduced_from: Mapped[str | None] = mapped_column(String(200), nullable=True)
     #: Generated from the first exchange; null until then.
     title: Mapped[str | None] = mapped_column(String(200), nullable=True)
     #: What the surface that opened the conversation told the agent: a hint, never a resolved subject.

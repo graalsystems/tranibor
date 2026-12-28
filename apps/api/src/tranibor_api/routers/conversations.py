@@ -344,8 +344,10 @@ async def send_my_conversation_message(
     if chosen:  # S63-92: from this turn on, and kept; refused before anything
         await choose(session, principal, record, body.model)
     # The model this turn calls, the one just chosen included, must read the images; refused, nothing is kept.
-    if images and not await reads_images(session, record.org_id, record.model):
-        raise refused_without_vision(record.model)  # said before the turn: nothing is reserved, nothing spent
+    # ADR 0389: the discussion's own model; a turn with images is never moved to one that cannot read them.
+    own = record.reduced_from or record.model
+    if images and not await reads_images(session, record.org_id, own):
+        raise refused_without_vision(own)  # said before the turn: nothing is reserved, nothing spent
     if chosen:
         await release_connection(session)
     if body.effort is not None:  # ADR 0255: from this turn on, and kept

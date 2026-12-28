@@ -38,7 +38,7 @@ from ..rbac import Principal
 from ..schemas.agent_sessions import ConversationModel, ConversationModelList
 from . import data_policy
 from .data_reach import Reach, conversation_reach
-from .model_catalogue import load_policy, model_facts, org_settings
+from .model_catalogue import load_policy, model_facts, org_settings, price_from
 
 #: The problem code of a model the discussion may not be given.
 MODEL_NOT_CHOOSABLE = "model_not_choosable"
@@ -460,21 +460,22 @@ async def refuse_by_data_class(
     raise unprocessable(refused, [{"loc": ["agent", "model"], "msg": refused}])
 
 
-async def choose(
-    session: AsyncSession, principal: Principal, record: AgentSessionRecord, name: str | None
-) -> None:
-    """Sets the discussion's model from its next turn on: `name` among `choosable`, or `None` for the
-    assistant version's. Refused `422 model_not_choosable` otherwise; journaled when it changes."""
-    from .agent_sessions import journal, resolve_model, session_gateway
+async def _admitted(
+    session: AsyncSession,
+    record: AgentSessionRecord,
+    project: Project,
+    spec: Any,
+    levels: list[Any],
+    listed: set[str],
+    name: str | None,
+    *,
+    site: str,
+) -> str:
+    """The model `name` (None: the assistant version's) resolves to in this discussion, when the catalogue
+    lists it, the rules of its levels allow it and it answers to the data the assistant can reach."""
+    from .agent_sessions import resolve_model, session_gateway
 
-    if name == record.model_choice:
-        return
-    organisation = await session.get(Organization, record.org_id)
-    project, spec, levels = await _levels(session, record)
-    if organisation is None or project is None or spec is None:
-        raise not_choosable(name or "default", "the discussion has no project")
     if name is not None:
-        listed = {c.name for c in await _candidates(session, organisation)}
         if name not in listed:
             raise not_choosable(name, "the organisation does not allow it for an assistant")
         if (refused := model_refusal(levels, name)) is not None:
@@ -492,15 +493,64 @@ async def choose(
         if name is None:
             raise
         raise not_choosable(name, refusal.detail) from refusal
+    model = str(resolved.litellm_model)
     if (
-        refused := await data_class_refusal_of(
-            session, record, project, spec, str(resolved.litellm_model), site="conversation.choose"
-        )
+        refused_class := await data_class_refusal_of(session, record, project, spec, model, site=site)
     ) is not None:
-        raise not_choosable(name or str(resolved.litellm_model), refused)
+        raise not_choosable(name or model, refused_class)
+    return model
+
+
+def _costs_less(cheap: _Candidate, current: _Candidate) -> bool:
+    """Whether `cheap` is known to cost less: neither price higher and one lower. A price nobody states
+    says nothing, and nothing is changed for it."""
+    a, b = price_from(cheap.row, cheap.facts), price_from(current.row, current.facts)
+    if not (a.usable and b.usable):
+        return False
+    pairs = [(a.input_per_1k or 0.0, b.input_per_1k or 0.0), (a.output_per_1k or 0.0, b.output_per_1k or 0.0)]
+    return all(x <= y for x, y in pairs) and any(x < y for x, y in pairs)
+
+
+async def cheaper_model(
+    session: AsyncSession, record: AgentSessionRecord, project: Project, spec: Any
+) -> str | None:
+    """The organisation's cheap tier for this discussion (ADR 0389), admitted as a person's choice of it
+    would be, when it costs less than `record.model`; None to keep `record.model`."""
+    organisation = await session.get(Organization, record.org_id)
+    if organisation is None:
+        return None
+    candidates = {c.name: c for c in await _candidates(session, organisation)}
+    name = _tier_model("cheap", org_settings(organisation)["tiers"])
+    cheap, current = candidates.get(name), candidates.get(record.model)
+    if name == record.model or cheap is None or current is None or not _costs_less(cheap, current):
+        return None
+    _, _, levels = await _levels(session, record)
+    try:
+        return await _admitted(
+            session, record, project, spec, levels, set(candidates), name, site="conversation.reduce"
+        )
+    except ApiError:
+        return None
+
+
+async def choose(
+    session: AsyncSession, principal: Principal, record: AgentSessionRecord, name: str | None
+) -> None:
+    """Sets the discussion's model from its next turn on: `name` among `choosable`, or `None` for the
+    assistant version's. Refused `422 model_not_choosable` otherwise; journaled when it changes."""
+    from .agent_sessions import journal
+
+    if name == record.model_choice:
+        return
+    organisation = await session.get(Organization, record.org_id)
+    project, spec, levels = await _levels(session, record)
+    if organisation is None or project is None or spec is None:
+        raise not_choosable(name or "default", "the discussion has no project")
+    listed = set() if name is None else {c.name for c in await _candidates(session, organisation)}
+    model = await _admitted(session, record, project, spec, levels, listed, name, site="conversation.choose")
     before = record.model
     record.model_choice = name
-    record.model = str(resolved.litellm_model)
+    record.model, record.reduced_from = model, None
     await journal(
         session, record, "conversation.model", {"chosen": name, "model": record.model, "before": before}
     )

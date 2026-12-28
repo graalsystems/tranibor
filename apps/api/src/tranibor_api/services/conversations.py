@@ -276,7 +276,7 @@ async def _project_of(session: AsyncSession, record: AgentSessionRecord) -> Proj
     return project
 
 
-async def _turn(  # noqa: PLR0913 - a turn's terms and steps, in order
+async def _turn(  # noqa: PLR0913, PLR0915 - a turn's terms and steps, in order
     session: AsyncSession,
     record: AgentSessionRecord,
     text: str,
@@ -294,6 +294,7 @@ async def _turn(  # noqa: PLR0913 - a turn's terms and steps, in order
     from .assistant_conversations import assistant_caps
     from .budgets import DEFAULT_FLOOR_USD
     from .lent_turns import account_for
+    from .model_reduction import reduce, restore
 
     project = await _project_of(session, record)
     # A space whose member left the organisation takes no turn, whatever answers it (ADR 0348 §10).
@@ -304,6 +305,9 @@ async def _turn(  # noqa: PLR0913 - a turn's terms and steps, in order
     await apply_installation(session, record)
     refuse_if_not_allowed(record, now)  # before anything is written: no key, no model call
     resumed = await _reopen(session, record, now)
+    # ADR 0389: the discussion's own model is what is judged, and what a runner or the person's account
+    # runs; the cheaper one is chosen again below, for this turn only.
+    restore(record)
     # The turn is activity: the deadline `respond` reads moves before it, and again when the turn ends.
     record.expires_at = now + timedelta(minutes=record.idle_close_minutes or DEFAULT_IDLE_CLOSE_MINUTES)
     if on_a_runner(record):  # never the gateway: the turn is offered to its owner's runner (S89-37)
@@ -341,6 +345,8 @@ async def _turn(  # noqa: PLR0913 - a turn's terms and steps, in order
             # S102-28: the cap is named, so the person is told what to do (extend it).
             extra={"code": "budget_exhausted", "cap": "conversation"},
         )
+    # ADR 0389: before the installation's lock, since the gateway is asked what it lists.
+    await reduce(session, record, project, resolved.spec, text, images=bool(images))
     if record.installation_id is not None:
         # Two turns of one installation read its month and reserve from it one after the other: the lock
         # is held until the turn's key is written (below), so the second sees the first's reservation.
@@ -392,6 +398,7 @@ async def _turn(  # noqa: PLR0913 - a turn's terms and steps, in order
                 "reserved_usd": reservation.usd,
                 "bound_by": reservation.bound_by,
                 "model": record.model,
+                **({"reduced_from": record.reduced_from} if record.reduced_from else {}),
             },
         )
     except BaseException:

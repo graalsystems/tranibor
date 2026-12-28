@@ -292,6 +292,9 @@ export const assistants = {
   "assistants.detail.perUser": "Per user, per month (USD)",
   "assistants.detail.perConversation": "Per conversation (USD)",
   "assistants.detail.perInstallation": "Whole installation, per month (USD)",
+  "assistants.detail.cheaperNearCap": "Use the cheaper model from 80 % of the month",
+  "assistants.detail.cheaperNearCapHint":
+    "Discussions answer with the organisation's cheap tier until next month, and say so. Only when that model is allowed for them and listed as cheaper. At 100 % they stop. Scheduled tasks and research runs are not changed.",
   "assistants.detail.saved": "Saved.",
   "assistants.detail.saveSettings": "Save settings",
   "assistants.detail.webhookTitle": "Task webhook key",

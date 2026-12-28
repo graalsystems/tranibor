@@ -5457,6 +5457,17 @@ A turn its budget refuses (409 `budget_exhausted`) names the cap (`cap`: `conver
 wait for next month or ask an administrator to raise the cap. The list of discussions carries no
 `budget` (it would read the ledger for each row).
 
+**A cheaper model near the month's cap** (ADR 0389). Off by default. On the assistant's page, beside the budgets,
+*Use the cheaper model from 80 % of the month* (`policy_overrides.cheaper_model_near_cap`) makes its discussions
+answer with the organisation's cheap tier once `per_installation_month_usd` is 80 % spent. The line above the box
+then says so, with the answer: *answers now come from X instead of Y*. The cheap tier is used only if a person
+could choose it for that discussion (listed, enabled, allowed by the rules and by the data classes), if both
+models are priced and it costs less, and, for a discussion with images, if it reads them; otherwise nothing
+changes. A long discussion keeps its model too when the cheap tier's smaller window would have its history
+summarised sooner: what a summary leaves out would not come back with the model. The person's chosen model is kept and comes back by itself with the next month, a raised cap or the
+setting switched off. At 100 % the discussions still stop. Scheduled tasks, research runs, turns on a person's
+own runner or account, and code and voice sessions are not changed.
+
 **Extending a discussion** (S102-29). From 80 % of the discussion's own cap, a button beside the line adds one more of
 the installation's `per_conversation_usd` to it: *Add 5 $ to this discussion*. The discussion goes on with its
 history, as many times as the person asks. It gives nothing that opening a new discussion would not: the person's

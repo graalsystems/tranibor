@@ -1723,6 +1723,13 @@
    },
    {
     "default": null,
+    "name": "reduced_from",
+    "nullable": true,
+    "server_default": null,
+    "type": "String(length=200)"
+   },
+   {
+    "default": null,
     "name": "title",
     "nullable": true,
     "server_default": null,

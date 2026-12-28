@@ -305,6 +305,9 @@ export const assistants: Record<keyof typeof english, string> = {
   "assistants.detail.perUser": "Par utilisateur, par mois (USD)", // lang: fr-ok
   "assistants.detail.perConversation": "Par conversation (USD)", // lang: fr-ok
   "assistants.detail.perInstallation": "Toute l'installation, par mois (USD)", // lang: fr-ok
+  "assistants.detail.cheaperNearCap": "Passer au modèle moins cher dès 80 % du mois", // lang: fr-ok
+  "assistants.detail.cheaperNearCapHint":
+    "Les discussions répondent avec le niveau économique de l'organisation jusqu'au mois suivant, et le disent. Seulement si ce modèle leur est permis et que son prix connu est plus bas. À 100 %, elles s'arrêtent. Les tâches planifiées et les recherches ne changent pas.", // lang: fr-ok
   "assistants.detail.saved": "Enregistré.", // lang: fr-ok
   "assistants.detail.saveSettings": "Enregistrer les paramètres", // lang: fr-ok
   "assistants.detail.webhookTitle": "Clé du webhook des tâches", // lang: fr-ok
