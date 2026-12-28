@@ -73,7 +73,7 @@ async def test_the_toy_repository_is_committed_once_and_the_ticket_filed_once(ev
     assert not first["skipped"], first["reason"]
     assert first["plan"]["work_item_id"] == again["plan"]["work_item_id"], "a retry files no second ticket"
     branch = first["plan"]["eval_cell"]["base_branch"]
-    assert branch.startswith("choregos-evals/python-toy-")
+    assert branch.startswith("tranibor-evals/python-toy-")
     assert scm.branches["northwind/billing-api"][branch] == "main"
     toy = evals.REPOS / "python-toy"
     assert scm.files[("northwind/billing-api", branch)] == {
@@ -265,7 +265,7 @@ async def test_the_runner_gets_the_toy_branch_the_facts_and_the_cell_s_reduction
     _, seen = await _live_case(eval_project, "py-rounding-bug", "rtk+headroom")
     stage_input: StageInput = seen["stage_input"]
     assert repository_of(stage_input) is not None and repository_of(stage_input).base_branch.startswith(
-        "choregos-evals/python-toy-"
+        "tranibor-evals/python-toy-"
     )
     assert set(stage_input.project.fact_commands) == set(
         evals._facts(yaml.safe_load((evals.TICKETS / "py-rounding-bug.yaml").read_text()), evals.REPOS)
@@ -316,7 +316,7 @@ async def test_the_kill_switch_still_wins_at_prepare_time(
         monkeypatch.delenv("TRANIBOR_CONTEXT_REDUCTION")
         reset_settings_cache()
     assert "context" not in prepared["stage_input"]
-    assert prepared["stage_input"]["delivery"]["repo"]["base_branch"].startswith("choregos-evals/")
+    assert prepared["stage_input"]["delivery"]["repo"]["base_branch"].startswith("tranibor-evals/")
 
 
 @needs_the_plugin
