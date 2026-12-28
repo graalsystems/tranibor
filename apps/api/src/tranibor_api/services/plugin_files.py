@@ -11,6 +11,9 @@ from __future__ import annotations
 import os
 import shutil
 import tempfile
+from collections import OrderedDict
+from collections.abc import Mapping
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -18,8 +21,15 @@ import yaml
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_core.paths import inside
+from tranibor_core.plugins import apps as app_files
 
 from ..db.models import OrgPlugin, OrgPluginFile
+from ..logging import get_logger
+
+log = get_logger("tranibor.plugin_files")
+
+#: How many apps this process keeps read.
+APPS_KEPT = 64
 
 
 async def _row(session: AsyncSession, org_id: str, name: str) -> OrgPlugin | None:
@@ -42,23 +52,31 @@ def _cache_root() -> Path:
 
 async def _materialise(session: AsyncSession, row: OrgPlugin) -> Path:
     """The plugin's stored files on disk, once per content digest (they never change under a digest)."""
-    target = _cache_root() / row.org_id / row.digest.removeprefix("sha256:")
+    target = _target_of(row.org_id, row.digest)
     if (target / ".complete").is_file():
         return target
-    files = (
-        await session.execute(
-            select(OrgPluginFile).where(
-                OrgPluginFile.org_id == row.org_id, OrgPluginFile.digest == row.digest
-            )
-        )
-    ).scalars()
+    return _write_out(target, row.digest, await _stored(session, row.org_id, row.digest))
+
+
+def _target_of(org_id: str, digest: str) -> Path:
+    return _cache_root() / org_id / digest.removeprefix("sha256:")
+
+
+async def _stored(session: AsyncSession, org_id: str, digest: str) -> list[OrgPluginFile]:
+    found = await session.execute(
+        select(OrgPluginFile).where(OrgPluginFile.org_id == org_id, OrgPluginFile.digest == digest)
+    )
+    return list(found.scalars())
+
+
+def _write_out(target: Path, digest: str, files: list[OrgPluginFile]) -> Path:
     _cache_root().mkdir(mode=0o700, parents=True, exist_ok=True)
     staging = Path(tempfile.mkdtemp(prefix="staging-", dir=_cache_root()))
     for stored in files:
         path = inside(staging, stored.path)
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(stored.content)
-    (staging / ".complete").write_text(row.digest, encoding="utf-8")
+    (staging / ".complete").write_text(digest, encoding="utf-8")
     target.parent.mkdir(parents=True, exist_ok=True)
     try:
         os.replace(staging, target)
@@ -70,6 +88,88 @@ async def _materialise(session: AsyncSession, row: OrgPlugin) -> Path:
 async def plugin_root(session: AsyncSession, row: OrgPlugin) -> Path:
     """The directory of the plugin's stored files (see `_materialise`)."""
     return await _materialise(session, row)
+
+
+async def root_of(session: AsyncSession, org_id: str, digest: str) -> Path | None:
+    """The directory of the files the organisation keeps under `digest`, whatever version is installed
+    (ADR 0393: an installation pins one); `None` when it keeps none."""
+    target = _target_of(org_id, digest)
+    if (target / ".complete").is_file():
+        return target
+    files = await _stored(session, org_id, digest)
+    # An empty directory would be kept as complete, and stay so after the files are written.
+    return _write_out(target, digest, files) if files else None
+
+
+@dataclass(frozen=True)
+class AppPage:
+    """A custom page of an app: the bytes to serve, and what its policy names (`app_files.Page`)."""
+
+    content: bytes
+    inline_scripts: tuple[str, ...]
+    libraries: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class AppFiles:
+    """One app at one version. It is shared by every caller of the process: read it, never change it."""
+
+    #: the app document, checked when the plugin was installed
+    document: Mapping[str, Any]
+    #: language → the English text → its translation
+    texts: Mapping[str, Mapping[str, str]]
+    #: screen id → its custom page, for the screens that have one
+    pages: Mapping[str, AppPage]
+    icon: bytes
+
+
+_apps: OrderedDict[tuple[str, str, str], AppFiles] = OrderedDict()
+
+
+async def app_at(session: AsyncSession, org_id: str, digest: str, name: str) -> AppFiles | None:
+    """The app `name` of the version `digest`, read from the organisation's kept files; `None` when they
+    are not kept, hold no such app, or a file of it is refused by this release's rules (logged)."""
+    key = (org_id, digest, name)
+    if (found := _apps.get(key)) is not None:
+        _apps.move_to_end(key)
+        return found
+    root = await root_of(session, org_id, digest)
+    if root is None:
+        return None
+    try:
+        found = _read_app(root, name)
+    except app_files.AppFileError as refused:
+        log.warning("apps.unreadable", digest=digest, app=name, problems=refused.problems[:3])
+        return None
+    if found is not None:
+        _apps[key] = found
+        while len(_apps) > APPS_KEPT:
+            _apps.popitem(last=False)
+    return found
+
+
+def _read_app(root: Path, name: str) -> AppFiles | None:
+    manifest = app_files.read_app(root, "plugin.yaml")
+    for ref in (manifest.get("contents") or {}).get("apps") or []:
+        document = app_files.read_app(root, str(ref))
+        if document["metadata"]["name"] != name:
+            continue
+        pages: dict[str, AppPage] = {}
+        for screen in document["screens"]:
+            if page := screen.get("page"):
+                read = app_files.read_page(root, page)
+                pages[screen["id"]] = AppPage(
+                    inside(root, page).read_bytes(), read.inline_scripts, read.libraries
+                )
+        icon = str(document["metadata"]["icon"])
+        app_files.read_icon(root, icon)
+        return AppFiles(
+            document=document,
+            texts=document.get("texts") or {},
+            pages=pages,
+            icon=inside(root, icon).read_bytes(),
+        )
+    return None
 
 
 async def plugin_assistant(

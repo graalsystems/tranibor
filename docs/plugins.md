@@ -1079,8 +1079,8 @@ install and upgrade fetches through `fetch_plugin`, so every check of the table 
 is a 422 naming the check (`signature`, `digest`, `lock`…), a plugin or version the source does not
 offer a 404.
 
-**A plugin that brings a server, or a skill the gate rates high risk, waits for a second
-administrator** (ADR 0050). Its install or upgrade
+**A plugin that brings a server, an app with a page of its own (ADR 0391), or a skill the gate rates high
+risk, waits for a second administrator** (ADR 0050). Its install or upgrade
 is checked in full, nothing is written, and the answer is `202 {"status": "pending_approval",
 "approval_id", "reason"}`. Asking again answers the same request. Another administrator of the
 organisation approves it with `POST …/plugin-approvals/{id}/approve` (the one who asked gets a 403); the
@@ -1090,7 +1090,7 @@ the plugin is then fetched again at the recorded version and installed only if i
 the one that was checked (a 409 otherwise: ask again). The install is recorded as the requester's.
 `GET …/plugin-approvals` lists the requests, waiting and approved, to every member. The 202 and each listed
 request also carry `reasons`, the same causes as `{kind, name, detail}` (`server`: the server and its image;
-`skill_risk`: the skill and its findings; `git_source`: a plugin found in a git repository and the
+`app_page`: the app and its page's file; `skill_risk`: the skill and its findings; `git_source`: a plugin found in a git repository and the
 repository), which the console says in its own language; `reason` stays the English sentence the CLI and API
 tokens read, and a request recorded before `reasons` existed has only `reason` (S102-20).
 
@@ -1145,12 +1145,17 @@ organisation and an install that fails writes no file. The object store would of
 organisation changed since (a version the plugin did not write) is **offered** the update in the answer
 (`offered`) and never overwritten. Project pins do not move.
 
+**The files of earlier versions.** An app installation pins the version it was made with (ADR 0393), so an
+upgrade keeps that version's files, and those of the two versions before the current one. What no installed
+plugin, installation or running rollout names any more is removed, by the upgrade itself or once a day.
+
 **Uninstalling** deletes what the plugin installed and nobody changed or pins. What an organisation
 changed, what a project pins and a skill a kept agent still carries stay, as the organisation's own
 (scope `org`). The answer lists what was removed and what was kept
 (`{"name", "version", "removed": {"agents", "skills"}, "kept": {"agents", "skills"}}`), as does the
 `plugin.uninstall` audit entry; a request still waiting to upgrade it is dropped. A plugin another
-installed plugin requires cannot be uninstalled (409).
+installed plugin requires cannot be uninstalled (409), nor one whose apps a customer uses (409
+`apps_installed`, naming the customers).
 
 ## Servers
 

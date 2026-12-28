@@ -20,6 +20,7 @@ class PluginContents(Dto):
     evals: list[str] = Field(default_factory=list)
     procedures: list[str] = Field(default_factory=list)
     servers: list[str] = Field(default_factory=list)
+    apps: list[str] = Field(default_factory=list)
 
 
 class PluginRef(Dto):
@@ -32,7 +33,7 @@ class PluginRef(Dto):
 class PluginGateReason(Dto):
     """One reason a second administrator must approve, structured so the console says it in its language."""
 
-    kind: Literal["server", "skill_risk", "git_source", "other"]
+    kind: Literal["server", "skill_risk", "git_source", "app_page", "other"]
     name: str
     detail: str
 
