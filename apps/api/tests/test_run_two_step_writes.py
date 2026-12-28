@@ -175,6 +175,7 @@ async def test_an_approved_write_is_called_once_with_the_argument_true_and_the_s
         action = await session.get(Action, action_id)
         assert action is not None
         action.status = "approved"  # a person approved it
+        action.decisions = [{"by": "ops@northwind.dev", "decision": "approve"}]
         effects = [dict(e) for e in action.effects]
         effects[0] = {**effects[0], "with": {**effects[0]["with"], "arguments": {"modele": "x14"}}}
         action.effects = effects  # what the action holds once the declaration drops the flag

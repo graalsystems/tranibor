@@ -157,7 +157,8 @@ def arm(session: AsyncSession, principal: Principal) -> None:
 async def unfiltered(session: AsyncSession) -> AsyncIterator[None]:
     """For the length of a block, `session` reads every project again: what an administrator keeps for audit
     and spend (ADR 0372 §3), a cap that must count every spend, an agent stopped wherever it runs. Never a
-    content."""
+    content, but for an extension's export of a whole organisation, which says so in its audit row (ADR 0372,
+    'Consequences')."""
     before = session.info.pop(_HIDDEN, None)
     try:
         yield

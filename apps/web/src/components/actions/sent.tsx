@@ -76,8 +76,11 @@ export function Sent({ action, position }: { action: Action; position: number })
   const template = (spec?.with ?? {}) as Values;
   const sent = (action.sends?.[position] ?? template) as Values;
   const isCall = spec?.effect === "connector.call";
+  // What an agent wrote is data: it leaves as it is, `{{ }}` included, so nothing in it is a template kept.
+  const written = (spec as Values | undefined)?.as_written === true;
   const values = (isCall ? sent.arguments ?? {} : sent) as Values;
   const waits =
+    !written &&
     /effects\[.*‹/s.test(JSON.stringify(template) + JSON.stringify(sent)) &&
     !action.journal?.some((effect) => effect.position === position);
   return (
@@ -85,7 +88,7 @@ export function Sent({ action, position }: { action: Action; position: number })
       {Object.keys(values).length === 0 ? (
         <p className="text-xs text-ink-muted">{t("project.action.sendsNothing")}</p>
       ) : (
-        <Named values={values} template={isCall ? template.arguments : template} />
+        <Named values={values} template={written ? undefined : isCall ? template.arguments : template} />
       )}
       {waits && <p className="text-xs text-ink-muted">{t("project.action.sendsLater")}</p>}
     </div>

@@ -65,22 +65,18 @@ async def called_as_the_approver(
 ) -> dict[str, OrgConnector]:
     """The person-only connectors these effects and their compensations call, by id, read in `project`: the
     instance an effect was built for (`chosen_instance`), else what the project calls by its name (ADR 0393).
-    A connector named by an earlier effect's result is not known yet and is left out: its call is judged when
-    it is made."""
-    from ..effects import EffectRefused, render
+
+    A call whose connector is not known before it leaves is refused when it is proposed
+    (`action_gate.target`): there is none to name here."""
+    from .action_gate import calls_of, target
 
     found: dict[str, OrgConnector] = {}
-    for spec in [*effects, *(dict(e["compensate"]) for e in effects if e.get("compensate"))]:
-        if spec.get("effect") != "connector.call":
-            continue
-        try:
-            name = str(
-                render((spec.get("with") or {}).get("connector", ""), {"params": params, "effects": []})
-            )
-        except EffectRefused:
+    for spec, written in calls_of(effects):
+        named = target(dict(spec.get("with") or {}), params, written=written)
+        if named is None:
             continue
         chosen = chosen_instance(spec, origin, proposed_by)
-        meant = await instance_meant(session, project, name, chosen)
+        meant = await instance_meant(session, project, named[0], chosen)
         if meant is not None and person_only(meant):
             found[meant.id] = meant
     return dict(sorted(found.items(), key=lambda item: item[1].name))

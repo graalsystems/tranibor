@@ -34,6 +34,7 @@ import { RefusalNote } from "@/components/outposts/refusal";
 import { ProcedurePanel } from "@/components/procedures/procedure-panel";
 import {
   SchemaForm,
+  startingValues,
   missingFields,
   withoutFields,
   type JsonSchema,
@@ -840,8 +841,17 @@ function Secrets({
     setSeen(asked);
     setEditing(true);
   }
-  const [config, setConfig] = useState<Record<string, unknown>>(
-    instance.config ?? {},
+  // A plugin's server says itself what it needs: an object with named fields (`user_consent`) is drawn as its
+  // fields, and what its schema fixes or proposes is already filled in (S100-18).
+  const ofPlugin = instance.server != null;
+  const [config, setConfig] = useState<Record<string, unknown>>(() =>
+    ofPlugin
+      ? startingValues(
+          withoutFields((schema ?? {}) as JsonSchema, fields),
+          instance.config ?? {},
+          (schema ?? {}) as JsonSchema,
+        )
+      : (instance.config ?? {}),
   );
   const [erreur, setErreur] = useState<string | null>(null);
   // An edit is judged as a declaration (ADR 0149 §1): its refusals are shown as the API gives them.
@@ -949,6 +959,7 @@ function Secrets({
               schema={jsonSchema}
               value={config}
               onChange={setConfig}
+              nestedObjects={ofPlugin}
               connectorType={webSearchType(instance.kind, instance.type)}
             />
           )}
@@ -957,7 +968,7 @@ function Secrets({
             tone="primary"
             type="submit"
             disabled={
-              missingFields(jsonSchema, config).length > 0 ||
+              missingFields(jsonSchema, config, ofPlugin).length > 0 ||
               dataHandlingProblems(instance.type, config.data_handling).length >
                 0 ||
               (atOutpost &&

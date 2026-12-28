@@ -40,8 +40,10 @@ from ..freshness import authentication_age, require_fresh_authentication
 from ..personal_installation import decided_alone, decides_alone, require_fresh_alone, the_sole_member
 from ..rbac import rank_of
 from ..schemas.actions import ActionCreate, ActionDto, ActionEffectDto, ActionSettlementBody, ApprovalSpec
+from .action_gate import target, why_open
 from .action_identity import called_as_the_approver, refuse_without_an_account
 from .action_outputs import outputs_for
+from .action_sends import cites_a_result
 from .catalogue_rights import INSTANCE_KEY, connector_named, instance_meant
 from .ended_actions import ended_reason
 from .events import persist_event
@@ -85,25 +87,42 @@ async def action_policy(
     """The strictest of the policies that its effects, and their compensations, demand for THIS
     project (ADR 0034), and what imposes it. `forbidden` refuses the action; `approval` asks for a
     person; `allowed`: the organisation's policy is enough."""
-    from ..effects import EffectRefused, effect_policy, render
+    from ..effects import EffectRefused, effect_policy, is_as_written, render
     from .connectors import RANK, policy_for_call, why_forbidden
 
     worst, reasons = "allowed", []
     refused: list[str] = []
     as_a_person = set(await called_as_the_approver(session, project, effects, params))  # by id
-    for spec in [*effects, *(dict(e["compensate"]) for e in effects if e.get("compensate"))]:
+    compensations = [(dict(e["compensate"]), False) for e in effects if e.get("compensate")]
+    for spec, written in [*((e, is_as_written(e)) for e in effects), *compensations]:
         name = str(spec.get("effect"))
         why: dict[str, str] | None = None
         cause: str | None = None
         chosen = str(spec[INSTANCE_KEY]) if spec.get(INSTANCE_KEY) else None
         if name == "connector.call":
+            declared = dict(spec.get("with") or {})
+            named = target(declared, params, written=written)
+            if named is None:
+                # Nobody could read which call they approve, and the call would be refused when it leaves.
+                asked = f"{declared.get('connector')}/{declared.get('operation')}"
+                refused.append(f"{asked}: forbidden ({why_open(declared)})")
+                worst = "forbidden"
+                continue
+            connector, operation = named
             try:
-                call = render(dict(spec.get("with") or {}), {"params": params, "effects": []})
-                connector, operation = str(call.get("connector", "")), str(call.get("operation", ""))
+                call = declared if written else render(declared, {"params": params, "effects": []})
             except EffectRefused:
-                # The connector is deduced from a previous effect: we do not know yet which one,
-                # a person decides.
-                connector, operation, policy = "?", "?", "approval"
+                call = None
+            if call is None or (not written and cites_a_result(declared.get("arguments"))):
+                # An argument waits for what an earlier effect returns: a person decides, unless the project
+                # forbids the operation whatever its arguments.
+                policy, _none = await policy_for_call(
+                    session, project, connector, operation, None, chosen=chosen
+                )
+                if policy == "forbidden":
+                    cause = await why_forbidden(session, project, connector, operation, chosen=chosen)
+                else:
+                    policy = "approval"
             else:
                 # The rendered arguments decide too (ADR 0250 §4): a transition that pays 5,000 waits for a
                 # person as an agent's call would.
@@ -195,6 +214,8 @@ async def _naming_the_instance(
     """The effects as they are stored: the key that names an instance is refused where anybody wrote it (422),
     and set by the platform on every `connector.call` and on the one that undoes it: the instance of a tool's
     action, else what the project calls by the written name now. What is approved is then one account."""
+    from ..effects import is_as_written
+
     named: list[dict[str, Any]] = []
     for written in effects:
         spec, undo = dict(written), written.get("compensate")
@@ -202,10 +223,10 @@ async def _naming_the_instance(
             raise unprocessable(f"`{INSTANCE_KEY}` is the platform's: an effect names its connector")
         if undo:
             spec["compensate"] = dict(undo)
-        for call in (spec, spec.get("compensate")):
+        for call, as_data in ((spec, is_as_written(spec)), (spec.get("compensate"), False)):
             if call is None or call.get("effect") != "connector.call":
                 continue
-            meant = instance or await _meant_now(session, project, call, params)
+            meant = instance or await _meant_now(session, project, call, params, written=as_data)
             if meant is not None:
                 call[INSTANCE_KEY] = meant
         named.append(spec)
@@ -213,17 +234,12 @@ async def _naming_the_instance(
 
 
 async def _meant_now(
-    session: AsyncSession, project: Project, call: dict[str, Any], params: dict[str, Any]
+    session: AsyncSession, project: Project, call: dict[str, Any], params: dict[str, Any], *, written: bool
 ) -> str | None:
     """The id of what the project calls by the name this call writes. None when nothing answers to it, or
-    when the name is only known once an earlier effect has a result: it is resolved at the delivery."""
-    from ..effects import EffectRefused, render
-
-    try:
-        name = str(render((call.get("with") or {}).get("connector", ""), {"params": params}))
-    except EffectRefused:
-        return None
-    found = await connector_named(session, project, name)
+    when nobody can tell the name yet: `action_policy` refuses both."""
+    named = target(dict(call.get("with") or {}), params, written=written)
+    found = await connector_named(session, project, named[0]) if named is not None else None
     return found.id if found is not None else None
 
 
@@ -239,14 +255,17 @@ async def propose(  # noqa: PLR0913 - a proposal is these facts, keyword-only pa
     action_id: str | None = None,
     decided_by: Decider = "approvers",
     instance: str | None = None,
+    as_written: bool = False,
 ) -> Action:
     """Record an action awaiting a decision; its effects must be declared, and none may call what
     this project forbids itself: a doomed action is not presented. Nor is one a person must decide in a
     space whose rule its owner can never meet (`undecidable_in_space`). `decided_by` says who decides it: the
     rule's approvers; the policy when every operation it calls is allowed, else the approvers; or the caller,
     who approves it at once (a batch its owner confirmed). `instance`: the connector instance the effects'
-    tool was chosen from. Every `connector.call` is stored naming its instance by id (ADR 0393)."""
-    from ..effects import EffectRefused, declared_effects
+    tool was chosen from. Every `connector.call` is stored naming its instance by id (ADR 0393).
+    `as_written`: the effects are data, the call an agent wrote, and leave as they are judged here
+    (`broker.tool_action` alone says so)."""
+    from ..effects import AS_WRITTEN, EffectRefused, declared_effects
     from ..planned_effects import expand, is_planned, justified
 
     known = declared_effects()
@@ -257,6 +276,8 @@ async def propose(  # noqa: PLR0913 - a proposal is these facts, keyword-only pa
     if unknown:
         raise unprocessable(f"unknown effects: {', '.join(unknown)} (known: {', '.join(sorted(known))})")
     effects = [e.model_dump(by_alias=True, exclude_none=True) for e in body.effects]
+    if as_written:
+        effects = [{**e, AS_WRITTEN: True} for e in effects]
     justification = body.justification
     if any(is_planned(name) for name in named):
         # What a planned effect comes down to is read now, so the person approves what will run (ADR 0302).

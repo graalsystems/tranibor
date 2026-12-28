@@ -365,6 +365,8 @@ WALLS: Final[Mapping[str, Wall]] = {
     "machine_accounts": _own("machine_accounts"),
     "mail_cursors": _own("mail_cursors", ("connector_id", "org_connectors")),
     "memory_ingestions": _own("memory_ingestions"),
+    "model_catalogue_grants": _own("model_catalogue_grants", ("request_id", "model_requests")),
+    "model_requests": _own("model_requests"),
     "network_decisions": _own("network_decisions", ("run_id", "runs")),
     "org_connector_projects": _own("org_connector_projects", ("connector_id", "org_connectors")),
     "policies": _own("policies"),

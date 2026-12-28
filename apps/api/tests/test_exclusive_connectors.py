@@ -573,6 +573,28 @@ async def test_the_platform_s_own_calls_of_a_tool_s_action_reach_its_instance(
     assert _tokens(vendor) == ["token-of-billing"]
 
 
+async def test_an_approval_releases_a_call_through_the_instance_it_named_alone(
+    client: AsyncClient, project: dict[str, Any], vendor: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Both instances answer to `billing` here: the same words on the page, two accounts."""
+    from tranibor_api.db.models import Project
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.effects import EffectRefused
+    from tranibor_api.services.action_gate import refuse_what_nobody_released
+
+    await _two_billings(client, monkeypatch, project)
+    action_id = await _propose_for_the_organisation(project)
+    await _approve(client, project, action_id)
+    action = await _action(action_id)
+    async with session_scope(orgs="*") as session:
+        row = await session.get(Project, project["id"])
+        assert row is not None
+        call = (session, row, action, "billing", "search_news", {})
+        await refuse_what_nobody_released(*call, instance=await _connector("billing"))
+        with pytest.raises(EffectRefused, match="could read"):
+            await refuse_what_nobody_released(*call, instance=await _connector("billing-dupont"))
+
+
 async def test_a_call_approved_with_changes_is_checked_against_the_chosen_instance_s_tool(
     client: AsyncClient, project: dict[str, Any], vendor: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:

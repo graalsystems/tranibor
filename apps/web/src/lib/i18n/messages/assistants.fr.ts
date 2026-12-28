@@ -96,6 +96,7 @@ export const assistants: Record<keyof typeof english, string> = {
   "assistants.accounts.scopes": "Portées : {scopes}", // lang: fr-ok
   "assistants.accounts.noScope": "Aucune portée", // lang: fr-ok
   "assistants.accounts.lastUsed": " · dernière utilisation {when}", // lang: fr-ok
+  "assistants.accounts.endsOn": "À reconnecter avant le {when} : cette source ne renouvelle pas son accès.", // lang: fr-ok
   "assistants.accounts.reconnect": "Reconnecter", // lang: fr-ok
   "assistants.accounts.revokeQuestion":
     "Révoquer la connexion à {connector} ? Les assistants n'y liront plus vos données.", // lang: fr-ok
