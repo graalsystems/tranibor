@@ -286,3 +286,53 @@ async def test_a_single_repository_work_item_is_merged_as_before(client: AsyncCl
     assert await _rows(item["id"]) == {"platform": ("merged", "m1")}
     (merged,) = _inbound("scm.pr.merged")
     assert merged["work_item_key"] == KEY
+
+
+@needs_the_plugin
+async def test_a_merge_made_on_the_forge_is_dated_once_with_what_it_changed(
+    client: AsyncClient, admin: str
+) -> None:
+    """ADR 0390 §3: whoever merged it, the work items beside it read when and which files. A webhook sent
+    twice changes nothing; the merge of another commit does."""
+    from tranibor_api.db.models import ChangeRequest, Run, WorkItem
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services.change_requests import change_set
+
+    async def record(run: str, files: list[str]) -> None:
+        async with session_scope(orgs="*") as session:
+            found = await session.get(WorkItem, item["id"])
+            assert found is not None
+            reports = {"diff_files": json.dumps([{"path": path} for path in files])}
+            session.add(
+                Run(
+                    id=run,
+                    work_item_id=found.id,
+                    project_id=found.project_id,
+                    transition_id=run,
+                    stage_role="implement",
+                    attempt=1,
+                    status="succeeded",
+                    result={"artifacts": {"reports": reports}},
+                )
+            )
+
+    async def merged(delivery: str, sha: str) -> ChangeRequest:
+        await _pull_request(client, "acme/platform", "closed", delivery, merged=True, merge_commit_sha=sha)
+        async with session_scope(orgs="*") as session:
+            [row] = await change_set(session, item["id"])
+            return row
+
+    item = await _work_item(client)
+    await _opened(item["id"], "platform", "https://github.com/acme/platform", 31)
+    await record("run-1", ["src/a.py", "docs/a.md"])
+
+    first = await merged("merge-1", "m-1")
+    assert first.merged_at is not None and first.changed_paths == ["src/a.py", "docs/a.md"]
+
+    await record("run-2", ["src/b.py"])
+    again = await merged("merge-2", "m-1")
+    assert (again.merged_at, again.changed_paths) == (first.merged_at, first.changed_paths)
+
+    later = await merged("merge-3", "m-2")
+    assert later.merged_at is not None and later.merged_at > first.merged_at
+    assert later.changed_paths == ["src/b.py"]
