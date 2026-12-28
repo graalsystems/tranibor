@@ -171,6 +171,8 @@ class SessionRefused(Exception):  # noqa: N818 - a decision, not an error
 #: platform administrator. Two IDENTITY seams, like the group mapper.
 _SESSION_VALIDATIONS: list[Any] = []
 _PLATFORM_ADMINISTRATORS: list[Any] = []
+#: What lists the addresses those authorities grant the right to (`declare_platform_administrator`).
+_PLATFORM_ADMINISTRATOR_ADDRESSES: list[Any] = []
 
 
 def declare_session_validation(function: Any) -> None:
@@ -189,7 +191,7 @@ def session_validations() -> tuple[Any, ...]:
     return tuple(_SESSION_VALIDATIONS)
 
 
-def declare_platform_administrator(function: Any) -> None:
+def declare_platform_administrator(function: Any, *, addresses: Any = None) -> None:
     """The core holds as platform administrator the `org_admin` of ALL the organisations
     (`deps.require_platform_admin`). In multi-organisation, a real platform role is fairer: an
     extension declares here `function(session_db, principal) -> bool`, synchronous or asynchronous.
@@ -197,13 +199,22 @@ def declare_platform_administrator(function: Any) -> None:
     ADDITIVE: it can GRANT the right to whoever the core's rule refuses, never take it from whoever
     the rule grants it to, so an installation that loads an extension keeps at least its
     administrators.
+
+    `addresses(session_db)` lists the addresses it grants the right to, synchronous or asynchronous: the
+    predicate answers for one person and cannot say whom to tell when something needs an administrator.
     """
     if function not in _PLATFORM_ADMINISTRATORS:
         _PLATFORM_ADMINISTRATORS.append(function)
+    if addresses is not None and addresses not in _PLATFORM_ADMINISTRATOR_ADDRESSES:
+        _PLATFORM_ADMINISTRATOR_ADDRESSES.append(addresses)
 
 
 def platform_administrators() -> tuple[Any, ...]:
     return tuple(_PLATFORM_ADMINISTRATORS)
+
+
+def platform_administrator_addresses() -> tuple[Any, ...]:
+    return tuple(_PLATFORM_ADMINISTRATOR_ADDRESSES)
 
 
 def reset() -> None:
@@ -212,5 +223,6 @@ def reset() -> None:
     _MAPPER.pop("function", None)
     _SESSION_VALIDATIONS.clear()
     _PLATFORM_ADMINISTRATORS.clear()
+    _PLATFORM_ADMINISTRATOR_ADDRESSES.clear()
     tenant_sign_in.reset()
     tenant_host.reset()
