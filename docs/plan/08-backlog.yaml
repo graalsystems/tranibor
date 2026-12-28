@@ -12133,3 +12133,41 @@ stories:
       - "The work item further along goes first, then the oldest wait; two runs admitted at the same moment never both take the last place"
       - "A limit of 0, lowered below the agents at work, raised or removed while runs wait counts at the next look; what an extension refuses is still refused"
       - "The wait shows in the console, in `GET /platform/capacity` and in the wait series of `/metrics`"
+  - id: S111-01
+    title: "docs(adr), feat(core, orchestrator): a step is told of the work in progress that may change the same files"
+    stream: S111
+    sprint: 1
+    priority: 1
+    size: M
+    depends_on: []
+    acceptance:
+      - "A step that works on a repository reads, among its related items, the project's work items in progress whose scope meets its own, with the shared paths and the pull request"
+      - "A work item with no scope yet is told of every declared scope in progress"
+      - "A marked, closed or not started work item, another project's, and one whose scope is the whole repository are never told"
+      - "A title or a path that reads like an instruction is left out, and the step starts"
+    notes: "ADR 0390 §1, §4-6. Product owner's request of 2026-12-28."
+  - id: S111-02
+    title: "contract(api), feat(api, web): a work item waits for a work item of another project"
+    stream: S111
+    sprint: 1
+    priority: 1
+    size: M
+    depends_on: []
+    acceptance:
+      - "`blocked_by` takes the id or the key of a work item of another project of the organisation that the caller can read; any other answers as an unknown one"
+      - "A cycle through several projects is refused"
+      - "The waiting work item shows the blocker's key and project, linked, and not its title"
+      - "The start remembered is made when the other project's work item is done"
+    notes: "ADR 0390 §2. Product owner's request of 2026-12-28."
+  - id: S111-03
+    title: "feat(api, orchestrator, software-delivery): a step is told of what merged in its scope since its work item began"
+    stream: S111
+    sprint: 1
+    priority: 1
+    size: M
+    depends_on: [S111-01]
+    acceptance:
+      - "The date of a merge is kept on its pull request's row, whoever merged it"
+      - "A step reads which work item merged after its own work item's first run, and the files of its scope that it changed, from the forge's diff"
+      - "Nothing is sent to a work item in progress and no workflow changes"
+    notes: "ADR 0390 §3. Product owner's request of 2026-12-28."

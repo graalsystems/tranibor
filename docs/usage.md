@@ -5169,6 +5169,20 @@ change over the bound (an agent asks to "raise the cap for this ticket"), they c
 Nothing is re-judged in place: the parked step takes the new bound when it is replayed (`rerun_stage`, or the
 replay of its abandon request). A later specification that outputs a size overrides it.
 
+### What a step is told of the work beside it
+
+Several work items of a project run at once. A step that works on a repository is told of the others that may change
+the same files ([ADR 0390](adr/0390-a-work-item-s-agents-are-told-of-the-work-beside-it-and-do-not-write-to-one-another.md)):
+the work items of the project in progress whose scope (`allowed_paths`) meets its own, with their key, title, state, the
+shared paths and their pull request. They are in the run's context, under its related items. A work item whose
+scope is not declared yet is told of every declared one, so that its plan can go around them.
+
+- At most ten are told, those that share more than Markdown files first, then the latest.
+- A [marked](adr/0114-what-a-run-writes-after-reading-a-restricted-base-stays-restricted.md) work item is never told to another, nor is
+  one that has not started, or whose scope is the whole repository (`**`): it says nothing of what it changes.
+- It informs only: nothing waits because two scopes meet. To make a work item wait, use `blocked_by` (below).
+- Agents do not write to one another. What one finds for another work item is a finding.
+
 ### A work item that waits for others
 
 A work item may wait for other work items of its project ([ADR 0308](adr/0308-a-work-item-may-wait-for-others-and-the-board-says-what-to-do-next.md)
