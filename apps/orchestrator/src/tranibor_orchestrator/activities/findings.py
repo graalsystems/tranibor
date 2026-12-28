@@ -16,6 +16,7 @@ from tranibor_api.services.initiator import initiator
 from tranibor_contracts import EventType, FindingType
 from tranibor_contracts.stage import RelatedItem
 from tranibor_core import NewItem, notice_events, utcnow
+from tranibor_core.outside import item_is_outside
 from tranibor_core.restricted import RESTRICTED_TITLE, WITHHELD, is_marked, mark
 
 from .base import (
@@ -128,6 +129,8 @@ async def triage_finding(payload: dict[str, Any]) -> dict[str, Any]:
                 risk="high" if row.severity == "critical" else "low",
                 labels=tuple(labels),
                 initiated_by=initiator("finding", row.id),
+                # Its evidence comes from a run that read the origin's text (S112-06).
+                outside=origin is not None and item_is_outside(origin),
             ),
         )
         mark(created, restricted)
@@ -481,16 +484,17 @@ async def _hold(session: Any, bundle: Any, row: Finding) -> dict[str, Any]:
 async def _file_digest(session: Any, bundle: Any, held: list[Finding]) -> dict[str, Any]:
     """One work item for the held findings (ADR 0343): each one's title, type, severity, origin, evidence and
     suggested fix, in the order they were found. Every one of them is then `created`, with this work item."""
-    origins = {
-        item.id: item.tracker_key
-        for item in (
+    found_in = list(
+        (
             await session.execute(
                 select(WorkItem).where(
                     WorkItem.id.in_([f.origin_work_item_id for f in held if f.origin_work_item_id])
                 )
             )
         ).scalars()
-    }
+    )
+    origins = {item.id: item.tracker_key for item in found_in}
+    stranger = any(item_is_outside(item) for item in found_in)
     title = f"{len(held)} small findings held for one pass"
     body = _digest_body(held, origins)
     types = sorted({f.type for f in held})
@@ -511,6 +515,7 @@ async def _file_digest(session: Any, bundle: Any, held: list[Finding]) -> dict[s
             risk="low",
             labels=tuple(labels),
             initiated_by=initiator("finding", held[0].id),
+            outside=stranger,
         ),
     )
     for finding in held:
@@ -629,6 +634,7 @@ async def _file_in_platform_project(session: Any, bundle: Any, home: Any, row: F
             risk="high" if row.severity == "critical" else "low",
             labels=tuple(labels),
             initiated_by=initiator("finding", row.id),
+            outside=origin is not None and item_is_outside(origin),
         ),
     )
     row.created_work_item_id = created.id

@@ -43,7 +43,7 @@ from tranibor_api.services import DecidedBy, persist_event, record_decisions, re
 from tranibor_api.services.model_catalogue import load_policy
 from tranibor_contracts import DecisionActor, EventType, StageResult, StageStatus
 from tranibor_contracts.workflow import CONFIDENCE_SUFFIX
-from tranibor_core import utcnow
+from tranibor_core import outside, utcnow
 from tranibor_core.decision_ledger import Answered
 from tranibor_core.llm_guardrail import mask
 
@@ -129,7 +129,7 @@ async def decide(payload: dict[str, Any]) -> dict[str, Any]:
         await _refuse_what_cannot_run(session, bundle, decision)
         state = await assemble_state(bundle, item, decision.state, payload.get("outputs") or {})
         state, masked = mask_state(state)
-        await guard_sources(bundle, item, run_id, str(decision.role), guard_texts(state))
+        await guard_sources(bundle, item, run_id, str(decision.role), guard_texts(state, item))
 
         run = run or Run(id=run_id, work_item_id=item.id, project_id=bundle.project.id)
         run.transition_id = payload["transition_id"]
@@ -362,9 +362,9 @@ async def assemble_state(
     for source in sources:
         value: Any
         if source == "title":
-            value = item.title
+            value = outside.title_for_a_model(item)
         elif source == "description":
-            value = item.body_snapshot
+            value = outside.body_for_a_model(item)
         elif source == "labels":
             value = list(getattr(tracked, "labels", None) or [])
         elif source == "type":
@@ -405,14 +405,18 @@ def mask_state(state: Mapping[str, Any]) -> tuple[dict[str, Any], int]:
     return masked, total
 
 
-def guard_texts(state: Mapping[str, Any]) -> dict[str, str]:
-    """The state as the injection guard reads it: one text per source."""
-    return {
+def guard_texts(state: Mapping[str, Any], item: Any = None) -> dict[str, str]:
+    """The state as the injection guard reads it: one text per source, the description as it was written
+    (masked), not as the fence sends it (S112-06)."""
+    texts = {
         f"decision.{name}": value
         if isinstance(value, str)
         else json.dumps(value, ensure_ascii=False, default=str)
         for name, value in state.items()
     }
+    if item is not None and "decision.description" in texts:
+        texts["decision.description"] = mask(item.body_snapshot or "")[0]
+    return texts
 
 
 def answered(decision: DecisionActor, reply: DecisionReply) -> StageResult:

@@ -28,6 +28,7 @@ from tranibor_api.errors import ApiError
 from tranibor_api.logging import get_logger
 from tranibor_contracts import SpawnSpec
 from tranibor_core.domain import PARENT
+from tranibor_core.outside import item_is_outside
 from tranibor_core.temporal_connection import ORG_MEMO, organisation_scope
 
 from .base import db, load_work_item, project_bundle
@@ -163,6 +164,8 @@ async def spawn_children(payload: dict[str, Any]) -> dict[str, Any]:
                         initiated_by=initiator("work_item", parent.tracker_key),
                         # Its title and fields come from the parent's outputs (ADR 0114 §4).
                         restricted_knowledge=list(parent.restricted_knowledge or []),
+                        # A child of an outside item is outside (S112-06).
+                        outside=item_is_outside(parent),
                     )
                 except (SpawnRefusedError, ApiError) as refused:
                     detail = refused.detail if isinstance(refused, ApiError) else str(refused)

@@ -590,6 +590,7 @@ async def _file_work_item(ctx: EffectContext, params: dict[str, Any]) -> dict[st
     labels, with `from:<source>`, route it at birth and reach an external tracker; its body says which work
     item filed it."""
     from tranibor_contracts import ActionStatus
+    from tranibor_core.outside import item_is_outside
 
     from .db.models import WorkItem
     from .errors import ApiError
@@ -628,6 +629,8 @@ async def _file_work_item(ctx: EffectContext, params: dict[str, Any]) -> dict[st
         body = str(params.get("body") or "")
         trace = f"Filed by the action `{ctx.action.title}` of {ctx.project.slug} ({origin}), approved."
         labels = [str(label) for label in params.get("labels") or []][:20]
+        # Its body was written by a step that read the source item (S112-06).
+        stranger = source is not None and item_is_outside(source)
         try:
             filed = await create_work_item(
                 ctx.session,
@@ -642,6 +645,7 @@ async def _file_work_item(ctx: EffectContext, params: dict[str, Any]) -> dict[st
                 canal="action",
                 initiated_by=initiator("work_item", origin),
                 item_id=item_id,
+                outside=stranger,
             )
         except ApiError as refused:
             raise EffectRefused(f"work_item.file into `{slug}`: {refused.detail}") from refused

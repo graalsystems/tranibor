@@ -37,6 +37,7 @@ from tranibor_contracts.wire import ACCESS_KEY, header, read_header
 from tranibor_core import PolicyEngine, matches_any, telemetry, utcnow
 from tranibor_core.account_check import parse_check_run_id
 from tranibor_core.hosted import parse_turn_run_id
+from tranibor_core.outside import body_for_a_model, title_for_a_model
 from tranibor_core.permissions import Decision
 from tranibor_core.render_check import parse_render_run_id
 from tranibor_core.run_closure import run_is_closed
@@ -1059,8 +1060,8 @@ async def get_ticket(id: str, session: Db, claims: OpenRunAuth) -> RunTicket:
     )
     return RunTicket(
         key=item.tracker_key,
-        title=item.title,
-        body=item.body_snapshot or "",
+        title=title_for_a_model(item),
+        body=body_for_a_model(item) or "",
         fields=dict(item.fields or {}),
         url=item.url,
         spec_markdown=served.get("spec_markdown"),

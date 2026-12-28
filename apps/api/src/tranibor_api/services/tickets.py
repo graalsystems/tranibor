@@ -771,6 +771,7 @@ async def create_work_item(  # noqa: PLR0913 - one creation path, the birth fact
     restricted_knowledge: list[str] | None = None,
     in_platform: bool = False,
     birth: Birth | None = None,
+    outside: bool = False,
 ) -> WorkItem:
     """Files a work item in Tranibor, whatever the project's tracker (ADR 0059).
 
@@ -790,6 +791,8 @@ async def create_work_item(  # noqa: PLR0913 - one creation path, the birth fact
 
     `in_platform` (a fan-out's child, ADR 0199): the work item is born in the platform under the `key`
     the caller gives, whatever the project's tracker — nothing is filed there.
+
+    `outside`: the text was copied from a work item that came from outside (S112-06), and is marked so.
 
     The responsible person is named at birth (ADR 0247 §7): `birth` is the holder a door already decided
     (a confirmed launch or event proposal, a trigger's pointer); otherwise `request.responsible` (`me` or a
@@ -855,6 +858,7 @@ async def create_work_item(  # noqa: PLR0913 - one creation path, the birth fact
             fields=dict(request.fields),
             budget_usd=request.budget_usd,
             item_id=item_id,
+            outside=outside,
         ),
     )
     # Said on the row: without it, the catch-up cannot tell a ticket held on purpose from one nobody saw.
