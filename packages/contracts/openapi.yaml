@@ -24261,7 +24261,7 @@ components:
     ProjectErasure:
       type: object
       description: What erasing a project removed, in numbers, and what it left outside the platform (ADR 0313).
-      required: [slug, work_items, runs, artifacts, cost_lines_kept, secrets, knowledge_grants, artifact_shares, event_rules_disabled, left_in_place]
+      required: [slug, work_items, runs, artifacts, cost_lines_kept, secrets, knowledge_grants, artifact_shares, event_rules_disabled, connectors, left_in_place]
       properties:
         slug: { type: string }
         work_items: { type: integer }
@@ -24272,6 +24272,7 @@ components:
         knowledge_grants: { type: integer }
         artifact_shares: { type: integer }
         event_rules_disabled: { type: integer }
+        connectors: { type: array, items: { type: string }, description: "The connector instances reserved to the project, removed with it." }
         left_in_place: { type: array, items: { type: string }, description: "What provisioning created outside the platform and nothing erased." }
     DemoHistoryRemoval:
       type: object

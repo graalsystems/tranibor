@@ -84,7 +84,7 @@ async def _start(setup: Fixture, temporal_env: Any, text: str = TO_PRODUCTION) -
             "work_item_id": setup.work_item_id,
             "tracker_key": setup.tracker_key,
         },
-        id=interpreter_id(setup.project_slug, setup.tracker_key),
+        id=interpreter_id("northwind", setup.project_slug, setup.tracker_key),
         task_queue="test",
     )
 
@@ -130,6 +130,8 @@ async def test_what_was_approved_is_what_runs_and_the_item_waits_until_it_does(
         assert action.effects == [
             {
                 "effect": "connector.call",
+                # the account the approver approves for, by id (ADR 0393)
+                "instance": action.effects[0]["instance"],
                 "with": {
                     "connector": "argocd",
                     "operation": "sync_application",
@@ -202,7 +204,7 @@ async def test_a_work_item_that_came_back_deploys_again(
         handle = await temporal_env.client.start_workflow(
             "WorkflowInterpreter",
             payload,
-            id=interpreter_id(setup.project_slug, setup.tracker_key),
+            id=interpreter_id("northwind", setup.project_slug, setup.tracker_key),
             task_queue="test",
         )
         second = await proposed_action(setup)

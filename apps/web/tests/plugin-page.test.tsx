@@ -59,6 +59,7 @@ const { api, session, push, search } = vi.hoisted(() => ({
   search: { value: "" },
 }));
 
+import { pick } from "./pick";
 vi.mock("next/navigation", () => ({
   usePathname: () => "/library/plugins",
   useRouter: () => ({ push }),
@@ -664,7 +665,9 @@ describe("profiles, servers and instances (S86-05, ADR 0224)", () => {
 
   it("reserves a new instance to a project, under the name its workflows use (ADR 0393)", async () => {
     api.createPluginServerInstance.mockResolvedValue(instance("servicenow-hr"));
-    api.allProjects.mockResolvedValue([{ id: "acme:hr", name: "HR" }]);
+    api.allProjects.mockResolvedValue([
+      { id: "acme:hr", slug: "hr", name: "HR" },
+    ]);
     await pluginPage("servicenow");
     const server = await within(
       await screen.findByTestId("installed-servicenow"),
@@ -675,10 +678,10 @@ describe("profiles, servers and instances (S86-05, ADR 0224)", () => {
     fireEvent.change(within(server).getByLabelText(/Name of the new instance/), {
       target: { value: "servicenow-hr" },
     });
-    await within(server).findByRole("option", { name: "HR" });
-    fireEvent.change(within(server).getByLabelText("Reserve to a project"), {
-      target: { value: "acme:hr" },
-    });
+    await pick(
+      within(server).getByRole("combobox", { name: "Reserve to a project" }),
+      "hr",
+    );
     fireEvent.change(within(server).getByLabelText(/Name its workflows use/), {
       target: { value: "mailbox" },
     });

@@ -6,7 +6,8 @@ by the organisation's administrator, who repeats its slug. The order is the one 
 that holds bytes: what runs is stopped, the files go (the work items' outputs and every copy people made of
 them), then the rows, in one transaction. The spend stays: the project's cost lines become the
 organisation's own, so a month's total does not drop. What names the project by its slug without a foreign
-key goes too (grants, sealed secrets, budget alerts, reach lists, event rules), and the slug is kept in
+key goes too (grants, sealed secrets, budget alerts, reach lists, event rules), as do the connector instances
+reserved to it (ADR 0393: workload, sealed values, accounts, operations, policies), and the slug is kept in
 `erased_projects` so that no new project inherits what outlives the erasure: the memory service's tenant,
 Temporal's closed workflows and what provisioning created outside the database, which the answer lists for
 whoever runs the platform.
@@ -22,9 +23,11 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..audit import record
+from ..config import get_settings
 from ..db.models import (
     AgentSessionRecord,
     BudgetAlert,
+    ConnectedAccount,
     CostLedger,
     ErasedProject,
     EventRule,
@@ -32,6 +35,7 @@ from ..db.models import (
     KnowledgeGrant,
     LentAccount,
     MemoryStore,
+    OrgConnector,
     OrgSecret,
     Project,
     Run,
@@ -51,6 +55,7 @@ from ..temporal import (
     in_former_format,
     interpreter_id,
     may_use,
+    names_under_former_slugs,
     organisation_slug_of,
     provisioning_id,
     session_pod_id,
@@ -58,6 +63,8 @@ from ..temporal import (
     stop_tracker_reconciliation,
 )
 from .artifact_grants import forget_project
+from .connected_accounts import forget_account
+from .plugin_servers import remove_connector
 from .run_audit import summarise_before_erasure
 from .spaces import capabilities
 from .task_erasure import erase_work_item_artifacts
@@ -112,10 +119,12 @@ async def stop_what_runs(session: AsyncSession, project: Project) -> None:
         provisioning_id(org, project.slug),
     ]
     ids += [stored for _, stored in items if stored and not in_former_format(stored) and stored not in ids]
-    #: names without the organisation: each one cancelled only once its workflow said it is this project's
+    #: names without the organisation, or under a former slug: cancelled only once known to be ours
     former = {former_interpreter_id(project.slug, key) for key, _ in items}
     former |= {stored for _, stored in items if stored and in_former_format(stored)}
     former |= {former_findings_id(project.slug), former_provisioning_id(project.slug)}
+    for new in (findings_id(org, project.slug), provisioning_id(org, project.slug)):
+        former |= set(await names_under_former_slugs(new, project))
     for workflow_id in sorted(former):
         try:
             if await may_use(workflow_id, project):
@@ -132,26 +141,68 @@ async def stop_what_runs(session: AsyncSession, project: Project) -> None:
     await stop_memory_ingestion(project.slug, project.org_id)
 
 
-async def _drop_secrets(session: AsyncSession, project: Project) -> int:
-    """The sealed values named `project/<slug>/…` (ADR 0058 left them behind a deleted project)."""
-    prefix = _secret_prefix(project.slug)
+async def _drop_sealed(session: AsyncSession, org_id: str, prefix: str, within: str = "") -> int:
+    """The organisation's sealed values whose name starts with `prefix` and holds `within`."""
     names = set(
         (
             await session.execute(
                 select(OrgSecret.name).where(
-                    OrgSecret.org_id == project.org_id,
-                    func.substr(OrgSecret.name, 1, len(prefix)) == prefix,
+                    OrgSecret.org_id == org_id, func.substr(OrgSecret.name, 1, len(prefix)) == prefix
                 )
             )
         ).scalars()
     )
     store = get_secret_store()
     if isinstance(store, FakeSecretStore):
-        names |= {name for org, name in store.values if org == project.org_id and name.startswith(prefix)}
+        names |= {name for org, name in store.values if org == org_id and name.startswith(prefix)}
     dropped = 0
     for name in sorted(names):
-        dropped += int(await store.delete(session, project.org_id, name))
+        if within in name:
+            dropped += int(await store.delete(session, org_id, name))
     return dropped
+
+
+async def _drop_secrets(session: AsyncSession, project: Project) -> int:
+    """The sealed values named `project/<slug>/…` (ADR 0058 left them behind a deleted project)."""
+    return await _drop_sealed(session, project.org_id, _secret_prefix(project.slug))
+
+
+async def _remove_reserved(
+    session: AsyncSession, principal: Principal, project: Project
+) -> tuple[list[str], list[str]]:
+    """The connector instances reserved to the project: each removed whole, or left as it was, still
+    reserved to the erased project and so closed. The names removed, and what to say of those left."""
+    org_id = project.org_id
+    found = await session.execute(
+        select(OrgConnector)
+        .where(OrgConnector.org_id == org_id, OrgConnector.exclusive_project_id == project.id)
+        .order_by(OrgConnector.name)
+    )
+    removed: list[str] = []
+    left: list[str] = []
+    for instance in list(found.scalars()):
+        name = instance.name
+        try:
+            async with session.begin_nested():
+                accounts = await session.execute(
+                    select(ConnectedAccount).where(
+                        ConnectedAccount.org_id == org_id, ConnectedAccount.connector == name
+                    )
+                )
+                for account in list(accounts.scalars()):
+                    await forget_account(session, org_id, account.user_id, account)
+                await _drop_sealed(session, org_id, f"connector/{name}/")
+                await _drop_sealed(session, org_id, "user/", f"/member/{name}/")
+                await remove_connector(session, instance, principal, get_settings())
+        except Exception as exc:  # the store or the runtime away: the erasure goes on and says it
+            log.warning("project.erase.connector_left", connector=name, reason=str(exc)[:200])
+            left.append(
+                f"the connector `{name}` reserved to this project, which could not be removed: it serves no "
+                "project; an organisation administrator deletes it"
+            )
+            continue
+        removed.append(name)
+    return removed, left
 
 
 async def _forget_the_slug(session: AsyncSession, principal: Principal, project: Project) -> dict[str, int]:
@@ -218,12 +269,14 @@ async def erase_project(
         )
         slug_refs = await _forget_the_slug(session, principal, project)
         secrets = await _drop_secrets(session, project)
+        connectors, connectors_left = await _remove_reserved(session, principal, project)
         steps = {
             str(step.get("name") or step.get("step") or "")
             for step in (project.provision_state or {}).get("steps", [])
             if isinstance(step, dict)
         }
         left = [text.format(slug=project.slug) for step, text in _LEFT_IN_PLACE.items() if step in steps]
+        left += connectors_left
         session.add(
             ErasedProject(
                 org_id=project.org_id,
@@ -246,6 +299,7 @@ async def erase_project(
         knowledge_grants=slug_refs["knowledge_grants"],
         artifact_shares=slug_refs["artifact_shares"],
         event_rules_disabled=slug_refs["event_rules_disabled"],
+        connectors=connectors,
         left_in_place=left,
     )
     await record(

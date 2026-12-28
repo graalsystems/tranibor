@@ -364,11 +364,12 @@ async def test_two_projects_of_one_slug_have_two_memories(
     assert "down-south" in theirs and "down-north" not in theirs, theirs
 
 
-async def test_a_configured_tenant_is_read_by_both_processes(
+async def test_a_configured_tenant_on_a_project_is_the_agents_alone_and_the_organisation_s_is_read(
     client: AsyncClient, two_devis: tuple[Side, Side], real_memory: str
 ) -> None:
+    from tranibor_api.db.models import Organization
     from tranibor_api.db.session import session_scope
-    from tranibor_api.services.memory_access import project_adapter
+    from tranibor_api.services.memory_access import global_adapter, project_adapter
     from tranibor_orchestrator.activities.base import load_project
 
     if real_memory != "ecphoria":
@@ -379,12 +380,27 @@ async def test_a_configured_tenant_is_read_by_both_processes(
         json={"type": "ecphoria", "config": {"tenant": "shared-by-choice"}},
     )
     assert put.status_code in {200, 201}, put.text
+    declared = await client.post(
+        "/api/v1/orgs/northwind/connectors",
+        json={
+            "name": "memory",
+            "kind": "memory",
+            "type": "ecphoria",
+            "config": {"tenant": "the-organisation-s"},
+        },
+    )
 
+    assert declared.status_code == 201, declared.text
     async with session_scope(orgs="*") as session:
         bundle = await load_project(session, a.pid)
         api = await project_adapter(session, bundle.project, a.org)
+        organisation = await session.get(Organization, a.org_id)
+        assert organisation is not None
+        everyone = await global_adapter(session, organisation)
 
-    assert api.tenant == bundle.adapters.memory.tenant == "shared-by-choice"
+    assert bundle.adapters.memory.tenant == "shared-by-choice"
+    assert api.tenant is None and api.project_tenant == f"{a.org_id}.devis"
+    assert everyone.tenant == "the-organisation-s"
 
 
 async def test_a_new_project_s_tenant_is_its_own_and_a_shared_one_is_said(
@@ -434,3 +450,42 @@ def test_an_agent_s_own_memory_is_not_its_project_s() -> None:
         "devis#agent:scribe",
         "devis",
     ]
+
+
+async def test_a_project_s_workflows_are_found_after_its_organisation_is_renamed(
+    client: AsyncClient, two_devis: tuple[Side, Side]
+) -> None:
+    from tranibor_api.db.models import Project
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.temporal import (
+        findings_id,
+        former_findings_id,
+        former_provisioning_id,
+        provisioning_id,
+        workflow_of_project,
+    )
+
+    a, b = two_devis
+    old = (findings_id("northwind", "devis"), provisioning_id("northwind", "devis"))
+    theirs = findings_id("client-b", "devis")
+    for workflow_id in old:
+        _running(workflow_id, a.org_id)
+    _running(theirs, b.org_id)
+    renamed = await client.patch("/api/v1/orgs/northwind", json={"slug": "trust"})
+    assert renamed.status_code == 200, renamed.text
+
+    async with session_scope(orgs="*") as session:
+        project = await session.get(Project, a.pid)
+    assert project is not None
+    found = (
+        await workflow_of_project(findings_id("trust", "devis"), former_findings_id("devis"), project),
+        await workflow_of_project(
+            provisioning_id("trust", "devis"), former_provisioning_id("devis"), project
+        ),
+    )
+    assert found == old
+
+    assert (await client.delete(f"/api/v1/projects/{a.pid}")).status_code == 204
+    erased = await client.post(f"/api/v1/projects/{a.pid}/erase", json={"confirm": "devis"})
+    assert erased.status_code == 200, erased.text
+    assert set(old) <= set(_fake().cancelled) and theirs not in _fake().cancelled

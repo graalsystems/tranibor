@@ -94,5 +94,5 @@ async def test_a_merged_work_item_boards_no_train_whatever_its_workflow_says(
     await _merged_work_item(client, 2, ["agent-ready", "adr"])
     await _merged_work_item(client, 3, ["agent-ready", "careful"])
 
-    interpreters = {f"wi-billing-api-northwind_billing-api-{number}" for number in (1, 2, 3)}
+    interpreters = {f"wi-northwind/billing-api/northwind_billing-api-{number}" for number in (1, 2, 3)}
     assert _signalled() == interpreters, "each work item's interpreter, and no train"

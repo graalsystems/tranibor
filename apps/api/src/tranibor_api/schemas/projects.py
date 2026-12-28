@@ -89,6 +89,8 @@ class ProjectErasure(Dto):
     knowledge_grants: int = 0
     artifact_shares: int = 0
     event_rules_disabled: int = 0
+    #: The connector instances reserved to the project, removed with it (ADR 0393).
+    connectors: list[str] = Field(default_factory=list)
     #: What provisioning created outside the database and nothing erases: for whoever runs the platform.
     left_in_place: list[str] = Field(default_factory=list)
 

@@ -511,7 +511,7 @@ async def provision(
     existing = await connectors_of(session, org_id, plugin.name)
     for gone in existing:
         if instance_of(gone) not in plugin.servers:
-            await _remove(session, gone, principal, settings)
+            await remove_connector(session, gone, principal, settings)
     for name, doc in sorted(plugin.servers.items()):
         await provision_instance(session, org_id, plugin.name, plugin.version, doc, name, principal, settings)
         for named in sorted(c.name for c in existing if instance_of(c) == name and c.name != name):
@@ -681,7 +681,7 @@ async def remove_instance(
             f"`{instance.name}` is the default instance of the server `{instance_of(instance)}` of "
             f"`{(instance.plugin_server or {}).get('plugin')}`: uninstall the plugin to remove it"
         )
-    await _remove(session, instance, principal, settings)
+    await remove_connector(session, instance, principal, settings)
 
 
 async def _drop_fake(instance: OrgConnector, decl: dict[str, Any], settings: Settings) -> None:
@@ -693,9 +693,11 @@ async def _drop_fake(instance: OrgConnector, decl: dict[str, Any], settings: Set
         await _apply(found.delete(str(before)), instance)
 
 
-async def _remove(
+async def remove_connector(
     session: AsyncSession, instance: OrgConnector, principal: Principal, settings: Settings
 ) -> None:
+    """Any connector for good: a plugin server's workload first, then its sealed values, then the row with its
+    operations and policies. The caller checked the right."""
     found = runtime(settings)
     server = instance.plugin_server or {}
     if server.get("in_process"):
@@ -725,7 +727,7 @@ async def deprovision(
     removed = []
     for instance in await connectors_of(session, org_id, plugin):
         removed.append(instance.name)
-        await _remove(session, instance, principal, settings)
+        await remove_connector(session, instance, principal, settings)
     return sorted(removed)
 
 

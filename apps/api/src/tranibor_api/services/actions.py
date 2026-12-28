@@ -42,7 +42,7 @@ from ..rbac import rank_of
 from ..schemas.actions import ActionCreate, ActionDto, ActionEffectDto, ActionSettlementBody, ApprovalSpec
 from .action_identity import called_as_the_approver, refuse_without_an_account
 from .action_outputs import outputs_for
-from .catalogue_rights import INSTANCE_KEY, instance_meant
+from .catalogue_rights import INSTANCE_KEY, connector_named, instance_meant
 from .ended_actions import ended_reason
 from .events import persist_event
 from .human_groups import groups_for_org
@@ -185,20 +185,46 @@ async def refuse_what_nobody_could_decide(
         )
 
 
-def _naming_the_instance(effects: list[dict[str, Any]], instance: str | None) -> list[dict[str, Any]]:
+async def _naming_the_instance(
+    session: AsyncSession,
+    project: Project,
+    effects: list[dict[str, Any]],
+    params: dict[str, Any],
+    instance: str | None,
+) -> list[dict[str, Any]]:
     """The effects as they are stored: the key that names an instance is refused where anybody wrote it (422),
-    and set by the platform on the calls of a tool's action."""
+    and set by the platform on every `connector.call` and on the one that undoes it: the instance of a tool's
+    action, else what the project calls by the written name now. What is approved is then one account."""
     named: list[dict[str, Any]] = []
     for written in effects:
-        spec, undo = written, written.get("compensate")
+        spec, undo = dict(written), written.get("compensate")
         if INSTANCE_KEY in spec or (undo and INSTANCE_KEY in undo):
             raise unprocessable(f"`{INSTANCE_KEY}` is the platform's: an effect names its connector")
-        if instance is not None and spec.get("effect") == "connector.call":
-            spec = {**spec, INSTANCE_KEY: instance}
-            if undo and undo.get("effect") == "connector.call":
-                spec["compensate"] = {**undo, INSTANCE_KEY: instance}
+        if undo:
+            spec["compensate"] = dict(undo)
+        for call in (spec, spec.get("compensate")):
+            if call is None or call.get("effect") != "connector.call":
+                continue
+            meant = instance or await _meant_now(session, project, call, params)
+            if meant is not None:
+                call[INSTANCE_KEY] = meant
         named.append(spec)
     return named
+
+
+async def _meant_now(
+    session: AsyncSession, project: Project, call: dict[str, Any], params: dict[str, Any]
+) -> str | None:
+    """The id of what the project calls by the name this call writes. None when nothing answers to it, or
+    when the name is only known once an earlier effect has a result: it is resolved at the delivery."""
+    from ..effects import EffectRefused, render
+
+    try:
+        name = str(render((call.get("with") or {}).get("connector", ""), {"params": params}))
+    except EffectRefused:
+        return None
+    found = await connector_named(session, project, name)
+    return found.id if found is not None else None
 
 
 async def propose(  # noqa: PLR0913 - a proposal is these facts, keyword-only past the body
@@ -219,7 +245,7 @@ async def propose(  # noqa: PLR0913 - a proposal is these facts, keyword-only pa
     space whose rule its owner can never meet (`undecidable_in_space`). `decided_by` says who decides it: the
     rule's approvers; the policy when every operation it calls is allowed, else the approvers; or the caller,
     who approves it at once (a batch its owner confirmed). `instance`: the connector instance the effects'
-    tool was chosen from, which they then name by id (ADR 0393); nobody else writes it."""
+    tool was chosen from. Every `connector.call` is stored naming its instance by id (ADR 0393)."""
     from ..effects import EffectRefused, declared_effects
     from ..planned_effects import expand, is_planned, justified
 
@@ -254,7 +280,7 @@ async def propose(  # noqa: PLR0913 - a proposal is these facts, keyword-only pa
         except EffectRefused as refused:
             raise unprocessable(str(refused)) from refused
         justification = justified(justification, plan)
-    effects = _naming_the_instance(effects, instance)
+    effects = await _naming_the_instance(session, project, effects, body.params, instance)
     worst, reasons = await action_policy(session, project, effects, body.params)
     if worst == "forbidden":
         raise unprocessable(f"action forbidden in this project: {'; '.join(reasons)}")

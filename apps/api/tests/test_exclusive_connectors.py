@@ -8,7 +8,6 @@ each sends; a plugin's server is used where its creation is what is tested."""
 
 from __future__ import annotations
 
-from collections.abc import Iterator
 from typing import Any
 
 import pytest
@@ -19,115 +18,22 @@ from tranibor_adapters.fakes.kubernetes import FakeKubernetesApi
 from .agent_scopes_kit import add_member, as_user, make_project
 from .catalogue_kit import project_only
 from .kits.assistant_install import _bind, _install, _plugin, offline  # noqa: F401
+from .kits.exclusive_connectors import (  # noqa: F401
+    ADMIN,
+    ORG,
+    TOOLS,
+    _agent,
+    _call,
+    _declare,
+    _reserve,
+    _run,
+    _tokens,
+    _tools,
+    _workflow_call,
+    vendor,
+)
 from .kits.plugin_instances import INSTANCES, _connector, kube  # noqa: F401
 from .kits.plugin_instances import _install as _install_hello
-
-ORG = "/api/v1/orgs/northwind"
-ADMIN = "admin@northwind.dev"
-TOOLS: list[dict[str, Any]] = [
-    {"name": "search_news", "description": "read", "annotations": {"readOnlyHint": True},
-     "inputSchema": {"type": "object"}},
-    {"name": "get_article", "description": "read", "annotations": {"readOnlyHint": True},
-     "inputSchema": {"type": "object"}},
-]  # fmt: skip
-
-
-@pytest.fixture
-def vendor(monkeypatch: pytest.MonkeyPatch) -> Iterator[Any]:
-    import tranibor_adapters
-    from tranibor_adapters.fakes.mcp import FakeMcpServer
-
-    server = FakeMcpServer(tools=[dict(t) for t in TOOLS], accepts=lambda _bearer: True)
-    monkeypatch.setattr(tranibor_adapters, "FAKE_MCP", server)
-    yield server
-
-
-async def _declare(client: AsyncClient, monkeypatch: pytest.MonkeyPatch, name: str) -> None:
-    """A remote `mcp` connector, discovered, its operations open; its token is its own name."""
-    await as_user(client, ADMIN)
-    variable = f"CONNECTOR_{name.upper().replace('-', '_')}_TEST"
-    monkeypatch.setenv(variable, f"token-of-{name}")
-    body = {"name": name, "type": "mcp", "config": {"url": f"https://{name}.test/mcp"},
-            "secret_refs": {"token": f"env:{variable}"}}  # fmt: skip
-    assert (await client.post(f"{ORG}/connectors", json=body)).status_code == 201
-    assert (await client.post(f"{ORG}/connectors/{name}/discover")).status_code == 200
-    for tool in TOOLS:
-        opened = await client.patch(
-            f"{ORG}/connectors/{name}/operations/{tool['name']}", json={"policy": "allowed"}
-        )
-        assert opened.status_code == 200, opened.text
-
-
-async def _reserve(name: str, project: dict[str, Any], serves_as: str | None = None) -> None:
-    """What `createPluginServerInstance` writes for a reserved instance."""
-    from tranibor_api.db.models import OrgConnector
-    from tranibor_api.db.session import session_scope
-
-    async with session_scope() as session:
-        row = (await session.execute(select(OrgConnector).where(OrgConnector.name == name))).scalar_one()
-        row.exclusive_project_id, row.serves_as = project["id"], serves_as
-        row.availability = "selected_projects"
-
-
-async def _agent(client: AsyncClient, connector: str) -> None:
-    await as_user(client, ADMIN)
-    spec = {"mcp_servers": [{"connector": connector, "tools": ["*"]}]}
-    created = await client.post(
-        f"{ORG}/agents", json={"slug": "caller", "display_name": "Caller", "spec": spec}
-    )
-    assert created.status_code == 201, created.text
-
-
-async def _run(project: dict[str, Any]) -> tuple[str, dict[str, str]]:
-    from tranibor_api.db.models import Run, WorkItem
-    from tranibor_api.db.session import session_scope
-    from tranibor_api.security import mint_run_token
-
-    run_id, key = f"run-{project['slug']}", f"northwind/{project['slug']}#1"
-    async with session_scope() as session:
-        item = WorkItem(project_id=project["id"], tracker_key=key, title="T", state="ready")
-        session.add(item)
-        await session.flush()
-        session.add(
-            Run(id=run_id, work_item_id=item.id, project_id=project["id"], stage_role="plan",
-                transition_id="t-plan", status="running", agent_slug="caller", agent_version=1)
-        )  # fmt: skip
-    token = mint_run_token(run_id, project_slug=project["slug"], work_item_key=key, ttl_minutes=30)
-    return f"/api/v1/internal/runs/{run_id}/tools", {"Authorization": f"Bearer {token}"}
-
-
-async def _tools(client: AsyncClient, run: tuple[str, dict[str, str]]) -> list[str]:
-    listed = await client.get(run[0], headers=run[1])
-    assert listed.status_code == 200, listed.text
-    return sorted(t["name"] for t in listed.json()["tools"] if t["name"] != "web_fetch")
-
-
-async def _call(client: AsyncClient, run: tuple[str, dict[str, str]], tool: str) -> Any:
-    return await client.post(f"{run[0]}/{tool}", headers=run[1], json={})
-
-
-def _tokens(server: Any) -> list[str]:
-    """The bearer of every `tools/call` the fake server received."""
-    return [h["authorization"].removeprefix("Bearer ") for m, h, _ in server.received if m == "tools/call"]
-
-
-async def _workflow_call(project: dict[str, Any], connector: str) -> Any:
-    """A workflow's `connector.call`, as the `ActionWorkflow` plays it."""
-    from tranibor_api.db.models import Action, Project
-    from tranibor_api.db.session import session_scope
-    from tranibor_api.effects import EffectContext, call_of_operation
-
-    async with session_scope() as session:
-        row = await session.get(Project, project["id"])
-        assert row is not None
-        action = Action(
-            org_id=row.org_id, project_id=row.id, kind="x", title="x", params={}, effects=[],
-            status="approved", proposed_by={"kind": "agent", "id": "caller"}, justification="x",
-            origin="workflow",
-        )  # fmt: skip
-        session.add(action)
-        await session.flush()
-        return await call_of_operation(EffectContext(session, action, row), connector, "search_news", {})
 
 
 async def test_a_reserved_connector_serves_no_other_project(
@@ -349,9 +255,10 @@ async def test_what_a_reservation_may_not_be(
         assert clash.status_code == 409 and clash.json()["code"] == "connector_exclusive", clash.text
 
 
-async def test_deleting_the_project_leaves_its_connector_closed(
+async def test_a_reservation_that_outlives_its_project_opens_to_nobody(
     client: AsyncClient, project: dict[str, Any], vendor: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """A row deleted by another path than the erasure: the instance still names it."""
     from tranibor_api.db.models import Project
     from tranibor_api.db.session import session_scope
 
@@ -363,12 +270,15 @@ async def test_deleting_the_project_leaves_its_connector_closed(
         assert row is not None
         await session.delete(row)
     read = (await client.get(f"{ORG}/connectors/acme-mail")).json()
-    assert read["exclusive_project"] is None
-    assert read["availability"] == "selected_projects" and read["enabled_projects"] == []
+    assert read["exclusive_project"] == other["id"]
     await _agent(client, "acme-mail")
-    assert await _tools(client, await _run(project)) == [], "open to nobody until an administrator opens it"
+    assert await _tools(client, await _run(project)) == []
     enabled = await client.put(f"/api/v1/projects/{project['id']}/org-connectors/acme-mail/enablement")
-    assert enabled.status_code == 200, enabled.text
+    assert enabled.status_code == 409 and enabled.json()["code"] == "connector_exclusive", enabled.text
+    await add_member(client, "reader@northwind.dev", "viewer")
+    await as_user(client, "reader@northwind.dev")
+    listed = await client.get(f"{ORG}/connectors")
+    assert listed.status_code == 200 and "acme-mail" not in listed.text, "nor its name"
 
 
 async def test_who_turns_a_connector_on_is_the_organisation_s_choice(
@@ -575,7 +485,7 @@ async def test_a_deleted_and_recreated_instance_is_not_the_one_approved(
     await _approve(client, project, action_id)
     assert (await client.delete(f"{ORG}/connectors/billing")).status_code == 204
     await _declare(client, monkeypatch, "billing")
-    with pytest.raises(ApplicationError, match="no connector billing"):
+    with pytest.raises(ApplicationError, match="no connector `billing`"):
         await _deliver(action_id)
     assert _tokens(vendor) == []
 
@@ -637,7 +547,7 @@ async def test_an_action_written_by_name_reads_the_project_s_name_and_no_hand_wr
         json={"kind": "x.y", "title": "T", "effects": [_written("billing", instance=organisation_s)]},
     )
     assert proposed.status_code == 201, proposed.text
-    assert "instance" not in proposed.json()["effects"][0]
+    assert proposed.json()["effects"][0]["instance"] == (await _connector("billing-dupont")).id
     await _approve(client, project, proposed.json()["id"])
     await _deliver(proposed.json()["id"])
     assert _tokens(vendor) == ["token-of-billing-dupont"]
@@ -663,33 +573,6 @@ async def test_the_platform_s_own_calls_of_a_tool_s_action_reach_its_instance(
     assert _tokens(vendor) == ["token-of-billing"]
 
 
-async def test_a_gitops_provider_is_named_as_the_project_names_it(
-    client: AsyncClient, project: dict[str, Any], vendor: Any, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """The plan of `gitops.sync` offers no provider reserved to another project, and takes `serves_as`."""
-    from tranibor_api.db.models import OrgConnector, Project
-    from tranibor_api.db.session import session_scope
-    from tranibor_api.effects import EffectContext, EffectRefused
-    from tranibor_software_delivery.gitops_sync import PROFILE, _provider_connector
-
-    other = await make_project(client, "checkout")
-    await _declare(client, monkeypatch, "argo-dupont")
-    await _declare(client, monkeypatch, "argo-globex")
-    async with session_scope() as session:
-        for found in (await session.execute(select(OrgConnector))).scalars():
-            found.plugin_server = {"implements": [PROFILE]}
-    await _reserve("argo-dupont", project, "argocd")
-    await _reserve("argo-globex", other, "argocd")
-    async with session_scope(orgs="*") as session:
-        row = await session.get(Project, project["id"])
-        assert row is not None
-        ctx = EffectContext(session, None, row)  # type: ignore[arg-type]
-        assert await _provider_connector(ctx, "argocd") == "argocd"
-        with pytest.raises(EffectRefused) as refused:
-            await _provider_connector(ctx, "nothing")
-    assert "globex" not in str(refused.value), refused.value
-
-
 async def test_a_call_approved_with_changes_is_checked_against_the_chosen_instance_s_tool(
     client: AsyncClient, project: dict[str, Any], vendor: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -710,3 +593,71 @@ async def test_a_call_approved_with_changes_is_checked_against_the_chosen_instan
         with pytest.raises(ApiError) as refused:
             await _tool_of_run(session, row, action.run_id, call, (await _connector("billing")).id)
     assert "no longer reaches" in refused.value.detail
+
+
+@pytest.mark.parametrize("later", ["removed", "reserved_elsewhere"])
+@pytest.mark.parametrize("call", ["effect", "compensation"])
+async def test_a_write_written_by_name_keeps_the_instance_it_was_proposed_for(
+    client: AsyncClient, project: dict[str, Any], vendor: Any, monkeypatch: pytest.MonkeyPatch,
+    later: str, call: str,
+) -> None:  # fmt: skip
+    """The organisation has a `news` too: the customer's write must not leave through it."""
+    from tranibor_api.db.models import OrgConnector, Project
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.effects import EffectContext, EffectRefused, call_of_operation
+    from tranibor_api.schemas.actions import ActionCreate
+    from tranibor_api.services.actions import propose
+
+    other = await make_project(client, "checkout")
+    await _declare(client, monkeypatch, "news")
+    await _declare(client, monkeypatch, "acme-news")
+    await _reserve("acme-news", project, "news")
+    written = {"connector": "{{ params.through }}", "operation": "search_news", "arguments": {}}
+    effect = {"effect": "connector.call", "with": written}
+    effect["compensate"] = {"effect": "connector.call", "with": dict(written)}
+    body = ActionCreate(kind="x.y", title="T", params={"through": "news"}, effects=[effect])
+    async with session_scope(orgs="*") as session:
+        row = await session.get(Project, project["id"])
+        assert row is not None
+        action = await propose(
+            session,
+            row,
+            body,
+            origin="workflow",
+            principal=None,
+            proposed_by={"kind": "system", "id": "system"},
+        )
+        stored = action.effects[0]
+    customer_s = (await _connector("acme-news")).id
+    assert stored["instance"] == stored["compensate"]["instance"] == customer_s
+    async with session_scope() as session:
+        found = await session.get(OrgConnector, customer_s)
+        assert found is not None
+        if later == "removed":
+            await session.delete(found)
+        else:
+            found.exclusive_project_id = other["id"]
+    spec = stored if call == "effect" else stored["compensate"]
+    async with session_scope(orgs="*") as session:
+        row = await session.get(Project, project["id"])
+        assert row is not None
+        ctx = EffectContext(session, action, row, spec=spec)
+        with pytest.raises(EffectRefused, match="proposed for is gone or no longer serves it"):
+            await call_of_operation(ctx, "news", "search_news", {})
+    assert _tokens(vendor) == []
+
+
+async def test_a_name_only_a_result_gives_is_resolved_at_the_delivery(
+    client: AsyncClient, project: dict[str, Any], vendor: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await _declare(client, monkeypatch, "news")
+    await as_user(client, ADMIN)
+    call = {"connector": "news", "operation": "search_news", "arguments": {}}
+    later = call | {"connector": "{{ effects[0].result.where }}"}
+    effects = [{"effect": "connector.call", "with": call}, {"effect": "connector.call", "with": later}]
+    proposed = await client.post(
+        f"/api/v1/projects/{project['id']}/actions", json={"kind": "x.y", "title": "T", "effects": effects}
+    )
+    assert proposed.status_code == 201, proposed.text
+    first, second = proposed.json()["effects"]
+    assert first["instance"] == (await _connector("news")).id and "instance" not in second

@@ -154,9 +154,10 @@ async def connector_named(session: AsyncSession, project: Project, name: str) ->
     return (await connectors_named(session, project, [name])).get(name)
 
 
-#: The key of a stored `connector.call` effect (and of its `compensate`) that names, by id, the instance its
-#: tool was chosen from. The platform alone writes it (`actions.propose`); a name written by a person, a
-#: workflow or a plan carries none, and means what the project calls so.
+#: The key of a stored `connector.call` effect (and of its `compensate`) that names, by id, the instance the
+#: action was proposed for: the tool's, else what the project called by the written name. The platform alone
+#: writes it (`actions.propose`); a name only a result of an earlier effect gives has none, and means what the
+#: project calls so when it is delivered.
 INSTANCE_KEY = "instance"
 #: What a tool's effect stored without the key means: the instance of the OWN name it wrote, no `serves_as`.
 BY_OWN_NAME = "own-name"
@@ -179,14 +180,27 @@ async def instance_meant(
     session: AsyncSession, project: Project, name: str, chosen: str | None = None
 ) -> OrgConnector | None:
     """The instance a call of `name` reaches in `project`. `chosen` (`chosen_instance`): that instance and no
-    other, while it has that name and still serves the project; else what the project calls `name`."""
+    other, while it still serves the project and `name` is still its own or the one the project calls it by;
+    else what the project calls `name`."""
     if chosen is None:
         return await connector_named(session, project, name)
-    query = select(OrgConnector).where(OrgConnector.org_id == project.org_id, OrgConnector.name == name)
-    if chosen != BY_OWN_NAME:
+    query = select(OrgConnector).where(OrgConnector.org_id == project.org_id)
+    if chosen == BY_OWN_NAME:
+        query = query.where(OrgConnector.name == name)
+    else:
         query = query.where(OrgConnector.id == chosen)
     found = (await session.execute(query)).scalar_one_or_none()
-    return found if found is not None and serves(found, project) else None
+    if found is None or not serves(found, project):
+        return None
+    return found if name in (found.name, name_in(found, project)) else None
+
+
+def gone(name: str) -> str:
+    """The refusal of a call whose instance, the one it was proposed for, is not there for the project."""
+    return (
+        f"no connector `{name}` for this project any more: the instance this action was proposed for is gone "
+        "or no longer serves it; propose it again"
+    )
 
 
 def exclusive_refusal(name: str) -> ApiError:
@@ -217,8 +231,8 @@ async def hidden_from(session: AsyncSession, principal: Principal, org_id: str, 
     seen = set(await visible_projects(session, principal, org_id, org))
     rows = await session.execute(
         select(OrgConnector.id, Project.slug)
-        .join(Project, Project.id == OrgConnector.exclusive_project_id)
-        .where(OrgConnector.org_id == org_id)
+        .outerjoin(Project, Project.id == OrgConnector.exclusive_project_id)
+        .where(OrgConnector.org_id == org_id, OrgConnector.exclusive_project_id.is_not(None))
     )
     return {connector_id for connector_id, slug in rows.all() if slug not in seen}
 

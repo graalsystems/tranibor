@@ -12146,6 +12146,8 @@ export type ProjectErasure = {
   knowledge_grants: number;
   artifact_shares: number;
   event_rules_disabled: number;
+  /** The connector instances reserved to the project, removed with it. */
+  connectors: Array<string>;
   /** What provisioning created outside the platform and nothing erased. */
   left_in_place: Array<string>;
 };
