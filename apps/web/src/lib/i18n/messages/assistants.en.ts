@@ -92,6 +92,7 @@ export const assistants = {
   "assistants.accounts.scopes": "Scopes: {scopes}",
   "assistants.accounts.noScope": "No scope",
   "assistants.accounts.lastUsed": " · last used {when}",
+  "assistants.accounts.endsOn": "Connect again before {when}: this source does not renew its access.",
   "assistants.accounts.reconnect": "Reconnect",
   "assistants.accounts.revokeQuestion":
     "Revoke the connection to {connector}? Assistants will no longer read your data there.",

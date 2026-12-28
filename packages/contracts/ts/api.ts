@@ -1274,6 +1274,8 @@ export type ConnectedAccount = {
   /** `reconnect`: the source stopped honouring the consent. */
   status: "connected" | "reconnect";
   expires_at?: string | null;
+  /** When the person has to connect again: the end of the token of a source that does not renew it (ADR 0388). Null for a source that renews. */
+  ends_at?: string | null;
   last_used_at?: string | null;
   created_at: string;
 };

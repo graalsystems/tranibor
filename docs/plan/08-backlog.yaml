@@ -10245,6 +10245,17 @@ stories:
       - "describe_project and validate_workflow are among Ask's platform readers, with their step labels"
       - "save_workflow, set_workflow_routing, control_work_item and update_work_item are proposals the person confirms (ADR 0158)"
     notes: "ADR 0311, 'Consequences'."
+  - id: S100-19
+    title: "contract(api), fix(api, web): a connected account says when the person has to connect again"
+    stream: S100
+    sprint: 2
+    priority: 1
+    size: S
+    depends_on: [S100-15]
+    acceptance:
+      - "The account's page shows the end of a connection whose source does not renew its token, and none for a source that renews"
+      - "Connecting again does not ask the source to revoke the former token, and ADR 0388 says why"
+    notes: "Found on 2026-12-28 while trying 0.34.9: ADR 0388 announced both and the code did neither."
   - id: S100-12
     title: "feat(api, web): a member asks an administrator for a plugin"
     stream: S100

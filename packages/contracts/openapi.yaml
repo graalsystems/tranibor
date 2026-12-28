@@ -12954,6 +12954,7 @@ components:
         subject: { type: [string, "null"], description: "The person's subject at the source, when its token response named one." }
         status: { type: string, enum: [connected, reconnect], description: "`reconnect`: the source stopped honouring the consent." }
         expires_at: { type: [string, "null"], format: date-time }
+        ends_at: { type: [string, "null"], format: date-time, description: "When the person has to connect again: the end of the token of a source that does not renew it (ADR 0388). Null for a source that renews." }
         last_used_at: { type: [string, "null"], format: date-time }
         created_at: { type: string, format: date-time }
     VapidPublicKey:

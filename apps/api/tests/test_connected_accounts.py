@@ -1081,6 +1081,8 @@ async def test_a_source_that_renews_no_token_is_connected_until_its_token_ends(
     (access,) = provider.access_tokens
     (name,) = await _secrets_of_the_person()
     assert "/consent-access/" in name and all(access not in text for text in seen)
+    (account,) = (await client.get("/api/v1/me/connected-accounts")).json()["items"]
+    assert account["ends_at"] == account["expires_at"] is not None, "the person reads when it ends"
 
     source.received.clear()
     await _converse(client, upstream)
@@ -1113,6 +1115,28 @@ async def test_disconnecting_an_access_token_revokes_it_and_leaves_nothing(
     assert gone.status_code == 204 and provider.revoked == [access]
     (_, form) = provider.requests[-1]
     assert form["token_type_hint"] == "access_token" and await _secrets_of_the_person() == []
+
+
+@pytest.mark.parametrize("renews", [True, False])
+async def test_connecting_again_replaces_the_token_without_revoking_it_at_the_source(
+    client: AsyncClient,
+    project: dict[str, Any],
+    source: Any,
+    provider: FakeOAuthProvider,
+    sealed_store: None,
+    renews: bool,
+) -> None:
+    """A source may end the whole grant with one of its tokens: the connection just made would go with it."""
+    provider.refreshing = renews
+    provider.access_ttl_s = 3600 if renews else SIXTY_DAYS
+    await _declare(client)
+    await _consent(client, provider, [])
+    await _consent(client, provider, [])
+    assert provider.revoked == [] and all(path != "/revoke" for path, _ in provider.requests)
+    assert len(await _secrets_of_the_person()) == 1, "the former token is not kept beside the new one"
+    (account,) = (await client.get("/api/v1/me/connected-accounts")).json()["items"]
+    assert account["status"] == "connected"
+    assert (account["ends_at"] is None) is renews, "a source that renews has no end the person must know"
 
 
 async def test_a_source_that_starts_to_renew_replaces_the_access_token(
