@@ -119,6 +119,7 @@ async def test_a_changed_call_needs_a_second_approver_and_runs_as_changed(
     body = changed.json()
     assert body["status"] == "pending_approval", "whoever changed the call does not approve it alone"
     assert body["effects"][0]["with"]["arguments"] == FIXED
+    assert body["effects"][0]["as_written"] is True, "checked as it is, so sent as it is"
     assert body["params"]["arguments"] == FIXED
     (entry,) = body["decisions"]
     assert entry["arguments"] == FIXED and entry["replaces"] == CHANGE, "both versions are kept"
