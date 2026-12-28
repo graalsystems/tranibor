@@ -12502,6 +12502,16 @@ stories:
     acceptance:
       - "the CSV of a month is enough to write the invoices of twenty customers"
     notes: "Brief: docs/plan/s112/S112-47.md. ADR 0393."
+  - id: S112-67
+    title: "feat(api,web): what an edition can add around apps"
+    stream: S112
+    sprint: 8
+    priority: 2
+    size: L
+    depends_on: [S112-23, S112-24, S112-30, S112-43, S112-45, S112-47]
+    acceptance:
+      - "an extension of thirty lines in the tests asks for access, is answered from an app session, and is refused the role without the answer"
+    notes: "Brief: docs/plan/s112/S112-67.md. ADR 0396, ADR 0024, ADR 0175."
   - id: S112-48
     title: "feat(cli): the preview shows a partner's own page"
     stream: S112
@@ -12670,7 +12680,7 @@ stories:
     sprint: 9
     priority: 2
     size: M
-    depends_on: [S112-33, S112-41, S112-43, S112-45, S112-46, S112-47, S112-52, S112-63, S112-71]
+    depends_on: [S112-33, S112-41, S112-43, S112-45, S112-46, S112-47, S112-52, S112-63, S112-67, S112-71]
     acceptance:
       - "green on PostgreSQL, twice; each finding has its fix or its issue"
     notes: "Brief: docs/plan/s112/S112-73.md. ADR 0392, ADR 0393, ADR 0394, ADR 0395."

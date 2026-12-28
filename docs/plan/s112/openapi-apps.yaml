@@ -182,6 +182,29 @@ paths:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/MyAppAccount" } } } }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /me/apps/{org}/{app}/questions:
+    parameters: [{ $ref: "#/components/parameters/Org" }, { $ref: "#/components/parameters/AppSlug" }]
+    get:
+      tags: [apps]
+      operationId: listMyAppQuestions
+      description: "What an extension of the platform asks this installation's people. Empty without one."
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AppQuestionList" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /me/apps/{org}/{app}/questions/{id}:
+    parameters: [{ $ref: "#/components/parameters/Org" }, { $ref: "#/components/parameters/AppSlug" }, { $ref: "#/components/parameters/Id" }]
+    post:
+      tags: [apps]
+      operationId: answerMyAppQuestion
+      description: "The caller's answer, `yes` or `no`. The extension that asked judges it: a refusal is a 409 with its sentence."
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/AppQuestionAnswer" } } } }
+      responses:
+        "204": { description: Done }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
   /me/apps/{org}/{app}/sessions/{id}:
     parameters: [{ $ref: "#/components/parameters/Org" }, { $ref: "#/components/parameters/AppSlug" }, { $ref: "#/components/parameters/Id" }]
     delete:
@@ -745,6 +768,9 @@ components:
         role: { type: string }
         sessions: { type: array, items: { type: object, required: [id, current, opened_at], properties: { id: { type: string }, current: { type: boolean }, name: { type: [string, "null"] }, opened_at: { type: string, format: date-time }, last_seen_at: { type: [string, "null"], format: date-time } } } }
         partner: { type: object, required: [name, people], properties: { name: { type: string }, people: { type: array, items: { type: string }, description: "the names of those who hold a role on this customer's project, or administer the organisation" } } }
+    AppQuestion: { type: object, required: [id, title, text, yes, "no", asked_at], properties: { id: { type: string }, title: { type: string, maxLength: 120 }, text: { type: string, maxLength: 1000, description: "plain text" }, yes: { type: string, maxLength: 60, description: "the words of the button" }, "no": { type: string, maxLength: 60, description: "the words of the button" }, asked_at: { type: string, format: date-time }, expires_at: { type: [string, "null"], format: date-time } } }
+    AppQuestionList: { type: object, required: [items], properties: { items: { type: array, maxItems: 20, items: { $ref: "#/components/schemas/AppQuestion" } } } }
+    AppQuestionAnswer: { type: object, additionalProperties: false, required: [choice], properties: { choice: { type: string, enum: ["yes", "no"] } } }
     AppDeviceUpdate:
       type: object
       additionalProperties: false
