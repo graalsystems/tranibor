@@ -6,7 +6,7 @@ Additive, both null for what merged before: a work item in progress is not told 
 them null for the merges it records.
 
 Revision ID: 4c9e1b7d3a52
-Revises: 8d2f4a6c1b90
+Revises: b6d3f8a1c472
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ from alembic import op
 from tranibor_api.db.base import Json
 
 revision: str = "4c9e1b7d3a52"
-down_revision: str | None = "8d2f4a6c1b90"
+down_revision: str | None = "b6d3f8a1c472"
 branch_labels = None
 depends_on = None
 
