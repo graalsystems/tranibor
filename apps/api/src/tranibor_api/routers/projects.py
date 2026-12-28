@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from typing import Annotated, Any
+from typing import Annotated, Any, Final
 
 from fastapi import APIRouter, Path, Query, Request, status
 from sqlalchemy import func, or_, select
@@ -288,47 +288,40 @@ def _audited(organisation: Organization) -> dict[str, Any]:
     }
 
 
+#: The switches of an organisation that its org_admin alone changes, with the sentence of the refusal.
+_ADMIN_SWITCHES: Final = {
+    "tool_scripts": "the tool scripts of {org} are switched by its org_admin",
+    "complete_agents": "whether {org} requires complete agents is its org_admin's choice",
+    "start_workflows": "who may start a workflow from a discussion in {org} is its org_admin's choice",
+    "project_creation": "who creates a project in {org} is its org_admin's choice",
+    "connectors_enabling": "who turns connectors on in {org} is its org_admin's choice",
+    "connector_discovery_interval_s": "how often the connectors of {org} are discovered is its org_admin's "
+    "choice",
+    "project_subscriptions": "whether a person's own subscription serves {org}'s projects is its org_admin's "
+    "choice",
+    "artifacts_sharing": "what the members of {org} share of their artifacts is its org_admin's choice",
+    "artifacts_pages": "whether a page a model wrote runs in {org} is its org_admin's choice",
+    "app_pages": "whether the pages of apps open in {org} is its org_admin's choice",
+    "apps_transcription_model": "which model writes down what is said in the apps of {org} is its "
+    "org_admin's choice",
+    "artifacts_records": "whether a page reaches its records in {org} is its org_admin's choice",
+    "automations": "whether the recipes of {org}'s members may call tools is its org_admin's choice",
+    **dict.fromkeys(
+        ("code_sessions", "code_session_budget_usd", "code_session_max_hours"),
+        "whether {org}'s people may open code sessions, and their limits, is its org_admin's choice",
+    ),
+}
+
+
 def _refuse_admin_switches(org: str, body: OrgUpdate) -> None:
     """The organisation's switches are its org_admin's alone, like its policy ceiling: tool scripts
     (S57-05b), complete agents (S60-05, ADR 0127), who starts workflows from a discussion (S63-60), what
     its members share of their artifacts (S95-05, ADR 0295 §10), whether pages run (S95-15, ADR 0301),
     whether they reach their records (S97-09e, ADR 0314 §6) and whether a recipe may name tools (S102-10,
     ADR 0334 §8)."""
-    if "tool_scripts" in body.model_fields_set:
-        raise forbidden(f"the tool scripts of {org} are switched by its org_admin")
-    if "complete_agents" in body.model_fields_set:
-        raise forbidden(f"whether {org} requires complete agents is its org_admin's choice")
-    if "start_workflows" in body.model_fields_set:
-        raise forbidden(f"who may start a workflow from a discussion in {org} is its org_admin's choice")
-    if "project_creation" in body.model_fields_set:
-        raise forbidden(f"who creates a project in {org} is its org_admin's choice")
-    if "connectors_enabling" in body.model_fields_set:
-        raise forbidden(f"who turns connectors on in {org} is its org_admin's choice")
-    if "connector_discovery_interval_s" in body.model_fields_set:
-        raise forbidden(f"how often the connectors of {org} are discovered is its org_admin's choice")
-    if "project_subscriptions" in body.model_fields_set:
-        raise forbidden(
-            f"whether a person's own subscription serves {org}'s projects is its org_admin's choice"
-        )
-    if "artifacts_sharing" in body.model_fields_set:
-        raise forbidden(f"what the members of {org} share of their artifacts is its org_admin's choice")
-    if "artifacts_pages" in body.model_fields_set:
-        raise forbidden(f"whether a page a model wrote runs in {org} is its org_admin's choice")
-    if "app_pages" in body.model_fields_set:
-        raise forbidden(f"whether the pages of apps open in {org} is its org_admin's choice")
-    if "apps_transcription_model" in body.model_fields_set:
-        raise forbidden(
-            f"which model writes down what is said in the apps of {org} is its org_admin's choice"
-        )
-    if "artifacts_records" in body.model_fields_set:
-        raise forbidden(f"whether a page reaches its records in {org} is its org_admin's choice")
-    if "automations" in body.model_fields_set:
-        raise forbidden(f"whether the recipes of {org}'s members may call tools is its org_admin's choice")
-    for field in ("code_sessions", "code_session_budget_usd", "code_session_max_hours"):
+    for field, refusal in _ADMIN_SWITCHES.items():
         if field in body.model_fields_set:
-            raise forbidden(
-                f"whether {org}'s people may open code sessions, and their limits, is its org_admin's choice"
-            )
+            raise forbidden(refusal.format(org=org))
 
 
 @router.patch("/orgs/{org}", response_model=OrgDto, operation_id="updateOrg")
