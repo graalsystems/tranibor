@@ -15,17 +15,15 @@ from typing import Any
 import pytest
 from httpx import AsyncClient
 
-from .agent_scopes_kit import as_user
 from .kits.assistant_install import offline  # noqa: F401
-from .kits.conversation_steps import PERSON, about, installed, person, tool_messages
-from .kits.conversations import ME
+from .kits.conversation_docs import READ, SEARCH, ask
+from .kits.conversation_steps import tool_messages
 from .kits.synthetic_installation import synthetic_installation  # noqa: F401
 from .test_agent_sessions import Upstream, upstream  # noqa: F401
 
 pytestmark = pytest.mark.usefixtures("synthetic_installation")
 
 BASE = "https://docs.example.test/tranibor"
-SEARCH, READ = "platform_docs_search", "platform_docs_read"
 #: A reader named as the MCP door names it, which no discussion is offered.
 BARE = re.compile(r"(?<!platform_)\b(docs_search|docs_read|list_workflows|get_work_item|list_projects)\b")
 
@@ -48,16 +46,6 @@ def pages(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, app: Any) -> None:
     reset_settings_cache()
 
 
-async def _ask(client: AsyncClient, offline: Path) -> tuple[str, dict[str, Any]]:
-    await installed(client, offline)
-    await person(client)
-    conversation = await about(PERSON, ("organisation", None))
-    await as_user(client, PERSON)
-    sent = await client.post(f"{ME}/{conversation}/messages", json={"input": "How do I reassign it?"})
-    assert sent.status_code == 200, sent.text
-    return conversation, sent.json()
-
-
 async def test_a_page_read_is_one_source_and_a_search_is_none(
     client: AsyncClient, project: dict[str, Any], offline: Path, upstream: Upstream, pages: None
 ) -> None:
@@ -68,7 +56,7 @@ async def test_a_page_read_is_one_source_and_a_search_is_none(
     upstream.model.call(SEARCH, {"query": "kumquat"}).call(READ, {"slug": "use/decisions"}).call(
         READ, {"slug": "use/decisions", "section": "reassign"}
     ).say("Press it [1].")
-    conversation, body = await _ask(client, offline)
+    conversation, body = await ask(client, offline)
 
     tools = {t["function"]["name"]: t["function"] for t in upstream.model.requests[0][1].get("tools", [])}
     assert {SEARCH, READ} <= set(tools)
@@ -102,7 +90,7 @@ async def test_the_cut_of_a_long_page_keeps_how_to_read_on(
     from tranibor_api.services.conversation_platform_reads import RESULT_MAX
 
     upstream.model.call(READ, {"slug": "use/decisions"}).say("There is more [1].")
-    await _ask(client, offline)
+    await ask(client, offline)
     (text,) = tool_messages(upstream)
     assert "[truncated]" not in text and len(text) < RESULT_MAX + 500
     said = re.search(
@@ -116,7 +104,7 @@ async def test_a_refusal_names_the_tool_the_discussion_has(
     client: AsyncClient, project: dict[str, Any], offline: Path, upstream: Upstream, pages: None
 ) -> None:
     upstream.model.call(READ, {"slug": "use/nowhere"}).say("Not found.")
-    await _ask(client, offline)
+    await ask(client, offline)
     (text,) = tool_messages(upstream)
     assert f"find one with {SEARCH}" in text and not BARE.search(text)
 

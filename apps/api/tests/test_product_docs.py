@@ -18,11 +18,11 @@ from httpx import AsyncClient
 from pydantic import ValidationError
 
 from .kits.assistant_install import offline  # noqa: F401
+from .kits.conversation_docs import READ, SEARCH, ask
 from .kits.conversation_steps import tool_messages
 from .kits.mcp_docs import rpc, token
 from .kits.synthetic_installation import synthetic_installation  # noqa: F401
 from .test_agent_sessions import Upstream, upstream  # noqa: F401
-from .test_conversation_docs import READ, SEARCH, _ask
 
 ADDRESS = "https://warehouse.example.test/documentation.json"
 PUBLIC = "https://docs.example.test/en/docs/warehouse"
@@ -188,7 +188,7 @@ async def test_a_discussion_cites_the_product_s_page(
     upstream.model.call(SEARCH, {"query": "access table", "product": "warehouse"}).call(
         READ, {"slug": "warehouse:guides/access"}
     ).say("Grant it [1].")
-    conversation, body = await _ask(client, offline)
+    conversation, body = await ask(client, offline)
     (source,) = body["sources"]
     assert source["title_key"] == "ask.source.product_docs_page"
     assert source["title"] == "Give access to a table (Acme Warehouse (Lake) documentation)"
