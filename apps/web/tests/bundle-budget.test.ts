@@ -101,7 +101,38 @@ describe("the bundle budget", () => {
     expect(run(build(BUILD), { BUNDLE_TOTAL_MAX_KB: "65" }).code).toBe(1);
   });
 
-  // What a phone downloads, shared chunks included (S112-12): no limit yet, S112-30 sets it.
+  // S112-30: a page under /a/ has a limit on what it loads at once, the framework included.
+  it("fails when one page under /a/ loads too much at once", () => {
+    const { code, out } = run(build(BUILD), { BUNDLE_APP_PAGE_MAX_KB: "54" });
+    expect(code).toBe(1);
+    expect(out).toContain("budget of a page under /a/ exceeded: /a/[org]/[app]/s loads 55 kB at once > 54 kB");
+    expect(run(build(BUILD), { BUNDLE_APP_PAGE_MAX_KB: "55" }).code).toBe(0);
+  });
+
+  // S112-30: the root layout's chunk names the console's tree, loaded on demand and never by an app.
+  it("does not count in a page what the root layout's chunks would load for the console", () => {
+    const { out } = run(
+      build({
+        ...BUILD,
+        [`${CHUNKS}/loader.js`]: chunk(2, ["console-lazy"]),
+        [`${SERVER}/_not-found/page/react-loadable-manifest.json`]: JSON.stringify({
+          9: { files: ["static/chunks/console.js"] },
+        }),
+        [`${SERVER}/a/[org]/[app]/s/page/react-loadable-manifest.json`]: JSON.stringify({
+          9: { files: ["static/chunks/console.js"] },
+        }),
+        [`${SERVER}/_not-found/page_client-reference-manifest.js`]: references("/_not-found/page", ["loader"]),
+        [`${SERVER}/a/[org]/[app]/s/page_client-reference-manifest.js`]: references("/a/[org]/[app]/s/page", [
+          "loader",
+          "shared",
+          "shell",
+        ]),
+      }),
+    );
+    expect(out).toMatch(/\/a\/\[org\]\/\[app\]\/s: 57 kB at once \(\d+ kB gzip\), 107 kB in all/);
+  });
+
+  // What a phone downloads, shared chunks included (S112-12).
   it("says what each page under /a/ loads in all, as written and compressed", () => {
     const { out } = run(build(BUILD));
     // At once: what the framework starts with and the route's entry. In all: with what is asked for later.

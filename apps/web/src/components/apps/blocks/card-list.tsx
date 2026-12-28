@@ -183,6 +183,7 @@ export function CardList({
   const cardOf = ({ card, learnt: over }: Shown) => (
     <li key={card.item} className="min-w-0">
       <CardView
+        heading={block.title || block.type === "agenda" ? "h3" : "h2"}
         app={app}
         reader={{ org, app: app.slug, item: card.item, from: { screen, block: block.id } }}
         card={card}
@@ -206,6 +207,7 @@ export function CardList({
     </li>
   );
 
+  const DayHeading = block.title ? "h3" : "h2";
   const days = new Map<string, Shown[]>();
   if (block.type === "agenda")
     for (const one of shown) {
@@ -231,9 +233,9 @@ export function CardList({
           .sort(([a], [b]) => (a || "~").localeCompare(b || "~"))
           .map(([day, cards]) => (
             <section key={day} className="flex flex-col gap-3">
-              <h3 className="text-sm font-semibold text-ink-muted">
+              <DayHeading className="text-sm font-semibold text-ink-muted">
                 {day ? dayHeading(day, app, t) : t("appsBlocks.noDate")}
-              </h3>
+              </DayHeading>
               <ul className="flex flex-col gap-3">{cards.map(cardOf)}</ul>
             </section>
           ))

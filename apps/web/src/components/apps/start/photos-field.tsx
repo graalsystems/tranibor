@@ -90,7 +90,7 @@ export function PhotosField({
                   {photo.state === "failed" && (
                     <button
                       type="button"
-                      className={buttonClasses("secondary", "md", "min-h-11")}
+                      className={buttonClasses("secondary", "md", "min-h-11 text-sm")}
                       disabled={disabled}
                       onClick={() => onRetry(photo)}
                     >
@@ -99,7 +99,7 @@ export function PhotosField({
                   )}
                   <button
                     type="button"
-                    className={buttonClasses("ghost", "md", "-ml-3 min-h-11")}
+                    className={buttonClasses("ghost", "md", "-ml-3 min-h-11 text-sm")}
                     disabled={disabled}
                     aria-label={t("appsStart.removeNamed", { name: photo.name })}
                     onClick={() => onRemove(photo)}

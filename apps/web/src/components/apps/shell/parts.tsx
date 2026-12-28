@@ -1,0 +1,33 @@
+// SPDX-License-Identifier: Apache-2.0
+"use client";
+
+/** What the pages of the shell share: a thumb's button and field, a centred page, a logo, a waiting line. */
+import type { ReactNode } from "react";
+import { buttonClasses, type ButtonVariant } from "@/components/ui-base";
+
+export const TOUCH_BUTTON = (variant: ButtonVariant = "accent", className = "") =>
+  buttonClasses(variant, "lg", `min-h-11 text-base whitespace-normal text-center ${className}`);
+
+export const TOUCH_FIELD = "min-h-11 text-base";
+
+/** A partner's text: its own direction, and it breaks anywhere rather than widen the page. */
+export function Words({ children }: { children: ReactNode }) {
+  return <bdi className="min-w-0 [overflow-wrap:anywhere]">{children}</bdi>;
+}
+
+export function Logo({ src }: { src: string | null | undefined }) {
+  // A data address the server checked: nothing for a framework to optimise.
+  // eslint-disable-next-line @next/next/no-img-element
+  return src?.startsWith("data:image/") ? <img src={src} alt="" className="h-8 max-w-24 shrink-0 object-contain" /> : null;
+}
+
+/** A page with no frame: joining, signing in, and what is said instead of an app. */
+export function Page({ children }: { children: ReactNode }) {
+  return (
+    <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col justify-center gap-4 px-5 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))] text-base">
+      {children}
+    </main>
+  );
+}
+
+export const TITLE = "min-w-0 text-2xl text-ink [overflow-wrap:anywhere]";

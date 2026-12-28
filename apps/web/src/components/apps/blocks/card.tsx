@@ -42,7 +42,10 @@ export function CardView({
   onOpen,
   onDraft,
   onPress,
+  heading: Heading = "h3",
 }: {
+  /** `h2` where nothing titles the cards, so that no level is skipped. */
+  heading?: "h2" | "h3";
   app: MyApp;
   reader: FileReader;
   card: AppCard;
@@ -100,11 +103,12 @@ export function CardView({
       aria-labelledby={titleId}
       className="raised flex min-w-0 flex-col gap-3 rounded-md border border-line p-4"
     >
-      <div className="flex items-start gap-3">
-        <div className={cn("flex-1", ANYWHERE)}>
-          <h3 id={titleId} className="text-base font-semibold text-ink">
+      {/* With large text the amount goes under the name, rather than cut both in pieces. */}
+      <div className="flex flex-wrap items-start gap-3">
+        <div className={cn("flex-1 basis-32", ANYWHERE)}>
+          <Heading id={titleId} className="text-base font-semibold text-ink">
             <bdi>{card.title}</bdi>
-          </h3>
+          </Heading>
           {card.subtitle && !leaving && (
             <p className="text-sm text-ink-muted">
               <bdi>{card.subtitle}</bdi>
@@ -112,7 +116,7 @@ export function CardView({
           )}
         </div>
         {card.amount && !leaving && (
-          <p className={cn("max-w-[55%] shrink-0 text-right text-lg font-semibold text-ink", ANYWHERE)}>
+          <p className={cn("ml-auto max-w-full text-right text-lg font-semibold text-ink", ANYWHERE)}>
             <bdi>{valueText(card.amount, app)}</bdi>
           </p>
         )}

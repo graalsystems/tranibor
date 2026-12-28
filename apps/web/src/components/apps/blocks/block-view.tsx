@@ -71,7 +71,7 @@ export function BlockView(props: AppBlockProps) {
       const value = valueText(block.value, app);
       return (
         <Framed {...props}>
-          <p className={cn("text-4xl font-semibold text-ink", ANYWHERE)}>
+          <p className={cn("text-[length:min(2.25rem,12vw)] leading-tight font-semibold text-ink", ANYWHERE)}>
             <bdi>{block.partial ? t("appsBlocks.atLeast", { value }) : value}</bdi>
           </p>
         </Framed>

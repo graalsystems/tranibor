@@ -17,7 +17,7 @@ from pathlib import Path
 
 SRC = Path(__file__).resolve().parents[2] / "apps" / "web" / "src"
 READS_THE_REQUEST = {
-    "app/layout.tsx": "the nonce, the embedded flag and the language",
+    "app/layout.tsx": "the nonce, the embedded and app flags and the language",
     "lib/served-theme-server.ts": "the remembered organisation and the host, for a public theme",
     "proxy.ts": "the path, for the content policy",
 }

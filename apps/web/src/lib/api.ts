@@ -697,11 +697,12 @@ export function isSignInPage(pathname: string): boolean {
 }
 
 /** On a 401 outside the sign-in pages: go there, keeping where one comes from. A framed page (`/embed/`) never
- * navigates: the console's login refuses to be framed, and the embedded component asks the person itself. */
+ * navigates: the console's login refuses to be framed, and the embedded component asks the person itself. Nor
+ * does a page of an app (`/a/`, ADR 0392): its people have a sign-in of their own. */
 function versLaConnexion(): void {
   if (typeof window === "undefined" || isSignInPage(window.location.pathname))
     return;
-  if (window.location.pathname.startsWith("/embed/")) return;
+  if (/^\/(embed|a)\//.test(window.location.pathname)) return;
   const next = encodeURIComponent(
     window.location.pathname + window.location.search,
   );
@@ -796,6 +797,8 @@ export async function request<T>(
     throw new ApiError(response.status, problem);
   }
   if (response.status === 204) return undefined as T;
+  // "Accepted" may come with no body at all (a sign-in code of an app, S112-30).
+  if (response.status === 202) return (await response.json().catch(() => undefined)) as T;
   return (await response.json()) as T;
 }
 

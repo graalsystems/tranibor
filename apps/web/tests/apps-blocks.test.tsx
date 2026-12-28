@@ -179,11 +179,23 @@ describe.each(["en", "fr"] as const)("one block per type, in %s", (language) => 
       },
       language,
     );
-    const headings = screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
-    expect(headings.filter((h) => !h?.startsWith("Card")).slice(0, 2)).toEqual([words.today, words.tomorrow]);
+    const headings = screen.getAllByRole("heading").map((h) => h.textContent);
+    expect(headings.filter((h) => h === words.today || h === words.tomorrow)).toEqual([words.today, words.tomorrow]);
     expect(headings.indexOf(words.tomorrow)).toBeLessThan(headings.indexOf("Card late"));
     expect(screen.getByRole("article", { name: "Card late" })).toHaveTextContent("23:30");
     expect(screen.getByRole("heading", { name: /2031/ })).toBeInTheDocument();
+  });
+
+  it("skips no heading level, with a block title or without", () => {
+    const levels = () => [...document.querySelectorAll("h1,h2,h3")].map((h) => h.tagName);
+    view(decisions([card("a")]), language);
+    expect(levels()).toEqual(["H1", "H2", "H3"]);
+    cleanup();
+    view(decisions([card("a")], { title: undefined }), language);
+    expect(levels()).toEqual(["H1", "H2"]);
+    cleanup();
+    view({ id: "g", type: "agenda", cards: [card("a", { date: day(0), choices: [] })] }, language);
+    expect(levels()).toEqual(["H1", "H2", "H3"]);
   });
 
   it("says why a block is unavailable, and draws nothing of a type it does not know", () => {

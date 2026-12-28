@@ -240,11 +240,20 @@ const ROUTES = join(NEXT, "server", "app");
 // 2026-12-24 (S106-30, the owner's decision): 4825 -> 4850 kB. The library's model page (the real model and its alias,
 // the verdict by data class, the figures, the four data facts, where it comes from, their messages in both languages)
 // adds about 6 kB: 4829 kB measured on a normal build of 7b46ca8b1. No new dependency.
-const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 4850);
+// 2026-12-28 (S112-30): 4850 -> 4865 kB. The console's providers and frame are loaded behind `next/dynamic`
+// (`app/console-root-lazy.tsx`), so that a page under `/a/` does not download them: the framework's chunk for it
+// adds about 12 kB (4838 -> 4850 kB): 4850.3 kB measured with the blocks of S112-31 and S112-32, just over the
+// old limit. No new dependency. Since `main` was merged into the branch of the stories, this raise is no longer
+// enough: 4894 kB without this story (c1cd70bba), 4905 kB with it. The next raise is the owner's decision.
+const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 4865);
 // 2026-12-28 (S112-12): what only the pages of an app (`/a/`, ADR 0391) load is measured
 // apart, with a budget of its own, and the console's total does not count it. A chunk the console loads too
 // (React, the message catalogue) stays in the console's total.
 const APP_MAX_KB = Number(process.env.BUNDLE_APP_MAX_KB ?? 300);
+// S112-30: what one page under `/a/` downloads at once, the framework included: what a phone waits for.
+// Measured with the blocks: 594 kB (185 kB gzip) for the heaviest, the account; 1,350 kB (430 gzip) under the
+// console's tree.
+const APP_PAGE_MAX_KB = Number(process.env.BUNDLE_APP_PAGE_MAX_KB ?? 650);
 const CHUNK_MAX_KB = Number(process.env.BUNDLE_CHUNK_MAX_KB ?? 600);
 
 function* files(dir) {
@@ -276,8 +285,25 @@ function named(path) {
   return text.match(/static\/chunks\/[\w.~-]+\.js/g) ?? [];
 }
 
-/** Every chunk these load: the ones named, and those each of them loads on demand. */
-function reached(names) {
+/** What the root layout itself loads on demand, by the id the framework gives it: the console's tree. */
+function rootLazy() {
+  try {
+    return new Set(Object.keys(JSON.parse(readFileSync(join(ROUTES, "_not-found/page/react-loadable-manifest.json"), "utf8"))));
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+    return new Set();
+  }
+}
+
+/** What a page's list of `next/dynamic` names, without the root layout's own. */
+function namedOnDemand(path, not) {
+  return Object.entries(JSON.parse(readFileSync(path, "utf8")))
+    .filter(([id]) => !not.has(id))
+    .flatMap(([, entry]) => entry.files.filter((file) => file.endsWith(".js")));
+}
+
+/** Every chunk these load: the ones named, and those each of them loads on demand, but from those in `not`. */
+function reached(names, not = new Set()) {
   const seen = new Set();
   const left = [...names];
   while (left.length > 0) {
@@ -291,27 +317,31 @@ function reached(names) {
       throw error;
     }
     seen.add(path);
-    left.push(...further);
+    if (!not.has(path)) left.push(...further);
   }
   return seen;
 }
 
 const app = [];
 const console_ = [];
+/** What the root layout itself names, on every page: `/_not-found` is the root layout and nothing else. */
+const root = [];
 /** Each page under /a/, by its address: what its entry names, and everything its manifests name. */
 const pages = new Map();
 let routes = 0;
 try {
+  const lazy = rootLazy();
   for (const path of manifests(ROUTES)) {
     routes += 1;
     const route = relative(ROUTES, path).split(sep).join("/");
     const names = named(path);
     (route.startsWith("a/") ? app : console_).push(...names);
+    if (route.startsWith("_not-found/")) root.push(...names);
     const page = route.match(/^(a\/.*?)\/page(_client-reference-manifest\.js$|\/)/);
     if (!page) continue;
     const loads = pages.get(page[1]) ?? { atOnce: [], all: [] };
     pages.set(page[1], loads);
-    loads.all.push(...names);
+    loads.all.push(...(route.endsWith("react-loadable-manifest.json") ? namedOnDemand(path, lazy) : names));
     if (route.endsWith("_client-reference-manifest.js")) loads.atOnce.push(...names);
   }
 } catch (error) {
@@ -338,9 +368,10 @@ console.log(`Only /a/ loads: ${appTotal.toFixed(0)} kB (budget ${APP_MAX_KB}), $
 // S95-15 (ADR 0301 points 8 and 10): the drawing libraries of a page are not the console's JavaScript. The content
 // host serves them, on another site, to the page that names one and to a diagram; they are counted apart, as they
 // are committed (`manifest.json`, whose digests the API's tests hold), and none of them may be in a chunk above.
-// What a phone downloads for a page under /a/, the chunks it shares with the console included. No limit
-// yet: S112-30 sets one when the first real page is there. "At once": what the framework starts with and
-// what the route's entry names; "in all": with what may be asked for later, both languages included.
+// What a phone downloads for a page under /a/, the chunks it shares with the console included. "At once": what
+// the framework starts with and what the route's entry names, which has a limit; "in all": with what may be
+// asked for later, both languages included. What the root layout loads later is the console's tree
+// (`app/console-root-lazy.tsx`), which a page under /a/ never draws: it is not followed.
 let framework = [];
 try {
   framework = JSON.parse(readFileSync(join(NEXT, "build-manifest.json"), "utf8")).rootMainFiles ?? [];
@@ -356,9 +387,13 @@ function weigh(paths) {
   const sum = (field) => chunks.reduce((total, chunk) => total + chunk[field], 0).toFixed(0);
   return { chunks, said: `${sum("kb")} kB`, gzip: `(${sum("gzip")} kB gzip)` };
 }
+const rootChunks = new Set(root.map((name) => join(NEXT, name)));
+const heavy = [];
 for (const [route, loads] of [...pages].sort()) {
   const atOnce = weigh(new Set([...framework, ...loads.atOnce].map((name) => join(NEXT, name))));
-  const all = weigh(reached([...framework, ...loads.all]));
+  const all = weigh(reached([...framework, ...loads.all], rootChunks));
+  const kb = atOnce.chunks.reduce((total, chunk) => total + chunk.kb, 0);
+  if (kb > APP_PAGE_MAX_KB) heavy.push(`budget of a page under /a/ exceeded: /${route} loads ${kb.toFixed(0)} kB at once > ${APP_PAGE_MAX_KB} kB`);
   const biggestThree = all.chunks.slice(0, 3).map((chunk) => `${chunk.name} ${chunk.kb.toFixed(0)} kB`);
   console.log(`A page under /a/, /${route}: ${atOnce.said} at once ${atOnce.gzip}, ${all.said} in all ${all.gzip}; its biggest chunks: ${biggestThree.join(", ")}`);
 }
@@ -368,6 +403,7 @@ const LIBS = join(process.cwd(), "../api/src/tranibor_api/content/libs");
 const libraries = readdirSync(LIBS).filter((name) => name.endsWith(".js"));
 for (const name of libraries) console.log(`Library of a page, counted apart: ${(statSync(join(LIBS, name)).size / 1024).toFixed(0)} kB — ${name}`);
 let failed = false;
+for (const line of heavy) { console.error(line); failed = true; }
 if (libraries.length === 0) { console.error(`no library found in ${LIBS}`); failed = true; }
 if (total > TOTAL_MAX_KB) { console.error(`budget exceeded: ${total.toFixed(0)} kB > ${TOTAL_MAX_KB} kB`); failed = true; }
 if (appTotal > APP_MAX_KB) { console.error(`budget of /a/ exceeded: ${appTotal.toFixed(0)} kB > ${APP_MAX_KB} kB`); failed = true; }
