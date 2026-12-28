@@ -5185,23 +5185,35 @@ scope is not declared yet is told of every declared one, so that its plan can go
 
 ### A work item that waits for others
 
-A work item may wait for other work items of its project ([ADR 0308](adr/0308-a-work-item-may-wait-for-others-and-the-board-says-what-to-do-next.md)
-§1), named by key (`BILLING-API-12`) or by id:
+A work item may wait for other work items ([ADR 0308](adr/0308-a-work-item-may-wait-for-others-and-the-board-says-what-to-do-next.md)
+§1), of its project or of another project of the organisation
+([ADR 0390](adr/0390-a-work-item-s-agents-are-told-of-the-work-beside-it-and-do-not-write-to-one-another.md) §2), named by key
+(`BILLING-API-12`) or by id:
 
 - at birth, `blocked_by` on `POST /projects/{id}/work-items` or on the MCP door's `create_work_item`;
 - later, `PATCH /work-items/{id}` with `{"blocked_by": [...]}`, which replaces the list (`[]` clears it) and is
   audited as `workitem.blocked_by`; `fields`, `blocked_by` and `size` may be sent together or alone;
-- from a workflow, the internal tracker's `link(a, b, "blocks")`, which records that `b` waits for `a`. An
-  external tracker (GitHub, Jira, GitLab…) keeps its own links: they are not imported.
+- from a workflow, the internal tracker's `link(a, b, "blocks")`, which records that `b` waits for `a`, both of the
+  same project. An external tracker (GitHub, Jira, GitLab…) keeps its own links: they are not imported.
 
-A reference that names no work item of the project (an unknown one, or another project's: dependencies stay
-within a project), the work item itself, or a work item that already waits for it, directly or through others,
-is refused with `422`, and nothing is created or changed. The message names the chain, for example
+A reference that names no work item, the work item itself, or a work item that already waits for it, directly or
+through others whatever their project, is refused with `422`, and nothing is created or changed. For another project:
+
+- you must be able to read it: a work item you may not read answers as an unknown one;
+- a key that several other projects hold is refused with their names: use the id;
+- a confidential project's work items, and a personal space's, are waited for only within them. When a project becomes
+  confidential or is erased, the others stop waiting for its work items; a start that waited is dropped, and the
+  responsible person receives the notice `dependency_abandoned`;
+- anyone who may change the list may keep a work item that is already in it.
+
+For a cycle, the message names the chain, for example
 `BILLING-API-1 cannot wait for BILLING-API-3: BILLING-API-3 already waits for BILLING-API-1 (BILLING-API-3 →
 BILLING-API-2 → BILLING-API-1)`. A work item waits for at most 50 others.
 
 A work item's answer lists what it waits for in `blocked_by`, in the project's order (by the key's number):
-each blocker's `id`, `tracker_key`, `title` and `closed` (it ended, however it ended). `blocked` is true while
+each blocker's `id`, `tracker_key`, `project_slug`, `title` and `closed` (it ended, however it ended). Another
+project's comes after, and its title is always "A work item of another project": those who read this work item may not
+read that one. `blocked` is true while
 one of them is still open. A redacted list entry keeps both.
 
 **A blocked work item does not start** (ADR 0308 §2). While one of the work items it waits for is open:

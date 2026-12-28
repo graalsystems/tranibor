@@ -238,7 +238,7 @@ async def update_work_item(id: str, body: WorkItemUpdate, session: Db, principal
     if not principal.can(Permission.ITEM_CONTROL, org_slug, project.slug):
         raise forbidden("changing the fields of a work item needs at least the developer role")
     if body.blocked_by is not None:
-        waits_for = await set_blockers(session, project, item, body.blocked_by, by=principal.email)
+        waits_for = await set_blockers(session, project, item, body.blocked_by, principal=principal)
         await record(
             session,
             principal,

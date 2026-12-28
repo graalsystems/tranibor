@@ -18944,9 +18944,11 @@ components:
           items: { type: string }
           maxItems: 50
           description: >-
-            The work items it waits for (ADR 0308 §1): keys or ids of work items of the same project. A
-            reference that names no work item of the project (an unknown one, another project's) is 422, and
-            nothing is created.
+            The work items it waits for (ADR 0308 §1): keys or ids of work items of the same project, or of
+            another project of the organisation the caller can read (ADR 0390 §2), but for a confidential
+            project's and a personal space's, waited for only within them. Any other reference is 422,
+            a work item the caller may not read answering as an unknown one, and so is a key that several other
+            projects hold (name it by id); nothing is created.
         force:
           type: boolean
           default: false
@@ -18971,9 +18973,12 @@ components:
           items: { type: string }
           maxItems: 50
           description: >-
-            Replaces the work items it waits for (ADR 0308 §1), by key or id; `[]` clears them. A reference
-            that names no work item of the project, the work item itself, or one that already waits for it
-            (directly or through others: a cycle) is 422, and nothing changes. Audited in
+            Replaces the work items it waits for (ADR 0308 §1), by key or id; `[]` clears them. They are of
+            the same project, or of another one of the organisation the caller can read (ADR 0390 §2), but for
+            a confidential project's and a personal space's, waited for only within them; one it
+            waits for already may be kept by anyone who changes the list. Any other reference, the work item
+            itself, or one that already waits for it (directly or through others, whatever their project: a
+            cycle) is 422, and nothing changes. Audited in
             `workitem.blocked_by`.
         size:
           type: string
@@ -20437,8 +20442,9 @@ components:
           items: { $ref: "#/components/schemas/WorkItemBlocker" }
           default: []
           description: >-
-            The work items it waits for (ADR 0308 §1), in the project's order (by the key's number), each
-            with its key, title and whether it is closed. Empty when it waits for none.
+            The work items it waits for (ADR 0308 §1), in the project's order (by the key's number), then
+            those of other projects, each with its key, its project, its title and whether it is closed. Empty
+            when it waits for none.
         blocked:
           type: boolean
           default: false
@@ -20467,15 +20473,19 @@ components:
     WorkItemBlocker:
       type: object
       description: "A work item another one waits for (ADR 0308 §1)."
-      required: [id, tracker_key, title, closed]
+      required: [id, tracker_key, project_slug, title, closed]
       properties:
         id: { type: string }
         tracker_key: { type: string }
+        project_slug:
+          type: string
+          description: "The project it is in: the waiting work item's, or another of the organisation (ADR 0390 §2)."
         title:
           type: string
           description: >-
             Its title; the neutral title for a marked work item whose title an agent wrote, as a redacted
-            list entry shows it (ADR 0114).
+            list entry shows it (ADR 0114), and for every work item of another project: the readers of the
+            one that waits may not be its readers.
         closed:
           type: boolean
           description: "Closed (`closed_at` is set), however it ended: done, declined or abandoned."

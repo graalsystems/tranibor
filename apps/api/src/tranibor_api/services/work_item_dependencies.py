@@ -1,11 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 """What a work item waits for (ADR 0308 §1): the one writer of `work_item_dependencies`, and its reading.
 
-A work item waits for work items of its own project, named by key or by id: at creation
-(`WorkItemCreate.blocked_by`), by `PATCH /work-items/{id}` (`blocked_by` replaces the list), and through the
-internal tracker's `link(a, b, "blocks")` (`TrackerDependencies`). Another project's work item, an unknown
-one, the work item itself and a cycle are refused with 422 before anything is written. A page of work items
-reads its blockers in one query (#2285).
+A work item waits for work items of its own project, or of another project of its organisation that whoever
+names them may read (ADR 0390 §2), by key or by id: at creation (`WorkItemCreate.blocked_by`) and by `PATCH
+/work-items/{id}` (`blocked_by` replaces the list). The internal tracker's `link(a, b, "blocks")`
+(`TrackerDependencies`), which nobody is behind, stays within its project. An unknown work item, one of a
+project the caller may not read (the two answer alike), the work item itself and a cycle are refused with 422
+before anything is written. A page of work items reads its blockers in one query (#2285).
 
 A blocked work item does not start (ADR 0308 §2): a start or a resume asked while one of its blockers is open
 is refused and remembered (`remember_start`), and `release_dependents` makes it once the last blocker closes
@@ -23,6 +24,7 @@ from typing import Any, Final
 
 from sqlalchemy import delete, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 from tranibor_adapters.errors import AdapterError
 from tranibor_contracts import Control, EventType
 from tranibor_core import utcnow
@@ -30,11 +32,17 @@ from tranibor_core.restricted import RESTRICTED_TITLE, is_marked
 
 from ..audit import record
 from ..db.models import Project, WorkItem, WorkItemDependency
-from ..db.session import ALL_ORGS, session_scope
+from ..db.session import ALL_ORGS, in_platform_scope, session_scope
 from ..errors import ApiError, unprocessable
 from ..rbac import Permission, Principal
 from ..schemas.tickets import WorkItemBlocker
+from .confidential import unfiltered
 from .events import persist_event
+from .spaces import listed
+
+#: What the waiting work item's readers see for the title of a blocker of another project (ADR 0390 §2): they
+#: may not be that project's readers. Its key and its project are named: the work item says what it waits for.
+OTHER_PROJECT_TITLE = "A work item of another project"
 
 #: Who wrote a dependency the internal tracker's `link` recorded: no person is behind an adapter call.
 BY_TRACKER = "tracker:internal"
@@ -46,46 +54,96 @@ def project_order(key: str) -> tuple[int, str]:
     return (int(suffix) if suffix.isdigit() else 2**62, key)
 
 
-async def resolve_blockers(session: AsyncSession, project: Project, refs: Iterable[str]) -> list[WorkItem]:
-    """The work items `refs` name in `project`, by key or by id, each once, in the order given.
+async def resolve_blockers(
+    session: AsyncSession,
+    project: Project,
+    refs: Iterable[str],
+    *,
+    reader: Principal | None = None,
+    item: WorkItem | None = None,
+) -> list[WorkItem]:
+    """The work items `refs` name, by key or by id, each once, in the order given: in `project` first, then
+    among those `item` waits for already, then in the organisation's other projects `reader` may read.
 
-    A reference that names no work item of the project is 422: an unknown one and another project's read
-    the same, so nothing is told of a work item the caller may not see."""
+    A reference that names none of them is 422: an unknown one and one of a project the caller may not read
+    answer the same, so nothing is told of a work item they may not see. So is a key that two other projects
+    hold. Without a `reader`, the project's own only."""
     wanted = list(dict.fromkeys(ref.strip() for ref in refs if ref.strip()))
     if not wanted:
         return []
-    rows = (
-        (
-            await session.execute(
-                select(WorkItem).where(
-                    WorkItem.project_id == project.id,
-                    or_(WorkItem.id.in_(wanted), WorkItem.tracker_key.in_(wanted)),
-                )
-            )
-        )
-        .scalars()
-        .all()
-    )
-    by_ref = {**{row.tracker_key: row for row in rows}, **{row.id: row for row in rows}}
+    named = or_(WorkItem.id.in_(wanted), WorkItem.tracker_key.in_(wanted))
+    own = (await session.execute(select(WorkItem).where(WorkItem.project_id == project.id, named))).scalars()
+    by_ref = _by_ref(own)
+    if item is not None and any(ref not in by_ref for ref in wanted):
+        # Kept by whoever changes the rest of the list, even when they may not read its project.
+        present = select(WorkItemDependency.blocked_by_id).where(WorkItemDependency.work_item_id == item.id)
+        kept = (await session.execute(select(WorkItem).where(WorkItem.id.in_(present), named))).scalars()
+        by_ref = {**_by_ref(kept), **by_ref}
+    missing = [ref for ref in wanted if ref not in by_ref]
+    if missing and reader is not None:
+        by_ref = {**await _of_other_projects(session, project, missing, reader), **by_ref}
     unknown = [ref for ref in wanted if ref not in by_ref]
     if unknown:
-        named = ", ".join(f"`{ref}`" for ref in unknown)
+        listed = ", ".join(f"`{ref}`" for ref in unknown)
         raise unprocessable(
-            f"{named} names no work item of the project `{project.slug}`: a work item waits only for work "
-            "items of its own project, by key or by id"
+            f"{listed} names no work item of the project `{project.slug}`, nor of another project of the "
+            "organisation that you can read (a confidential project's and a personal space's are waited for "
+            "only within them): a work item waits for work items named by key or by id"
         )
     return list({row.id: row for row in (by_ref[ref] for ref in wanted)}.values())
 
 
-async def _edges(session: AsyncSession, project_id: str) -> dict[str, set[str]]:
-    """The project's dependencies: each waiting work item's id to the ids it waits for."""
-    edges: dict[str, set[str]] = {}
-    for waiting, blocking in await session.execute(
-        select(WorkItemDependency.work_item_id, WorkItemDependency.blocked_by_id).where(
-            WorkItemDependency.project_id == project_id
+def _by_ref(rows: Iterable[WorkItem]) -> dict[str, WorkItem]:
+    found = list(rows)
+    return {**{row.tracker_key: row for row in found}, **{row.id: row for row in found}}
+
+
+async def _of_other_projects(
+    session: AsyncSession, project: Project, refs: Sequence[str], reader: Principal
+) -> dict[str, WorkItem]:
+    """The work items `refs` name in the organisation's other projects `reader` may read. A person's own space
+    (ADR 0348) and a confidential project (ADR 0372) are left out, even for who reads them: everyone who reads
+    the waiting work item would read the key."""
+    rows = (
+        await session.execute(
+            select(WorkItem, Project.slug)
+            .join(Project, Project.id == WorkItem.project_id)
+            .where(
+                Project.org_id == project.org_id,
+                Project.id != project.id,
+                listed(),
+                Project.confidential.is_(False),
+                or_(WorkItem.id.in_(refs), WorkItem.tracker_key.in_(refs)),
+            )
         )
-    ):
-        edges.setdefault(str(waiting), set()).add(str(blocking))
+    ).tuples()
+    org = await _org_slug(session, project)
+    readable = [(row, slug) for row, slug in rows if reader.can(Permission.PROJECT_READ, org, slug)]
+    holders: dict[str, list[str]] = {}
+    for row, slug in readable:
+        holders.setdefault(row.tracker_key, []).append(slug)
+    for ref in refs:
+        if len(slugs := sorted(holders.get(ref, []))) > 1:
+            raise unprocessable(
+                f"`{ref}` names a work item in several projects ({', '.join(slugs)}): name it by its id"
+            )
+    return _by_ref(row for row, _ in readable)
+
+
+async def _edges(session: AsyncSession, start: Iterable[str]) -> dict[str, set[str]]:
+    """What the work items `start` wait for, and what those wait for in turn, whatever their project: each
+    waiting work item's id to the ids it waits for. One query for each step of the longest chain."""
+    edges: dict[str, set[str]] = {}
+    frontier = set(start)
+    while frontier:
+        edges.update({waiting: set() for waiting in frontier})
+        for waiting, blocking in await session.execute(
+            select(WorkItemDependency.work_item_id, WorkItemDependency.blocked_by_id).where(
+                WorkItemDependency.work_item_id.in_(frontier)
+            )
+        ):
+            edges[str(waiting)].add(str(blocking))
+        frontier = {blocking for waiting in frontier for blocking in edges[waiting]} - edges.keys()
     return edges
 
 
@@ -108,38 +166,58 @@ def _path_back(edges: dict[str, set[str]], start: str, goal: str) -> list[str] |
 
 
 async def _refuse_cycles(
-    session: AsyncSession, project: Project, item: WorkItem, blockers: Sequence[WorkItem]
+    session: AsyncSession,
+    project: Project,
+    item: WorkItem,
+    blockers: Sequence[WorkItem],
+    reader: Principal | None = None,
 ) -> None:
-    """422 when `item` would wait for itself, directly or through the work items it would wait for."""
+    """422 when `item` would wait for itself, directly or through the work items it would wait for. The chain
+    is named, but for its work items in a project `reader` may not read."""
     if any(blocker.id == item.id for blocker in blockers):
         raise unprocessable(f"{item.tracker_key} cannot wait for itself")
-    edges = await _edges(session, project.id)
+    edges = await _edges(session, [blocker.id for blocker in blockers])
     edges.pop(item.id, None)  # its own list is the one being replaced
     for blocker in blockers:
         path = _path_back(edges, blocker.id, item.id)
         if path is None:
             continue
-        keys = dict(
-            (
-                await session.execute(select(WorkItem.id, WorkItem.tracker_key).where(WorkItem.id.in_(path)))
-            ).all()
-        )
-        chain = " → ".join(keys.get(step, step) for step in path)
+        keys = await _shown_keys(session, project, path, reader)
+        chain = " → ".join(keys.get(step, "a work item of another project") for step in path)
         raise unprocessable(
             f"{item.tracker_key} cannot wait for {blocker.tracker_key}: {blocker.tracker_key} already waits "
             f"for {item.tracker_key} ({chain}), and neither could ever start"
         )
 
 
-async def set_blockers(
-    session: AsyncSession, project: Project, item: WorkItem, refs: Iterable[str], *, by: str | None
-) -> list[WorkItem]:
-    """Replaces what `item` waits for with the work items `refs` name (`[]` clears it); returns them.
+async def _shown_keys(
+    session: AsyncSession, project: Project, ids: Sequence[str], reader: Principal | None
+) -> dict[str, str]:
+    """The keys of the work items `ids` that `reader` may be told: the project's, and those of a project they
+    may read."""
+    org = await _org_slug(session, project)
+    rows = await session.execute(
+        select(WorkItem.id, WorkItem.tracker_key, Project.id, Project.slug)
+        .join(Project, Project.id == WorkItem.project_id)
+        .where(WorkItem.id.in_(ids))
+    )
+    return {
+        item_id: key
+        for item_id, key, project_id, slug in rows.tuples()
+        if project_id == project.id or (reader is not None and reader.can(Permission.PROJECT_READ, org, slug))
+    }
 
-    Refused with 422, and nothing changed, for a reference outside the project, the item itself or a
-    cycle. A pair already there keeps its row, its date and its author."""
-    blockers = await resolve_blockers(session, project, refs)
-    await _refuse_cycles(session, project, item, blockers)
+
+async def set_blockers(
+    session: AsyncSession, project: Project, item: WorkItem, refs: Iterable[str], *, principal: Principal
+) -> list[WorkItem]:
+    """Replaces what `item` waits for with the work items `refs` name (`[]` clears it), as `principal`;
+    returns them.
+
+    Refused with 422, and nothing changed, for a reference `principal` may not name (`resolve_blockers`), the
+    item itself or a cycle. A pair already there keeps its row, its date and its author."""
+    blockers = await resolve_blockers(session, project, refs, reader=principal, item=item)
+    await _refuse_cycles(session, project, item, blockers, principal)
     wanted = {blocker.id for blocker in blockers}
     await session.execute(
         delete(WorkItemDependency).where(
@@ -159,7 +237,10 @@ async def set_blockers(
         if blocker.id not in kept:
             session.add(
                 WorkItemDependency(
-                    project_id=project.id, work_item_id=item.id, blocked_by_id=blocker.id, created_by=by
+                    project_id=project.id,
+                    work_item_id=item.id,
+                    blocked_by_id=blocker.id,
+                    created_by=principal.email,
                 )
             )
     await session.flush()
@@ -169,9 +250,10 @@ async def set_blockers(
 async def add_blocker(
     session: AsyncSession, project: Project, item: WorkItem, blocker: WorkItem, *, by: str | None
 ) -> bool:
-    """`item` waits for `blocker` too; `False` when it already did (a replayed link writes nothing twice)."""
+    """`item` waits for `blocker` too, both of `project`: what the platform writes by itself stays within a
+    project. `False` when it already did (a replayed link writes nothing twice)."""
     if blocker.project_id != project.id or item.project_id != project.id:
-        raise unprocessable("a work item waits only for work items of its own project")
+        raise unprocessable("this link is made between work items of one project only")
     present = (
         await session.execute(
             select(WorkItemDependency.id).where(
@@ -199,27 +281,36 @@ def _shown_title(blocker: WorkItem) -> str:
 
 
 async def blockers_of(session: AsyncSession, items: Sequence[WorkItem]) -> dict[str, list[WorkItemBlocker]]:
-    """What each of a page's work items waits for, in the project's order, in one query for the page."""
-    ids = [item.id for item in items]
-    if not ids:
+    """What each of a page's work items waits for, in one query for the page: its project's in the project's
+    order, then the other projects'. One of another project shows its key and its project, never its title."""
+    homes = {item.id: item.project_id for item in items}
+    if not homes:
         return {}
     rows = await session.execute(
-        select(WorkItemDependency.work_item_id, WorkItem)
+        select(WorkItemDependency.work_item_id, WorkItem, Project.slug)
         .join(WorkItem, WorkItem.id == WorkItemDependency.blocked_by_id)
-        .where(WorkItemDependency.work_item_id.in_(ids))
+        .join(Project, Project.id == WorkItem.project_id)
+        .where(WorkItemDependency.work_item_id.in_(homes))
     )
-    found: dict[str, list[WorkItemBlocker]] = {}
-    for waiting, blocker in rows.tuples():
-        found.setdefault(str(waiting), []).append(
-            WorkItemBlocker(
-                id=blocker.id,
-                tracker_key=blocker.tracker_key,
-                title=_shown_title(blocker),
-                closed=blocker.closed_at is not None,
-            )
+    found: dict[str, list[tuple[bool, WorkItemBlocker]]] = {}
+    for waiting, blocker, slug in rows.tuples():
+        elsewhere = blocker.project_id != homes[str(waiting)]
+        shown = WorkItemBlocker(
+            id=blocker.id,
+            tracker_key=blocker.tracker_key,
+            project_slug=slug,
+            title=OTHER_PROJECT_TITLE if elsewhere else _shown_title(blocker),
+            closed=blocker.closed_at is not None,
         )
+        found.setdefault(str(waiting), []).append((elsewhere, shown))
     return {
-        waiting: sorted(blockers, key=lambda b: project_order(b.tracker_key))
+        waiting: [
+            shown
+            for _, shown in sorted(
+                blockers,
+                key=lambda b: (b[0], b[1].project_slug if b[0] else "", project_order(b[1].tracker_key)),
+            )
+        ]
         for waiting, blockers in found.items()
     }
 
@@ -256,12 +347,15 @@ RESUME: Final = "resume"
 DONE: Final = "success"
 #: What a work item's timeline is told of a start that waits: asked, then started, resumed or dropped.
 ASKED, STARTED, RESUMED, DROPPED = "asked", "started", "resumed", "dropped"
+#: Why a start was dropped when its blocker's project was erased or kept to its members.
+OUT_OF_REACH: Final = "out_of_reach"
 #: Who asked a start the platform remembered by itself (`hold_for_origin`): no person is behind it.
 BY_PLATFORM: Final = "platform"
 
 
 async def open_blockers(session: AsyncSession, item: WorkItem) -> list[WorkItem]:
-    """The work items `item` waits for that are still open, in the project's order."""
+    """The work items `item` waits for that are still open: its project's in the project's order, then the
+    other projects'."""
     rows = (
         (
             await session.execute(
@@ -273,7 +367,7 @@ async def open_blockers(session: AsyncSession, item: WorkItem) -> list[WorkItem]
         .scalars()
         .all()
     )
-    return sorted(rows, key=lambda row: project_order(row.tracker_key))
+    return sorted(rows, key=lambda row: (row.project_id != item.project_id, project_order(row.tracker_key)))
 
 
 def blocked_detail(item: WorkItem, blockers: Sequence[WorkItem], action: str) -> str:
@@ -382,6 +476,41 @@ async def record_forced(
         asked=action,
         blocked_by=[blocker.tracker_key for blocker in blockers],
     )
+
+
+async def detach_from_other_projects(session: AsyncSession, project: Project) -> int:
+    """No work item of another project waits for one of `project` any more: the project is about to be erased,
+    or kept to its members (ADR 0372), and a key of it would stay on work items its members alone may not
+    read. A start that waited for one still open is dropped and its responsible person told, as when a blocker
+    is cancelled: nothing would be left to make it. Returns how many waits were removed.
+
+    It reaches every project, whoever asks, and names none of them to the caller."""
+    waiting, blocking = aliased(WorkItem), aliased(WorkItem)
+    async with in_platform_scope(session), unfiltered(session):
+        rows = (
+            await session.execute(
+                select(WorkItemDependency.id, waiting, blocking, Project)
+                .join(waiting, waiting.id == WorkItemDependency.work_item_id)
+                .join(blocking, blocking.id == WorkItemDependency.blocked_by_id)
+                .join(Project, Project.id == waiting.project_id)
+                .where(blocking.project_id == project.id, waiting.project_id != project.id)
+                .order_by(WorkItemDependency.id)
+            )
+        ).tuples()
+        found = list(rows)
+        for _, item, blocker, home in found:
+            asked = dict(item.start_when_unblocked or {})
+            if not asked or blocker.closed_at is not None or item.closed_at is not None:
+                continue
+            item.start_when_unblocked = None
+            await _tell_dropped(session, home, item, blocker, asked)
+            action, email = str(asked.get("action") or START), str(asked.get("email") or "")
+            await _said(session, home, item, DROPPED, action, email, blocker, "", reason=OUT_OF_REACH)
+        await session.execute(
+            delete(WorkItemDependency).where(WorkItemDependency.id.in_([row[0] for row in found]))
+        )
+        await session.flush()
+    return len(found)
 
 
 @dataclass
