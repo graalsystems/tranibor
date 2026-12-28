@@ -263,6 +263,7 @@ export const fr: Messages = {
   "ask.budget.line": "{spent} dépensés sur {cap} dans cette discussion", // lang: fr-ok
   "ask.budget.lineMonth": "{spent} dépensés sur {cap} dans cette discussion · {monthSpent} sur {monthCap} ce mois-ci", // lang: fr-ok
   "ask.budget.nearConversation": "Cette discussion approche de sa limite : prolongez-la pour continuer.", // lang: fr-ok
+  "ask.budget.reduced": "Cet assistant approche de son budget du mois : les réponses viennent maintenant de {model} au lieu de {instead}.", // lang: fr-ok
   "ask.budget.nearMonth": "Votre mois avec cet assistant approche de sa limite : un administrateur peut la relever, sinon elle repart le 1er.", // lang: fr-ok
   "ask.budget.refused.conversation": "Cette discussion a atteint sa limite de dépense : la question n'a pas été lancée. Prolongez-la ci-dessous, puis renvoyez votre question.", // lang: fr-ok
   "ask.budget.extend": "Ajouter {amount} à cette discussion", // lang: fr-ok

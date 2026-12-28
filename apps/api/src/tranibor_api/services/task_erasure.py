@@ -31,7 +31,6 @@ from typing import Any
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_adapters.storage import ObjectStoreError
-from tranibor_core.secrets import SecretNotFound
 
 from ..db.models import (
     ArtifactRecord,
@@ -50,11 +49,11 @@ from ..object_store import object_store
 from ..rbac import Principal
 from ..schemas.assistant_memory import MemorySubject
 from ..schemas.assistant_reads import SubjectArtifact
-from ..secret_store import SecretStoreUnavailable, get_secret_store
+from ..secret_store import SecretStoreUnavailable
 from . import assistants, person_artifacts
 from .assistant_erasure import USER_ERASERS
 from .assistant_retention import PURGERS
-from .connected_accounts import refresh_secret_name, revoke_at_source
+from .connected_accounts import revoke_at_source, take_sealed_token
 from .conversation_turns import DEFAULT_RETENTION_DAYS
 from .identity_exchange import USER_CONSENT
 from .spaces import spaces_only
@@ -176,7 +175,6 @@ async def _erase_accounts(session: AsyncSession, installation: AssistantInstalla
         .scalars()
         .all()
     )
-    store = get_secret_store()
     removed = 0
     for connector in connectors:
         account = (
@@ -190,18 +188,13 @@ async def _erase_accounts(session: AsyncSession, installation: AssistantInstalla
         ).scalar_one_or_none()
         if account is None:
             continue
-        name = refresh_secret_name(user_id, connector.name)
-        refresh: str | None
-        try:
-            refresh = (await store.get_many(session, installation.org_id, [name])).get(name)
-        except (SecretNotFound, SecretStoreUnavailable):
-            refresh = None
+        token: str | None = None
         with contextlib.suppress(SecretStoreUnavailable):  # the row goes in any case
-            await store.delete(session, installation.org_id, name)
+            token = await take_sealed_token(session, installation.org_id, account)
         await session.delete(account)
         await session.flush()
         removed += 1
-        await revoke_at_source(session, installation.org_id, connector, account, refresh)
+        await revoke_at_source(session, installation.org_id, connector, account, token)
     return removed
 
 

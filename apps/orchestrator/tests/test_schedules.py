@@ -137,19 +137,6 @@ async def test_a_refused_schedule_does_not_stop_the_others(setup: Fixture) -> No
     assert fired["opened"] == ["BILLING-API-weekly-20261019T0600Z"], fired
 
 
-async def test_an_external_tracker_opens_nothing(setup: Fixture) -> None:
-    from tranibor_api.db.models import Connector
-    from tranibor_api.db.session import session_scope
-
-    await _schedule(setup, WEEKLY)
-    async with session_scope() as session:
-        session.add(Connector(project_id=setup.project_id, kind="tracker", type="github", config={}))
-
-    fired = await _fire(setup, MONDAY)
-
-    assert fired["opened"] == [] and fired["skipped"] == "external tracker", fired
-
-
 def test_a_window_moves_the_fields_that_ask_for_it() -> None:
     fields = schedules.window_fields({"end": "{window}", "start": "2018-01-01", "n": 3}, MONDAY)
 

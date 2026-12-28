@@ -5101,7 +5101,7 @@ Do not read `unknown` as zero. `people_partial` marks the month in which the rec
 
 ### Work items on a schedule
 
-With `tracker: internal`, a project can open work items by itself (S38-11):
+A project can open work items by itself (S38-11):
 
 ```yaml
 schedules:
@@ -5110,6 +5110,9 @@ schedules:
     title: Weekly campaign
     fields: { symbols: [SPY.US, QQQ.US], start: "2018-01-01", oos_start: "2024-01-01", end: "{window}" }
     workflow: campaign           # optional; the project's routing otherwise
+    labels: [research]           # optional, beside `schedule:weekly`; `agent-ready` is refused
+    body: "Campaign of {window}" # optional, Markdown
+    skip_while_open: true        # optional: nothing new while the last one is still open
 ```
 
 The reconciliation pass opens the work item of the current window, keyed by the window
@@ -5117,9 +5120,17 @@ The reconciliation pass opens the work item of the current window, keyed by the 
 open nothing more. `{window}` in a text field becomes the window's date. A window missed by more than an
 hour — the workers were down — is skipped, not run late, and the project's received events say so (`missed`,
 with the latest window skipped), for a schedule that has fired at least once. Cron expressions are read in
-UTC: a schedule has no time zone, so a local hour moves with daylight saving time. With an external tracker, or with the reconciliation loop off
+UTC: a schedule has no time zone, so a local hour moves with daylight saving time. With the reconciliation loop off
 (`reconcile_interval_seconds: 0`), nothing fires. Fields the workflow refuses are logged and the
 pass reports the schedule under `refused`; the other schedules still fire.
+
+With an external tracker (GitHub, Jira, GitLab, a plugin's) the issue is created there, through the project's own
+tracker connector, and the work item carries the issue's key; no other credential is needed. The window is kept on
+the project's received events. If the tracker never confirms the creation (a timeout, a 5xx), the event is
+`schedule.filing` and says to look in the tracker: the window is not opened twice, so open the work item by hand if
+the issue is not there. A clear refusal (a wrong token, a refused field) is tried again until the hour ends.
+With `skip_while_open`, a window that finds an earlier work item of the schedule still open is recorded
+`already_open` and opens nothing.
 
 ### Who is responsible for a new work item
 
@@ -5456,6 +5467,17 @@ A turn its budget refuses (409 `budget_exhausted`) names the cap (`cap`: `conver
 `installation_month`, also on the stream's `error` event), and the discussion says what to do: extend it, or
 wait for next month or ask an administrator to raise the cap. The list of discussions carries no
 `budget` (it would read the ledger for each row).
+
+**A cheaper model near the month's cap** (ADR 0389). Off by default. On the assistant's page, beside the budgets,
+*Use the cheaper model from 80 % of the month* (`policy_overrides.cheaper_model_near_cap`) makes its discussions
+answer with the organisation's cheap tier once `per_installation_month_usd` is 80 % spent. The line above the box
+then says so, with the answer: *answers now come from X instead of Y*. The cheap tier is used only if a person
+could choose it for that discussion (listed, enabled, allowed by the rules and by the data classes), if both
+models are priced and it costs less, and, for a discussion with images, if it reads them; otherwise nothing
+changes. A long discussion keeps its model too when the cheap tier's smaller window would have its history
+summarised sooner: what a summary leaves out would not come back with the model. The person's chosen model is kept and comes back by itself with the next month, a raised cap or the
+setting switched off. At 100 % the discussions still stop. Scheduled tasks, research runs, turns on a person's
+own runner or account, and code and voice sessions are not changed.
 
 **Extending a discussion** (S102-29). From 80 % of the discussion's own cap, a button beside the line adds one more of
 the installation's `per_conversation_usd` to it: *Add 5 $ to this discussion*. The discussion goes on with its

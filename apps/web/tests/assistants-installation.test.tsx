@@ -764,6 +764,28 @@ describe("one installation, for its owners", () => {
     expect(await screen.findByText("Saved.")).toBeInTheDocument();
   });
 
+  it.each([
+    ["on", {}, true],
+    ["off", { cheaper_model_near_cap: true }, false],
+  ])("switches the cheaper model near the cap %s, keeping the budgets (ADR 0389)", async (_, was, now) => {
+    mocks.installation.mockResolvedValue(installed({ policy_overrides: { budget: { per_user_month_usd: 20 }, ...was } }));
+    mocks.update.mockResolvedValue(installed());
+    wrap(<InstallationDetail slug="invest" />);
+    const box = await screen.findByRole("checkbox", { name: /cheaper model/i });
+    expect(box).toHaveProperty("checked", !now);
+    fireEvent.click(box);
+    fireEvent.click(screen.getByRole("button", { name: "Save settings" }));
+    await waitFor(() =>
+      expect(mocks.update).toHaveBeenCalledWith(
+        "northwind",
+        "invest",
+        expect.objectContaining({
+          policy_overrides: { budget: { per_user_month_usd: 20 }, cheaper_model_near_cap: now },
+        }),
+      ),
+    );
+  });
+
   it("shows a refused update", async () => {
     mocks.update.mockRejectedValue(new Error("only the administrator changes the owners"));
     wrap(<InstallationDetail slug="invest" />);

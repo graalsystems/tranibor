@@ -662,7 +662,8 @@ async def _effort_writer(
             await session_gateway(session, record.org_id),
             spec,
             ProjectConfig.model_validate(project.config or {}),
-            chosen=record.model_choice,
+            # ADR 0389: the parameter is shaped for the model called.
+            chosen=record.model if record.reduced_from else record.model_choice,
         )
     ).to_ref()
     applied, model = str(ref.params.get("effort")), ref.provider_model or ref.litellm_model
