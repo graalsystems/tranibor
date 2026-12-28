@@ -175,7 +175,7 @@ async def decide(  # noqa: PLR0913 — who decides, on what, and the two things 
             if sent_back_to is not None:
                 await _replay_instead_of_abandoning(session, principal, project, item, sent_back_to, body)
             elif replays is None:
-                await deliver_decision(project.slug, item.tracker_key, decision)
+                await deliver_decision(item, project, decision)
             else:
                 await _replay_the_parked_stage(
                     session, principal, project, item, request_row, replays, channel=channel
@@ -405,10 +405,10 @@ async def _replay_the_parked_stage(
             decided_by=principal.email,
             channel=channel,
         )
-        await deliver_decision(project.slug, item.tracker_key, answer)
+        await deliver_decision(item, project, answer)
         return
     replay = Control(action="rerun_stage", reason="the escalation was approved", by=principal.email)
-    await deliver_control(project.slug, item.tracker_key, replay)
+    await deliver_control(item, project, replay)
 
 
 async def _replay_instead_of_abandoning(
@@ -443,7 +443,7 @@ async def _replay_instead_of_abandoning(
         item.documents = documents
     await supersede_parking_requests(session, item, principal.email)
     replay = Control(action="rerun_stage", reason="the abandon was sent back", by=principal.email)
-    await deliver_control(project.slug, item.tracker_key, replay)
+    await deliver_control(item, project, replay)
 
 
 def _decided_kind(request_row: HumanRequest, is_task: bool, mapped: HumanRequestKind) -> HumanRequestKind:

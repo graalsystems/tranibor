@@ -506,7 +506,7 @@ async def _notify_work_item(session: AsyncSession, project: Project, action: Act
     """A transition action settled outside its workflow (rejected here) wakes the work item that
     waits for it (`action_settled`); one that succeeds or fails does so from the `ActionWorkflow`. So does
     a tool's action that its run ended waiting for (ADR 0251 §3)."""
-    from ..temporal import get_temporal, interpreter_id
+    from ..temporal import get_temporal, interpreter_of
     from .proposed_actions import awaited_by_its_run
 
     if action.work_item_id is None or (
@@ -519,7 +519,7 @@ async def _notify_work_item(session: AsyncSession, project: Project, action: Act
         item = await session.get(WorkItem, action.work_item_id)
         if item is None:
             return
-        target = interpreter_id(project.slug, item.tracker_key)
+        target = await interpreter_of(item, project)
     await get_temporal().signal(
         str(target), "action_settled", {"action_id": action.id, "status": action.status}
     )

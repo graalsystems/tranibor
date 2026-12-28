@@ -939,8 +939,8 @@ async def _cancel(door: Door, params: dict[str, Any]) -> dict[str, Any]:
         raise Fault(TASK_NOT_CANCELABLE, "the task is already over")
     try:
         await deliver_control(
-            project.slug,
-            item.tracker_key,
+            item,
+            project,
             Control(action="stop", reason="canceled over A2A", by=principal.email),
         )
     except InterpreterNotRunningError as gone:

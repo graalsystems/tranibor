@@ -42,6 +42,7 @@ from tranibor_api.services import (
 from tranibor_api.services import work_item_workflow as _workflow_du_ticket
 from tranibor_api.services.definitions import ceiling_of
 from tranibor_api.services.github_app import pin_for_runtime
+from tranibor_api.services.memory_access import project_keys
 from tranibor_api.services.tracker_runtime import pin_tracker
 from tranibor_contracts import (
     DIFF_ARTIFACT,
@@ -220,6 +221,10 @@ async def load_project(session: AsyncSession, project_id: str) -> ProjectBundle:
         }
         for c in connectors
     }
+    # A project without a memory connector has nothing to complete: `from_connectors` makes one. It still
+    # has to say which project it serves (S112-03).
+    specs.setdefault("memory", {"config": {"org": ALL_ORGS}})
+    specs["memory"]["config"] = {**specs["memory"]["config"], **project_keys(project)}
     if "gateway" not in specs and (own := await org_gateway_spec(session, project.org_id)) is not None:
         specs["gateway"] = own
     # The key is minted on the gateway built here: the project's, else the organisation's (ADR 0109).
@@ -455,7 +460,7 @@ async def org_memory(session: AsyncSession, bundle: ProjectBundle) -> Any:
     type_name = row.type if row is not None else default_memory_type()
     config = dict(row.config or {}) if row is not None else {}
     # As the project's own memory: a platform process, seen from every organisation (`*`).
-    config = {**config, "org": ALL_ORGS}
+    config = {**config, **project_keys(None), "org": ALL_ORGS}
     sealed = await _sealed_org_values(session, bundle.project.org_id, row) if row is not None else {}
     resolved = resolved_configuration(
         "memory", type_name, config, row.secret_refs if row is not None else None, None, preresolved=sealed

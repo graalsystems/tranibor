@@ -127,6 +127,29 @@ class BridgedTemporal:
     # its intent: a scenario that needs the workflow starts it on its own queue. A start the bench
     # lacked failed in `after_commit` with an AttributeError (#2503);
     # `tests/architecture/test_e2e_bench_gateway_is_complete.py` keeps the list whole.
+    async def owner(self, workflow_id: str) -> Any:
+        from temporalio.service import RPCError, RPCStatusCode
+        from tranibor_api.temporal import WorkflowOwner
+
+        try:
+            description = await self.client.get_workflow_handle(workflow_id).describe()
+        except RPCError as exc:
+            if exc.status == RPCStatusCode.NOT_FOUND:
+                return None
+            raise
+        memo = await description.memo()
+        return WorkflowOwner(memo.get("organisation"), description.status.name == "RUNNING")
+
+    async def signal_or_start(
+        self,
+        workflow: str,
+        workflow_id: str,
+        name: str,
+        payload: dict[str, Any],
+        start_payload: dict[str, Any],
+    ) -> None:
+        await self.signal(workflow_id, name, payload)
+
     async def restart_interpreter(self, workflow_id: str, payload: dict[str, Any]) -> str:
         return await self._start("WorkflowInterpreter", workflow_id, payload)
 

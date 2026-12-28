@@ -103,7 +103,7 @@ async def file(
     """Files the claimed window's issue and its work item, and settles the claim in the same transaction.
     Returns the work item and what its interpreter is started with, which the caller does after its commit;
     `temporal_wf_id` is written here, so a start lost in between is made again by the relay (ADR 0085)."""
-    from ..temporal import interpreter_id
+    from ..temporal import new_interpreter_id
 
     item = await create_work_item(
         session,
@@ -114,7 +114,7 @@ async def file(
         initiated_by=initiator("schedule", schedule.name),
     )
     item.start_held = False
-    item.temporal_wf_id = interpreter_id(project.slug, item.tracker_key)
+    item.temporal_wf_id = await new_interpreter_id(session, project, item.tracker_key)
     row = await session.get(ReceivedEvent, claim_id(project.id, key))
     if row is None:
         raise RuntimeError("a window's issue is filed only once its claim is committed")

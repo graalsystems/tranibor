@@ -14,6 +14,8 @@ from collections.abc import Awaitable
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_contracts import Control, HumanDecision, InboundEvent
 from tranibor_core.temporal_connection import (
     ORG_MEMO,
@@ -23,18 +25,38 @@ from tranibor_core.temporal_connection import (
 )
 
 from .config import get_settings
+from .db.models import Organization, Project, WorkItem
+from .db.session import ALL_ORGS, session_scope
 from .logging import get_logger
 
 logger = get_logger("choregos.temporal")
 
 
-def interpreter_id(project_slug: str, tracker_key: str) -> str:
-    """Deterministic ID: one ticket cannot have two workflows (S1-10)."""
-    safe = tracker_key.replace("/", "_").replace("#", "-")
-    return f"wi-{project_slug}-{safe}"
+def _key_part(tracker_key: str) -> str:
+    return tracker_key.replace("/", "_").replace("#", "-")
 
 
-def findings_id(project_slug: str) -> str:
+def interpreter_id(org_slug: str, project_slug: str, tracker_key: str) -> str:
+    """Deterministic ID: one ticket cannot have two workflows (S1-10).
+
+    The organisation is in it because a project slug is unique only within one (a personal space held in
+    two organisations has the same slug in each). The separator is `/`, which no slug holds: with a
+    hyphen, project `c` of organisation `a-b` and project `b-c` of `a` would meet. Code that starts,
+    signals, queries or cancels the workflow of a work item that EXISTS calls `interpreter_of`, which
+    keeps the name the item already has."""
+    return f"wi-{org_slug}/{project_slug}/{_key_part(tracker_key)}"
+
+
+def former_interpreter_id(project_slug: str, tracker_key: str) -> str:
+    """The name before the organisation was in it (S112-03). Read, never given to a new workflow."""
+    return f"wi-{project_slug}-{_key_part(tracker_key)}"
+
+
+def findings_id(org_slug: str, project_slug: str) -> str:
+    return f"findings-{org_slug}/{project_slug}"
+
+
+def former_findings_id(project_slug: str) -> str:
     return f"findings-{project_slug}"
 
 
@@ -95,7 +117,11 @@ def lent_turn_id(conversation_id: str, number: int) -> str:
     return f"lent-turn-{conversation_id}-{number}"
 
 
-def provisioning_id(project_slug: str) -> str:
+def provisioning_id(org_slug: str, project_slug: str) -> str:
+    return f"prov-{org_slug}/{project_slug}"
+
+
+def former_provisioning_id(project_slug: str) -> str:
     return f"prov-{project_slug}"
 
 
@@ -159,6 +185,24 @@ class TemporalGateway(Protocol):
 
     async def cancel(self, workflow_id: str) -> None: ...
     async def describe(self, workflow_id: str) -> WorkflowState | None: ...
+    async def owner(self, workflow_id: str) -> WorkflowOwner | None:
+        """Whose workflow this is, by its memo, and whether it runs; `None` when Temporal has none of that
+        name. Unlike `describe`, a failure to ask is raised: the caller must not guess."""
+        ...
+
+    async def signal_or_start(
+        self, workflow: str, workflow_id: str, name: str, payload: Any, start_payload: dict[str, Any]
+    ) -> None:
+        """Signal a workflow, starting it first when it does not run."""
+        ...
+
+
+@dataclass
+class WorkflowOwner:
+    """What a workflow says of itself: the organisation its memo names (`None`: it has no memo)."""
+
+    org_id: str | None
+    running: bool
 
 
 @dataclass
@@ -182,6 +226,8 @@ class FakeTemporal:
     queries: dict[str, Any] = field(default_factory=dict)
     cancelled: list[str] = field(default_factory=list)
     described: dict[str, WorkflowState] = field(default_factory=dict)
+    #: the organisation each started workflow's memo names, as the real start writes it
+    memos: dict[str, str | None] = field(default_factory=dict)
     #: workflows that no longer run: a signal to one is NOT_FOUND, as the real server answers (#679)
     gone: set[str] = field(default_factory=set)
     #: every `start_session_pod` call, a repeated id included
@@ -196,6 +242,7 @@ class FakeTemporal:
 
     async def start_interpreter(self, workflow_id: str, payload: dict[str, Any]) -> str:
         self.started.setdefault(workflow_id, payload)  # deterministic ID => idempotent start
+        self.memos.setdefault(workflow_id, organisation_of_payload(payload) or current_organisation())
         state = self.described.get(workflow_id)
         if state is None or state.status != "COMPLETED":  # ALLOW_DUPLICATE_FAILED_ONLY, as the real one
             self.gone.discard(workflow_id)
@@ -204,6 +251,7 @@ class FakeTemporal:
     async def restart_interpreter(self, workflow_id: str, payload: dict[str, Any]) -> str:
         """`ALLOW_DUPLICATE`, as the real one: the id's next run, whatever the last one did."""
         self.started[workflow_id] = payload
+        self.memos[workflow_id] = organisation_of_payload(payload) or current_organisation()
         self.restarted.append(workflow_id)
         self.described.pop(workflow_id, None)
         self.gone.discard(workflow_id)
@@ -233,8 +281,25 @@ class FakeTemporal:
             raise RPCError(f"workflow not found for ID: {workflow_id}", RPCStatusCode.NOT_FOUND, b"")
         return self.queries.get(f"{workflow_id}:{name}")
 
+    async def owner(self, workflow_id: str) -> WorkflowOwner | None:
+        if workflow_id not in self.started and workflow_id not in self.described:
+            return None
+        state = self.described.get(workflow_id)
+        running = workflow_id not in self.gone and (state is None or state.status == "RUNNING")
+        return WorkflowOwner(self.memos.get(workflow_id), running)
+
+    async def signal_or_start(
+        self, workflow: str, workflow_id: str, name: str, payload: Any, start_payload: dict[str, Any]
+    ) -> None:
+        if not self._running(workflow_id):
+            self.started[workflow_id] = start_payload
+            self.memos[workflow_id] = current_organisation()
+            self.gone.discard(workflow_id)
+        self.signals.append((workflow_id, name, payload))
+
     async def start_provisioning(self, workflow_id: str, payload: dict[str, Any]) -> str:
         self.started[workflow_id] = payload
+        self.memos[workflow_id] = organisation_of_payload(payload) or current_organisation()
         return workflow_id
 
     async def start_action(self, workflow_id: str, payload: dict[str, Any]) -> str:
@@ -604,6 +669,41 @@ class RealTemporal:
         client = await self.client()
         await client.get_workflow_handle(workflow_id).cancel()
 
+    async def owner(self, workflow_id: str) -> WorkflowOwner | None:
+        """Read from the memo itself: `organisation_of_workflow` answers `None` alike for no memo, no
+        workflow, no payload codec and a failed read, which is too little to decide whose it is."""
+        from temporalio.service import RPCError, RPCStatusCode
+
+        client = await self.client()
+        try:
+            description = await asyncio.wait_for(client.get_workflow_handle(workflow_id).describe(), 5.0)
+        except RPCError as exc:
+            if exc.status != RPCStatusCode.NOT_FOUND:
+                raise
+            return None
+        org_id = (await description.memo()).get(ORG_MEMO)
+        status = description.status.name if description.status is not None else "RUNNING"
+        return WorkflowOwner(
+            org_id if isinstance(org_id, str) and org_id else None,
+            status in {"RUNNING", "CONTINUED_AS_NEW"},
+        )
+
+    async def signal_or_start(
+        self, workflow: str, workflow_id: str, name: str, payload: Any, start_payload: dict[str, Any]
+    ) -> None:
+        client = await self.client()
+        org_id = current_organisation()
+        with organisation_scope(org_id):
+            await client.start_workflow(
+                workflow,
+                start_payload,
+                id=workflow_id,
+                task_queue=self.task_queue,
+                start_signal=name,
+                start_signal_args=[payload],
+                memo=_memo(org_id),
+            )
+
     async def describe(self, workflow_id: str) -> WorkflowState | None:
         """The state of the workflow as Temporal sees it, or nothing if Temporal no longer knows it.
 
@@ -852,10 +952,97 @@ class InterpreterNotRunningError(Exception):
         self.cause = cause
 
 
-async def _signal_interpreter(project_slug: str, tracker_key: str, name: str, payload: Any) -> None:
+# -- Whose workflow a name in the former format is (S112-03) ------------------------------------------
+#
+# On an instance where two organisations already had a project of one slug, the second's work item stores
+# the first's workflow name: its start was swallowed and the name written all the same. So a name without
+# the organisation is used only after the workflow said whose it is.
+
+
+async def _slug_is_shared(project: Project) -> bool:
+    """Another organisation has a project of this slug. Asked at the platform's scope: the caller's session
+    cannot see that organisation."""
+    async with session_scope(orgs=ALL_ORGS) as session:
+        other = select(Project.id).where(Project.slug == project.slug, Project.org_id != project.org_id)
+        return (await session.execute(other.limit(1))).first() is not None
+
+
+async def organisation_slug_of(project: Project) -> str:
+    async with session_scope(orgs=ALL_ORGS) as session:
+        query = select(Organization.slug).where(Organization.id == project.org_id)
+        return str((await session.execute(query)).scalar_one())
+
+
+async def _is_ours(owner: WorkflowOwner, project: Project) -> bool:
+    """The memo names the organisation; an old workflow has none, and is ours only when nobody else could
+    have started it."""
+    if owner.org_id:
+        return owner.org_id == project.org_id
+    return not await _slug_is_shared(project)
+
+
+async def may_use(workflow_id: str, project: Project) -> bool:
+    """Whether a name in the former format may be read, signalled or cancelled for this project: its
+    workflow is ours, or there is none and no other organisation could mean the name."""
+    owner = await get_temporal().owner(workflow_id)
+    if owner is None:
+        return not await _slug_is_shared(project)
+    return await _is_ours(owner, project)
+
+
+def in_former_format(workflow_id: str) -> bool:
+    return workflow_id.startswith("wi-") and "/" not in workflow_id
+
+
+async def interpreter_of(item: WorkItem, project: Project, org_slug: str = "") -> str:
+    """The workflow of a work item: every start, signal, query and cancel of one goes through here.
+
+    The stored name, unless it is in the former format and another organisation's: then it is cleared from
+    the item, which is left for a person to start (the catch-up and the relay do not start a held item
+    with no workflow). Without a stored name, the new one, or the former one when a workflow of ours
+    still runs under it. The caller's transaction keeps what is cleared."""
+    stored = item.temporal_wf_id
+    if stored and not in_former_format(stored):
+        return stored
+    new = interpreter_id(org_slug or await organisation_slug_of(project), project.slug, str(item.tracker_key))
+    if not stored:
+        former = former_interpreter_id(project.slug, item.tracker_key)
+        owner = await get_temporal().owner(former)
+        return former if owner and owner.running and await _is_ours(owner, project) else new
+    owner = await get_temporal().owner(stored)
+    if owner is None:
+        return new if await _slug_is_shared(project) else stored
+    if await _is_ours(owner, project):
+        return stored
+    logger.warning("workitem.never_started", work_item=item.id, project=project.id, workflow_id=stored)
+    item.temporal_wf_id = None
+    item.start_held = True
+    return new
+
+
+async def new_interpreter_id(session: AsyncSession, project: Project, tracker_key: str) -> str:
+    """The name of a work item just filed, read through the session that files it. No former name to look
+    for: nothing was ever started for it, and filing must not wait for Temporal."""
+    organisation = await session.get(Organization, project.org_id)
+    slug = organisation.slug if organisation else await organisation_slug_of(project)
+    return interpreter_id(slug, project.slug, tracker_key)
+
+
+async def workflow_of_project(new: str, former: str, project: Project) -> str:
+    """The one workflow of a project (`findings-`, `prov-`), whose name nothing stores: the new one, or
+    the former one while it alone runs and is ours."""
+    gateway = get_temporal()
+    current = await gateway.owner(new)
+    if current and current.running:
+        return new
+    owner = await gateway.owner(former)
+    return former if owner and owner.running and await _is_ours(owner, project) else new
+
+
+async def _signal_interpreter(item: WorkItem, project: Project, name: str, payload: Any) -> None:
     from temporalio.service import RPCError, RPCStatusCode
 
-    workflow_id = interpreter_id(project_slug, tracker_key)
+    workflow_id = await interpreter_of(item, project)
     try:
         await get_temporal().signal(workflow_id, name, payload)
     except RPCError as exc:
@@ -864,13 +1051,13 @@ async def _signal_interpreter(project_slug: str, tracker_key: str, name: str, pa
         raise InterpreterNotRunningError(workflow_id, str(exc)) from exc
 
 
-async def deliver_decision(project_slug: str, tracker_key: str, decision: HumanDecision) -> None:
-    await _signal_interpreter(project_slug, tracker_key, "human_decision", decision.model_dump(mode="json"))
+async def deliver_decision(item: WorkItem, project: Project, decision: HumanDecision) -> None:
+    await _signal_interpreter(item, project, "human_decision", decision.model_dump(mode="json"))
 
 
-async def deliver_inbound(project_slug: str, tracker_key: str, event: InboundEvent) -> None:
-    await _signal_interpreter(project_slug, tracker_key, "inbound", event.model_dump(mode="json"))
+async def deliver_inbound(item: WorkItem, project: Project, event: InboundEvent) -> None:
+    await _signal_interpreter(item, project, "inbound", event.model_dump(mode="json"))
 
 
-async def deliver_control(project_slug: str, tracker_key: str, control: Control) -> None:
-    await _signal_interpreter(project_slug, tracker_key, "control", control.model_dump(mode="json"))
+async def deliver_control(item: WorkItem, project: Project, control: Control) -> None:
+    await _signal_interpreter(item, project, "control", control.model_dump(mode="json"))

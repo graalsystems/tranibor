@@ -111,7 +111,7 @@ from ..temporal import (
     InterpreterNotRunningError,
     deliver_control,
     get_temporal,
-    interpreter_id,
+    interpreter_of,
 )
 
 router = APIRouter(tags=["work-items"])
@@ -282,7 +282,7 @@ async def _change_fields(
     if item.temporal_wf_id:
         try:
             await get_temporal().signal(
-                interpreter_id(project.slug, item.tracker_key), "fields_changed", {"fields": field_values}
+                await interpreter_of(item, project), "fields_changed", {"fields": field_values}
             )
         except Exception as error:  # a finished ticket has no interpreter any more: the fields stay
             logger.warning("fields not sent to the interpreter", work_item=item.id, error=str(error))
@@ -691,7 +691,7 @@ async def _reroute(
             by=principal.email,
         )
         try:
-            await deliver_control(project.slug, item.tracker_key, control)
+            await deliver_control(item, project, control)
         except InterpreterNotRunningError as gone:
             raise await _control_not_delivered(item, body.action, gone) from gone
         _note_pending_migration(item, target_row, "reroute", principal.email)
@@ -774,7 +774,7 @@ async def _start_interpreter(
         "work_item_id": item.id,
         "tracker_key": item.tracker_key,
     }
-    workflow_id = interpreter_id(project.slug, item.tracker_key)
+    workflow_id = await interpreter_of(item, project)
     with organisation_scope(project.org_id):
         await get_temporal().start_interpreter(workflow_id, payload)
     item.temporal_wf_id = workflow_id
@@ -882,7 +882,7 @@ async def post_action(id: str, body: WorkItemAction, session: Db, principal: Me)
                 by=principal.email,
             )
             try:
-                await deliver_control(project.slug, item.tracker_key, control)
+                await deliver_control(item, project, control)
             except InterpreterNotRunningError as gone:
                 raise await _control_not_delivered(item, body.action, gone) from gone
             if body.action == "migrate" and target is not None:

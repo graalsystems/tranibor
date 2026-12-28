@@ -57,7 +57,7 @@ from ..temporal import (
     MemoryLoopNotRunningError,
     deliver_inbound,
     get_temporal,
-    interpreter_id,
+    interpreter_of,
     signal_memory_loop,
 )
 from ..tenant_host import org_base_url_of_id
@@ -441,6 +441,27 @@ async def _answer_tracker_command(
 TrackerOf = Callable[[Project, str], Awaitable[dict[str, Any] | None]]
 
 
+async def _start_from_event(project: Project, item: WorkItem) -> bool:
+    """Starts the interpreter of a work item an event asks to start. `False` when the item stored another
+    organisation's workflow name (S112-03): it is left for a person to start."""
+    stored = item.temporal_wf_id
+    workflow_id = await interpreter_of(item, project)
+    if stored and item.temporal_wf_id is None:
+        return False
+    with organisation_scope(project.org_id):
+        await get_temporal().start_interpreter(
+            workflow_id,
+            {
+                "project_id": project.id,
+                "project_slug": project.slug,
+                "work_item_id": item.id,
+                "tracker_key": item.tracker_key,
+            },
+        )
+    item.temporal_wf_id = workflow_id
+    return True
+
+
 async def dispatch(
     session: Any,
     events: list[InboundEvent],
@@ -536,18 +557,7 @@ async def dispatch(
         # An ended work item whose issue is open again: its decisions were not right (ADR 0121 §6).
         await observe_reopening(session, item, str(event.type), event.payload)
         if should_start:
-            workflow_id = interpreter_id(project.slug, key)
-            with organisation_scope(project.org_id):
-                await get_temporal().start_interpreter(
-                    workflow_id,
-                    {
-                        "project_id": project.id,
-                        "project_slug": project.slug,
-                        "work_item_id": item.id,
-                        "tracker_key": key,
-                    },
-                )
-            item.temporal_wf_id = workflow_id
+            should_start = await _start_from_event(project, item)
         if event.type == InboundEventType.ITEM_MOVED:
             delivered += _card_move(session, project, event, item, created=created, key=key)
             continue
@@ -556,7 +566,7 @@ async def dispatch(
             delivered += 1
             continue
         try:
-            await deliver_inbound(project.slug, key, event)
+            await deliver_inbound(item, project, event)
         except InterpreterNotRunningError:
             logger.info(
                 "event for a work item whose interpreter has ended",

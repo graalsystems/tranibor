@@ -41,7 +41,7 @@ async def _adapter(ctx: ProjectContext, session: AsyncSession) -> Any:
     passed to the factory: on PostgreSQL, the lexical memory only sees what the RLS
     shows to this organisation.
     """
-    return await project_adapter(session, ctx.id, ctx.slug, ctx.org_slug)
+    return await project_adapter(session, ctx.project, ctx.org_slug)
 
 
 def to_dto(memory: Memory) -> MemoryDto:

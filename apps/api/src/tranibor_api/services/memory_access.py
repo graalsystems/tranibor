@@ -17,21 +17,24 @@ from __future__ import annotations
 import asyncio
 from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_adapters.memory import InvalidCursorError
 from tranibor_core.domain import Memory
 from tranibor_core.memory_bindings import RESERVED_SLUGS
 from tranibor_core.memory_scope import memory_key
 
-from ..db.models import Connector, MemoryStore, Organization, OrgConnector
+from ..db.models import Connector, MemoryStore, Organization, OrgConnector, Project
 from ..db.org_aliases import organisation_by_slug_or_alias
 from ..errors import unprocessable
 from ..keyset import position_page
+from ..logging import get_logger
 from ..rbac import Permission, Principal
 from ..schemas import PageMeta
 from ..schemas.agents import AgentSpec
 from .confidential import hidden_slugs
+
+logger = get_logger("tranibor.memory")
 
 if TYPE_CHECKING:  # `deps` imports the services
     from ..deps import Page
@@ -67,27 +70,59 @@ def reaches_project(store: Any, project_slug: str) -> bool:
     return project_slug in (store.projects or [])
 
 
-def adapter_config(row: Any | None, *, tenant: str, org: str) -> tuple[str, dict[str, Any]]:
+def adapter_config(
+    row: Any | None, *, org: str, tenant: str | None = None, project: Any | None = None
+) -> tuple[str, dict[str, Any]]:
     """The adapter type and its config from a `memory` connector row; the deployment's memory by default
-    (`default_memory_type`: Ecphoria at `TRANIBOR_MEMORY_URL`, the lexical memory without one)."""
+    (`default_memory_type`: Ecphoria at `TRANIBOR_MEMORY_URL`, the lexical memory without one).
+
+    A `tenant` the connector configures wins (S112-03), as in the orchestrator. For a project, its own
+    tenant and its id go in keys of their own, which no connector sets."""
     from tranibor_adapters.registry import default_memory_type
 
     type_name = row.type if row is not None else default_memory_type()
     config = dict(row.config or {}) if row is not None else {}
-    return type_name, {**config, "tenant": tenant, "org": org}
+    if tenant and not config.get("tenant"):
+        config["tenant"] = tenant
+    return type_name, {**config, **project_keys(project), "org": org}
 
 
-async def project_adapter(session: AsyncSession, project_id: str, project_slug: str, org: str) -> Any:
+def project_keys(project: Any | None) -> dict[str, str | None]:
+    """What a memory adapter is told of the project it serves; `None` for a memory of no project."""
+    return {
+        "project_tenant": project.memory_tenant if project is not None else None,
+        "project_id": str(project.id) if project is not None else None,
+    }
+
+
+async def project_adapter(session: AsyncSession, project: Any, org: str) -> Any:
     """The memory adapter of a project: its `memory` connector, as the project configured it."""
     from tranibor_adapters import build
 
     row = (
         await session.execute(
-            select(Connector).where(Connector.project_id == project_id, Connector.kind == "memory")
+            select(Connector).where(Connector.project_id == project.id, Connector.kind == "memory")
         )
     ).scalar_one_or_none()
-    type_name, config = adapter_config(row, tenant=project_slug, org=org)
+    type_name, config = adapter_config(row, org=org, project=project)
     return build("memory", type_name, config)
+
+
+async def warn_of_shared_tenants(session: AsyncSession) -> None:
+    """One `memory.tenant_shared` warning per tenant two projects have (S112-03): on an instance that had
+    two projects of one slug before, they read and write one memory. Nothing separates them: nobody can
+    tell whose memory is whose."""
+    shared = select(Project.memory_tenant).group_by(Project.memory_tenant).having(func.count(Project.id) > 1)
+    rows = await session.execute(
+        select(Project.memory_tenant, Project.id)
+        .where(Project.memory_tenant.in_(shared))
+        .order_by(Project.memory_tenant, Project.id)
+    )
+    tenants: dict[str, list[str]] = {}
+    for tenant, project_id in rows:
+        tenants.setdefault(tenant, []).append(str(project_id))
+    for projects in tenants.values():
+        logger.warning("memory.tenant_shared", projects=projects)
 
 
 async def global_adapter(session: AsyncSession, organisation: Organization) -> Any:
@@ -270,7 +305,7 @@ async def search_run_memories(
                     return []
                 adapter = await global_adapter(session, organisation)
             else:
-                adapter = await project_adapter(session, project.id, project.slug, org_slug)
+                adapter = await project_adapter(session, project, org_slug)
             return list(await asyncio.wait_for(adapter.search(memory["namespace"], query, k), timeout_s))
         except Exception:  # a memory that fails or is slow contributes nothing (ADR 0007)
             return []

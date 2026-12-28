@@ -66,6 +66,28 @@ def cosine(a: dict[str, float], b: dict[str, float]) -> float:
 @activity.defn(name="triage_finding")
 async def triage_finding(payload: dict[str, Any]) -> dict[str, Any]:
     """Deduplicate, rank, create the linked work item and write the fact to memory."""
+    outcome = await _triage(payload)
+    if outcome.get("status") == "created" and outcome.get("agent_ready"):
+        await _name_the_interpreter(outcome)
+    return outcome
+
+
+async def _name_the_interpreter(outcome: dict[str, Any]) -> None:
+    """The name `FindingsTriage` starts the work item's interpreter under: built here, where the database
+    is, stored on the work item and returned (S112-03). The workflow stores nothing."""
+    from tranibor_api.temporal import interpreter_of
+
+    async with db() as session:
+        item = await session.get(WorkItem, outcome["work_item_id"])
+        project = await session.get(Project, item.project_id) if item is not None else None
+        if item is None or project is None:
+            return
+        outcome["workflow_id"] = await interpreter_of(item, project)
+        outcome["org_id"] = project.org_id
+        item.temporal_wf_id = outcome["workflow_id"]
+
+
+async def _triage(payload: dict[str, Any]) -> dict[str, Any]:
     async with db() as session:
         row = await session.get(Finding, payload["finding_id"])
         if row is None:

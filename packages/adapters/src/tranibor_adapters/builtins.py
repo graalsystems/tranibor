@@ -802,6 +802,7 @@ def _register_memory_and_gateways() -> None:
             cfg.get("base_url", _env("TRANIBOR_MEMORY_URL", "http://ecphoria.choregos-memory:8432")),
             token=cfg.get("token", _env("TRANIBOR_MEMORY_TOKEN", "")),
             tenant=cfg.get("tenant"),
+            project_tenant=cfg.get("project_tenant"),
             read_timeout_ms=int(
                 cfg.get(
                     "read_timeout_ms", _env("TRANIBOR_MEMORY_READ_TIMEOUT_MS", str(DEFAULT_READ_TIMEOUT_MS))

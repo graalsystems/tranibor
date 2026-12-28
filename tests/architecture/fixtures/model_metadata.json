@@ -17644,6 +17644,13 @@
     "type": "String(length=64)"
    },
    {
+    "default": "<function _own_memory_tenant>",
+    "name": "memory_tenant",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=200)"
+   },
+   {
     "default": null,
     "name": "name",
     "nullable": false,

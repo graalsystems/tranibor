@@ -110,7 +110,7 @@ async def spawn_children(payload: dict[str, Any]) -> dict[str, Any]:
     from tranibor_api.schemas.tickets import WorkItemCreate
     from tranibor_api.services.initiator import initiator
     from tranibor_api.services.tickets import create_work_item
-    from tranibor_api.temporal import interpreter_id
+    from tranibor_api.temporal import in_former_format, interpreter_id, interpreter_of
 
     spec = SpawnSpec.model_validate(payload["spawn"])
     to_start: list[dict[str, Any]] = []
@@ -181,9 +181,12 @@ async def spawn_children(payload: dict[str, Any]) -> dict[str, Any]:
                 }
                 logger.info("child opened", project=bundle.slug, work_item=parent.tracker_key, key=key)
             if child.closed_at is None:
+                workflow_id = child.temporal_wf_id or interpreter_id(bundle.org_slug, bundle.slug, key)
+                if in_former_format(workflow_id):
+                    workflow_id = await interpreter_of(child, bundle.project, bundle.org_slug)
                 to_start.append(
                     {
-                        "id": interpreter_id(bundle.slug, key),
+                        "id": workflow_id,
                         "input": {
                             "project_id": bundle.project.id,
                             "project_slug": bundle.slug,
@@ -192,7 +195,7 @@ async def spawn_children(payload: dict[str, Any]) -> dict[str, Any]:
                         },
                     }
                 )
-                child.temporal_wf_id = interpreter_id(bundle.slug, key)
+                child.temporal_wf_id = workflow_id
     # Started after the commit: a child's interpreter reads its work item at once. Same identifier
     # every time, so a retried activity finds the interpreter already running.
     for start in to_start:

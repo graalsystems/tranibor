@@ -102,7 +102,7 @@ async def test_a_github_project_files_the_issue_then_the_work_item(
     assert body["url"] == f"https://fake.tracker/{key}"
     # The person, not the platform's tracker account that files the issue (#1179).
     assert body["reporter"] == "admin@northwind.dev"
-    assert interpreter_id("billing-api", key) in get_temporal().started  # type: ignore[attr-defined]
+    assert interpreter_id("northwind", "billing-api", key) in get_temporal().started  # type: ignore[attr-defined]
 
 
 async def test_refused_fields_leave_no_issue(

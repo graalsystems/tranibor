@@ -987,7 +987,7 @@ async def reconcile_tracker(payload: dict[str, Any]) -> dict[str, Any]:
     moved back to work) starts its new pass (C1), once: the pass is claimed in the database, so the
     next pass finds it running.
     """
-    from tranibor_api.temporal import interpreter_id
+    from tranibor_api.temporal import interpreter_of
 
     from ..train_client import start_workflow_once
 
@@ -1067,13 +1067,21 @@ async def reconcile_tracker(payload: dict[str, Any]) -> dict[str, Any]:
                 skipped.append(key)
                 continue
             elif item.closed_at is not None:
-                if await _restart_if_back(session, bundle, item, interpreter_id(bundle.slug, key)):
+                if await _restart_if_back(session, bundle, item):
                     reopened.append(key)
                 continue
             state = (await work_item_workflow(session, item)).states.get(item.state)
             if item.paused or item.closed_at is not None or (state is not None and state.terminal):
                 continue
-            workflow_id = interpreter_id(bundle.slug, key)
+            # Held with no workflow: a person's gesture starts it (ADR 0201 §7), whatever lists it.
+            if item.start_held and item.temporal_wf_id is None:
+                skipped.append(key)
+                continue
+            stored = item.temporal_wf_id
+            workflow_id = await interpreter_of(item, bundle.project, bundle.org_slug)
+            if stored and item.temporal_wf_id is None:  # it stored another organisation's name
+                skipped.append(key)
+                continue
             with organisation_scope(bundle.project.org_id):
                 fresh = await start_workflow_once(
                     "WorkflowInterpreter",
@@ -1129,7 +1137,7 @@ async def _space_is_idle(session: Any, bundle: Any) -> bool:
     return open_item is None
 
 
-async def _restart_if_back(session: Any, bundle: Any, item: WorkItem, workflow_id: str) -> bool:
+async def _restart_if_back(session: Any, bundle: Any, item: WorkItem) -> bool:
     """An ended work item among the candidates: its ticket is read again, and if it came back after the
     end (`came_back_since`), the pass is claimed and its interpreter started on the same id (C1)."""
     from ..train_client import restart_interpreter
@@ -1147,6 +1155,9 @@ async def _restart_if_back(session: Any, bundle: Any, item: WorkItem, workflow_i
     )
     if recurrence is None:
         return False
+    from tranibor_api.temporal import interpreter_of
+
+    workflow_id = await interpreter_of(item, bundle.project, bundle.org_slug)
     with organisation_scope(bundle.project.org_id):
         await restart_interpreter(workflow_id, restart_payload(bundle.project, item))
     item.temporal_wf_id = workflow_id

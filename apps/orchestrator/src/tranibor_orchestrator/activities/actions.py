@@ -441,7 +441,7 @@ async def _waiting_interpreter(session: Any, action: Action, project: Project) -
     """The interpreter whose TRANSITION proposed the action (S20-05), or whose step ended waiting for this
     tool's action (ADR 0251 §3), or nothing: the one the proposal recorded (it is the one waiting), else
     the work item's."""
-    from tranibor_api.temporal import interpreter_id
+    from tranibor_api.temporal import interpreter_of
 
     if action.work_item_id is None or (
         action.origin != ActionOrigin.TRANSITION.value and not await awaited_by_its_run(session, action)
@@ -451,7 +451,7 @@ async def _waiting_interpreter(session: Any, action: Action, project: Project) -
     if recorded:
         return str(recorded)
     item = await session.get(WorkItem, action.work_item_id)
-    return interpreter_id(project.slug, item.tracker_key) if item is not None else None
+    return await interpreter_of(item, project) if item is not None else None
 
 
 async def _notify(workflow_id: str, action_id: str, status: str) -> None:

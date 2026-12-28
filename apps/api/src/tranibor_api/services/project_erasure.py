@@ -44,8 +44,14 @@ from ..schemas import ProjectErasure
 from ..secret_store import FakeSecretStore, get_secret_store
 from ..temporal import (
     findings_id,
+    former_findings_id,
+    former_interpreter_id,
+    former_provisioning_id,
     get_temporal,
+    in_former_format,
     interpreter_id,
+    may_use,
+    organisation_slug_of,
     provisioning_id,
     session_pod_id,
     stop_memory_ingestion,
@@ -83,13 +89,13 @@ async def stop_what_runs(session: AsyncSession, project: Project) -> None:
     """Cancels every workflow of the project Temporal may still run. One that ended or that Temporal no longer
     knows is not an error: the erasure goes on, and nothing it would write has a row left to land on. A
     space's erasure calls it too (`space_erasure`, ADR 0348 §10)."""
-    keys = (
+    items = (
         await session.execute(
-            select(WorkItem.tracker_key).where(
+            select(WorkItem.tracker_key, WorkItem.temporal_wf_id).where(
                 WorkItem.project_id == project.id, WorkItem.closed_at.is_(None)
             )
         )
-    ).scalars()
+    ).all()
     sessions = (
         await session.execute(
             select(AgentSessionRecord.id).where(
@@ -97,12 +103,25 @@ async def stop_what_runs(session: AsyncSession, project: Project) -> None:
             )
         )
     ).scalars()
+    org = await organisation_slug_of(project)
+    #: ours by construction: the names that carry the organisation, and a session's
     ids = [
-        *(interpreter_id(project.slug, key) for key in keys),
+        *(interpreter_id(org, project.slug, key) for key, _ in items),
         *(session_pod_id(sid) for sid in sessions),
-        findings_id(project.slug),
-        provisioning_id(project.slug),
+        findings_id(org, project.slug),
+        provisioning_id(org, project.slug),
     ]
+    ids += [stored for _, stored in items if stored and not in_former_format(stored) and stored not in ids]
+    #: names without the organisation: each one cancelled only once its workflow said it is this project's
+    former = {former_interpreter_id(project.slug, key) for key, _ in items}
+    former |= {stored for _, stored in items if stored and in_former_format(stored)}
+    former |= {former_findings_id(project.slug), former_provisioning_id(project.slug)}
+    for workflow_id in sorted(former):
+        try:
+            if await may_use(workflow_id, project):
+                ids.append(workflow_id)
+        except Exception as exc:  # Temporal away: nobody can tell whose it is, so it is left alone
+            log.warning("project.erase.not_cancelled", workflow=workflow_id, reason=str(exc)[:200])
     temporal = get_temporal()
     for workflow_id in ids:
         try:

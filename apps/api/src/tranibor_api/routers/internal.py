@@ -44,6 +44,7 @@ from tranibor_core.run_closure import run_is_closed
 from tranibor_core.run_journal import platform_written
 from tranibor_core.subscription_stop import disowned
 from tranibor_core.subscription_usage import PLAN_USAGE_EVENT
+from tranibor_core.temporal_connection import organisation_scope
 from tranibor_core.workspace import is_read_only_scope
 
 from ..catalogue import call as call_catalogue_tool
@@ -146,7 +147,14 @@ from ..services.scope_grants import SCOPE_CHANGE_KIND, merge_scope_change, open_
 from ..services.tickets import outputs_to_store
 from ..services.tool_call_cap import take_tool_call_slot
 from ..services.web_caller import WebCaller
-from ..temporal import get_temporal, interpreter_id
+from ..temporal import (
+    findings_id,
+    former_findings_id,
+    get_temporal,
+    interpreter_of,
+    organisation_slug_of,
+    workflow_of_project,
+)
 
 router = APIRouter(tags=["internal"], prefix="/internal")
 logger = get_logger("choregos.internal")
@@ -520,22 +528,30 @@ async def post_finding(id: str, body: Finding, session: Db, claims: OpenRunAuth)
         severity=row.severity,
         title=row.title,
     )
-    await get_temporal().signal(
-        f"findings-{project.slug}",
-        "finding",
-        {
-            "finding_id": row.id,
-            "project_slug": project.slug,
-            "origin_work_item_key": item.tracker_key,
-            "origin_run_id": run.id,
-            "title": body.title,
-            "type": str(body.type),
-            "severity": str(body.severity),
-            "evidence": body.evidence,
-            "suggested_fix": body.suggested_fix,
-            "estimate": str(body.estimate) if body.estimate else None,
-        },
+    triage = await workflow_of_project(
+        findings_id(await organisation_slug_of(project), project.slug),
+        former_findings_id(project.slug),
+        project,
     )
+    with organisation_scope(project.org_id):
+        await get_temporal().signal_or_start(
+            "FindingsTriage",
+            triage,
+            "finding",
+            {
+                "finding_id": row.id,
+                "project_slug": project.slug,
+                "origin_work_item_key": item.tracker_key,
+                "origin_run_id": run.id,
+                "title": body.title,
+                "type": str(body.type),
+                "severity": str(body.severity),
+                "evidence": body.evidence,
+                "suggested_fix": body.suggested_fix,
+                "estimate": str(body.estimate) if body.estimate else None,
+            },
+            {"project_slug": project.slug},
+        )
     return FindingAck(accepted=True, finding_id=row.id, remaining=max(0, cap - len(existing) - 1))
 
 
@@ -649,7 +665,7 @@ async def post_question(id: str, body: QuestionIn, session: Db, claims: OpenRunA
         question=body.text,
     )
     await get_temporal().signal(
-        interpreter_id(project.slug, item.tracker_key),
+        await interpreter_of(item, project),
         "question_asked",
         {"run_id": run.id, "request_id": request_row.id, "text": body.text, "options": body.options},
     )

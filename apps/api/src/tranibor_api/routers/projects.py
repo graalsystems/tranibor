@@ -82,7 +82,12 @@ from ..services.project_erasure import erase_project
 from ..services.projects import config_revision
 from ..services.spaces import ensure_for_membership, listed
 from ..services.unserved_config import refuse_unserved
-from ..temporal import get_temporal, provisioning_id
+from ..temporal import (
+    former_provisioning_id,
+    get_temporal,
+    provisioning_id,
+    workflow_of_project,
+)
 
 router = APIRouter(tags=["projects"])
 
@@ -784,7 +789,9 @@ async def provision(ctx: ProjectCtx, body: ProvisionRequest, session: Db) -> Pro
     ctx.require(Permission.PROJECT_WRITE)
     if _nothing_to_provision(ctx.project):
         return await _activate_without_steps(ctx, session, dry_run=body.dry_run)
-    workflow_id = provisioning_id(ctx.slug)
+    workflow_id = await workflow_of_project(
+        provisioning_id(ctx.org_slug, ctx.slug), former_provisioning_id(ctx.slug), ctx.project
+    )
     payload = {
         "project_id": ctx.id,
         "project_slug": ctx.slug,
