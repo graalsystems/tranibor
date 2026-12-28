@@ -30,7 +30,7 @@ PRICED = {"input_cost_per_1k": 0.001, "output_cost_per_1k": 0.002}
 async def _org_id() -> str:
     from tranibor_api.db.models import Organization
 
-    async with session_scope() as session:
+    async with session_scope(orgs="*") as session:
         found = await session.execute(select(Organization.id).where(Organization.slug == "northwind"))
         return found.scalar_one()
 
@@ -39,7 +39,7 @@ async def _entry(name: str = "acme/large", **fields: Any) -> str:
     fields.setdefault("enabled", False)
     fields.setdefault("gateway_facts", dict(PRICED))
     org_id = await _org_id()
-    async with session_scope() as session:
+    async with session_scope(orgs="*") as session:
         row = ModelCatalogueRow(org_id=org_id, model_name=name, source="manual", **fields)
         session.add(row)
         await session.flush()
@@ -56,7 +56,7 @@ async def _all(model: type[Any]) -> list[Any]:
 
 
 async def _audit() -> list[tuple[str, dict[str, Any]]]:
-    async with session_scope() as session:
+    async with session_scope(orgs="*") as session:
         rows = (
             await session.execute(
                 select(AuditLog).where(AuditLog.action.like("model%")).order_by(AuditLog.ts)
@@ -151,7 +151,7 @@ async def test_a_member_s_space_is_not_asked_for(
     client: AsyncClient, admin: str, project: dict[str, Any]
 ) -> None:
     entry = await _entry()
-    async with session_scope() as session:
+    async with session_scope(orgs="*") as session:
         slug = (
             await session.execute(select(Project.slug).where(Project.kind == spaces.PERSONAL))
         ).scalar_one()
@@ -202,7 +202,7 @@ async def test_the_library_and_the_request_route_say_the_same_of_a_broken_provid
     if broken is not None:
         org_id = await _org_id()
         fields = {"enabled": True, "test_status": "ok", "key_version": 1, "ciphertext": b"x", **broken}
-        async with session_scope() as session:
+        async with session_scope(orgs="*") as session:
             session.add(
                 ModelProviderRow(
                     org_id=org_id, name="vendor", kind="openrouter", served_through=served, **fields
