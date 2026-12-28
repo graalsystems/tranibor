@@ -669,9 +669,10 @@ async def test_a_write_written_by_name_keeps_the_instance_it_was_proposed_for(
     assert _tokens(vendor) == []
 
 
-async def test_a_name_only_a_result_gives_is_resolved_at_the_delivery(
+async def test_a_name_only_a_result_gives_is_refused_when_it_is_proposed(
     client: AsyncClient, project: dict[str, Any], vendor: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """No instance could be named, so nobody could read which account they approve (`action_gate.target`)."""
     await _declare(client, monkeypatch, "news")
     await as_user(client, ADMIN)
     call = {"connector": "news", "operation": "search_news", "arguments": {}}
@@ -680,6 +681,9 @@ async def test_a_name_only_a_result_gives_is_resolved_at_the_delivery(
     proposed = await client.post(
         f"/api/v1/projects/{project['id']}/actions", json={"kind": "x.y", "title": "T", "effects": effects}
     )
-    assert proposed.status_code == 201, proposed.text
-    first, second = proposed.json()["effects"]
-    assert first["instance"] == (await _connector("news")).id and "instance" not in second
+    assert proposed.status_code == 422 and "never taken from a result" in proposed.text, proposed.text
+    alone = await client.post(
+        f"/api/v1/projects/{project['id']}/actions",
+        json={"kind": "x.y", "title": "T", "effects": effects[:1]},
+    )
+    assert alone.json()["effects"][0]["instance"] == (await _connector("news")).id
