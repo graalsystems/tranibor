@@ -215,13 +215,15 @@ async def with_scope_names(
 
 async def pending_counts(session: AsyncSession, records: list[AgentSessionRecord]) -> dict[str, int]:
     """`{conversation id: proposals waiting for Confirm or Cancel}`."""
+    from .conversation_actions import awaits_the_person
+
     if not records:
         return {}
     rows = await session.execute(
         select(ConversationAction.conversation_id, func.count())
         .where(
             ConversationAction.conversation_id.in_([r.id for r in records]),
-            ConversationAction.status == "proposed",
+            awaits_the_person(),
         )
         .group_by(ConversationAction.conversation_id)
     )

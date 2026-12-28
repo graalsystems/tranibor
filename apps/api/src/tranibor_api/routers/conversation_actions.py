@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """The writes an assistant proposed in a conversation (S63-10, ADR 0139 point 5): the person decides.
 
-Only the conversation's owner lists, confirms or refuses (anyone else is answered 404). Confirming executes
-the action through the broker with the person's identity; the source stays the judge of the right to write."""
+Only the conversation's owner lists, confirms, refuses or proposes again an expired one (anyone else is
+answered 404). Confirming executes the action through the broker with the person's identity; the source stays
+the judge of the right to write."""
 
 from __future__ import annotations
 
@@ -48,7 +49,8 @@ async def _mine(session: AsyncSession, principal: Me, conversation_id: str) -> A
 async def list_actions(conversation_id: str, session: Db, principal: Me) -> ConversationActionList:
     record = await _mine(session, principal, conversation_id)
     rows = await service.actions_of(session, record.id)
-    return ConversationActionList(items=[service.to_dto(a) for a in rows])
+    renewals = service.renewals(record, rows)
+    return ConversationActionList(items=[service.to_dto(a, renewals.get(a.id)) for a in rows])
 
 
 @router.post(
@@ -69,6 +71,22 @@ async def confirm_action(
     # Leaving the audience cuts what the assistant may do for the person, a write included.
     await require_audience(session, principal, record)
     return service.to_dto(await service.confirm(session, record, action_id, principal, body))
+
+
+@router.post(
+    "/me/conversations/{conversation_id}/actions/{action_id}/propose-again",
+    response_model=ConversationAction,
+    operation_id="proposeMyConversationActionAgain",
+)
+async def propose_action_again(
+    conversation_id: str, action_id: str, session: Db, principal: Me, settings: Config
+) -> ConversationAction:
+    require_person_session(
+        principal, "proposing a write again", settings=settings, legacy=CONVERSATION_ACTIONS
+    )
+    record = await _mine(session, principal, conversation_id)
+    await require_audience(session, principal, record)
+    return service.to_dto(await service.propose_again(session, record, action_id, principal))
 
 
 @router.post(

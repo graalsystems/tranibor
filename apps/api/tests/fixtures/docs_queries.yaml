@@ -1,0 +1,74 @@
+# SPDX-License-Identifier: Apache-2.0
+# What a model sent to `docs_search` for questions asked in ten languages, and the pages that answer (S63-182).
+# The questions were written by one model from the pages, translated by another, and the queries by models that saw
+# only the question and the tool's description, on 2026-12-26 and 27. `asked_in` is the question's language; the
+# question itself is not kept (the repository is in English).
+queries:
+  - { asked_in: "fr", query: "GitHub issue label trigger intake work item not starting", pages: [use/work-items, get-started, integrate/triggers, host/runbooks] }
+  - { asked_in: "es", query: "label on GitHub issue not starting workflow trigger routing", pages: [use/work-items, get-started, integrate/triggers, host/runbooks] }
+  - { asked_in: "en", query: "pending decisions inbox approvals waiting queue notifications", pages: [use/decisions, use/work-items, use/terminal, concepts] }
+  - { asked_in: "pt", query: "pending decisions waiting for me inbox approvals", pages: [use/decisions, use/work-items, use/terminal, concepts] }
+  - { asked_in: "fr", query: "agent question answer reply pending decision comment", pages: [use/decisions] }
+  - { asked_in: "de", query: "answer agent question reply work item blocked", pages: [use/decisions] }
+  - { asked_in: "en", query: "delegate approval reassign decision absence substitute approver", pages: [use/decisions] }
+  - { asked_in: "nl", query: "delegate approvals out of office reassign decision", pages: [use/decisions] }
+  - { asked_in: "fr", query: "memory forget delete personal facts assistant remembered", pages: [use/assistants] }
+  - { asked_in: "it", query: "delete memory facts about me forget assistant", pages: [use/assistants] }
+  - { asked_in: "en", query: "share artifact report permissions visibility colleague", pages: [use/assistants, use/work-items] }
+  - { asked_in: "pl", query: "share artifact report with colleague permissions", pages: [use/assistants, use/work-items] }
+  - { asked_in: "fr", query: "scheduled automation weekly recurring summary digest cron", pages: [use/automations, use/assistants, use/my-space] }
+  - { asked_in: "ar", query: "scheduled automation weekly summary recurring report", pages: [use/automations, use/assistants, use/my-space] }
+  - { asked_in: "en", query: "budget quota limit exceeded monthly spend blocked", pages: [use/my-space, use/assistants] }
+  - { asked_in: "ja", query: "budget limit reached cannot start new work quota", pages: [use/my-space, use/assistants] }
+  - { asked_in: "fr", query: "conversation privacy admin access visibility audit", pages: [use/my-space, use/automations] }
+  - { asked_in: "es", query: "administrator visibility of conversations privacy", pages: [use/my-space, use/automations] }
+  - { asked_in: "en", query: "offboarding leaver user deletion chats files retention", pages: [use/my-space, use/work-items] }
+  - { asked_in: "pt", query: "member offboarding conversations files retention deletion", pages: [use/my-space, use/work-items] }
+  - { asked_in: "fr", query: "budget exhausted blocked work item resume raise limit", pages: [use/budgets-and-policies, use/work-items, use/decisions, use/terminal] }
+  - { asked_in: "de", query: "budget exhausted work item stopped resume restart", pages: [use/budgets-and-policies, use/work-items, use/decisions, use/terminal] }
+  - { asked_in: "en", query: "CLI command line terminal install login commands", pages: [use/terminal, cli/install, cli/reference] }
+  - { asked_in: "nl", query: "CLI command line terminal usage", pages: [use/terminal, cli/install, cli/reference] }
+  - { asked_in: "fr", query: "MCP server connect Claude Desktop client token tickets", pages: [integrate/mcp] }
+  - { asked_in: "it", query: "connect Claude Desktop MCP server work items token", pages: [integrate/mcp] }
+  - { asked_in: "en", query: "handoff takeover local coding agent stuck work item", pages: [use/code] }
+  - { asked_in: "pl", query: "take over work item handoff local coding tool", pages: [use/code] }
+  - { asked_in: "fr", query: "add project member role approver invite team permissions", pages: [use/projects-and-members, use/decisions, concepts] }
+  - { asked_in: "ar", query: "add team member invite role approver permissions", pages: [use/projects-and-members, use/decisions, concepts] }
+  - { asked_in: "en", query: "project readiness missing setup checklist troubleshooting not running", pages: [use/projects-and-members, get-started] }
+  - { asked_in: "ja", query: "project readiness checklist missing setup nothing running", pages: [use/projects-and-members, get-started] }
+  - { asked_in: "fr", query: "auto-approve low risk changes gate policy skip human", pages: [use/workflows, reference/workflow-yaml] }
+  - { asked_in: "es", query: "auto approve low risk small changes gate policy", pages: [use/workflows, reference/workflow-yaml] }
+  - { asked_in: "en", query: "Slack notifications channel alert pending decision webhook", pages: [use/connectors] }
+  - { asked_in: "pt", query: "Slack notifications work item needs attention", pages: [use/connectors] }
+  - { asked_in: "fr", query: "Confluence knowledge source connector index wiki agents", pages: [use/knowledge] }
+  - { asked_in: "de", query: "Confluence knowledge source connector agents", pages: [use/knowledge] }
+  - { asked_in: "en", query: "webhook trigger create work item monitoring alert intake API", pages: [integrate/triggers] }
+  - { asked_in: "nl", query: "webhook trigger create work item from monitoring alert", pages: [integrate/triggers] }
+  - { asked_in: "fr", query: "limit changed files diff size guardrail policy agent", pages: [use/budgets-and-policies, reference/workflow-yaml] }
+  - { asked_in: "it", query: "limit number of changed files diff size guardrail", pages: [use/budgets-and-policies, reference/workflow-yaml] }
+  - { asked_in: "en", query: "agent network egress allowlist blocked internal API sandbox", pages: [build/tools, use/connectors, use/budgets-and-policies] }
+  - { asked_in: "pl", query: "agent network egress denied allowlist internal API", pages: [build/tools, use/connectors, use/budgets-and-policies] }
+  - { asked_in: "fr", query: "MCP server tools not visible agent grant allow troubleshooting", pages: [build/tools, use/connectors] }
+  - { asked_in: "ar", query: "MCP server tools not visible to agent", pages: [build/tools, use/connectors] }
+  - { asked_in: "en", query: "LangGraph custom python agent workflow step A2A external", pages: [build/code-agents, build/agents] }
+  - { asked_in: "ja", query: "run existing LangGraph agent as workflow step A2A external", pages: [build/code-agents, build/agents] }
+  - { asked_in: "fr", query: "skills procedure instructions teach agent release notes plugin", pages: [build/skills, build/plugins] }
+  - { asked_in: "es", query: "skill custom instructions release notes format agent", pages: [build/skills, build/plugins] }
+  - { asked_in: "en", query: "API start workflow external application A2A result callback", pages: [integrate/a2a, integrate/rest] }
+  - { asked_in: "pt", query: "external system start workflow get result API A2A callback", pages: [integrate/a2a, integrate/rest] }
+  - { asked_in: "fr", query: "embed assistant chat widget intranet website integration API", pages: [integrate/assistants] }
+  - { asked_in: "de", query: "embed chat assistant widget intranet", pages: [integrate/assistants] }
+  - { asked_in: "en", query: "test agent dry run sandbox evaluation try before publish", pages: [build/agents-at-work, reference/agents-at-work] }
+  - { asked_in: "nl", query: "test agent before production dry run evaluation", pages: [build/agents-at-work, reference/agents-at-work] }
+  - { asked_in: "fr", query: "sizing cluster capacity resources concurrent agents hosting requirements", pages: [host/sizing] }
+  - { asked_in: "it", query: "cluster sizing capacity concurrent agents resources", pages: [host/sizing] }
+  - { asked_in: "en", query: "login redirect loop OIDC SSO install troubleshooting cookie", pages: [host/install] }
+  - { asked_in: "pl", query: "login redirect loop after installation OIDC self-hosting", pages: [host/install] }
+  - { asked_in: "fr", query: "backup restore disaster recovery database storage keys", pages: [host/backups, host/sizing] }
+  - { asked_in: "ar", query: "backup restore disaster recovery self-hosting", pages: [host/backups, host/sizing] }
+  - { asked_in: "en", query: "upgrade new version rollback migration Helm hosting", pages: [host/upgrades] }
+  - { asked_in: "ja", query: "upgrade rollback new version self-hosted", pages: [host/upgrades] }
+  - { asked_in: "fr", query: "SSO users no permissions roles group mapping OIDC claims", pages: [host/identity] }
+  - { asked_in: "es", query: "signed in users no permissions roles groups OIDC mapping", pages: [host/identity] }
+  - { asked_in: "en", query: "local install laptop docker compose quickstart without Kubernetes", pages: [get-started, host, cli/reference, build/a-trade-end-to-end] }
+  - { asked_in: "pt", query: "local install try on laptop without kubernetes docker compose", pages: [get-started, host, cli/reference, build/a-trade-end-to-end] }

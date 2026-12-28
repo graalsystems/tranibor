@@ -45,6 +45,7 @@ from ..schemas.agent_sessions import (
 from ..services import turn_drain
 from ..services.ask_sources import is_house, person_sources
 from ..services.assistant_conversations import conversation_budget, extend_conversation, require_audience
+from ..services.conversation_actions import awaits_the_person
 from ..services.conversation_assistant import with_assistant
 from ..services.conversation_feedback import feedback_dto, give_feedback
 from ..services.conversation_follow import append_notes
@@ -122,7 +123,7 @@ async def list_my_conversations(
     if needs_ok is not None:
         waiting = exists().where(
             ConversationAction.conversation_id == AgentSessionRecord.id,
-            ConversationAction.status == "proposed",
+            awaits_the_person(),
         )
         wanted.append(waiting if needs_ok else ~waiting)
     last_active = func.coalesce(AgentSessionRecord.last_activity_at, AgentSessionRecord.created_at)

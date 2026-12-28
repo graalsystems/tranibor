@@ -5438,7 +5438,9 @@ paths:
         Remove a person's membership of the organisation — or of the single project named by
         `project`. With `everywhere`, a person leaves: their role in the organisation and in each of its
         projects goes, and every browser session they have is ended, in one transaction (its `org_admin`
-        only). The organisation's last administrator cannot be removed (409).
+        only). The organisation's last administrator cannot be removed (409). When their last membership of the
+        organisation goes, so do their API tokens: all of them, or, for a person still in another
+        organisation, those tied to this one (a project's token, an external agent's credential).
       parameters:
         - { name: project, in: query, required: false, schema: { type: string } }
         - { name: everywhere, in: query, required: false, schema: { type: boolean, default: false }, description: "every membership of the organisation and its projects, and the sessions; not with `project` (422)" }
@@ -6695,7 +6697,6 @@ paths:
         - { $ref: "#/components/parameters/Cursor" }
         - { $ref: "#/components/parameters/Limit" }
         - { name: scope_kind, in: query, required: false, schema: { type: string, enum: [organisation, project, work_item] }, description: "Only the discussions about everything, a project or a work item (ADR 0230)." }
-        - { name: scope_ref, in: query, required: false, schema: { type: string, maxLength: 255 }, description: "Only those about this project (id, slug or `org:slug`) or work item (id or key), looked up among the caller's organisations; with `scope_kind`. A key present in two of them is refused (404)." }
         - { name: scope_ref, in: query, required: false, schema: { type: string, maxLength: 255 }, description: "Only those about this project (id, slug or `org:slug`) or work item (id, key or `org:KEY`), looked up among the caller's organisations; with `scope_kind`. A bare key present in two of them is refused (404): name the organisation as `org:KEY`." }
         - { name: q, in: query, required: false, schema: { type: string, maxLength: 200 }, description: "S63-55: words of the title, of the person's questions or of the answers (never of a tool's result); every word must be found, a word also matches by its beginning." }
         - { name: pinned, in: query, required: false, schema: { type: boolean }, description: "S63-55: only the pinned ones (true) or only the others (false)." }
@@ -7063,7 +7064,7 @@ paths:
       tags: [agents]
       operationId: refuseMyConversationAction
       description: >-
-        Refuses a proposed write or launch; nothing reaches the source. Only the conversation's owner (404 otherwise).
+        Refuses a proposed write or launch, or dismisses an expired one; nothing reaches the source. Only the conversation's owner (404 otherwise).
         The body is optional so that callers written before it keep working; a client that asks the person
         sends the reason (ADR 0154 §7), which is kept on the action as `refusal_reason` and in the audit record.
       requestBody:
@@ -7071,6 +7072,25 @@ paths:
         content: { application/json: { schema: { $ref: "#/components/schemas/ConversationActionRefusal" } } }
       responses:
         "200": { description: The action, refused, content: { application/json: { schema: { $ref: "#/components/schemas/ConversationAction" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /me/conversations/{conversation_id}/actions/{action_id}/propose-again:
+    parameters:
+      - { name: conversation_id, in: path, required: true, schema: { type: string } }
+      - { name: action_id, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [agents]
+      operationId: proposeMyConversationActionAgain
+      description: >-
+        Proposes an expired action again, as it was (S102-30): a new `proposed` action with its own time, the
+        old one `replaced`. No model is called and nothing is executed; the new one is confirmed or refused
+        like any other. The person's own session and conversation only (404 otherwise). 409 with a `code`:
+        `action_<status>` (not expired), `action_superseded` (a later proposal took its place) or
+        `action_ask_again` (what it showed may have changed: ask the assistant).
+      responses:
+        "200": { description: The new proposal, content: { application/json: { schema: { $ref: "#/components/schemas/ConversationAction" } } } }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
@@ -19246,6 +19266,8 @@ components:
         preview: { anyOf: [{ $ref: "#/components/schemas/ActionPreview" }, { type: "null" }], description: "The proposal in plain words, built by the server from the stored proposal (S63-63): never a tool name nor JSON." }
         receipt: { anyOf: [{ $ref: "#/components/schemas/ActionReceipt" }, { type: "null" }], description: "What was done, once the action is executed (S63-63)." }
         created_at: { type: string, format: date-time }
+        expires_at: { type: [string, "null"], format: date-time, description: "Until when the proposal can be confirmed; past it, `status` reads `expired`. Null once decided (S102-30)." }
+        renewal: { type: [string, "null"], enum: [available, ask_again, null], description: "In the list, for an expired proposal no later one replaced: `available`, `propose-again` takes it; `ask_again`, only the assistant can propose it, what it showed may have changed. Null otherwise (S102-30)." }
         tainted_restricted: { type: boolean, default: false, description: "Proposed after the discussion read restricted content (ADR 0238, S63-72): show the mark in the person's language. `summary` keeps its English mark." }
     Phrase:
       type: object
@@ -21442,10 +21464,10 @@ components:
       required: [id, scope, subject, period, period_key, threshold, spent_usd, budget_usd, status]
       properties:
         id: { type: string }
-        scope: { type: string, enum: [project, agent] }
-        subject: { type: string, description: the project's or the agent's slug }
-        period: { type: string, description: day }
-        period_key: { type: string, description: the day, YYYY-MM-DD }
+        scope: { type: string, enum: [project, agent, installation] }
+        subject: { type: string, description: "the project's, the agent's or the assistant's slug" }
+        period: { type: string, description: day or month }
+        period_key: { type: string, description: "the day, YYYY-MM-DD, or the month, YYYY-MM" }
         threshold: { type: integer, description: "the share of the budget crossed, in percent" }
         spent_usd: { type: number }
         budget_usd: { type: number }
@@ -21456,7 +21478,7 @@ components:
         can_acknowledge:
           type: boolean
           default: false
-          description: "whether the person reading may acknowledge it: a project owner or above, on the alert's project for a project alert, on the organisation for an agent alert"
+          description: "whether the person reading may acknowledge it: a project owner or above, on the alert's project for a project alert, on the organisation for an agent alert; for an assistant's (`installation`), who manages that assistant, the only ones who read it"
     KnowledgeDocumentPage:
       type: object
       required: [items, meta]

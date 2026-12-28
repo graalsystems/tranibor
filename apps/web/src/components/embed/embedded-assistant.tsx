@@ -323,6 +323,11 @@ export function EmbeddedAssistant({
           status: done.status,
         });
       } catch (error) {
+        if (error instanceof ApiError && error.problem.code === "action_expired") {
+          setActions((list) => list.map((a) => (a.id === action.id ? { ...a, status: "expired" } : a)));
+          setProblem(t("proposal.expiredAsk"));
+          return;
+        }
         setProblem(
           error instanceof Error
             ? error.message

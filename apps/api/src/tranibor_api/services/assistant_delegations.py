@@ -85,7 +85,7 @@ from .assistant_access import holds
 from .assistant_conversations import audience_installation
 from .assistant_erasure import USER_ERASERS
 from .assistant_memory import subjects_in
-from .connected_accounts import CONNECTED, connect_url
+from .connected_accounts import CONNECTED, connect_url, state_of
 from .identity_exchange import (
     SERVICE,
     USER_CONSENT,
@@ -556,7 +556,7 @@ async def _require_bound_and_connected(
                 )
             )
         ).scalar_one_or_none()
-        if account is None:
+        if account is None or state_of(account) != CONNECTED:
             url = connect_url(organisation.slug, connector)
             raise conflict(
                 f"connect your `{connector}` account first: open {url}",

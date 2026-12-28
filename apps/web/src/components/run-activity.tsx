@@ -47,7 +47,8 @@ const TONS: Record<CallStatus, Tone> = {
   completed: "succeeded",
   failed: "failed",
 };
-const LIBELLES: Record<CallStatus, MessageKey> = {
+/** A tool call's status, in words. */
+export const CALL_STATUS: Record<CallStatus, MessageKey> = {
   pending: "partsB.runActivity.status.pending",
   in_progress: "partsB.runActivity.status.running",
   completed: "partsB.runActivity.status.done",
@@ -170,7 +171,7 @@ function Row({ call }: { call: ToolCall }) {
         </span>
       </TD>
       <TD>
-        <Badge tone={TONS[call.status]}>{t(LIBELLES[call.status])}</Badge>
+        <Badge tone={TONS[call.status]}>{t(CALL_STATUS[call.status])}</Badge>
       </TD>
       <TD
         align="right"

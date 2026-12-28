@@ -21,7 +21,7 @@ conformance checks on it, ship it as an image and use it in a workflow step.
 - Python 3.12 (the SDK supports 3.12 only);
 - the version of your instance, which your operator knows (the chart's version is the product's): the
   SDK, the runner image and the contracts move together, so take the same version for all three;
-- an operator who can add an image to the platform (step 4 below);
+- an operator who can add an image to the platform (step 5 below);
 - the right to manage your organisation's agents (an organisation administrator).
 
 If instructions and a model are enough, a [prompt or coding agent](agents.md) is simpler: no image,

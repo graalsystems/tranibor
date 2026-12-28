@@ -4636,7 +4636,12 @@ curl -X POST $API/projects/acme:hr/actions/<id>/decision -d '{"decision": "appro
   **Acknowledge** button appears only to those who may (`can_acknowledge` on each alert), the
   others read who can. The budget alerts come fifty at a time, newest first: **More budget alerts**
   under the list asks the next fifty, and a project's inbox asks the server for that project's alerts only
-  (ADR 0206).
+  (ADR 0206). An assistant has one budget for the whole organisation's month
+  (`per_installation_month_usd`: the manifest's, or the installation's override, which its manager edits on the
+  assistant's page); once spent, its discussions and scheduled tasks are refused. It is warned at **50, 80 and
+  100 %**, once each per month, in the inbox of the organisation's administrators and of the assistant's owner
+  groups (nobody else sees or acknowledges it), and to the organisation's own notice destinations (event
+  `assistant.budget`). The alert carries the installation's total and names no person.
 
 The core ships four effects. `connector.call` is an operation of a connector of the organisation,
 its key resolved by the platform, its arguments checked against the operation's schema; what an MCP
@@ -5005,8 +5010,10 @@ sortable columns and pages. It reads every page of the API before drawing the ta
 straddle two pages is one row. A row opens the member's page, which holds what the list no longer does: the
 organisation role (changed once confirmed), the projects, the groups, the status and the linked forge accounts. Its menu
 holds two gestures, each confirmed: **End all their sessions** (with a reason; the person may sign in again) and **Remove
-from the organisation**, which takes their role in the organisation and in every project and ends their sessions, at once
-(OR-1222-member-leaves). Over the API, `DELETE /orgs/{org}/members/{user_id}` removes the organisation's role only,
+from the organisation**, which takes their role in the organisation and in every project, ends their sessions and deletes
+their API tokens, at once (OR-1222-member-leaves, OR-1224-leaver-tokens). The tokens go with the person's last membership of
+the organisation, whatever ended it (this page, the API, the identity provider, provisioning), and do not come back with
+them; a person still in another organisation keeps the tokens that are not tied to this one. Over the API, `DELETE /orgs/{org}/members/{user_id}` removes the organisation's role only,
 `?project=<slug>` one project's, and `?everywhere=true` does what the page does. A person whose identity provider still
 gives them a role is a member again at their next sign-in: the confirmation says so. The page's audit log shows the last
 events and links to all of them (`/admin/audit?person=<id>`: what the person did, and what was done to them).
@@ -5441,7 +5448,7 @@ over the manifest's; Ask ships 5 $, 50 $ and 500 $). Above the box, a discreet l
 stands: *2.54 $ of 5 $ spent in this discussion · 12 $ of 50 $ this month* (the month part only when the
 installation caps it; a discussion always has a cap, the platform's default of 5 $ when its installation names
 none). From 80 % of either cap the line turns to a warning: *This discussion is close to its limit: extend it
-to keep going*, or that the month is. The figures are the API's `budget` on the conversation
+to keep going*, and, when the person's month is near too, that the month is. The figures are the API's `budget` on the conversation
 (`GET /me/conversations/{id}`: `conversation_spent_usd`, `conversation_cap_usd`, `month_spent_usd`,
 `month_cap_usd`), read by the code that refuses a turn, so the line reaches its cap exactly when the next turn is
 refused; the person's month counts from the first of the month (UTC), with what their turns running now reserved.
@@ -6122,9 +6129,13 @@ it simple (ADR 0139): it does not compete with claude.ai.
 **Users.** *Assistants* lists the assistants of your audience; *Converse* opens a conversation in
 your personal space. The answer streams in, rendered as markdown; *Cancel* stops the turn. Citations
 (`[document, version]`) show under the answer, a thumb up or down counts when pressed and takes an optional comment, a write the
-assistant proposes appears as a card you *Confirm* or *Refuse* (nothing is written before), and what it
+assistant proposes appears as a card you *Confirm* or *Refuse* (nothing is written before; the card says
+until when: 24 hours after the proposal), and what it
 proposes to remember appears as a card to confirm or reject. When a source needs your own account, the
-answer carries a *Connect* link. *Memory, accounts and tasks* (one page per assistant) holds:
+answer carries a *Connect* link. Past its 24 hours a card says that it expired: *Propose again* files the same
+proposal with a new deadline, without calling the model, and you confirm it as any other; when what it showed
+may have changed (the source had previewed the change, or the discussion read restricted content since), ask
+the assistant for it again; *Remove* takes the card away. *Memory, accounts and tasks* (one page per assistant) holds:
 
 - *Memory*: what the assistant remembers, per space and per subject; confirm, reject, pin, delete, forget a
   space, export it, or erase everything about you (the artifacts the assistant wrote for you too, kept and

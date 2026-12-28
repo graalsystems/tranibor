@@ -23,7 +23,7 @@ import {
   ErrorNote,
   Heading,
   ReadState,
-  StateBadge,
+  RunBadge,
   Table,
   TBody,
   TD,
@@ -333,6 +333,13 @@ function WhatLeaves({
           <li>
             {t("partsB.memberProfile.openSessionsCount", {
               n: p.sessions.open,
+            })}
+          </li>
+        )}
+        {p.administration && p.administration.api_tokens > 0 && (
+          <li>
+            {t("partsB.memberProfile.apiTokensGo", {
+              n: p.administration.api_tokens,
             })}
           </li>
         )}
@@ -839,7 +846,7 @@ function WorkSections({ work }: { work: NonNullable<MemberProfile["work"]> }) {
             }
             data-testid="profile-run"
           >
-            <StateBadge state={run.status} />
+            <RunBadge status={run.status} />
             <span title={shortDate(run.started_at)}>
               {relative(run.started_at)}
             </span>

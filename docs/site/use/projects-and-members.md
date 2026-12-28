@@ -110,7 +110,7 @@ workflows. It does not call the outside systems. Press **Test** on a connector t
 | **Connections** | The tracker, the repository, the deployment, the agent runtime; notifications |
 | **Agents** | The backend and models agents run on, the tools they may call, A2A, knowledge and memory |
 | **Guardrails** | The policy, and the hosts a run may reach |
-| **People** | Who works on the project, and the applications that call it |
+| **People** | Who can open the project, who works on it, and the applications that call it |
 | **Danger zone** | Suspend or archive the project (its owner may); erase it for good (an administrator) |
 
 Each section saves on its own. If someone else saved the same settings in between, the console reads
@@ -159,7 +159,21 @@ An organisation administrator without a role on it keeps the audit journal, the 
 (with the project's name) and the list of members. They can give themselves a role on it, which the audit
 journal records. An owner of all the organisation's projects reads the audit journal too, and nothing else of it.
 
-To mark a project, be a member of it with the right to change its settings, and send:
+To mark a project, be a member of it with the right to change its settings:
+
+1. Open the project's **Settings**, then **People**.
+2. Under **Who can open this project**, turn on **Keep this project to its members**.
+3. Read who keeps access and who loses it, then press **Keep to members**. Turning it off asks the same way.
+   If you have no role on the organisation, the console cannot name the people who only have one.
+
+A marked project shows **Confidential** beside its name, on its pages and in the projects list.
+
+An organisation administrator with no role on a confidential project does not see it in their lists. **Admin ›
+Members** names those that have members, by their identifier, with a button that gives the administrator the
+**Viewer** role on one once confirmed. A project whose last member left is not named there: give yourself a role on
+it through the API (`POST /api/v1/orgs/{org}/members` with its `project_slug`).
+
+The same from the API:
 
 ```bash
 curl -X PATCH "$TRANIBOR_URL/api/v1/projects/acme:payroll" \
@@ -247,7 +261,7 @@ never takes a decision. See [A2A](../integrate/a2a.md).
 
 | Message or symptom | What it means |
 | :-- | :-- |
-| **New project** is missing or refused | You are not an organisation admin |
+| **New project** is missing or refused | You are not an organisation admin, and **Admin → Settings → Who creates projects** is not set to **Every member** |
 | "Lowercase letters, digits and dashes only" | The identifier has another character in it |
 | "The repository is not valid yet" | Write `owner/name` or an https address |
 | A readiness line stays to do after you fixed it | Press **Test** on the connector: readiness reads the last test |

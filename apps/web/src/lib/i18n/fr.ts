@@ -244,6 +244,7 @@ export const fr: Messages = {
   "ask.source.changes_since": "Ce qui a changé depuis le {since}", // lang: fr-ok
   "ask.source.changes": "Ce qui a changé", // lang: fr-ok
   "ask.source.code_read": "Fichier {path} de {repository}", // lang: fr-ok
+  "ask.source.docs_page": "{title} (documentation de Tranibor {version})", // lang: fr-ok
   "ask.source.code_searched": "Recherche dans le code de {repository}", // lang: fr-ok
   "ask.source.code_listed": "Fichiers de {repository}", // lang: fr-ok
   "ask.source.run": "Exécution {stage} ({status})", // lang: fr-ok
@@ -337,6 +338,10 @@ export const fr: Messages = {
   "ask.step.read_artifact.done": "Lu : {what}", // lang: fr-ok
   "ask.step.open_object.doing": "Ouverture : {what}", // lang: fr-ok
   "ask.step.open_object.done": "Ouvert : {what}", // lang: fr-ok
+  "ask.step.docs_search.doing": "Recherche dans la documentation", // lang: fr-ok
+  "ask.step.docs_search.done": "Recherche dans la documentation terminée", // lang: fr-ok
+  "ask.step.docs_read.doing": "Lecture de la documentation", // lang: fr-ok
+  "ask.step.docs_read.done": "Documentation lue", // lang: fr-ok
   "ask.step.search_code.doing": "Recherche dans le code", // lang: fr-ok
   "ask.step.search_code.done": "Recherche dans le code terminée", // lang: fr-ok
   "ask.step.list_code.doing": "Consultation des fichiers du code", // lang: fr-ok
@@ -922,6 +927,17 @@ export const fr: Messages = {
   "proposal.replaces": "Remplace la proposition de {when}", // lang: fr-ok
   "proposal.restricted": "Restreint", // lang: fr-ok
   "proposal.refused": "Refusé", // lang: fr-ok
+  "proposal.until": "À confirmer avant le {when}.", // lang: fr-ok
+  "proposal.expiredEyebrow": "Proposition expirée", // lang: fr-ok
+  "proposal.expired": "Cette proposition a expiré. Rien n'a été fait.", // lang: fr-ok
+  "proposal.expiredAgain": "Elle n'a pas été confirmée dans les 24 heures : rien n'a été fait. Vous pouvez la proposer à nouveau telle quelle, sans coût, puis la relire et la confirmer.", // lang: fr-ok
+  "proposal.expiredAsk": "Elle n'a pas été confirmée dans les 24 heures : rien n'a été fait. Ce qu'elle montrait a pu changer depuis : redemandez-la dans la discussion.", // lang: fr-ok
+  "proposal.proposeAgain": "Proposer à nouveau", // lang: fr-ok
+  "proposal.remove": "Retirer", // lang: fr-ok
+  "proposal.reasonExpired": "Expirée", // lang: fr-ok
+  "proposal.replacedSince": "Une proposition plus récente a pris sa place.", // lang: fr-ok
+  "proposal.alreadyDone": "Elle est déjà confirmée et exécutée.", // lang: fr-ok
+  "proposal.alreadyCancelled": "Elle est déjà annulée.", // lang: fr-ok
   "proposal.doneHeading": "Fait depuis cette conversation", // lang: fr-ok
   "proposal.doneEarlier": "{n} actions précédentes", // lang: fr-ok
   "proposal.open": "Ouvrir", // lang: fr-ok

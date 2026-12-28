@@ -613,6 +613,9 @@ export const assistantsApi = {
   /** `edits` is what the person changed on the proposal's form; the server validates it again (S63-61/63). */
   confirmAction: (id: string, action: string, edits?: ConversationActionConfirmation) =>
     request<ConversationAction>(`/me/conversations/${enc(id)}/actions/${enc(action)}/confirm`, post(edits)),
+  /** An expired proposal, proposed again as it was: a new card, no model call (S102-30). */
+  proposeActionAgain: (id: string, action: string) =>
+    request<ConversationAction>(`/me/conversations/${enc(id)}/actions/${enc(action)}/propose-again`, post()),
   /** The address of an MCP server's own interface for a call of an answer, and what it is fed (ADR 0353). */
   openInterface: (id: string, shown: string) =>
     request<ConversationInterfaceOpened>(`/me/conversations/${enc(id)}/interfaces/${enc(shown)}/open`, post()),

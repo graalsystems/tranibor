@@ -6,6 +6,7 @@ import { redirect, usePathname } from "next/navigation";
 import { use, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { projectSection, projectTrail } from "@/components/shell/navigation";
+import { ConfidentialName } from "@/components/project/confidential-badge";
 import { PageHeader } from "@/components/page-header";
 import {
   BreadcrumbBase,
@@ -56,6 +57,12 @@ export default function ProjectLayout({
   const section = projectSection(slug, pathname, t);
   const overview =
     !section || section.entry.href === `/p/${encodeURIComponent(slug)}`;
+  const heading = (
+    <ConfidentialName
+      name={name}
+      confidential={project.data?.confidential === true}
+    />
+  );
   return (
     <BreadcrumbBase.Provider value={base}>
       <div className="space-y-6">
@@ -66,10 +73,8 @@ export default function ProjectLayout({
           <PageHeader
             icon={section?.entry.icon}
             hue={section?.hue}
-            eyebrow={overview ? undefined : <span data-verbatim>{name}</span>}
-            title={
-              overview ? <span data-verbatim>{name}</span> : section.entry.label
-            }
+            eyebrow={overview ? undefined : heading}
+            title={overview ? heading : section.entry.label}
           />
         )}
         {children}

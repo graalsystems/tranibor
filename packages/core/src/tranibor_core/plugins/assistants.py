@@ -68,6 +68,8 @@ PLATFORM_TOOLS = frozenset(
         "get_pending_decision",
         "describe_workflow",
         "list_workflows",
+        "docs_search",
+        "docs_read",
         "search_code",
         "list_code",
         "read_code",

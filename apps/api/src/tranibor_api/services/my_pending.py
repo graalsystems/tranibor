@@ -10,7 +10,7 @@ that the list never offers what the decision would refuse:
   rank, its group, its separation of duties (`_one_of_its_approvers`, the very check `decide` applies), and
   not one they have already decided.
 - `conversation_action` and `launch`: the writes and the workflow starts an assistant proposed in THEIR
-  conversations (`ConversationAction.kind`), `proposed` and not decided.
+  conversations (`ConversationAction.kind`), `proposed`, not decided and not expired.
 
 The list is a read: it decides nothing, and a decision still needs the person's session (ADR 0154 §7).
 """
@@ -34,7 +34,7 @@ from ..tenant_host import org_base_url
 from . import actions as governed
 from . import event_proposals
 from .action_preview import summary_phrase_of
-from .conversation_actions import confirm_url
+from .conversation_actions import awaits_the_person, confirm_url
 from .decision_drafts import own_requests
 from .spaces import listed
 
@@ -175,7 +175,7 @@ async def _conversation_actions(
     orgs = sorted(o for o in principal.org_roles if org is None or o == org)
     where = [
         ConversationAction.user_id == principal.user_id,
-        ConversationAction.status == "proposed",
+        awaits_the_person(),
         Organization.slug.in_(orgs),
     ]
     if project_slug is not None:

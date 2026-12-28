@@ -14,7 +14,8 @@ import { api } from "@/lib/api";
 import { onEach, type BulkOutcome } from "@/lib/bulk";
 import { useSession } from "@/lib/session";
 import { eur, percent, relative, shortDate } from "@/lib/format";
-import { Empty, ErrorNote, Stat, StateBadge } from "@/components/ui";
+import { Empty, ErrorNote, Stat, ProjectBadge } from "@/components/ui";
+import { ConfidentialName } from "@/components/project/confidential-badge";
 import { OrgPageHeader } from "@/components/org-page-header";
 import { Activity, FolderKanban, Wallet } from "lucide-react";
 import { cn } from "@/lib/cn";
@@ -111,7 +112,10 @@ export default function ProjectsPage() {
         <span className="flex items-center gap-2.5">
           <ProjectAvatar name={project.name} slug={project.slug} />
           <span className="flex flex-col">
-            <span data-verbatim>{project.name}</span>
+            <ConfidentialName
+              name={project.name}
+              confidential={project.confidential === true}
+            />
             <span className="font-mono text-xs font-normal text-ink-muted">
               {project.slug}
             </span>
@@ -124,11 +128,7 @@ export default function ProjectsPage() {
       key: "status",
       header: t("shell.home.status"),
       cell: (project) => (
-        <StateBadge
-          state={project.status}
-          display={project.status}
-          kind={project.status === "active" ? "terminal" : "wait"}
-        />
+        <ProjectBadge status={project.status} />
       ),
       sortValue: (project) => project.status,
     },

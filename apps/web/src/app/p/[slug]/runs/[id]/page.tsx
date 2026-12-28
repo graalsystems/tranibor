@@ -24,7 +24,7 @@ import {
   Empty,
   ErrorNote,
   Heading,
-  StateBadge,
+  RunBadge,
   tabClasses,
 } from "@/components/ui";
 import { PodLogs } from "@/components/pod-logs";
@@ -183,17 +183,7 @@ export default function RunPage({
               {end}
             </Badge>
           )}
-          <StateBadge
-            state={run.data.status}
-            display={run.data.status}
-            kind={
-              run.data.status === "succeeded"
-                ? "terminal"
-                : run.data.status === "failed"
-                  ? "blocked"
-                  : "work"
-            }
-          />
+          <RunBadge status={run.data.status} />
           {transcript.data?.url && (
             <a
               href={transcript.data.url}

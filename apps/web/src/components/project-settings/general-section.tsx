@@ -15,6 +15,7 @@ import { nameOfUrl } from "@/lib/repositories";
 import type { ProjectDto, TemplateSummary } from "@/lib/types";
 import { rich } from "@/components/project/rich";
 import { translate, useMessages, type MessageKey } from "@/lib/i18n";
+import { projectStatusWord } from "@/lib/statuses";
 
 type Translate = (
   key: MessageKey,
@@ -255,7 +256,7 @@ function ProjectActivation({
       <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
         <p className="min-w-0 flex-1" data-testid="project-status">
           {rich(t("project.general.statusLine"), {
-            status: <strong>{project.status}</strong>,
+            status: <strong>{projectStatusWord(project.status, t)}</strong>,
           })}
           {gesture === "project.general.gestureProvision" &&
             t("project.general.provisionExplained")}

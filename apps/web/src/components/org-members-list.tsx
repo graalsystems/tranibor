@@ -2,6 +2,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { ConfidentialWithoutRole } from "@/components/confidential-without-role";
 import { DataTable, type DataColumn } from "@/components/data-table";
 import {
   AdditiveRolesNote,
@@ -133,6 +134,9 @@ export function OrgMembersList({
     <Card title={t("partsB.membersTable.titleOrg", { org })}>
       <div className="space-y-4">
         <AdditiveRolesNote />
+        {canInvite && members.data && !hasNextPage && (
+          <ConfidentialWithoutRole org={org} people={people} />
+        )}
         {members.error ? (
           <ErrorNote>{String(members.error)}</ErrorNote>
         ) : !members.data ? (

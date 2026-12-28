@@ -3,6 +3,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
+import { ConfidentialCard } from "@/components/project-settings/confidential-card";
 import { MachineAccounts } from "@/components/project-settings/machine-accounts";
 import { SettingsSection } from "@/components/project-settings/section";
 import { Card } from "@/components/ui";
@@ -77,6 +78,7 @@ export function PeopleSection({ slug }: { slug: string }) {
       title={t("project.people.title")}
       lead={t("project.people.lead")}
     >
+      <ConfidentialCard slug={slug} />
       <Card title={t("project.people.members")}>
         <p className="text-sm" data-testid="people-count">
           {projectMembers.length === 0

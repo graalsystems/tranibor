@@ -95,7 +95,7 @@ from .assistant_delegations import (
     view_of,
 )
 from .broker import BrokerTool
-from .connected_accounts import CONNECTED, connect_url
+from .connected_accounts import CONNECTED, connect_url, state_of
 from .identity_exchange import SERVICE, USER_CONSENT, USER_EXCHANGE, Acting
 
 logger = get_logger("tranibor.automation_delegations")
@@ -396,7 +396,7 @@ async def _require_connected(
                 )
             )
         ).scalar_one_or_none()
-        if account is None:
+        if account is None or state_of(account) != CONNECTED:
             url = connect_url(organisation.slug, entry["need"])
             raise conflict(
                 f"connect your `{entry['need']}` account first: open {url}",

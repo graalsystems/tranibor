@@ -828,6 +828,15 @@ end and older cookies stop being accepted, from the person's next request
 (`user.sessions.revoke`). A person's sessions are not scoped to an organisation, so in an instance with
 several organisations this ends them everywhere.
 
+A person's API tokens are deleted in the transaction that ends their last membership of an organisation: an
+administrator's removal, a role the identity provider no longer grants, a de-provisioning. A token with no role
+behind it already opened nothing; kept, it would have worked again the day the person was added back. Somebody
+still in another organisation loses only what is tied to the one they left: the tokens bound to its projects and
+the credentials of its external agents. What a token carried goes with it (an external agent's credential, an A2A
+client's push registrations). Audited as `user.tokens.revoke`, with their number
+(`services.api_tokens.revoke_on_leaving`). Tokens of people who left before this version are not looked for: they
+hold no right, and stop being accepted `TRANIBOR_API_TOKEN_IDP_MAX_AGE_DAYS` after the person's last sign-in (ADR 0321).
+
 ## What is recorded of personal use, and who sees it ([ADR 0359](adr/0359-personal-gestures-are-audited-and-only-their-person-learns-who-made-them.md))
 
 A person's own use leaves one audit row per gesture, with ids and values from closed lists, never a title, a
@@ -1221,6 +1230,7 @@ user_consent:
   client_id: choregos
   client_secret_ref: store:connector/source/oauth_client_secret  # optional: a public client has none
   scopes: [read, offline_access]
+  pkce: true                    # optional; `false` for a source that refuses a `code_verifier` (see below)
 ```
 
 The three endpoints must be plain `https` addresses. `client_secret_ref` can only be the connector's own
@@ -1242,6 +1252,15 @@ seals the refresh token (`user/<id>/consent/<connector>`, ADR 0058) and redirect
 no token; `DELETE /me/connected-accounts/{connector}?org=` deletes the sealed secret and the row at once, then
 asks the source to revoke it (RFC 7009, best effort, only at the endpoint the person consented to). The table `connected_accounts` is under forced RLS on
 the organisation and a restrictive owner-only policy: nobody else reads a person's account.
+
+Some sources renew no token (LinkedIn, for an application that is not a partner's). When the answer holds no
+refresh token but an access token whose `expires_in` is seven days or more, that token is sealed instead
+(`user/<id>/consent-access/<connector>`) and used until its end; the account then reads "reconnect", and nothing
+is sent with a token that has ended. A shorter life, or none stated, is refused as before: "the source sent no
+refresh token: ask for an offline scope". `pkce: false` leaves the challenge and the verifier out, for a source
+that refuses them from a web application; it is read only with a `client_secret_ref`, and without one the
+connector's consent settings are invalid. The signed state and its cookie stay
+([ADR 0388](adr/0388-a-source-that-renews-no-token-is-connected-until-its-token-ends.md)).
 
 At each call the platform draws an access token from the refresh token (re-sealing a rotated one), calls the
 source with it as bearer, and keeps nothing. A plugin's server receives it in `X-Tranibor-User-Token` next to

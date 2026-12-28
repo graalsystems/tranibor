@@ -87,6 +87,35 @@ async def test_two_makes_differ_on_their_cards_and_the_newer_replaces_the_older(
     assert await _makes() == [], "a replaced proposal starts nothing"
 
 
+async def test_an_expired_make_comes_back_with_its_script_unless_a_later_make_exists(
+    client: AsyncClient, org: str, plugins: Path, upstream: Upstream
+) -> None:
+    """S102-30: the script comes back as it was, and never over a newer one, even a refused one."""
+    from datetime import timedelta
+
+    from tranibor_core import utcnow
+
+    from .test_conversation_actions import _set_action
+
+    await _house(client)
+    conversation = await _conversation(client)
+    await _call(conversation, {"task": "make", "inputs": {"question": QUESTION, "script": SCRIPT}})
+    (first,) = await _actions(conversation)
+    await _set_action(first.id, created_at=utcnow() - timedelta(hours=26))
+    renewed = await client.post(f"{ME}/{conversation}/actions/{first.id}/propose-again")
+    assert renewed.status_code == 200, renewed.text
+    second = renewed.json()
+    assert second["kind"] == "launch" and second["preview"]["recipe"]["script"] == SCRIPT
+
+    await _set_action(second["id"], status="expired", created_at=utcnow() - timedelta(hours=25))
+    await _call(conversation, {"task": "make", "inputs": {"question": QUESTION, "script": SCRIPT + "\n"}})
+    (third,) = [a for a in await _actions(conversation) if a.id not in (first.id, second["id"])]
+    assert (await client.post(f"{ME}/{conversation}/actions/{third.id}/refuse")).status_code == 200
+    assert (await _cards(client, conversation))[second["id"]]["renewal"] is None
+    refused = await client.post(f"{ME}/{conversation}/actions/{second['id']}/propose-again")
+    assert refused.status_code == 409 and refused.json()["code"] == "action_superseded"
+
+
 async def test_a_decided_make_is_not_replaced_and_other_proposals_show_no_recipe(
     client: AsyncClient, org: str, plugins: Path, upstream: Upstream
 ) -> None:

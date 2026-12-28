@@ -2,9 +2,10 @@
 """Every deletion of a membership goes through `services.memberships.after_membership_ended`.
 
 A membership that ends takes with it the person's agents (handed over), their shares, their loan, their space
-(frozen) and their work items (released). Each path that ended one used to list those steps itself, and the
-lists drifted: an identity provider's sign-in did not hand the agents over. This test reads every module of
-the product and fails on a function that deletes a `Membership` row without calling `after_membership_ended`.
+(frozen), their API tokens (deleted) and their work items (released). Each path that ended one used to list
+those steps itself, and the lists drifted: an identity provider's sign-in did not hand the agents over. This
+test reads every module of the product and fails on a function that deletes a `Membership` row without calling
+`after_membership_ended`.
 
 What it finds: `delete(Membership)` (and its table form), a raw `DELETE FROM memberships`, and
 `session.delete(row)` in a function that reads `Membership`, since the row's type is not in the syntax. What

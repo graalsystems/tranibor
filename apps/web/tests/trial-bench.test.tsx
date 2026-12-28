@@ -102,7 +102,7 @@ describe("the trial conversation", () => {
     expect(result).toHaveTextContent("spent US$0.04");
     const calls = await within(result).findByRole("list", { name: "Tool calls of turn 1" });
     expect(calls).toHaveTextContent("Search the docs");
-    expect(calls).toHaveTextContent("completed");
+    expect(calls).toHaveTextContent("Done");
   });
 
   it("stops at the cap: no more turns, until a new conversation", async () => {

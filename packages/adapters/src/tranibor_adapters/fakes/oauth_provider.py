@@ -71,6 +71,12 @@ class FakeOAuthProvider:
     revoked: list[str] = field(default_factory=list)
     #: `(path, form)` of every request received at the token and revocation endpoints, as sent
     requests: list[tuple[str, dict[str, str]]] = field(default_factory=list)
+    #: whether a code grant answers a refresh token; LinkedIn answers none to an ordinary application
+    refreshing: bool = True
+    #: the `expires_in` of an access token
+    access_ttl_s: int = 3600
+    #: whether a `code_verifier` is refused with `invalid_client`, as LinkedIn does to a web application
+    refuses_verifier: bool = False
     issued: int = 0
     #: the `expires_in` of a `client_credentials` token
     client_token_ttl_s: int = 300
@@ -143,14 +149,15 @@ class FakeOAuthProvider:
             raise ValueError("unknown client_id")
         if query.get("response_type") != "code":
             raise ValueError("response_type must be code")
-        if query.get("code_challenge_method") != "S256" or not query.get("code_challenge"):
+        challenged = query.get("code_challenge_method") == "S256" and bool(query.get("code_challenge"))
+        if not challenged and not self.refuses_verifier:
             raise ValueError("PKCE S256 is required")
         redirect = query.get("redirect_uri", "")
         if not redirect:
             raise ValueError("redirect_uri is required")
         self.issued += 1
         code = f"code-{self.issued}"
-        self.codes[code] = (query["code_challenge"], redirect, subject, query.get("scope", ""))
+        self.codes[code] = (query.get("code_challenge", ""), redirect, subject, query.get("scope", ""))
         return f"{redirect}?{urlencode({'code': code, 'state': query.get('state', '')})}"
 
     def _client_ok(self, form: dict[str, str]) -> bool:
@@ -229,7 +236,7 @@ class FakeOAuthProvider:
         access = f"access-of-{subject}-{self.issued}"
         self.access_tokens[access] = subject
         _MINTED.add(access)  # a fake MCP server of a `user_consent` source verifies it (S63-131)
-        body: dict[str, Any] = {"access_token": access, "expires_in": 3600, "scope": scope}
+        body: dict[str, Any] = {"access_token": access, "expires_in": self.access_ttl_s, "scope": scope}
         if with_id_token:
             body["id_token"] = _jwt({"sub": subject, "aud": self.client_id})
         return body
@@ -239,11 +246,16 @@ class FakeOAuthProvider:
         if issued is None:
             return httpx.Response(400, json={"error": "invalid_grant"})
         challenge, redirect, subject, scope = issued
+        if self.refuses_verifier and form.get("code_verifier"):
+            return httpx.Response(401, json={"error": "invalid_client"})
         digest = hashlib.sha256(form.get("code_verifier", "").encode("ascii")).digest()
         verifier_challenge = base64.urlsafe_b64encode(digest).decode("ascii").rstrip("=")
-        if verifier_challenge != challenge or form.get("redirect_uri") != redirect:
+        bound = verifier_challenge == challenge or self.refuses_verifier
+        if not bound or form.get("redirect_uri") != redirect:
             return httpx.Response(400, json={"error": "invalid_grant"})
         body = self._mint(subject, scope, with_id_token=True)
+        if not self.refreshing:
+            return httpx.Response(200, json=body)
         refresh = f"refresh-of-{subject}-{self.issued}"
         self.refresh_tokens[refresh] = (subject, scope)
         body["refresh_token"] = refresh

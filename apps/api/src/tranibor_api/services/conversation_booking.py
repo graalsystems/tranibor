@@ -36,6 +36,7 @@ from tranibor_contracts import EventType
 from tranibor_core import utcnow
 
 from ..db.models import AgentSessionRecord, CostLedger, Project
+from .budget_alerts import watch_installation_month
 from .costs import subject_project_of
 from .events import persist_event
 
@@ -142,6 +143,8 @@ async def book_call(  # noqa: PLR0913 - one call, fact by fact
                 subject_project_id=await subject_project_of(session, record),  # ADR 0348 §11
             )
         )
+        if price_usd > 0:
+            watch_installation_month(session, record.installation_id)
     await persist_event(
         session,
         EventType.TOOL_CALLED,

@@ -150,7 +150,7 @@ async def pending_actions_of(session: AsyncSession, conversation_id: str) -> lis
     list them, they never execute one (ADR 0030)."""
     from ..tenant_host import org_base_url_of_id
     from .action_preview import readable_title_of
-    from .conversation_actions import actions_of, confirm_url
+    from .conversation_actions import actions_of, confirm_url, is_late
 
     record = await session.get(AgentSessionRecord, conversation_id)
     base = await org_base_url_of_id(session, record.org_id if record is not None else None)
@@ -162,6 +162,7 @@ async def pending_actions_of(session: AsyncSession, conversation_id: str) -> lis
             "title": readable_title_of(a),
         }
         for a in await actions_of(session, conversation_id, status="proposed")
+        if not is_late(a)
     ]
 
 
