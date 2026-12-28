@@ -229,9 +229,12 @@ async def _deliver(
     ctx: EffectContext, name: str, operation: str, arguments: dict[str, Any]
 ) -> dict[str, Any]:
     """The operation's row, everything that decides the call, then the call."""
-    from .services.catalogue_rights import instance_meant
+    from .services.catalogue_rights import BY_OWN_NAME, gone, instance_meant
 
-    instance = await instance_meant(ctx.session, ctx.project, name, chosen_of(ctx))
+    chosen = chosen_of(ctx)
+    instance = await instance_meant(ctx.session, ctx.project, name, chosen)
+    if instance is None and chosen not in (None, BY_OWN_NAME):
+        raise EffectRefused(gone(name))
     if instance is None:
         raise EffectRefused(f"no connector {name} in the organisation")
     row = (

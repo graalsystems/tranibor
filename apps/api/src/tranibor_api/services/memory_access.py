@@ -76,13 +76,15 @@ def adapter_config(
     """The adapter type and its config from a `memory` connector row; the deployment's memory by default
     (`default_memory_type`: Ecphoria at `TRANIBOR_MEMORY_URL`, the lexical memory without one).
 
-    A `tenant` the connector configures wins (S112-03), as in the orchestrator. For a project, its own
-    tenant and its id go in keys of their own, which no connector sets."""
+    A `tenant` is read from the organisation's connector only. For a project, its own tenant and its id go
+    in keys of their own, which no connector sets."""
     from tranibor_adapters.registry import default_memory_type
 
     type_name = row.type if row is not None else default_memory_type()
     config = dict(row.config or {}) if row is not None else {}
-    if tenant and not config.get("tenant"):
+    if project is not None:
+        config.pop("tenant", None)
+    elif tenant and not config.get("tenant"):
         config["tenant"] = tenant
     return type_name, {**config, **project_keys(project), "org": org}
 

@@ -26,6 +26,7 @@ from tranibor_core.temporal_connection import (
 
 from .config import get_settings
 from .db.models import Organization, Project, WorkItem
+from .db.org_aliases import aliases_of
 from .db.session import ALL_ORGS, session_scope
 from .logging import get_logger
 
@@ -1029,14 +1030,25 @@ async def new_interpreter_id(session: AsyncSession, project: Project, tracker_ke
 
 
 async def workflow_of_project(new: str, former: str, project: Project) -> str:
-    """The one workflow of a project (`findings-`, `prov-`), whose name nothing stores: the new one, or
-    the former one while it alone runs and is ours."""
+    """The one workflow of a project (`findings-`, `prov-`), whose name nothing stores: the new one; else,
+    while one runs and is ours, the name under a former slug of the organisation, or the former format."""
     gateway = get_temporal()
     current = await gateway.owner(new)
     if current and current.running:
         return new
-    owner = await gateway.owner(former)
-    return former if owner and owner.running and await _is_ours(owner, project) else new
+    for name in [*await names_under_former_slugs(new, project), former]:
+        owner = await gateway.owner(name)
+        if owner and owner.running and await _is_ours(owner, project):
+            return name
+    return new
+
+
+async def names_under_former_slugs(name: str, project: Project) -> list[str]:
+    """`name` (`<kind>-<org>/<project>`) as it was under each former slug of the organisation (ADR 0090)."""
+    kind = name.split("-", 1)[0]
+    async with session_scope(orgs=ALL_ORGS) as session:
+        aliases = await aliases_of(session, project.org_id)
+    return [f"{kind}-{alias}/{project.slug}" for alias in aliases]
 
 
 async def _signal_interpreter(item: WorkItem, project: Project, name: str, payload: Any) -> None:

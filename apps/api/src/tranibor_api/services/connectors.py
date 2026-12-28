@@ -12,7 +12,7 @@ from tranibor_adapters import POLICIES, ConnectorTypeSpec, OperationSpec
 
 from ..db.models import ConnectorOperation, OrgConnector, Project, ProjectOperationPolicy
 from ..errors import unprocessable
-from .catalogue_rights import connector_enabled_for, instance_meant, serves
+from .catalogue_rights import BY_OWN_NAME, connector_enabled_for, gone, instance_meant, serves
 
 #: The rank of each policy: a project can only go up (ADR 0034).
 RANK = {policy: rank for rank, policy in enumerate(POLICIES)}
@@ -339,6 +339,8 @@ async def why_forbidden(
     member can act on; `None` when it is not forbidden. The connectors named are the organisation's, which a
     member already lists: nothing another project holds is told."""
     instance = await instance_meant(session, project, connector, chosen)
+    if instance is None and chosen not in (None, BY_OWN_NAME):
+        return gone(connector)
     if instance is None:
         return (
             f"the organisation has no connector `{connector}`: an organisation administrator installs it "

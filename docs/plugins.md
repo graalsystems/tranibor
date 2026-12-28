@@ -1410,16 +1410,19 @@ availability it had. At creation it may be **reserved to one project** (`exclusi
 name that project's workflows use (`serves_as`): two projects whose workflows both say `mailbox` then reach two
 instances. A reserved instance needs no enablement in its project, serves no other project, and nothing of the
 organisation or of a person (Ask, an assistant, a member's secret or account, a knowledge source) names it;
-enabling or binding it answers 409 `connector_exclusive`. A reservation cannot be lifted; once its project is
-deleted the instance stays closed.
+enabling or binding it answers 409 `connector_exclusive`. A reservation cannot be lifted. Archiving the project
+keeps the instance; erasing it removes the instance with its workload, sealed secrets, accounts, operations and
+policies. One that cannot be removed then (the secret store or the cluster away) is named in the erasure's answer
+and stays reserved to the erased project, so it serves nobody: an administrator deletes it.
 
 **Deleting a reserved instance does not keep its project away from the organisation's connectors.** If the
 organisation has another instance named as the project calls it (`mailbox`), that project's workflows and
 agents reach that one from then on, when it is open to the project: what they write leaves through the other
 account. The console says it before deleting a named instance; uninstalling the plugin, or an upgrade that
 drops the server, does not. Turn the organisation's instance of that name off for the project, or point the
-project's workflows elsewhere, before deleting. An action already proposed through a tool names its instance
-by id: it is refused, never sent through another. The organisation setting `connectors_enabling: administrators` leaves
+project's workflows elsewhere, before deleting. An action already proposed, by a tool, a workflow or the API, names
+its instance by id: it is refused, never sent through another (only a name that an earlier effect's result gives is
+read at the delivery). The organisation setting `connectors_enabling: administrators` leaves
 turning a connector on to the organisation's administrators (default `owners`).
 
 ### Network

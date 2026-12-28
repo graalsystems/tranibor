@@ -14139,17 +14139,6 @@
   "foreign_keys": [
    [
     [
-     "exclusive_project_id"
-    ],
-    [
-     "projects.id"
-    ],
-    "SET NULL",
-    null,
-    "fk_org_connectors_exclusive_project"
-   ],
-   [
-    [
      "org_id"
     ],
     [

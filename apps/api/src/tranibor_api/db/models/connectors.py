@@ -107,12 +107,10 @@ class OrgConnector(Base, PkMixin, TimestampMixin):
     #: connector reaches every space whatever it says (`catalogue_rights.connector_enabled_for`).
     available_in_spaces: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     #: The only project this instance serves (ADR 0393): no other project, assistant or person reaches it,
-    #: whatever `availability` says (`catalogue_rights.serves`). `NULL`: not reserved. It becomes `NULL` again
-    #: when the project is deleted, the instance then `selected_projects` with no project: open to nobody.
-    exclusive_project_id: Mapped[str | None] = mapped_column(
-        ForeignKey("projects.id", ondelete="SET NULL", name="fk_org_connectors_exclusive_project"),
-        nullable=True,
-    )
+    #: whatever `availability` says (`catalogue_rights.serves`). `NULL`: not reserved. Erasing the project
+    #: removes the instance (`project_erasure`). No foreign key: a row that outlives its project stays
+    #: reserved to it, so closed to every project and person, and only an administrator deletes it.
+    exclusive_project_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
     #: The connector name the reserved project's workflows use for it (`mailbox`): the instance's own name
     #: is unique in the organisation, and two customers run one workflow.
     serves_as: Mapped[str | None] = mapped_column(String(64), nullable=True)
