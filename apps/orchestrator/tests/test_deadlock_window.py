@@ -4,7 +4,8 @@
 On runners shared by many CI runs, replaying a history for a query or a resumed run took longer than
 2 s: four tests failed on `TMPRL1101 Potential deadlock detected`, never on a loop. A workflow whose
 first activation holds the thread for 3 s stands for that slow replay: the SDK's window fails it, the
-suite's window lets it finish. The replay suite and production keep the SDK's 2 s.
+suite's window lets it finish. So does a `Replayer` of these suites (issue #3980). The replay suite
+(`tests/replay`) and production keep the SDK's 2 s.
 """
 
 from __future__ import annotations
@@ -59,6 +60,24 @@ async def test_the_suite_s_workers_let_a_slow_activation_finish(
             timeout=60,
         )
     assert result == "done"
+
+
+async def test_a_replay_lets_a_slow_activation_finish_and_the_sdk_s_window_fails_it(
+    slow_workflow_carried: None, worker_factory: Any, temporal_env: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from temporalio.worker import Replayer, _replayer, _workflow
+
+    async with worker_factory("deadlock-window-replay"):
+        handle = await temporal_env.client.start_workflow(
+            SlowFirstActivation.run, id="deadlock-window-replay", task_queue="deadlock-window-replay"
+        )
+        await asyncio.wait_for(handle.result(), timeout=60)
+        history = await handle.fetch_history()
+    await Replayer(workflows=[SlowFirstActivation]).replay_workflow(history)
+
+    monkeypatch.setattr(_replayer, "_WorkflowWorker", _workflow._WorkflowWorker)
+    with pytest.raises(RuntimeError, match="TMPRL1101"):
+        await Replayer(workflows=[SlowFirstActivation]).replay_workflow(history)
 
 
 async def test_the_sdk_s_window_still_fails_it(temporal_env: Any) -> None:
