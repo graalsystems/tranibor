@@ -30,6 +30,7 @@ from tranibor_core import utcnow
 from ..db.models import HumanRequest, Organization, Project, WorkItem
 from ..knowledge.marked import readable_ids
 from ..rbac import Permission, Principal
+from .approver_facts import SoleMember
 from .human_assignee import assignee_of_the_request, assignees_of_requests, sla_passed, step_verdict
 from .spaces import listed
 
@@ -110,6 +111,7 @@ async def own_requests(
         for row, item, project, org in (await session.execute(query)).all()
     ]
     found: list[OwnRequest] = []
+    alone = SoleMember(session, principal)
     # The same three filters as one request at a time (`may_answer`, then `readable`), each applied to a
     # slice of the list at once: a long inbox costs a few queries per slice, not a few per request.
     for start in range(0, len(rows), ANSWERABLE_SLICE):
@@ -125,7 +127,13 @@ async def own_requests(
         answerable: list[OwnRequest] = []
         for own, assignee in zip(candidates, assignees, strict=True):
             verdict, _ = await step_verdict(
-                session, principal, own.org, own.project.org_id, assignee, after_sla=sla_passed(own.request)
+                session,
+                principal,
+                own.org,
+                own.project.org_id,
+                assignee,
+                after_sla=sla_passed(own.request),
+                alone=alone,
             )
             if verdict == "ok":
                 answerable.append(own)

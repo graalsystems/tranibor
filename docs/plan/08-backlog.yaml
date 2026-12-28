@@ -10256,6 +10256,17 @@ stories:
       - "The account's page shows the end of a connection whose source does not renew its token, and none for a source that renews"
       - "Connecting again does not ask the source to revoke the former token, and ADR 0388 says why"
     notes: "Found on 2026-12-28 while trying 0.34.9: ADR 0388 announced both and the code did neither."
+  - id: S100-20
+    title: "fix(api): what waits for a person is read in as many statements whatever its length"
+    stream: S100
+    sprint: 2
+    priority: 1
+    size: S
+    depends_on: [S100-17]
+    acceptance:
+      - "`/me/waiting`, `/me/suggestions` and `/me/pending` issue as many statements for 168 waiting actions as for 8"
+      - "The list still offers exactly what the decision accepts"
+    notes: "Finding #3976, origin S100-19."
   - id: S100-12
     title: "feat(api, web): a member asks an administrator for a plugin"
     stream: S100
