@@ -13131,8 +13131,8 @@ components:
         device_name: { type: string, minLength: 1, maxLength: 80 }
         kinds:
           type: array
-          maxItems: 5
-          items: { type: string, enum: [human_step, governed_action, conversation_action, launch, runner_waiting] }
+          maxItems: 6
+          items: { type: string, enum: [human_step, governed_action, conversation_action, launch, event_proposal, runner_waiting] }
           description: "What the device wants to be told; empty means all."
     PushSubscriptionDevice:
       type: object

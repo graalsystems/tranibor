@@ -1462,7 +1462,7 @@ export type PushSubscriptionCreate = {
   keys: PushKeys;
   device_name: string;
   /** What the device wants to be told; empty means all. */
-  kinds?: Array<"human_step" | "governed_action" | "conversation_action" | "launch" | "runner_waiting">;
+  kinds?: Array<"human_step" | "governed_action" | "conversation_action" | "launch" | "event_proposal" | "runner_waiting">;
 };
 
 export type PushSubscriptionDevice = {

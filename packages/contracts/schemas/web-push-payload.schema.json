@@ -26,6 +26,7 @@
         "governed_action",
         "conversation_action",
         "launch",
+        "event_proposal",
         "several",
         "runner_waiting",
         "test"

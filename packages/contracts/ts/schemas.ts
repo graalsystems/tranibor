@@ -3204,7 +3204,7 @@ export type UiManifest = {
 export type WebPushPayload = {
   /** The shape's version. */
   v: 1;
-  kind: "human_step" | "governed_action" | "conversation_action" | "launch" | "several" | "runner_waiting" | "test";
+  kind: "human_step" | "governed_action" | "conversation_action" | "launch" | "event_proposal" | "several" | "runner_waiting" | "test";
   /** From a closed table per kind. */
   title: string;
   /** Where the thing waits, by references only: a project's slug and a work item's key, a count; `WITHHELD` for a marked work item. */
