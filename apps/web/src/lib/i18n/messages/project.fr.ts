@@ -714,6 +714,7 @@ export const project: Record<keyof typeof english, string> = {
   "project.notices.event.findingRecorded": "Un agent a relevé un constat", // lang: fr-ok
   "project.notices.event.falsePositives": "Trop de constats sont jugés sans intérêt", // lang: fr-ok
   "project.notices.event.agentBudget": "Un agent approche ou atteint son budget mensuel", // lang: fr-ok
+  "project.notices.event.assistantBudget": "Un assistant approche ou atteint son budget mensuel", // lang: fr-ok
   "project.notices.event.memoryReport": "Le rapport hebdomadaire sur la mémoire", // lang: fr-ok
   "project.notices.event.modelZeroSpend": "Les appels d’un modèle payant ont été comptés à coût nul", // lang: fr-ok
   "project.notices.save": "Enregistrer les destinations et les règles", // lang: fr-ok

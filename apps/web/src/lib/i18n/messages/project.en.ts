@@ -699,6 +699,7 @@ export const project = {
   "project.notices.event.findingRecorded": "An agent recorded a finding",
   "project.notices.event.falsePositives": "Too many findings are judged irrelevant",
   "project.notices.event.agentBudget": "An agent nears or reaches its monthly budget",
+  "project.notices.event.assistantBudget": "An assistant nears or reaches its monthly budget",
   "project.notices.event.memoryReport": "The weekly report on the memory",
   "project.notices.event.modelZeroSpend": "A paid model's calls were counted at no cost",
   "project.notices.save": "Save destinations and rules",
