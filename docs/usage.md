@@ -5291,7 +5291,8 @@ The work item starts in `workflow`, or in the workflow the project's routing pic
 (`trigger:<name>` and the rendered ones), or in the default. A sender that can only set a URL passes
 `?token=`; `X-Tranibor-Token` works too. A replayed delivery (same `Idempotency-Key`, else, for a
 GitHub-signed one, the same `X-GitHub-Delivery`, else the same body) answers `duplicate`; with `key`, a second call for the same value answers `already_open` and
-starts nothing while that work item runs. Once it has ended, the same value answers `reopened`: the
+starts nothing while that work item runs. A trigger with `when_open: append` answers `appended` instead and keeps the call's title and body on that work item, where the next step that starts reads them as data
+([a trigger of its own](site/integrate/triggers.md#keep-what-a-second-call-says)). Once it has ended, the same value answers `reopened`: the
 work item starts a new pass (see *A ticket that comes back*, below). A payload without the key, or fields the workflow refuses, answers 422 with the
 reason. `GET /projects/{id}/triggers` lists them a page at a time, in the order the configuration declares them (`q` reads the name, title and workflow). `POST /projects/{id}/triggers/{name}/fire` runs the same trigger with a payload you type, to
 try it before handing the URL out. With an external tracker, a trigger answers 409: use the
@@ -5813,7 +5814,7 @@ is recorded `reopened`. Not seen by the catch-up: GitLab and plugin trackers. Gi
 start label, not by a state change, since it names no status category.
 
 **Received events.** The project's *Received events* card lists every webhook event, trigger call
-and schedule firing that reached it, and what the platform did: `created_work_item`, `already_open`,
+and schedule firing that reached it, and what the platform did: `created_work_item`, `already_open`, `appended`,
 `reopened`, `ignored`, `refused` (with the platform's reason, never the payload), and the tracker outcomes.
 
 ### One child work item per element, then a join

@@ -25,15 +25,16 @@ def test_after_person_is_refused_until_it_is_served(model: type[Any]) -> None:
     assert model.model_validate({"policy": "approval"}).policy == "approval"
 
 
-async def test_a_project_setting_nothing_honours_yet_is_refused(
+async def test_a_trigger_that_appends_is_accepted_and_kept(
     client: AsyncClient, project: dict[str, Any]
 ) -> None:
     trigger = {"name": "mail", "workflow": "default-simple", "title": "x", "when_open": "append"}
     address = f"/api/v1/projects/{project['id']}"
     config = (await client.get(address)).json()["config"]
-    refused = await client.patch(address, json={"config": {**config, "triggers": [trigger]}})
-    assert refused.status_code == 422, refused.text
-    assert "S112-64" in refused.text
+    saved = await client.patch(address, json={"config": {**config, "triggers": [trigger]}})
+    assert saved.status_code == 200, saved.text
+    (kept,) = (await client.get(address)).json()["config"]["triggers"]
+    assert kept["when_open"] == "append"
 
 
 async def test_a_schedule_s_time_zone_is_accepted_and_kept(

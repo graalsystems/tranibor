@@ -30,6 +30,37 @@ export type CardNote = { tone: "plain" | "trouble"; text: string };
 
 export type CardDraft = { seen: string; values: AppFieldValues };
 
+/** What arrived since the request (S112-64): a stranger's words. A trigger's name says nothing here. */
+function Received({ app, messages }: { app: MyApp; messages: NonNullable<AppCard["messages"]> }) {
+  const { t } = useAppMessages();
+  const title = t("appsBlocks.received");
+  return (
+    <div className="flex min-w-0 flex-col gap-1">
+      <p className="text-sm font-medium text-ink-muted">{title}</p>
+      <ul aria-label={title} className="flex flex-col gap-2">
+        {messages.map((message, index) => (
+          <li key={index} className="min-w-0">
+            <p className={cn("text-sm text-ink-muted", ANYWHERE)}>
+              <bdi>{dateWords(message.at, app)}</bdi>
+              {message.sender && message.via !== "event" && (
+                <>
+                  {" · "}
+                  <bdi>{message.sender}</bdi>
+                </>
+              )}
+            </p>
+            {message.text ? (
+              <Clamped text={message.text} />
+            ) : (
+              message.via === "call" && <p className="text-base text-ink">{t("appsBlocks.missedCall")}</p>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 export function CardView({
   app,
   reader,
@@ -176,6 +207,7 @@ export function CardView({
             </dl>
           )}
           {card.text && <Clamped text={card.text} />}
+          {card.messages && card.messages.length > 0 && <Received app={app} messages={card.messages} />}
           {(card.phone || card.email) && (
             <div className="flex flex-wrap gap-x-4">
               {card.phone &&

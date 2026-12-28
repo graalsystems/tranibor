@@ -551,3 +551,30 @@ describe("accessibility", () => {
     expect(all).toHaveFocus();
   });
 });
+
+describe("a card with messages received since it began (S112-64)", () => {
+  const messages: AppCard["messages"] = [
+    { at: "2026-12-28T09:00:00Z", via: "message", sender: "+33600000000", text: "It is the <b>kitchen</b> tap" },
+    { at: "2026-12-28T10:00:00Z", via: "call", sender: "+33600000000", text: "" },
+    { at: "2026-12-28T11:00:00Z", via: "event", sender: "helpdesk", text: "Updated" },
+  ];
+
+  it("draws each one as written, with who sent it, and says a missed call", () => {
+    view(decisions([card("a", { messages })]));
+
+    const list = screen.getByRole("list", { name: "Received since" });
+    const rows = within(list).getAllByRole("listitem");
+    expect(rows).toHaveLength(3);
+    expect(rows[0]!.textContent).toContain("It is the <b>kitchen</b> tap");
+    expect(rows[0]!.textContent).toContain("+33600000000");
+    expect(rows[0]!.querySelector("b")).toBeNull();
+    expect(rows[1]!.textContent).toContain("Missed call");
+    // A trigger's name says nothing to a customer.
+    expect(rows[2]!.textContent).not.toContain("helpdesk");
+  });
+
+  it("draws nothing for a card without any", () => {
+    view(decisions([card("a")]));
+    expect(screen.queryByRole("list", { name: "Received since" })).toBeNull();
+  });
+});

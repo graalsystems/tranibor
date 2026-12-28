@@ -14,6 +14,8 @@ export const appsBlocks = {
   "appsBlocks.noDate": "No date",
   "appsBlocks.readAll": "Read all",
   "appsBlocks.readLess": "Show less",
+  "appsBlocks.received": "Received since",
+  "appsBlocks.missedCall": "Missed call",
   "appsBlocks.documents": "Documents",
   "appsBlocks.photos": "Photos",
   "appsBlocks.openFailed": "Could not open it. Try again",

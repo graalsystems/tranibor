@@ -18,6 +18,8 @@ export const appsBlocks: Record<keyof typeof english, string> = {
   "appsBlocks.noDate": "Sans date", // lang: fr-ok
   "appsBlocks.readAll": "Tout lire", // lang: fr-ok
   "appsBlocks.readLess": "Réduire", // lang: fr-ok
+  "appsBlocks.received": "Reçu depuis", // lang: fr-ok
+  "appsBlocks.missedCall": "Appel manqué", // lang: fr-ok
   "appsBlocks.documents": "Pièces jointes", // lang: fr-ok
   "appsBlocks.photos": "Images", // lang: fr-ok
   "appsBlocks.openFailed": "Impossible de l'ouvrir. Réessayez", // lang: fr-ok

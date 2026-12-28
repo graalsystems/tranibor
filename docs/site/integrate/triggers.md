@@ -120,12 +120,22 @@ message pasted, then **Fire**. The same mapping applies, and a real work item op
 The work item is titled *Fix: ZeroDivisionError in invoice totals*, labelled `trigger:error-alert`,
 `bug` and `error`, with the fields `ticket: ERR-311` and `priority: high`.
 
+## Keep what a second call says
+
+With `when_open: append`, a call for a `key` whose work item is open keeps its title and body on that work
+item as a message (4,000 characters at most; past 200, the first 100 and the last 100 are kept). The next step
+that starts reads the last twenty as data, after the work item's own text, and the injection guard reads them
+too. The work item's page shows them under the comments. A running step is not interrupted and the workflow is
+told nothing. A call that brings an ended work item back keeps its message as well. The default, `ignore`,
+keeps nothing.
+
 ## What each answer means
 
 | `outcome` | When | What happened |
 | --- | --- | --- |
 | `created_work_item` | a new call | a work item was opened and started |
 | `already_open` | a call whose `key` names a work item still open | nothing new; the answer names that work item |
+| `appended` | the same, when the trigger says `when_open: append` | what the call says is kept on that work item |
 | `reopened` | a call whose `key` names a work item that has ended | the same work item starts again |
 | `ignored` | the payload does not match `when` | nothing was opened |
 

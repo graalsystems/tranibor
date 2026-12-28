@@ -33,6 +33,8 @@ OUTCOMES = frozenset(
         "ignored_not_agent_ready",
         "ignored",
         "already_open",
+        # A trigger with `when_open: append`: the delivery joined the open work item of its key (S112-64).
+        "appended",
         "refused",
         # A schedule's window was found too late to be opened: the loop was not running.
         "missed",

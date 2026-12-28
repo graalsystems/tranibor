@@ -10,7 +10,8 @@ labels (`trigger:<name>` first). The same mapping serves a person who fires the 
 What makes it safe to call twice: the delivery is de-duplicated (`Idempotency-Key`, else GitHub's
 delivery id for a delivery signed as GitHub signs, else the body's digest), and a trigger with a
 `key` opens one work item per value of the payload's identifier — a second call for the same
-incident finds the first work item and says `already_open`. Once that work item has ended, the same
+incident finds the first work item and says `already_open`, or keeps what it says on it and answers
+`appended` when the trigger says `when_open: append` (S112-64). Once that work item has ended, the same
 key brings it back: a new pass of the same work item, `reopened` (C1, `services/recurrence.py`).
 
 Every call that reaches a project leaves a row in `received_events`, refused ones included, with a
@@ -40,7 +41,7 @@ from ..db.models import Project, TriggerToken, WebhookDelivery, WorkItem
 from ..errors import ApiError, conflict
 from ..rbac import SYSTEM, Principal
 from ..schemas import WorkItemCreate
-from . import received_events
+from . import received_events, work_item_messages
 from .definitions import project_config, work_item_workflow, workflow_model
 from .initiator import initiator
 from .responsibility import offered_to_member, trigger_holder
@@ -255,7 +256,7 @@ class Firing:
     refusal: ApiError | None = None
 
 
-async def _first_delivery(session: AsyncSession, project: Project, name: str, delivery_id: str) -> bool:
+async def first_delivery(session: AsyncSession, project: Project, name: str, delivery_id: str) -> bool:
     """Writes the delivery's dedup row; False when it is already there (a replayed call)."""
     scoped = f"{project.id}:{name}:{delivery_id}"[:255]
     seen = (
@@ -294,6 +295,8 @@ def _summary(
             parts.append("at " + ", ".join(names[:5]))
     elif outcome == "already_open":
         parts.append("already open")
+    elif outcome == "appended":
+        parts.append("added to the open work item")
     elif outcome == "responsible_not_offered":
         parts.append("responsible_not_offered")
     elif outcome == "reopened":
@@ -364,7 +367,7 @@ async def _open(
     from .recurrence import restart_work_item
     from .tickets import create_work_item, internal_work_item_key, tracker_is_internal
 
-    if not await _first_delivery(session, project, trigger.name, delivery_id):
+    if not await first_delivery(session, project, trigger.name, delivery_id):
         return Firing("duplicate")
     if not await tracker_is_internal(session, project):
         raise conflict(
@@ -380,19 +383,34 @@ async def _open(
     if mapped.key_value is not None:
         prefix = await internal_work_item_key(session, project, numerotee=False)
         key = item_key(prefix, trigger.name, mapped.key_value)
-        existing = (
-            await session.execute(
-                select(WorkItem).where(WorkItem.project_id == project.id, WorkItem.tracker_key == key)
-            )
-        ).scalar_one_or_none()
+        appends = trigger.when_open == "append"
+        if appends:
+            existing = await work_item_messages.claim(session, project, key)
+        else:
+            existing = (
+                await session.execute(
+                    select(WorkItem).where(WorkItem.project_id == project.id, WorkItem.tracker_key == key)
+                )
+            ).scalar_one_or_none()
         if existing is not None:
             # Ended, its key coming back starts a new pass (C1); a door that claimed it first, or a
             # work item still running, leaves it as it is.
-            if existing.closed_at is not None and await restart_work_item(
+            reopened = existing.closed_at is not None and await restart_work_item(
                 session, project, existing, door=f"trigger:{trigger.name}", reason=initiated_by
-            ):
+            )
+            if appends:
+                await work_item_messages.append(
+                    session,
+                    existing,
+                    via="event",
+                    source_id=f"trigger:{trigger.name}:{delivery_id}",
+                    sender=trigger.name,
+                    text="\n\n".join(part for part in (mapped.title, mapped.body) if part),
+                    at=utcnow(),
+                )
+            if reopened:
                 return Firing("reopened", existing)
-            return Firing("already_open", existing)
+            return Firing("appended" if appends else "already_open", existing)
     if offered_to is not None:
         birth, condition = await offered_to_member(session, project, offered_to)
         if birth is None:
