@@ -8,9 +8,9 @@ then validates the result (model listed at the gateway, tool calling, compatible
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Final
 
 from tranibor_contracts import ApiFormat, ModelProfile, ModelRef, ProjectConfig, Size
 from tranibor_contracts.enums import SubscriptionProvider
@@ -77,6 +77,16 @@ BY_SIZE_MAP: dict[str, tuple[str, float]] = {
     "L": ("strong", 1.0),
     "XL": ("strong", 1.5),
 }
+
+#: The types of file a model is given as an image; an SVG is text.
+IMAGE_MEDIA_TYPES: Final = frozenset({"image/jpeg", "image/png", "image/gif", "image/webp"})
+
+
+def reads_images(facts: Mapping[str, Any]) -> bool:
+    """Whether what a gateway says of a model (`GatewayModel`'s fields, as the catalogue keeps them) has it
+    read images. A model nobody said it of does not: an image is never sent blind."""
+    return facts.get("supports_vision") is True or "image" in (facts.get("input_modalities") or [])
+
 
 # API format expected by each ACP backend.
 BACKEND_API_FORMAT: dict[str, ApiFormat] = {

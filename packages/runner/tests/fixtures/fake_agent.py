@@ -94,7 +94,7 @@ def _initialize(message_id: Any, script: dict[str, Any]) -> bool:
                 "protocolVersion": PROTOCOL_VERSION,
                 "agentCapabilities": {
                     "loadSession": bool(script.get("load_session")),
-                    "promptCapabilities": {"image": False},
+                    "promptCapabilities": {"image": bool(script.get("takes_images"))},
                 },
                 "agentInfo": {"name": "fake-agent", "version": "1.0.0"},
             },
@@ -212,7 +212,13 @@ def _scripts(scripts: list[dict[str, Any]], workspace: Path) -> None:
 
 def _record_prompt(message: dict[str, Any]) -> None:
     """Every prompt the agent receives, in order, as the text a model would read: a JSON list in the
-    file `FAKE_AGENT_PROMPTS` names, when it names one."""
+    file `FAKE_AGENT_PROMPTS` names, when it names one. The content blocks of each, as received,
+    go to the file `FAKE_AGENT_BLOCKS` names (S112-36)."""
+    if blocks := os.environ.get("FAKE_AGENT_BLOCKS"):
+        received = (message.get("params") or {}).get("prompt") or []
+        kept = Path(blocks)
+        before = json.loads(kept.read_text(encoding="utf-8")) if kept.exists() else []
+        kept.write_text(json.dumps([*before, received]), encoding="utf-8")
     if not (target := os.environ.get("FAKE_AGENT_PROMPTS")):
         return
     parts = (message.get("params") or {}).get("prompt") or []

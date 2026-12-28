@@ -23,11 +23,12 @@ from tranibor_api.services import (
     task_instruction_values,
     unclaimed_owners,
 )
-from tranibor_api.services.artifacts import producing_runs
+from tranibor_api.services.artifacts import handed_artifacts, producing_runs
 from tranibor_api.services.hosted_builds import builds_for
 from tranibor_api.services.model_catalogue import load_policy
 from tranibor_api.services.receipts import READ, read_by_the_prompt, record
 from tranibor_contracts import (
+    ATTACHMENTS_INPUT,
     AgentRef,
     ApiFormat,
     Budget,
@@ -120,6 +121,7 @@ from .stage_backend import (
     _require_backend_allowed,
     _require_backend_enabled,
     _reviewer_backend,
+    model_ref,
 )
 from .stage_context import MemoryReads, _context_pack, held_inputs
 from .stage_findings import offered_finding_types
@@ -445,7 +447,12 @@ async def _prepared(plan: StagePlan) -> dict[str, Any]:
                 launch=LaunchSpec(command=list(code_runtime.command)) if code_runtime else LaunchSpec(),
                 image=agent_image,
             ),
-            model=resolved.to_ref() if resolved is not None else NO_MODEL,
+            # What the model reads, for a work item with an image (S112-36); a remote agent brings its own.
+            model=await model_ref(
+                session, bundle.project.org_id, resolver, resolved, await _handed(session, item, plan)
+            )
+            if resolved is not None
+            else NO_MODEL,
             remote=remote_call(remote_runtime, agent.agent.slug, budget)
             if remote_runtime is not None
             else None,
@@ -656,6 +663,11 @@ async def _resolve_on_enabled_backend(
     _require_backend_allowed(agent, bundle, backend)
     await _require_backend_enabled(session, agent, backend)
     return _resolve_model(resolver, plan, bundle, item, backend)
+
+
+async def _handed(session: Any, item: Any, plan: StagePlan) -> list[Any]:
+    """The files handed to the work item, for a step that reads them (`attachments`)."""
+    return await handed_artifacts(session, item.id) if ATTACHMENTS_INPUT in (plan.inputs or []) else []
 
 
 async def _ref_and_shown_prompt(
