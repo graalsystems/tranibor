@@ -2182,4 +2182,10 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.spaces.spentOfCap": "{spent} / {cap}", // lang: fr-ok
   "admin.spaces.never": "Jamais", // lang: fr-ok
   "admin.spaces.more": "Afficher plus", // lang: fr-ok
+  "admin.confidential.title": "Projets confidentiels sur lesquels vous n'avez pas de rôle", // lang: fr-ok
+  "admin.confidential.lead": "Ces projets sont réservés à leurs membres : ils ne sont donc pas dans votre liste de projets. En tant qu'administrateur de l'organisation, vous pouvez vous donner un rôle sur l'un d'eux ; le journal d'audit l'enregistre. Un projet sans aucun membre n'apparaît pas ici.", // lang: fr-ok
+  "admin.confidential.take": "Me donner un rôle sur {project}", // lang: fr-ok
+  "admin.confidential.question": "Vous aurez le rôle Lecteur sur {project} et pourrez lire ce qu'il contient. Le journal d'audit l'enregistre.", // lang: fr-ok
+  "admin.confidential.confirm": "Prendre le rôle sur {project}", // lang: fr-ok
+  "admin.confidential.done": "Vous avez maintenant un rôle sur {project}. Il est dans votre liste de projets.", // lang: fr-ok
 };

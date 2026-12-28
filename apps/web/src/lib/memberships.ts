@@ -135,3 +135,46 @@ export function canAdministerConnectors(
 ): boolean {
   return memberships.some((m) => m.org === org && !m.project_slug && m.role === "org_admin");
 }
+
+/** Whether the person holds a role of their own on the project, whatever their role on the organisation. */
+export function hasProjectRole(
+  memberships: Array<Pick<Membership, "org" | "project_slug" | "role">>,
+  org: string,
+  project: string,
+): boolean {
+  return memberships.some((m) => m.org === org && m.project_slug === project);
+}
+
+/**
+ * The API's `project:write` on one project (`Principal.permissions`): `project_owner` on the project, or an
+ * organisation administrator, or a `project_owner` of the organisation unless the project is confidential, where
+ * that organisation role adds nothing (ADR 0372). The API stays the judge.
+ */
+export function canWriteProject(
+  memberships: Array<Pick<Membership, "org" | "project_slug" | "role">>,
+  org: string,
+  project: string,
+  confidential: boolean,
+): boolean {
+  return memberships.some((m) => {
+    if (m.org !== org) return false;
+    if (m.project_slug) return m.project_slug === project && m.role === "project_owner";
+    return m.role === "org_admin" || (!confidential && m.role === "project_owner");
+  });
+}
+
+/**
+ * Whether the person may keep a project to its members, or open it again (ADR 0372 §6): `project:write`, and a
+ * role of their own on the project.
+ */
+export function canKeepToMembers(
+  memberships: Array<Pick<Membership, "org" | "project_slug" | "role">>,
+  org: string,
+  project: string,
+  confidential: boolean,
+): boolean {
+  return (
+    hasProjectRole(memberships, org, project) &&
+    canWriteProject(memberships, org, project, confidential)
+  );
+}

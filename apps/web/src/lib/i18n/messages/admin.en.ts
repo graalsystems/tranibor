@@ -2141,4 +2141,10 @@ export const admin = {
   "admin.spaces.spentOfCap": "{spent} / {cap}",
   "admin.spaces.never": "Never",
   "admin.spaces.more": "Show more",
+  "admin.confidential.title": "Confidential projects you have no role on",
+  "admin.confidential.lead": "These projects are kept to their members, so they are not in your list of projects. As an organisation admin you can give yourself a role on one; the audit journal records it. A project without any member is not listed here.",
+  "admin.confidential.take": "Give yourself a role on {project}",
+  "admin.confidential.question": "You will hold the Viewer role on {project} and be able to read what it holds. The audit journal records it.",
+  "admin.confidential.confirm": "Take the role on {project}",
+  "admin.confidential.done": "You now have a role on {project}. It is in your list of projects.",
 } as const;

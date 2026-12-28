@@ -573,6 +573,28 @@ export const project: Record<keyof typeof english, string> = {
     "Supprimer {slug} définitivement ? Ses dossiers, exécutions, livrables et toutes les copies qu'on en a faites, ses réglages et ses secrets disparaissent. C'est irréversible.", // lang: fr-ok
   "project.danger.eraseType": "Tapez {slug} pour confirmer", // lang: fr-ok
   "project.danger.erasedLeft": "Supprimé. Reste hors de la plateforme, pour qui l'exploite : {left}", // lang: fr-ok
+  "project.confidential.mark": "Confidentiel", // lang: fr-ok
+  "project.confidential.markTitle": "Seuls les membres de ce projet l'ouvrent.", // lang: fr-ok
+  "project.confidential.title": "Qui peut ouvrir ce projet", // lang: fr-ok
+  "project.confidential.switch": "Réserver ce projet à ses membres", // lang: fr-ok
+  "project.confidential.lead": "Quand c'est activé, seules les personnes qui ont un rôle sur ce projet peuvent l'ouvrir : un rôle sur l'organisation ne l'ouvre plus.", // lang: fr-ok
+  "project.confidential.needsOwnRole": "Pour réserver ce projet à ses membres, ou le rouvrir, donnez-vous d'abord un rôle sur ce projet, depuis la page Membres.", // lang: fr-ok
+  "project.confidential.forbidden": "Vous n'avez pas le droit de changer cela. Un responsable de projet ou un administrateur de l'organisation qui a un rôle sur le projet peut le faire.", // lang: fr-ok
+  "project.confidential.failed": "Le changement n'a pas été enregistré.", // lang: fr-ok
+  "project.confidential.keepTitle": "Réserver {name} à ses membres ?", // lang: fr-ok
+  "project.confidential.openTitle": "Rouvrir {name} à l'organisation ?", // lang: fr-ok
+  "project.confidential.keepConfirm": "Réserver aux membres", // lang: fr-ok
+  "project.confidential.openConfirm": "Ouvrir à l'organisation", // lang: fr-ok
+  "project.confidential.cancel": "Annuler", // lang: fr-ok
+  "project.confidential.reading": "Lecture des accès…", // lang: fr-ok
+  "project.confidential.noList": "La liste des membres n'a pas pu être lue : les personnes concernées ne peuvent pas être affichées.", // lang: fr-ok
+  "project.confidential.keeps": "Gardent l'accès, par leur rôle sur ce projet : {n}", // lang: fr-ok
+  "project.confidential.alreadyIn": "Ont un rôle sur ce projet : {n}", // lang: fr-ok
+  "project.confidential.loses": "Perdent l'accès, car elles n'ont qu'un rôle sur l'organisation : {n}", // lang: fr-ok
+  "project.confidential.regains": "Peuvent de nouveau l'ouvrir, par leur rôle sur l'organisation : {n}", // lang: fr-ok
+  "project.confidential.losesUnnamed": "Les personnes qui n'ont qu'un rôle sur l'organisation perdent l'accès. Vous ne pouvez pas voir qui elles sont.", // lang: fr-ok
+  "project.confidential.regainsUnnamed": "Les personnes qui ont un rôle sur l'organisation peuvent de nouveau l'ouvrir. Vous ne pouvez pas voir qui elles sont.", // lang: fr-ok
+  "project.confidential.administrators": "Les administrateurs de l'organisation sans rôle sur ce projet lisent toujours le journal d'audit, les montants dépensés et ses membres. Ils peuvent se donner un rôle sur ce projet, et le journal l'enregistre.", // lang: fr-ok
   "project.people.title": "Personnes", // lang: fr-ok
   "project.people.lead":
     "Les personnes et les groupes du fournisseur d'identité que demandent les workflows. Ils sont gérés dans Membres ; rien n'est dupliqué ici.", // lang: fr-ok
@@ -714,6 +736,7 @@ export const project: Record<keyof typeof english, string> = {
   "project.notices.event.findingRecorded": "Un agent a relevé un constat", // lang: fr-ok
   "project.notices.event.falsePositives": "Trop de constats sont jugés sans intérêt", // lang: fr-ok
   "project.notices.event.agentBudget": "Un agent approche ou atteint son budget mensuel", // lang: fr-ok
+  "project.notices.event.assistantBudget": "Un assistant approche ou atteint son budget mensuel", // lang: fr-ok
   "project.notices.event.memoryReport": "Le rapport hebdomadaire sur la mémoire", // lang: fr-ok
   "project.notices.event.modelZeroSpend": "Les appels d’un modèle payant ont été comptés à coût nul", // lang: fr-ok
   "project.notices.save": "Enregistrer les destinations et les règles", // lang: fr-ok
