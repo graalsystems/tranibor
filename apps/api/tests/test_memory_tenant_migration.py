@@ -14,6 +14,7 @@ from alembic.config import Config
 from sqlalchemy import Connection, create_engine, text
 from sqlalchemy.ext.asyncio import create_async_engine
 from tranibor_api.config import get_settings
+from tranibor_api.db.models import Project
 
 from .conftest import PG_URL, _prepare_postgres, without_postgres
 
@@ -51,6 +52,19 @@ def _seed(connection: Connection) -> None:
         )
 
 
+def _made_by_the_previous_release(connection: Connection) -> None:
+    """A project inserted without the column, as a replica that does not know it does during an upgrade."""
+    if connection.dialect.name == "postgresql":
+        connection.execute(text("SELECT set_config('app.current_orgs', '*', true)"))
+    connection.execute(
+        text(
+            "INSERT INTO projects (id, org_id, slug, name, config, status, provision_state, "
+            "workflow_routing, routing_hints, created_at, updated_at) VALUES ('p-late', 'o1', 'late', "
+            "'Late', '{}', 'active', '{}', '[]', '{}', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+        )
+    )
+
+
 def _tenants(connection: Connection) -> list[Any]:
     if connection.dialect.name == "postgresql":
         connection.execute(text("SELECT set_config('app.current_orgs', '*', true)"))
@@ -72,6 +86,7 @@ def test_the_projects_made_before_keep_their_slug(
         command.upgrade(_config(url), AFTER)
         with engine.begin() as connection:
             assert _tenants(connection) == [("p-o1", "devis"), ("p-o2", "devis")]
+            _made_by_the_previous_release(connection)
         command.downgrade(_config(url), BEFORE)
         command.upgrade(_config(url), "head")
         engine.dispose()
@@ -100,7 +115,13 @@ async def test_the_projects_made_before_keep_their_slug_on_postgresql(
         await _run(PG_URL, _seed)
         await asyncio.to_thread(command.upgrade, _config(PG_URL), AFTER)
         assert await _run(PG_URL, _tenants) == [("p-o1", "devis"), ("p-o2", "devis")]
+        await _run(PG_URL, _made_by_the_previous_release)
         await asyncio.to_thread(command.downgrade, _config(PG_URL), BEFORE)
         await asyncio.to_thread(command.upgrade, _config(PG_URL), "head")
     finally:
         get_settings.cache_clear()
+
+
+def test_a_project_that_names_no_tenant_is_never_read_under_its_slug_alone() -> None:
+    assert Project(org_id="o1", slug="devis").own_memory_tenant == "o1.devis"
+    assert Project(org_id="o1", slug="devis", memory_tenant="devis").own_memory_tenant == "devis"
