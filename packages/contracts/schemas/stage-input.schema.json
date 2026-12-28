@@ -298,6 +298,13 @@
             "null"
           ],
           "description": "The real model behind the platform alias: what a constrained backend checks."
+        },
+        "input_modalities": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "What the model reads (`text`, `image`, `audio`, `file`, `video`). Left out when empty, and filled only for a work item that has an image."
         }
       }
     },

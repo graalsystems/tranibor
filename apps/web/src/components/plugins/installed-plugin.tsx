@@ -30,6 +30,7 @@ import { api } from "@/lib/api";
 import {
   configureHref,
   CONTENT_KINDS,
+  type ContentKind,
   contentKindLabel,
   implementedBy,
   INSTANCE_NAME,
@@ -87,7 +88,7 @@ export function usePluginsRefresh(org: string): () => Promise<void> {
 }
 
 /** The icon of each kind of content: the navigation's own (Agents, Skills, Workflows, MCP servers…). */
-const KIND_ICONS: Record<keyof PluginContents, LucideIcon> = {
+const KIND_ICONS: Record<ContentKind, LucideIcon> = {
   agents: Bot,
   skills: BookOpen,
   templates: Workflow,

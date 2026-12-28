@@ -170,6 +170,11 @@ class ModelRef(Strict):
 
     The agent calls `base_url`; this names the provider that URL belongs to. `None` for a run that
     reaches the deployment's gateway or a project's own."""
+    input_modalities: list[str] = Field(default_factory=list, exclude_if=lambda value: not value)
+    """What the model reads: text, image, audio, file, video (S112-36).
+
+    Not written when empty: a runner built before this field refuses one it does not know, so it is filled
+    only for a work item that has an image."""
     provider_model: str | None = None
     """The real model behind the platform alias, when the gateway knows it.
 

@@ -60,7 +60,7 @@ logger = get_logger("tranibor.work_items")
 ALREADY_DECIDED = "already_decided"
 
 #: Where a decision was taken: the closed list of the contract.
-Channel = Literal["web", "tracker", "slack", "cli", "api", "board"]
+Channel = Literal["web", "tracker", "slack", "cli", "api", "board", "app"]
 
 
 async def decide(  # noqa: PLR0913 — who decides, on what, and the two things a door may say otherwise

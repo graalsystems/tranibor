@@ -10,8 +10,107 @@ PREFIX = "/api/v1"
 
 # Contract-first (ADR 0001): operations the contract declares before the API serves them. Each entry
 # names the story that implements it; an entry the API does serve must be removed from here.
-CONTRACT_ONLY: dict[str, str] = {}
-CONTRACT_ONLY_PATHS: set[str] = set()
+CONTRACT_ONLY: dict[str, str] = {
+    # apps (ADR 0391-0396, S112-10)
+    "getMyApp": "S112-25",
+    "readAppScreen": "S112-25",
+    "readAppBlock": "S112-25",
+    "readAppItem": "S112-25",
+    "readAppItemFile": "S112-25",
+    "decideInApp": "S112-26",
+    "startFromApp": "S112-26",
+    "uploadToApp": "S112-26",
+    "transcribeInApp": "S112-33",
+    "streamAppEvents": "S112-27",
+    "openAppPage": "S112-40",
+    "listMyAppPushSubscriptions": "S112-27",
+    "registerMyAppPushSubscription": "S112-27",
+    "deleteMyAppPushSubscription": "S112-27",
+    "readMyAppAccount": "S112-45",
+    "listMyAppQuestions": "S112-67",
+    "answerMyAppQuestion": "S112-67",
+    "endMyAppSession": "S112-22",
+    "signOutOfApp": "S112-22",
+    "registerMyAppDevice": "S112-51",
+    "reportPhoneEvents": "S112-51",
+    "claimPhoneMessages": "S112-52",
+    "reportPhoneMessage": "S112-52",
+    "startAppConversation": "S112-46",
+    "readAppConversation": "S112-46",
+    "sendAppMessage": "S112-46",
+    "readPublicApp": "S112-23",
+    "readAppManifest": "S112-23",
+    "readAppIcon": "S112-23",
+    "joinApp": "S112-23",
+    "askAppSignInCode": "S112-23",
+    "signInToApp": "S112-23",
+    "listInstallableApps": "S112-24",
+    "listAppInstallations": "S112-24",
+    "installApp": "S112-24",
+    "getAppInstallation": "S112-24",
+    "updateAppInstallation": "S112-24",
+    "removeAppInstallation": "S112-24",
+    "listAppPeople": "S112-23",
+    "inviteToApp": "S112-23",
+    "revokeAppInvitation": "S112-23",
+    "removeAppPerson": "S112-23",
+    "listAppRollouts": "S112-43",
+    "startAppRollout": "S112-43",
+    "getAppRollout": "S112-43",
+    "controlAppRollout": "S112-43",
+    "exportAppCustomer": "S112-45",
+    "getAppExport": "S112-45",
+    "downloadAppExport": "S112-45",
+    "downloadAppUsage": "S112-47",
+}
+CONTRACT_ONLY_PATHS: set[str] = {
+    # apps (ADR 0391-0396, S112-10)
+    "/me/apps/{org}/{app}",  # S112-25
+    "/me/apps/{org}/{app}/screens/{screen}",  # S112-25
+    "/me/apps/{org}/{app}/screens/{screen}/blocks/{block}",  # S112-25
+    "/me/apps/{org}/{app}/items/{item}",  # S112-25
+    "/me/apps/{org}/{app}/items/{item}/files/{file}",  # S112-25
+    "/me/apps/{org}/{app}/items/{item}/decisions",  # S112-26
+    "/me/apps/{org}/{app}/starts",  # S112-26
+    "/me/apps/{org}/{app}/uploads",  # S112-26
+    "/me/apps/{org}/{app}/transcriptions",  # S112-33
+    "/me/apps/{org}/{app}/events/stream",  # S112-27
+    "/me/apps/{org}/{app}/screens/{screen}/page",  # S112-40
+    "/me/apps/{org}/{app}/push-subscriptions",  # S112-27
+    "/me/apps/{org}/{app}/push-subscriptions/{id}",  # S112-27
+    "/me/apps/{org}/{app}/account",  # S112-45
+    "/me/apps/{org}/{app}/questions",  # S112-67
+    "/me/apps/{org}/{app}/questions/{id}",  # S112-67
+    "/me/apps/{org}/{app}/sessions/{id}",  # S112-22
+    "/me/apps/{org}/{app}/sign-out",  # S112-22
+    "/me/apps/{org}/{app}/device",  # S112-51
+    "/me/apps/{org}/{app}/device/events",  # S112-51
+    "/me/apps/{org}/{app}/device/outbox/claims",  # S112-52
+    "/me/apps/{org}/{app}/device/outbox/{message}/report",  # S112-52
+    "/me/apps/{org}/{app}/conversations",  # S112-46
+    "/me/apps/{org}/{app}/conversations/{id}",  # S112-46
+    "/me/apps/{org}/{app}/conversations/{id}/messages",  # S112-46
+    "/public/apps/{org}/{app}",  # S112-23
+    "/public/apps/{org}/{app}/manifest",  # S112-23
+    "/public/apps/{org}/{app}/icon",  # S112-23
+    "/public/apps/{org}/{app}/join",  # S112-23
+    "/public/apps/{org}/{app}/sign-in-codes",  # S112-23
+    "/public/apps/{org}/{app}/sign-in",  # S112-23
+    "/orgs/{org}/app-catalogue",  # S112-24
+    "/orgs/{org}/apps",  # S112-24
+    "/orgs/{org}/apps/{app}",  # S112-24
+    "/orgs/{org}/apps/{app}/people",  # S112-23
+    "/orgs/{org}/apps/{app}/invitations",  # S112-23
+    "/orgs/{org}/apps/{app}/invitations/{id}",  # S112-23
+    "/orgs/{org}/apps/{app}/people/{id}",  # S112-23
+    "/orgs/{org}/app-rollouts",  # S112-43
+    "/orgs/{org}/app-rollouts/{id}",  # S112-43
+    "/orgs/{org}/app-rollouts/{id}/control",  # S112-43
+    "/orgs/{org}/apps/{app}/exports",  # S112-45
+    "/orgs/{org}/apps/{app}/exports/{id}",  # S112-45
+    "/orgs/{org}/apps/{app}/exports/{id}/file",  # S112-45
+    "/orgs/{org}/app-usage",  # S112-47
+}
 VERBS = {"get", "post", "put", "patch", "delete"}
 #: Contract-first for an input (ADR 0001): a body property or a query parameter the contract declares on an
 #: operation the API already serves, before the API honours it. Until the story named serves it, the API

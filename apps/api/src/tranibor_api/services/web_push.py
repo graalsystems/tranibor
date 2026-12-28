@@ -59,6 +59,8 @@ TITLES = {
     "event_proposal": "An event proposes to start work",
     "several": "Several things wait for you",
     "runner_waiting": "Runs wait for your runner",
+    "app_decisions": "Decisions wait for you in an app",
+    "phone_outbox": "Messages wait to be sent from your phone",
     "test": "Test notification",
 }
 #: More new items than this for one device in one pass become one message of kind `several`.

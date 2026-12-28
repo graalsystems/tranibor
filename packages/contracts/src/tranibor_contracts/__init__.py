@@ -336,6 +336,8 @@ SCHEMA_FILES = (
     "render-check.schema.json",
     "plugin.schema.json",
     "plugin-server.schema.json",
+    "app.schema.json",
+    "mailbox-message.schema.json",
     "plugin-index.schema.json",
     "plugin-evals.schema.json",
     "plugin-tracker-profile.schema.json",

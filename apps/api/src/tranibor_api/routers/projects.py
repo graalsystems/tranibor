@@ -12,6 +12,12 @@ from tranibor_contracts import EventType, Role, wire
 from tranibor_core import utcnow
 from tranibor_core.agent_completeness import ORG_SETTING as COMPLETE_AGENTS_SETTING
 from tranibor_core.agent_completeness import org_requires_complete
+from tranibor_core.app_settings import (
+    APP_PAGES_SETTING,
+    APPS_TRANSCRIPTION_MODEL_SETTING,
+    app_pages_of,
+    apps_transcription_model_of,
+)
 from tranibor_core.artifact_pages import ORG_SETTING as ARTIFACT_PAGES_SETTING
 from tranibor_core.artifact_pages import artifact_pages_of
 from tranibor_core.artifact_records_setting import ORG_SETTING as ARTIFACT_RECORDS_SETTING
@@ -74,6 +80,7 @@ from ..services.project_creation import create_project_as
 from ..services.project_erasure import erase_project
 from ..services.projects import config_revision
 from ..services.spaces import ensure_for_membership, listed
+from ..services.unserved_config import refuse_unserved
 from ..temporal import get_temporal, provisioning_id
 
 router = APIRouter(tags=["projects"])
@@ -208,6 +215,8 @@ def _display_fields(organisation: Organization) -> dict[str, Any]:
         "project_subscriptions": org_project_subscriptions(organisation.settings),
         "artifacts_sharing": artifact_sharing_of(organisation.settings),
         "artifacts_pages": artifact_pages_of(organisation.settings),
+        "app_pages": app_pages_of(organisation.settings),
+        "apps_transcription_model": apps_transcription_model_of(organisation.settings),
         "artifacts_records": "on" if records_enabled_of(organisation.settings) else "off",
         "automations": automations_of(organisation.settings),
         "code_sessions": code_sessions_of(organisation.settings),
@@ -260,6 +269,8 @@ def _audited(organisation: Organization) -> dict[str, Any]:
         "project_subscriptions": org_project_subscriptions(organisation.settings),
         "artifacts_sharing": artifact_sharing_of(organisation.settings),
         "artifacts_pages": artifact_pages_of(organisation.settings),
+        "app_pages": app_pages_of(organisation.settings),
+        "apps_transcription_model": apps_transcription_model_of(organisation.settings),
         "artifacts_records": "on" if records_enabled_of(organisation.settings) else "off",
         "automations": automations_of(organisation.settings),
         "code_sessions": code_sessions_of(organisation.settings),
@@ -293,6 +304,12 @@ def _refuse_admin_switches(org: str, body: OrgUpdate) -> None:
         raise forbidden(f"what the members of {org} share of their artifacts is its org_admin's choice")
     if "artifacts_pages" in body.model_fields_set:
         raise forbidden(f"whether a page a model wrote runs in {org} is its org_admin's choice")
+    if "app_pages" in body.model_fields_set:
+        raise forbidden(f"whether the pages of apps open in {org} is its org_admin's choice")
+    if "apps_transcription_model" in body.model_fields_set:
+        raise forbidden(
+            f"which model writes down what is said in the apps of {org} is its org_admin's choice"
+        )
     if "artifacts_records" in body.model_fields_set:
         raise forbidden(f"whether a page reaches its records in {org} is its org_admin's choice")
     if "automations" in body.model_fields_set:
@@ -390,6 +407,8 @@ async def update_org(org: str, body: OrgUpdate, session: Db, principal: Me) -> O
         ("project_subscriptions", PROJECT_SUBSCRIPTIONS_SETTING),
         ("artifacts_sharing", ARTIFACT_SHARING_SETTING),
         ("artifacts_pages", ARTIFACT_PAGES_SETTING),
+        ("app_pages", APP_PAGES_SETTING),
+        ("apps_transcription_model", APPS_TRANSCRIPTION_MODEL_SETTING),
         ("artifacts_records", ARTIFACT_RECORDS_SETTING),
         ("automations", AUTOMATIONS_SETTING),
         ("code_sessions", CODE_SESSIONS_SETTING),
@@ -566,6 +585,7 @@ async def update_project(ctx: ProjectCtx, body: ProjectUpdate, session: Db) -> P
     if body.name is not None:
         ctx.project.name = body.name
     if body.config is not None:
+        refuse_unserved(body.config)
         groups_before = sorted({str(g) for g in ((ctx.project.config or {}).get("groups") or [])})
         groups_after = sorted(set(body.config.groups))
         if groups_after != groups_before:

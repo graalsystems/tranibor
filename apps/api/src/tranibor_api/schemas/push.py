@@ -18,6 +18,8 @@ PushKind = Literal[
     "event_proposal",
     "several",
     "runner_waiting",
+    "app_decisions",
+    "phone_outbox",
     "test",
 ]
 #: What a device may ask to be told: the kinds that come from `/me/pending`, and the runners that wait.
@@ -28,6 +30,8 @@ WANTED_KINDS = (
     "launch",
     "event_proposal",
     "runner_waiting",
+    "app_decisions",
+    "phone_outbox",
 )
 
 
@@ -50,6 +54,8 @@ class PushSubscriptionCreate(Dto):
             "launch",
             "event_proposal",
             "runner_waiting",
+            "app_decisions",
+            "phone_outbox",
         ]
     ] = Field(default_factory=list, max_length=len(WANTED_KINDS))
 

@@ -347,7 +347,9 @@ async def test_the_contract_names_what_the_api_serves(
     components = contracts.load_openapi()["components"]
     schemas = components["schemas"]
     work_item, responsible = schemas["WorkItem"], schemas["Responsible"]
-    assert set(WorkItemDto.model_fields) == set(work_item["properties"])
+    declared = set(work_item["properties"])
+    # `received_messages` is declared before the API serves it (S112-64, ADR 0001)
+    assert declared - {"received_messages"} <= set(WorkItemDto.model_fields) <= declared
     assert set(ResponsibleDto.model_fields) == set(responsible["properties"])
     assert "responsible" not in work_item["required"], "an addition is never required (ADR 0168 §2)"
     assert work_item["properties"]["responsible"]["oneOf"] == [

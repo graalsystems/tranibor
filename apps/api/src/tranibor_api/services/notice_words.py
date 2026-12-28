@@ -50,6 +50,8 @@ PUSH_TITLES_FR: Final = {
     "event_proposal": "Un événement propose de démarrer un travail",  # lang: fr-ok
     "several": "Plusieurs choses vous attendent",  # lang: fr-ok
     "runner_waiting": "Des exécutions attendent votre runner",  # lang: fr-ok
+    "app_decisions": "Des décisions vous attendent dans une application",  # lang: fr-ok
+    "phone_outbox": "Des messages attendent d'être envoyés depuis votre téléphone",  # lang: fr-ok
     "test": "Notification d'essai",  # lang: fr-ok
 }
 #: A title that differs from its kind's, by the key its line carries in `words`.
