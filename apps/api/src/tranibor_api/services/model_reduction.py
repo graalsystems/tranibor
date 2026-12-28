@@ -16,7 +16,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..db.models import AgentSessionRecord, AssistantInstallation, Project
 from .assistant_access import caps_of, month_spend
 from .conversation_models import cheaper_model
+from .conversation_turns import compression_threshold, history_tokens
 from .discussion_images import images_of, reads_images
+from .model_catalogue import max_input_tokens_of
 
 #: The setting of an installation, in its `policy_overrides`.
 SETTING = "cheaper_model_near_cap"
@@ -41,11 +43,30 @@ def restore(record: AgentSessionRecord) -> None:
         record.model, record.reduced_from = record.reduced_from, None
 
 
+async def _costs_the_history(
+    session: AsyncSession, record: AgentSessionRecord, model: str, incoming: str
+) -> bool:
+    """Whether `model` would have the history compressed sooner than the discussion's own model does.
+    What a compression leaves out does not come back to the turns when the discussion's model does."""
+    own, cheaper = [
+        compression_threshold(await max_input_tokens_of(session, record.org_id, name))
+        for name in (record.model, model)
+    ]
+    return cheaper < own and history_tokens(record, incoming) > cheaper
+
+
 async def reduce(
-    session: AsyncSession, record: AgentSessionRecord, project: Project, spec: Any, *, images: bool
+    session: AsyncSession,
+    record: AgentSessionRecord,
+    project: Project,
+    spec: Any,
+    incoming: str,
+    *,
+    images: bool,
 ) -> None:
     """Sets the cheaper model for this turn, or leaves the discussion's. A discussion that shows images
-    keeps its model unless the cheaper one reads them too."""
+    keeps its model unless the cheaper one reads them too; so does one whose history, with the `incoming`
+    message, would have to be compressed for the cheaper one."""
     if not await near_cap(session, record.installation_id):
         return
     model = await cheaper_model(session, record, project, spec)
@@ -53,5 +74,7 @@ async def reduce(
         return
     shows = images or bool(images_of(record.messages or []))
     if shows and not await reads_images(session, record.org_id, model):
+        return
+    if await _costs_the_history(session, record, model, incoming):
         return
     record.reduced_from, record.model = record.model, model

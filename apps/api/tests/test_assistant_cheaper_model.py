@@ -310,6 +310,54 @@ async def test_the_effort_is_written_for_the_model_that_answers(
     assert sent == ["high", None]
 
 
+async def _window(client: AsyncClient, name: str, tokens: int | None) -> None:
+    """The organisation's catalogue, read from the gateway, states `tokens` as the input window of `name`."""
+    from tranibor_api.db.models import ModelCatalogueRow
+    from tranibor_api.db.session import session_scope
+
+    await as_admin(client)
+    assert (await client.post(f"{ORG}/models/sync")).status_code == 200
+    async with session_scope(orgs="*") as session:
+        rows = await session.execute(select(ModelCatalogueRow).where(ModelCatalogueRow.model_name == name))
+        row = rows.scalars().one()
+        row.gateway_facts = {**(row.gateway_facts or {}), "max_input_tokens": tokens}
+
+
+#: The others have 200,000: their history is whole up to 48,000 tokens; 20,000 allow 10,000, unknown 6,000.
+@pytest.mark.parametrize(
+    ("window", "expected"), [(20_000, STANDARD), (None, STANDARD), (200_000, CHEAP)], ids=str
+)
+async def test_a_history_the_cheap_tier_would_compress_keeps_its_model(
+    client: AsyncClient, reader: Any, upstream: Upstream, window: int | None, expected: str
+) -> None:
+    await _settings(client)
+    await _window(client, CHEAP, window)
+    conversation = await _open(reader)
+    for n in range(6):  # past the turns a compression always keeps
+        said = await _turn(reader, conversation, f"Part {n} " + "x" * 8_000)
+        assert said.status_code == 200, said.text
+    before = (await _record(conversation)).messages
+    await _month_at(NEAR * CAP)
+    assert await _answered_by(reader, conversation, upstream) == expected
+    record = await _record(conversation)
+    assert record.messages[: len(before)] == before, "nothing of the history was summarised"
+    assert not record.archived_messages
+    assert record.reduced_from == (STANDARD if expected == CHEAP else None)
+
+
+async def test_a_short_history_moves_and_a_long_message_does_not(
+    client: AsyncClient, reader: Any, upstream: Upstream
+) -> None:
+    await _settings(client)
+    await _window(client, CHEAP, 20_000)
+    conversation = await _open(reader)
+    await _month_at(NEAR * CAP)
+    assert await _answered_by(reader, conversation, upstream) == CHEAP
+    long = await _turn(reader, conversation, "x" * 41_000)  # counted with the history, before it is in it
+    assert long.status_code == 200, long.text
+    assert long.json()["model"] == STANDARD
+
+
 @without_postgres
 @pytest.mark.usefixtures("on_postgres")
 async def test_it_holds_on_postgresql_under_row_level_security(

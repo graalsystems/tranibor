@@ -275,6 +275,11 @@ def compression_threshold(window: int | None) -> int:
     return min(COMPRESS_CEILING_TOKENS, share)
 
 
+def history_tokens(record: AgentSessionRecord, incoming: str) -> int:
+    """What the threshold is compared with: the history and the incoming message, in estimated tokens."""
+    return estimate_tokens(record.messages or []) + len(incoming) // 4
+
+
 def _is_summary(message: dict[str, Any]) -> bool:
     return message.get("role") == "system" and str(message.get("content") or "").startswith(SUMMARY_PREFIX)
 
@@ -435,8 +440,7 @@ async def compress_history(
         if message.get("role") == "user" or not turns:
             turns.append([])
         turns[-1].append(message)
-    extra = len(incoming) // 4
-    total = estimate_tokens(messages) + extra
+    total = history_tokens(record, incoming)
     if total <= threshold:
         return Compression()
     receipts = 0

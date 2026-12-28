@@ -5463,7 +5463,8 @@ answer with the organisation's cheap tier once `per_installation_month_usd` is 8
 then says so, with the answer: *answers now come from X instead of Y*. The cheap tier is used only if a person
 could choose it for that discussion (listed, enabled, allowed by the rules and by the data classes), if both
 models are priced and it costs less, and, for a discussion with images, if it reads them; otherwise nothing
-changes. The person's chosen model is kept and comes back by itself with the next month, a raised cap or the
+changes. A long discussion keeps its model too when the cheap tier's smaller window would have its history
+summarised sooner: what a summary leaves out would not come back with the model. The person's chosen model is kept and comes back by itself with the next month, a raised cap or the
 setting switched off. At 100 % the discussions still stop. Scheduled tasks, research runs, turns on a person's
 own runner or account, and code and voice sessions are not changed.
 

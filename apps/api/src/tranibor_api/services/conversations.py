@@ -346,7 +346,7 @@ async def _turn(  # noqa: PLR0913, PLR0915 - a turn's terms and steps, in order
             extra={"code": "budget_exhausted", "cap": "conversation"},
         )
     # ADR 0389: before the installation's lock, since the gateway is asked what it lists.
-    await reduce(session, record, project, resolved.spec, images=bool(images))
+    await reduce(session, record, project, resolved.spec, text, images=bool(images))
     if record.installation_id is not None:
         # Two turns of one installation read its month and reserve from it one after the other: the lock
         # is held until the turn's key is written (below), so the second sees the first's reservation.

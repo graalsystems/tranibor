@@ -22,7 +22,9 @@ nothing by themselves. An organisation may prefer a cheaper answer for the rest 
 3. **It is admitted as a person's choice of it would be**: listed for assistants by the organisation, enabled,
    inside every level's rules, then the data-class check. It must also be **known to cost less**: both models
    priced, neither price higher and one lower. A discussion that shows images keeps its model unless the cheap
-   one reads them. If any of this fails, the turn keeps its model; no rule is relaxed for the budget.
+   one reads them. So does a discussion whose history, with the message sent, would have to be compressed for the
+   cheap tier's smaller window (`compression_threshold`; an unknown window counts as the smallest): a compression
+   stays in the history, so the discussion would not be whole again when its own model comes back. If any of this fails, the turn keeps its model; no rule is relaxed for the budget.
 4. **The person's choice is never written over.** The one resolution point is the turn: it puts the
    discussion's model back, then reduces it for this turn if the month still asks. `record.model` is what the
    turn calls, so its key, its ledger line and its journal agree; `agent_sessions.reduced_from` keeps the way
