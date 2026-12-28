@@ -384,7 +384,7 @@
 17	docs/development.md
 1	docs/getting-started.md
 6	docs/hosted-agents.md
-11	docs/integrations.md
+9	docs/integrations.md
 4	docs/load-testing.md
 7	docs/outpost-operator.md
 1	docs/outposts.md
@@ -640,7 +640,7 @@
 7	packages/runner/src/tranibor_runner/backends/others.py
 1	packages/runner/src/tranibor_runner/backends/versions.lock
 2	packages/runner/src/tranibor_runner/cli.py
-2	packages/runner/src/tranibor_runner/config.py
+1	packages/runner/src/tranibor_runner/config.py
 1	packages/runner/src/tranibor_runner/confine.py
 1	packages/runner/src/tranibor_runner/guardrails.py
 2	packages/runner/src/tranibor_runner/hosted.py
@@ -655,7 +655,7 @@
 4	packages/runner/src/tranibor_runner/serve_session.py
 3	packages/runner/src/tranibor_runner/tool_client.py
 18	packages/runner/src/tranibor_runner/tool_scripts.py
-4	packages/runner/src/tranibor_runner/workspace.py
+2	packages/runner/src/tranibor_runner/workspace.py
 2	packages/runner/tests/fixtures/fake_agent.py
 3	packages/runner/tests/test_agent_git.py
 12	packages/runner/tests/test_agent_holds_no_run_token.py
