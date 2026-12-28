@@ -16,11 +16,12 @@ Two rules hold the door:
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, time, timedelta
 from typing import TYPE_CHECKING, Any
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 from pydantic import ValidationError
 from sqlalchemy import exists, func, or_, select
@@ -72,7 +73,7 @@ from ..services.project_notes import notes_block
 from ..services.project_sources import sources_of
 from ..services.spaces import listed
 from ..services.tickets import states_read, workflow_states
-from . import docs
+from . import docs, product_docs
 from .builder_tools import builder_tools
 from .caller import Caller
 from .fence import as_data
@@ -84,6 +85,9 @@ from .work_item_tools import work_item_tools
 
 if TYPE_CHECKING:
     from .assistants import Door
+
+#: The platform's own documentation, where a product's id is asked for.
+PLATFORM_DOCS = "tranibor"
 
 #: What the door tells the model, once, at initialisation.
 INSTRUCTIONS = (
@@ -1858,43 +1862,115 @@ async def file_under_the_callers_organisation(ctx: Context) -> None:
     ctx.target_org_id = organisation.id
 
 
-def _docs_index() -> tuple[docs.Index, str]:
+@dataclass(frozen=True, slots=True)
+class _Documentation:
+    """One documentation the two tools read: the platform's own, or another product's (`mcp.product_docs`)."""
+
+    index: docs.Index
+    #: Where its pages are public.
+    base: str
+    #: What says it in a sentence: `Tranibor 0.35.0`, or the product's title.
+    name: str
+    version: str
+    product: str = PLATFORM_DOCS
+
+    def slug(self, page: docs.Page) -> str:
+        return page.slug if self.product == PLATFORM_DOCS else f"{self.product}:{page.slug}"
+
+    def said_of(self) -> dict[str, str]:
+        """What a result says of it. The platform's own pages are described as before the others came."""
+        return {} if self.product == PLATFORM_DOCS else {"product": self.product, "product_title": self.name}
+
+
+def _documentations() -> list[_Documentation]:
+    """The platform's own first, when this build bundles it, then those of the other products."""
     settings = get_settings()
-    index = docs.index_of(settings.docs_dir)
-    if index is None:
-        raise ToolRefused(
+    own = docs.index_of(settings.docs_dir)
+    found = [_Documentation(own, settings.docs_url, f"Tranibor {__version__}", __version__)] if own else []
+    return [
+        *found,
+        *(_Documentation(p.index, p.url, p.title, p.revision, p.id) for p in product_docs.served()),
+    ]
+
+
+def _no_documentation(product: str) -> ToolRefused:
+    settings = get_settings()
+    if product == PLATFORM_DOCS:
+        return ToolRefused(
             f"this build of Tranibor ({__version__}) has no bundled documentation; "
             f"read it at {settings.docs_url}"
         )
-    return index, settings.docs_url
+    if product in product_docs.unread(settings):
+        return ToolRefused(f"the documentation of `{product}` is not available: it could not be read yet")
+    known = ", ".join(f"`{d.product}`" for d in _documentations())
+    return ToolRefused(f"no documentation of `{product[:60]}` here; there is: {known or 'none'}")
+
+
+def _documentation_of(reference: str) -> tuple[_Documentation, str]:
+    """The documentation a page's name belongs to, and the page's name there: a product's page is
+    `<product>:<slug>`, and a link of a page (its public address, whole or not) is read where it leads."""
+    known = _documentations()
+    product, colon, rest = reference.strip().partition(":")
+    if colon and not rest.startswith("//"):
+        for one in known:
+            if one.product == product:
+                return one, rest
+        raise _no_documentation(product)
+    address = re.split(r"[#?]", reference.strip(), maxsplit=1)[0] + "/"
+    for one in known:
+        if one.product == PLATFORM_DOCS:
+            continue
+        roots = (one.base.rstrip("/"), urlsplit(one.base).path.rstrip("/"))
+        if any(root and address.startswith(root + "/") for root in roots):
+            return one, reference
+    if known and known[0].product == PLATFORM_DOCS:
+        return known[0], reference
+    raise _no_documentation(PLATFORM_DOCS)
 
 
 async def _docs_search(ctx: Context, arguments: dict[str, Any]) -> tuple[str, Any]:
-    query = arguments.get("query")
+    query, product = arguments.get("query"), arguments.get("product")
     if not isinstance(query, str) or not query.strip():
         raise ToolRefused("argument `query` missing: a few words, such as `budget policy`")
+    if product is not None and not isinstance(product, str):
+        raise ToolRefused("argument `product` must be the id of a product")
     await file_under_the_callers_organisation(ctx)
-    index, base = _docs_index()
-    try:
-        hits = index.search(query[:500], _limit(arguments, default=8, maximum=20))
-    except docs.DocsError as error:
-        raise ToolRefused(str(error)) from error
-    pages = [
-        {
-            "title": hit.page.title,
-            "slug": hit.page.slug,
-            "url": hit.page.url(base),
-            "snippet": hit.snippet,
-            "score": round(hit.score, 3),
-        }
-        for hit in hits
-    ]
-    text = _lines(
-        f"{len(pages)} page(s) of the Tranibor {__version__} documentation match `{query}` "
-        f"(read one with {ctx.tool_prefix}docs_read and its slug):",
-        [f"{p['title']} — slug `{p['slug']}` — {p['url']}\n  {p['snippet']}" for p in pages],
-    )
-    return text, {"version": __version__, "pages": pages}
+    searched = [d for d in _documentations() if product is None or d.product == product]
+    if not searched:
+        raise _no_documentation(product or PLATFORM_DOCS)
+    # Scores of two documentations do not compare (a word's weight is its own index's): each gives its best
+    # pages under its own name, and the limit is shared.
+    limit = _limit(arguments, default=8, maximum=20)
+    each = max(min(limit, 3), limit // len(searched))
+    parts: list[str] = []
+    pages: list[dict[str, Any]] = []
+    for one in searched:
+        try:
+            hits = one.index.search(query[:500], each)
+        except docs.DocsError as error:
+            raise ToolRefused(str(error)) from error
+        found = [
+            {
+                "title": hit.page.title,
+                "slug": one.slug(hit.page),
+                "url": hit.page.url(one.base),
+                "snippet": hit.snippet,
+                "score": round(hit.score, 3),
+                **one.said_of(),
+            }
+            for hit in hits
+        ]
+        pages += found
+        parts.append(
+            _lines(
+                f"{len(found)} page(s) of the {one.name} documentation match `{query}` "
+                f"(read one with {ctx.tool_prefix}docs_read and its slug):",
+                [f"{p['title']} — slug `{p['slug']}` — {p['url']}\n  {p['snippet']}" for p in found],
+            )
+        )
+    if product is None:
+        parts += [f"The documentation of `{p}` could not be read yet." for p in product_docs.unread()]
+    return "\n\n".join(parts), {"version": __version__, "pages": pages}
 
 
 def _anchors(anchors: list[str], room: int = 800) -> str:
@@ -1913,7 +1989,7 @@ async def _docs_read(ctx: Context, arguments: dict[str, Any]) -> tuple[str, Any]
     if not isinstance(reference, str):
         raise ToolRefused(f"argument `slug` missing: one from {search}, such as `use/workflows`")
     await file_under_the_callers_organisation(ctx)
-    index, base = _docs_index()
+    source, reference = _documentation_of(reference)
     anchor = arguments.get("section")
     if not isinstance(anchor, str) or not anchor.strip():
         anchor = reference.split("#", 1)[1] if "#" in reference else None
@@ -1921,27 +1997,29 @@ async def _docs_read(ctx: Context, arguments: dict[str, Any]) -> tuple[str, Any]
     if not isinstance(offset, int) or isinstance(offset, bool):
         raise ToolRefused("argument `offset` must be an integer")
     try:
-        page = index.page(reference, base)
+        page = source.index.page(reference, source.base)
     except docs.DocsError as error:
         raise ToolRefused(f"{error}: find one with {search}") from error
     try:
         markdown, chosen, following = docs.read(page, anchor, offset, ctx.docs_chunk)
     except docs.DocsError as error:
         raise ToolRefused(str(error)) from error
-    url = page.url(base) + (f"#{chosen.anchor}" if chosen else "")
-    names = index.names.said_after(markdown)
+    slug = source.slug(page)
+    url = page.url(source.base) + (f"#{chosen.anchor}" if chosen else "")
+    names = source.index.names.said_after(markdown)
     text = f"{markdown}\n\n{names}" if names else markdown
     if following is not None:
-        text += f"\n\n[continued: call {ctx.tool_prefix}docs_read with slug `{page.slug}`"
+        text += f"\n\n[continued: call {ctx.tool_prefix}docs_read with slug `{slug}`"
         text += f", section `{chosen.anchor}`" if chosen else ""
         text += f" and offset {following}"
         # A model reads this text, not the structured answer: without the anchors it reads every part.
         rest = [s.anchor for s in page.sections if s.start >= following] if chosen is None else []
         text += f"; or only one of the sections that follow: {_anchors(rest)}]" if rest else "]"
     return text, {
-        "version": __version__,
-        "slug": page.slug,
+        "version": source.version,
+        "slug": slug,
         "title": page.title,
+        **source.said_of(),
         "url": url,
         "section": chosen.anchor if chosen else None,
         "sections": [s.anchor for s in page.sections],
@@ -1952,7 +2030,24 @@ async def _docs_read(ctx: Context, arguments: dict[str, Any]) -> tuple[str, Any]
 
 
 def docs_tools() -> list[Tool]:
-    """Read-only, and outside any project: every token that opens the door sees them."""
+    """Read-only, and outside any project: every token that opens the door sees them. Without another
+    product's documentation (`TRANIBOR_PRODUCT_DOCS`), they are described as the platform's own alone."""
+    others = product_docs.served()
+    named = ", ".join(f"{other.title} (`{other.id}`)" for other in others)
+    also = (
+        f" Also searches the documentation of the other products this deployment runs: {named}. Use it for a "
+        "question about one of them too; `product` keeps to one documentation, and without it each gives its "
+        "best pages. Never answer about one product from the documentation of another."
+        if others
+        else ""
+    )
+    keeps: dict[str, Any] = {
+        "product": {
+            "type": "string",
+            "enum": [PLATFORM_DOCS, *(other.id for other in others)],
+            "description": "Only this product's documentation; left out: all of them.",
+        }
+    }
     return [
         Tool(
             "docs_search",
@@ -1964,12 +2059,13 @@ def docs_tools() -> list[Tool]:
             "question, search with 3 to 8 English keywords and their synonyms, not a sentence, then answer "
             "in the language of the question. Pages are always ranked, even when none answers: read one "
             "before you rely on it, and search again with other words before you say nothing covers it. "
-            "Returns ranked pages with their slug, public URL and a short snippet.",
+            "Returns ranked pages with their slug, public URL and a short snippet." + also,
             {
                 "type": "object",
                 "properties": {
                     "query": {"type": "string", "minLength": 1, "maxLength": 500},
                     "limit": {"type": "integer", "minimum": 1, "maximum": 20, "default": 8},
+                    **(keeps if others else {}),
                 },
                 "required": ["query"],
                 "additionalProperties": False,
