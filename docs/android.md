@@ -7,10 +7,18 @@ to, and what it shows is what the API answers.
 
 Android 10 or later (API 29). No Google services are required.
 
+## Three modules
+
+| Module | What it is |
+|:--|:--|
+| `:shared` | A library for both applications: the transport to an instance, the sealed storage of a credential, the server-sent events. The typed calls stay in each application. |
+| `:app` | The application this page describes, `systems.graal.tranibor`. |
+| `:phone` | The application of the people of apps ([ADR 0394](adr/0394-a-phone-reports-and-sends-for-an-app-and-decides-nothing.md)), `systems.graal.tranibor.phone`: built and signed, **empty** for now. Its `store` build asks for no message or call permission, its `direct` build is where those will be. |
+
 ## Install
 
-The app is not on a store. Take the APK of a release, or the `tranibor-android` artifact of a CI run, and
-install it:
+The app is not on a store. Take the APK of a release, or the one under `app/` in the `tranibor-android` artifact
+of a CI run, and install it:
 
 ```sh
 adb install tranibor-0.1.0.apk
@@ -67,18 +75,19 @@ session's configuration).
 You need JDK 17 and the Android SDK (`ANDROID_HOME`). From the repository root:
 
 ```sh
-make android-ci            # Android lint, the unit suite, the unsigned release APK
+make android-ci            # Android lint, the unit suites, the unsigned release APKs of the three builds
 cd apps/android && ./gradlew testDebugUnitTest
 ```
 
 The Gradle wrapper is pinned by checksum; the dependencies are in `gradle/libs.versions.toml`. The CI job
-`android` runs the same three tasks on every change to the app or to `packages/contracts/openapi.yaml`, and
-keeps the APK for seven days.
+`android` runs the same three tasks on every change to the app or to `packages/contracts/openapi.yaml`, keeps
+the three APKs (`:app`, `:phone` store and direct) for seven days, and fails if the built `store` APK asks for
+a message or call permission.
 
 ## Sign a release
 
-The release build signs itself when, and only when, these four variables are set; otherwise it produces an
-unsigned APK:
+The release builds of both applications sign themselves when, and only when, these four variables are set;
+otherwise they produce unsigned APKs. The APKs of `:phone` are under its `build/outputs/apk/`, one folder per build.
 
 | Variable | Holds |
 |:--|:--|

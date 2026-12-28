@@ -15,8 +15,9 @@ interface BlobStore {
     fun write(blob: ByteArray?)
 }
 
-class PrefsBlobStore(context: Context, private val name: String = "session") : BlobStore {
-    private val prefs = context.getSharedPreferences("tranibor.secure", Context.MODE_PRIVATE)
+/** [preferences] and [name] are where an installed application already keeps its session: moving either signs it out. */
+class PrefsBlobStore(context: Context, private val name: String = "session", preferences: String = "tranibor.secure") : BlobStore {
+    private val prefs = context.getSharedPreferences(preferences, Context.MODE_PRIVATE)
 
     override fun read(): ByteArray? = prefs.getString(name, null)?.let { Base64.decode(it, Base64.NO_WRAP) }
 

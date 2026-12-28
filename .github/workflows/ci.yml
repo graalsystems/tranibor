@@ -717,7 +717,7 @@ jobs:
 
   android:
     # The phone app (ADR 0193, S81-07): Android lint (warnings are errors), the JVM unit suite (the API client, the
-    # sign-in, and the voice session against a fake WebSocket server), then the release APK, unsigned: signing
+    # sign-in, and the voice session against a fake WebSocket server), then the release APKs of the two applications, unsigned: signing
     # keys exist only where a release is cut (docs/android.md). Temurin 17 and the pinned Gradle wrapper (its
     # checksum is in gradle-wrapper.properties); the runner's own Android SDK.
     needs: changes
@@ -732,8 +732,24 @@ jobs:
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
       - run: ./gradlew --no-daemon lint test assembleRelease
+      # Read on the built APK, so that a permission a library brings is seen too (ADR 0394 point 2).
+      - name: the store build asks for no message or call permission
+        run: |
+          aapt2=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -n 1)
+          permissions=$("$aapt2" dump permissions phone/build/outputs/apk/store/release/*.apk)
+          echo "$permissions"
+          if echo "$permissions" | grep -E "android\.permission\.([A-Z_]*(SMS|MMS|WAP_PUSH|CALL)|READ_PHONE_)"; then
+            echo "::error::the store build asks for a message or call permission"
+            exit 1
+          fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with: { name: tranibor-android, path: apps/android/app/build/outputs/apk/release/*.apk, retention-days: 7 }
+        with:
+          name: tranibor-android
+          path: |
+            apps/android/app/build/outputs/apk/release/*.apk
+            apps/android/phone/build/outputs/apk/store/release/*.apk
+            apps/android/phone/build/outputs/apk/direct/release/*.apk
+          retention-days: 7
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with: { name: android-reports, path: apps/android/app/build/reports, retention-days: 7 }
