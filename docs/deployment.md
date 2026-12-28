@@ -3081,6 +3081,42 @@ The API serves it as `docs_url` in `GET /edition`, without its trailing slash; t
 page's path to it (`/integrate/a2a`, `/cli/install`…). A value that is not an `http(s)` address is
 ignored and the public site is used.
 
+## The documentation of the deployment's other products
+
+Ask and the MCP door answer from the documentation of the version of Tranibor that runs
+([ADR 0150](adr/0150-the-instance-serves-its-own-documentation-over-mcp.md)). A product installed beside it that
+publishes its own is read the same way:
+
+```yaml
+tranibor-api:
+  productDocs:
+    warehouse: https://warehouse.example.com/documentation.json   # an id, and the address of the file
+```
+
+**Every organisation of the deployment reads it**: name only a documentation everyone may read. Each API replica reads
+the address at start and every fifteen minutes (`TRANIBOR_PRODUCT_DOCS_REFRESH_S`, 60 at least) and keeps the pages in
+memory; nothing is written to the database. A product that is updated is followed within that time. When it does not
+answer, or answers something else, what was read stays and the API logs `product_docs.unreachable` or
+`product_docs.refused` with the reason; a redirect is not followed. Open the host in the API's network policy; when
+`egressHosts` is set, it is added to it. Outside the chart, the setting is `TRANIBOR_PRODUCT_DOCS`, a JSON object.
+
+The file is JSON, at most 10 MB:
+
+```json
+{
+  "format": "product-documentation/1",
+  "title": "Acme Warehouse",
+  "url": "https://docs.example.com/warehouse",
+  "revision": "a digest or a version: it changes with the pages",
+  "pages": [{ "path": "guides/first-job.md", "markdown": "# A first job\n..." }],
+  "names": { "language": "French", "names": { "New connection": ["..."] } }
+}
+```
+
+`url` is where the same pages are public (`<url>/guides/first-job`), for the links of an answer. The pages are searched by
+words, in English. `names` is optional: what the product's console shows, in another language, where the pages put an
+English name in bold.
+
 ## Plugins
 
 A plugin packages agents, skills, templates, evals, procedures and MCP servers in one signed format

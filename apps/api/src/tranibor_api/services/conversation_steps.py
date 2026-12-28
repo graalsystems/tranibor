@@ -165,6 +165,7 @@ CONNECTOR_READ = "ask.step.family.connector.done"
 WEB_SEARCHED = "ask.step.web_search.done"
 #: The title key of a page of the platform's own documentation (S63-182), which `artifact_provenance` names.
 DOCS_PAGE = "ask.source.docs_page"
+PRODUCT_DOCS_PAGE = "ask.source.product_docs_page"
 _BETWEEN = " · "
 
 

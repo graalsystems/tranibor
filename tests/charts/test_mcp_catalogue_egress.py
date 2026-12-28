@@ -100,6 +100,19 @@ def test_a_mirror_s_host_joins_alone_and_an_undeclared_list_stays_undeclared() -
     assert "TRANIBOR_API_EGRESS_HOSTS" not in _env(_api_pod("tranibor-api.mcpCatalogue.feed.enabled=true"))
 
 
+def test_the_other_products_documentation_reaches_the_api_and_its_hosts_join_a_declared_list() -> None:
+    address = "https://warehouse.internal.example/documentation.json"
+    named = f"tranibor-api.productDocs.warehouse={address}"
+    env = _env(_api_pod(named, "tranibor-api.egressHosts={api.githubcopilot.com}"))
+    assert json.loads(env["TRANIBOR_PRODUCT_DOCS"]) == {"warehouse": address}
+    assert json.loads(env["TRANIBOR_API_EGRESS_HOSTS"]) == [
+        "api.githubcopilot.com",
+        "warehouse.internal.example",
+    ]
+    assert "TRANIBOR_API_EGRESS_HOSTS" not in _env(_api_pod(named))
+    assert "TRANIBOR_PRODUCT_DOCS" not in _env(_api_pod())
+
+
 def test_the_site_catalogue_is_mounted_read_only_and_named_by_the_environment() -> None:
     pod = _api_pod("tranibor-api.mcpCatalogueExtra=site-mcp-catalogue")
     assert _env(pod)["TRANIBOR_MCP_CATALOGUE_EXTRA"] == "/etc/tranibor/mcp-catalogue/catalogue.yaml"

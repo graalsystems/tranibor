@@ -240,6 +240,7 @@ export const en = {
   "ask.source.changes": "What changed",
   "ask.source.code_read": "File {path} of {repository}",
   "ask.source.docs_page": "{title} (Tranibor {version} documentation)",
+  "ask.source.product_docs_page": "{title} ({product} documentation)",
   "ask.source.code_searched": "Code search in {repository}",
   "ask.source.code_listed": "Files of {repository}",
   "ask.source.run": "Run {stage} ({status})",

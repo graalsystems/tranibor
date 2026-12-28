@@ -53,6 +53,7 @@ from .knowledge import offload
 from .knowledge.conversion import conversions
 from .knowledge.originals_move import sweep_loop
 from .logging import bind, clear, configure_logging, get_logger
+from .mcp.product_docs import product_docs_loop
 from .metrics import expose, http_requests, refresh_loop
 from .origin_guard import check_cors_origins, install_origin_guard
 from .outposts import rendezvous as outpost_rendezvous
@@ -348,8 +349,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:  # noqa: PLR0915 - the 
     )
     # Slack's Socket Mode (ADR 0273 §6): one connection per chat connector in mode `socket`; no task when off.
     chat_socket = chat_socket_service.start(settings)
-    # When each opened host was last called (ADR 0066); and the calls through an outpost that ran out of time
-    # where nobody polls or calls any more (ADR 0149 §5).
+    # When each opened host was last called (ADR 0066); the calls through an outpost that ran out of time
+    # where nobody polls or calls any more (ADR 0149 §5); the documentation of the other products (ADR 0150).
     background = [
         asyncio.create_task(loop)
         for loop in (
@@ -359,6 +360,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:  # noqa: PLR0915 - the 
             # The audit's destinations an extension keeps (ADR 0360), beside the deployment's own sink.
             *([destinations_loop(settings)] if _ships_to_destinations(settings) else []),
             *_housekeeping(settings),
+            product_docs_loop(settings),
         )
     ]
     yield

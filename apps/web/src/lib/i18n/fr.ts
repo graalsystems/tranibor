@@ -241,6 +241,7 @@ export const fr: Messages = {
   "ask.source.changes": "Ce qui a changé", // lang: fr-ok
   "ask.source.code_read": "Fichier {path} de {repository}", // lang: fr-ok
   "ask.source.docs_page": "{title} (documentation de Tranibor {version})", // lang: fr-ok
+  "ask.source.product_docs_page": "{title} (documentation de {product})", // lang: fr-ok
   "ask.source.code_searched": "Recherche dans le code de {repository}", // lang: fr-ok
   "ask.source.code_listed": "Fichiers de {repository}", // lang: fr-ok
   "ask.source.run": "Exécution {stage} ({status})", // lang: fr-ok

@@ -426,6 +426,11 @@ class Settings(BaseSettings):
     docs_dir: str = "/opt/choregos/docs"
     #: The public documentation site, for the links those tools give (S62 shared contracts).
     docs_url: str = DEFAULT_DOCS_URL
+    #: The other products this deployment runs, and where each publishes the documentation of its own version
+    #: (`mcp.product_docs`, ADR 0150): `{"warehouse": "https://warehouse.example.com/documentation.json"}`.
+    #: The same two tools search and read them, for every organisation. Empty: the platform's own alone.
+    product_docs: dict[str, str] = Field(default_factory=dict)
+    product_docs_refresh_s: float = Field(default=900.0, ge=60.0)
     #: Plugin servers (ADR 0096): `kubernetes` runs them in `plugin_servers_namespace` through the API's
     #: Role there; `off` refuses a plugin that brings one (`TRANIBOR_FAKES` runs them in memory).
     plugin_servers: Literal["off", "kubernetes"] = "off"
@@ -945,6 +950,25 @@ class Settings(BaseSettings):
                 raw = b""
             if len(raw) != 32:
                 raise ValueError("TRANIBOR_MCP_CATALOGUE_FEED_PUBLIC_KEY: 32 bytes of base64 (Ed25519)")
+        return self
+
+    @model_validator(mode="after")
+    def _product_docs_are_ids_and_addresses(self) -> Settings:
+        """An id is written in the slug of a page, and an address is read by the API: a typo is refused at
+        start-up, not found as a documentation that never comes."""
+        from urllib.parse import urlsplit
+
+        for product, url in self.product_docs.items():
+            if not re.fullmatch(r"[a-z][a-z0-9-]{0,39}", product) or product == "tranibor":
+                raise ValueError(
+                    f"TRANIBOR_PRODUCT_DOCS: `{product}` is not an id (lower-case letters, digits "
+                    "and dashes, and not `tranibor`)"
+                )
+            address = urlsplit(url)
+            if address.scheme not in ("http", "https") or not address.hostname or address.username:
+                raise ValueError(
+                    f"TRANIBOR_PRODUCT_DOCS: {product} needs an http(s) address, without credentials"
+                )
         return self
 
     @model_validator(mode="after")
