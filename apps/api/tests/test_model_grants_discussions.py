@@ -20,8 +20,8 @@ from tranibor_api.db.session import session_scope
 
 from .egress_support import as_person
 from .kits.assistant_install import offline  # noqa: F401
-from .kits.assistant_rights import _turn
 from .kits.assistant_rights import _open as _open_installed
+from .kits.assistant_rights import _turn
 from .kits.conversations import ME, _open, _record, _say
 from .kits.data_reach import DECLARED, agent, attest, floor, policy
 from .test_agent_sessions import Upstream, upstream  # noqa: F401
