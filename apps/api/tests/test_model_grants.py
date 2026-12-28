@@ -1,6 +1,9 @@
 """A model granted to projects and asked for, the foundation (S106-40, ADR 0384): the service that writes
 the grants and its audit lines, what a deletion takes with it, and the inputs the contract declares before
-the API serves them."""
+the API serves them.
+
+The tests' own sessions take the platform scope (`orgs="*"`): without one, row-level security on PostgreSQL
+shows them no row, which SQLite does not do."""
 
 from __future__ import annotations
 
@@ -24,7 +27,7 @@ BASE = "/api/v1/orgs/northwind/models"
 
 
 async def _entry(org_id: str, name: str = "acme/large") -> str:
-    async with session_scope() as session:
+    async with session_scope(orgs="*") as session:
         row = ModelCatalogueRow(org_id=org_id, model_name=name, source="manual", enabled=False)
         session.add(row)
         await session.flush()
@@ -32,7 +35,7 @@ async def _entry(org_id: str, name: str = "acme/large") -> str:
 
 
 async def _project_row(org_id: str, slug: str, **fields: Any) -> str:
-    async with session_scope() as session:
+    async with session_scope(orgs="*") as session:
         row = Project(org_id=org_id, slug=slug, name=slug, **fields)
         session.add(row)
         await session.flush()
@@ -40,13 +43,13 @@ async def _project_row(org_id: str, slug: str, **fields: Any) -> str:
 
 
 async def _org_id(slug: str = "northwind") -> str:
-    async with session_scope() as session:
+    async with session_scope(orgs="*") as session:
         found = await session.execute(select(Organization.id).where(Organization.slug == slug))
         return found.scalar_one()
 
 
 async def _lines() -> list[tuple[str, str]]:
-    async with session_scope() as session:
+    async with session_scope(orgs="*") as session:
         rows = (
             await session.execute(
                 select(AuditLog).where(AuditLog.action.like("model.grant.%")).order_by(AuditLog.id)
@@ -56,7 +59,7 @@ async def _lines() -> list[tuple[str, str]]:
 
 
 async def _rows(model: type[Any]) -> int:
-    async with session_scope() as session:
+    async with session_scope(orgs="*") as session:
         return len((await session.execute(select(model))).scalars().all())
 
 
@@ -64,16 +67,16 @@ async def test_a_grant_is_written_once_and_said_once(project: dict[str, Any]) ->
     org = await _org_id()
     entry_id = await _entry(org)
     for _ in range(2):
-        async with session_scope() as session:
+        async with session_scope(orgs="*") as session:
             entry = await session.get_one(ModelCatalogueRow, entry_id)
             held = await session.get_one(Project, project["id"])
             row = await model_grants.grant(session, entry, held, BY)
             assert (row.granted_by, row.org_id, row.request_id) == ("admin@northwind.dev", org, None)
     assert await _rows(ModelCatalogueGrantRow) == 1
-    async with session_scope() as session:
+    async with session_scope(orgs="*") as session:
         assert await model_grants.grants_of(session, org) == {entry_id: ["billing-api"]}
     assert await _lines() == [("model.grant.added", "billing-api")]
-    async with session_scope() as session:
+    async with session_scope(orgs="*") as session:
         line = (
             await session.execute(select(AuditLog).where(AuditLog.action == "model.grant.added"))
         ).scalar_one()
@@ -84,7 +87,7 @@ async def test_a_grant_is_written_once_and_said_once(project: dict[str, Any]) ->
 async def test_a_revocation_removes_the_grant_and_an_absent_one_is_silent(project: dict[str, Any]) -> None:
     org = await _org_id()
     entry_id = await _entry(org)
-    async with session_scope() as session:
+    async with session_scope(orgs="*") as session:
         entry = await session.get_one(ModelCatalogueRow, entry_id)
         held = await session.get_one(Project, project["id"])
         await model_grants.grant(session, entry, held, BY)
@@ -99,7 +102,7 @@ async def test_replace_makes_the_list_the_one_given_and_says_each_change(project
     entry_id = await _entry(org)
     for slug in ("alpha", "beta"):
         await _project_row(org, slug)
-    async with session_scope() as session:
+    async with session_scope(orgs="*") as session:
         entry = await session.get_one(ModelCatalogueRow, entry_id)
         assert await model_grants.replace(session, entry, ["beta", "billing-api", "beta"], BY) == [
             "beta",
@@ -124,18 +127,18 @@ async def test_a_slug_that_names_no_project_of_the_organisation_changes_nothing(
     """A project of another organisation and a member's space name none (ADR 0348)."""
     org = await _org_id()
     entry_id = await _entry(org)
-    async with session_scope() as session:
+    async with session_scope(orgs="*") as session:
         other = Organization(slug="other", name="Other")
         session.add(other)
         await session.flush()
         session.add(Project(org_id=other.id, slug="theirs", name="theirs"))
     space = spaces.personal_slug("u-1")
-    async with session_scope() as session:
+    async with session_scope(orgs="*") as session:
         from tranibor_api.db.models import User
 
         session.add(User(id="u-1", email="member@northwind.dev", display_name="Member"))
     await _project_row(org, space, kind=spaces.PERSONAL, owner_user_id="u-1")
-    async with session_scope() as session:
+    async with session_scope(orgs="*") as session:
         entry = await session.get_one(ModelCatalogueRow, entry_id)
         held = await session.get_one(Project, project["id"])
         await model_grants.grant(session, entry, held, BY)
@@ -166,14 +169,14 @@ def _request(org: str, entry: str, project: str, **fields: Any) -> ModelRequestR
 async def test_one_request_waits_per_model_and_project(project: dict[str, Any]) -> None:
     org = await _org_id()
     entry_id = await _entry(org)
-    async with session_scope() as session:
+    async with session_scope(orgs="*") as session:
         session.add(_request(org, entry_id, project["id"], status="refused"))
         session.add(_request(org, entry_id, project["id"]))
     with pytest.raises(IntegrityError):
-        async with session_scope() as session:
+        async with session_scope(orgs="*") as session:
             session.add(_request(org, entry_id, project["id"]))
     with pytest.raises(IntegrityError):
-        async with session_scope() as session:
+        async with session_scope(orgs="*") as session:
             session.add(_request(org, entry_id, project["id"], status="expired"))
 
 
@@ -183,7 +186,7 @@ async def test_a_deletion_takes_the_grants_and_the_requests(
 ) -> None:
     org = await _org_id()
     entry_id = await _entry(org)
-    async with session_scope() as session:
+    async with session_scope(orgs="*") as session:
         asked = _request(org, entry_id, project["id"], status="approved", decision_scope="project")
         session.add(asked)
         await session.flush()
@@ -192,7 +195,7 @@ async def test_a_deletion_takes_the_grants_and_the_requests(
         granted = await model_grants.grant(session, entry, held, BY, request_id=asked.id)
         assert granted.request_id == asked.id
     target = {Project: project["id"], ModelCatalogueRow: entry_id, Organization: org}[deleted]
-    async with session_scope() as session:
+    async with session_scope(orgs="*") as session:
         await session.execute(delete(deleted).where(deleted.id == target))
     assert (await _rows(ModelCatalogueGrantRow), await _rows(ModelRequestRow)) == (0, 0)
 
