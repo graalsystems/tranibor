@@ -34,6 +34,7 @@ def _dto(org: str, account: ConnectedAccount) -> ConnectedAccountDto:
         subject=account.subject,
         status="reconnect" if service.state_of(account) == service.RECONNECT else "connected",
         expires_at=account.expires_at,
+        ends_at=service.ends_at(account),
         last_used_at=account.last_used_at,
         created_at=account.created_at,
     )

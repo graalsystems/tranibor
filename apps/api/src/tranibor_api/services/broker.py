@@ -936,6 +936,7 @@ async def tool_action(  # noqa: PLR0913 - one action: what, by whom, why, keywor
         action_id=action_id,
         decided_by=decided_by,
         instance=tool.connector.id,
+        as_written=True,
     )
     if approval_reason:
         action.approval = {**(action.approval or {}), "reason": dict(approval_reason)}

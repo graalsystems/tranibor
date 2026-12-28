@@ -15,7 +15,7 @@ import {
 } from "@/components/ui";
 import { assistantsApi } from "@/lib/assistants-api";
 import { rememberReturn, takeReturn } from "@/lib/connect-return";
-import { relative } from "@/lib/format";
+import { dayAndTime, relative } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
 
 /**
@@ -153,6 +153,13 @@ export function ConnectedAccounts({ org }: { org?: string }) {
                     })
                   : ""}
               </p>
+              {a.status === "connected" && a.ends_at && (
+                <p className="text-xs text-ink-muted">
+                  {t("assistants.accounts.endsOn", {
+                    when: dayAndTime(a.ends_at),
+                  })}
+                </p>
+              )}
             </div>
             <div className="flex gap-2">
               {a.status !== "connected" && (

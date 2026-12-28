@@ -20,6 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_contracts import ActionOrigin
 
 from ..db.models import Action, Project, Run
+from ..effects import AS_WRITTEN
 from ..errors import ApiError, conflict, unprocessable
 from .catalogue_rights import INSTANCE_KEY
 
@@ -96,6 +97,7 @@ async def changed_call(
     except ArgumentsRefused as refusal:
         raise arguments_problem(refusal) from refusal
     target["arguments"] = arguments
+    calls[0][AS_WRITTEN] = True  # checked as they are, so sent as they are
     params = {**(action.params or {}), "arguments": arguments}
     return {"arguments": arguments, "replaces": original}, effects, params
 
