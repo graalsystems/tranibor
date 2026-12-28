@@ -79,6 +79,7 @@ RECORDED_ACTIVITY_NAMES = {
     "publish_distillation",
     "publish_matrix",
     "publish_step_output",
+    "poll_mailboxes",
     "reconcile_tracker",
     "record_hosted_build",
     "record_output_not_published",

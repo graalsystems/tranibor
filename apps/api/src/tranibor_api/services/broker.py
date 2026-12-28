@@ -1165,6 +1165,7 @@ async def call(
     run: Run | None = None,
     project: Project | None = None,
     acting: Acting | None = None,
+    whole: bool = False,
 ) -> tuple[int, dict[str, Any]]:
     """`tools/call` on the server, with the connector's key resolved HERE, never in the pod.
 
@@ -1176,11 +1177,14 @@ async def call(
     are read FIRST, so a host its ceiling refuses (403) or that the organisation already called too
     often this minute (429) never receives the call; then every request runs under the
     organisation's egress allowlist (S39-22, ADR 0066), so a host it has not opened is a tool error
-    that says so, not a timeout."""
+    that says so, not a timeout.
+
+    `whole`: the platform reads the answer itself, never a model (a mailbox's messages, S112-63): neither
+    masked nor cut, and whoever asks bounds and masks what it keeps."""
     from .egress import egress_scope_for_org
 
     async with egress_scope_for_org(session, tool.connector.org_id, "api", f"mcp:{tool.connector.name}"):
-        return await _call(session, tool, arguments, run=run, project=project, acting=acting)
+        return await _call(session, tool, arguments, run=run, project=project, acting=acting, whole=whole)
 
 
 #: The names of the member secrets the last call of this task sent (ADR 0278): never a value. The booking of
@@ -1398,6 +1402,7 @@ async def _call(
     run: Run | None = None,
     project: Project | None = None,
     acting: Acting | None = None,
+    whole: bool = False,
 ) -> tuple[int, dict[str, Any]]:
     import httpx
     from tranibor_adapters.errors import AdapterError
@@ -1473,6 +1478,8 @@ async def _call(
     refusal = output_refusal(tool, result)
     if refusal is not None:
         return 422, {"error": refusal, "type": "output_schema"}
+    if whole:
+        return (200 if not result.get("isError") else 422), result
     # A job (ADR 0056) has no model to protect: a snapshot's seven years of bars are its input, and a
     # cut answer is no bars at all. It is masked, never cut (S40-13b).
     job = run is not None and run.backend == "job"

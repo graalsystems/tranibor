@@ -84,6 +84,7 @@ ACTIVITIES_BY_QUEUE: dict[str, tuple[str, ...]] = {
         "evaluate_gates",
         "triage_finding",
         "reconcile_tracker",
+        "poll_mailboxes",
         "fire_schedules",
     ),
     "memory": (

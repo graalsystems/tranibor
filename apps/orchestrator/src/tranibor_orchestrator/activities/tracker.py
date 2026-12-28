@@ -1124,6 +1124,8 @@ async def reconcile_tracker(payload: dict[str, Any]) -> dict[str, Any]:
         "skipped": skipped,
         # A space's loop ends after two idle passes in a row (`TrackerReconciliation`, S105-19).
         **({"idle": True} if idle else {}),
+        # A trigger fed by a connector may be a mailbox's: the loop then reads the mail too (S112-63).
+        **({"mail": True} if any(t.connector for t in bundle.config.triggers) else {}),
     }
 
 

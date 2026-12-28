@@ -33,6 +33,7 @@ from tranibor_api.secret_store import resolve_store_fields
 from tranibor_api.services import (
     default_workflow,
     internal_work_item_key,
+    mail_requests,
     org_base_url,
     place_notices,
     policy_model,
@@ -129,6 +130,12 @@ async def db() -> AsyncIterator[AsyncSession]:
     """
     async with session_scope(orgs="*") as session:
         yield session
+
+
+async def read_mail(project_id: str) -> dict[str, Any]:
+    """The mail pass of one project (S112-63), here so that the orchestrator's imports of the API, which are
+    capped (ADR 0099), gain no statement."""
+    return await mail_requests.poll(project_id)
 
 
 def followed_on_its_queue() -> dict[str, str]:

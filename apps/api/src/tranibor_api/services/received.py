@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any, Literal
 
@@ -56,7 +57,7 @@ async def receive(  # noqa: PLR0913 - what a delivery is made of, each said by i
     project: Project,
     *,
     source: str,
-    workflow: str,
+    workflow: str | None,
     group: str,
     delivery: str,
     fields: dict[str, Any],
@@ -64,6 +65,7 @@ async def receive(  # noqa: PLR0913 - what a delivery is made of, each said by i
     body: str,
     message: work_item_messages.Received,
     when_open: Literal["ignore", "append"],
+    labels: Sequence[str] = (),
 ) -> Receipt:
     """Opens a work item (`opened`; an ended one of the key starts again), adds `message` to the open one
     (`appended`), or does nothing (`duplicate`: the delivery was already taken, or `ignore` and the item is
@@ -84,6 +86,7 @@ async def receive(  # noqa: PLR0913 - what a delivery is made of, each said by i
                 body=body,
                 message=message,
                 when_open=when_open,
+                labels=labels,
             )
     except IntegrityError:
         # The same delivery taken twice at once: the other one has it.
@@ -95,7 +98,7 @@ async def _receive(  # noqa: PLR0913 - `receive`, inside its savepoint
     project: Project,
     *,
     source: str,
-    workflow: str,
+    workflow: str | None,
     group: str,
     delivery: str,
     fields: dict[str, Any],
@@ -103,6 +106,7 @@ async def _receive(  # noqa: PLR0913 - `receive`, inside its savepoint
     body: str,
     message: work_item_messages.Received,
     when_open: Literal["ignore", "append"],
+    labels: Sequence[str],
 ) -> Receipt:
     from .recurrence import restart_work_item
     from .tickets import create_work_item, internal_work_item_key, tracker_is_internal
@@ -114,7 +118,7 @@ async def _receive(  # noqa: PLR0913 - `receive`, inside its savepoint
             "internal tracker only"
         )
     prefix = await internal_work_item_key(session, project, numerotee=False)
-    key = received_key(prefix, source, workflow, group)
+    key = received_key(prefix, source, workflow or "", group)
     if not await first_delivery(session, project, f"received:{source}", delivery):
         found = await session.execute(
             select(WorkItem).where(WorkItem.project_id == project.id, WorkItem.tracker_key == key)
@@ -131,7 +135,7 @@ async def _receive(  # noqa: PLR0913 - `receive`, inside its savepoint
                 title=" ".join(title.split())[:500] or source,
                 body=body,
                 workflow=workflow,
-                labels=[f"trigger:{source}"],
+                labels=list(dict.fromkeys([f"trigger:{source}", *labels])),
                 fields=fields,
                 start=True,
             ),

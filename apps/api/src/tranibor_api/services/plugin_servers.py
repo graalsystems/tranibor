@@ -248,6 +248,8 @@ def declare(
         "operations": _operations(doc),
         # The class the descriptor declares for the whole server: it wins over a `_meta` hint at discovery.
         "data_class": doc.get("data_class"),
+        # The operations the platform reads a mailbox through (ADR 0395), for a server that declares them.
+        **({"messages": dict(doc["messages"])} if doc.get("messages") else {}),
         # What the server is besides its operations (S43-07): a tracker, and its webhook.
         "implements": list(doc.get("implements") or []),
         "webhook": doc.get("webhook"),
