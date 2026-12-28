@@ -9,7 +9,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AskThread } from "@/components/ask/ask-thread";
-import { BudgetLine, budgetRefusalKey, budgetWarning } from "@/components/ask/budget-line";
+import { BudgetLine, budgetRefusalKey, budgetWarnings } from "@/components/ask/budget-line";
 import { dispatchEvent, type TurnHandlers } from "@/lib/assistants-api";
 import { en } from "@/lib/i18n/en";
 
@@ -51,6 +51,13 @@ describe("the budget line (S102-28)", () => {
     expect(line).not.toHaveTextContent(en["ask.budget.nearConversation"]);
   });
 
+  it("says the month is near too when the discussion is, which extending would not move", () => {
+    wrap(<BudgetLine budget={{ ...relaxed, conversation_spent_usd: 4.5, month_spent_usd: 40 }} />);
+    const line = screen.getByTestId("budget-line");
+    expect(line).toHaveTextContent(en["ask.budget.nearConversation"]);
+    expect(line).toHaveTextContent(en["ask.budget.nearMonth"]);
+  });
+
   it("leaves the month out when the installation does not cap it, and shows nothing without a budget", () => {
     const { unmount } = wrap(<BudgetLine budget={{ conversation_spent_usd: 1, conversation_cap_usd: 5, month_spent_usd: null, month_cap_usd: null }} />);
     expect(screen.getByTestId("budget-line")).toHaveTextContent(/^\$1 of \$5 spent in this discussion$/);
@@ -60,16 +67,16 @@ describe("the budget line (S102-28)", () => {
   });
 
   it("warns from 80 % of the discussion's cap: extend it", () => {
-    expect(budgetWarning({ ...relaxed, conversation_spent_usd: 3.99 })).toBeNull();
+    expect(budgetWarnings({ ...relaxed, conversation_spent_usd: 3.99 })).toEqual([]);
     wrap(<BudgetLine budget={{ ...relaxed, conversation_spent_usd: 4 }} />);
     const line = screen.getByRole("status");
     expect(line).toHaveTextContent("This discussion is close to its limit: extend it to keep going.");
   });
 
   it("warns from 80 % of the person's month, the discussion's warning first", () => {
-    expect(budgetWarning({ ...relaxed, month_spent_usd: 40 })).toBe("ask.budget.nearMonth");
-    expect(budgetWarning({ ...relaxed, month_spent_usd: 40, conversation_spent_usd: 4.5 })).toBe("ask.budget.nearConversation");
-    expect(budgetWarning({ ...relaxed, month_spent_usd: 39.9 })).toBeNull();
+    expect(budgetWarnings({ ...relaxed, month_spent_usd: 40 })).toEqual(["ask.budget.nearMonth"]);
+    expect(budgetWarnings({ ...relaxed, month_spent_usd: 40, conversation_spent_usd: 4.5 })).toEqual(["ask.budget.nearConversation", "ask.budget.nearMonth"]);
+    expect(budgetWarnings({ ...relaxed, month_spent_usd: 39.9 })).toEqual([]);
   });
 
   it("says it in French", () => {

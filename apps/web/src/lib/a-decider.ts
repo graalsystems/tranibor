@@ -290,8 +290,15 @@ export function useInboxCount(org: string, pathname: string): number {
 }
 
 /** What a budget alert says, in a sentence: whose budget, how far, how much of how much. */
-export function phraseDeBudget(alerte: Pick<BudgetAlert, "scope" | "subject" | "threshold" | "spent_usd" | "budget_usd">): string {
-  const de = alerte.scope === "agent" ? `Agent ${alerte.subject}` : `Project ${alerte.subject}`;
-  const franchi = alerte.threshold >= 100 ? "has spent its whole daily budget" : `has spent ${alerte.threshold} % of its daily budget`;
-  return `${de} ${franchi}: $${alerte.spent_usd.toFixed(2)} of $${alerte.budget_usd.toFixed(2)} today.`;
+export function phraseDeBudget(alerte: Pick<BudgetAlert, "scope" | "subject" | "period" | "threshold" | "spent_usd" | "budget_usd">): string {
+  const de = `${budgetOwner(alerte.scope)} ${alerte.subject}`;
+  const budget = `${alerte.period === "month" ? "monthly" : "daily"} budget`;
+  const franchi = alerte.threshold >= 100 ? `has spent its whole ${budget}` : `has spent ${alerte.threshold} % of its ${budget}`;
+  return `${de} ${franchi}: $${alerte.spent_usd.toFixed(2)} of $${alerte.budget_usd.toFixed(2)} ${alerte.period === "month" ? "this month" : "today"}.`;
+}
+
+/** Whose budget an alert is about. */
+export function budgetOwner(scope: string): string {
+  if (scope === "agent") return "Agent";
+  return scope === "installation" ? "Assistant" : "Project";
 }

@@ -1,29 +1,41 @@
 # SPDX-License-Identifier: Apache-2.0
 """Budget alerts, as the inbox reads them (S29-04): a project's or an agent's daily budget crossed
-80 % or 100 %. Raised by the spend itself (`services.budget_alerts`); a person acknowledges them."""
+80 % or 100 %, or an assistant's month (`installation`, those who manage it alone). Raised by the spend itself
+(`services.budget_alerts`); a person acknowledges them."""
 
 from __future__ import annotations
 
 from typing import Annotated
 
 from fastapi import APIRouter, Query
-from sqlalchemy import ColumnElement, and_, false, select
+from sqlalchemy import ColumnElement, and_, false, or_, select, true
+from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_core import utcnow
 
 from ..audit import record
-from ..db.models import BudgetAlert
+from ..db.models import AssistantInstallation, BudgetAlert
 from ..deps import Db, Me, Pagination
 from ..errors import conflict, forbidden, not_found
 from ..keyset import keyset_page
 from ..rbac import Permission, Principal
 from ..schemas import BudgetAlertDto, BudgetAlertPage, PageMeta
+from ..services.assistant_access import holds
 from ..services.organisations import organisation_by_slug
 
 router = APIRouter(tags=["costs"])
 
 
-def _may_acknowledge(principal: Principal, org: str, alert: BudgetAlert) -> bool:
-    """A project's alert against that project, an agent's (organisation-wide) against the org role."""
+async def _managed(session: AsyncSession, principal: Principal, org: str, org_id: str) -> set[str]:
+    """The assistants the caller manages: all of them for an administrator, else their owner groups'."""
+    rows = await session.execute(select(AssistantInstallation).where(AssistantInstallation.org_id == org_id))
+    return {row.slug for row in rows.scalars() if holds(principal, Permission.ASSISTANT_MANAGE, org, row)}
+
+
+def _may_acknowledge(principal: Principal, org: str, alert: BudgetAlert, managed: set[str]) -> bool:
+    """A project's alert against that project, an agent's (organisation-wide) against the org role, an
+    assistant's against who manages it."""
+    if alert.scope == "installation":
+        return alert.subject in managed
     project = alert.subject if alert.scope == "project" else None
     return principal.can(Permission.PROJECT_WRITE, org, project)
 
@@ -33,9 +45,9 @@ def _is_member(principal: Principal, org: str) -> bool:
     return org in principal.org_roles or any(key.startswith(f"{org}/") for key in principal.project_roles)
 
 
-def _dto(alert: BudgetAlert, principal: Principal, org: str) -> BudgetAlertDto:
+def _dto(alert: BudgetAlert, principal: Principal, org: str, managed: set[str]) -> BudgetAlertDto:
     dto = BudgetAlertDto.model_validate(alert)
-    dto.can_acknowledge = alert.status == "open" and _may_acknowledge(principal, org, alert)
+    dto.can_acknowledge = alert.status == "open" and _may_acknowledge(principal, org, alert, managed)
     return dto
 
 
@@ -84,13 +96,18 @@ async def list_budget_alerts(
         query = query.where(BudgetAlert.status == status)
     if project:
         query = query.where(BudgetAlert.scope == "project", BudgetAlert.subject == project)
+    managed = await _managed(session, principal, org, organisation.id)
     visible = _readable(principal, org)
-    if visible is not None:
-        query = query.where(visible)
+    query = query.where(
+        or_(
+            and_(BudgetAlert.scope == "installation", BudgetAlert.subject.in_(sorted(managed))),
+            and_(BudgetAlert.scope != "installation", true() if visible is None else visible),
+        )
+    )
     rows, meta = await keyset_page(
         session, query, sort=BudgetAlert.created_at, tiebreak=BudgetAlert.id, page=page
     )
-    return BudgetAlertPage(items=[_dto(row, principal, org) for row in rows], meta=meta)
+    return BudgetAlertPage(items=[_dto(row, principal, org, managed) for row in rows], meta=meta)
 
 
 @router.post(
@@ -112,7 +129,8 @@ async def acknowledge_budget_alert(org: str, alert_id: str, session: Db, princip
     alert = await session.get(BudgetAlert, alert_id)
     if alert is None or alert.org_id != organisation.id:
         raise not_found("Budget alert", alert_id)
-    if not _may_acknowledge(principal, org, alert):
+    managed = await _managed(session, principal, org, organisation.id)
+    if not _may_acknowledge(principal, org, alert, managed):
         raise forbidden("acknowledging a budget alert needs the project owner role or above")
     if alert.status != "open":
         raise conflict("this budget alert is already acknowledged")
@@ -131,4 +149,4 @@ async def acknowledge_budget_alert(org: str, alert_id: str, session: Db, princip
         subject=alert.subject,
         threshold=alert.threshold,
     )
-    return _dto(alert, principal, org)
+    return _dto(alert, principal, org, managed)

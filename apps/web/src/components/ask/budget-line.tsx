@@ -12,7 +12,8 @@ import type { MessageKey } from "@/lib/i18n/en";
  * What a discussion has left to spend (S102-28), near its box: "2.54 $ of 5 $ spent in this discussion · 12 $ of
  * 50 $ this month". The figures are the API's, read by the code that refuses a turn (`budget` of the conversation),
  * so the line reaches its cap when the turn is refused. From 80 % of a cap it turns to a warning that says what to
- * do; a refused turn names its cap (`budgetRefusalKey`). Found in production: a person had spent 3.85 $ of a 5 $
+ * do, one per cap that is near (the month's is not hidden by the discussion's, which extending does not move); a
+ * refused turn names its cap (`budgetRefusalKey`). Found in production: a person had spent 3.85 $ of a 5 $
  * discussion without it ever saying so. Near the discussion's own cap, a button adds to it (S102-29): the discussion
  * goes on with its history, and the person's month still binds.
  */
@@ -31,12 +32,13 @@ function near(spent: number | null | undefined, cap: number | null | undefined):
   return cap != null && spent != null && (cap <= 0 || spent / cap >= NEAR_SHARE);
 }
 
-/** The warning the budget calls for, the discussion's first (extending it is the person's own remedy). */
-export function budgetWarning(budget: ConversationBudget | null | undefined): MessageKey | null {
-  if (!budget) return null;
-  if (near(budget.conversation_spent_usd, budget.conversation_cap_usd)) return "ask.budget.nearConversation";
-  if (near(budget.month_spent_usd, budget.month_cap_usd)) return "ask.budget.nearMonth";
-  return null;
+/** The warnings the budget calls for, the discussion's first (extending it is the person's own remedy). */
+export function budgetWarnings(budget: ConversationBudget | null | undefined): MessageKey[] {
+  if (!budget) return [];
+  const found: MessageKey[] = [];
+  if (near(budget.conversation_spent_usd, budget.conversation_cap_usd)) found.push("ask.budget.nearConversation");
+  if (near(budget.month_spent_usd, budget.month_cap_usd)) found.push("ask.budget.nearMonth");
+  return found;
 }
 
 /**
@@ -75,8 +77,8 @@ export function BudgetLine({
         monthCap: money.format(budget.month_cap_usd!),
       })
     : t("ask.budget.line", { spent: money.format(budget.conversation_spent_usd), cap: money.format(budget.conversation_cap_usd) });
-  const warning = budgetWarning(budget);
-  const step = warning === "ask.budget.nearConversation" ? budget.extension_usd : null;
+  const warnings = budgetWarnings(budget);
+  const step = warnings.includes("ask.budget.nearConversation") ? budget.extension_usd : null;
   async function extend() {
     setExtending(true);
     setFailed(false);
@@ -92,11 +94,15 @@ export function BudgetLine({
     <div className="flex flex-wrap items-center justify-between gap-2 px-3">
       <p
         data-testid="budget-line"
-        role={warning ? "status" : undefined}
-        className={cn("text-xs", warning ? "text-warn" : "text-ink-muted")}
+        role={warnings.length > 0 ? "status" : undefined}
+        className={cn("text-xs", warnings.length > 0 ? "text-warn" : "text-ink-muted")}
       >
         <span>{line}</span>
-        {warning && <span className="block font-medium">{t(warning)}</span>}
+        {warnings.map((warning) => (
+          <span key={warning} className="block font-medium">
+            {t(warning)}
+          </span>
+        ))}
       </p>
       {onExtend && step != null && (
         <Button size="sm" disabled={extending} onClick={() => void extend()}>
