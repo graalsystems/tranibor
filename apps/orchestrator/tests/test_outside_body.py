@@ -212,9 +212,9 @@ async def test_a_child_of_a_member_s_item_carries_no_mark(setup: Fixture) -> Non
 async def test_a_finding_of_an_outside_item_is_outside(
     setup: Fixture, initiated_by: str, marked: bool
 ) -> None:
-    from .test_platform_findings_filed_elsewhere import _file, _item
+    from .kits.findings import file_finding, work_item
 
     await _written(setup, initiated_by)
-    outcome = await _file(setup, "Totals ignore credit notes", "The export fails.", kind="security")
-    item = await _item(outcome["work_item_id"])
+    outcome = await file_finding(setup, "Totals ignore credit notes", "The export fails.", kind="security")
+    item = await work_item(outcome["work_item_id"])
     assert bool((item.documents or {}).get(outside.MARK)) is marked
