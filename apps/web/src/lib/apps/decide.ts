@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
  * One press of a person, sent once (S112-31). A press has one `Idempotency-Key`, kept while the same
- * decision is tried again: after no answer or a 5xx, and after "Not sent. Try again". Nothing here sends a
+ * decision is tried again: after no answer or a 5xx, and after "No answer came back". Nothing here sends a
  * decision the person did not press: a card that changed is handed back, never decided again.
  */
 import type { AppCard, AppDecision } from "@tranibor/contracts/api";

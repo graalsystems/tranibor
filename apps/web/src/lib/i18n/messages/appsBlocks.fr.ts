@@ -32,7 +32,7 @@ export const appsBlocks: Record<keyof typeof english, string> = {
   "appsBlocks.asWritten": "{choice} tel quel", // lang: fr-ok
   "appsBlocks.withChanges": "{choice} avec vos changements", // lang: fr-ok
   "appsBlocks.sending": "Envoi…", // lang: fr-ok
-  "appsBlocks.notSent": "Non envoyé. Réessayez", // lang: fr-ok
+  "appsBlocks.notSent": "Pas de réponse. Appuyez de nouveau : l'envoi ne part qu'une fois", // lang: fr-ok
   "appsBlocks.changed": "Ceci a changé. Regardez à nouveau", // lang: fr-ok
   "appsBlocks.already": "Déjà fait", // lang: fr-ok
   "appsBlocks.gone": "Ceci n'est plus là", // lang: fr-ok

@@ -14,7 +14,8 @@ from ... import audit
 from ...app_sessions import AppContext, LeavingAppCtx
 from ...browser_sessions import APP_KIND, end_session
 from ...db.models import AppDevice, UserSession
-from ...deps import APP_CREDENTIAL, Config, Db
+from ...decision_session import APP_CREDENTIAL
+from ...deps import Config, Db
 from ...doors import clear_app_cookie
 from ...errors import not_found
 

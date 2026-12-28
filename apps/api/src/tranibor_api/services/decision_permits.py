@@ -19,15 +19,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_contracts import HumanActor, HumanRequestKind
 
 from ..db.models import HumanRequest, User, WorkItem
-from ..decision_session import PERSON_CREDENTIALS
+from ..decision_session import APP_CREDENTIAL, PERSON_CREDENTIALS
 from ..rbac import Principal
 from .definitions import work_item_workflow, workflow_model
 from .workflow_publications import versions_now
 
 #: On a request's decision: it was taken in the person's own session. Written by `signed` alone.
 SIGNED: Final = "in_session"
-#: What proves a person who presses in an app (ADR 0392): their app session, for the app's routes only.
-APP_CREDENTIAL: Final = "app"
 _APPROVABLE: Final = (HumanRequestKind.APPROVAL.value, HumanRequestKind.TASK.value)
 _MISSING: Final = object()
 

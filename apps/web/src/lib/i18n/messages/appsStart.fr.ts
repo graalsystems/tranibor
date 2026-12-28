@@ -36,7 +36,7 @@ export const appsStart: Record<keyof typeof english, string> = {
   "appsStart.sending": "Envoi…", // lang: fr-ok
   "appsStart.sent": "Envoyé", // lang: fr-ok
   "appsStart.see": "Voir dans {screen}", // lang: fr-ok
-  "appsStart.notSent": "Pas envoyé. Votre saisie est gardée : appuyez de nouveau quand le réseau revient.", // lang: fr-ok
+  "appsStart.notSent": "Pas de réponse. Votre saisie est gardée : appuyez de nouveau quand le réseau revient, ce ne sera fait qu'une fois.", // lang: fr-ok
   "appsStart.signInAgain": "Reconnectez-vous pour envoyer. Votre saisie est gardée.", // lang: fr-ok
   "appsStart.signIn": "Se connecter", // lang: fr-ok
   "appsStart.suspended": "Cette application est suspendue. Votre saisie est gardée.", // lang: fr-ok

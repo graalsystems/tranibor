@@ -32,7 +32,7 @@ export const appsStart = {
   "appsStart.sending": "Sending…",
   "appsStart.sent": "Sent",
   "appsStart.see": "See it in {screen}",
-  "appsStart.notSent": "Not sent. What you wrote is kept: press again when the network is back.",
+  "appsStart.notSent": "No answer came back. What you wrote is kept: press again when the network is back, it is done once only.",
   "appsStart.signInAgain": "Sign in again to send. What you wrote is kept.",
   "appsStart.signIn": "Sign in",
   "appsStart.suspended": "This app is paused. What you wrote is kept.",

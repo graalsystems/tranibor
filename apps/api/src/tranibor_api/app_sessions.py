@@ -38,7 +38,8 @@ from .db.session import (
     run_after_commit,
     run_after_end,
 )
-from .deps import APP_CREDENTIAL, Db, Me
+from .decision_session import APP_CREDENTIAL
+from .deps import Db, Me
 from .errors import ApiError, forbidden, not_found
 from .logging import bind
 from .rbac import Principal

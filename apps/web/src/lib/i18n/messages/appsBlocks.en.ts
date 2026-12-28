@@ -28,7 +28,7 @@ export const appsBlocks = {
   "appsBlocks.asWritten": "{choice} as written",
   "appsBlocks.withChanges": "{choice} with your changes",
   "appsBlocks.sending": "Sending…",
-  "appsBlocks.notSent": "Not sent. Try again",
+  "appsBlocks.notSent": "No answer came back. Press again: it goes once only",
   "appsBlocks.changed": "This changed. Look again",
   "appsBlocks.already": "Already done",
   "appsBlocks.gone": "This is no longer here",

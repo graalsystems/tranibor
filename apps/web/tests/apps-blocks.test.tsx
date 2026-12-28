@@ -347,7 +347,7 @@ describe("a decision", () => {
       .mockRejectedValueOnce(problem(502));
     view(decisions([card("1", { choices: [yes] })]));
     await userEvent.click(button("Approve"));
-    expect(await screen.findByText("Not sent. Try again", {}, { timeout: 4000 })).toBeInTheDocument();
+    expect(await screen.findByText("No answer came back. Press again: it goes once only", {}, { timeout: 4000 })).toBeInTheDocument();
     expect(decide).toHaveBeenCalledTimes(3);
     expect(new Set(keys()).size).toBe(1);
     expect(keys()[0]).toMatch(/^[0-9a-f-]{36}$/);

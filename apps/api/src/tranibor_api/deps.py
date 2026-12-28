@@ -43,6 +43,7 @@ from .db.session import (
     run_after_commit,
     run_after_end,
 )
+from .decision_session import APP_CREDENTIAL
 from .doors import APP_COOKIE, read_app_cookie, read_session_cookie
 from .errors import ApiError, forbidden, not_found, run_closed, unauthorized
 from .logging import bind, get_logger
@@ -391,9 +392,6 @@ def refuse_outside_the_runner_routes(request: HTTPConnection) -> None:
         )
 
 
-#: The credential of an app's session (ADR 0392). It is not of `decision_session.PERSON_CREDENTIALS`: the
-#: console's gestures ask for those, an app's ask `app_sessions.AppCtx`.
-APP_CREDENTIAL = "app"
 #: The `code` of the refusal an app's session meets on a route that is not an app's.
 APP_SESSION = "app_session"
 #: The operations an app's session opens, and no other: every one of the contract's under

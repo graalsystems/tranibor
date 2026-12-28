@@ -479,7 +479,7 @@ describe("a network that drops", () => {
     const first = show();
     type(client(), "Camille");
     fireEvent.click(sendButton());
-    expect(await screen.findByRole("alert")).toHaveTextContent("Not sent");
+    expect(await screen.findByRole("alert")).toHaveTextContent("No answer came back");
     expect(client()).toHaveValue("Camille");
     fireEvent.click(sendButton());
     await waitFor(() => expect(api.start).toHaveBeenCalledTimes(2));
@@ -510,7 +510,7 @@ describe("a network that drops", () => {
     await act(async () => {
       vi.advanceTimersByTime(60_000);
     });
-    expect(screen.getByRole("alert")).toHaveTextContent("Not sent");
+    expect(screen.getByRole("alert")).toHaveTextContent("No answer came back");
     await act(async () => {
       fireEvent.click(sendButton());
     });
