@@ -74,6 +74,20 @@ describe("what an action sends", () => {
     expect(post).toHaveTextContent("Use {{ name }} here");
   });
 
+  it("what an agent wrote is shown as the text it is, braces included", async () => {
+    const chart = "image: {{ .Values.image }}\nnote: effects[0] ‹x›";
+    const written = { ...call("publish_post", { text: chart }), as_written: true };
+    await open({
+      ...waiting,
+      effects: [written],
+      sends: [{ connector: "social", operation: "publish_post", arguments: { text: chart } }],
+    } as unknown as Action);
+    const post = screen.getByTestId("sent-0");
+    expect(post.querySelector("dd")!.textContent).toBe(chart);
+    expect(post).not.toHaveTextContent("This text is not known yet");
+    expect(post).not.toHaveTextContent("known once the step it names has run");
+  });
+
   it("a step nothing undoes is left as it is; a compensation that failed stays a failure", async () => {
     const undone = (position: number, error: string) => ({
       position,

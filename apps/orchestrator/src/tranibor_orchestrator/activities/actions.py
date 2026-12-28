@@ -25,7 +25,7 @@ from sqlalchemy import select
 from temporalio import activity
 from temporalio.exceptions import ApplicationError
 from tranibor_api.db.models import Action, ActionEffect, Project, WorkItem
-from tranibor_api.effects import EffectContext, EffectInDoubt, EffectRefused, effect, render
+from tranibor_api.effects import EffectContext, EffectInDoubt, EffectRefused, effect, render, sent_with
 from tranibor_api.logging import get_logger
 from tranibor_api.services import awaited_actions, awaited_by_its_run, persist_event
 from tranibor_contracts import ActionOrigin, ActionStatus, EventType
@@ -139,7 +139,7 @@ async def execute_effect(payload: dict[str, Any]) -> dict[str, Any]:
             "effects": await _done_effects(session, action_id, position),
         }
         try:
-            params = render(spec.get("with") or {}, context)
+            params = sent_with(spec, context)
         except EffectRefused as refused:
             raise ApplicationError(str(refused), type=EFFECT_REFUSED, non_retryable=True) from refused
         if row is None:

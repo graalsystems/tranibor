@@ -282,11 +282,11 @@ async def _job_step_call(project: dict[str, Any]) -> Any:
 
     async with session_scope() as session:
         stored = (await session.execute(select(Project).where(Project.id == project["id"]))).scalar_one()
-        action = Action(id="a-2835", project_id=project["id"], kind="x", title="t", status="approved")
-        return await _connector_call(
-            EffectContext(session, action, stored),
-            {"connector": "fournisseur", "operation": "stock", "arguments": {}},
-        )
+        call = {"connector": "fournisseur", "operation": "stock", "arguments": {}}
+        action = Action(id="a-2835", project_id=project["id"], kind="x", title="t", status="approved",
+                        effects=[{"effect": "connector.call", "with": call}],
+                        decisions=[{"by": "ops@northwind.dev", "decision": "approve"}])  # fmt: skip
+        return await _connector_call(EffectContext(session, action, stored), call)
 
 
 async def test_a_job_step_calls_the_connector_its_registration_opened(

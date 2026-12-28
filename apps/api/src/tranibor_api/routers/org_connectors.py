@@ -132,6 +132,13 @@ async def _instance(session: AsyncSession, organisation: Organization, name: str
     return instance
 
 
+def _consent_secret(instance: OrgConnector) -> dict[str, str]:
+    """The OAuth client secret of a connector whose `user_consent` names its own sealed one: it is in no
+    `secret_refs` (the server never receives it), so whoever sets the connector up is told it is expected."""
+    own = f"store:connector/{instance.name}/{CONSENT_SECRET_FIELD}"
+    return {CONSENT_SECRET_FIELD: own} if consent_secret_reference(instance.config) == own else {}
+
+
 async def _dto(
     session: AsyncSession,
     instance: OrgConnector,
@@ -162,7 +169,9 @@ async def _dto(
     dto.version = connector_view.version_of(instance)
     dto.url = connector_view.url_of(instance)
     dto.auth_mode = connector_view.auth_mode_of(instance)
-    dto.secrets = await secret_states(session, instance.org_id, instance.secret_refs or {})
+    dto.secrets = await secret_states(
+        session, instance.org_id, {**_consent_secret(instance), **(instance.secret_refs or {})}
+    )
     dto.server = plugin_servers.console_view(instance)
     # Whether its members' spaces reach it (ADR 0348 §6): every space when it is on for all projects.
     dto.available_in_spaces = instance.availability != SELECTED_PROJECTS or bool(instance.available_in_spaces)
@@ -710,9 +719,7 @@ async def set_org_connector_secret(
     organisation = await organisation_by_slug(session, org)
     instance = await _instance(session, organisation, name)
     require_connector_manager(principal, org, instance.manager_groups)
-    if field == CONSENT_SECRET_FIELD and consent_secret_reference(instance.config) == (
-        f"store:connector/{name}/{CONSENT_SECRET_FIELD}"
-    ):
+    if field in _consent_secret(instance):
         store = require_store({field: body.value})
         metas = await put_values(
             session, store, organisation.id, f"connector/{name}", {field: body.value}, principal.email
@@ -762,6 +769,12 @@ async def clear_org_connector_secret(
     instance = await _instance(session, organisation, name)
     require_connector_manager(principal, org, instance.manager_groups)
     before = dict(instance.secret_refs or {})
+    if field in _consent_secret(instance):
+        await require_store(None).delete(session, organisation.id, f"connector/{name}/{field}")
+        await _audit_secrets(
+            session, principal, organisation, instance, "connector.secret.clear", {field: None}
+        )
+        return await _dto(session, instance, principal)
     if field not in before:
         raise not_found("Secret", field)
     after = {f: r for f, r in before.items() if f != field}
