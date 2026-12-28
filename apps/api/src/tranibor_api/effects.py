@@ -153,6 +153,26 @@ def render(value: Any, context: dict[str, Any]) -> Any:
     return value
 
 
+#: Marks an effect whose `with` is data, not templates: the call an agent wrote, or what a plan worked out. It
+#: leaves as it was judged, `{{ }}` included. The platform alone sets it (`actions.propose`,
+#: `planned_effects.expand`): the API's and the workflow's schemas refuse it on an effect.
+AS_WRITTEN = "as_written"
+
+
+def is_as_written(spec: dict[str, Any]) -> bool:
+    """Whether an EFFECT leaves as it is written. Never asked of a `compensate`: that is always a template,
+    and its schema is open, so whoever proposes an action could write the mark there."""
+    return spec.get(AS_WRITTEN) is True
+
+
+def sent_with(spec: dict[str, Any], context: dict[str, Any]) -> dict[str, Any]:
+    """An effect's `with` as it leaves: its templates filled in, or what it holds when it is data."""
+    from copy import deepcopy
+
+    held = dict(spec.get("with") or {})
+    return deepcopy(held) if is_as_written(spec) else dict(render(held, context))
+
+
 async def _connector_call(ctx: EffectContext, params: dict[str, Any]) -> dict[str, Any]:
     """`connector.call` under the organisation's egress allowlist (S39-22): a governed action runs
     for the workers, and a host the organisation has not opened is refused before it is called."""
@@ -199,7 +219,7 @@ async def _call_the_connector(ctx: EffectContext, params: dict[str, Any]) -> dic
         raise EffectRefused(
             f"{name}/{operation}: the action is {ctx.action.status}, not approved — nothing is done"
         )
-    return await _deliver(ctx, name, operation, dict(params.get("arguments") or {}))
+    return await _deliver(ctx, name, operation, dict(params.get("arguments") or {}), of_the_action=True)
 
 
 async def call_of_operation(
@@ -214,9 +234,12 @@ async def call_of_operation(
 
 
 async def _deliver(
-    ctx: EffectContext, name: str, operation: str, arguments: dict[str, Any]
+    ctx: EffectContext, name: str, operation: str, arguments: dict[str, Any], *, of_the_action: bool = False
 ) -> dict[str, Any]:
-    """The operation's row, everything that decides the call, then the call."""
+    """The operation's row, everything that decides the call, then the call. `of_the_action`: it is a call of
+    the context's action, which leaves only as that action was released (`services/action_gate.py`)."""
+    from .services.action_gate import refuse_what_nobody_released
+
     instance = (
         await ctx.session.execute(
             select(OrgConnector).where(OrgConnector.org_id == ctx.project.org_id, OrgConnector.name == name)
@@ -234,6 +257,10 @@ async def _deliver(
     if row is None:
         raise EffectRefused(f"{name}/{operation} is forbidden to this project, or unknown")
     try:
+        if of_the_action:
+            await refuse_what_nobody_released(
+                ctx.session, ctx.project, ctx.action, name, operation, arguments
+            )
         delivery = await _decided(ctx, instance, row, arguments)
     except EffectRefused as refused:
         await _unless_a_delivery_is_out(ctx, instance, row, refused)

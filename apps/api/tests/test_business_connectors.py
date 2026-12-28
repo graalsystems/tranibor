@@ -90,10 +90,10 @@ async def test_an_approved_write_reaches_the_fleet_with_the_resolved_key_and_a_r
             kind="arrival.device",
             title="Lea's device",
             params={},
-            effects=[],
+            effects=[{"effect": "connector.call", "with": enroll("lea@acme.test")}],
             proposed_by={"kind": "system", "id": "system"},
             approval={},
-            decisions=[],
+            decisions=[{"by": "ops@northwind.dev", "decision": "approve"}],
             status="approved",
         )
         session.add(action)

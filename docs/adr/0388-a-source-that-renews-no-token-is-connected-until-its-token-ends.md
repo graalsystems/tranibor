@@ -25,8 +25,11 @@ application that sends a `code_verifier` with its secret.
 3. **A token that has ended is never sent.** Two minutes before its end the account reads "reconnect", everywhere the
    platform looks at it: the list, the check before an approval, a delegation. The call fails with
    `account_not_connected`, says that this source does not renew its token, and names the page.
-4. **What ends a connection ends both kinds.** Disconnecting, erasing a person, merging two accounts and connecting
-   again delete the sealed token, and the source is asked to revoke it as what it is (`token_type_hint`).
+4. **What ends a connection ends both kinds.** Disconnecting, erasing a person and merging two accounts delete the
+   sealed token, and the source is asked to revoke it as what it is (`token_type_hint`). Connecting again replaces the
+   sealed token and asks the source nothing (corrected 2026-12-28, S100-19): a source may end the whole grant with one
+   of its tokens (RFC 7009 §2.1), which would cut the connection just made. The former token is no longer held here and
+   dies at its own end; who wants it dead at once disconnects first.
 5. **A connector may say `pkce: false`**, for a source that refuses the verifier. It is accepted only with a client
    secret: without either, a stolen code would be enough to connect as the person. The signed state and the cookie
    that binds it to the browser stay in every case. PKCE remains the default and is not dropped after a failure: a
@@ -40,8 +43,8 @@ application that sends a `code_verifier` with its secret.
 
 ## Consequences
 
-- With such a source a person connects again every two months. The account's page shows the date; nothing warns them
-  before it yet.
+- With such a source a person connects again every two months. The account's page shows the date (`ends_at`, S100-19);
+  nothing warns them before it yet.
 - An access token at rest is worth what it allows until its end, without the client secret a refresh token needs. The
   sealing, the owner-only policy and the deletion are the same; the exposure of a leaked store is larger for these
   sources, and bounded by the token's life.

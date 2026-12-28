@@ -32,7 +32,7 @@ import json
 import secrets
 import time
 from dataclasses import dataclass
-from datetime import UTC, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any, Final
 from urllib.parse import quote_plus, urlencode, urlparse
 
@@ -226,6 +226,13 @@ def _access_ended(row: ConnectedAccount) -> bool:
         return True
     ends = row.expires_at if row.expires_at.tzinfo else row.expires_at.replace(tzinfo=UTC)
     return ends - ACCESS_MARGIN <= utcnow()
+
+
+def ends_at(row: ConnectedAccount) -> datetime | None:
+    """When the person has to connect again: the end of an access token kept for a source that renews none.
+    None for a source that renews: `expires_at` is then the end of one access token, an hour away and of no
+    concern to the person."""
+    return row.expires_at if holds_an_access_token(row) else None
 
 
 async def take_sealed_token(session: AsyncSession, org_id: str, row: ConnectedAccount) -> str | None:
@@ -471,6 +478,8 @@ async def complete(
     store = get_secret_store()
     if not store.available():
         raise conflict("no secrets key is configured: the source's token cannot be sealed")
+    # The former token is forgotten here and not revoked at the source: a source may end the whole grant with
+    # one of its tokens (RFC 7009 §2.1), the connection made a moment ago included (ADR 0388 point 4).
     await store.put(session, organisation.id, secret_name, kept, principal.user_id)
     await store.delete(session, organisation.id, other)  # a former connection of the other kind
     granted = _granted(body.get("scope"), declared.scopes)

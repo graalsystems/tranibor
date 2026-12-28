@@ -179,14 +179,61 @@ export function withoutFields(
   return next;
 }
 
-/** The required fields left empty: enough to disable "save" before the API. */
-export function missingFields(schema: JsonSchema, values: Values): string[] {
-  return (schema.required ?? []).filter((name) => {
-    const value = values[name];
+/**
+ * The required fields left empty: enough to disable "save" before the API. With `nested`, a required field of a
+ * required object counts too (`user_consent.client_id`): a form that draws it must not save without it.
+ */
+export function missingFields(
+  schema: JsonSchema,
+  values: Values,
+  nested = false,
+): string[] {
+  return (schema.required ?? []).flatMap((name) => {
+    const inner = nested ? schema.properties?.[name] : undefined;
+    if (inner?.type === "object" && inner.properties)
+      return missingFields(inner, objectOf(values[name]), true).map(
+        (field) => `${name}.${field}`,
+      );
+    return empty(values[name]) ? [name] : [];
+  });
+
+  function empty(value: unknown): boolean {
     if (value === undefined || value === null || value === "") return true;
     if (Array.isArray(value)) return value.length === 0;
     return typeof value === "object" && Object.keys(value).length === 0;
-  });
+  }
+}
+
+function objectOf(value: unknown): Values {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Values)
+    : {};
+}
+
+/**
+ * The values a form starts from: those already saved, and for each REQUIRED field what the schema leaves no choice
+ * about (`const`) or proposes (`default`), in the required objects too. An optional field is left out, as it is.
+ */
+export function startingValues(
+  schema: JsonSchema,
+  values: Values,
+  root: JsonSchema = schema,
+  depth = 0,
+): Values {
+  const next: Values = { ...values };
+  if (depth > MAX_DEPTH) return next;
+  for (const name of schema.required ?? []) {
+    const raw = schema.properties?.[name];
+    if (!raw) continue;
+    const field = resolveRef(raw, root);
+    if (field.const !== undefined) next[name] = field.const;
+    else if (field.type === "object" && field.properties) {
+      const inner = startingValues(field, objectOf(next[name]), root, depth + 1);
+      if (Object.keys(inner).length > 0) next[name] = inner;
+    } else if (next[name] === undefined && field.default !== undefined)
+      next[name] = field.default;
+  }
+  return next;
 }
 
 /** The schema's default values, to seed an empty form. */
@@ -345,6 +392,21 @@ function Field({
       ? "—"
       : t("partsB.schemaForm.byDefault", { value: fallback });
 
+  if (propriete.const !== undefined) {
+    // One value and no other: shown, so that the person knows it, and not typed.
+    return (
+      <div className="space-y-1">
+        {label}
+        <Input
+          id={id}
+          readOnly
+          value={String(propriete.const)}
+          aria-describedby={aide}
+        />
+        {indication}
+      </div>
+    );
+  }
   if (propriete.type === "boolean") {
     return (
       <div className="flex items-center gap-2">

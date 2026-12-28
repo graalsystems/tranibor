@@ -25,6 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from .db.models import Action, Project
 from .effects import (
+    AS_WRITTEN,
     EffectContext,
     EffectInDoubt,
     EffectRefused,
@@ -118,7 +119,11 @@ async def expand(
         # Rendered with the action's parameters only: the plan is made before any effect has a result.
         params = dict(render(dict(spec.get("with") or {}), {"params": action.params or {}}))
         plan = await _PLANNERS[name](EffectContext(session=session, action=action, project=project), params)
-        concrete.extend(plan.effects)
+        # A call's arguments are written, some of them read from a system: none is filled in as a template.
+        concrete.extend(
+            {**call, AS_WRITTEN: True} if call.get("effect") == "connector.call" else call
+            for call in plan.effects
+        )
         if plan.summary:
             summaries.append(plan.summary)
     if not concrete:

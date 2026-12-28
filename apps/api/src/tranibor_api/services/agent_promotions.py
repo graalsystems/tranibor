@@ -7,24 +7,37 @@ project's project_owner or an org_admin for a project). Accepting moves the agen
 and is refused when the agent has a newer version than the one asked for. Refusing says why. The owner may
 withdraw it. One request is pending per agent at a time (a partial unique index); an agent whose owner left is
 read by nobody, and its pending request is withdrawn with the hand-over (ADR 0252 §3).
+
+People are told in person (S105-20, ADR 0246), in the act's own transaction and never failing it: whoever
+decides a request is told it waits for them (`agent_promotion_asked`, to `deciders`), and its owner is told
+when it is accepted or refused. A withdrawal, the owner's or the hand-over's, tells nobody; a request that no
+longer waits for its decider when the notice leaves is not told of (`still_told`).
 """
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Any
 
 from sqlalchemy import func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
+from tranibor_contracts import Role
 from tranibor_core import utcnow
 
 from ..audit import record
-from ..db.models import Agent, AgentVersion, Organization, Project, User
+from ..db.models import Agent, AgentVersion, Membership, Organization, Project, User
 from ..db.models.agents import PENDING, AgentPromotionRequest
+from ..db.session import in_platform_scope
 from ..errors import conflict, not_found
+from ..logging import get_logger
 from ..rbac import Permission, Principal
 from ..schemas import AgentPromotionAsk, AgentPromotionRequestDto
+from ..tenant_host import org_base_url
+from . import personal_notices
 from .agent_access import enforce_decision, project_in_org
-from .agent_governance import ORG, PERSONAL, PROJECT, Action, decide, is_admin, subject_of
+from .agent_governance import ORG, PERSONAL, PROJECT, Action, Subject, decide, is_admin, subject_of
+
+log = get_logger("tranibor.agent_promotions")
 
 #: The reason a request is withdrawn when its agent's owner leaves (ADR 0252 §3).
 OWNER_LEFT = "the agent's owner left the organisation"
@@ -89,6 +102,7 @@ async def ask(
         project=body.project,
         version=version,
     )
+    await _tell(session, organisation, request, agent, personal_notices.AGENT_PROMOTION_ASKED)
     return request
 
 
@@ -153,6 +167,7 @@ async def accept(
         request=request.id,
         version=request.version,
     )
+    await _tell(session, organisation, request, agent, personal_notices.AGENT_PROMOTION_ACCEPTED)
     return request, agent
 
 
@@ -174,6 +189,7 @@ async def refuse(
         request=request.id,
         reason=reason,
     )
+    await _tell(session, organisation, request, agent, personal_notices.AGENT_PROMOTION_REFUSED)
     return request
 
 
@@ -206,6 +222,147 @@ async def withdraw_for_orphaned(session: AsyncSession, agent: Agent) -> int:
         .values(status="withdrawn", decided_at=utcnow(), reason=OWNER_LEFT)
     )
     return int(getattr(result, "rowcount", 0) or 0)
+
+
+# ───────────────────────────────── who is told ──────────────────────────────────
+
+
+def _without_administration(principal: Principal) -> Principal:
+    """The same person, their administrator's roles set aside: what they decide as a project's owner."""
+    return replace(
+        principal,
+        org_roles={org: role for org, role in principal.org_roles.items() if role is not Role.ORG_ADMIN},
+        project_roles={
+            key: role for key, role in principal.project_roles.items() if role is not Role.ORG_ADMIN
+        },
+    )
+
+
+async def deciders(
+    session: AsyncSession, organisation: Organization, request: AgentPromotionRequest, agent: Agent
+) -> list[str]:
+    """Who is told that a pending request waits for their decision, by user id: the people `decide` lets
+    decide it (`Action.DECIDE_PROMOTION`, the rule `accept` and `refuse` enforce), never its asker. To the
+    organisation, its administrators. To a project, its project_owners (an organisation-wide one included,
+    as `decide` counts them), and its administrators only when the project has none, so that every request
+    to every project does not tell every administrator. Read at the platform scope: whoever decides is not
+    necessarily visible to the asker's session."""
+    from ..knowledge.on_behalf import principal_in_org
+
+    subject = await _subject_asked(session, request, agent)
+    if subject is None:
+        return []
+    reaches = (
+        Membership.project_id.is_(None)
+        if request.project_id is None
+        else or_(Membership.project_id.is_(None), Membership.project_id == request.project_id)
+    )
+    # Only these roles can decide a promotion; `decide` then judges each person with every role they hold.
+    emails = (
+        await session.execute(
+            select(User.email)
+            .join(Membership, Membership.user_id == User.id)
+            .where(
+                Membership.org_id == organisation.id,
+                Membership.role.in_([Role.ORG_ADMIN.value, Role.PROJECT_OWNER.value]),
+                reaches,
+                User.is_service.is_(False),
+            )
+            .distinct()
+        )
+    ).scalars()
+    decides: list[str] = []
+    owners: list[str] = []
+    for email in sorted(e for e in emails if e):
+        principal = await principal_in_org(session, organisation.id, email)
+        if (
+            principal is None
+            or not decide(principal, organisation.slug, subject, Action.DECIDE_PROMOTION).allowed
+        ):
+            continue
+        decides.append(principal.user_id)
+        alone = _without_administration(principal)
+        if (
+            request.target_scope == PROJECT
+            and decide(alone, organisation.slug, subject, Action.DECIDE_PROMOTION).allowed
+        ):
+            owners.append(principal.user_id)
+    told = owners or decides
+    return [user_id for user_id in told if user_id != request.asked_by]
+
+
+async def _subject_asked(
+    session: AsyncSession, request: AgentPromotionRequest, agent: Agent
+) -> Subject | None:
+    """The agent as the rules read it while `request` is pending (one request is pending per agent at a time,
+    so it is the one `subject_of` finds); `None` once it is not."""
+    if request.status != PENDING:
+        return None
+    subject = await subject_of(session, agent)
+    return subject if subject.asked is not None else None
+
+
+async def _tell(
+    session: AsyncSession,
+    organisation: Organization,
+    request: AgentPromotionRequest,
+    agent: Agent,
+    kind: str,
+) -> None:
+    """Queue `kind` for whoever it is told to: the deciders of a request asked, the owner of one decided. In
+    the act's own transaction, behind a savepoint: a failure is logged and the act goes on."""
+    try:
+        async with session.begin_nested(), in_platform_scope(session):
+            if kind == personal_notices.AGENT_PROMOTION_ASKED:
+                people = await deciders(session, organisation, request, agent)
+            elif request.asked_by and request.decided_by != request.asked_by:
+                people = [request.asked_by]  # an owner who decided their own request knows already
+            else:
+                people = []
+        if not people:
+            log.info("notice.no_addressee", kind=kind, request_id=request.id)
+            return
+        base = await org_base_url(organisation.slug)
+        payload = personal_notices.promotion_notice_of(
+            kind, url=f"{base}/agents/{agent.slug}#agent-promotion", request_id=request.id
+        )
+        for user_id in people:
+            await personal_notices.queue(
+                session,
+                org_id=organisation.id,
+                user_id=user_id,
+                kind=kind,
+                reference=request.id,
+                payload=payload,
+            )
+    except Exception as error:  # a notice never fails the act
+        log.warning("notice.queue_failed", kind=kind, error=f"{type(error).__name__}: {error}"[:200])
+
+
+async def still_told(session: AsyncSession, kind: str, request_id: str, user: User) -> bool:
+    """Whether a promotion's notice still has something to tell the person when it leaves: the request still
+    pending and theirs to decide (`decide`, as they are now), or, for its owner, still the decision they are
+    told of. A request withdrawn or decided by someone else meanwhile is not told of."""
+    from ..knowledge.on_behalf import principal_in_org
+
+    request = await session.get(AgentPromotionRequest, request_id) if request_id else None
+    if request is None:
+        return False
+    if kind == personal_notices.AGENT_PROMOTION_ACCEPTED:
+        return request.status == "accepted" and request.asked_by == user.id
+    if kind == personal_notices.AGENT_PROMOTION_REFUSED:
+        return request.status == "refused" and request.asked_by == user.id
+    if user.is_service or not user.email or user.id == request.asked_by:
+        return False
+    agent = await session.get(Agent, request.agent_id)
+    organisation = await session.get(Organization, request.org_id)
+    if agent is None or organisation is None:
+        return False
+    subject = await _subject_asked(session, request, agent)
+    principal = await principal_in_org(session, request.org_id, user.email)
+    if subject is None or principal is None or principal.user_id != user.id:
+        return False
+    return decide(principal, organisation.slug, subject, Action.DECIDE_PROMOTION).allowed
 
 
 async def visible_requests(

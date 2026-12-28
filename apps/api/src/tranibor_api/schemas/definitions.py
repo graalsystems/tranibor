@@ -410,6 +410,8 @@ class ModelCatalogueEntry(Dto):
     data_handling_set_by: Literal["provider", "administrator"] | None = None
     #: The classes the organisation's policy admits this model for (informative whatever the policy's mode).
     allowed_classes: list[Literal["public", "internal", "secret"]] = Field(default_factory=list)
+    #: The slugs of the projects the model is granted to while not enabled (ADR 0384), sorted.
+    granted_projects: list[str] = Field(default_factory=list)
     last_seen_at: datetime | None = None
     missing_since: datetime | None = None
     notes: str = ""
@@ -454,6 +456,9 @@ class ModelCataloguePatch(Dto):
     #: Checked by the service, which names the key. `clear_data_handling_override: true` removes it.
     data_handling_override: dict[str, Any] | None = None
     clear_data_handling_override: bool = False
+    #: `null` is "no change"; a list of project slugs replaces the grants (ADR 0384), through
+    #: `services.model_grants.replace`. Refused (422) until S106-41 serves it.
+    granted_projects: list[str] | None = None
 
 
 class ModelTiers(Dto):
@@ -539,6 +544,50 @@ class ModelSyncResult(Dto):
     conflicts: list[str] = Field(default_factory=list)
 
 
+ModelAvailability = Literal["usable", "on_request", "refused_by_data", "unavailable"]
+ModelRequestStatus = Literal["pending", "approved", "refused", "withdrawn"]
+
+
+class ModelRequest(Dto):
+    """A member's request for a model in a project (ADR 0384)."""
+
+    id: str
+    entry_id: str
+    model_name: str
+    display_name: str
+    project: str
+    requested_by: str
+    reason: str = Field(max_length=500)
+    status: ModelRequestStatus
+    data_warning: str | None = None
+    created_at: datetime
+    decided_by: str | None = None
+    decided_at: datetime | None = None
+    decision_reason: str | None = None
+    decision_scope: Literal["project", "organisation"] | None = None
+
+
+class ModelRequestCreate(Dto):
+    entry_id: str = Field(min_length=1, max_length=36)
+    project: str = Field(min_length=1, max_length=100)
+    reason: str = Field(min_length=1, max_length=500)
+
+
+class ModelRequestApprove(Dto):
+    scope: Literal["project", "organisation"]
+
+
+class ModelRequestRefuse(Dto):
+    reason: str = Field(min_length=1, max_length=500)
+
+
+class ModelRequestPage(Dto):
+    """One page of requests, the newest first (ADR 0206)."""
+
+    items: list[ModelRequest]
+    meta: PageMeta
+
+
 class UsableModel(Dto):
     model_name: str
     display_name: str
@@ -575,6 +624,13 @@ class UsableModel(Dto):
     allowed: bool | None = None
     #: Why not, when `allowed` is false; null when no context was asked, or when the policy is `off`.
     refusal: str | None = None
+    #: The state of the model for the context asked (ADR 0384), why it is not usable, whether it can be asked
+    #: for, the request already waiting and whether a grant makes it usable. Left out until S106-41.
+    availability: ModelAvailability | None = Field(default=None, exclude_if=absent)
+    availability_reason: str | None = Field(default=None, exclude_if=absent)
+    requestable: bool | None = Field(default=None, exclude_if=absent)
+    pending_request_id: str | None = Field(default=None, exclude_if=absent)
+    granted: bool | None = Field(default=None, exclude_if=absent)
 
 
 class GatewayModelPage(Dto):

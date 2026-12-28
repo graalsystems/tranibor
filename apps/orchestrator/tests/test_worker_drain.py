@@ -36,5 +36,5 @@ async def test_a_signal_drains_every_queue_at_once() -> None:
 
 
 async def test_a_worker_gives_its_activities_time_to_end(temporal_env: Any) -> None:
-    (worker,) = build_workers(temporal_env.client, ["executor"], OrchestratorSettings())
-    assert worker.config()["graceful_shutdown_timeout"] == timedelta(seconds=20)
+    workers = build_workers(temporal_env.client, ["executor"], OrchestratorSettings())
+    assert {worker.config()["graceful_shutdown_timeout"] for worker in workers} == {timedelta(seconds=20)}

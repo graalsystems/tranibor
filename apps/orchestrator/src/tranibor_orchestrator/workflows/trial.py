@@ -17,7 +17,7 @@ from temporalio import workflow
 
 from .interpreter import DEFAULT_RETRY, POLL_RETRY
 from .places import ENDED_ALREADY, prepared_with_a_place
-from .scheduling import execute_on_its_queue
+from .scheduling import execute_on_its_queue, where_it_waits
 
 with workflow.unsafe.imports_passed_through():
     from ..activities import stage as stage_activities
@@ -55,11 +55,12 @@ class AgentTrial:
             project_id,
         )
         run_id = prepared["run_id"]
+        started: dict[str, Any] = {}
         if prepared.get("ended"):  # stopped while it waited: `await_run` reads how it ended
             budget = {**ENDED_ALREADY, "usd": float(payload["budget_usd"])}
         else:
             budget = prepared["stage_input"]["budget"]
-            await execute_on_its_queue(
+            started = await execute_on_its_queue(
                 stage_activities.start_run,
                 {
                     "project_id": project_id,
@@ -76,6 +77,7 @@ class AgentTrial:
             schedule_to_close_timeout=timedelta(minutes=int(budget["max_minutes"]) + 60),
             heartbeat_timeout=timedelta(minutes=5),
             retry_policy=POLL_RETRY,
+            **where_it_waits(started or {}),
         )
         spend = await execute_on_its_queue(
             stage_activities.collect_spend,

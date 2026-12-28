@@ -16,7 +16,7 @@ from typing import Any
 
 from temporalio import workflow
 from temporalio.common import RetryPolicy
-from temporalio.exceptions import ActivityError, ApplicationError, TimeoutError
+from temporalio.exceptions import ActivityError, ApplicationError, TimeoutError, TimeoutType
 
 from ..scheduling import execute_on_its_queue
 
@@ -34,6 +34,9 @@ OUTAGE_WAITS = "infrastructure-outage-waits"
 WINDOW = timedelta(hours=6)
 FIRST_DELAY = timedelta(seconds=30)
 LONGEST_DELAY = timedelta(minutes=5)
+#: How long a wait scheduled on its own queue (ADR 0371) stays without a worker: longer than a restart of
+#: every `executor` worker, and what a rollback to a release that does not serve that queue costs a run.
+FOLLOWED_WITHIN = timedelta(minutes=10)
 #: The failure's type once the window is over.
 OUTAGE_OVER = "PlatformOutage"
 
@@ -52,6 +55,10 @@ def unreachable_in(error: ActivityError) -> str | None:
             if isinstance(detail, dict) and UNREACHABLE in detail:
                 return str(detail[UNREACHABLE])
     return None
+
+
+def _nobody_took_it(error: ActivityError) -> bool:
+    return isinstance(error.cause, TimeoutError) and error.cause.type is TimeoutType.SCHEDULE_TO_START
 
 
 class OutageMixin(InterpreterBase):
@@ -75,6 +82,10 @@ class OutageMixin(InterpreterBase):
                 break
             except ActivityError as error:
                 service = unreachable_in(error)
+                if _nobody_took_it(error):
+                    # Its queue has no worker, or none free: the activity's declared queue has.
+                    options.pop("schedule_to_start_timeout", None)
+                    options.pop("task_queue", None)
                 waits = retry_policy in (DEFAULT_RETRY, POLL_RETRY)
                 if service is None or not waits or not workflow.patched(OUTAGE_WAITS):
                     raise
