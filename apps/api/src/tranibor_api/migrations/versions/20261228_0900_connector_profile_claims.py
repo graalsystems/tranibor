@@ -6,7 +6,7 @@ profiles, and the floor the profiles held their operations to goes with it (what
 `connector_operations` stays tightened).
 
 Revision ID: b4d17e8a2c60
-Revises: 8d2f4a6c1b90
+Revises: b6d3f8a1c472
 Create Date: 2026-12-28 09:00:00+00:00
 """
 
@@ -19,7 +19,7 @@ from alembic import op
 from tranibor_api.db.base import Json
 
 revision: str = "b4d17e8a2c60"
-down_revision: str | None = "8d2f4a6c1b90"
+down_revision: str | None = "b6d3f8a1c472"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
