@@ -4294,7 +4294,7 @@ value>` on the first model call. Nothing said the key had never resolved.
 If the API refuses to start with `réglages non résolus`, fix the source of the secret — the key
 is missing where it is stored, not where it is read.
 
-## Upgrading past 0.34.9: the SIEM export and the egress proxy say Tranibor
+## Upgrading past 0.34.10: the SIEM export and the egress proxy say Tranibor
 
 Only a deployment with `global.auditExport.enabled: true` has something to do. A receiver that filters on the
 former name must take the new one **before** the upgrade:
