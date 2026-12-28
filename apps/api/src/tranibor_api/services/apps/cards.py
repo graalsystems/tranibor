@@ -479,6 +479,32 @@ async def read_screen(found: Reading, screen_id: str) -> dict[str, Any]:
     }
 
 
+async def asked_of(
+    found: Reading, block: Mapping[str, Any], *, sort: Mapping[str, Any] | None = None
+) -> dict[str, HumanRequest]:
+    """The work items of a `decisions` block that wait for a decision of the caller, with the request each
+    one waits on; none for another block. 100 work items are looked at, in `sort`'s order or the block's."""
+    if block["type"] != "decisions" or not found.ctx.answers_for:
+        return {}
+    if block["source"]["workflow"] not in found.scope.workflows.active:
+        return {}
+    items, _ = await queries.select_items(
+        found.session,
+        found.scope,
+        block["source"],
+        sort=sort,
+        block=block["id"],
+        limit=app_cards.WAITING_MOST + 1,
+    )
+    models = await _models(found, items)
+    declared = {choice["transition"] for choice in block["choices"]}
+    return {
+        item_id: asked.request
+        for item_id, asked in (await _waiting(found, items, models)).items()
+        if declared & set(asked.takeable)
+    }
+
+
 async def waiting_of(found: Reading, screens: Sequence[Mapping[str, Any]]) -> dict[str, int]:
     """By screen, how many cards of its `decisions` blocks wait for a decision of the caller, 99 at most:
     the rule that draws the choices, without drawing the cards."""
@@ -486,23 +512,7 @@ async def waiting_of(found: Reading, screens: Sequence[Mapping[str, Any]]) -> di
     for screen in screens:
         waiting: set[tuple[str, str]] = set()
         for block in screen["blocks"]:
-            if block["type"] != "decisions" or not found.ctx.answers_for:
-                continue
-            if block["source"]["workflow"] not in found.scope.workflows.active:
-                continue
-            items, _ = await queries.select_items(
-                found.session,
-                found.scope,
-                block["source"],
-                sort=None,
-                block=block["id"],
-                limit=app_cards.WAITING_MOST + 1,
-            )
-            models = await _models(found, items)
-            declared = {choice["transition"] for choice in block["choices"]}
-            for item_id, asked in (await _waiting(found, items, models)).items():
-                if declared & set(asked.takeable):
-                    waiting.add((block["id"], item_id))
+            waiting.update((block["id"], item_id) for item_id in await asked_of(found, block))
         counts[screen["id"]] = app_cards.waiting_most(waiting)
     return counts
 

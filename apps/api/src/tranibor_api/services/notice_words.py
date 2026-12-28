@@ -128,6 +128,7 @@ TEMPLATES_FR: Final = {
     "push_several": "{count} éléments vous attendent",  # lang: fr-ok
     "push_one": "1 élément vous attend",  # lang: fr-ok
     "push_in": "dans {where}",  # lang: fr-ok
+    "push_decide": "{count} à décider",  # lang: fr-ok
 }
 
 

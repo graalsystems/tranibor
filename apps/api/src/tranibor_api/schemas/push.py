@@ -79,6 +79,13 @@ class PushSubscriptionList(Dto):
     items: list[PushSubscriptionDevice]
 
 
+class AppPushSubscriptions(Dto):
+    """A person's devices of one app, and the key a browser subscribes with; `None`: notices are off."""
+
+    public_key: str | None
+    items: list[PushSubscriptionDevice]
+
+
 class VapidPublicKey(Dto):
     """The installation's `applicationServerKey`: the uncompressed P-256 point, base64url."""
 

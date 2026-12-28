@@ -34,6 +34,7 @@ ALLOWED_SOURCES = frozenset(
         # #3530: the render checks' tests reuse the theme title font tests' fixtures.
         # ADR 0347 (#3507): a project's health tests reuse the MCP door readers' contributor and reader run.
         # S104-12: the MCP door's handoff tool reuses the handoff tests' work item and code session.
+        # S112-27: what an app is told reuses the scene of the screens' tests.
         "test_a2a_guide",
         "test_a2a_inbound",
         "test_a2a_push",
@@ -44,6 +45,7 @@ ALLOWED_SOURCES = frozenset(
         "test_agent_realtime",
         "test_agent_release_channels",
         "test_agent_sessions",
+        "test_app_screens",
         "test_artifact_pages",
         "test_artifact_records",
         "test_artifact_records_postgres",

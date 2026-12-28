@@ -96,7 +96,7 @@ class AppContext:
     client: str
 
 
-async def _answers_for(session: AsyncSession, installation: AppInstallation, role: str) -> frozenset[str]:
+async def answers_for_of(session: AsyncSession, installation: AppInstallation, role: str) -> frozenset[str]:
     """`roles.<role>.answers_for` of the app's manifest, at the version the installation pins, as the manifest
     writes it (`owner`, `{project}-owner`). An app nobody can read any more answers for nobody."""
     from .services.plugin_files import app_at
@@ -167,7 +167,7 @@ async def _context(
         ).scalar_one_or_none()
         if grant is None:
             raise unknown
-        answers_for = await _answers_for(session, installation, grant.role)
+        answers_for = await answers_for_of(session, installation, grant.role)
     if installation.suspended_at is not None and not even_suspended:
         raise ApiError(409, "Conflict", organisation.name, extra={"code": APP_SUSPENDED})
     _without_roles(principal)
