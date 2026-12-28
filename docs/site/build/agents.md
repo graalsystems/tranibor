@@ -233,6 +233,10 @@ accepted or refused, its owner is told (`agent_promotion_asked`, `agent_promotio
 never the agent's description, your message or the refusal's reason, which are read on the page. A request
 withdrawn, or decided by someone else, before its notice leaves is not told of; a withdrawal tells nobody.
 
+Who read your personal agent is on its page, under **Who read it**: each read by someone else (an
+administrator's audit, or whoever decides your promotion), with who, what and when. Your own reads are
+not listed. Only you see this list; older reads stay in the organisation's audit log.
+
 ## What can go wrong
 
 | Symptom | Why | Fix |

@@ -416,6 +416,21 @@ export const agents: Record<keyof typeof english, string> = {
   "agents.access.exportDocument": "le document (JSON)", // lang: fr-ok
   "agents.access.noProject":
     "Aucun projet que vous pouvez lire : l'accès se résout dans un projet.", // lang: fr-ok
+  "agents.reads.title": "Qui l'a lu", // lang: fr-ok
+  "agents.reads.intro": "Un administrateur peut lire votre agent personnel pour l'audit, et la personne qui décide d'une promotion demandée le lit tant qu'elle attend. Chacune de leurs lectures est listée ici ; les vôtres ne le sont pas.", // lang: fr-ok
+  "agents.reads.none": "Personne d'autre n'a lu cet agent.", // lang: fr-ok
+  "agents.reads.more": "Les lectures plus anciennes sont dans le journal d'audit de l'organisation.", // lang: fr-ok
+  "agents.reads.goneReader": "Un ancien membre", // lang: fr-ok
+  "agents.reads.failed": "Les lectures n'ont pas pu être chargées.", // lang: fr-ok
+  "agents.reads.what.definition": "a lu sa page", // lang: fr-ok
+  "agents.reads.what.version": "a lu une version", // lang: fr-ok
+  "agents.reads.what.sourceFile": "a lu un fichier source", // lang: fr-ok
+  "agents.reads.what.access": "a lu ses accès", // lang: fr-ok
+  "agents.reads.what.export": "l'a exporté", // lang: fr-ok
+  "agents.reads.what.evaluations": "a lu ses évaluations", // lang: fr-ok
+  "agents.reads.what.capabilityRequests": "a lu ses demandes de capacités", // lang: fr-ok
+  "agents.reads.what.feedbackCandidates": "a lu ses cas de conversation", // lang: fr-ok
+  "agents.reads.what.permissionTrial": "a lancé son essai de permissions", // lang: fr-ok
   "agents.promotion.title": "Promotion", // lang: fr-ok
   "agents.promotion.intro": "Un agent personnel appartient à son propriétaire. Pour le partager, celui-ci demande qu'il passe à l'organisation ou à un projet ; un administrateur de l'organisation décide, ou le propriétaire du projet pour son projet. La demande porte sur la dernière version.", // lang: fr-ok
   "agents.promotion.toOrg": "l'organisation", // lang: fr-ok

@@ -8510,6 +8510,18 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
         "422": { $ref: "#/components/responses/ValidationError" }
+  /orgs/{org}/agents/{slug}/reads:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { name: slug, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [agents]
+      operationId: listAgentReads
+      description: Who read the caller's own agent, when and what (`agent.read` of the audit log, ADR 0348 §13), newest first, at most 200 with `more` when older ones exist. Its owner alone; 403 for anyone else, who reads the audit log instead. Reading this list writes nothing.
+      responses:
+        "200": { description: The reads, content: { application/json: { schema: { $ref: "#/components/schemas/AgentReadList" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
   /orgs/{org}/agent-promotion-requests:
     parameters:
       - { $ref: "#/components/parameters/Org" }
@@ -15607,6 +15619,21 @@ components:
       required: [items]
       properties:
         items: { type: array, items: { $ref: "#/components/schemas/AgentPromotionRequest" } }
+    AgentRead:
+      type: object
+      required: [at, read]
+      properties:
+        at: { type: string, format: date-time }
+        reader: { type: [string, "null"], description: the reader's address; empty when their account is gone }
+        read: { type: string, description: "what was read: definition, version, source_file, access, export, evaluations, capability_requests, feedback_candidates or permission_trial" }
+        version: { type: [integer, "null"] }
+        path: { type: [string, "null"] }
+    AgentReadList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/AgentRead" } }
+        more: { type: boolean, default: false, description: older reads exist; the organisation's audit log holds them }
     AgentDraftRequest:
       type: object
       required: [display_name, description]
