@@ -29,7 +29,7 @@ async def test_without_credentials_the_proxy_answers_407() -> None:
     async with rig() as r:
         _, writer, status, blob = await connect_request(r.port, "allowed.test:443")
         assert status.startswith("HTTP/1.1 407")
-        assert headers_of(blob)["proxy-authenticate"] == 'Basic realm="choregos-egress"'
+        assert headers_of(blob)["proxy-authenticate"] == 'Basic realm="tranibor-egress"'
         assert b"credentials are required" in blob
         await _closed(writer)
         assert r.source.calls == 0, "nothing is asked of the API without credentials"

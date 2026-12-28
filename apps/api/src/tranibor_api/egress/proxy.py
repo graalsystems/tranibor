@@ -229,9 +229,9 @@ class EgressProxy:
             await self._refuse(
                 writer,
                 407,
-                "choregos-egress: proxy credentials are required (the run id and run token); the runner "
+                "tranibor-egress: proxy credentials are required (the run id and run token); the runner "
                 "adds them to HTTP_PROXY when TRANIBOR_EGRESS_AUTH=run",
-                extra={"Proxy-Authenticate": 'Basic realm="choregos-egress"'},
+                extra={"Proxy-Authenticate": 'Basic realm="tranibor-egress"'},
             )
             return
         run_id, token = creds
@@ -255,9 +255,9 @@ class EgressProxy:
             raw = await asyncio.wait_for(reader.readuntil(b"\r\n\r\n"), self.settings.head_timeout_s)
             return parse_head(raw[:-4])
         except asyncio.LimitOverrunError:
-            await self._refuse(writer, 431, "choregos-egress: the request head is too large")
+            await self._refuse(writer, 431, "tranibor-egress: the request head is too large")
         except BadRequestError as error:
-            await self._refuse(writer, 400, f"choregos-egress: bad request ({error})")
+            await self._refuse(writer, 400, f"tranibor-egress: bad request ({error})")
         return None
 
     async def _destination(
@@ -277,10 +277,10 @@ class EgressProxy:
                     (parts.path or "/") + (f"?{parts.query}" if parts.query else ""),
                 )
             await self._refuse(
-                writer, 400, "choregos-egress: this is a proxy: send CONNECT or an absolute URL"
+                writer, 400, "tranibor-egress: this is a proxy: send CONNECT or an absolute URL"
             )
         except BadRequestError as error:
-            await self._refuse(writer, 400, f"choregos-egress: bad request ({error})")
+            await self._refuse(writer, 400, f"tranibor-egress: bad request ({error})")
         return None
 
     async def _network_of(self, run_id: str, token: str, writer: asyncio.StreamWriter) -> RunNetwork | None:
@@ -290,13 +290,13 @@ class EgressProxy:
             await self._refuse(
                 writer,
                 407,
-                "choregos-egress: these proxy credentials are not a live run's",
-                extra={"Proxy-Authenticate": 'Basic realm="choregos-egress"'},
+                "tranibor-egress: these proxy credentials are not a live run's",
+                extra={"Proxy-Authenticate": 'Basic realm="tranibor-egress"'},
             )
         except SourceUnavailableError as error:
             log.warning("run network unavailable", run_id=run_id, error=str(error)[:200])
             await self._refuse(
-                writer, 503, "choregos-egress: the platform could not say what this run may reach; try again"
+                writer, 503, "tranibor-egress: the platform could not say what this run may reach; try again"
             )
         return None
 
@@ -320,7 +320,7 @@ class EgressProxy:
         await self._refuse(
             writer,
             status,
-            f"choregos-egress: {host}:{port} refused for this run ({reason}); {hint}".rstrip("; "),
+            f"tranibor-egress: {host}:{port} refused for this run ({reason}); {hint}".rstrip("; "),
             extra={"Retry-After": str(retry)} if retry is not None else None,
         )
 
@@ -371,7 +371,7 @@ class EgressProxy:
             await self._refuse(
                 writer,
                 502,
-                f"choregos-egress: {host}:{port} is allowed for this run but could not be reached "
+                f"tranibor-egress: {host}:{port} is allowed for this run but could not be reached "
                 "(unresolvable, refused or timed out): the block is below Tranibor, check the network",
             )
             return None

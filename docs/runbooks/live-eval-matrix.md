@@ -224,7 +224,7 @@ answers and the judge's reasons. Neither `make evals` nor CI runs it.
 1. An **eval project**, used for nothing else:
    - a repository the platform's SCM app can write to, with a default branch holding at least one
      commit (a README is enough). The toy repositories are committed to
-     `choregos-evals/<repo>-<digest>` branches of it, and each run pushes its work branch there;
+     `tranibor-evals/<repo>-<digest>` branches of it, and each run pushes its work branch there;
    - the **internal** tracker (no tracker connector, or `internal`): eval work items never reach an
      external tracker, a cell with another tracker is skipped;
    - memory **off** in its policy; its `context` does not matter, the cell decides;
@@ -498,4 +498,4 @@ saving.
 
 Write the numbers and the per-backend decision in ADR 0055 (rule: a lower cost **and** a success
 rate not lower, within the matrix's confidence interval). The eval work items stay, labelled
-`eval`; the `choregos-evals/*` and work branches can be deleted from the eval repository.
+`eval`; the `tranibor-evals/*` and work branches can be deleted from the eval repository.
