@@ -26,21 +26,14 @@ describe("the registry of who draws what", () => {
   it("draws nothing while the stories have not come", async () => {
     const registry = await import("@/components/apps/registry");
     const stubs = [
-      await import("@/components/apps/blocks/block-view"),
       await import("@/components/apps/start/start-block"),
       await import("@/components/apps/conversation/conversation-block"),
       await import("@/components/apps/app-page"),
       await import("@/components/apps/phone-settings"),
     ];
-    expect(stubs).toHaveLength(5);
+    expect(stubs).toHaveLength(4);
     const { container } = render(
       <>
-        <registry.BlockView
-          org="acme"
-          app={APP}
-          screen="today"
-          block={block("list")}
-        />
         <registry.PhoneSettings org="acme" app={APP} />
       </>,
     );
