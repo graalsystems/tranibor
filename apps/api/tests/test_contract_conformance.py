@@ -35,22 +35,12 @@ CONTRACT_ONLY: dict[str, str] = {
     "startAppConversation": "S112-46",
     "readAppConversation": "S112-46",
     "sendAppMessage": "S112-46",
-    "readPublicApp": "S112-23",
-    "readAppManifest": "S112-23",
-    "readAppIcon": "S112-23",
-    "joinApp": "S112-23",
-    "askAppSignInCode": "S112-23",
-    "signInToApp": "S112-23",
     "listInstallableApps": "S112-24",
     "listAppInstallations": "S112-24",
     "installApp": "S112-24",
     "getAppInstallation": "S112-24",
     "updateAppInstallation": "S112-24",
     "removeAppInstallation": "S112-24",
-    "listAppPeople": "S112-23",
-    "inviteToApp": "S112-23",
-    "revokeAppInvitation": "S112-23",
-    "removeAppPerson": "S112-23",
     "listAppRollouts": "S112-43",
     "startAppRollout": "S112-43",
     "getAppRollout": "S112-43",
@@ -89,19 +79,9 @@ CONTRACT_ONLY_PATHS: set[str] = {
     "/me/apps/{org}/{app}/conversations",  # S112-46
     "/me/apps/{org}/{app}/conversations/{id}",  # S112-46
     "/me/apps/{org}/{app}/conversations/{id}/messages",  # S112-46
-    "/public/apps/{org}/{app}",  # S112-23
-    "/public/apps/{org}/{app}/manifest",  # S112-23
-    "/public/apps/{org}/{app}/icon",  # S112-23
-    "/public/apps/{org}/{app}/join",  # S112-23
-    "/public/apps/{org}/{app}/sign-in-codes",  # S112-23
-    "/public/apps/{org}/{app}/sign-in",  # S112-23
     "/orgs/{org}/app-catalogue",  # S112-24
     "/orgs/{org}/apps",  # S112-24
     "/orgs/{org}/apps/{app}",  # S112-24
-    "/orgs/{org}/apps/{app}/people",  # S112-23
-    "/orgs/{org}/apps/{app}/invitations",  # S112-23
-    "/orgs/{org}/apps/{app}/invitations/{id}",  # S112-23
-    "/orgs/{org}/apps/{app}/people/{id}",  # S112-23
     "/orgs/{org}/app-rollouts",  # S112-43
     "/orgs/{org}/app-rollouts/{id}",  # S112-43
     "/orgs/{org}/app-rollouts/{id}/control",  # S112-43

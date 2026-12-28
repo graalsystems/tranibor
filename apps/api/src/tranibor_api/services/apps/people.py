@@ -1,0 +1,269 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Who opens one customer's app (S112-23): their addresses, the invitations, the list and the removal.
+
+**The database hides most of this from an administrator** (`user_sessions` and `push_subscriptions` are
+written by their owner or the platform; `users` is read by whoever shares an organisation with the person, and
+a person of an app holds no membership). Each gesture here is therefore made in the platform's scope, after
+the caller's right was checked, and every statement names this installation or ids read from its grants."""
+
+from __future__ import annotations
+
+import hashlib
+import re
+import secrets
+from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from typing import Any, Final
+
+from sqlalchemy import delete, func, select, update
+from sqlalchemy.ext.asyncio import AsyncSession
+from tranibor_core import utcnow
+
+from ...browser_sessions import APP_KIND
+from ...db.models import (
+    AppDevice,
+    AppGrant,
+    AppInstallation,
+    AppInvitation,
+    AppSignInCode,
+    PushSubscription,
+    User,
+    UserSession,
+)
+from ...errors import ApiError, not_found, unprocessable
+from ..confidential import ALL_PROJECTS
+from ..user_admin import RETIRED_DOMAIN
+
+INVITATION_TTL: Final = timedelta(days=7)
+TOKEN_BYTES: Final = 32
+#: ASCII only, and no character that separates two recipients (the mailer splits on commas): two addresses
+#: that look alike can then not be two accounts.
+_ADDRESS: Final = re.compile(r"[a-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}@[a-z0-9-]+(?:\.[a-z0-9-]+)+")
+
+
+def address_of(raw: str) -> str | None:
+    """`raw` as the instance holds an address, trimmed and in lower case; `None` when it is not one."""
+    trimmed = raw.strip()
+    if not trimmed.isascii():
+        return None
+    address = trimmed.lower()
+    if len(address) > 254 or not _ADDRESS.fullmatch(address) or address.endswith(f"@{RETIRED_DOMAIN}"):
+        return None
+    return address
+
+
+def holds_address(address: str) -> Any:
+    """The `users` rows of an address: an older row may hold capitals or spaces."""
+    return func.lower(func.trim(User.email)) == address
+
+
+def token_digest(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+async def invite(
+    session: AsyncSession,
+    installation: AppInstallation,
+    *,
+    address: str,
+    display_name: str | None,
+    role: str,
+    invited_by: str,
+) -> tuple[AppInvitation, str]:
+    """A new invitation, and its token, given once. The former ones of this address end. The caller holds
+    the installation's row, so two invitations of one address do not both stand."""
+    now = utcnow()
+    await revoke_waiting(session, installation.id, address)
+    token = secrets.token_urlsafe(TOKEN_BYTES)
+    row = AppInvitation(
+        org_id=installation.org_id,
+        installation_id=installation.id,
+        email=address,
+        display_name=display_name,
+        role=role,
+        token_sha256=token_digest(token),
+        expires_at=now + INVITATION_TTL,
+        invited_by=invited_by,
+    )
+    session.add(row)
+    await session.flush()
+    return row, token
+
+
+async def revoke_waiting(session: AsyncSession, installation_id: str, address: str) -> None:
+    await session.execute(
+        update(AppInvitation)
+        .where(
+            AppInvitation.installation_id == installation_id,
+            AppInvitation.email == address,
+            AppInvitation.accepted_at.is_(None),
+            AppInvitation.revoked_at.is_(None),
+        )
+        .values(revoked_at=utcnow())
+        .execution_options(synchronize_session=False)
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class Person:
+    grant: AppGrant
+    user: User
+    last_seen_at: datetime | None
+    phone: bool
+
+
+async def listed(
+    session: AsyncSession, installation_id: str
+) -> tuple[list[Person], Sequence[tuple[AppInvitation, str | None]]]:
+    """Who holds a live grant, and the invitations that wait, each with who sent it."""
+    held = (
+        await session.execute(
+            select(AppGrant, User)
+            .join(User, User.id == AppGrant.user_id)
+            .where(AppGrant.installation_id == installation_id, AppGrant.ended_at.is_(None))
+            .order_by(AppGrant.role, User.email, AppGrant.id)
+            .execution_options(**ALL_PROJECTS)
+        )
+    ).all()
+    ids = [grant.user_id for grant, _ in held]
+    seen = dict(
+        (
+            await session.execute(
+                select(UserSession.user_id, func.max(UserSession.last_seen_at))
+                .where(
+                    UserSession.app_installation_id == installation_id,
+                    UserSession.kind == APP_KIND,
+                    UserSession.user_id.in_(ids),
+                )
+                .group_by(UserSession.user_id)
+            )
+        )
+        .tuples()
+        .all()
+    )
+    phones = set(
+        (
+            await session.execute(
+                select(AppDevice.user_id)
+                .where(AppDevice.installation_id == installation_id, AppDevice.user_id.in_(ids))
+                .execution_options(**ALL_PROJECTS)
+            )
+        ).scalars()
+    )
+    waiting = (
+        await session.execute(
+            select(AppInvitation, User.email)
+            .outerjoin(User, User.id == AppInvitation.invited_by)
+            .where(
+                AppInvitation.installation_id == installation_id,
+                AppInvitation.accepted_at.is_(None),
+                AppInvitation.revoked_at.is_(None),
+                AppInvitation.expires_at > utcnow(),
+            )
+            .order_by(AppInvitation.email, AppInvitation.id)
+            .execution_options(**ALL_PROJECTS)
+        )
+    ).all()
+    people = [Person(grant, user, seen.get(grant.user_id), grant.user_id in phones) for grant, user in held]
+    return people, [(invitation, sender) for invitation, sender in waiting]
+
+
+async def revoke_invitation(session: AsyncSession, installation_id: str, invitation_id: str) -> str:
+    """End an invitation that waits; its address. 404 for any other."""
+    row = (
+        await session.execute(
+            select(AppInvitation)
+            .where(AppInvitation.id == invitation_id, AppInvitation.installation_id == installation_id)
+            .execution_options(**ALL_PROJECTS)
+        )
+    ).scalar_one_or_none()
+    ended = 0
+    if row is not None:
+        result = await session.execute(
+            update(AppInvitation)
+            .where(
+                AppInvitation.id == row.id,
+                AppInvitation.accepted_at.is_(None),
+                AppInvitation.revoked_at.is_(None),
+            )
+            .values(revoked_at=utcnow())
+            .execution_options(synchronize_session=False)
+        )
+        ended = int(getattr(result, "rowcount", 0) or 0)
+    if row is None or not ended:
+        raise not_found("Invitation", invitation_id)
+    return row.email
+
+
+async def _every_row(session: AsyncSession, statement: Any, expected: int) -> None:
+    """A policy that refuses a write says nothing: the number of rows touched is read."""
+    result = await session.execute(statement.execution_options(synchronize_session=False))
+    touched = int(getattr(result, "rowcount", 0) or 0)
+    if touched < expected:
+        raise ApiError(500, "Internal error", "the person's access could not be ended: nothing was changed")
+
+
+async def remove(session: AsyncSession, installation_id: str, grant_id: str) -> User:
+    """End one person's access to this app: the grant, then their sessions of it, its devices and its
+    notifications, and what would let them back in (a waiting invitation, a live code). Their other apps and
+    the console are not touched. One transaction, the caller's."""
+    found = (
+        await session.execute(
+            select(AppGrant, User)
+            .join(User, User.id == AppGrant.user_id)
+            .where(
+                AppGrant.id == grant_id,
+                AppGrant.installation_id == installation_id,
+                AppGrant.ended_at.is_(None),
+            )
+            .execution_options(**ALL_PROJECTS)
+        )
+    ).one_or_none()
+    if found is None:
+        raise not_found("Person", grant_id)
+    grant, user = found
+    # In the order `join` takes its locks (the invitation, then the grant): neither waits on the other.
+    await revoke_waiting(session, installation_id, user.email.strip().lower())
+    ended = await session.execute(
+        update(AppGrant)
+        .where(AppGrant.id == grant.id, AppGrant.ended_at.is_(None))
+        .values(ended_at=utcnow())
+        .execution_options(synchronize_session=False)
+    )
+    if not getattr(ended, "rowcount", 0):
+        raise not_found("Person", grant_id)
+    sessions = list(
+        (
+            await session.execute(
+                select(UserSession.id).where(
+                    UserSession.user_id == user.id,
+                    UserSession.app_installation_id == installation_id,
+                    UserSession.kind == APP_KIND,
+                    UserSession.revoked_at.is_(None),
+                )
+            )
+        ).scalars()
+    )
+    await _every_row(
+        session,
+        update(UserSession).where(UserSession.id.in_(sessions)).values(revoked_at=utcnow()),
+        len(sessions),
+    )
+    for model in (PushSubscription, AppDevice, AppSignInCode):
+        theirs = (model.user_id == user.id) & (model.installation_id == installation_id)
+        held = list(
+            (
+                await session.execute(select(model.id).where(theirs).execution_options(**ALL_PROJECTS))
+            ).scalars()
+        )
+        await _every_row(session, delete(model).where(model.id.in_(held)), len(held))
+    return user
+
+
+def role_of_the_app(roles: Sequence[str], role: str) -> None:
+    if role not in roles:
+        raise unprocessable(
+            f"the app has no role `{role[:64]}`: it has {', '.join(sorted(roles))}",
+            extra={"code": "unknown_role"},
+        )

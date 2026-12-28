@@ -30,6 +30,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.elements import ColumnElement
 from tranibor_contracts import Role
+from tranibor_core import utcnow
 
 from ..audit import record
 from ..browser_sessions import revoke_user_sessions
@@ -40,6 +41,11 @@ from ..db.models import (
     AgentStar,
     AgentWatch,
     ApiToken,
+    AppDevice,
+    AppGrant,
+    AppRequest,
+    AppSignInCode,
+    AppUpload,
     AssistantRead,
     ChatEventRecord,
     ConnectedAccount,
@@ -250,8 +256,40 @@ async def _end_credentials(session: AsyncSession, principal: Principal, tally: T
         tally.add(tally.dropped, "connected_accounts")
     tally.add(tally.dropped, "delegations", await assistant_delegations.end_all_of(session, source.id))
     tally.add(tally.dropped, "user_sessions", await revoke_user_sessions(session, source))
-    for model in (ApiToken, Passkey, PasskeyChallenge, DeviceAuthorization, PushSubscription, PushDelivery):
+    for model in (
+        ApiToken,
+        Passkey,
+        PasskeyChallenge,
+        DeviceAuthorization,
+        PushSubscription,
+        PushDelivery,
+        # A phone is paired to a session of an app, which ends; a sign-in code opens one (ADR 0392).
+        AppDevice,
+        AppSignInCode,
+    ):
         await _end(session, tally, model, "user_id", source.id)
+
+
+async def _move_app_grants(session: AsyncSession, tally: Tally, source: str, target: str) -> None:
+    """What lets the person use their apps moves with them (ADR 0392). Where both hold a live grant on one
+    installation, the target's is kept and the source's ends: never two of one person."""
+    mine = set(
+        (
+            await session.execute(
+                select(AppGrant.installation_id).where(
+                    AppGrant.user_id == target, AppGrant.ended_at.is_(None)
+                )
+            )
+        ).scalars()
+    )
+    for row in list((await session.execute(select(AppGrant).where(AppGrant.user_id == source))).scalars()):
+        if row.ended_at is None and row.installation_id in mine:
+            row.ended_at = utcnow()
+            tally.add(tally.dropped, "app_grants")
+        else:
+            tally.add(tally.moved, "app_grants")
+        row.user_id = target
+    await session.flush()
 
 
 async def _merge(session: AsyncSession, principal: Principal, source: User, target: User) -> Tally:
@@ -316,6 +354,10 @@ async def _merge(session: AsyncSession, principal: Principal, source: User, targ
     )
     for step in steps:
         await step()
+    await _move_app_grants(session, tally, s, t)
+    # What the person of an app sent and was answered, beside their conversations (above).
+    await move(AppUpload)()
+    await move(AppRequest, key=("installation_id", "key"))()
     await hand_over_artifacts(session, tally, s, t)
     await merge_activity(session, tally, s, t)
     # The memberships the target received come with a space where it held none and the source's did not move

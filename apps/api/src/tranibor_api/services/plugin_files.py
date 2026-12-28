@@ -161,13 +161,15 @@ def _read_app(root: Path, name: str) -> AppFiles | None:
                 pages[screen["id"]] = AppPage(
                     inside(root, page).read_bytes(), read.inline_scripts, read.libraries
                 )
-        icon = str(document["metadata"]["icon"])
-        app_files.read_icon(root, icon)
+        # An app may ship no icon (`app.schema.json`): empty, and the platform's is served (S112-23).
+        icon = document["metadata"].get("icon")
+        if icon:
+            app_files.read_icon(root, str(icon))
         return AppFiles(
             document=document,
             texts=document.get("texts") or {},
             pages=pages,
-            icon=inside(root, icon).read_bytes(),
+            icon=inside(root, str(icon)).read_bytes() if icon else b"",
         )
     return None
 

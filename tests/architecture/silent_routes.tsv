@@ -40,6 +40,7 @@ POST	/api/v1/orgs/{org}/search	a read, POST for its body
 POST	/api/v1/orgs/{org}/usable-skills	a read, POST so that what is typed after `/` is in no address (ADR 0362)
 POST	/api/v1/platform/github-app/manifest	builds the manifest the browser posts to GitHub; `GET /github/manifest/callback` records the App
 POST	/api/v1/projects/{id}/workflows/validate	validation only
+POST	/api/v1/public/apps/{org}/{app}/sign-in-codes	anybody asks, and the answer says nothing of who exists; a code is mailed only to a person of the app, and the sign-in it opens records `app.sign_in` or `app.sign_in_refused`
 POST	/api/v1/webhooks/alertmanager	a machine event, not a person gesture: kept in the received events (`services/received_events.py`)
 POST	/api/v1/work-items/{id}/artifacts/{ref}/page	mints a short-lived link to read an artifact the caller may already read
 POST	/api/v1/workflows/edit	computes an edited document and returns it; `PUT …/workflows/{name}` saves it and records

@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import asyncio
 import re
-from dataclasses import dataclass
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
@@ -22,11 +21,16 @@ from starlette.requests import Request
 from tranibor_api.app_sessions import AppCtx, in_project
 from tranibor_api.db.models import WorkItem
 from tranibor_api.db.session import ALL_ORGS, limit_to_organisations, release_connection
-from tranibor_api.deps import Db, Me
-from tranibor_api.services.usage_activity import person_door, record_activity
+from tranibor_api.deps import Db
 from tranibor_core import utcnow
 
 from .conftest import without_postgres
+from .kits.app_people import a_customer as _customer
+from .kits.app_people import a_person as _person
+from .kits.app_people import a_probe as _probe
+from .kits.app_people import a_request
+from .kits.app_people import a_session as _open
+from .kits.app_people import probe_path as _probe_path
 from .kits.on_postgres import on_postgres  # noqa: F401 - requested by `usefixtures`
 
 CONTRACT = Path(__file__).resolve().parents[3] / "packages" / "contracts" / "openapi.yaml"
@@ -38,104 +42,6 @@ def unlimited(monkeypatch: pytest.MonkeyPatch) -> None:
     """Request it first: the sweep sends more than a minute's budget from one address."""
     monkeypatch.setenv("TRANIBOR_RATE_LIMIT_PER_MINUTE", "1000000")
     monkeypatch.setenv("TRANIBOR_DOWNLOAD_RATE_LIMIT_PER_MINUTE", "1000000")
-
-
-@dataclass
-class Customer:
-    org_id: str
-    project_id: str
-    installation_id: str
-    app: str
-
-
-async def _customer(app_slug: str, *, org: str = "northwind", confidential: bool = True) -> Customer:
-    """One installation and its project, as S112-24 will make them; the organisation when it is missing."""
-    from tranibor_api.db.models import AppInstallation, Organization, Project, WorkItem
-    from tranibor_api.db.session import session_scope
-
-    async with session_scope(orgs="*") as session:
-        organisation = (
-            await session.execute(select(Organization).where(Organization.slug == org))
-        ).scalar_one_or_none()
-        if organisation is None:
-            organisation = Organization(slug=org, name=org.title())
-            session.add(organisation)
-            await session.flush()
-        project = Project(
-            org_id=organisation.id,
-            slug=f"c-{app_slug}",
-            name=app_slug,
-            status="active",
-            config={"slug": f"c-{app_slug}", "org": org},
-            confidential=confidential,
-        )
-        session.add(project)
-        await session.flush()
-        installation = AppInstallation(
-            org_id=organisation.id,
-            project_id=project.id,
-            slug=app_slug,
-            plugin="p",
-            app_name="a",
-            plugin_version="1.0.0",
-            plugin_digest="sha256:0",
-            customer=app_slug.title(),
-            status="ready",
-        )
-        session.add(installation)
-        session.add(WorkItem(project_id=project.id, tracker_key=f"{app_slug}-1", title="T", state="ready"))
-        await session.flush()
-        return Customer(organisation.id, project.id, installation.id, app_slug)
-
-
-async def _person(email: str, *customers: Customer, org_admin_of: str | None = None) -> str:
-    """A user with a live grant on each of `customers`, and no membership unless asked."""
-    from tranibor_api.db.models import AppGrant, Membership, User
-    from tranibor_api.db.session import session_scope
-
-    async with session_scope(orgs="*") as session:
-        user = (await session.execute(select(User).where(User.email == email))).scalar_one_or_none()
-        if user is None:
-            user = User(email=email, display_name=email.split("@", maxsplit=1)[0])
-            session.add(user)
-            await session.flush()
-        for customer in customers:
-            session.add(
-                AppGrant(
-                    org_id=customer.org_id,
-                    installation_id=customer.installation_id,
-                    user_id=user.id,
-                    role="owner",
-                )
-            )
-        if org_admin_of is not None:
-            session.add(Membership(user_id=user.id, org_id=org_admin_of, role="org_admin"))
-        return user.id
-
-
-def _request() -> Request:
-    return Request({"type": "http", "headers": [], "client": ("127.0.0.1", 1), "method": "GET", "path": "/"})
-
-
-async def _open(user_id: str, customer: Customer, client: str = "browser") -> tuple[str, str]:
-    """(session's id, signed value): what `joinApp` of S112-23 will do."""
-    from tranibor_api.browser_sessions import app_session_value, open_app_session
-    from tranibor_api.config import get_settings
-    from tranibor_api.db.models import User
-    from tranibor_api.db.session import session_scope
-
-    async with session_scope(orgs="*") as session:
-        user = await session.get(User, user_id)
-        assert user is not None
-        row = await open_app_session(
-            session,
-            user,
-            installation_id=customer.installation_id,
-            client=client,
-            request=_request(),
-            settings=get_settings(),
-        )
-        return row.id, app_session_value(row, get_settings())
 
 
 def _bearer(value: str) -> dict[str, str]:
@@ -321,6 +227,27 @@ ASKS_NOBODY: dict[str, str] = {
             ),
         ),
         (
+            "what an app's sign-in page, its icon and a browser's install read before anybody signs in: "
+            "the names, the look and the language of a live app, and nothing of who uses it (S112-23)",
+            (
+                "GET /api/v1/public/apps/{org}/{app}",
+                "GET /api/v1/public/apps/{org}/{app}/manifest",
+                "GET /api/v1/public/apps/{org}/{app}/icon",
+            ),
+        ),
+        (
+            "an invitation's link opens a session: the token is the credential, used once (S112-23)",
+            ("POST /api/v1/public/apps/{org}/{app}/join",),
+        ),
+        (
+            "a way back in: 202 whoever is asked for, the code goes to the person's own mailbox (S112-23)",
+            ("POST /api/v1/public/apps/{org}/{app}/sign-in-codes",),
+        ),
+        (
+            "the code is the credential: five tries, one refusal for every case (S112-23)",
+            ("POST /api/v1/public/apps/{org}/{app}/sign-in",),
+        ),
+        (
             "a public page's embed description",
             ("GET /api/v1/public/assistants/{org}/{slug}/embed",),
         ),
@@ -418,30 +345,6 @@ async def test_an_app_session_opens_the_app_routes_only(unlimited: None, app: An
 
 
 # ───────────────────────── one session, one installation ─────────────────────────
-
-
-def _probe(app: Any) -> None:
-    """A route of the list that says what `AppCtx` gave it: what every later story's handler receives."""
-
-    async def probe(org: str, ctx: AppCtx, session: Db, principal: Me) -> dict[str, Any]:
-        await record_activity(session, ctx.installation.org_id, ctx.principal.user_id)
-        return {
-            "org": ctx.org_slug,
-            "installation": ctx.installation.id,
-            "project": ctx.project.id,
-            "role": ctx.role,
-            "answers_for": sorted(ctx.answers_for),
-            "client": ctx.client,
-            "roles": [*principal.org_roles, *principal.project_roles, *principal.spaces, *principal.groups],
-            "door": person_door(session, principal.user_id),
-            "items": (await session.execute(select(WorkItem.tracker_key))).scalars().all(),
-        }
-
-    app.add_api_route("/api/v1/me/apps/{org}/{app}/_probe", probe, operation_id="readAppScreen")
-
-
-def _probe_path(app: str, org: str = "northwind") -> str:
-    return f"/api/v1/me/apps/{org}/{app}/_probe"
 
 
 async def test_a_session_opens_its_app_with_what_the_grant_says(app: Any, client: AsyncClient) -> None:
@@ -792,7 +695,7 @@ async def test_an_app_session_is_no_other_credential(app: Any, client: AsyncClie
         user = await session.get(User, person)
         assert user is not None
         with pytest.raises(ApiError):
-            await check_surface_session(session, user, sid, _request(), get_settings())
+            await check_surface_session(session, user, sid, a_request(), get_settings())
 
 
 async def test_an_organisation_role_opens_no_app_without_a_grant(
