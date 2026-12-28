@@ -1347,6 +1347,7 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.notFound.home": "Aller à l'accueil", // lang: fr-ok
   "shell.nav.mySpace": "Mon espace", // lang: fr-ok
   "shell.nav.spaces": "Espaces", // lang: fr-ok
+  "shell.nav.apps": "Applications", // lang: fr-ok
   "shell.space.title": "Mon espace", // lang: fr-ok
   "shell.space.description": "Ce que vous faites pour votre propre compte ici : vos discussions, ce qui tourne en votre nom, ses exécutions, et ce que tout cela coûte.", // lang: fr-ok
   "shell.space.reading": "votre espace", // lang: fr-ok

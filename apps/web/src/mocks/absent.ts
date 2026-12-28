@@ -28,3 +28,7 @@ export function mockAppApi<T>(): Promise<T> {
 export function mockAppFile(): Promise<Blob> {
   return mockApi<Blob>();
 }
+
+export function mockOrgAppApi<T>(): Promise<T> {
+  return mockApi<T>();
+}

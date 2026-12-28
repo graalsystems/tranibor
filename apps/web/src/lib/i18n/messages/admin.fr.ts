@@ -2051,6 +2051,7 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.home.about.ask": "Qui peut l'utiliser, et ses sources", // lang: fr-ok
   "admin.home.about.automations": "Ce que les recettes planifiées peuvent faire", // lang: fr-ok
   "admin.home.about.spaces": "Les espaces des membres : ce qu'ils peuvent dépenser et joindre", // lang: fr-ok
+  "admin.home.about.apps": "Les clients d'un partenaire et les applications qu'ils ouvrent", // lang: fr-ok
   "admin.home.about.codeSessions": "Coder depuis un poste ou un éditeur", // lang: fr-ok
   "admin.home.about.artifacts": "Partage et pages publiées", // lang: fr-ok
   "admin.home.about.notifications": "Canaux et règles d'envoi", // lang: fr-ok

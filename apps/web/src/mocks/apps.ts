@@ -7,6 +7,8 @@
 import type {
   AppBlock,
   AppCard,
+  AppInstallation,
+  AppPeople,
   AppScreen,
   MyApp,
   MyAppAccount,
@@ -274,4 +276,111 @@ export async function mockAppFile(path: string): Promise<Blob> {
   if (![...(card?.documents ?? []), ...(card?.photos ?? [])].some((f) => f.id === id))
     throw refuse(404, "Not found");
   return new Blob(["%PDF-1.4\n% demo\n"], { type: "application/pdf" });
+}
+
+/** The partner's side (S112-34): the same two customers, and a third the reader has no role on. */
+const installation = (
+  slug: string,
+  customer: string,
+  changes: Partial<AppInstallation> = {},
+): AppInstallation => ({
+  slug,
+  plugin: "field",
+  app: "desk",
+  version: "1.0.0",
+  customer,
+  status: "ready",
+  may_open: true,
+  project: { id: `project-${slug}`, slug, name: customer },
+  language: "en",
+  time_zone: "Europe/Paris",
+  currency: "EUR",
+  settings: { signature: customer },
+  missing: [],
+  people: 1,
+  held: 0,
+  owners: ["Lea Martin"],
+  address: `https://console.example.org/a/acme/${slug}`,
+  created_at: "2026-12-01T08:00:00Z",
+  ...changes,
+});
+
+const installations: AppInstallation[] = [
+  installation("north-workshop", "North workshop", { waiting_since: "2026-12-28T07:00:00Z", last_seen_at: "2026-12-28T08:00:00Z" }),
+  installation("south-workshop", "South workshop", {
+    status: "incomplete",
+    held: 2,
+    reference: "C-0042",
+    available_version: "1.1.0",
+    missing: [
+      { code: "connector", says: "", name: "south-workshop-mailbox", server: "plugin:mailbox/mailbox" },
+      { code: "operation_waits", says: "", name: "south-workshop-mailbox", operation: "send_message" },
+      { code: "workflow", says: "", name: "reminder" },
+      { code: "person", says: "" },
+    ],
+  }),
+  installation("east-bakery", "East bakery", { may_open: false, status: "suspended" }),
+];
+
+const people: AppPeople = {
+  people: [{ id: "grant-1", email: "owner@example.org", display_name: "Camille Martin", role: "owner", since: "2026-12-02T08:00:00Z", last_seen_at: "2026-12-28T08:00:00Z" }],
+  invitations: [{ id: "invitation-1", email: "staff@example.org", role: "staff", expires_at: "2027-01-03T08:00:00Z" }],
+};
+
+const invited = (slug: string, email: string, role: string) => ({
+  invitation: { id: `invitation-${email}`, email, role, expires_at: "2027-01-03T08:00:00Z" },
+  link: `https://console.example.org/a/acme/${slug}/join#demo-token-of-the-invitation`,
+  mailed: false,
+});
+
+export async function mockOrgAppApi<T>(method: string, path: string, body: unknown): Promise<T> {
+  const [bare = "", search = ""] = path.split("?");
+  const [, root = "", slug, part] = /^\/orgs\/[^/]+\/(apps|app-catalogue)(?:\/([^/]+))?(?:\/([^/]+))?/.exec(bare) ?? [];
+  const answer = (value: unknown) => structuredClone(value) as T;
+  if (root === "app-catalogue")
+    return answer({
+      items: [
+        {
+          plugin: "field",
+          app: "desk",
+          display: "Field desk",
+          description: "Reminders, requests and quotes on a phone.",
+          version: "1.0.0",
+          settings: { type: "object", required: ["signature"], properties: { signature: { type: "string", title: "Signature of the messages" } } },
+          roles: [{ name: "owner", display: "Owner of the business" }, { name: "staff", display: "Staff" }],
+          needs: {},
+        },
+      ],
+    });
+  if (!slug) {
+    if (method === "POST") {
+      const asked = body as { slug: string; customer: string; people?: { email: string; role: string }[] };
+      if (installations.some((i) => i.slug === asked.slug)) throw refuse(409, "This short name is taken");
+      const nobody = !asked.people?.length;
+      const made = installation(asked.slug, asked.customer, {
+        people: 0,
+        status: nobody ? "incomplete" : "ready",
+        missing: nobody ? [{ code: "person", says: "" }] : [],
+      });
+      installations.push(made);
+      return answer({ ...made, invitations: (asked.people ?? []).map((p) => invited(asked.slug, p.email, p.role)) });
+    }
+    const said = new URLSearchParams(search);
+    const q = said.get("q")?.toLowerCase() ?? "";
+    const items = installations.filter(
+      (i) => i.customer.toLowerCase().includes(q) && (!said.get("status") || i.status === said.get("status")),
+    );
+    return answer({ items, meta: { has_more: false, next_cursor: null }, versions: [{ app: "field/desk", version: "1.0.0", installations: installations.length }] });
+  }
+  const found = installations.find((i) => i.slug === slug);
+  if (!found) throw refuse(404, "Not found");
+  if (part === "people") return answer(method === "GET" ? people : undefined);
+  if (part === "invitations") {
+    const asked = (body ?? {}) as { email?: string; role?: string };
+    return answer(method === "POST" ? invited(slug, asked.email ?? "", asked.role ?? "owner") : undefined);
+  }
+  if (part === "exports") return answer({ id: "export-1", status: "preparing", asked_at: "2026-12-28T09:00:00Z" });
+  if (method === "PATCH") Object.assign(found, body);
+  if (method === "DELETE") installations.splice(installations.indexOf(found), 1);
+  return answer(method === "DELETE" ? undefined : found);
 }

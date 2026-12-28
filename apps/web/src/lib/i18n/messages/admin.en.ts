@@ -2010,6 +2010,7 @@ export const admin = {
   "admin.home.about.ask": "Who may use it, and its sources",
   "admin.home.about.automations": "What scheduled recipes may do",
   "admin.home.about.spaces": "Members' spaces: what they may spend and reach",
+  "admin.home.about.apps": "A partner's customers and the apps they open",
   "admin.home.about.codeSessions": "Coding from a workstation or an editor",
   "admin.home.about.artifacts": "Sharing and published pages",
   "admin.home.about.notifications": "Channels and sending rules",

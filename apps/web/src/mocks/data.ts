@@ -4637,6 +4637,11 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
     const { mockAppApi } = await import("./apps");
     return mockAppApi<T>(method, path, body);
   }
+  // The partner's page of customers (S112-34).
+  if (/^\/orgs\/[^/]+\/(apps|app-catalogue)(\/|\?|$)/.test(path)) {
+    const { mockOrgAppApi } = await import("./apps");
+    return mockOrgAppApi<T>(method, path, body);
+  }
   // `@` and `/` in the box of a discussion (ADR 0362): reads sent as a POST, what is typed in the body.
   const offered = /^\/orgs\/[^/]+\/(mentionables|usable-skills)$/.exec(path);
   if (method === "POST" && offered) return (offered[1] === "mentionables" ? mockMentionables(body ?? {}) : mockUsableSkills(body ?? {})) as T;
