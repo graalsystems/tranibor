@@ -8,7 +8,9 @@ export const partsB = {
   "partsB.members.role.projectOwner": "Project owner",
   "partsB.members.role.orgAdmin": "Organisation admin",
   "partsB.members.additiveRoles":
-    "A project role adds to the person's organisation role on that project; it cannot take anything away. Someone who is a contributor of the organisation stays at least a contributor on every project.",
+    "A project role adds to the person's organisation role on that project; it cannot take anything away. Someone who is a contributor of the organisation stays at least a contributor on every project, except a confidential one.",
+  "partsB.members.memberRoleHint":
+    "Member, no project: their own space and discussions, and the knowledge bases open to the whole organisation. No team project until you give them a role on it.",
   "partsB.memberProfile.origin.identityProvider": "Identity provider sign-in",
   "partsB.memberProfile.origin.provisioned":
     "Provisioned by the identity provider",

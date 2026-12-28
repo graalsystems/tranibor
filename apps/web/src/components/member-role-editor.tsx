@@ -2,7 +2,7 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Confirmation } from "@/components/confirmed-gesture";
 import { ROLE_LABEL_KEYS, ROLES, rank, type Role } from "@/components/members";
 import { Select } from "@/components/ui";
@@ -36,6 +36,7 @@ export function MemberRoleEditor({
   const label = (r: Role) => t(ROLE_LABEL_KEYS[r]);
   const [chosen, setChosen] = useState<Role | null>(null);
   const [said, setSaid] = useState<string | null>(null);
+  const hint = useId();
   const lowering = role != null && chosen != null && rank(chosen) < rank(role);
 
   async function refresh() {
@@ -49,6 +50,7 @@ export function MemberRoleEditor({
     <div className="space-y-2">
       <Select
         aria-label={t("partsB.membersTable.roleOf", { email })}
+        aria-describedby={hint}
         value={chosen ?? role ?? ""}
         onChange={(event) => {
           const next = event.target.value as Role;
@@ -66,6 +68,9 @@ export function MemberRoleEditor({
           </option>
         ))}
       </Select>
+      <p id={hint} className="max-w-sm text-xs text-ink-muted">
+        {t("partsB.members.memberRoleHint")}
+      </p>
       {chosen != null && (
         <div className="max-w-sm">
           <Confirmation
