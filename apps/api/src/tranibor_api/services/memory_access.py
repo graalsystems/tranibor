@@ -92,7 +92,7 @@ def adapter_config(
 def project_keys(project: Any | None) -> dict[str, str | None]:
     """What a memory adapter is told of the project it serves; `None` for a memory of no project."""
     return {
-        "project_tenant": project.memory_tenant if project is not None else None,
+        "project_tenant": project.own_memory_tenant if project is not None else None,
         "project_id": str(project.id) if project is not None else None,
     }
 
@@ -122,7 +122,8 @@ async def warn_of_shared_tenants(session: AsyncSession) -> None:
     )
     tenants: dict[str, list[str]] = {}
     for tenant, project_id in rows:
-        tenants.setdefault(tenant, []).append(str(project_id))
+        if tenant is not None:
+            tenants.setdefault(tenant, []).append(str(project_id))
     for projects in tenants.values():
         logger.warning("memory.tenant_shared", projects=projects)
 

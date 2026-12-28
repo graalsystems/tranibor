@@ -6,6 +6,9 @@ made from now on gets `<organisation id>.<slug>`; every existing one keeps its s
 Two projects that already shared a tenant still do: nobody can tell whose memory is whose. The API logs
 `memory.tenant_shared` for them at start-up. The downgrade drops the column.
 
+The column stays nullable: the previous release still serves while this runs, and makes projects without it.
+Such a project is read as one made from now on (`Project.own_memory_tenant`).
+
 Revision ID: b5e2c8a4f190
 Revises: b41d7c09e6a2
 Create Date: 2026-12-28 12:00:00+00:00
@@ -31,8 +34,6 @@ def upgrade() -> None:
         # Forced row-level security: without a scope the update would see no row.
         op.execute("SELECT set_config('app.current_orgs', '*', true)")
     op.execute("UPDATE projects SET memory_tenant = slug")
-    with op.batch_alter_table("projects") as batch:
-        batch.alter_column("memory_tenant", existing_type=sa.String(length=200), nullable=False)
 
 
 def downgrade() -> None:
