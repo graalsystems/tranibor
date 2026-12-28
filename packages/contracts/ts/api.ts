@@ -1041,6 +1041,10 @@ export type OrgConnector = {
   availability?: ConnectorAvailability;
   /** the projects it is on for, among those the caller sees; empty with all_projects (ADR 0074) */
   enabled_projects?: Array<string>;
+  /** the id of the only project this connector serves (ADR 0393); null: not reserved. Once that project is deleted it is null again and the connector stays `selected_projects` with no project: closed until an administrator opens it */
+  exclusive_project?: string | null;
+  /** the name the reserved project's workflows use for it */
+  serves_as?: string | null;
   /** whether its members' spaces reach it: their discussions, tasks and automations (ADR 0348 §6). It replaces turning it on for a space's hidden project; absent from an answer of a release before it is served (S105-05) */
   available_in_spaces?: boolean;
   /** the plugin server this connector runs (ADR 0096): its configuration is the server's `config_schema` and `secret_fields`, not the `mcp` type's; null for any other connector (contract-change S43-08) */
@@ -6843,6 +6847,12 @@ export type PluginUninstallResult = {
 export type PluginServerInstanceCreate = {
   /** the instance's connector name, unique among the organisation's connectors; its tools are `<name>__<operation>` */
   name: string;
+  /** a project id (not a member's space): the instance is reserved to it, `selected_projects` with no project turned on, and no other project, assistant or person ever reaches it (ADR 0393) */
+  exclusive_project?: string | null;
+  /** the connector name the reserved project's workflows use for it (`mailbox`); only with `exclusive_project` (422 otherwise). Its tools are then `<serves_as>__<operation>`. 409 `connector_exclusive` when the project already has an instance answering to that name */
+  serves_as?: string | null;
+  /** absent: `selected_projects` for a named instance (born closed, ADR 0393). `all_projects` with `exclusive_project` is refused (422) */
+  availability?: ConnectorAvailability | null;
 };
 
 export type PluginServerInstance = {
@@ -7434,6 +7444,8 @@ export type Org = {
   code_sessions?: "on" | "off";
   /** the cap, in USD, of the model key a code session mints (ADR 0344); the project's and the organisation's own caps still apply */
   code_session_budget_usd?: number;
+  /** who turns an organisation connector on for a project (ADR 0393): `owners` (the default), its owners and the administrators; `administrators`, the administrators only. Its administrator changes it. */
+  connectors_enabling?: "owners" | "administrators";
   /** who creates a project (ADR 0382): `admins` (the default), its administrators; `members`, every person of the organisation, who owns what they create. Its administrator changes it. */
   project_creation?: "admins" | "members";
   /** how long a code session lasts at most, in hours, whatever its heartbeats (ADR 0344) */
@@ -7481,6 +7493,8 @@ export type OrgUpdate = {
   code_sessions?: "on" | "off" | null;
   /** the cap of a code session's model key, in USD (ADR 0344); org_admin only (403 otherwise). Absent: unchanged; null: back to the default, 20. Audited in `org.update`. */
   code_session_budget_usd?: number | null;
+  /** who turns an organisation connector on for a project (ADR 0393); org_admin only (403 otherwise). Absent: unchanged; `owners` or `administrators`: the choice; null: back to the default, `owners`. Audited in `org.update`. */
+  connectors_enabling?: "owners" | "administrators" | null;
   /** who creates a project (ADR 0382); org_admin only (403 otherwise). Absent: unchanged; `admins` or `members`: the choice; null: back to the default, `admins`. Audited in `org.update`. */
   project_creation?: "admins" | "members" | null;
   /** how long a code session lasts at most, in hours (ADR 0344); org_admin only (403 otherwise). Absent: unchanged; null: back to the default, 8. Audited in `org.update`. */

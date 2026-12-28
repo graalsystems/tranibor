@@ -1281,7 +1281,7 @@ paths:
     put:
       tags: [connectors]
       operationId: enableOrgConnector
-      description: Turns an organisation connector on for this project (idempotent). Only for a connector whose availability is `selected_projects` (409 otherwise). The project's owner or the organisation's administrator (ADR 0074).
+      description: Turns an organisation connector on for this project (idempotent). Only for a connector whose availability is `selected_projects` (409 otherwise). The project's owner or the organisation's administrator (ADR 0074); the administrator alone when `Org.connectors_enabling` is `administrators` (403). 409 `connector_exclusive` for a connector reserved to another project, to anyone (ADR 0393).
       responses:
         "200": { description: On, content: { application/json: { schema: { $ref: "#/components/schemas/ProjectOrgConnector" } } } }
         "403": { $ref: "#/components/responses/Forbidden" }
@@ -9077,7 +9077,7 @@ paths:
         Adds a named instance of a server of an installed plugin (ADR 0224 §3): a new organisation connector of that
         name, `unconfigured`, with its own `_server_token`, its own `ConnectorOperation` rows at the floor of the
         server's declaration, and its own Deployment, Service, NetworkPolicy and Secret. Its tools are
-        `<name>__<operation>`. 409 when the organisation already has a connector of that name. The connector routes
+        `<name>__<operation>`. 409 when the organisation already has a connector of that name. A named instance is born `selected_projects`; `exclusive_project` reserves it (ADR 0393). The connector routes
         keep refusing to create a plugin's connector directly (ADR 0096 §4). Administrators of the organisation only,
         as for installing a plugin. Audited as `org.connector.create`.
       requestBody:
@@ -9486,6 +9486,7 @@ paths:
         "200": { description: Bound, content: { application/json: { schema: { $ref: "#/components/schemas/Assistant" } } } }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: "`connector_exclusive`: the connector is reserved to one project (ADR 0393)", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
         "422": { $ref: "#/components/responses/ValidationError" }
   /orgs/{org}/assistants/{slug}/bindings/{need}/operations:
     parameters:
@@ -10072,6 +10073,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: "`connector_exclusive`: the connector is reserved to one project (ADR 0393)", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
         "422": { description: "Not offerable (`code: not_offerable`), the server does not enforce identity (`code: identity_not_enforced`, with a `reason`), or the body is invalid (`accept_open_listing` without a `reason`)", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
         "502": { description: "The server could not be asked whether it enforces identity (`code: probe_failed`): network error, timeout or 5xx. Nothing is opened", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
     delete:
@@ -13404,6 +13406,8 @@ components:
         operations: { type: array, items: { $ref: "#/components/schemas/ConnectorOperation" } }
         availability: { $ref: "#/components/schemas/ConnectorAvailability" }
         enabled_projects: { type: array, items: { type: string }, description: "the projects it is on for, among those the caller sees; empty with all_projects (ADR 0074)" }
+        exclusive_project: { type: [string, "null"], description: "the id of the only project this connector serves (ADR 0393); null: not reserved. Once that project is deleted it is null again and the connector stays `selected_projects` with no project: closed until an administrator opens it" }
+        serves_as: { type: [string, "null"], description: "the name the reserved project's workflows use for it" }
         available_in_spaces: { type: boolean, default: false, description: "whether its members' spaces reach it: their discussions, tasks and automations (ADR 0348 §6). It replaces turning it on for a space's hidden project; absent from an answer of a release before it is served (S105-05)" }
         server:
           description: "the plugin server this connector runs (ADR 0096): its configuration is the server's `config_schema` and `secret_fields`, not the `mcp` type's; null for any other connector (contract-change S43-08)"
@@ -18966,6 +18970,9 @@ components:
       required: [name]
       properties:
         name: { type: string, pattern: "^[a-z][a-z0-9-]{1,47}$", description: "the instance's connector name, unique among the organisation's connectors; its tools are `<name>__<operation>`" }
+        exclusive_project: { type: [string, "null"], description: "a project id (not a member's space): the instance is reserved to it, `selected_projects` with no project turned on, and no other project, assistant or person ever reaches it (ADR 0393)" }
+        serves_as: { type: [string, "null"], pattern: "^[a-z][a-z0-9-]{1,47}$", description: "the connector name the reserved project's workflows use for it (`mailbox`); only with `exclusive_project` (422 otherwise). Its tools are then `<serves_as>__<operation>`. 409 `connector_exclusive` when the project already has an instance answering to that name" }
+        availability: { oneOf: [{ $ref: "#/components/schemas/ConnectorAvailability" }, { type: "null" }], description: "absent: `selected_projects` for a named instance (born closed, ADR 0393). `all_projects` with `exclusive_project` is refused (422)" }
     PluginServerInstance:
       type: object
       additionalProperties: false
@@ -19529,6 +19536,7 @@ components:
         automations: { type: string, enum: ["on", "off"], default: "off", description: "whether the recipes of its members may name tools, the operations of their connectors their script calls through the tool bridge (S102-10, ADR 0334 §8), the organisation setting `automations`: `off` (the default: a make, a run again or a schedule whose recipe names `tools` is refused with 403 `automations_off` before anything starts, the house assistant is told not to propose one, and an administrator's automation grants take effect only once it is on) or `on`. A make without tools is the same either way. A stored value that is not `on` is `off`." }
         code_sessions: { type: string, enum: ["on", "off"], default: "off", description: "whether a person may open a code session on the organisation's projects (ADR 0344), the organisation setting `code_sessions`: `off` (the default: opening one is refused with 403 `code_sessions_off`) or `on`. A stored value that is not `on` is `off`." }
         code_session_budget_usd: { type: number, exclusiveMinimum: 0, maximum: 500, default: 20, description: "the cap, in USD, of the model key a code session mints (ADR 0344); the project's and the organisation's own caps still apply" }
+        connectors_enabling: { type: string, enum: [owners, administrators], default: owners, description: "who turns an organisation connector on for a project (ADR 0393): `owners` (the default), its owners and the administrators; `administrators`, the administrators only. Its administrator changes it." }
         project_creation: { type: string, enum: [admins, members], default: admins, description: "who creates a project (ADR 0382): `admins` (the default), its administrators; `members`, every person of the organisation, who owns what they create. Its administrator changes it." }
         code_session_max_hours: { type: integer, minimum: 1, maximum: 12, default: 8, description: "how long a code session lasts at most, in hours, whatever its heartbeats (ADR 0344)" }
         language: { type: [string, "null"], enum: [en, fr, null], default: null, description: "the language the console speaks to a person of the organisation who chose none (ADR 0241); null follows each person's browser. A person's own choice always wins." }
@@ -19559,6 +19567,7 @@ components:
         automations: { type: [string, "null"], enum: ["on", "off", null], description: "whether a recipe may name tools (S102-10, ADR 0334 §8); org_admin only (403 otherwise). Absent: unchanged; `on` or `off`: the choice; null: back to the default, `off`. Audited in `org.update`." }
         code_sessions: { type: [string, "null"], enum: ["on", "off", null], description: "whether a person may open a code session (ADR 0344); org_admin only (403 otherwise). Absent: unchanged; `on` or `off`: the choice; null: back to the default, `off`. Audited in `org.update`." }
         code_session_budget_usd: { type: [number, "null"], exclusiveMinimum: 0, maximum: 500, description: "the cap of a code session's model key, in USD (ADR 0344); org_admin only (403 otherwise). Absent: unchanged; null: back to the default, 20. Audited in `org.update`." }
+        connectors_enabling: { type: [string, "null"], enum: [owners, administrators, null], description: "who turns an organisation connector on for a project (ADR 0393); org_admin only (403 otherwise). Absent: unchanged; `owners` or `administrators`: the choice; null: back to the default, `owners`. Audited in `org.update`." }
         project_creation: { type: [string, "null"], enum: [admins, members, null], description: "who creates a project (ADR 0382); org_admin only (403 otherwise). Absent: unchanged; `admins` or `members`: the choice; null: back to the default, `admins`. Audited in `org.update`." }
         code_session_max_hours: { type: [integer, "null"], minimum: 1, maximum: 12, description: "how long a code session lasts at most, in hours (ADR 0344); org_admin only (403 otherwise). Absent: unchanged; null: back to the default, 8. Audited in `org.update`." }
         language: { type: [string, "null"], enum: [en, fr, null], description: "the console's language for a person who chose none (ADR 0241). Absent: unchanged; `en` or `fr`: the organisation's choice; null: back to each person's browser. Audited in `org.update`." }
