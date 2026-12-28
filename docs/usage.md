@@ -5119,7 +5119,8 @@ A project can open work items by itself (S38-11):
 ```yaml
 schedules:
   - name: weekly
-    cron: "0 6 * * mon"          # five fields, UTC
+    cron: "0 6 * * mon"          # five fields
+    time_zone: Europe/Paris      # optional, IANA; the cron is read in it, in UTC without one
     title: Weekly campaign
     fields: { symbols: [SPY.US, QQQ.US], start: "2018-01-01", oos_start: "2024-01-01", end: "{window}" }
     workflow: campaign           # optional; the project's routing otherwise
@@ -5132,8 +5133,12 @@ The reconciliation pass opens the work item of the current window, keyed by the 
 (`RESEARCH-weekly-20261019T0600Z`), then starts it. Two passes in the same window find the key and
 open nothing more. `{window}` in a text field becomes the window's date. A window missed by more than an
 hour — the workers were down — is skipped, not run late, and the project's received events say so (`missed`,
-with the latest window skipped), for a schedule that has fired at least once. Cron expressions are read in
-UTC: a schedule has no time zone, so a local hour moves with daylight saving time. With the reconciliation loop off
+with the latest window skipped), for a schedule that has fired at least once. A cron is read in the schedule's
+`time_zone`, or in UTC without one (a local hour then moves with daylight saving time). In a zone, a cron that names
+hours of the day runs a time the clock jumps over at the next minute that exists, and a time shown twice the first
+time only. A cron whose hours are every hour (`*`, `0-23`) follows elapsed time instead: it runs through both passes
+of the repeated hour and makes up nothing for the skipped one. The key stays in UTC; the title, `{window}` and the missed window are said
+in the zone. An unknown zone is refused when the project is saved. With the reconciliation loop off
 (`reconcile_interval_seconds: 0`), nothing fires. Fields the workflow refuses are logged and the
 pass reports the schedule under `refused`; the other schedules still fire.
 

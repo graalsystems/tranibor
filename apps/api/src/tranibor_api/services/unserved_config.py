@@ -12,5 +12,3 @@ from ..errors import unprocessable
 def refuse_unserved(config: ProjectConfig) -> None:
     if any(trigger.when_open == "append" for trigger in config.triggers):
         raise unprocessable("`triggers.when_open: append` is not served yet (S112-64)")
-    if any(schedule.time_zone is not None for schedule in config.schedules):
-        raise unprocessable("`schedules.time_zone` is not served yet (S112-28)")
