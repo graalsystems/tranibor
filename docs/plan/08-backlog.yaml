@@ -10394,6 +10394,18 @@ stories:
       - "No inbox offers it: the person's, the organisation's, the door's"
       - "A work item that ends rejects the actions that waited for it, with an audit line; a delivered one keeps what its agent proposed through a tool"
     notes: "Issue #3956, found on 2026-12-27: two publications stopped four days earlier, in an archived project, could still be approved."
+  - id: S100-21
+    title: "fix(api, web): a plugin's connector says what its server waits for"
+    stream: S100
+    sprint: 2
+    priority: 2
+    size: S
+    depends_on: [S100-18]
+    acceptance:
+      - "A server asked for its tools without its required settings or secrets is `unconfigured`, and names them"
+      - "A server whose first pod is not ready is said to be starting, and is asked again at the schedule's next round"
+      - "Any other failure keeps the words of the call, after what gave no answer"
+    notes: "Finding #3977, origin S100-19."
   - id: S97-01
     title: "docs(adr): 0309 an artifact is made at four levels, dressed by the design system, and checked before it is delivered"
     stream: S97

@@ -8,6 +8,8 @@ import { useEffect, useState, type ReactNode } from "react";
 import {
   ConfigurationNeeded,
   configurationGaps,
+  serverIsStarting,
+  whatItWaitsFor,
 } from "@/components/connectors/configuration-needed";
 import { richMessage } from "@/components/admin/rich-message";
 import { Confirmation, ConfirmedGesture } from "@/components/confirmed-gesture";
@@ -83,6 +85,8 @@ import type { ConnectorSecretState, OrgConnector } from "@/lib/types";
 
 /** The longest description the API keeps (`OrgConnectorUpdate.description`). */
 const DESCRIPTION_MAX = 500;
+/** How often the page of a connector whose server is starting reads it again. */
+const STARTING_REFRESH_MS = 15_000;
 /** The longest name people read of a connector, as the API bounds it (ADR 0292). */
 const TITLE_MAX = 80;
 
@@ -115,6 +119,9 @@ export function InstalledConnectorView({
     queryFn: () => api.orgConnector(org, name),
     retry: (count, error) =>
       !(error instanceof ApiError && error.status === 404) && count < 2,
+    // The schedule asks a server that is starting again at its next round: the page follows.
+    refetchInterval: ({ state }) =>
+      state.data && serverIsStarting(state.data) ? STARTING_REFRESH_MS : false,
   });
   const trail = (
     <Breadcrumbs
@@ -207,6 +214,7 @@ function About({
   const { t } = useMessages();
   const plugin = instance.server;
   const gaps = configurationGaps(instance);
+  const starting = serverIsStarting(instance);
   return (
     <Card title={t("admin.connectors.detail.about")}>
       <div className="space-y-4 text-sm">
@@ -279,7 +287,8 @@ function About({
                 tone={
                   instance.status === "error"
                     ? "danger"
-                    : instance.status === "ok" || instance.status === "deployed"
+                    : instance.status === "ok" ||
+                        (instance.status === "deployed" && !starting)
                       ? "ok"
                       : instance.status === "unconfigured"
                         ? "warn"
@@ -290,7 +299,9 @@ function About({
                   ? t("admin.connectors.detail.status.needsPerson")
                   : instance.status === "via_outpost"
                     ? t("admin.connectors.detail.status.viaOutpost")
-                    : instance.status}
+                    : starting
+                      ? t("admin.connectors.detail.status.starting")
+                      : instance.status}
               </Badge>
               {instance.last_check_at && (
                 <span className="text-xs text-ink-muted">
@@ -308,8 +319,21 @@ function About({
             gaps={gaps}
             onConfigure={onConfigure}
           />
+        ) : starting ? (
+          <p role="status" data-testid={`starting-${instance.name}`}>
+            {t("admin.connectors.detail.starting")}
+          </p>
         ) : (
-          instance.last_error && <ErrorNote>{instance.last_error}</ErrorNote>
+          instance.last_error && (
+            <ErrorNote>
+              {plugin && instance.status === "error"
+                ? t("admin.connectors.detail.serverFailed", {
+                    server: instance.url ?? instance.name,
+                    detail: instance.last_error,
+                  })
+                : instance.last_error}
+            </ErrorNote>
+          )
         )}
         {plugin && (
           <p
@@ -687,13 +711,26 @@ function Tools({ org, instance }: { org: string; instance: OrgConnector }) {
       await client.invalidateQueries({ queryKey: ["org-connectors", org] });
     } catch (cause) {
       const refusal = refusalOf(cause);
-      if (atOutpost && routeRefusal(refusal)) setRefused(refusal);
-      else
-        setErreur(
-          cause instanceof Error
+      if (atOutpost && routeRefusal(refusal)) {
+        setRefused(refusal);
+        return;
+      }
+      // The API recorded why on the connector: a plugin's server that waits for a step says which.
+      const waits = instance.server
+        ? await client
+            .fetchQuery({
+              queryKey: ["org-connectors", org, "one", instance.name],
+              queryFn: () => api.orgConnector(org, instance.name),
+            })
+            .then((now) => whatItWaitsFor(now, t))
+            .catch(() => null)
+        : null;
+      setErreur(
+        waits ??
+          (cause instanceof Error
             ? cause.message
-            : t("admin.connectors.discoveryFailed"),
-        );
+            : t("admin.connectors.discoveryFailed")),
+      );
     }
   }
   return (

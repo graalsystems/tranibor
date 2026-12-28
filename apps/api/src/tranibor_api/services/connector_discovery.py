@@ -15,7 +15,8 @@
   lock so that one replica discovers it. A connector at an outpost that is not active is skipped; a connector
   whose server answers a person only (`user_exchange`, `user_consent`) has no identity of its own to be
   discovered with and is skipped; a server that does not answer marks the connector in error and closes
-  nothing, as a manual discovery does.
+  nothing, as a manual discovery does; a plugin's server that lacks its settings or is still starting says so
+  instead (`plugin_server_health`).
 """
 
 from __future__ import annotations
@@ -551,6 +552,24 @@ def _answered(instance: OrgConnector, at: datetime) -> int:
     return 1
 
 
+async def not_answered(
+    session: AsyncSession, instance: OrgConnector, at: datetime, failure: Exception
+) -> bool:
+    """A discovery, by hand or by the schedule, whose server gave no usable answer: the connector is in
+    error, or in the state of what its plugin's server waits for (S100-21), and nothing closes. True for the
+    second. A server that is starting is due at once: the schedule asks it again at its next round."""
+    from tranibor_core.redaction import redact
+
+    from .plugin_server_health import what_it_waits_for
+    from .plugin_servers import DEPLOYED
+
+    waits = await what_it_waits_for(session, instance, failure)
+    instance.status, instance.last_error = waits or ("error", redact(str(failure))[:1000])
+    instance.last_check_at = at
+    instance.discovered_at = None if instance.status == DEPLOYED else at
+    return waits is not None
+
+
 async def _listed(
     session: AsyncSession,
     organisation: Organization,
@@ -652,10 +671,8 @@ async def _discover_locked(
             log.info("connector.discovery.refused", connector=instance.name, reason=str(refused)[:200])
             return 0
         except (McpError, SecretNotFound, httpx.HTTPError) as failure:
-            # As a manual discovery: the connector is in error and nothing closes.
-            instance.status, instance.last_check_at, instance.discovered_at = "error", attempted, attempted
-            instance.last_error = redact(str(failure))[:1000]
-            log.warning("connector.discovery.unanswered", connector=instance.name)
+            await not_answered(session, instance, attempted, failure)
+            log.warning("connector.discovery.unanswered", connector=instance.name, status=instance.status)
             return 1
         return (
             _answered(instance, attempted)

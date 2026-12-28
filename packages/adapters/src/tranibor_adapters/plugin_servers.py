@@ -365,6 +365,21 @@ class PluginServerRuntime:
                     obj["metadata"]["resourceVersion"] = version
                 await self.client.request("PUT", path, json=obj)
 
+    async def is_starting(self, name: str) -> bool:
+        """Whether the server's Deployment is still bringing up its first ready pod. False once it has one,
+        when it is asked for none, when it had one and lost it, and once Kubernetes gave up waiting
+        (`ProgressDeadlineExceeded`): those are not a matter of waiting."""
+        found = await self.client.request("GET", f"{_collection('Deployment', self.namespace)}/{name}")
+        if found is None or not (found.get("spec") or {}).get("replicas", 1):
+            return False
+        status = found.get("status") or {}
+        if int(status.get("observedGeneration") or 0) < int(found["metadata"].get("generation") or 0):
+            return True  # the last change is not read yet
+        if int(status.get("readyReplicas") or 0) > 0:
+            return False
+        reasons = {c.get("reason") for c in status.get("conditions") or [] if c.get("type") == "Progressing"}
+        return not reasons & {"NewReplicaSetAvailable", "ProgressDeadlineExceeded"}
+
     async def delete(self, name: str) -> None:
         """Deletes the server's objects; an absent one is already deleted."""
         kinds = ["Deployment", "Service", "NetworkPolicy", "Secret"]
