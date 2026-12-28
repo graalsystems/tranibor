@@ -225,6 +225,14 @@ lists the ones that wait for you. Whoever decides reads the agent first, accepts
 refuses with a reason the owner sees on the page. A new version published while the request waits makes
 it stale: accepting it is refused, ask again. Until it is decided, you may withdraw it.
 
+Both sides are told in person, on the channels their notices take (Slack, e-mail): a request to a project
+tells the project's owners, or the organisation's administrators when the project has none; a request to
+the organisation tells its administrators. Whoever asked is never told of their own request. Once it is
+accepted or refused, its owner is told (`agent_promotion_asked`, `agent_promotion_accepted`,
+`agent_promotion_refused`). Each notice is a fixed sentence and a link to the agent's **Promotion** card:
+never the agent's description, your message or the refusal's reason, which are read on the page. A request
+withdrawn, or decided by someone else, before its notice leaves is not told of; a withdrawal tells nobody.
+
 ## What can go wrong
 
 | Symptom | Why | Fix |
