@@ -12,6 +12,7 @@ import type { AppFieldValues } from "@/components/apps/fields";
 import { appApi } from "@/lib/apps/api";
 import { decide, type DecisionOutcome } from "@/lib/apps/decide";
 import { useAppMessages } from "@/lib/apps/i18n";
+import { useReadAgain } from "@/lib/apps/session";
 import { cn } from "@/lib/cn";
 import { CardView, type CardDraft, type CardNote } from "./card";
 import {
@@ -53,6 +54,7 @@ export function CardList({
   block: AppBlock;
 }) {
   const { t } = useAppMessages();
+  const readAgain = useReadAgain();
   const [learnt, setLearnt] = useState<Record<string, Learnt>>({});
   const [more, setMore] = useState<{ cards: AppCard[]; next: string | null } | null>(null);
   const [loading, setLoading] = useState(false);
@@ -157,6 +159,8 @@ export function CardList({
     setBusy((before) => new Set(before).add(card.item));
     const body = decisionBody({ screen, block: block.id }, card, choice, signed);
     const outcome = await decide(org, app.slug, card.item, body);
+    // What waits has changed: the count on the tab and the screen's totals are the server's to say.
+    if (outcome.kind === "sent" || outcome.kind === "already") readAgain();
     // The second of two quick presses: the first says what happened.
     if (outcome.kind !== "busy")
       setBusy((before) => {

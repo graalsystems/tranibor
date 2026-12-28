@@ -13,9 +13,8 @@ import { ApiError } from "@/lib/api";
 import { publicAppApi } from "@/lib/apps/api";
 import { useAppMessages, type AppMessageKey } from "@/lib/apps/i18n";
 import { appPath, isNoNetwork } from "@/lib/apps/session";
-import { browserLabel } from "@/lib/user-agent";
 import { Door } from "./door";
-import { TOUCH_BUTTON, Words } from "./parts";
+import { deviceName, TOUCH_BUTTON, Words } from "./parts";
 
 export function Join({ org, app }: { org: string; app: string }) {
   // Above the door: the address is cleared before anything is fetched. Read while the first render is
@@ -53,7 +52,7 @@ function Accept({ org, app, read, token }: { org: string; app: string; read: Pub
     setBusy(true);
     setRefused(null);
     try {
-      await publicAppApi.join(org, app, { token, client: "browser", device_name: browserLabel(navigator.userAgent).slice(0, 80) });
+      await publicAppApi.join(org, app, { token, client: "browser", device_name: deviceName(navigator.userAgent) });
       router.replace(appPath(org, app));
     } catch (error) {
       setBusy(false);

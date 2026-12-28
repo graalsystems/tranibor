@@ -4,9 +4,20 @@
 /** What the pages of the shell share: a thumb's button and field, a centred page, a logo, a waiting line. */
 import type { ReactNode } from "react";
 import { buttonClasses, type ButtonVariant } from "@/components/ui-base";
+import { describeBrowser } from "@/lib/user-agent";
 
 export const TOUCH_BUTTON = (variant: ButtonVariant = "accent", className = "") =>
   buttonClasses(variant, "lg", `min-h-11 text-base whitespace-normal text-center ${className}`);
+
+/**
+ * What a session is called in the list of the account screen: the browser and the system, joined by no
+ * word, so that it reads in any language (the console's `browserLabel` says "on").
+ */
+export function deviceName(userAgent: string): string | undefined {
+  const { browser, os } = describeBrowser(userAgent);
+  const known = [browser, os].filter((part) => !/unknown/i.test(part));
+  return known.join(" · ").slice(0, 80) || undefined;
+}
 
 export const TOUCH_FIELD = "min-h-11 text-base";
 

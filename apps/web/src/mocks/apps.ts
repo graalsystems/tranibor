@@ -3,7 +3,12 @@
  * The demo's answers to a person of an app (S112-12): one app, "Field desk", and two customers of it, each
  * with its own work. `data.ts` sends every `/me/apps/…` and `/public/apps/…` path here; `lib/api.ts` asks
  * for a card's file. A live build gets `absent.ts` in its place.
+ *
+ * A test of the path (S112-35) may put `window.__appWire` in the page: it is told every call, and may make
+ * the answer slow, or lose it after the platform acted, which is what a weak network does.
  */
+// The French partner's words of the demo (ADR 0241): every such line also carries `lang: fr-ok`.
+// lang: fr-ok-file
 import type {
   AppBlock,
   AppCard,
@@ -28,12 +33,57 @@ type Customer = {
   requests: AppCard[];
 };
 
+/** The partner's own words, in the language of the customer's app. */
+const WORDS = {
+  en: {
+    statement: "statement.pdf",
+    send: "Send",
+    sent: "Sent",
+    message: "Message",
+    leave: "Leave it",
+    today: "Today",
+    reminders: "Reminders",
+    newQuote: "New quote",
+    waiting: "Waiting to be sent",
+    requests: "Requests",
+    nothing: "Nothing waits for you.",
+    about: "About the job",
+    prepare: "Prepare the quote",
+    client: "Client",
+    notes: "Notes",
+    prepared: "The quote is being prepared",
+    heard: "Two rooms to paint, next week.",
+    looksAfter: "Who looks after",
+  },
+  fr: {
+    statement: "releve.pdf", // lang: fr-ok
+    send: "Envoyer", // lang: fr-ok
+    sent: "Envoyé", // lang: fr-ok
+    message: "Message", // lang: fr-ok
+    leave: "Laisser", // lang: fr-ok
+    today: "Aujourd'hui", // lang: fr-ok
+    reminders: "Relances", // lang: fr-ok
+    newQuote: "Nouveau devis", // lang: fr-ok
+    waiting: "En attente d'envoi", // lang: fr-ok
+    requests: "Demandes", // lang: fr-ok
+    nothing: "Rien ne vous attend.", // lang: fr-ok
+    about: "Le travail à chiffrer", // lang: fr-ok
+    prepare: "Préparer le devis", // lang: fr-ok
+    client: "Client", // lang: fr-ok
+    notes: "Notes", // lang: fr-ok
+    prepared: "Le devis est en préparation", // lang: fr-ok
+    heard: "Deux pièces à peindre, la semaine prochaine.", // lang: fr-ok
+    looksAfter: "La personne qui suit", // lang: fr-ok
+  },
+};
+
 const reminder = (
   item: string,
   title: string,
   amount: number,
   date: string,
   text: string,
+  language: Customer["language"] = "en",
 ): AppCard => ({
   item,
   title,
@@ -44,22 +94,22 @@ const reminder = (
   seen: `seen-${item}`,
   request_id: `request-${item}`,
   documents: [
-    { id: `file-${item}`, name: "statement.pdf", media_type: "application/pdf", bytes: 1204 },
+    { id: `file-${item}`, name: WORDS[language].statement, media_type: "application/pdf", bytes: 1204 },
   ],
   choices: [
     {
       id: "send",
-      label: "Send",
+      label: WORDS[language].send,
       tone: "primary",
-      done: "Sent",
+      done: WORDS[language].sent,
       needs_reason: false,
       form: {
         type: "object",
-        properties: { message: { type: "string", title: "Message", format: "multiline" } },
+        properties: { message: { type: "string", title: WORDS[language].message, format: "multiline" } },
       },
       values: { message: text },
     },
-    { id: "leave", label: "Leave it", tone: "quiet", needs_reason: false },
+    { id: "leave", label: WORDS[language].leave, tone: "quiet", needs_reason: false },
   ],
 });
 
@@ -72,6 +122,18 @@ const request = (item: string, title: string, town: string, text: string): AppCa
   status: "working",
   seen: `seen-${item}`,
 });
+
+/** Enough to send one, change one, and send the rest together (S112-35). */
+const five = (language: Customer["language"], texts: string[]): AppCard[] =>
+  [
+    ["Camille Martin", 480, "2026-12-12"],
+    ["Sacha Bernard", 1250.5, "2026-12-18"],
+    ["Dominique Roux", 90, "2026-12-20"],
+    ["Charlie Faure", 2340, "2026-12-22"],
+    ["Alix Moreau", 165.9, "2026-12-23"],
+  ].map(([name, amount, date], index) =>
+    reminder(`p-${index + 1}`, String(name), Number(amount), String(date), texts[index] ?? "", language),
+  );
 
 const CUSTOMERS: Record<string, Customer> = {
   "north-workshop": {
@@ -93,18 +155,53 @@ const CUSTOMERS: Record<string, Customer> = {
     ],
     requests: [request("s-2", "Charlie Faure", "Lyon", "The gate does not close any more.")],
   },
+  "harbour-joinery": {
+    customer: "Harbour joinery",
+    colour: "#b45309",
+    language: "en",
+    reminders: five("en", [
+      "A kind reminder about the amount still open. It was due on 12 December. You can pay it by bank transfer. Thank you, and have a good week.",
+      "Your payment is now ten days late.",
+      "A short note about the open amount.",
+      "Could you tell us when the balance will be paid?",
+      "The last part of the invoice is still open.",
+    ]),
+    requests: [request("p-9", "Alex Petit", "Lyon", "Could you come on Tuesday morning?")],
+  },
+  "menuiserie-du-port": {
+    customer: "Menuiserie du port", // lang: fr-ok
+    colour: "#7c3aed",
+    language: "fr",
+    reminders: five("fr", [
+      "Petit rappel pour la somme qui reste à régler. L'échéance était le 12 décembre. Vous pouvez la payer par virement. Merci, et bonne semaine.", // lang: fr-ok
+      "Votre paiement a maintenant dix jours de retard.", // lang: fr-ok
+      "Un mot au sujet de la somme encore due.", // lang: fr-ok
+      "Pouvez-vous nous dire quand le solde sera réglé ?", // lang: fr-ok
+      "La dernière partie de la facture reste à payer.", // lang: fr-ok
+    ]),
+    requests: [request("p-9", "Alex Petit", "Lyon", "Pouvez-vous passer mardi matin ?")], // lang: fr-ok
+  },
 };
 
 /** The cards decided or started in this page view, per customer. */
 const decided = new Set<string>();
+/** What a key was answered: pressing again after a lost answer gets the first one. */
+const answered = new Map<string, unknown>();
+let uploaded = 0;
+/** What each customer's session was opened from, as the phone named itself. */
+const devices = new Map<Customer, string>();
+
+const slugOf = (customer: Customer) =>
+  Object.keys(CUSTOMERS).find((slug) => CUSTOMERS[slug] === customer) ?? "";
 
 const refuse = (status: number, title: string, code?: string) =>
   new ApiError(status, { title, ...(code ? { code } : {}) });
 
 const waiting = (customer: Customer) =>
-  customer.reminders.filter((card) => !decided.has(card.item));
+  customer.reminders.filter((card) => !decided.has(`${slugOf(customer)}/${card.item}`));
 
 function myApp(org: string, slug: string, customer: Customer): MyApp {
+  const words = WORDS[customer.language];
   return {
     org,
     slug,
@@ -119,9 +216,9 @@ function myApp(org: string, slug: string, customer: Customer): MyApp {
     digest: `demo-${slug}`,
     role: "owner",
     screens: [
-      { id: "today", title: "Today", icon: "sun", tab: true, page: false, waiting: 0 },
-      { id: "reminders", title: "Reminders", icon: "euro", tab: true, page: false, waiting: waiting(customer).length },
-      { id: "new-quote", title: "New quote", icon: "mic", tab: true, page: false, waiting: 0 },
+      { id: "today", title: words.today, icon: "sun", tab: true, page: false, waiting: 0 },
+      { id: "reminders", title: words.reminders, icon: "euro", tab: true, page: false, waiting: waiting(customer).length },
+      { id: "new-quote", title: words.newQuote, icon: "mic", tab: true, page: false, waiting: 0 },
     ],
     features: ["transcription"],
   };
@@ -130,50 +227,51 @@ function myApp(org: string, slug: string, customer: Customer): MyApp {
 function screens(customer: Customer): Record<string, AppScreen> {
   const due = waiting(customer);
   const read_at = "2026-12-28T09:00:00Z";
+  const words = WORDS[customer.language];
   const blocks: Record<string, { title: string; blocks: AppBlock[] }> = {
     today: {
-      title: "Today",
+      title: words.today,
       blocks: [
         {
           id: "due",
           type: "total",
-          title: "Waiting to be sent",
+          title: words.waiting,
           opens: "reminders",
           value: {
             value: due.reduce((sum, card) => sum + Number(card.amount?.value ?? 0), 0),
             format: "money",
           },
         },
-        { id: "requests", type: "list", title: "Requests", empty: "Nothing waits for you.", cards: customer.requests },
+        { id: "requests", type: "list", title: words.requests, empty: words.nothing, cards: customer.requests },
       ],
     },
     reminders: {
-      title: "Reminders",
+      title: words.reminders,
       blocks: [
-        { id: "to-send", type: "decisions", empty: "Nothing waits for you.", cards: due, all_at_once: true },
+        { id: "to-send", type: "decisions", empty: words.nothing, cards: due, all_at_once: true },
       ],
     },
     "new-quote": {
-      title: "New quote",
+      title: words.newQuote,
       blocks: [
         {
           id: "dictate",
           type: "start",
-          title: "New quote",
+          title: words.about,
           start: {
-            label: "Prepare the quote",
+            label: words.prepare,
             form: {
               type: "object",
               required: ["client"],
               properties: {
-                client: { type: "string", title: "Client" },
-                notes: { type: "string", title: "Notes", format: "multiline" },
+                client: { type: "string", title: words.client },
+                notes: { type: "string", title: words.notes, format: "multiline" },
               },
               "x-order": ["client", "notes"],
             },
             dictate: "notes",
             photos: 5,
-            done: "The quote is being prepared",
+            done: words.prepared,
           },
         },
       ],
@@ -188,8 +286,8 @@ function account(customer: Customer): MyAppAccount {
   return {
     email: "owner@example.org",
     role: "owner",
-    sessions: [{ id: "this-one", current: true, name: "This browser", opened_at: "2026-12-28T08:00:00Z" }],
-    partner: { name: "Acme", people: [`Who looks after ${customer.customer}`] },
+    sessions: [{ id: "this-one", current: true, name: devices.get(customer) ?? "This browser", opened_at: "2026-12-28T08:00:00Z" }],
+    partner: { name: "Acme", people: [`${WORDS[customer.language].looksAfter} ${customer.customer}`] },
   };
 }
 
@@ -214,7 +312,9 @@ function publicRoute(method: string, org: string, slug: string, customer: Custom
   if (route === "GET ") return publicApp(customer);
   if (route === "POST sign-in-codes") return undefined;
   if (route === "POST join" || route === "POST sign-in") {
-    const phone = (body as { client?: string } | undefined)?.client === "phone";
+    const said = body as { client?: string; device_name?: string } | undefined;
+    const phone = said?.client === "phone";
+    if (said?.device_name) devices.set(customer, said.device_name);
     return {
       app: { org, slug, name: "Field desk", customer: customer.customer },
       ...(phone ? { credential: "cha_demo" } : {}),
@@ -230,10 +330,17 @@ function ownRoute(method: string, org: string, slug: string, customer: Customer,
   if (route === "GET questions") return { items: [] };
   if (route === "GET push-subscriptions") return { public_key: null, items: [] };
   if (route === "POST sign-out" || /^DELETE sessions\/[^/]+$/.test(route)) return undefined;
-  if (route === "POST transcriptions") return { text: "Two rooms to paint, next week.", language: "en" };
+  const words = WORDS[customer.language];
+  if (route === "POST transcriptions") return { text: words.heard, language: customer.language };
   if (route === "POST uploads")
-    return { id: "upload-1", name: "photo.jpg", media_type: "image/jpeg", bytes: 1024, expires_at: "2999-01-01T00:00:00Z" };
-  if (route === "POST starts") return { item: "started-1", done: "The quote is being prepared", screen: null };
+    return { id: `upload-${++uploaded}`, name: "photo.jpg", media_type: "image/jpeg", bytes: 1024, expires_at: "2999-01-01T00:00:00Z" };
+  if (route === "POST starts") {
+    // It appears where the person will look for it, being handled.
+    const client = String((body as { values?: { client?: unknown } } | undefined)?.values?.client ?? "");
+    const item = `started-${customer.requests.length}`;
+    customer.requests.unshift({ item, title: client || words.newQuote, subtitle: words.newQuote, status: "working", seen: `seen-${item}` });
+    return { item, done: words.prepared, screen: "today" };
+  }
   const read = /^GET screens\/([^/]+)(?:\/blocks\/([^/]+))?$/.exec(route);
   if (read) {
     const screen = screens(customer)[read[1] ?? ""];
@@ -248,9 +355,9 @@ function ownRoute(method: string, org: string, slug: string, customer: Customer,
     const [, verb, id = "", decision] = item;
     if (verb === "GET" && !decision) return find(customer, id);
     if (verb === "POST" && decision) {
-      if (decided.has(id)) throw refuse(409, "Already done", "already_decided");
+      if (decided.has(`${slug}/${id}`)) throw refuse(409, "Already done", "already_decided");
       const card = find(customer, id);
-      decided.add(id);
+      decided.add(`${slug}/${id}`);
       const sent = (body as { choice?: string } | undefined)?.choice === "send";
       return { card: { ...card, status: sent ? "done" : "stopped", choices: [], request_id: null } };
     }
@@ -259,7 +366,24 @@ function ownRoute(method: string, org: string, slug: string, customer: Customer,
   throw refuse(404, "Not found");
 }
 
-export async function mockAppApi<T>(method: string, path: string, body: unknown): Promise<T> {
+/** What a test of the path may do to one call: slow it, or lose its answer after the platform acted. */
+export type AppWire = (call: {
+  method: string;
+  path: string;
+  body: unknown;
+  key: string | null;
+}) => Promise<{ delay?: number; lose?: boolean } | null | undefined>;
+
+export async function mockAppApi<T>(
+  method: string,
+  path: string,
+  body: unknown,
+  headers?: RequestInit["headers"],
+): Promise<T> {
+  const key = new Headers(headers).get("Idempotency-Key");
+  const wire = typeof window === "undefined" ? undefined : (window as unknown as { __appWire?: AppWire }).__appWire;
+  const fault = await wire?.({ method, path, body: body ?? null, key });
+  if (fault?.delay) await new Promise((resolve) => setTimeout(resolve, fault.delay));
   const bare = path.split("?")[0] ?? path;
   const match = /^\/(me|public)\/apps\/([^/]+)\/([^/]+)(?:\/(.*))?$/.exec(bare);
   const slug = decodeURIComponent(match?.[3] ?? "");
@@ -268,7 +392,13 @@ export async function mockAppApi<T>(method: string, path: string, body: unknown)
   if (!match || !customer) throw refuse(404, "Not found");
   const org = decodeURIComponent(match[2] ?? "");
   const answer = match[1] === "me" ? ownRoute : publicRoute;
-  return structuredClone(answer(method, org, slug, customer, match[4] ?? "", body)) as T;
+  const known = key ? `${bare}\n${key}` : null;
+  const made =
+    known && answered.has(known) ? answered.get(known) : answer(method, org, slug, customer, match[4] ?? "", body);
+  if (known) answered.set(known, made);
+  // What `fetch` throws when no answer comes: the platform has acted, and the phone does not know.
+  if (fault?.lose) throw new TypeError("Failed to fetch");
+  return structuredClone(made) as T;
 }
 
 /** A card's file: a few bytes of the type it says. */

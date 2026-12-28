@@ -9,9 +9,8 @@ import { ApiError } from "@/lib/api";
 import { publicAppApi } from "@/lib/apps/api";
 import { useAppMessages, type AppMessageKey } from "@/lib/apps/i18n";
 import { appPath, isNoNetwork } from "@/lib/apps/session";
-import { browserLabel } from "@/lib/user-agent";
 import { Door } from "./door";
-import { TOUCH_BUTTON, TOUCH_FIELD, Words } from "./parts";
+import { deviceName, TOUCH_BUTTON, TOUCH_FIELD, Words } from "./parts";
 
 export function SignIn({ org, app }: { org: string; app: string }) {
   return (
@@ -67,7 +66,7 @@ function Code({ org, app }: { org: string; app: string }) {
         email: email.trim(),
         code: digits,
         client: "browser",
-        device_name: browserLabel(navigator.userAgent).slice(0, 80),
+        device_name: deviceName(navigator.userAgent),
       });
       router.replace(appPath(org, app));
     } catch (error) {

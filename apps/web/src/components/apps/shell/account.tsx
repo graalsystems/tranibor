@@ -111,7 +111,13 @@ function Mine({ me }: { me: MyApp }) {
                 <li key={session.id} className="flex flex-wrap items-center gap-3 py-2">
                   <p className="min-w-0 flex-1 basis-40">
                     <Words>{name}</Words>
-                    {session.current && ` (${t("appsShell.thisSession")})`}
+                    {/* On a line of its own rather than cut at its hyphen. */}
+                    {session.current && (
+                      <>
+                        {" "}
+                        <span className="whitespace-nowrap">({t("appsShell.thisSession")})</span>
+                      </>
+                    )}
                     <span className="block text-sm text-ink-muted">
                       {t("appsShell.since", {
                         date: new Date(session.opened_at).toLocaleDateString(locale, { dateStyle: "medium", timeZone: me.time_zone }),

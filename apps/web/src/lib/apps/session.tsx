@@ -65,6 +65,13 @@ export function useAppSession(): AppSessionValue {
   return value;
 }
 
+const nothing = () => {};
+
+/** `readAgain`, for a block: one drawn outside a session, alone in a test, has nothing to read again. */
+export function useReadAgain(): () => void {
+  return useContext(Session)?.readAgain ?? nothing;
+}
+
 export function AppSessionProvider({
   org,
   app,
