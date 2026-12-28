@@ -149,6 +149,8 @@ async def test_check_holds_or_refuses_and_an_mcp_server_returns_what_it_structur
                 groups=[],
             )
         )
+        ordered = {"connector": "supplier", "operation": "order_laptop",
+                   "arguments": {"reference": "RH-1", "model": "p14", "upn": "lea"}}  # fmt: skip
         action = Action(
             org_id=proj.org_id,
             project_id=proj.id,
@@ -156,20 +158,16 @@ async def test_check_holds_or_refuses_and_an_mcp_server_returns_what_it_structur
             kind="x",
             title="x",
             params={},
-            effects=[],
+            effects=[{"effect": "connector.call", "with": ordered}],
             proposed_by={},
             approval={},
-            decisions=[],
+            decisions=[{"by": "ops@northwind.dev", "decision": "approve"}],
             status="approved",
         )
         session.add(action)
         await session.flush()
         ctx = EffectContext(session, action, proj)
-        order = await effect("connector.call")(
-            ctx,
-            {"connector": "supplier", "operation": "order_laptop",
-             "arguments": {"reference": "RH-1", "model": "p14", "upn": "lea"}},
-        )  # fmt: skip
+        order = await effect("connector.call")(ctx, ordered)
         assert order["serial"].startswith("PC-"), "the structured object, not the protocol's envelope"
         assert (await effect("check")(ctx, {"condition": "True", "reason": "everything holds"}))["ok"] is True
         with pytest.raises(EffectRefused, match="check failed: the active badge"):

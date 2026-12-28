@@ -19,7 +19,7 @@ import contextlib
 from collections.abc import AsyncIterator, Iterable, Mapping
 from typing import TYPE_CHECKING, Any
 
-from .queues import ACTIVITIES_BY_QUEUE, activity_name, queue_of
+from .queues import ACTIVITIES_BY_QUEUE, WAIT_QUEUE, WAITS, activity_name, queue_of
 
 if TYPE_CHECKING:
     from temporalio.api.enums.v1 import EventType
@@ -48,12 +48,15 @@ def with_doubles(activities: Iterable[Any], replacements: Mapping[str, Any] | No
 
 
 def group_by_queue(activities: Iterable[Any], workflow_queue: str) -> dict[str, list[Any]]:
-    """Group activities by queue. Those with no declared queue go on the workflow's queue."""
+    """Group activities by queue. Those with no declared queue go on the workflow's queue; those that follow
+    a run are on the queue of the waits too (ADR 0371), as the product's worker registers them."""
     by_queue: dict[str, list[Any]] = {workflow_queue: []}
     for queue in ACTIVITIES_BY_QUEUE:
         by_queue.setdefault(queue, [])
     for activity in activities:
         by_queue[queue_of(activity) or workflow_queue].append(activity)
+        if activity_name(activity) in WAITS:
+            by_queue.setdefault(WAIT_QUEUE, []).append(activity)
     return by_queue
 
 

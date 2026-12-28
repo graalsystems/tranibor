@@ -35,7 +35,7 @@ from temporalio.common import RetryPolicy
 from temporalio.exceptions import ActivityError, is_cancelled_exception
 
 from .places import ENDED_ALREADY, prepared_with_a_place
-from .scheduling import execute_on_its_queue
+from .scheduling import execute_on_its_queue, where_it_waits
 
 with workflow.unsafe.imports_passed_through():
     from ..activities import evals as eval_activities
@@ -230,9 +230,10 @@ class EvalMatrix:
         minutes = int((ENDED_ALREADY if ended else prepared["stage_input"]["budget"])["max_minutes"])
         ids = {"project_id": plan["project_id"], "run_id": run_id}
         failure = ""
+        started: dict[str, Any] = {}
         try:
             if not ended:
-                await execute_on_its_queue(
+                started = await execute_on_its_queue(
                     stage_activities.start_run,
                     {
                         "project_id": plan["project_id"],
@@ -249,6 +250,7 @@ class EvalMatrix:
                 schedule_to_close_timeout=timedelta(minutes=minutes + 90),
                 heartbeat_timeout=timedelta(minutes=5),
                 retry_policy=POLL_RETRY,
+                **where_it_waits(started or {}),
             )
             await execute_on_its_queue(
                 stage_activities.record_run_outcome,

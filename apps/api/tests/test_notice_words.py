@@ -32,6 +32,7 @@ def test_the_fixed_lines_are_the_ones_the_notices_say() -> None:
     said = [
         personal_notices.ARTIFACT_SHARED_LINE,
         *personal_notices.AUTOMATION_LINES.values(),
+        *personal_notices.PROMOTION_LINES.values(),
         personal_notices.payload_of_test("u")["line"],
         web_push.payload_test()["line"],
     ]

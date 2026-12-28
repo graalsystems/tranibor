@@ -23,6 +23,7 @@ from tranibor_testkit.workflows import use_workflow
 
 from .conftest import Fixture, recording_history, refine_result
 from .kits.escalation import requests_of
+from .kits.waiting_runs import scheduled_on
 from .test_interpreter import _runs, _wait_state, _wait_until, scripted, start
 
 pytestmark = pytest.mark.asyncio
@@ -90,6 +91,7 @@ async def test_an_answered_question_costs_one_run_not_two(
         await handle.result()
         history = await handle.fetch_history()
 
+    assert scheduled_on(history, "await_run") == ["executor-wait"] * 2, "resumed, it is followed there too"
     assert await _runs(setup) == 1, "the answer resumed the run instead of starting a second one"
     assert executor.resumed == [first]
     assert len(executor.started) == 1, "no second start, no second sandbox"
