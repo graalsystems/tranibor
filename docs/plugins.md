@@ -60,6 +60,7 @@ contents:
   # profiles: [profiles/notes.yaml]             # profiles a plugin declares, servers implement (ADR 0224)
   # matrix_cases: [evals/matrix/greeting.yaml]   # agent cases of the core's eval matrix (#1372)
   # assistants: [assistants/helper.yaml]        # assistants wrapping an agent of the plugin (ADR 0133)
+  # apps: [apps/desk.yaml]                      # screens for people outside the console (ADR 0391)
 ```
 
 ## What is checked
@@ -958,6 +959,57 @@ row-level policy.
   its name. `export` gives their number and nothing else
   (`person_artifact_revisions`): an artifact is its owner's alone.
   Delegations and connected accounts belong to a person, not a subject. Both are audited, the key as a digest.
+
+### Apps
+
+An app (`contents.apps`, `app.schema.json`, [ADR 0391](adr/0391-an-app-is-the-screens-a-partner-ships-for-people-who-never-open-the-console.md))
+is the screens of people who never open the console. It names a template of the plugin, and its blocks name
+that template's workflows, their states, fields, outputs and transitions. Its icon and its pages are paths from
+the plugin's root: they ship with the plugin and are part of its digest.
+`tests/fixtures/plugins/field-desk/` is a complete example.
+
+`tranibor plugin validate` reads the app with those workflows. Each message names the file, then the place by
+its ids, such as `screens/reminders/blocks/to-send/choices/send`. It refuses:
+
+- **a name that leads nowhere**: a template, workflow, state, transition, screen (`opens`), role or assistant
+  that does not exist; a `fields.x` that `metadata.inputs` does not declare (a workflow without `inputs` has no
+  field at all); an `outputs.x` that no step writes; a `{settings.x}` that `settings` does not declare; two
+  screens, two blocks of a screen, two choices of a block or two apps under one id; a role with no tab;
+- **a choice nobody can take**: a transition that is not a person's, that leaves a state the block does not
+  show, or whose actor's group no role of the screen answers for; an `answers_for` group that is no actor's;
+- **a key of another type of block**:
+
+  | Type | Takes, beside `id`, `type`, `title`, `help`, `empty` |
+  |:--|:--|
+  | `text` | `text` |
+  | `total` | `source`, `value`, `opens` |
+  | `decisions` | `source`, `card`, `choices`, `all_at_once` |
+  | `list` | `source`, `card`, `opens` |
+  | `agenda` | `source`, `card`, `date`, `opens` |
+  | `start` | `start` |
+  | `conversation` | `assistant` |
+
+- **what would fail at the first tap**: a field the task's form requires with no `default` there and no place in
+  `edit`; a task that asks the person to `attest`; an input the workflow requires and `start.fields` (or
+  `phone.*.fields`) leaves out; `photos` on a workflow whose `metadata.attachments` does not take `jpeg` and
+  `png`, or takes fewer, or needs more;
+- **an icon** that is not a square PNG of 512 pixels at least, in 512 KiB at most.
+
+**What leaves** (`needs.connectors[].operations`, and the effect `phone.message`) is let go by the decision of
+the person who presses the button, once. The platform checks it when the message would leave; validation says
+early what would wait in your console instead. It refuses a send when no human transition leads to the state
+its transition leaves, when that transition has an `approval` of its own, or when an agent of the plugin has
+the operation among its tools. It warns when another way leads to that state too (`on_fail`, `escalate_to`,
+`on_reject`, a `defaults` state, the step of an agent or of the platform): that time, the message waits. It
+warns as well when what is sent reads a field or an output the card does not show.
+
+**A custom page** (`page:`) is one HTML file, 512 KiB of UTF-8 at most. Its scripts are inline, or come from
+`/libs/…`. Refused: a `script` from anywhere else or inside `svg` or `math`; an attribute `on*`;
+`javascript:`; `srcdoc`; `base`, `iframe`, `frame`, `object`, `embed`, `link`; `meta http-equiv`; a form
+`action` or `formaction`; an address of another host. Some things are refused because a browser and the
+validator could read them differently: `noscript`, `<![`, a comment closed as `<!-->` or `--!>`, `<!--` inside
+a script, markup inside `style`, `textarea` or `title`, a text element left open. The names of refused
+elements are refused wherever they are written, a script or a comment included (write `'<' + 'iframe'`).
 
 ## Pack and index
 

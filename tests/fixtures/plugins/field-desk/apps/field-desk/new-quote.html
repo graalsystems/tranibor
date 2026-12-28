@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>New quote</title>
+  <style>
+    body { font-family: sans-serif; margin: 1rem; }
+  </style>
+</head>
+<body>
+  <h1>New quote</h1>
+  <p id="status">Ready.</p>
+  <button id="start" type="button">Prepare the quote</button>
+  <script>
+    document.getElementById("start").addEventListener("click", function () {
+      document.getElementById("status").textContent = "Sent to the platform.";
+    });
+  </script>
+</body>
+</html>

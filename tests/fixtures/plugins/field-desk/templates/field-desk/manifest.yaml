@@ -1,0 +1,19 @@
+apiVersion: tranibor/v1
+kind: Template
+metadata:
+  name: field-desk
+  version: 1.0.0
+  display: Field desk
+  description: The project of one customer of the field desk.
+requires:
+  connectors: {}
+defaults:
+  workflows:
+    - workflows/reminder.yaml
+    - workflows/request.yaml
+    - workflows/quote.yaml
+  default_workflow: request
+inputs:
+  - { name: trade_name, type: string, required: true }
+  - { name: vat_rate, type: int, default: 10 }
+steps: []
