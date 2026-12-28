@@ -5,6 +5,7 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Button, Input, Select } from "@/components/ui";
 import { api } from "@/lib/api";
+import { cn } from "@/lib/cn";
 import { useMessages } from "@/lib/i18n";
 import type { Org } from "@/lib/types";
 
@@ -46,17 +47,20 @@ export function OrgSwitcher({
   const listed =
     rows.some((o) => o.slug === org) || !current ? rows : [current, ...rows];
 
+  // From 1280 px the header is one line: a long name is cut (whole in its title), and with the search beside it both
+  // give way rather than widen the page.
   return (
-    <div className="flex items-center gap-2">
-      <label className="flex items-center gap-2">
-        <span className="text-ink-muted">
+    <div className="flex min-w-0 items-center gap-2">
+      <label className="flex min-w-24 items-center gap-2">
+        <span className={cn("text-ink-muted", more && "xl:sr-only 2xl:not-sr-only")}>
           {t("partsB.orgSwitcher.organisation")}
         </span>
         <Select
           aria-label={t("partsB.orgSwitcher.current")}
           value={org}
           onChange={(event) => onSelect(event.target.value)}
-          className="w-auto h-7 font-mono"
+          title={listed.find((o) => o.slug === org)?.name}
+          className="h-7 w-auto min-w-0 max-w-44 truncate font-mono 2xl:max-w-72"
         >
           {listed.map((o) => (
             <option key={o.slug} value={o.slug}>
@@ -68,7 +72,7 @@ export function OrgSwitcher({
       {more && (
         <>
           <form
-            className="flex items-center gap-1"
+            className="flex min-w-20 items-center gap-1"
             onSubmit={(event) => {
               event.preventDefault();
               setQ(text.trim());
@@ -80,7 +84,7 @@ export function OrgSwitcher({
               placeholder={t("partsB.orgSwitcher.find")}
               value={text}
               onChange={(event) => setText(event.target.value)}
-              className="h-7 w-44"
+              className="h-7 w-44 min-w-0"
             />
           </form>
           {found.hasNextPage && (
