@@ -58,7 +58,7 @@ class PushDelivery(Base, PkMixin, TimestampMixin):
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     kind: Mapped[str] = mapped_column(String(32))
     reference: Mapped[str] = mapped_column(String(80))
-    #: `queued`, `sent`, `moot`, `dropped`.
+    #: `queued`, `sent`, `moot`, `dropped`, `failed` (its payload could not be built).
     status: Mapped[str] = mapped_column(String(16), default="queued", server_default="queued")
     attempts: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     next_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

@@ -11,10 +11,24 @@ from pydantic import Field
 from .base import Dto
 
 PushKind = Literal[
-    "human_step", "governed_action", "conversation_action", "launch", "several", "runner_waiting", "test"
+    "human_step",
+    "governed_action",
+    "conversation_action",
+    "launch",
+    "event_proposal",
+    "several",
+    "runner_waiting",
+    "test",
 ]
 #: What a device may ask to be told: the kinds that come from `/me/pending`, and the runners that wait.
-WANTED_KINDS = ("human_step", "governed_action", "conversation_action", "launch", "runner_waiting")
+WANTED_KINDS = (
+    "human_step",
+    "governed_action",
+    "conversation_action",
+    "launch",
+    "event_proposal",
+    "runner_waiting",
+)
 
 
 class PushKeys(Dto):
@@ -29,7 +43,14 @@ class PushSubscriptionCreate(Dto):
     keys: PushKeys
     device_name: str = Field(min_length=1, max_length=80)
     kinds: list[
-        Literal["human_step", "governed_action", "conversation_action", "launch", "runner_waiting"]
+        Literal[
+            "human_step",
+            "governed_action",
+            "conversation_action",
+            "launch",
+            "event_proposal",
+            "runner_waiting",
+        ]
     ] = Field(default_factory=list, max_length=len(WANTED_KINDS))
 
 

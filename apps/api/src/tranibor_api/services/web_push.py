@@ -56,6 +56,7 @@ TITLES = {
     "governed_action": "An action waits for your approval",
     "conversation_action": "An assistant proposes a change",
     "launch": "An assistant proposes a launch",
+    "event_proposal": "An event proposes to start work",
     "several": "Several things wait for you",
     "runner_waiting": "Runs wait for your runner",
     "test": "Test notification",
@@ -74,7 +75,7 @@ TEST_EVERY = timedelta(minutes=1)
 COVERED = "covered"
 MOOT = "moot"
 #: Kinds that `/me/pending` lists: a message of such a kind is moot once its item has left the list.
-LISTED_KINDS = ("human_step", "governed_action", "conversation_action", "launch")
+LISTED_KINDS = ("human_step", "governed_action", "conversation_action", "launch", "event_proposal")
 
 _sender: list[WebPushSender] = []
 
@@ -147,7 +148,7 @@ def _line_of(item: PendingItem, marked: set[str]) -> str:
             if where.work_item_key
             else f"{where.project_slug}"
         )
-    if item.kind == "governed_action":
+    if item.kind in ("governed_action", "event_proposal"):
         return f"in {where.project_slug}"
     return f"in {where.org}" if where.org else "in a conversation"
 
@@ -283,7 +284,7 @@ async def enqueue_pending(session: AsyncSession, now: datetime) -> None:
 
 async def take(session: AsyncSession, now: datetime) -> list[Work]:
     """The messages due, each taken by a compare-and-swap on its due time, so that two replicas
-    never take one."""
+    never take one. A message that cannot be built is marked `failed` and stops no other."""
     due = (
         (
             await session.execute(
@@ -308,9 +309,15 @@ async def take(session: AsyncSession, now: datetime) -> list[Work]:
         )
         if not getattr(claimed, "rowcount", 0):
             continue
-        payload = await _payload_of_row(session, subscription, row)
-        if payload is not None:
-            payload = await _in_their_language(session, subscription, payload)
+        try:
+            # A savepoint: on PostgreSQL a failed statement would abort the whole pass's transaction.
+            async with session.begin_nested():
+                payload = await _payload_of_row(session, subscription, row)
+                if payload is not None:
+                    payload = await _in_their_language(session, subscription, payload)
+        except Exception as error:
+            await _failed(session, subscription, row, type(error).__name__, now)
+            continue
         if payload is None:
             await session.execute(update(PushDelivery).where(PushDelivery.id == row.id).values(status=MOOT))
             continue
@@ -326,6 +333,15 @@ async def take(session: AsyncSession, now: datetime) -> list[Work]:
             )
         )
     return taken
+
+
+async def _failed(
+    session: AsyncSession, subscription: PushSubscription, row: PushDelivery, error: str, now: datetime
+) -> None:
+    """A message that cannot be built is not tried again; My account shows it as the device's last failure."""
+    await session.execute(update(PushDelivery).where(PushDelivery.id == row.id).values(status="failed"))
+    subscription.last_failure_at, subscription.last_failure = now, f"payload {error}"[:120]
+    log.warning("web_push.payload_failed", delivery_id=row.id, kind=row.kind, error=error)
 
 
 async def _payload_of_row(

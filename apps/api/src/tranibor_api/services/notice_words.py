@@ -47,6 +47,7 @@ PUSH_TITLES_FR: Final = {
     "governed_action": "Une action attend votre approbation",  # lang: fr-ok
     "conversation_action": "Un assistant propose une modification",  # lang: fr-ok
     "launch": "Un assistant propose un lancement",  # lang: fr-ok
+    "event_proposal": "Un événement propose de démarrer un travail",  # lang: fr-ok
     "several": "Plusieurs choses vous attendent",  # lang: fr-ok
     "runner_waiting": "Des exécutions attendent votre runner",  # lang: fr-ok
     "test": "Notification d'essai",  # lang: fr-ok
