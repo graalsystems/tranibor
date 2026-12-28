@@ -118,6 +118,35 @@ async def test_the_call_goes_out_with_the_approver_s_token_once_their_account_is
     assert headers["authorization"].removeprefix("Bearer ") in provider.access_tokens
 
 
+async def test_an_account_whose_token_has_ended_is_asked_for_again_before_the_approval(
+    client: AsyncClient,
+    project: dict[str, Any],
+    app: Any,
+    provider: FakeOAuthProvider,
+    source: Any,
+    sealed_store: None,
+) -> None:
+    """ADR 0388: a source that renews no token is connected until its end, and nobody approves past it."""
+    from sqlalchemy import update
+    from tranibor_api.db.models import ConnectedAccount
+    from tranibor_api.db.session import ALL_ORGS, session_scope
+    from tranibor_core import utcnow
+
+    provider.refreshing, provider.access_ttl_s = False, 60 * 24 * 3600
+    await _declared(client, provider)
+    await _consent(client, provider, [])
+    async with session_scope(orgs=ALL_ORGS) as session:
+        await session.execute(update(ConnectedAccount).values(expires_at=utcnow()))
+    action = await _proposed(client, app, project["id"])
+    decision = f"/api/v1/projects/{project['id']}/actions/{action['id']}/decision"
+    refused = await client.post(decision, json={"decision": "approve"})
+    assert refused.status_code == 409 and refused.json()["code"] == "account_not_connected", refused.text
+
+    await _consent(client, provider, [])
+    approved = await client.post(decision, json={"decision": "approve"})
+    assert approved.status_code == 200, approved.text
+
+
 async def test_a_rejection_and_a_first_approval_of_two_need_no_account(
     client: AsyncClient,
     project: dict[str, Any],
