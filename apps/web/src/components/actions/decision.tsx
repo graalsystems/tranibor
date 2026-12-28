@@ -1,24 +1,52 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { approvalsAsked, changeableCall } from "@/components/actions/approval-record";
 import { ObjectFields } from "@/components/object-fields";
 import { Button, ErrorNote, Input } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
 import { connectLinksOf, serviceName, type ConnectLink } from "@/lib/assistants";
+import { assistantsApi } from "@/lib/assistants-api";
+import { connectHref } from "@/lib/connect-return";
 import { useMessages } from "@/lib/i18n";
 import { objectOf, rowsOf, type Row } from "@/lib/object-fields";
 import type { Action } from "@/lib/types";
 
-/** The account a refused approval asks the approver to connect, or null for any other failure. */
-function accountToConnect(cause: unknown): ConnectLink | null {
-  if (!(cause instanceof ApiError)) return null;
-  const problem = cause.problem as { code?: unknown; connect_url?: unknown };
-  if (problem.code !== "account_not_connected" || typeof problem.connect_url !== "string") return null;
-  return connectLinksOf("", [{ connect_url: problem.connect_url }])[0] ?? null;
+/** The accounts a refused approval asks the approver to connect; none for any other failure. */
+function accountsToConnect(cause: unknown): ConnectLink[] {
+  if (!(cause instanceof ApiError)) return [];
+  const problem = cause.problem as { code?: unknown; connect_url?: unknown; accounts?: unknown };
+  if (problem.code !== "account_not_connected") return [];
+  const named = Array.isArray(problem.accounts) ? (problem.accounts as { connect_url?: unknown }[]) : [problem];
+  return connectLinksOf(
+    "",
+    named.flatMap((a) => (typeof a?.connect_url === "string" ? [{ connect_url: a.connect_url }] : [])),
+  );
+}
+
+/**
+ * After the consent, the person is back on the action (#3919): says that the account she left to connect is
+ * connected. `?connected=` only names it; the sentence is shown once her own accounts say so.
+ */
+function AccountConnected({ connectors }: { connectors: readonly string[] }) {
+  const { t } = useMessages();
+  const back = useSearchParams()?.get("connected") ?? null;
+  const asked = back !== null && connectors.includes(back);
+  const accounts = useQuery({
+    queryKey: ["connected-accounts"],
+    queryFn: assistantsApi.connectedAccounts,
+    enabled: asked,
+  });
+  if (!asked || !accounts.data?.items.some((a) => a.connector === back && a.status === "connected")) return null;
+  return (
+    <p role="status" className="text-sm" data-testid="account-connected">
+      {t("workflow.action.accountConnected", { service: serviceName(back) })}
+    </p>
+  );
 }
 
 /**
@@ -29,7 +57,7 @@ function accountToConnect(cause: unknown): ConnectLink | null {
  * approver corrects the call as it will run, one argument a row, and the API checks it as a new call; their approval
  * counts once and another approver confirms the changed call.
  * A call to a service that answers a person only goes out as whoever approves it (ADR 0385): the page says so before
- * the decision, and an approver with no account there is refused with where to connect it.
+ * the decision, and an approver with no account there is refused with where to connect it, and comes back here.
  */
 export function DecisionDAction({
   projet,
@@ -42,7 +70,7 @@ export function DecisionDAction({
   const client = useQueryClient();
   const [raison, setRaison] = useState("");
   const [erreur, setErreur] = useState<string | null>(null);
-  const [toConnect, setToConnect] = useState<ConnectLink | null>(null);
+  const [toConnect, setToConnect] = useState<ConnectLink[]>([]);
   const [occupe, setOccupe] = useState(false);
   const proposed = changeableCall(action);
   const [changes, setChanges] = useState<Row[] | null>(null);
@@ -56,7 +84,7 @@ export function DecisionDAction({
     args?: Record<string, unknown>,
   ) {
     setErreur(null);
-    setToConnect(null);
+    setToConnect([]);
     setOccupe(true);
     try {
       await api.decideAction(projet, action.id, {
@@ -71,8 +99,8 @@ export function DecisionDAction({
       await client.invalidateQueries({ queryKey: ["actions", projet] });
       await client.invalidateQueries({ queryKey: ["org-actions"] });
     } catch (cause) {
-      const missing = accountToConnect(cause);
-      if (missing) {
+      const missing = accountsToConnect(cause);
+      if (missing.length) {
         setToConnect(missing);
         return;
       }
@@ -92,6 +120,7 @@ export function DecisionDAction({
           })}
         </p>
       )}
+      <AccountConnected connectors={action.called_as_approver ?? []} />
       <div className="flex flex-wrap items-end gap-2">
         <Button
           tone="primary"
@@ -170,14 +199,17 @@ export function DecisionDAction({
         {t("workflow.action.cannotDecide")}
       </p>
       {erreur && <ErrorNote>{erreur}</ErrorNote>}
-      {toConnect && (
-        <ErrorNote>
-          {t("workflow.action.accountToConnect", { service: serviceName(toConnect.connector) })}{" "}
-          <Link href={toConnect.href} className="underline">
+      {toConnect.map(({ connector, href }) => (
+        <ErrorNote key={href}>
+          {t("workflow.action.accountToConnect", { service: serviceName(connector) })}{" "}
+          <Link
+            href={connectHref(href, `/p/${projet}/actions/${action.id}?connected=${encodeURIComponent(connector)}`)}
+            className="underline"
+          >
             {t("workflow.action.connectAccount")}
           </Link>
         </ErrorNote>
-      )}
+      ))}
     </div>
   );
 }

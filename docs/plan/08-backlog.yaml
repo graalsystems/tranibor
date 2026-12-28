@@ -10291,6 +10291,17 @@ stories:
       - "A token that has ended is never sent, and the person is told to connect again before they approve"
       - "A connector with a client secret may leave PKCE out; a shorter-lived token without a refresh token is refused as before"
     notes: "ADR 0388. Found on 2026-12-27 while preparing the connection of LinkedIn with an ordinary application."
+  - id: S100-16
+    title: "fix(api, web): connecting an account from an action comes back to the action"
+    stream: S100
+    sprint: 2
+    priority: 1
+    size: S
+    depends_on: [S100-13]
+    acceptance:
+      - "After the consent, the person is back on the action they were approving, which says the account is connected"
+      - "A refused approval names every account to connect, each with its link"
+    notes: "Finding #3919, origin S100-14."
   - id: S100-07
     title: "fix(runner): five edits of one file are not one call made five times"
     stream: S100

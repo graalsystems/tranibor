@@ -743,6 +743,7 @@ async def decide(
             session,
             project,
             principal.user_id,
+            action.id,
             values.get("effects", action.effects or []),
             values.get("params", action.params or {}),
         )
