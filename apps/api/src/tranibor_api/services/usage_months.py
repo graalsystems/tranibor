@@ -51,7 +51,7 @@ from ..schemas.usage import (
 )
 from .capacity import JOB_BACKEND
 from .project_health import CANCELLED, DECLINED, DELIVERED, ORIGINS, ended_in_organisation
-from .usage_activity import DOORS, month_of
+from .usage_activity import APP, DOORS, month_of
 
 log = get_logger("tranibor.usage")
 
@@ -210,11 +210,18 @@ async def people_of(session: AsyncSession, org_id: str, month: date) -> list[tup
     return [(person, door, department) for person, door, department in rows.tuples()]
 
 
+def members_among(people: Iterable[tuple[str, str, str | None]]) -> dict[str, str | None]:
+    """person → department, of those who were active otherwise than through an app. The people of apps are a
+    partner's customers, not members (ADR 0392): their door is shown, and they are counted nowhere else."""
+    return {person: department for person, door, department in people if door != APP}
+
+
 async def figures_of(session: AsyncSession, org_id: str, month: date, now: datetime) -> UsageFigures:
     """The figures of `month`, up to `now` when it is not over. The session is in the platform's scope."""
     start, end = starts_at(month), min(starts_at(month_after(month)), _utc(now))
     people = await people_of(session, org_id, month)
     doors = Counter(door for _, door, _ in people)
+    members = members_among(people)
     agents, resumed = await agents_of(session, org_id, start, end)
     ended = await ended_in_organisation(session, org_id, start, end)
 
@@ -222,9 +229,9 @@ async def figures_of(session: AsyncSession, org_id: str, month: date, now: datet
         return HealthOrigins(**{origin: ended[(ending, origin)] for origin in ORIGINS})
 
     return UsageFigures(
-        active_people=len({person for person, _, _ in people}),
+        active_people=len(members),
         active_by_door=UsageDoors(**{door: doors[door] for door in DOORS}),
-        departments=departments_of({person: department for person, _, department in people}.values()),
+        departments=departments_of(members.values()),
         peak_agents=agents.peak,
         peak_agents_at=agents.peak_at,
         agent_hours=agents.hours,

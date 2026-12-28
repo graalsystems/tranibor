@@ -55,7 +55,7 @@ async def usage_series(session: AsyncSession, now: datetime) -> UsageSeries:
 async def _read(session: AsyncSession, now: datetime) -> UsageSeries:
     from .db.models import Organization
     from .services.usage_activity import DOORS, month_of
-    from .services.usage_months import agents_of, people_of, starts_at
+    from .services.usage_months import agents_of, members_among, people_of, starts_at
 
     month = month_of(now)
     series = UsageSeries()
@@ -64,7 +64,7 @@ async def _read(session: AsyncSession, now: datetime) -> UsageSeries:
         people = await people_of(session, org_id, month)
         doors = Counter(door for _, door, _ in people)
         agents, _ = await agents_of(session, org_id, starts_at(month), now)
-        series.people[slug] = float(len({person for person, _, _ in people}))
+        series.people[slug] = float(len(members_among(people)))
         series.by_door |= {(slug, door): float(doors[door]) for door in DOORS}
         series.peak[slug] = float(agents.peak)
         series.hours[slug] = agents.hours

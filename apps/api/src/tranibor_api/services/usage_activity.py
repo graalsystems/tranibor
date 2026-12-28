@@ -36,8 +36,11 @@ EDITOR: Final = "editor"
 CODE_SESSION: Final = "code_session"
 API: Final = "api"
 MCP: Final = "mcp"
+#: An app a partner ships (ADR 0391). Its people are the partner's customers: counted at this door and not
+#: among the active people (`usage_months.members_among`).
+APP: Final = "app"
 #: Every door a person acts through, in the order the reports show them.
-DOORS: Final = (CONSOLE, EMBED, CLI, EDITOR, CODE_SESSION, API, MCP)
+DOORS: Final = (CONSOLE, EMBED, CLI, EDITOR, CODE_SESSION, API, MCP, APP)
 
 #: Initiators (`services.initiator`) under which a person started the work item themselves.
 STARTED_BY_THE_PERSON: Final = frozenset({"person", "mcp"})

@@ -30,6 +30,9 @@ be the host this very request was made for (`X-Forwarded-Host`, else `Host`). Th
 page on one verified host from acting on another's cookie when two of them share a registrable domain.
 An unverified host, a claimed-but-unproved one and any sibling sub-domain stay refused.
 
+An app's cookie (`tranibor_app`, ADR 0392) is a session cookie like the console's, under both rules: an app is
+served by the console's origin, or by the organisation's own host.
+
 A personal installation (ADR 0242 §5) has a session cookie per door, and the rule holds for both: the loopback
 door's `tranibor_session` and the relay door's `__Host-tranibor_session`. The console's loopback address
 (`TRANIBOR_LOOPBACK_URL`) is an origin of the console beside the public one, the relay's.
@@ -45,7 +48,7 @@ from fastapi.responses import JSONResponse
 from starlette.datastructures import Headers
 
 from .config import Settings, get_settings
-from .doors import session_cookie_names
+from .doors import APP_COOKIE, session_cookie_names
 from .errors import PROBLEM_JSON
 from .tenant_host import normalise_host, request_host, verified_host_cached
 
@@ -163,7 +166,7 @@ def install_origin_guard(app: FastAPI) -> None:
         # Only a bearer token exempts the request: `deps.current_principal` falls back to the cookie for
         # any other `Authorization` value.
         bearer = request.headers.get("authorization", "").lower().startswith("bearer ")
-        cookie = any(name in request.cookies for name in session_cookie_names(settings))
+        cookie = any(name in request.cookies for name in (*session_cookie_names(settings), APP_COOKIE))
         ahead = cookie and not bearer and made_in_advance(request.headers)
         if ahead and not await _is_the_consoles_own(request, settings):
             # Chromium serves what it fetched in advance for some minutes: the refusal must not be what the

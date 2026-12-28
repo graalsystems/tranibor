@@ -22,7 +22,15 @@ from tranibor_core.project_creation import project_creation_of
 from tranibor_core.run_closure import run_is_closed
 
 from . import embed_frame, idp_recheck
-from .browser_sessions import RUNNER_KIND, SURFACE_PREFIX, SURFACE_PURPOSE, check_surface_session
+from .browser_sessions import (
+    APP_PREFIX,
+    APP_PURPOSE,
+    RUNNER_KIND,
+    SURFACE_PREFIX,
+    SURFACE_PURPOSE,
+    check_app_session,
+    check_surface_session,
+)
 from .config import Settings, get_settings
 from .db.models import AgentSessionRecord, ApiToken, Membership, Organization, Project, Run, User
 from .db.org_aliases import current_slug
@@ -35,7 +43,7 @@ from .db.session import (
     run_after_commit,
     run_after_end,
 )
-from .doors import read_session_cookie
+from .doors import APP_COOKIE, read_app_cookie, read_session_cookie
 from .errors import ApiError, forbidden, not_found, run_closed, unauthorized
 from .logging import bind, get_logger
 from .rbac import Permission, Principal
@@ -240,6 +248,11 @@ async def current_principal(
     await limit_to_organisations(session, ALL_ORGS)
     if authorization and authorization.lower().startswith("bearer "):
         raw = authorization.split(" ", 1)[1].strip()
+        if raw.startswith(APP_PREFIX):
+            if not _opens_to_an_app(request):
+                raise app_session_refusal()
+            value = read_session(raw[len(APP_PREFIX) :], settings, purpose=APP_PURPOSE)
+            return _reading(request, session, await _app_principal(request, session, settings, value))
         if raw.startswith(SURFACE_PREFIX):
             return _reading(request, session, await _surface_principal(request, session, settings, raw))
         token = (
@@ -275,6 +288,12 @@ async def current_principal(
     frame = read_header(request.headers, embed_frame.HEADER_NAME)
     if frame:
         return _reading(request, session, await _frame_principal(request, session, settings, frame))
+
+    # On an app's route its own cookie speaks, before the console's: a partner has both in one browser. A dead
+    # one is refused and never replaced by the console's. Elsewhere the app's cookie is not read at all.
+    if APP_COOKIE in request.cookies and _opens_to_an_app(request):
+        value = read_app_cookie(request, settings, purpose=APP_PURPOSE)
+        return _reading(request, session, await _app_principal(request, session, settings, value))
 
     # On a personal installation, the cookie of the request's door, issued for that door (ADR 0242 §5).
     payload = read_session_cookie(request, settings)
@@ -370,6 +389,94 @@ def refuse_outside_the_runner_routes(request: HTTPConnection) -> None:
             "a runner session enrols one machine into its owner's runner and opens nothing else: its "
             "enrolment token, then the approval of that machine (ADR 0248 §10)"
         )
+
+
+#: The credential of an app's session (ADR 0392). It is not of `decision_session.PERSON_CREDENTIALS`: the
+#: console's gestures ask for those, an app's ask `app_sessions.AppCtx`.
+APP_CREDENTIAL = "app"
+#: The `code` of the refusal an app's session meets on a route that is not an app's.
+APP_SESSION = "app_session"
+#: The operations an app's session opens, and no other: every one of the contract's under
+#: `/me/apps/{org}/{app}` (a test compares both). A new route is closed until someone writes it here, and then
+#: it depends on `app_sessions.AppCtx`, which a test checks.
+APP_OPERATIONS: frozenset[str] = frozenset(
+    {
+        "answerMyAppQuestion",
+        "claimPhoneMessages",
+        "decideInApp",
+        "deleteMyAppPushSubscription",
+        "endMyAppSession",
+        "getMyApp",
+        "listMyAppPushSubscriptions",
+        "listMyAppQuestions",
+        "openAppPage",
+        "readAppBlock",
+        "readAppConversation",
+        "readAppItem",
+        "readAppItemFile",
+        "readAppScreen",
+        "readMyAppAccount",
+        "registerMyAppDevice",
+        "registerMyAppPushSubscription",
+        "reportPhoneEvents",
+        "reportPhoneMessage",
+        "sendAppMessage",
+        "signOutOfApp",
+        "startAppConversation",
+        "startFromApp",
+        "streamAppEvents",
+        "transcribeInApp",
+        "uploadToApp",
+    }
+)
+
+
+def _opens_to_an_app(request: HTTPConnection) -> bool:
+    """Whether the route the router matched is one of `APP_OPERATIONS`. A socket has no operation: never."""
+    return getattr(request.scope.get("route"), "operation_id", None) in APP_OPERATIONS
+
+
+def app_session_refusal() -> ApiError:
+    """The 403 an app's session meets outside its routes, with its `code`."""
+    return ApiError(
+        403,
+        "Forbidden",
+        "a session of an app opens that app's routes and nothing else",
+        extra={"code": APP_SESSION},
+    )
+
+
+async def _app_principal(
+    request: HTTPConnection, session: AsyncSession, settings: Settings, value: dict[str, Any] | None
+) -> Principal:
+    """The principal of an app's session: the person, and no role anywhere (ADR 0392 §4).
+
+    No membership is read, no group, no space. No identity provider vouches for these people, so neither its
+    recheck (ADR 0321) nor the extensions' session validations run (`_validate_session`): the person's account
+    and the session's row say whether it holds. The session then sees no organisation at all, until
+    `app_sessions.AppCtx` names the installation's."""
+    sid = value.get("sid") if value else None
+    if value is None or not isinstance(sid, str):
+        raise unauthorized("unknown or expired app session: sign in again")
+    user = await session.get(User, str(value.get("sub", "")))
+    if user is None:
+        raise unauthorized("expired session")
+    row = await check_app_session(session, user, sid, request, settings)
+    signed_in = value.get("iat")
+    principal = Principal(
+        user_id=user.id,
+        email=user.email,
+        display_name=user.display_name,
+        kind="machine" if user.is_service else "user",
+        session_id=row.id,
+        credential=APP_CREDENTIAL,
+        authenticated_at=int(signed_in) if isinstance(signed_in, int | float) else None,
+    )
+    # The session's row is written while its person is named (`user_sessions` is its owner's).
+    await name_the_user(session, user.id)
+    await session.flush()
+    await limit_to_organisations(session, [])
+    return principal
 
 
 async def _frame_principal(

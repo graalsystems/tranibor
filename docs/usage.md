@@ -5096,8 +5096,10 @@ curl -s -H "Authorization: Bearer $TRANIBOR_TOKEN" "$TRANIBOR_URL/api/v1/orgs/ac
   created, launched or replayed, a code session. Reading, approving, deciding and signing in do not count, nor do
   service accounts, schedules, triggers and automations. Each person counts once.
 - **By door** says through what: `console`, `embed` (an assistant embedded in another site), `cli`, `editor`,
-  `code_session`, `api` (a personal token) and `mcp`. A person who used two is in both, so the doors do not add up to
-  the total. A message written in a chat channel is not counted: the platform does not know who wrote it.
+  `code_session`, `api` (a personal token), `mcp` and `app` (an app a partner ships). A person who used two is in both,
+  so the doors do not add up to the total. The people of apps are the partner's customers: they are shown at their door
+  and are not among the active people, unless they were also active by another one. A message written in a chat channel
+  is not counted: the platform does not know who wrote it.
 - **By department** names only the departments of five active people or more. The others are one `other` line, which
   is withheld (`other_withheld`) when it is itself under five.
 - **`peak_agents`** is the most agents that held a runner slot at the same instant, and `peak_agents_at` when it was
