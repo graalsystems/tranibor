@@ -70,7 +70,7 @@ from tranibor_adapters.plugin_servers import (
 from tranibor_adapters.registry import FAKE_SCENE_FIELD, fakes_enabled
 from tranibor_contracts import wire
 from tranibor_contracts.wire import header
-from tranibor_core.egress import host_port_of
+from tranibor_core.egress import MAIL_PORTS, host_port_of, mail_host_port_of
 from tranibor_core.plugins import Plugin, configuration_variables
 from tranibor_core.redaction import remember_secret
 
@@ -742,15 +742,38 @@ def _env_value(value: Any) -> str:
     return str(value)
 
 
-def egress_of(server: dict[str, Any], config: dict[str, Any]) -> tuple[tuple[str, int], ...]:
-    """The (host, port) the server may reach: the hosts of its `from_fields`, or its fixed `hosts`."""
+def _egress_read(
+    server: dict[str, Any], config: dict[str, Any]
+) -> tuple[tuple[tuple[str, int], ...], list[tuple[str, str]]]:
+    """What the configuration opens, and what it asks that stays closed: `(field, why)`, never the value,
+    which may hold a password."""
     egress = server.get("egress") or {}
     found: set[tuple[str, int]] = {(str(h).lower(), 443) for h in egress.get("hosts") or []}
+    refused: list[tuple[str, str]] = []
     for field in egress.get("from_fields") or []:
         hp = host_port_of(config.get(field))
-        if hp is not None:
+        if hp is None:
+            continue
+        if hp[1] in MAIL_PORTS:
+            refused.append(
+                (str(field), f"port {hp[1]} is a mail port, which this field does not open (ADR 0395)")
+            )
+        else:
             found.add(hp)
-    return tuple(sorted(found))
+    for field in egress.get("mail_fields") or []:
+        if config.get(field) in (None, ""):
+            continue
+        try:
+            found.add(mail_host_port_of(config[field]))
+        except ValueError as bad:
+            refused.append((str(field), str(bad)))
+    return tuple(sorted(found)), refused
+
+
+def egress_of(server: dict[str, Any], config: dict[str, Any]) -> tuple[tuple[str, int], ...]:
+    """The (host, port) the server may reach: the hosts of its `from_fields` (never on a mail port) and of
+    its `mail_fields` (on a mail port only), or its fixed `hosts`."""
+    return _egress_read(server, config)[0]
 
 
 def _where(path: Any) -> str:
@@ -832,17 +855,25 @@ def configuration_problems(server: dict[str, Any], config: dict[str, Any], *, pa
 
 
 async def check_egress(session: AsyncSession, instance: OrgConnector, config: dict[str, Any]) -> None:
-    """At configuration: every host the server would reach passes the organisation's network bounds
-    (ADR 0070): a deny wins, an allowed set bounds it; and none resolves to an address that is closed
-    (ADR 0096 §8) unless the deployment lists its range for the organisation (ADR 0224 §6a)."""
+    """At configuration: every address is one the server's rule can open (422 otherwise); every host passes
+    the organisation's network bounds (ADR 0070): a deny wins, an allowed set bounds it; and none resolves
+    to an address that is closed (ADR 0096 §8) unless the deployment lists its range for the organisation
+    (ADR 0224 §6a)."""
     from .platform_network import check_platform_host
     from .private_egress import check_hosts
 
     server = instance.plugin_server or {}
-    hosts = egress_of(server, config)
+    hosts, refused = _egress_read(server, config)
+    if refused:
+        raise unprocessable(
+            f"server `{instance.name}`: " + "; ".join(f"{field}: {why}" for field, why in refused),
+            [{"loc": ["body", "config"], "msg": f"{field}: {why}"} for field, why in refused],
+        )
     for host, port in hosts:
+        # A mail host is judged like an HTTPS one; an IPv6 literal needs its brackets to be read as one.
+        address = f"[{host}]" if ":" in host else host
         await check_platform_host(
-            session, instance.org_id, f"https://{host}:{port}", f"server `{instance.name}`"
+            session, instance.org_id, f"https://{address}:{port}", f"server `{instance.name}`"
         )
     # What a host resolves to: a private range the deployment lists for the organisation is admitted
     # (ADR 0224 §6a); any other private, link-local or metadata address is refused.
@@ -928,7 +959,9 @@ async def reconcile(session: AsyncSession, instance: OrgConnector, settings: Set
     )
     from .private_egress import admitted_targets
 
-    hosts = egress_of(server, resolved)
+    hosts, refused = _egress_read(server, resolved)
+    # A value stored before its field was held to this form (an upgrade): the server waits for a new one.
+    problems += [f"{field}: {why}" for field, why in refused]
     d = ServerDeployment(
         name=str(server["object"]),
         namespace=settings.plugin_servers_namespace,

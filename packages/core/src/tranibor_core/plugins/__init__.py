@@ -260,9 +260,20 @@ def _check_server(path: Path, ref: str, problems: list[str]) -> dict[str, Any] |
                     f"{ref}: `{tool}` is a {expected} of the tracker profile, declared `{access[tool]}`"
                 )
     declared = set((doc.get("config_schema") or {}).get("properties") or {})
-    for name in (doc.get("egress") or {}).get("from_fields") or []:
+    egress = doc.get("egress") or {}
+    for name in [*(egress.get("from_fields") or []), *(egress.get("mail_fields") or [])]:
         if name not in declared:
-            problems.append(f"{ref}: egress field `{name}` is not in config_schema")
+            problems.append(
+                f"{ref}: egress field `{name}` is not in config_schema: "
+                "declare it in `config_schema.properties`"
+            )
+    reads = {str(op["name"]) for op in doc["operations"] if op["access"] == "read"}
+    for key, name in (doc.get("messages") or {}).items():
+        if name not in reads:
+            problems.append(
+                f"{ref}: `messages.{key}` names `{name}`: name an operation of this server declared "
+                "with `access: read`"
+            )
     _check_member_secrets(doc, ref, problems)
     _check_fake(doc, ref, problems)
     return doc

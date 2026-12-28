@@ -116,7 +116,8 @@ contents:
     other operation keep 30 s, and the console shows the value beside the operation. A tool script's call
     is still bounded by its bridge (60 s);
   - operation names are unique;
-  - an egress `from_fields` entry is a field of `config_schema`;
+  - an egress `from_fields` or `mail_fields` entry is a field of `config_schema`;
+  - each of the three operations of `messages` is a declared operation with `access: read`;
   - a server that `implements: [tracker]` declares every tool of the
     [tracker profile](#the-tracker-profile), each with the profile's access;
   - a server's `fake` ([On its fake](#on-its-fake-for-the-eval-matrix)) switches it with variables
@@ -1431,6 +1432,26 @@ each is checked against the organisation's network bounds when it is typed (a de
 the server's NetworkPolicy lets through DNS and public addresses on those hosts' ports (never the
 cluster's, the node's or the metadata endpoint's addresses). Kubernetes cannot name a host: with
 `plugins.servers.egress: cilium` a `CiliumNetworkPolicy` narrows egress to those exact names.
+
+**Mail servers** ([ADR 0395](adr/0395-a-mailbox-is-a-connector-of-one-project-and-an-effect-can-carry-a-file.md)).
+A field listed in `egress.mail_fields` holds `imaps://host[:993]`, `smtps://host[:465]` or
+`smtp://host:587`, in lower case (an international name in its `xn--` form), with no user, password or
+path: anything else is a 422 that does not repeat the value, and a value stored before the field was a mail
+field leaves the server `unconfigured`. These three ports are the only ones a mail field opens, port 25
+stays closed, and a field of `from_fields` whose URL names 25, 465, 587 or 993 is refused. A mail host
+passes the same checks as an HTTPS host: the organisation's network bounds and the private-address check
+below. Both forms of the policy open the **union** of the server's ports to **all** its hosts (a server
+with `from_fields` and `mail_fields` may reach each of its hosts on 443 and on its mail ports), and the
+plain Kubernetes form, which cannot name a host, opens those ports to **every public address**.
+
+What the platform guarantees about a host's address, for mail as for HTTPS: a name is resolved when it is
+typed, and one address among several that is private, link-local or of a metadata endpoint refuses it
+(an IPv4-mapped IPv6 address counts as the IPv4 one), unless the deployment lists its range (below). A
+name may answer otherwise later. The plain Kubernetes rule still excepts the private IPv4 ranges when the
+connection is made, and opens no IPv6 to the public; a Cilium `toFQDNs` rule follows the name, wherever it
+then points. So the server itself must connect over TLS and verify the certificate against the configured
+name before it sends a credential, and on `smtp://host:587`, which starts in clear, refuse to go on
+without `STARTTLS`: a network rule cannot check either.
 
 A deployment may let the servers reach a named private range (a controller on the customer's LAN;
 [ADR 0224](adr/0224-a-plugin-server-implements-a-profile-a-plugin-declares-and-runs-as-named-instances.md) §6a):
