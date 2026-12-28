@@ -11,7 +11,6 @@ The interpreter's side, which way into a step leaves a permit behind, is in
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Iterator
 from typing import Any
 
 import pytest
@@ -26,9 +25,9 @@ from .kits.connected_accounts import (  # noqa: F401 - fixtures imported for the
     provider,
     sealed_store,
 )
+from .kits.directory_actions import ORG, _directory, _play, _policy, graph  # noqa: F401 - fixture
 from .kits.user_exchange import source  # noqa: F401 - fixture
 
-ORG = "/api/v1/orgs/northwind"
 DECIDER = "po@northwind.dev"
 ARGUMENTS = {"upn": "{{ params.upn }}", "display_name": "{{ params.name }}"}
 CALL = {"connector": "entra-acme", "operation": "create_user", "arguments": ARGUMENTS}
@@ -71,31 +70,6 @@ FLOW: dict[str, Any] = {
     ],
 }
 WHY = "No person decided right before this step"
-
-
-@pytest.fixture
-def graph(monkeypatch: pytest.MonkeyPatch) -> Iterator[Any]:
-    import tranibor_adapters
-    from tranibor_adapters.fakes.entra import FakeEntra
-
-    fake = FakeEntra()
-    monkeypatch.setattr(tranibor_adapters, "FAKE_ENTRA", fake)
-    monkeypatch.setenv("CONNECTOR_ENTRA_CLIENT_SECRET", "connector-secret")
-    yield fake
-
-
-async def _directory(client: AsyncClient) -> None:
-    body = {"name": "entra-acme", "type": "entra", "config": {"tenant_id": "acme", "client_id": "tranibor"},
-            "secret_refs": {"client_secret": "env:CONNECTOR_ENTRA_CLIENT_SECRET"}}  # fmt: skip
-    created = await client.post(f"{ORG}/connectors", json=body)
-    assert created.status_code == 201, created.text
-
-
-async def _policy(client: AsyncClient, policy: str, **more: Any) -> None:
-    changed = await client.patch(
-        f"{ORG}/connectors/entra-acme/operations/create_user", json={"policy": policy, **more}
-    )
-    assert changed.status_code == 200, changed.text
 
 
 async def _scene(client: AsyncClient, pid: str, policy: str = "after_person") -> tuple[str, str]:
@@ -166,22 +140,6 @@ async def _propose(
         )
         return {"id": action.id, "status": action.status, "decisions": action.decisions,
                 "justification": action.justification}  # fmt: skip
-
-
-async def _play(action_id: str) -> None:
-    """The call as the `ActionWorkflow` delivers it."""
-    from tranibor_api.db.models import Action, Project
-    from tranibor_api.db.session import session_scope
-    from tranibor_api.effects import EffectContext, effect, render
-
-    async with session_scope() as session:
-        action = await session.get(Action, action_id)
-        assert action is not None
-        project = await session.get(Project, action.project_id)
-        assert project is not None
-        spec = action.effects[0]
-        ctx = EffectContext(session, action, project, spec=spec)
-        await effect("connector.call")(ctx, render(spec["with"], {"params": action.params, "effects": []}))
 
 
 async def _refused_at_delivery(action_id: str, said: str) -> None:

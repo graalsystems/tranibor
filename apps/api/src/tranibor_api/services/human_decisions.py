@@ -10,6 +10,7 @@ stands for it on the caller's door). A route that skips one lets a reader, or a 
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any, Literal
 
 from fastapi import status
@@ -75,13 +76,15 @@ async def decide(  # noqa: PLR0913 — who decides, on what, and the two things 
     settings: Settings,
     channel: Channel = "web",
     answers_for: frozenset[str] | None = None,
+    audit_extra: Mapping[str, Any] | None = None,
 ) -> HumanRequest:
     """Record the decision, pass it to the workflow, and close the human request, which is returned.
 
     The caller has made the three checks (see the module): this function makes none of them. `answers_for`
     `None` is the step's own rule (`step_verdict`); a set stands for the person's groups (ADR 0392 point 6),
     entries as a manifest writes them (`owner`, `{project}-owner`): no override, no sole member, and a step
-    addressed to nobody is refused. `settings` is the door's: no rule below reads it yet."""
+    addressed to nobody is refused. `settings` is the door's: no rule below reads it yet. `audit_extra` is
+    what the door adds to the `workitem.decision` row (an app: who drew the screen)."""
     workflow = workflow_model(await work_item_workflow(session, item))
     request_row = await _request_to_decide(session, item, workflow, body.request_id)
     assignee, met_alone = await _who_answers(
@@ -225,6 +228,7 @@ async def decide(  # noqa: PLR0913 — who decides, on what, and the two things 
         ),
         **imported,
         **decided_alone(met_alone),
+        **(audit_extra or {}),
     )
     return request_row
 
