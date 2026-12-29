@@ -1133,11 +1133,29 @@ class ArgumentsOutsideGrant(ArgumentsRefused):
         self.path = path
 
 
+def refuse_a_file(tool: BrokerTool, arguments: dict[str, Any]) -> None:
+    """A file of a work item is attached by a workflow's action, which a person approves (ADR 0395 point 5):
+    an agent that calls such an operation itself gives nothing under that argument."""
+    from ..effects import EffectRefused
+    from .action_outputs import file_arguments
+
+    try:
+        declared = file_arguments(tool.operation.input_schema)
+    except EffectRefused as refused:
+        raise ArgumentsRefused(f"{tool.name}: {refused}") from refused
+    if given := sorted(set(declared) & set(arguments)):
+        raise ArgumentsRefused(
+            f"`{given[0]}` of {tool.name} takes a file of a work item: an agent cannot attach one in this "
+            "version, a workflow's action does"
+        )
+
+
 def check_arguments(tool: BrokerTool, arguments: dict[str, Any]) -> None:
     """The announced schema is applied BEFORE the call: a paying provider does not receive a
     malformed call, and the registry does not count it. Then each level's constraint (S60-06): a call
     the schema accepts may still leave what the agent, the organisation or the project grants. The connector's
     confirm argument is the platform's (ADR 0290): checked as the platform will send it, false."""
+    refuse_a_file(tool, arguments)
     confirms = two_step_argument(tool)
     if confirms is not None:
         arguments = {**arguments, confirms: False}
@@ -1414,6 +1432,10 @@ async def _call(
     _MEMBER_FIELDS_SENT.set(())
     _IDENTITY_USED.set(None)
     _WHOLE_RESULT.set(None)
+    try:
+        refuse_a_file(tool, arguments)  # whatever door the call came by
+    except ArgumentsRefused as refused:
+        return 400, {"error": str(refused), "type": "invalid_arguments"}
     # ADR 0105, ADR 0149: how the connector is reached is decided first; a refusal of the route (the
     # gateway's, an outpost's) leaves nothing behind.
     try:

@@ -63,13 +63,22 @@ async def _still_there(session: AsyncSession, item: WorkItem, decision: Mapping[
 
 
 async def take(
-    session: AsyncSession, item: WorkItem, request_id: str, transition: str, action_id: str
+    session: AsyncSession,
+    item: WorkItem,
+    request_id: str,
+    transition: str,
+    action_id: str,
+    *,
+    files: Mapping[str, int] | None = None,
 ) -> Permit | None:
     """The permit of request `request_id` for the action `action_id` of the transition `transition`, spent
     on it; `None` unless everything holds: a request of this work item, approved by a person in their own
     session; the transition they took is a human one of the work item's workflow and arrives where
     `transition` leaves from; what they decided is unchanged; no other action has spent it. The same action
-    asks again when its activity is replayed."""
+    asks again when its activity is replayed.
+
+    `files`: the version of each output the action carries (ADR 0395). Each is one the decision names, at
+    that version: a file they were not asked about, or another version of it, needs an approval."""
     request = (
         await session.execute(
             select(HumanRequest)
@@ -100,6 +109,9 @@ async def take(
     if step is None or leaving is None or not isinstance(workflow.actor_of(step), HumanActor):
         return None
     if step.to != leaving.from_ or not await _still_there(session, item, decision):
+        return None
+    named = dict(decision.get("outputs") or {})
+    if any(named.get(name) != version for name, version in (files or {}).items()):
         return None
     spent = await session.execute(
         update(HumanRequest)

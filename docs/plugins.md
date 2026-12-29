@@ -1203,6 +1203,15 @@ approval) runs each of its servers and governs it:
   upper case (`base_url` → `BASE_URL`). A list of scalars is joined with commas, an object is JSON.
   `TRANIBOR_*` names are the platform's.
 
+### An argument that is a file
+
+An argument typed `{ type: object, format: artifact }` in an operation's `input_schema`, or a list of such, takes
+a file of the work item (ADR 0395). Only a top-level argument does. The server receives
+`{ name, media_type, content_base64 }`; the name holds letters, digits, `.`, `_` and `-` only. A call carries at
+most 20 MiB of files. The platform keeps only short values of the answer to such a call (an identifier, a date),
+and none of the words of an error, since either could repeat the file. [How a workflow names the
+file](site/reference/workflow-yaml.md#send-a-file-a-step-produced).
+
 ### When the server cannot tell whether it wrote
 
 A write whose outcome the server does not know (the connection to the provider dropped after the request

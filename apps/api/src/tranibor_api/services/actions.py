@@ -43,7 +43,7 @@ from ..schemas.actions import ActionCreate, ActionDto, ActionEffectDto, ActionSe
 from . import decision_permits
 from .action_gate import target, why_open
 from .action_identity import called_as_the_approver, refuse_without_an_account
-from .action_outputs import outputs_for
+from .action_outputs import outputs_for, resolve_files, versions_attached
 from .action_sends import cites_a_result
 from .catalogue_rights import INSTANCE_KEY, connector_named, instance_meant
 from .ended_actions import ended_reason
@@ -99,7 +99,7 @@ async def action_policy(
     person; `allowed`: the organisation's policy is enough. `after_person` is answered for a transition's
     action alone (`by_transition`, which `propose_for_transition` says and nothing else): elsewhere it is
     `approval`."""
-    from ..effects import EffectRefused, effect_policy, is_as_written, render
+    from ..effects import FILES, EffectRefused, effect_policy, is_as_written, render, sent_with
     from .connectors import RANK, outside_a_transition, policy_for_call, why_forbidden
 
     worst, reasons = "allowed", []
@@ -122,7 +122,12 @@ async def action_policy(
                 continue
             connector, operation = named
             try:
-                call = declared if written else render(declared, {"params": params, "effects": []})
+                context = {"params": params, "effects": []}
+                # A resolved file is data: rendered around it, as when the effect is played.
+                call = (
+                    declared if written else sent_with(spec, context) if spec.get(FILES)
+                    else render(declared, context)
+                )  # fmt: skip
             except EffectRefused:
                 call = None
             if call is None or (not written and cites_a_result(declared.get("arguments"))):
@@ -151,6 +156,10 @@ async def action_policy(
                 if policy == "forbidden":
                     cause = await why_forbidden(session, project, connector, operation, chosen=chosen)
             subject = f"{connector}/{operation}"
+            if spec.get(FILES) and policy == "allowed":
+                # A file leaves the platform only when a person has read its name and its digest.
+                policy, why = "approval", None
+                subject += ", which carries a file"
             meant = await instance_meant(session, project, connector, chosen) if as_a_person else None
             if policy in ("allowed", "after_person") and meant is not None and meant.id in as_a_person:
                 # Its server answers a person only: the approver is who the call is made as (ADR 0385).
@@ -229,13 +238,15 @@ async def _naming_the_instance(
     """The effects as they are stored: the key that names an instance is refused where anybody wrote it (422),
     and set by the platform on every `connector.call` and on the one that undoes it: the instance of a tool's
     action, else what the project calls by the written name now. What is approved is then one account."""
-    from ..effects import is_as_written
+    from ..effects import FILES, is_as_written
 
     named: list[dict[str, Any]] = []
     for written in effects:
         spec, undo = dict(written), written.get("compensate")
         if INSTANCE_KEY in spec or (undo and INSTANCE_KEY in undo):
             raise unprocessable(f"`{INSTANCE_KEY}` is the platform's: an effect names its connector")
+        if FILES in spec or (undo and FILES in undo):
+            raise unprocessable(f"`{FILES}` is the platform's: an argument names its file, `{{ artifact }}`")
         if undo:
             spec["compensate"] = dict(undo)
         for call, as_data in ((spec, is_as_written(spec)), (spec.get("compensate"), False)):
@@ -317,6 +328,15 @@ async def propose(  # noqa: PLR0913 - a proposal is these facts, keyword-only pa
             raise unprocessable(str(refused)) from refused
         justification = justified(justification, plan)
     effects = await _naming_the_instance(session, project, effects, body.params, instance)
+    try:
+        proposed = Action(
+            project_id=project.id,
+            work_item_id=body.work_item_id,
+            params=body.params,
+        )
+        effects = await resolve_files(session, proposed, effects)
+    except EffectRefused as refused:
+        raise unprocessable(str(refused)) from refused
     worst, reasons = await action_policy(session, project, effects, body.params)
     if worst == "forbidden":
         raise unprocessable(f"action forbidden in this project: {'; '.join(reasons)}")
@@ -451,13 +471,21 @@ async def propose_for_transition(
         await approved_by_policy(session, project, proposed)
     elif action.approval is None and worst == "after_person":
         permit = None
+        files = versions_attached(proposed.effects)
         if decided_by_request:
-            permit = await decision_permits.take(session, item, decided_by_request, transition, proposed.id)
+            permit = await decision_permits.take(
+                session, item, decided_by_request, transition, proposed.id, files=files
+            )
         if permit is not None:
             await _released_by_decision(session, project, proposed, permit)
         else:
+            why = (
+                f"{NO_DECISION_BEFORE}, on this version of the file it carries"
+                if files
+                else NO_DECISION_BEFORE
+            )
             said = proposed.justification
-            proposed.justification = f"{NO_DECISION_BEFORE}. {said}" if said else NO_DECISION_BEFORE
+            proposed.justification = f"{why}. {said}" if said else why
     return proposed
 
 

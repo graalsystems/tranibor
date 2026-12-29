@@ -440,6 +440,32 @@ action:
   (a recurring work item), is not a text, is longer than 200,000 characters, or when the work item read a
   restricted knowledge base: that content does not leave the platform through an action.
 
+#### Send a file a step produced
+
+An argument that the operation types `{ type: object, format: artifact }`, or as a list of such, takes a file of
+the work item (ADR 0395). The workflow names the output:
+
+```yaml
+action:
+  kind: quote.send
+  title: "Send the quote"
+  effects:
+    - effect: connector.call
+      with: { connector: post, operation: send, arguments: { attachment: { artifact: quote } } }
+```
+
+- When the action is proposed, the platform pins the version and the digest of the file. The approver sees its
+  name, type, size and digest, and opens that version with their own rights. A file changed before the sending
+  is not sent.
+- The name means an output a **step** produced. A file that a caller sent (a person, an application, a mail) is
+  never attached, whatever it is named.
+- A restricted file, a file of another work item, more than 10 MiB a file or 20 MiB a call is refused.
+- A call that carries a file waits for a person, even where the operation is `allowed`. Under `after_person`,
+  the decision releases it only when it named that output, at that version: the deciding step must `publish` it.
+- Only a plugin's server takes a file. A remote MCP server, a server at an outpost, a compensation, an agent's
+  tool and a planned effect are refused.
+- What the server answers to such a call is cut to short values, and what it says in an error is not kept.
+
 #### Deploy with Argo CD
 
 The effect `gitops.sync` deploys applications through a connector of the plugin `gitops-argocd`, without an

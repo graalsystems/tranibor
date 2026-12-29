@@ -11,7 +11,8 @@ in again when each effect runs. The call that leaves may then differ from the ca
   only for the connector and the operation they could read.
 
 What an agent wrote is not a template at all (`effects.AS_WRITTEN`): its call leaves as the grants' limits and
-the approval conditions judged it.
+the approval conditions judged it. A file (`effects.FILES`, ADR 0395) leaves only when a person released the
+action, and only as the reference that action holds.
 """
 
 from __future__ import annotations
@@ -70,10 +71,12 @@ async def refuse_what_nobody_released(
     arguments: dict[str, Any],
     *,
     instance: OrgConnector,
+    files: dict[str, Any] | None = None,
 ) -> None:
     """`EffectRefused` when nobody released THIS call, given as it leaves. `instance`: the one it reaches,
-    whatever else the project calls by that name (ADR 0393)."""
-    from ..effects import EffectRefused
+    whatever else the project calls by that name (ADR 0393). `files`: its file references, by argument."""
+    from ..effects import FILES, EffectRefused
+    from .action_outputs import of_a_call
     from .connectors import policy_for_call
 
     # `after_person` is `approval` here but for the action a person's decision released (ADR 0391 point 7):
@@ -85,6 +88,8 @@ async def refuse_what_nobody_released(
     if policy == "forbidden":
         raise EffectRefused(f"{connector}/{operation} is forbidden to this project, or unknown")
     if releasing_approver(action) is None:
+        if files and policy == "allowed":
+            raise EffectRefused(f"{connector}/{operation} carries a file, and nobody approved it")
         if policy != "allowed":
             matched = f": {why['level']}'s approval condition matches at {why['path']}" if why else ""
             raise EffectRefused(
@@ -100,6 +105,10 @@ async def refuse_what_nobody_released(
     params = action.params or {}
     for declared, written in calls_of(action.effects or []):
         if target(dict(declared.get("with") or {}), params, written=written) != (connector, operation):
+            continue
+        held = (declared.get("with") or {}).get("arguments")
+        approved = of_a_call(held if isinstance(held, dict) else {}, declared.get(FILES) or [])
+        if approved != (files or {}):
             continue
         chosen = chosen_instance(declared, action.origin, action.proposed_by)
         meant = await instance_meant(session, project, connector, chosen)
