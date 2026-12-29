@@ -23,7 +23,7 @@ from ..audit_chain import Link, canonical, timestamp
 #: The first field of every exported event; a new shape gets a new tag, never a new meaning.
 SCHEMA = "choregos.audit.export/1"
 #: The product's name and the version of the CEF header's `Device Version` field.
-CEF_VENDOR, CEF_PRODUCT = "Choregos", "Choregos"
+CEF_VENDOR, CEF_PRODUCT = "Tranibor", "Tranibor"
 
 
 @dataclass(frozen=True)
@@ -37,7 +37,7 @@ class ExportEvent:
     hash: str
     #: The organisation's slug, or `platform`.
     org: str
-    source: str = "choregos"
+    source: str = "tranibor"
     with_canonical: bool = True
 
     @property
@@ -107,7 +107,7 @@ class ExportEvent:
     # CEF --------------------------------------------------------------------------------------------
 
     def as_cef(self, version: str) -> str:
-        """`CEF:0|Choregos|Choregos|<version>|<action>|<action>|3|<extension>`: the header's fields escape
+        """`CEF:0|Tranibor|Tranibor|<version>|<action>|<action>|3|<extension>`: the header's fields escape
         `\\` and `|`, the extension's values `\\`, `=` and line breaks. Severity 3 is "low": an audit entry
         is a record, not an alarm. The chain's fields travel as custom strings and a custom number, labelled,
         and the full event in `msg`."""

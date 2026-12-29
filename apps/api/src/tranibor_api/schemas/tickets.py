@@ -235,10 +235,13 @@ class ChangeSetMemberDto(Dto):
 
 
 class WorkItemBlocker(Dto):
-    """A work item another one waits for (ADR 0308 §1): its key and title, and whether it is closed."""
+    """A work item another one waits for (ADR 0308 §1): its key and title, and whether it is closed. One of
+    another project (ADR 0390 §2) shows a neutral title: the readers of the one that waits may not be its."""
 
     id: str
     tracker_key: str
+    #: The project it is in: the one of the work item that waits, or another of the organisation.
+    project_slug: str
     title: str
     #: Closed (`closed_at` is set), however it ended: done, declined or abandoned.
     closed: bool

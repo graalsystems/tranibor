@@ -505,11 +505,13 @@ function Settings({
   async function save() {
     setError(null);
     setSaved(false);
-    const limits = Object.fromEntries(
-      Object.entries(caps)
+    // A cap this page does not show (`per_task_run_usd`) is kept as it was: the server takes the budget whole.
+    const limits = Object.fromEntries([
+      ...Object.entries(budget).filter(([k]) => !(k in caps)),
+      ...Object.entries(caps)
         .filter(([, v]) => v.trim() !== "")
-        .map(([k, v]) => [k, Number(v)]),
-    );
+        .map(([k, v]) => [k, Number(v)] as const),
+    ]);
     try {
       await assistantsApi.update(org, slug, {
         config,

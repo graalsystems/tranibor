@@ -93,6 +93,7 @@ export const workflow = {
   "workflow.board.restricted": "Restricted",
   "workflow.board.attempt": "{role} · attempt {attempt}",
   "workflow.board.blockedBy": "Blocked by {keys}",
+  "workflow.board.blockerElsewhere": "A work item of the project {project}",
   "workflow.board.startsWhenUnblocked": "It starts when they close.",
   "workflow.board.resumesWhenUnblocked": "It resumes when they close.",
   "workflow.board.readyToStart": "Ready to start",

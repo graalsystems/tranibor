@@ -348,24 +348,21 @@ async def _file_as_duplicate(
     }
 
 
+async def open_rows_of(session: Any, item: Any, *, limit: int, started: bool = False) -> list[Any]:
+    """The project's open work items other than `item`, newest first: every one, or those whose interpreter
+    `started` (their neighbours read it too, ADR 0390)."""
+    query = select(WorkItem).where(
+        WorkItem.project_id == item.project_id, WorkItem.closed_at.is_(None), WorkItem.id != item.id
+    )
+    if started:
+        query = query.where(WorkItem.temporal_wf_id.is_not(None))
+    newest = query.order_by(WorkItem.created_at.desc(), WorkItem.id.desc()).limit(limit)
+    return list((await session.execute(newest)).scalars())
+
+
 async def open_items_of(session: Any, item: Any) -> list[RelatedItem]:
     """The project's open work items other than `item`, newest first, as the triage reads them."""
-    rows = (
-        (
-            await session.execute(
-                select(WorkItem)
-                .where(
-                    WorkItem.project_id == item.project_id,
-                    WorkItem.closed_at.is_(None),
-                    WorkItem.id != item.id,
-                )
-                .order_by(WorkItem.created_at.desc(), WorkItem.id.desc())
-                .limit(OPEN_ITEMS_MAX)
-            )
-        )
-        .scalars()
-        .all()
-    )
+    rows = await open_rows_of(session, item, limit=OPEN_ITEMS_MAX)
     shown = [row for row in rows if not is_marked(row)]
     findings = (
         {

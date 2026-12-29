@@ -72,6 +72,7 @@ import type {
   AgentPromotionRefusal,
   AgentPromotionRequest,
   AgentPromotionRequestList,
+  AgentReadList,
   AgentScopeChange,
   RemoteAgentDiscovery,
   RemoteCredential,
@@ -1427,6 +1428,8 @@ export const api = {
     request<AgentPromotionRequestList>(
       `/orgs/${org}/agent-promotion-requests${status ? `?status=${status}` : ""}`,
     ),
+  agentReads: (org: string, slug: string) =>
+    request<AgentReadList>(`/orgs/${org}/agents/${slug}/reads`),
   acceptAgentPromotion: (org: string, id: string) =>
     request<Agent>(`/orgs/${org}/agent-promotion-requests/${id}/accept`, { method: "POST" }),
   refuseAgentPromotion: (org: string, id: string, body: AgentPromotionRefusal) =>

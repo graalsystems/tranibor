@@ -12,11 +12,11 @@ class Instance(Protocol):
     name: Any
     serves_as: Any
     exclusive_project_id: Any
-    plugin_server: Any
+    implemented_profiles: Any
 
 
 def _implements(instance: Instance, profile: str) -> bool:
-    return profile in ((instance.plugin_server or {}).get("implements") or [])
+    return profile in instance.implemented_profiles
 
 
 def profile_implementers(instances: Iterable[Instance], project_id: str) -> dict[str, list[str]]:
@@ -34,7 +34,7 @@ def profile_implementers(instances: Iterable[Instance], project_id: str) -> dict
     found: dict[str, list[str]] = {}
     for instance in served:
         name = str((instance.exclusive_project_id is not None and instance.serves_as) or instance.name)
-        for profile in (instance.plugin_server or {}).get("implements") or []:
+        for profile in instance.implemented_profiles:
             names = found.setdefault(str(profile), [])
             if name not in names and _implements(meant[name], str(profile)):
                 names.append(name)

@@ -327,5 +327,12 @@
       "POST"
     ],
     "operation_id": "withdrawAgentPromotion"
+  },
+  {
+    "path": "/orgs/{org}/agents/{slug}/reads",
+    "methods": [
+      "GET"
+    ],
+    "operation_id": "listAgentReads"
   }
 ]

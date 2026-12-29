@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_adapters.errors import AdapterError
 from tranibor_contracts import CHANGE_REQUEST, EventType, HumanRequestKind, Workflow, wire
 from tranibor_contracts.open_lists import STORED
-from tranibor_core.domain import PARENT, NewItem
+from tranibor_core.domain import PARENT, TRACKER_FIELD, NewItem
 from tranibor_core.errors import ValidationError as DocumentInvalid
 from tranibor_core.plugins import app_cards
 from tranibor_core.restricted import RESTRICTED_TITLE, WITHHELD, mark
@@ -805,13 +805,14 @@ async def create_work_item(  # noqa: PLR0913 - one creation path, the birth fact
     if birth is None:
         birth = await birth_holder(session, principal, project, request.responsible)
     # What it waits for is checked before anything is filed: a refused reference leaves no issue behind.
-    await resolve_blockers(session, project, request.blocked_by)
+    await resolve_blockers(session, project, request.blocked_by, reader=principal)
     row, adapter = await project_tracker(session, project)
     if in_platform:
         if not key:
             raise unprocessable("a work item held in the platform is born under the key its caller gives")
         adapter = None
     url: str | None = None
+    said: dict[str, Any] | None = None
     if adapter is None:
         # A schedule gives its own key, one per window, so that a second firing finds the first (S38-11).
         key = key or await internal_work_item_key(session, project)
@@ -839,7 +840,7 @@ async def create_work_item(  # noqa: PLR0913 - one creation path, the birth fact
             else request
         )
         by = _filed_by(principal, initiated_by)
-        key, url = await _file_in_tracker(row.type, adapter, by, outward)
+        key, url, said = await _file_in_tracker(row.type, adapter, by, outward)
     item = await new_work_item(
         session,
         project,
@@ -861,6 +862,8 @@ async def create_work_item(  # noqa: PLR0913 - one creation path, the birth fact
             budget_usd=request.budget_usd,
             item_id=item_id,
             outside=outside,
+            # Its first step may start before any webhook: it is born with what the tracker says about it.
+            tracker=said,
         ),
     )
     # Said on the row: without it, the catch-up cannot tell a ticket held on purpose from one nobody saw.
@@ -872,7 +875,7 @@ async def create_work_item(  # noqa: PLR0913 - one creation path, the birth fact
     if birth is not None:
         await record_birth(session, principal, project, item, birth)
     waits_for = (
-        await set_blockers(session, project, item, request.blocked_by, by=principal.email)
+        await set_blockers(session, project, item, request.blocked_by, principal=principal)
         if request.blocked_by
         else []
     )
@@ -969,8 +972,9 @@ def _filed_by(principal: Principal, initiated_by: str | None) -> str:
 
 async def _file_in_tracker(
     tracker_type: str, adapter: Any, by: str, request: WorkItemCreate
-) -> tuple[str, str | None]:
-    """Creates the issue in the external tracker; returns its key and, best effort, its URL."""
+) -> tuple[str, str | None, dict[str, Any] | None]:
+    """Creates the issue in the external tracker; returns its key and, best effort, its URL and what the
+    tracker says about it (`fields.tracker`, S51-04): its labels, which a job of the first step reads."""
     body = f"{request.body or ''}\n\n{ORIGIN_MARKER}Filed from Tranibor by {by}".strip()
     labels = [*dict.fromkeys([*request.labels, FILED_LABEL])]
     try:
@@ -981,10 +985,11 @@ async def _file_in_tracker(
             f"the tracker {tracker_type} refused the issue: {error}. Nothing was created in Tranibor.",
         ) from error
     try:
-        return key, (await adapter.fetch_item(key)).url
+        filed = await adapter.fetch_item(key)
+        return key, filed.url, filed.fields.get(TRACKER_FIELD)
     except Exception as error:
-        structlog.get_logger().warning("issue_url_unavailable", key=key, error=str(error))
-        return key, None
+        structlog.get_logger().warning("filed_issue_unread", key=key, error=str(error))
+        return key, None, None
 
 
 def _via(value: Any) -> TrackerWrite | None:
@@ -1215,7 +1220,12 @@ def _wait_entry(event: Event) -> TimelineEntry:
         "asked": f"{verb} asked while it waits for {', '.join(said.get('blocked_by') or [])}",
         "started": f"started: {blocker} is done",
         "resumed": f"resumed: {blocker} is done",
-        "dropped": f"the {verb} asked will not be made: {blocker} ended {outcome}",
+        "dropped": f"the {verb} asked will not be made: "
+        + (
+            f"{blocker} can no longer be waited for from this project"
+            if said.get("reason") == "out_of_reach"
+            else f"{blocker} ended {outcome}"
+        ),
     }
     details = {
         "asked": f"it will {verb} by itself, as {by}, once they are done",

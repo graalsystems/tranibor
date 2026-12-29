@@ -69,8 +69,12 @@ export function CardStanding({
               <Fragment key={blocker.id}>
                 {index > 0 && ", "}
                 <Link
-                  href={`/p/${slug}/items/${blocker.id}`}
-                  title={blocker.title}
+                  href={`/p/${blocker.project_slug}/items/${blocker.id}`}
+                  title={
+                    blocker.project_slug === slug
+                      ? blocker.title
+                      : t("workflow.board.blockerElsewhere", { project: blocker.project_slug })
+                  }
                   className="font-mono"
                 >
                   {blocker.tracker_key}

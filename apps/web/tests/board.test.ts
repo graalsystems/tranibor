@@ -289,7 +289,7 @@ describe("a column in the project's order (ADR 0308 §4, S96-04)", () => {
 describe("where a ticket stands (ADR 0308 §3, S96-04)", () => {
   const never = (over: Record<string, unknown> = {}) =>
     ({ id: "w", state: "todo", title: "w", tracker_key: "PROJ-20", temporal_wf_id: null, totals: {}, ...over }) as unknown as WorkItemDto;
-  const blocker = (key: string, closed: boolean) => ({ id: key, tracker_key: key, title: key, closed });
+  const blocker = (key: string, closed: boolean) => ({ id: key, tracker_key: key, project_slug: "p", title: key, closed });
 
   it("names only the blockers still open", () => {
     const item = never({ blocked_by: [blocker("PROJ-12", false), blocker("PROJ-13", true), blocker("PROJ-15", false)] });

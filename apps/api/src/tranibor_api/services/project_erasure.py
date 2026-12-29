@@ -68,6 +68,7 @@ from .plugin_servers import remove_connector
 from .run_audit import summarise_before_erasure
 from .spaces import capabilities
 from .task_erasure import erase_work_item_artifacts
+from .work_item_dependencies import detach_from_other_projects
 
 log = structlog.get_logger(__name__)
 
@@ -252,6 +253,7 @@ async def erase_project(
     if project.status != "archived":
         raise conflict(f"`{project.slug}` is {project.status}: archive it first, then erase it")
 
+    await detach_from_other_projects(session, project)  # what waits for it elsewhere (ADR 0390 §2)
     await stop_what_runs(session, project)
     items = list(
         (await session.execute(select(WorkItem.id).where(WorkItem.project_id == project.id))).scalars()

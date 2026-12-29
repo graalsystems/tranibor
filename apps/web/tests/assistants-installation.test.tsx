@@ -764,6 +764,23 @@ describe("one installation, for its owners", () => {
     expect(await screen.findByText("Saved.")).toBeInTheDocument();
   });
 
+  it("keeps a cap the page does not show when it saves the budgets", async () => {
+    const budget = { per_user_month_usd: 20, per_conversation_usd: 2, per_task_run_usd: 0.5 };
+    mocks.installation.mockResolvedValue(installed({ policy_overrides: { budget } }));
+    mocks.update.mockResolvedValue(installed());
+    wrap(<InstallationDetail slug="invest" />);
+    fireEvent.change(await screen.findByLabelText("Per conversation (USD)"), { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save settings" }));
+    await waitFor(() =>
+      expect(mocks.update).toHaveBeenCalledWith(
+        "northwind",
+        "invest",
+        // The cap the person emptied goes; the one they never saw stays.
+        expect.objectContaining({ policy_overrides: { budget: { per_user_month_usd: 20, per_task_run_usd: 0.5 } } }),
+      ),
+    );
+  });
+
   it.each([
     ["on", {}, true],
     ["off", { cheaper_model_near_cap: true }, false],

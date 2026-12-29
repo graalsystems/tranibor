@@ -81,6 +81,7 @@ from ..services.project_creation import create_project_as
 from ..services.project_erasure import erase_project
 from ..services.projects import config_revision
 from ..services.spaces import ensure_for_membership, listed
+from ..services.work_item_dependencies import detach_from_other_projects
 from ..temporal import (
     former_provisioning_id,
     get_temporal,
@@ -623,6 +624,8 @@ async def update_project(ctx: ProjectCtx, body: ProjectUpdate, session: Db) -> P
                 extra={"code": "no_role_of_your_own"},
             )
         ctx.project.confidential = body.confidential
+        if body.confidential:
+            await detach_from_other_projects(session, ctx.project)  # its keys leave them (ADR 0390 §2)
     notes_changed = False
     if "assistant_notes" in body.model_fields_set:
         # Whoever may edit the project's settings (the gate above) may write them: nobody else. A blank

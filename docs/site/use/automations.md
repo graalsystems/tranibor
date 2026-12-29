@@ -69,7 +69,18 @@ To run it on a schedule:
    to follow your changes, or one revision to stay on it.
 3. Press **Set the schedule**.
 
-To change it, press **Save the schedule**. To stop it, press **Remove the schedule**.
+To change it, press **Save the schedule**.
+
+### Pause it, or remove its schedule
+
+- **To pause it and keep its schedule**, open **My space**, then **Runs in my name**, and press **Pause** on its
+  row. Nothing starts until you press **Resume**, in the same place. A run missed in between is not made up. While
+  it is paused, the retention period of your organisation can delete its discussion, and the automation could then
+  not run any more. See [What runs in your name](my-space.md#what-runs-in-your-name).
+- **To remove the schedule**, press **Remove the schedule** on the artifact's page. The artifact and its versions
+  stay, and you can still press **Run it now**.
+
+### What a scheduled run may do
 
 A scheduled run acts as you, with your rights at that moment. It reads the files of the discussion as they are then.
 So do not delete the discussion: the automation could not run any more. While the schedule is on, the discussion is

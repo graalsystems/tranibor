@@ -826,7 +826,7 @@ class Settings(BaseSettings):
     #: `Splunk` for HEC, `ApiKey` for Elastic; an empty scheme sends the bare token (`X-Api-Key: <token>`).
     audit_export_header: str = "Authorization"
     audit_export_scheme: str = "Bearer"
-    #: Splunk's `index` or Elastic's index (empty: the receiver's default, `choregos-audit` for Elastic).
+    #: Splunk's `index` or Elastic's index (empty: the receiver's default, `tranibor-audit` for Elastic).
     audit_export_index: str = ""
     #: A PEM bundle that signs the receiver's certificate, when it is not in the system's roots.
     audit_export_ca_file: str = ""
@@ -840,7 +840,7 @@ class Settings(BaseSettings):
     #: without re-rendering the payload (a number does not survive every language's floating point).
     audit_export_canonical: bool = True
     #: A label for the deployment, put on every event (`source`).
-    audit_export_source: str = "choregos"
+    audit_export_source: str = "tranibor"
     audit_export_interval_s: float = 10.0
     audit_export_batch: int = 500
     #: Data retention (ADR 0358): days each kind of data is kept, 0 (the default) keeps it for ever. The
