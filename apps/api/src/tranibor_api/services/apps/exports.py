@@ -130,6 +130,7 @@ NOT_EXPORTED: Final[Mapping[str, str]] = {
     "app_uploads": "files sent and not yet taken: one that was taken is in documents/",
     "app_rollouts": _MACHINERY,
     "audit_log": "the journal of the platform, sealed entry to entry: the README says it",
+    "audit_chain_heads": "the head of the organisation's journal, a hash and a number: nothing of a customer",
     "budget_alerts": "costs: the partner's",
     "chat_events": _PASSING,
     "connected_accounts": _SECRET,

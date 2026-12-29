@@ -54,10 +54,10 @@ export const appsShell: Record<keyof typeof english, string> = {
   "appsShell.notifyNone": "Les notifications ne sont pas disponibles ici.", // lang: fr-ok
   "appsShell.whoSees": "Qui peut voir mes données", // lang: fr-ok
   "appsShell.whoSeesText": "{partner} fait fonctionner cette application. Ces personnes peuvent voir ce qu'elle contient sur vous :", // lang: fr-ok
-  "appsShell.noName": "Une personne sans nom",
-  "appsShell.others": "Les autres personnes de cette application",
-  "appsShell.until": "jusqu’au {date}",
-  "appsShell.askCopy": "Pour obtenir une copie de vos données, demandez-la à {partner}.",
+  "appsShell.noName": "Une personne sans nom", // lang: fr-ok
+  "appsShell.others": "Les autres personnes de cette application", // lang: fr-ok
+  "appsShell.until": "jusqu’au {date}", // lang: fr-ok
+  "appsShell.askCopy": "Pour obtenir une copie de vos données, demandez-la à {partner}.", // lang: fr-ok
   "appsShell.signOut": "Se déconnecter", // lang: fr-ok
   "appsShell.installTitle": "Ajoutez cette application à votre écran d'accueil", // lang: fr-ok
   "appsShell.installShare": "1. Touchez Partager, le carré avec une flèche.", // lang: fr-ok

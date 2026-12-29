@@ -814,4 +814,5 @@ async def test_a_screen_of_five_blocks_costs_a_bounded_number_of_queries(client:
         await _item(scene, fields={"name": "A"})
     many = await cost()
     assert many == one, f"{one} queries for one card of each, {many} for thirteen"
-    assert many <= 40, many
+    # One more since S112-47: the read that says the person already came this month.
+    assert many <= 41, many

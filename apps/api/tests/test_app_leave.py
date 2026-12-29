@@ -302,6 +302,16 @@ async def _with_settings(scene: Scene, mark: str) -> None:
 # ───────────────────────────── the export ─────────────────────────────
 
 
+def _walled(walls: Any) -> set[str]:
+    """The tables that hold a customer's rows. `read` is the organisation's own, which a walled session reads
+    and never writes, and the head of its journal moves by a trigger: both stay when a customer goes."""
+    return {
+        name
+        for name, wall in walls.items()
+        if wall.verdict not in ("none", "read") and name != "audit_chain_heads"
+    }
+
+
 def _of_a_customer() -> set[str]:
     """Every table that can hold something of a project or of an installation, from the models."""
     from tranibor_api.db.base import Base
@@ -311,7 +321,7 @@ def _of_a_customer() -> set[str]:
     found = {
         name for name, table in tables.items() if {"project_id", "installation_id"} & set(table.c.keys())
     }
-    found |= {name for name, wall in WALLS.items() if wall.verdict != "none"}
+    found |= _walled(WALLS)
     reached = {"projects", "app_installations"}
     while True:
         more = {
@@ -914,7 +924,7 @@ async def test_an_erasure_leaves_no_row_of_any_walled_table(
     from tranibor_api.db.session import name_the_outpost, session_scope
 
     async with session_scope(orgs="*") as session:
-        world = await seed(session, {name for name, wall in WALLS.items() if wall.verdict != "none"})
+        world = await seed(session, _walled(WALLS))
         project = await session.get(Project, world.project["mine"])
         assert project is not None
         project.status = "archived"
