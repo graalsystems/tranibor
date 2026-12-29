@@ -7917,6 +7917,20 @@ export type ActionPreview = {
   recipe?: RecipeView | null;
   /** The make proposal this one replaced, still undecided when this one was proposed (S63-153). */
   replaces?: ReplacedProposal | null;
+  /** What a write does to a list, as its source tells it on its card (S63-186); absent otherwise. */
+  groups?: Array<ActionGroup>;
+  /** Beside a source's own card: the operation and the arguments it is sent with (S63-186); absent otherwise. */
+  details?: Array<ActionLine>;
+};
+
+/** Things a write does the same to, under what it does to them (S63-186). */
+export type ActionGroup = {
+  title: string;
+  /** `title` by language, as the source gave it. */
+  title_i18n?: {
+    [key: string]: string;
+  };
+  items: Array<string>;
 };
 
 /** What a proposed make would do (S63-153): two proposals of the same make may share their title and their question, and differ here. */
@@ -7974,6 +7988,14 @@ export type ActionLine = {
   };
   /** The value as a phrase when the server wrote it; null when it is the person's or the model's own words (S63-95). */
   value_phrase?: Phrase | null;
+  /** `label` by language, on a card its source made (S63-186); the console picks the person's language, else `label`. */
+  label_i18n?: {
+    [key: string]: string;
+  };
+  /** `value` by language, on a card its source made (S63-186); the console picks the person's language, else `value`. */
+  value_i18n?: {
+    [key: string]: string;
+  };
 };
 
 export type ActionForm = {

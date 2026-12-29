@@ -29,6 +29,8 @@ Pure functions of the stored row: no query, no write. The kinds are the eight th
   delivered, the starter, the requirements;
 - `write` of a connector's operation, with the source's own preview when it serves one (`diff`); one of a
   connector opened to Ask (`target.source`, S63-121) also warns when it cannot be undone or reaches outside.
+  When that preview holds a `card` (S63-186, `source_card`), the card is the source's own and the arguments
+  are its details.
 """
 
 from __future__ import annotations
@@ -52,6 +54,7 @@ from ..schemas.conversation_actions import (
     ScriptChange,
 )
 from .conversation_web import MARKED_SUMMARY
+from .source_card import CARD, SourceCard, card_of
 
 PLATFORM_NEED: Final = "tranibor"
 WORK_ITEM: Final = "create_work_item"
@@ -110,6 +113,7 @@ PHRASES: Final = (
     "label.copy_into",
     "label.to_adjust",
     "label.would_change",
+    "label.operation",
     "label.why_an_application",
     "label.starter",
     "label.repository",
@@ -618,10 +622,36 @@ def _script_change(target: dict[str, Any]) -> ScriptChange | None:
     )
 
 
+def _source_title(card: SourceCard) -> Phrase:
+    """The source's title as a phrase, so that a pending line and a receipt say it too."""
+    translated = {lang: {"title": text} for lang, text in card.title_i18n.items()}
+    return Phrase(key="title.write.other", params={"title": card.title}, i18n=translated)
+
+
 def _write(action: ConversationAction) -> ActionPreview:
-    """A connector's write: the arguments as lines, then what the source says it would change."""
+    """A connector's write: the card its source made, else the arguments as lines, then what the source says
+    it would change."""
     diff = dict(action.diff or {})
-    shown: list[ActionLine] = [_line("where", "Where", humanise(action.need))]
+    where = _line("where", "Where", humanise(action.need))
+    card = card_of(diff)
+    if card is not None:
+        warnings, phrases = _write_warnings(action)
+        return ActionPreview(
+            title=card.title,
+            title_i18n=card.title_i18n,
+            title_phrase=_source_title(card),
+            lines=[where, *card.lines],
+            groups=card.groups,
+            details=[
+                _line("operation", "Operation", action.operation),
+                *_lines(dict(action.arguments or {}), limit=LINES_MAX),
+            ],
+            warnings=warnings,
+            warning_phrases=phrases,
+        )
+    if len(diff) > 1:
+        diff.pop(CARD, None)  # not a whole card: the fields beside it say the same
+    shown: list[ActionLine] = [where]
     shown += _lines(dict(action.arguments or {}), limit=LINES_MAX)
     if isinstance(diff.get("text"), str) and diff["text"].strip():
         shown.append(_line("what_would_change", "What would change", _clip(diff["text"].strip())))
@@ -635,6 +665,19 @@ def _write(action: ConversationAction) -> ActionPreview:
             )
             for line in _lines(diff, limit=LINES_MAX)
         ]
+    warnings, phrases = _write_warnings(action)
+    title, title_phrase = _title_of_write(action.operation)
+    return ActionPreview(
+        title=title,
+        title_phrase=title_phrase,
+        lines=shown[:LINES_MAX],
+        warnings=warnings,
+        warning_phrases=phrases,
+    )
+
+
+def _write_warnings(action: ConversationAction) -> tuple[list[str], list[Phrase]]:
+    """What the platform says of a write whatever its source says: who approves it, and its effects."""
     governed = action.status == "governed"
     warnings = ["A person with the right approves it in the console before it runs."] if governed else []
     phrases = [ph("warning.approval_in_console")] if governed else []
@@ -645,14 +688,7 @@ def _write(action: ConversationAction) -> ActionPreview:
     if "external" in effects:
         warnings.append("Reaches people or systems outside the organisation.")
         phrases.append(ph("warning.external"))
-    title, title_phrase = _title_of_write(action.operation)
-    return ActionPreview(
-        title=title,
-        title_phrase=title_phrase,
-        lines=shown[:LINES_MAX],
-        warnings=warnings,
-        warning_phrases=phrases,
-    )
+    return warnings, phrases
 
 
 def _application(action: ConversationAction) -> ActionPreview:
@@ -852,6 +888,13 @@ def receipt_of(action: ConversationAction) -> ActionReceipt | None:
             text=f"Created {key}" if key else "Started",
             href=_item_path(target, result),
             phrase=ph("receipt.created", key=str(key)) if key else ph("receipt.started"),
+        )
+    card = card_of(dict(action.diff or {}))
+    if card is not None:
+        translated_title = {lang: {"operation": text} for lang, text in card.title_i18n.items()}
+        return ActionReceipt(
+            text=f"Done: {card.title}",
+            phrase=Phrase(key="receipt.done", params={"operation": card.title}, i18n=translated_title),
         )
     return ActionReceipt(
         text=f"Done: {humanise(action.operation)}",

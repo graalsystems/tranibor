@@ -1050,6 +1050,7 @@ export const en = {
   "ask.phrase.title.create_project": "Create the project {name}",
   "ask.phrase.title.copy_workflow": "Copy the workflow {workflow} into {project}",
   "ask.phrase.label.would_change": "Would change: {field}",
+  "ask.phrase.label.operation": "Operation",
   "ask.phrase.title.item_action.pause": "Pause {ticket}",
   "ask.phrase.title.item_action.resume": "Resume {ticket}",
   "ask.phrase.title.item_action.rerun_stage": "Run a step again on {ticket}",

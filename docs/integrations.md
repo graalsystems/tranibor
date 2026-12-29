@@ -673,6 +673,12 @@ It applies to runs too (S63-134, [ADR 0290](adr/0290-a-runs-two-step-write-is-ap
 the agent's schema has no such property and a value it sends is dropped; an `allowed` write, or one a person
 approved, is sent with it true, once, by the platform (the `action_key` is the same with or without the
 declaration); a run's read has it forced false. Runs' approvals show no source preview.
+A server may word the card itself (S63-186): beside its fields, its preview answers
+`"card": {"title": {"en": "Archive 2 companies", "fr": "…"}, "lines": [{"label": "Reason", "value": "Duplicates"}],
+"groups": [{"title": "Client → Archived", "items": ["Contoso", "Northwind"]}]}`. A text is a string or an object of
+language to text, `en` needed. At most 40 lines, 20 groups and 500 items in all; a title takes 200 characters, a
+label 100, an item 500, a value or a group's title 10,000. Past that, or with another key, the card is not shown and
+the fields are, as without it: the person never confirms a card that was cut.
 
 `lists_per_person` (optional, a direct `mcp` connector; S63-130, [ADR 0285](adr/0285-ask-offers-what-the-server-lists-for-the-person.md)):
 `true` when the server's `tools/list` differs by person, because it hides the tools a person may not use

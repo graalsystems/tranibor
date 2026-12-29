@@ -19481,6 +19481,16 @@ components:
         script_change: { anyOf: [{ $ref: "#/components/schemas/ScriptChange" }, { type: "null" }], description: "A make that revises a recipe's script: what changes (ADR 0341 §2, S102-17); null for any other proposal." }
         recipe: { anyOf: [{ $ref: "#/components/schemas/RecipeView" }, { type: "null" }], description: "A make: the sources its script reads, its form with the values and its script (S63-153); null for any other proposal." }
         replaces: { anyOf: [{ $ref: "#/components/schemas/ReplacedProposal" }, { type: "null" }], description: "The make proposal this one replaced, still undecided when this one was proposed (S63-153)." }
+        groups: { type: array, items: { $ref: "#/components/schemas/ActionGroup" }, description: "What a write does to a list, as its source tells it on its card (S63-186); absent otherwise." }
+        details: { type: array, items: { $ref: "#/components/schemas/ActionLine" }, description: "Beside a source's own card: the operation and the arguments it is sent with (S63-186); absent otherwise." }
+    ActionGroup:
+      type: object
+      required: [title, items]
+      description: "Things a write does the same to, under what it does to them (S63-186)."
+      properties:
+        title: { type: string }
+        title_i18n: { type: object, additionalProperties: { type: string }, description: "`title` by language, as the source gave it." }
+        items: { type: array, items: { type: string } }
     RecipeView:
       type: object
       description: "What a proposed make would do (S63-153): two proposals of the same make may share their title and their question, and differ here."
@@ -19526,6 +19536,8 @@ components:
         label_key: { type: [string, "null"], description: "The key of a label the server fixed; null for a label made from a field's name (S63-95)." }
         label_params: { type: object, additionalProperties: { type: string }, description: "What fills the `{placeholders}` of the `label_key` message (`field`), when it has any (S63-113)." }
         value_phrase: { anyOf: [{ $ref: "#/components/schemas/Phrase" }, { type: "null" }], description: "The value as a phrase when the server wrote it; null when it is the person's or the model's own words (S63-95)." }
+        label_i18n: { type: object, additionalProperties: { type: string }, description: "`label` by language, on a card its source made (S63-186); the console picks the person's language, else `label`." }
+        value_i18n: { type: object, additionalProperties: { type: string }, description: "`value` by language, on a card its source made (S63-186); the console picks the person's language, else `value`." }
     ActionForm:
       type: object
       required: [title, title_max, fields]
