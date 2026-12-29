@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""`choregos-egress`: the per-run egress proxy (ADR 0070).
+"""`tranibor-egress`: the per-run egress proxy (ADR 0070).
 
 It runs from the API image (`python -m tranibor_api.egress`), holds no secret and no database
 access: a runner presents its run id and run token as proxy credentials, and the proxy asks the API

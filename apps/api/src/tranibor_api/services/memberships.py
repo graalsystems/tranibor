@@ -17,9 +17,11 @@ A merge of two accounts (`user_admin.merge`) moves memberships instead of ending
 
 from __future__ import annotations
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from tranibor_contracts import Role
 
-from ..db.models import Organization, User
+from ..db.models import Membership, Organization, User
 from ..rbac import Principal
 from .responsibility import MEMBERSHIP_REMOVED, ROLE_LOWERED
 
@@ -55,6 +57,22 @@ async def after_role_changed(
     await release_after_membership(
         session, by, organisation.id, user_id, reason=ROLE_LOWERED, project_id=project_id
     )
+
+
+async def people_who_administer(session: AsyncSession, org_id: str) -> set[str]:
+    """The ids of the people who hold `org_admin` on the organisation. A machine account is not one: it reads
+    no notice and names nobody."""
+    rows = await session.execute(
+        select(Membership.user_id)
+        .join(User, User.id == Membership.user_id)
+        .where(
+            Membership.org_id == org_id,
+            Membership.project_id.is_(None),
+            Membership.role == str(Role.ORG_ADMIN),
+            User.is_service.is_(False),
+        )
+    )
+    return set(rows.scalars())
 
 
 async def after_membership_ended(

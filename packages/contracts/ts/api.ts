@@ -1017,7 +1017,17 @@ export type ConnectorDiscovery = {
   unchanged?: number;
 };
 
+/** a profile a remote MCP connector is said to implement (ADR 0387) */
+export type ConnectorProfile = {
+  /** `<plugin>/<name>@<version>` */
+  profile: string;
+  /** why it is not implemented; empty when it is */
+  problems: Array<string>;
+};
+
 export type OrgConnector = {
+  /** the profiles this remote `mcp` connector is said to implement, each proven or not (ADR 0387); a plugin's server says its own in `server` */
+  profiles?: Array<ConnectorProfile>;
   name: string;
   kind: string;
   type: string;
@@ -1878,6 +1888,8 @@ export type OrgConnectorCreate = {
 
 /** Absent fields are unchanged; `secret_refs` and `secret_values` merge into the connector's. */
 export type OrgConnectorUpdate = {
+  /** the profiles this remote `mcp` server implements, replacing the list (ADR 0387); the organisation's administrator only. A profile newly named is a 422 with every reason unless the tools the last discovery listed keep it */
+  implements?: Array<string> | null;
   config?: {
     [key: string]: unknown;
   } | null;
@@ -7572,7 +7584,7 @@ export type WorkItemCreate = {
   budget_usd?: number | null;
   /** Who holds the work item at birth (ADR 0247 §7): `me`, the creator, `accepted` from their own person session and only `offered` from a token; a member's e-mail, `offered` to them; nothing, nobody (the default in a shared project). An address that names nobody who may hold the item is 422 `cannot_hold`, and nothing is created. */
   responsible?: string | null;
-  /** The work items it waits for (ADR 0308 §1): keys or ids of work items of the same project. A reference that names no work item of the project (an unknown one, another project's) is 422, and nothing is created. */
+  /** The work items it waits for (ADR 0308 §1): keys or ids of work items of the same project, or of another project of the organisation the caller can read (ADR 0390 §2), but for a confidential project's and a personal space's, waited for only within them. Any other reference is 422, a work item the caller may not read answering as an unknown one, and so is a key that several other projects hold (name it by id); nothing is created. */
   blocked_by?: Array<string>;
   /** With `start: true`, start it even though one of `blocked_by` is still open (ADR 0308 §2), audited `workitem.force`. Without it such a work item is filed held (201), its start remembered (`start_when_unblocked`), and it starts once they are done. */
   force?: boolean;
@@ -7584,7 +7596,7 @@ export type WorkItemUpdate = {
   fields?: {
     [key: string]: unknown;
   };
-  /** Replaces the work items it waits for (ADR 0308 §1), by key or id; `[]` clears them. A reference that names no work item of the project, the work item itself, or one that already waits for it (directly or through others: a cycle) is 422, and nothing changes. Audited in `workitem.blocked_by`. */
+  /** Replaces the work items it waits for (ADR 0308 §1), by key or id; `[]` clears them. They are of the same project, or of another one of the organisation the caller can read (ADR 0390 §2), but for a confidential project's and a personal space's, waited for only within them; one it waits for already may be kept by anyone who changes the list. Any other reference, the work item itself, or one that already waits for it (directly or through others, whatever their project: a cycle) is 422, and nothing changes. Audited in `workitem.blocked_by`. */
   blocked_by?: Array<string>;
   /** The size the platform judges the work item by from its next step on: the diff bound of `diff_size_max` and the stage budgets (ADR 0337). The same size writes nothing; a change is audited in `workitem.size` with `before` and `after`. */
   size?: "S" | "M" | "L" | "XL";
@@ -9035,7 +9047,7 @@ export type WorkItem = {
   redacted?: boolean;
   created_at?: string;
   closed_at?: string | null;
-  /** The work items it waits for (ADR 0308 §1), in the project's order (by the key's number), each with its key, title and whether it is closed. Empty when it waits for none. */
+  /** The work items it waits for (ADR 0308 §1), in the project's order (by the key's number), then those of other projects, each with its key, its project, its title and whether it is closed. Empty when it waits for none. */
   blocked_by?: Array<WorkItemBlocker>;
   /** True while one of `blocked_by` is still open (not closed). */
   blocked?: boolean;
@@ -9060,7 +9072,9 @@ export type WorkItemPause = {
 export type WorkItemBlocker = {
   id: string;
   tracker_key: string;
-  /** Its title; the neutral title for a marked work item whose title an agent wrote, as a redacted list entry shows it (ADR 0114). */
+  /** The project it is in: the waiting work item's, or another of the organisation (ADR 0390 §2). */
+  project_slug: string;
+  /** Its title; the neutral title for a marked work item whose title an agent wrote, as a redacted list entry shows it (ADR 0114), and for every work item of another project: the readers of the one that waits may not be its readers. */
   title: string;
   /** Closed (`closed_at` is set), however it ended: done, declined or abandoned. */
   closed: boolean;

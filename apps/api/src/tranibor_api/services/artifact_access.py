@@ -17,10 +17,12 @@ A reader is a person (not a machine account), a member of the artifact's organis
 now, of an artifact that has a published version, in an organisation whose setting still lets that version
 be shared (`artifact_policy.may_share`: an administrator who turns sharing off, or restricted sharing off,
 stops the reads, not only the next share), that is not a copy of a work item's output marked since
-(S95-11), and whose owner still holds a role in that organisation: an
-artifact whose owner left could be unshared by nobody, so nobody reads it (the paths that end a membership
-remove its grants as well, `artifact_grants.forget_member`; this is the second lock). Nothing is cached
-between the grant and the read.
+(S95-11), and whose owner holds a role in that organisation or lost it less
+than `person_artifacts.HELD_FOR_DAYS` ago (ADR 0295 §7, amended): a membership that ends by mistake, and
+comes back within that time, takes nothing from the readers. Past it the retention pass hands the artifact to
+one of its readers or stops its sharing (`artifact_grants.settle_departures`); should that pass not run, the
+readers stop reading a day later, since nobody could unshare the artifact. Nothing is cached between the grant
+and the read.
 
 Who holds a grant is the rule of knowledge grants (`knowledge.access.subjects_of`, ADR 0081 and 0160), with
 two differences: a person is named by their id only (an artifact is never shared with an address), and the
@@ -67,9 +69,9 @@ class Shared:
     grants: Sequence[ArtifactGrant] = ()
     #: The revision `published_version` names, or `None` when there is none.
     published: ArtifactRecord | None = None
-    #: Whether the head's owner still holds a role in the head's organisation: `False` unless the door
-    #: read that they do.
-    owner_is_member: bool = False
+    #: Whether the head's owner still holds a role in the head's organisation, or lost it too recently for
+    #: the artifact to be settled (`person_artifacts.owner_stands`): `False` unless the door read so.
+    owner_stands: bool = False
     #: For a copy of a work item's output (S95-11): whether that work item is marked by a restricted base
     #: NOW (ADR 0114); `None` when the door did not read it, or the work item is gone. Nobody reads then.
     source_marked: bool | None = None
@@ -111,7 +113,7 @@ def readable(principal: Principal, head: ArtifactHead, shared: Shared | None = N
         return None
     if not artifact_policy.may_share(shared.sharing, shared.published):
         return None
-    if not shared.owner_is_member:
+    if not shared.owner_stands:
         return None
     if head.source_work_item_id is not None and not _as_the_work_item_is_now(shared):
         return None

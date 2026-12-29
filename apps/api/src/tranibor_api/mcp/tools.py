@@ -2201,8 +2201,9 @@ def core_tools(ctx: Context) -> list[Tool]:
                         "type": "array",
                         "items": {"type": "string"},
                         "maxItems": 50,
-                        "description": "The work items it waits for: keys or ids of the same project. "
-                        "Another project's, an unknown one or a cycle is refused, and nothing is opened. "
+                        "description": "The work items it waits for: keys or ids, of this project or of "
+                        "another one of the organisation you can read. An unknown one or a cycle is refused, "
+                        "and nothing is opened. "
                         "While one is open it is opened held, and starts by itself once they are done.",
                     },
                     "force": {

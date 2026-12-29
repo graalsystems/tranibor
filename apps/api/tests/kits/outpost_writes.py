@@ -25,10 +25,12 @@ from .outpost_route import ALIAS, CONNECTOR, ORG, RUN
 
 #: Seconds the connector waits once it is prepared, in a test that measures a lapse: a lost lease is
 #: in doubt after this long, and a call nobody claims is offline after it. Short, so that a test that
-#: waits for it stays quick. The discovery itself is made under the route kit's `SETUP_TIMEOUT_S`.
-TIMEOUT_S = 4
+#: waits for it stays quick; long enough for a loaded runner to claim the call first, which took up to
+#: 3.7 s there: under 4 s a write meant to end in doubt was offline instead. The discovery itself is made
+#: under the route kit's `SETUP_TIMEOUT_S`.
+TIMEOUT_S = 10
 #: Seconds the connector waits in a test where every call is answered or refused, and none is meant to
-#: lapse: an answer wakes the waiter at once, so the longer wait costs nothing. Under `TIMEOUT_S` a
+#: lapse: an answer wakes the waiter at once, so the longer wait costs nothing. Under 4 s a
 #: loaded runner turned a refusal into a lost lease: CI runs `pytest -n 4 --cov` on 4 vCPUs, one poll
 #: took 3.7 s there, the refusal reached the door after the call's 4 s and met `lease_lost`, and the
 #: write ended `in_doubt` (S80-33). A test that is not about the timeout must not fail on one.

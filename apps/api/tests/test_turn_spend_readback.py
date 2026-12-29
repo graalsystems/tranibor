@@ -54,6 +54,13 @@ async def _settled() -> None:
     await asyncio.wait_for(asyncio.gather(*list(_SETTLING)), 10)
 
 
+async def _read_again(upstream: Upstream, times: int) -> None:
+    """Waits until the turn's spend was read `times` times."""
+    async with asyncio.timeout(30):
+        while max(upstream.gateway.spend_reads.values(), default=0) < times:
+            await asyncio.sleep(0.01)
+
+
 @pytest.fixture
 def quick(monkeypatch: pytest.MonkeyPatch) -> None:
     from tranibor_api.config import get_settings
@@ -75,14 +82,21 @@ async def test_a_spend_the_gateway_writes_late_is_booked_once_it_shows_and_the_a
     offline: Path,
     upstream: Upstream,
     quick: None,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    from tranibor_api.config import get_settings
+
+    # The gateway writes when the test says so, not after a number of reads: they go on while the test looks.
+    monkeypatch.setattr(get_settings(), "turn_spend_readback_timeout_s", 60.0)
     person, conversation = await _discussion(client, app)
-    upstream.gateway.spend_delay_reads = 3  # the first three reads find nothing, as LiteLLM's batch does
+    upstream.gateway.spend_delay_reads = 10**6
     with structlog.testing.capture_logs() as logs:
         answer = await _turn(person, conversation)
         assert answer.status_code == 200 and answer.json()["status"] == "completed", answer.text
         assert await _ledger(conversation) == [], "the answer came back before the booking"
         assert upstream.gateway.revoked == [], "the key is not revoked before the readback"
+        await _read_again(upstream, 3)
+        upstream.gateway.spend_delay_reads = 0
         await _settled()
     (line,) = await _ledger(conversation)
     assert (line.tokens_in, line.tokens_out) == (upstream.tokens_in, upstream.tokens_out), "the real tokens"

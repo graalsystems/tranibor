@@ -18,6 +18,8 @@ every replica; the work is idempotent, so no lock). `retention_loop` is one more
 - the copies of work items' outputs whose owner left the organisation thirty days ago
   (`person_artifacts.purge_left_copies`, S95-11): nobody reads them any more, and
   where no assistant is installed nobody could erase them;
+- the artifacts shared by someone who has held no role in the organisation for seven days, handed to one of
+  their readers or no longer shared (`artifact_grants.settle_departures`, ADR 0295 §7);
 - the artifacts people kept, past the time an extension says their organisation keeps them
   (`person_artifacts.purge_kept`, S95-17): never without such an extension.
 
@@ -193,8 +195,12 @@ async def purge_once(session: AsyncSession, now: datetime | None = None) -> dict
 
 
 async def run_purge() -> dict[str, int]:
+    from .artifact_grants import settle_departures
+
+    # First, and in its own transactions: the erasures that follow find what changed hands already gone.
+    done = {"departed_artifacts": await settle_departures()}
     async with session_scope(orgs=ALL_ORGS) as session:
-        return await purge_once(session)
+        return done | await purge_once(session)
 
 
 async def retention_loop(interval_s: float) -> None:

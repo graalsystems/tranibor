@@ -37,7 +37,7 @@ const ticket = (n: number, over: Record<string, unknown> = {}): WorkItemDto =>
     ...over,
   }) as unknown as WorkItemDto;
 
-const blocker = (n: number, closed: boolean) => ({ id: `id-${n}`, tracker_key: `PROJ-${n}`, title: `Ticket ${n}`, closed });
+const blocker = (n: number, closed: boolean, project = "acme-web") => ({ id: `id-${n}`, tracker_key: `PROJ-${n}`, project_slug: project, title: `Ticket ${n}`, closed });
 const notStarted = { temporal_wf_id: null, totals: { runs: 0, cost_usd: 0 } };
 
 function show(items: WorkItemDto[], onDecided = vi.fn()) {
@@ -69,6 +69,15 @@ beforeEach(() => vi.mocked(api.action).mockReset());
 afterEach(cleanup);
 
 describe("a blocked card", () => {
+  it("links a blocker of another project to its own project, and names the project", () => {
+    show([ticket(20, { ...notStarted, blocked: true, blocked_by: [blocker(12, false), blocker(7, false, "platform-ops")] })]);
+    const links = within(within(card(20)).getByTestId("card-blocked")).getAllByRole<HTMLAnchorElement>("link");
+    expect(links.map((link) => [link.getAttribute("href"), link.title])).toEqual([
+      ["/p/acme-web/items/id-12", "Ticket 12"],
+      ["/p/platform-ops/items/id-7", "A work item of the project platform-ops"],
+    ]);
+  });
+
   it("names its open blockers as links to their work items, not the closed ones", () => {
     show([
       ticket(20, { ...notStarted, blocked: true, blocked_by: [blocker(12, false), blocker(13, true), blocker(15, false)] }),

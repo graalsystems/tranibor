@@ -83,6 +83,16 @@ the row from the provider's groups, `manual` otherwise (administrator, bootstrap
 - A manual row is never revoked and never converted: when the IdP maps the organisation of a manual row,
   the role still follows the provider (as before) but the row stays `manual`.
 - The last `org_admin` of an organisation is kept, with a warning (`idp revocation skipped: last org_admin`).
+  **Amended 2026-12-28:** whoever else administers the platform is told, by one personal notice
+  (`last_administrator_kept`), at most once a month while it lasts; it is dropped once another person
+  administers the organisation, and the next sign-in then withdraws the role. An extension lists those
+  administrators (`edition.declare_platform_administrator(..., addresses=...)`); without one there is nobody
+  else to tell, since the core's platform administrator holds `org_admin` everywhere. Withdrawing the role was
+  weighed and set aside: a group missing from a token may be a mistake, and somebody who really left can no
+  longer sign in. The cost is that a role withdrawn on purpose lasts until somebody acts on the notice. A
+  directory that says a person is gone is another matter: an extension that lets them go tells the same
+  administrators (`tell_no_administrator_is_left`, notice `no_administrator_left`). Only people count: a
+  machine account administers nothing for this rule.
 - The development login revokes nothing, and project-level memberships are never touched.
 - Rows that existed before the migration are `manual`: a role withdrawn at the IdP earlier is not revoked.
 - Revocation happens at sign-in only. Bearer tokens and open sessions keep their roles until then.

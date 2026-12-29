@@ -24,6 +24,7 @@ import asyncio
 import os
 from collections.abc import AsyncIterator, Iterator
 from contextlib import AsyncExitStack
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
@@ -654,17 +655,17 @@ async def test_the_end_of_a_membership_and_an_erasure_hold_their_artifacts_in_on
     assert await _heads() == [theirs]
 
 
-async def test_the_end_of_a_membership_holds_the_work_items_of_the_copies_first(
+async def test_the_end_of_a_copys_sharing_holds_its_work_item_first(
     client: AsyncClient,
     enter: Enter,
     ticket: Ticket,
     store: FakeObjectStore,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """It writes a copy twice: published to nobody, then left on this day. The second write has the copy's
-    foreign key checked again, which asks for the work item: an erasure that held it would be waiting for the
-    copy."""
+    """The pass that ends what someone who left had shared publishes the copy to nobody. It holds the work
+    item before the copy, as an erasure of the work item's artifacts does: the two go one after the other."""
     from tranibor_api.services import person_artifacts
+    from tranibor_api.services.artifact_grants import settle_departures
 
     owner = await enter(OWNER)
     await enter(READER)
@@ -679,9 +680,10 @@ async def test_the_end_of_a_membership_holds_the_work_items_of_the_copies_first(
         await _waiting()
         return names
 
-    monkeypatch.setattr(person_artifacts, "unpublish", then_an_erasure)
     removed = await client.delete(f"{ORG}/members/{(await _ids(OWNER))[1]}")
     assert removed.status_code == 204, removed.text
+    monkeypatch.setattr(person_artifacts, "unpublish", then_an_erasure)
+    assert await settle_departures(utcnow() + timedelta(days=8)) == 1
     await erasing[0]
     assert await copies() == []
 

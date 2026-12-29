@@ -82,6 +82,9 @@ HUMAN_STEP_REMINDER: Final = "human_step_reminder"
 #: An artifact shared with the person (S95-06, ADR 0295 §11): its reference is the artifact's id, so the
 #: same artifact shared with them again tells them once.
 ARTIFACT_SHARED: Final = "artifact_shared"
+#: What someone shared has a new owner, this person, because the former one left the organisation (ADR 0295
+#: §7, amended). Its reference is the artifact's id and who left.
+ARTIFACT_HANDED_OVER: Final = "artifact_handed_over"
 #: A start asked while a work item was blocked will not happen by itself: one of its blockers ended without
 #: being done (S96-03, ADR 0308 §2). Its reference is the waiting work item's id and the blocker's.
 DEPENDENCY_ABANDONED: Final = "dependency_abandoned"
@@ -127,11 +130,17 @@ AGENT_PROMOTION_ASKED: Final = "agent_promotion_asked"
 AGENT_PROMOTION_ACCEPTED: Final = "agent_promotion_accepted"
 AGENT_PROMOTION_REFUSED: Final = "agent_promotion_refused"
 PROMOTION_KINDS: Final = (AGENT_PROMOTION_ASKED, AGENT_PROMOTION_ACCEPTED, AGENT_PROMOTION_REFUSED)
+#: Two notices to whoever administers the platform (ADR 0100, amended). A directory withdrew an organisation's
+#: last administrator: its reference is the membership that ended. A sign-in no longer gives them the role,
+#: which was kept: its reference is the membership and the month, so a lasting doubt is told again.
+NO_ADMINISTRATOR_LEFT: Final = "no_administrator_left"
+LAST_ADMINISTRATOR_KEPT: Final = "last_administrator_kept"
 SEVERAL: Final = "several"
 KINDS: Final = (
     HUMAN_STEP,
     HUMAN_STEP_REMINDER,
     ARTIFACT_SHARED,
+    ARTIFACT_HANDED_OVER,
     DEPENDENCY_ABANDONED,
     ARTIFACT_VERSION_READY,
     *AUTOMATION_KINDS,
@@ -139,12 +148,15 @@ KINDS: Final = (
     RUN_STALE,
     WORK_STOPPED,
     *PROMOTION_KINDS,
+    NO_ADMINISTRATOR_LEFT,
+    LAST_ADMINISTRATOR_KEPT,
 )
 
 TITLES: Final = {
     HUMAN_STEP: "A step is waiting for you",
     HUMAN_STEP_REMINDER: "A step is still waiting for you",
     ARTIFACT_SHARED: "An artifact was shared with you",
+    ARTIFACT_HANDED_OVER: "An artifact is now yours",
     DEPENDENCY_ABANDONED: "A work item will not start by itself",
     ARTIFACT_VERSION_READY: "A new version is ready to publish",
     AUTOMATION_FAILED: "A run of your automation failed",
@@ -160,6 +172,8 @@ TITLES: Final = {
     AGENT_PROMOTION_ASKED: "An agent's promotion waits for your decision",
     AGENT_PROMOTION_ACCEPTED: "Your agent's promotion was accepted",
     AGENT_PROMOTION_REFUSED: "Your agent's promotion was refused",
+    NO_ADMINISTRATOR_LEFT: "An organisation has no administrator left",
+    LAST_ADMINISTRATOR_KEPT: "The last administrator of an organisation is in doubt",
     SEVERAL: "Several things are waiting for you",
 }
 #: The line of an `artifact_shared` notice: the same for every artifact, since nothing of it is said.
@@ -217,6 +231,32 @@ def payload_of(
     }
 
 
+def no_administrator_left_of(*, slug: str, url: str) -> dict[str, Any]:
+    """The words of a `no_administrator_left` notice: the organisation, and what to do. Nobody is named."""
+    return {
+        "kind": NO_ADMINISTRATOR_LEFT,
+        "title": TITLES[NO_ADMINISTRATOR_LEFT],
+        "line": f"{slug}: name another one.",
+        "url": url,
+        "refs": {},
+        "words": {"key": "no_administrator_left", "params": {"organisation": slug}},
+    }
+
+
+def last_administrator_kept_of(*, slug: str, url: str, membership_id: str) -> dict[str, Any]:
+    """The words of a `last_administrator_kept` notice: the organisation, what happened, what to do. Nobody is
+    named."""
+    return {
+        "kind": LAST_ADMINISTRATOR_KEPT,
+        "title": TITLES[LAST_ADMINISTRATOR_KEPT],
+        "line": f"{slug}: the identity provider no longer gives them the role, which was kept. "
+        "Have their group restored, or name another administrator.",
+        "url": url,
+        "refs": {"membership_id": membership_id},
+        "words": {"key": "last_administrator_kept", "params": {"organisation": slug}},
+    }
+
+
 def shared_artifact_of(*, artifact_id: str, url: str) -> dict[str, Any]:
     """The words of an `artifact_shared` notice (ADR 0295 §11): the closed title, a fixed line and a link.
 
@@ -229,6 +269,22 @@ def shared_artifact_of(*, artifact_id: str, url: str) -> dict[str, Any]:
         "line": ARTIFACT_SHARED_LINE,
         "url": url,
         "refs": {"artifact_id": artifact_id},
+    }
+
+
+def handed_over_of(*, artifact_id: str, url: str, title: str, restricted: bool) -> dict[str, Any]:
+    """The words of an `artifact_handed_over` notice: the closed title, a line that names the artifact by
+    the title its readers are shown and says why it is theirs, and a link. It takes no content and nobody's
+    name; for a restricted version the line is withheld, as a marked work item's is (ADR 0114 §6)."""
+    line = f"{title}: the person who shared it left the organisation, so you hold it now."
+    words = {"words": {"key": "handed_over", "params": {"title": title}}}
+    return {
+        "kind": ARTIFACT_HANDED_OVER,
+        "title": TITLES[ARTIFACT_HANDED_OVER],
+        "line": WITHHELD if restricted else line,
+        "url": url,
+        "refs": {"artifact_id": artifact_id},
+        **({} if restricted else words),
     }
 
 
@@ -746,7 +802,7 @@ async def _still_waits(session: AsyncSession, notice: PersonalNotice, user: User
     work item has been marked since the notice was queued (ADR 0114 §6), the line is withheld now: the mark is
     read at delivery, not only at queue time."""
     refs = notice.payload.get("refs") or {}
-    if notice.kind == ARTIFACT_SHARED:
+    if notice.kind in (ARTIFACT_SHARED, ARTIFACT_HANDED_OVER):
         return await _still_reads(session, notice, user, str(refs.get("artifact_id") or ""))
     if notice.kind == ARTIFACT_VERSION_READY:
         return await _still_behind(session, notice, user, refs)
@@ -755,6 +811,15 @@ async def _still_waits(session: AsyncSession, notice: PersonalNotice, user: User
         return stopped is not None and died(stopped.failure)  # restarted meanwhile: nothing to say
     if notice.kind in (BATCH_PROPOSED, BATCH_EXPIRING):
         return await _batch_waits(session, str(refs.get("batch_id") or ""), user)
+    if notice.kind == NO_ADMINISTRATOR_LEFT:
+        from .memberships import people_who_administer
+
+        return not await people_who_administer(session, notice.org_id)  # one was named meanwhile
+    if notice.kind == LAST_ADMINISTRATOR_KEPT:
+        from .memberships import people_who_administer
+
+        kept = await session.get(Membership, str(refs.get("membership_id") or ""))
+        return kept is not None and await people_who_administer(session, notice.org_id) == {kept.user_id}
     if notice.kind == AUTOMATION_AGREEMENT_ENDING:
         return await _agreement_still_ends(session, str(refs.get("delegation_id") or ""), user)
     if notice.kind in PROMOTION_KINDS:
