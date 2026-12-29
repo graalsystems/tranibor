@@ -319,7 +319,7 @@ async def test_the_text_not_edited_is_the_text_sent(
     spec = await _to_the_directory(client, scene)
     sent: list[str] = []
     for number in range(6):
-        text = f"Reminder number {number}, with an accent é."
+        text = f"Reminder number {number}, with a sign: €."
         item = await screens._item(
             scene, "reminder", "drafted", {"client": f"c{number}@acme.test", "amount": 10}
         )

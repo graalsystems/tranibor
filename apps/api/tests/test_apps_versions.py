@@ -191,21 +191,21 @@ async def test_an_upgrade_keeps_the_files_an_installation_pins(client: AsyncClie
     assert pinned in await _stored()
 
 
-async def test_a_role_answers_for_what_the_pinned_version_says(client: AsyncClient, offline: Path) -> None:
+async def test_a_roleanswers_for_of_what_the_pinned_version_says(client: AsyncClient, offline: Path) -> None:
     """What `AppCtx` gives a person of the app (S112-22): the groups of their role, as the manifest writes
     them; none for a role that decides nothing, nor for an app whose files are gone."""
-    from tranibor_api.app_sessions import _answers_for
+    from tranibor_api.app_sessions import answers_for_of
     from tranibor_api.db.session import session_scope
 
     await _install(client)
     org_id, digest = await _row()
     async with session_scope() as session:
         here = _installation(org_id, "a-project", "acme", digest)
-        assert await _answers_for(session, here, "owner") == {"owner"}
-        assert await _answers_for(session, here, "office") == set()
-        assert await _answers_for(session, here, "nobody") == set()
+        assert await answers_for_of(session, here, "owner") == {"owner"}
+        assert await answers_for_of(session, here, "office") == set()
+        assert await answers_for_of(session, here, "nobody") == set()
         gone = _installation(org_id, "a-project", "acme", "sha256:" + "0" * 64)
-        assert await _answers_for(session, gone, "owner") == set()
+        assert await answers_for_of(session, gone, "owner") == set()
 
 
 async def test_the_files_nobody_pins_are_removed_after_two_versions(
