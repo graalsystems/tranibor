@@ -49,6 +49,7 @@ from ..db.session import session_scope
 from ..logging import get_logger
 from ..rbac import SYSTEM, Principal
 from ..schemas import ConnectorDiscovery
+from . import connector_profiles
 from .data_classes import declared_class_of
 from .mcp_interfaces import interface_of
 
@@ -80,6 +81,8 @@ class Listing:
     #: The person asked for what their listing does not show to go (ADR 0288 §4): audited as such.
     removed_on_request: bool = False
     drifts: dict[str, list[str]] = field(default_factory=dict)
+    #: The claimed profiles this listing stopped the connector from implementing (ADR 0387).
+    unimplemented: list[str] = field(default_factory=list)
 
 
 # ───────────────────────────────── one listing ─────────────────────────────────
@@ -303,6 +306,7 @@ async def apply_listing(
     # What the server said of itself (its version, its description) follows its latest discovery.
     instance.server_info = told or instance.server_info
     await session.flush()
+    listing.unimplemented = await connector_profiles.reprove(session, instance)
     return listing
 
 
@@ -346,6 +350,7 @@ async def record_listing(
         **({"undeclared": listing.undeclared} if listing.undeclared else {}),
         **({"not_listed_for_the_person": listing.kept} if listing.kept else {}),
         **({"removed_on_request": True} if listing.removed_on_request else {}),
+        **({"profiles_no_longer_implemented": listing.unimplemented} if listing.unimplemented else {}),
         **({"scheduled": True} if scheduled else {}),
     )
     await tell_the_drift(session, actor, organisation, instance, listing)
