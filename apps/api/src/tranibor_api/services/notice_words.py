@@ -24,6 +24,8 @@ TITLES_FR: Final = {
     "human_step": "Une étape vous attend",  # lang: fr-ok
     "human_step_reminder": "Une étape vous attend toujours",  # lang: fr-ok
     "artifact_shared": "Un artefact a été partagé avec vous",  # lang: fr-ok
+    "no_administrator_left": "Une organisation n'a plus d'administrateur",  # lang: fr-ok
+    "last_administrator_kept": "Un doute sur le dernier administrateur d'une organisation",  # lang: fr-ok
     "dependency_abandoned": "Un travail ne démarrera pas tout seul",  # lang: fr-ok
     "artifact_version_ready": "Une nouvelle version est prête à publier",  # lang: fr-ok
     "automation_failed": "Une exécution de votre automatisation a échoué",  # lang: fr-ok
@@ -119,6 +121,9 @@ TEMPLATES_FR: Final = {
         "{project} · {item} reste en pause : sa clé et son jeton sont révoqués."  # lang: fr-ok
     ),
     "code_session": "{project} : sa clé et son jeton sont révoqués.",  # lang: fr-ok
+    "no_administrator_left": "{organisation} : nommez-en un autre.",  # lang: fr-ok
+    "last_administrator_kept": "{organisation} : l'annuaire ne lui donne plus ce rôle, "  # lang: fr-ok
+    "qui a été conservé. Faites rétablir son groupe, ou nommez un autre administrateur.",  # lang: fr-ok
     "run_stale": "{item} : rien n'avait avancé depuis {hours} heures.",  # lang: fr-ok
     "work_stopped": "{item} : ouvrez-le et relancez-le.",  # lang: fr-ok
     "several": "{count} choses vous attendent.",  # lang: fr-ok

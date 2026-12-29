@@ -1033,9 +1033,10 @@ Three hooks in `tranibor_api.edition`, next to the group mapper:
   that reason. A signed session is otherwise valid until `exp`: this is how server-side revocation
   and SCIM deprovisioning cut access at the next request. Any other exception propagates — a
   validation that is down is not an acceptance.
-- **`declare_platform_administrator(fn)`** — `fn(session_db, principal) -> bool`. The
+- **`declare_platform_administrator(fn, addresses=None)`** — `fn(session_db, principal) -> bool`. The
   core's rule (org admin of *every* organisation) still applies; an extension can only **grant** on top
-  of it, never take away.
+  of it, never take away. `addresses(session_db)`, sync or async, lists the addresses it grants the right
+  to, so that the core can tell them when an organisation's last administrator is in doubt or gone.
 - The session now carries **`iat`**, surfaced as `Principal.authenticated_at`, and
   `/api/v1/auth/login?reauth=1` asks the IdP to authenticate again (`prompt=login`, `max_age=0`) —
   the path for a gate that requires a fresh authentication. Sessions issued before 0.10.0 have no
