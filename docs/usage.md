@@ -2775,6 +2775,15 @@ a spend back leaves the line `unmeasured`).
   profiles it would refuse.
 - **Tiers**: the model behind `cheap`, `standard`, `strong`, `aux`, `embed` and `local` for the
   organisation. Resolution is project profile, then organisation tier, then the platform alias.
+- **For some projects only** ([ADR 0384](adr/0384-a-model-may-be-enabled-for-some-projects-and-asked-for.md)):
+  an entry that is not enabled may be granted to projects (`granted_projects` of
+  `PATCH /orgs/{org}/models/{id}`, the project slugs, which replaces the list; API only until the console's page
+  carries it). It is then usable in those projects and nowhere else: by their runs, agent and code sessions, project
+  profiles, decision steps and the versions of an agent scoped to them. Outside any project, in a member's space
+  (every Ask conversation opens in one), for a knowledge base's `embed`, `distill` or `ocr`, and behind a tier, only
+  an enabled entry serves: a grant never makes a model a default, and a tier naming a model that is not enabled is
+  refused. A grant passes no other bound: price, provider, usage, role and the data policy apply as before. A grant
+  removed refuses the next run before any key.
 - **Refusals**: a disabled model cannot be named by an agent version (publication and trial answer
   422 naming it) nor mapped by a project profile, and a stage whose model was disabled after
   publication stops without a key and goes to a person (not retried). Embedding and distillation
@@ -2782,6 +2791,10 @@ a spend back leaves the line `unmeasured`).
   `allow_unvalidated` never bypasses the catalogue.
 - **Reading**: every member sees the page read-only and the agent builder offers only the usable
   models (`GET /orgs/{org}/models/usable`, a page at a time: `q`, `limit`, `cursor`); changes need the `org_admin` role.
+  With `project`, the list holds the models granted to it. `include=all` lists every catalogue entry of the role,
+  whatever its usages, each with its `availability` for that context (`usable`, `on_request`, `refused_by_data` in `enforce`,
+  `unavailable`: provider, price, or no longer listed), why, whether it is `requestable` and the request already
+  waiting.
 - **Voice spend rate**: `max_usd_per_minute` (API only, `PATCH /orgs/{org}/models/{id}`;
   `clear_max_usd_per_minute: true` removes it) caps a voice session of that model at that much per
   minute begun, on top of its reservation. A voice session needs the model's audio prices, from the

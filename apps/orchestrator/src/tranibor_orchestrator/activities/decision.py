@@ -335,7 +335,7 @@ async def _refuse_what_cannot_run(session: Any, bundle: Any, decision: DecisionA
     the configuration has to change, so the refusal is not retried and the work item escalates."""
     refusal = decision_route_refusal(bundle.adapters.gateway)
     if refusal is None:
-        catalogue = await load_policy(session, bundle.project.org_id)
+        catalogue = await load_policy(session, bundle.project.org_id, project=bundle.project.slug)
         refusal = catalogue.check_decision(decision.model)
     if refusal is not None:
         logger.info("decision step refused", reason=refusal)
