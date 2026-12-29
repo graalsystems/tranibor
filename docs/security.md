@@ -1271,7 +1271,9 @@ is sent with a token that has ended. A shorter life, or none stated, is refused 
 refresh token: ask for an offline scope". `pkce: false` leaves the challenge and the verifier out, for a source
 that refuses them from a web application; it is read only with a `client_secret_ref`, and without one the
 connector's consent settings are invalid. The signed state and its cookie stay
-([ADR 0388](adr/0388-a-source-that-renews-no-token-is-connected-until-its-token-ends.md)).
+([ADR 0388](adr/0388-a-source-that-renews-no-token-is-connected-until-its-token-ends.md)). Five days before that
+end its person receives a personal notice (`account_ending`, `services/account_reminders.py`): the connector's name,
+the day and the link to connect again, never their name at the source.
 
 At each call the platform draws an access token from the refresh token (re-sealing a rotated one), calls the
 source with it as bearer, and keeps nothing. A plugin's server receives it in `X-Tranibor-User-Token` next to
