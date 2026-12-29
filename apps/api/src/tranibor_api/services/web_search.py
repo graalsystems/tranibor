@@ -21,7 +21,11 @@ asked is one more third party that read it. An engine that failed is asked last 
 provider's outage costs its timeout once a minute, not at every search. What was tried is in the event.
 
 The router writes the ledger row (`search:<backend>`) and the event, which carries the query's
-fingerprint and length, never its text (ADR 0015).
+fingerprint and length, never its text (ADR 0015). **Every engine the question was sent to has a ledger
+line**, whether it answered or not (ADR 0386, amended): its `requests_per_minute` counts the questions
+that left, and the spending shows them. The engine that answered, or whose refusal is returned, has the
+call's own line (`Backend.asked` says whether it was reached); each other one asked has a line at zero
+(`lines_of_the_others_asked`). An engine refused before it was asked has none: nothing was sent.
 
 A connector the live eval matrix declared on a case's fake web (`fake_scene: web`, #1378) is served by that
 scene, where the deployment serves eval fakes (`TRANIBOR_EVAL_FAKE_SCENES`): its results are the case's,
@@ -116,8 +120,16 @@ def announcement() -> dict[str, Any]:
 class Backend:
     connector: OrgConnector
     handling: DataHandling
-    #: The other engines that could not answer, as the event says them: `{provider, refusal}`.
-    tried: tuple[dict[str, str], ...] = ()
+    #: The other engines that could not answer, as the event says them: `{provider, refusal, asked}`.
+    tried: tuple[dict[str, str | bool], ...] = ()
+    #: Whether the question was sent to this engine. False for a refusal made before asking (the network
+    #: bound, the connector's rate, a query that was not sent): then nothing is booked to it.
+    asked: bool = False
+
+    @property
+    def also_asked(self) -> tuple[str, ...]:
+        """The providers of the other engines the question was sent to, which could not answer."""
+        return tuple(str(attempt["provider"]) for attempt in self.tried if attempt["asked"])
 
     @property
     def name(self) -> str:
@@ -148,7 +160,8 @@ def forget_failures() -> None:
 
 def audit_of(query: str, backend: Backend | None) -> dict[str, Any]:
     """What the event keeps of a search: the query's fingerprint and its length, never its text (ADR 0015),
-    and the engines that could not answer, beside the one that is booked."""
+    and the engines that could not answer, beside the one that is booked: each says whether the question
+    was sent to it (`asked`), which is whether it has a ledger line."""
     about: dict[str, Any] = {"query_sha256": fingerprint(query), "query_length": len(query)}
     if backend is not None and backend.tried:
         about["search_tried"] = [dict(attempt) for attempt in backend.tried]
@@ -301,7 +314,7 @@ async def search(
         code, body = await _ask(session, caller, backend, query, arguments)
         if code == 200:
             _RESTING.pop(backend.connector.id, None)
-            return code, body, replace(backend, tried=_as_tried(refusals))
+            return code, body, replace(backend, tried=_as_tried(refusals), asked=True)
         _RESTING[backend.connector.id] = time.monotonic() + float(body.get("retry_after_s") or RESTS_S)
         logger.warning(
             "web_search.engine_failed",
@@ -315,15 +328,32 @@ async def search(
             break
     # The refusal returned and booked is that of the first engine the question was really sent to.
     told = next((r for r in refusals if r[0]), refusals[0])
-    _, code, body, backend = told
-    return code, body, replace(backend, tried=_as_tried([r for r in refusals if r is not told]))
+    asked, code, body, backend = told
+    return code, body, replace(backend, tried=_as_tried([r for r in refusals if r is not told]), asked=asked)
 
 
-def _as_tried(refusals: list[tuple[bool, int, dict[str, Any], Backend]]) -> tuple[dict[str, str], ...]:
+def _as_tried(
+    refusals: list[tuple[bool, int, dict[str, Any], Backend]],
+) -> tuple[dict[str, str | bool], ...]:
     return tuple(
-        {"provider": backend.provider, "refusal": str(body.get("type") or code)}
-        for _, code, body, backend in refusals
+        {"provider": backend.provider, "refusal": str(body.get("type") or code), "asked": asked}
+        for asked, code, body, backend in refusals
     )
+
+
+def lines_of_the_others_asked(backend: Backend, **spent_by: Any) -> list[CostLedger]:
+    """One ledger line for each OTHER engine the question was sent to and that could not answer (ADR 0386
+    §4, amended): the question left, so the engine's `requests_per_minute` counts it (`_calls_this_minute`)
+    and the spending shows it, at zero: no declaration says that an engine bills a question it failed.
+
+    `spent_by` is where the line was spent (the project, the work item, the agent, the assistant), never
+    the run, the discussion or the person: the caller made one call, which its own line already is for the
+    run's cap, the run's access record and the counts of a person's use. Why each engine failed is in the
+    call's event (`search_tried`)."""
+    return [
+        CostLedger(ts=utcnow(), kind="tool", provider=provider, model=TOOL_NAME, **spent_by)
+        for provider in backend.also_asked
+    ]
 
 
 async def _refused_before_asking(
@@ -465,6 +495,7 @@ __all__ = [
     "backends_under",
     "eval_web_scene",
     "fingerprint",
+    "lines_of_the_others_asked",
     "offered",
     "price_usd",
     "search",

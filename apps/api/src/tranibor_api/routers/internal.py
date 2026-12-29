@@ -1522,6 +1522,8 @@ async def call_tool(
     approval_reason = brokered[name].approval_for(body or {}) if name in brokered else None
     #: What the event says of a search query: its fingerprint and its length, never its text (ADR 0015).
     about_query: dict[str, Any] = {}
+    #: The engine a search is booked to, which knows whether the question left and for which others.
+    searched: web_search.Backend | None = None
     trace_id: str | None = None
     # Every external call below runs with no connection of this request (#1354): the request's
     # transaction commits before the call leaves (`outside_the_transaction`) — the place above is
@@ -1530,7 +1532,7 @@ async def call_tool(
     allow_release_during_calls(session)
     try:
         if is_search:
-            code, result_body, provider, price_usd, about_query = await _web_search(
+            code, result_body, provider, price_usd, about_query, searched = await _web_search(
                 session, run, project, body or {}
             )
             price_eur = 0.0
@@ -1617,18 +1619,13 @@ async def call_tool(
     # A call the organisation's network policy stopped never reached the server: it is not counted
     # against the per-host rate either, or an agent that keeps retrying would never recover (ADR 0070).
     # A search query or a fetch address refused for what it holds was not sent either (ADR 0083 §5).
-    refused_by_network = isinstance(result_body, dict) and result_body.get("type") in {
-        "network_policy",
-        "rate_limited",
-        "query_redacted",
-        "url_redacted",
-    }
+    refused_by_network = _never_left(result_body, searched)
     # The booking commits here: the call's line, its place given back, the budget's alerts and the
     # event, whose `pg_notify` leaves with the same commit (ADR 0085); all are kept or none. After an
     # external call it is a transaction of its own, begun in the scope the call left with (#1354).
     try:
-        if not refused_by_network:
-            session.add(
+        session.add_all(
+            _lines_of_the_call(
                 CostLedger(
                     project_id=project.id,
                     work_item_id=item.id,
@@ -1647,8 +1644,11 @@ async def call_tool(
                     # reads.
                     origin=origin,
                     script_sha256=script_sha256,
-                )
+                ),
+                left=not refused_by_network,
+                searched=searched,
             )
+        )
         # The provisional line goes with this transaction, which holds the call's own line (if any).
         await slot.settle(session)
         if _spends_the_organisation_s_money(run, 0.0 if refused_by_network else price_usd):
@@ -1734,6 +1734,50 @@ def _served(result_body: Any) -> dict[str, Any]:
     """The digest of the canonical JSON a call answered and its size, as its `tool.called` event keeps it."""
     served = canonical_json(result_body)
     return {"response_sha256": hashlib.sha256(served).hexdigest(), "response_bytes": len(served)}
+
+
+def _never_left(result_body: Any, searched: web_search.Backend | None) -> bool:
+    """Whether the call was stopped before anything was sent (see `call_tool`): then it has no ledger line.
+    A search knows it for itself: an engine's own 429 reads `rate_limited` too, and answers a question that
+    was sent to it, so that one is counted (ADR 0386 §4, amended)."""
+    if searched is not None and searched.asked:
+        return False
+    return isinstance(result_body, dict) and result_body.get("type") in {
+        "network_policy",
+        "rate_limited",
+        "query_redacted",
+        "url_redacted",
+    }
+
+
+#: What the line of another engine a search was sent to keeps of the call's own line: where it was spent
+#: and through which door, never the run nor a person. The readers that count a person's activity or a
+#: run's calls take a line that names one for a call or a turn of theirs.
+_SPENT_BY = (
+    "project_id",
+    "work_item_id",
+    "stage_role",
+    "agent_slug",
+    "agent_version",
+    "workflow_name",
+    "workflow_version",
+    "origin",
+    "script_sha256",
+)
+
+
+def _lines_of_the_call(
+    line: CostLedger, *, left: bool, searched: web_search.Backend | None
+) -> list[CostLedger]:
+    """The ledger lines a tool call books: its own (`line`) when it left, and, for a search, one for each
+    other engine the question was sent to, spent where `line` is but naming no run: the run made one call,
+    and each engine's rate counts every question that left (ADR 0386 §4, amended)."""
+    lines = [line] if left else []
+    if searched is not None:
+        lines += web_search.lines_of_the_others_asked(
+            searched, **{name: getattr(line, name) for name in _SPENT_BY}
+        )
+    return lines
 
 
 def _spends_the_organisation_s_money(run: Run, booked_usd: float) -> bool:
@@ -1840,10 +1884,10 @@ async def _verification_fetch(
 
 async def _web_search(
     session: Any, run: Run, project: Project, arguments: dict[str, Any]
-) -> tuple[int, Any, str, float, dict[str, Any]]:
+) -> tuple[int, Any, str, float, dict[str, Any], web_search.Backend]:
     """`web_search` (S40-01g): arguments checked against the announced schema BEFORE anything leaves
     (400), then the governed search (`services/web_search.py`). A query that was not sent costs
-    nothing."""
+    nothing. The backend returned is the one the search is booked to."""
     import jsonschema
 
     try:
@@ -1859,7 +1903,8 @@ async def _web_search(
     if backend is None:
         raise not_found("Tool", web_search.TOOL_NAME)
     price = web_search.price_usd(backend) if code == 200 else 0.0
-    return code, result_body, backend.provider, price, web_search.audit_of(str(arguments["query"]), backend)
+    about = web_search.audit_of(str(arguments["query"]), backend)
+    return code, result_body, backend.provider, price, about, backend
 
 
 def _arguments_problem(refusal: Exception) -> ApiError:

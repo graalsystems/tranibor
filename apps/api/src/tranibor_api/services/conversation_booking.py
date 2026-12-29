@@ -27,7 +27,7 @@ A session with no turns (a pod's, a realtime one) has no turn count: its cap is 
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any
 
@@ -86,6 +86,8 @@ async def book_call(  # noqa: PLR0913 - one call, fact by fact
     operation: str = "",
     audit: Mapping[str, Any] | None = None,
     journal: bool = True,
+    sent: bool = False,
+    others: Sequence[CostLedger] = (),
 ) -> BookedCall:
     """Books one tool call of `record` and guards what the model will read (see the module).
 
@@ -94,7 +96,9 @@ async def book_call(  # noqa: PLR0913 - one call, fact by fact
     (`connector` and `operation` say which). `subject` is what the call was about (type, key), `None` to
     take the one the conversation resolved. `mode` is the policy's injection mode when the caller already
     has it, `guard_mode` a mode that can only tighten it; `journal=False` when the callee writes a line
-    of its own."""
+    of its own. `sent` says that the call left although its body reads as a refusal made before leaving (a
+    search engine's own 429, ADR 0386 §4); `others` are ledger lines the call owes beside its own (the other
+    engines a search was sent to), booked with it."""
     from tranibor_core.injection import suspicions as find
     from tranibor_core.page_cursors import page_cursors
 
@@ -107,7 +111,8 @@ async def book_call(  # noqa: PLR0913 - one call, fact by fact
         mode = (await effective_policy(session, project.id)).sandbox.prompt_injection
     if guard_mode == "block":
         mode = "block"
-    stopped = refused_by_network(body)
+    stopped = refused_by_network(body) and not sent
+    session.add_all(others)
     # Only a connector's answer has cursors known by their place: a page's author writes its structure too.
     cursors = page_cursors(body) if connector is not None and status < 400 else frozenset()
     found = [] if mode == "ignore" or stopped else find(text, source=f"tool.{tool}", cursors=cursors)
@@ -312,6 +317,7 @@ async def answer_extra(
     from .conversation_web import call_fetch, call_web
     from .web_fetch import TOOL_NAME as WEB_FETCH
     from .web_search import TOOL_NAME as WEB_SEARCH
+    from .web_search import lines_of_the_others_asked
 
     if name == WEB_FETCH:
         text, status, body, provider, audit = await call_fetch(session, record, project, arguments)
@@ -342,11 +348,24 @@ async def answer_extra(
         return _say(booked.text, booked.status, calls_left(cap, record, turn_calls), booked.suspicions)
 
     if name == WEB_SEARCH:
-        text, status, body, price, provider, audit = await call_web(session, record, project, arguments)
+        text, status, body, price, provider, audit, searched = await call_web(
+            session, record, project, arguments
+        )
         if provider is None:
             return _say(text, status, calls_left(cap, record, turn_calls))
         # The one writer of the search's line: the router's `search:<backend>` line, with the session.
         await _held(session, still_speaks)
+        assert searched is not None, "a search that names a provider names its backend"
+        # Each other engine the question was sent to has its line, without the discussion nor the person:
+        # the turn made one call, and the engine's rate counts every question that left (ADR 0386 §4,
+        # amended). A line that names a person is read as a turn or a call of theirs.
+        others = lines_of_the_others_asked(
+            searched,
+            project_id=project.id,
+            installation_id=record.installation_id,
+            agent_slug=record.agent_slug,
+            agent_version=record.agent_version,
+        )
         booked = await book_call(
             session,
             record,
@@ -363,6 +382,8 @@ async def answer_extra(
             mode=policy.sandbox.prompt_injection,
             operation=name,
             audit=audit,
+            sent=searched.asked,
+            others=others,
         )
         if booked.status == 200:
             from .conversation_steps import number_search_results

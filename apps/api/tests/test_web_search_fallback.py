@@ -1,6 +1,7 @@
 """Several search engines for one organisation (ADR 0386): the order they are asked in, what happens when one
-cannot answer, and what is kept of it. Each engine here is a fake of its own, so that a test says which one
-a question reached."""
+cannot answer, and what is kept of it: one ledger line for each engine the question was sent to, none for
+one refused before it was asked (finding #3952). Each engine here is a fake of its own, so that a test says
+which one a question reached."""
 
 from __future__ import annotations
 
@@ -84,6 +85,17 @@ async def _kept() -> tuple[list[str], dict[str, Any]]:
         return [r.provider for r in rows], dict(list(events)[-1].payload)
 
 
+async def _lines() -> list[tuple[str, bool, float]]:
+    """The ledger's tool lines, by provider: whether the line names a run, and what it cost."""
+    from sqlalchemy import select
+    from tranibor_api.db.models import CostLedger
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope() as session:
+        rows = (await session.execute(select(CostLedger).where(CostLedger.kind == "tool"))).scalars()
+        return sorted((r.provider, r.run_id is not None, r.cost_usd) for r in rows)
+
+
 def _asked(engines: dict[str, Any]) -> dict[str, int]:
     return {name: len(fake.calls) for name, fake in engines.items() if fake.calls}
 
@@ -113,10 +125,13 @@ async def test_the_next_engine_answers_when_the_first_cannot_and_the_event_says_
     answer = await _search(client, headers)
     assert answer["status_code"] == 200
     assert answer["result"]["structuredContent"]["backend"] == "brave"
-    providers, event = await _kept()
-    assert providers == ["search:brave"], "one search is one line, and one call of the run's cap"
+    _, event = await _kept()
+    assert await _lines() == [("search:brave", True, 0.005), ("search:staan", False, 0.0)], (
+        "one line for each engine the question was sent to: the one that failed costs nothing and is not a "
+        "second call of the run, whose cap counts the lines that name it"
+    )
     assert event["provider"] == "search:brave"
-    assert event["search_tried"] == [{"provider": "search:staan", "refusal": "upstream"}], (
+    assert event["search_tried"] == [{"provider": "search:staan", "refusal": "upstream", "asked": True}], (
         "the question reached a second party: the record holds both"
     )
     assert QUERY not in json.dumps(event)
@@ -124,6 +139,48 @@ async def test_the_next_engine_answers_when_the_first_cannot_and_the_event_says_
     again = await _search(client, headers)
     assert again["status_code"] == 200
     assert _asked(engines) == {"staan": 1, "brave": 2}, "an engine that just failed is not waited for again"
+
+
+async def test_a_question_an_engine_failed_counts_in_its_rate(
+    client: AsyncClient, project: dict[str, Any], engines: dict[str, Any]
+) -> None:
+    from tranibor_adapters.web_search import SearchError
+    from tranibor_api.services import web_search
+
+    await _declare(client, "brave")
+    await _declare(client, "staan", priority=1, requests_per_minute=1)
+    engines["staan"].errors[QUERY] = SearchError("staan: HTTP 503")
+    headers = await _open(client, project)
+    assert (await _search(client, headers))["result"]["structuredContent"]["backend"] == "brave"
+    assert _asked(engines) == {"staan": 1, "brave": 1}
+    web_search.forget_failures()  # another process, where staan does not rest: only its rate holds it
+    again = await _search(client, headers)
+    assert again["result"]["structuredContent"]["backend"] == "brave"
+    assert _asked(engines) == {"staan": 1, "brave": 2}, (
+        "the question staan failed was sent: it is the one its `requests_per_minute` allowed this minute"
+    )
+    _, event = await _kept()
+    assert event["search_tried"] == [{"provider": "search:staan", "refusal": "rate_limited", "asked": False}]
+    assert [line[0] for line in await _lines()] == ["search:brave", "search:brave", "search:staan"], (
+        "refused before it was asked the second time: nothing was sent, no line"
+    )
+
+
+async def test_when_every_engine_fails_each_one_asked_has_its_line(
+    client: AsyncClient, project: dict[str, Any], engines: dict[str, Any]
+) -> None:
+    await _declare(client, "brave", price_usd_per_query=0.005)
+    await _declare(client, "staan", priority=1, price_usd_per_query=0.002)
+    engines["staan"].rate_limited = engines["brave"].rate_limited = True
+    headers = await _open(client, project)
+    answer = await _search(client, headers)
+    assert answer["status_code"] == 429 and _asked(engines) == {"staan": 1, "brave": 1}
+    assert await _lines() == [("search:brave", False, 0.0), ("search:staan", True, 0.0)], (
+        "an engine's own 429 answers a question that was sent: both are counted, neither is spend"
+    )
+    _, event = await _kept()
+    assert event["provider"] == "search:staan", "the refusal returned is the first engine's"
+    assert event["search_tried"] == [{"provider": "search:brave", "refusal": "rate_limited", "asked": True}]
 
 
 async def test_an_engine_that_failed_is_still_asked_when_the_other_fails_too(
@@ -172,8 +229,11 @@ async def test_an_engine_the_network_policy_refuses_is_passed_over(
     headers = await _open(client, project, network={"deny_domains": ["api.staan.ai"]})
     answer = await _search(client, headers)
     assert answer["status_code"] == 200 and _asked(engines) == {"brave": 1}
-    _, event = await _kept()
-    assert event["search_tried"] == [{"provider": "search:staan", "refusal": "network_policy"}]
+    providers, event = await _kept()
+    assert event["search_tried"] == [
+        {"provider": "search:staan", "refusal": "network_policy", "asked": False}
+    ]
+    assert providers == ["search:brave"], "an engine refused before it was asked keeps no line"
 
 
 async def test_a_query_that_holds_a_secret_reaches_no_engine(

@@ -254,6 +254,65 @@ async def test_a_search_is_one_ledger_line_with_the_session_and_a_fingerprint_ne
     assert record.tool_calls == 1, "booked once on the conversation's running total"
 
 
+async def test_an_engine_that_failed_a_discussion_s_question_has_its_line_and_the_turn_made_one_call(
+    client: AsyncClient,
+    admin: str,
+    project: dict[str, Any],
+    upstream: Upstream,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Finding #3952 (ADR 0386 §4, amended): the engine asked first fails, the next one answers."""
+    import tranibor_adapters
+    from tranibor_adapters.fakes.web_search import FakeSearchBackend
+    from tranibor_adapters.web_search import SearchError
+    from tranibor_api.db.models import CostLedger
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services import web_search
+
+    fakes = {"brave": FakeSearchBackend(), "staan": FakeSearchBackend()}
+    fakes["staan"].errors[QUERY] = SearchError("staan: HTTP 503")
+    real = tranibor_adapters.build
+
+    def build(kind: str, type_name: str, config: dict[str, Any]) -> Any:
+        return fakes[type_name] if kind == "web_search" else real(kind, type_name, config)
+
+    monkeypatch.setattr(tranibor_adapters, "build", build)
+    monkeypatch.setenv("CONNECTOR_TEST_SEARCH_KEY", KEY)
+    web_search.forget_failures()
+    first = {
+        "name": "search-staan",
+        "kind": "web_search",
+        "type": "staan",
+        "config": {"data_handling": ZERO, "market": "en-us", "priority": 1, "price_usd_per_query": 0.002},
+        "secret_refs": {"api_key": "env:CONNECTOR_TEST_SEARCH_KEY"},
+    }
+    assert (await client.post(f"{ORG}/connectors", json=first)).status_code == 201
+    conversation = await _conversation(client, admin)
+    upstream.model.call("web_search", {"query": QUERY}).say("Here it is.")
+    try:
+        await _turn(client, conversation)
+    finally:
+        web_search.forget_failures()
+    assert [len(fake.calls) for fake in (fakes["staan"], fakes["brave"])] == [1, 1]
+    seen = await _lines(conversation)
+    record = await _record(conversation)
+    assert seen["ledger"] == [
+        ("search:brave", "web_search", conversation, record.installation_id, record.user_id)
+    ], "the discussion made one call: one line names it"
+    assert record.tool_calls == 1
+    async with session_scope(orgs="*") as session:
+        failed = (
+            await session.execute(select(CostLedger).where(CostLedger.provider == "search:staan"))
+        ).scalars()
+        kept = [(r.project_id, r.session_id, r.installation_id, r.user_id, r.cost_usd) for r in failed]
+    assert kept == [(record.project_id, None, record.installation_id, None, 0.0)], (
+        "the question was sent to staan: its line is the space's and the assistant's, at zero, and is "
+        "neither a turn nor a call of the person"
+    )
+    (event,) = [p for _, p in seen["events"]]
+    assert event["search_tried"] == [{"provider": "search:staan", "refusal": "upstream", "asked": True}]
+
+
 async def test_each_query_is_a_step_the_person_sees_and_the_journal_keeps_no_query(
     client: AsyncClient, admin: str, project: dict[str, Any], upstream: Upstream, backend: Any
 ) -> None:
