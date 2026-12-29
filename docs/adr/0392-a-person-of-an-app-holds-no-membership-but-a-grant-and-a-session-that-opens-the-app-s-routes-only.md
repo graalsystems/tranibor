@@ -61,6 +61,10 @@ consumer provider and will not be created in the partner's directory.
     - its scripts are named by their digests in the policy (`script-src 'sha256-…'`), with no `'unsafe-inline'`. This is
       stricter than a model's page and it is what matters here: a customer's text message is hostile input, and one that
       a page inserts as HTML by mistake must not run;
+    - a digest alone is not enough: by CSP 3 it also allows a script of any origin whose `integrity` names it, so a page
+      could send what it is shown in a script's address (seen in Chromium and Firefox, S112-40). A second policy in the
+      same header names the only addresses a script may have, those of the listed `/libs/` files; its `'unsafe-inline'`
+      opens nothing, since the first policy still asks for the digest;
     - the validator refuses a page with an inline handler, a foreign address, a `base`, a frame or a form action;
     - it asks for the screen's blocks and gestures through one channel, by ids; the API answers for the installation;
     - it never decides: the shell's sheet does (ADR 0391 point 6), one at a time, and stops listening to a page refused
