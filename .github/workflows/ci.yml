@@ -30,7 +30,7 @@ permissions:
 
 jobs:
   changes:
-    runs-on: ${{ vars.LIGHT_RUNNER != '' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]')) && vars.LIGHT_RUNNER || 'ubuntu-latest' }}
+    runs-on: ${{ vars.LIGHT_RUNNER != '' && !startsWith(github.ref, 'refs/heads/release/') && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]')) && vars.LIGHT_RUNNER || 'ubuntu-latest' }}
     # `dorny/paths-filter` asks the API for the list of the PR's files. The `GITHUB_TOKEN`
     # of a Dependabot PR is read-only and carries only what the workflow declares:
     # without `pull-requests: read`, the action exits on "Resource not accessible by integration"
@@ -77,6 +77,7 @@ jobs:
       python-workers: ${{ steps.python-runner.outputs.workers }}
       # The short jobs that need neither Docker nor root run on our light runners (`LIGHT_RUNNER`), on the same
       # terms: never a fork's pull request nor a dependency bump.
+      # A release branch's run stays at GitHub too: a tag waits for it, and our runners' queue is the day's work.
       light-runner: ${{ steps.python-runner.outputs.light }}
       # The core's test files the push added or changed, as a JSON list: the `core-without-plugins` job runs them
       # without the plugins' extensions, so that a test that needs a plugin is red on its own PR, not the night
@@ -472,8 +473,8 @@ jobs:
               - added|modified: 'tests/**/test_*.py'
       - id: python-runner
         env:
-          OURS: ${{ vars.PYTHON_RUNNER }}
-          LIGHT: ${{ vars.LIGHT_RUNNER }}
+          OURS: ${{ !startsWith(github.ref, 'refs/heads/release/') && vars.PYTHON_RUNNER || '' }}
+          LIGHT: ${{ !startsWith(github.ref, 'refs/heads/release/') && vars.LIGHT_RUNNER || '' }}
           TRUSTED: ${{ github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]') }}
         run: |
           if [ "$TRUSTED" = true ] && [ -n "$OURS" ]; then label="$OURS" workers=10; else label=ubuntu-latest workers=4; fi
@@ -2098,7 +2099,7 @@ jobs:
     # GitHub invents tomorrow will close the gate too: we enumerate what passes, not what breaks.
     needs: [changes, python, python-postgres, core-without-plugins, contracts, web, vscode, android, desktop, desktop-e2e-linux, desktop-e2e-windows, charts, conformance-backends, images, local-install, relay-e2e, outpost-docker, scenario-one, personal-install, hosted-build, hosted-cosign, hosted-admission, hosted-gvisor, hosted-cluster, cluster-proof, hosted-foundry, hosted-images, hosted-docker, llm-guard, decisions-live, skill-scanner, web-live, web-pages, cli-binary, hygiene]
     if: always()
-    runs-on: ${{ vars.LIGHT_RUNNER != '' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]')) && vars.LIGHT_RUNNER || 'ubuntu-latest' }}
+    runs-on: ${{ vars.LIGHT_RUNNER != '' && !startsWith(github.ref, 'refs/heads/release/') && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]')) && vars.LIGHT_RUNNER || 'ubuntu-latest' }}
     steps:
       - name: check that every required job succeeded or was skipped
         run: |
