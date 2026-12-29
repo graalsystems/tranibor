@@ -13,6 +13,7 @@ import { PhoneSettings } from "@/components/apps/registry";
 import { ApiError } from "@/lib/api";
 import { appApi } from "@/lib/apps/api";
 import { useAppMessages } from "@/lib/apps/i18n";
+import { phone } from "@/lib/apps/native";
 import { notifyState, turnOff, turnOn, type NotifyState } from "@/lib/apps/push";
 import { appPath, useAppSession } from "@/lib/apps/session";
 import { appStoredPrefix } from "@/lib/stored-names";
@@ -145,7 +146,8 @@ function Mine({ me }: { me: MyApp }) {
         </section>
       )}
 
-      <Notifications />
+      {/* Inside the phone application, its own entry says it: a web view has no web push. */}
+      {!phone() && <Notifications />}
       <PhoneSettings org={org} app={me} />
 
       {account && (

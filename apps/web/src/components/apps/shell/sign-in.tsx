@@ -8,6 +8,7 @@ import { Input } from "@/components/ui-base";
 import { ApiError } from "@/lib/api";
 import { publicAppApi } from "@/lib/apps/api";
 import { useAppMessages, type AppMessageKey } from "@/lib/apps/i18n";
+import { phone } from "@/lib/apps/native";
 import { appPath, isNoNetwork } from "@/lib/apps/session";
 import { Door } from "./door";
 import { deviceName, TOUCH_BUTTON, TOUCH_FIELD, Words } from "./parts";
@@ -62,12 +63,16 @@ function Code({ org, app }: { org: string; app: string }) {
     setBusy(true);
     setRefused(null);
     try {
-      await publicAppApi.signIn(org, app, {
-        email: email.trim(),
-        code: digits,
-        client: "browser",
-        device_name: deviceName(navigator.userAgent),
-      });
+      // Inside the phone application it signs in itself, or the web view would hold a session of its own.
+      const application = phone();
+      if (application) await application.signIn(org, app, email.trim(), digits);
+      else
+        await publicAppApi.signIn(org, app, {
+          email: email.trim(),
+          code: digits,
+          client: "browser",
+          device_name: deviceName(navigator.userAgent),
+        });
       router.replace(appPath(org, app));
     } catch (error) {
       setRefused(said(error));

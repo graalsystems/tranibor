@@ -9,6 +9,7 @@ import type { AppFile } from "@tranibor/contracts/api";
 import { useEffect, useState } from "react";
 import { appApi, type AppSource } from "@/lib/apps/api";
 import { useAppMessages } from "@/lib/apps/i18n";
+import { phone } from "@/lib/apps/native";
 import { cn } from "@/lib/cn";
 import { ANYWHERE, BUTTONS, Sheet } from "./parts";
 
@@ -23,6 +24,9 @@ const read = ({ org, app, item, from }: FileReader, file: AppFile) =>
 async function save(reader: FileReader, file: AppFile): Promise<void> {
   const bytes = await read(reader, file);
   const type = file.media_type === "application/pdf" ? file.media_type : "application/octet-stream";
+  // A web view saves nothing by itself: the phone application takes the bytes.
+  const application = phone();
+  if (application) return application.saveFile(file.name, type, new Blob([bytes], { type }));
   const url = URL.createObjectURL(new Blob([bytes], { type }));
   const link = document.createElement("a");
   link.href = url;
