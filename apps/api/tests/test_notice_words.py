@@ -62,6 +62,29 @@ def test_lines_with_values_are_said_with_them() -> None:
     assert translated(marked, "fr")["line"] == "Détails masqués : ouvrez la console"  # lang: fr-ok
 
 
+def test_the_notices_of_a_model_request_are_said_in_french() -> None:
+    from tranibor_api.services import personal_notices
+    from tranibor_api.services.notice_words import translated
+
+    asked = personal_notices.model_requested_of(url="u", project_slug="billing", request_id="r")
+    decided = [
+        personal_notices.model_request_decided_of(
+            url="u", project_slug="billing", model_name="acme/large", approved=approved
+        )
+        for approved in (True, False)
+    ]
+    answered = "Votre demande de modèle a reçu une réponse"  # lang: fr-ok
+    assert [(said["title"], said["line"]) for said in (translated(p, "fr") for p in [asked, *decided])] == [
+        (
+            "Un modèle a été demandé",  # lang: fr-ok
+            "billing : une demande de modèle attend votre décision.",  # lang: fr-ok
+        ),
+        (answered, "billing · acme/large : approuvée."),  # lang: fr-ok
+        (answered, "billing · acme/large : refusée."),  # lang: fr-ok
+    ]
+    assert all(translated(p, "en") == p for p in [asked, *decided])
+
+
 @pytest.mark.parametrize(
     ("published", "check_failed", "title", "line"),
     [

@@ -2844,11 +2844,11 @@ In `report` the model is accepted and the event `tranibor.security.data_class_ch
 the class, the source that raises it and the sentence. In `enforce` the run, session or turn is refused **before any
 key is minted**, with one sentence, which is the run's failure reason or the session's problem detail (`422`):
 
-> the model `openrouter/x/y:free` may not see secret data, which the connector `hr-suite` brings in: either it is not
-> known how long the provider keeps the prompts; or it is not known where it is hosted.
+> The model `openrouter/x/y:free` may not be used with secret data (required by the connector `hr-suite`). It would
+> need a guarantee that the provider keeps nothing of the prompts, or to be hosted on premises.
 
 The sentence names the model, the class, **what raises it** and, for each alternative of the rule for that class, what
-the model lacks. A model with no entry in the catalogue has no facts: every fact is unknown, and an unknown fact
+the model would need. A model with no entry in the catalogue has no facts: every fact is unknown, and an unknown fact
 satisfies no condition. To resolve it, in this order of preference:
 
 1. **The source is over-classified.** If the connector, operation, knowledge base or project named in the sentence

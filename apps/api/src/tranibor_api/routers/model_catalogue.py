@@ -58,7 +58,7 @@ from ..services.agents import AgentUnavailable, resolve_agent
 from ..services.data_reach import Reach, reach_of
 from ..services.definitions import project_config
 from ..services.gateway import org_brings_its_gateway, org_gateway, org_gateway_and_type
-from ..services.model_requests import project_data_reach
+from ..services.model_requests import project_data_reach, unusable_reason
 from ..services.organisations import organisation_by_slug
 from ..services.profile_changes import ProjectChange, tell_authors
 
@@ -730,11 +730,10 @@ async def usable_models(  # noqa: PLR0913 - the route's own inputs
         if reach is not None:
             refusal = refusal_of(model_facts, reach.data_class, reach.raised_by, rules["rules"])
             allowed = refusal is None
-        unusable = policy.unusable(name)
-        if unusable is None and not price.usable:
-            unusable = f"the model `{name}` has no price: an administrator must set one in /admin/models"
-        if unusable is None and row is not None and row.missing_since is not None:
-            unusable = f"the model `{name}` is no longer listed by the source it came from"
+        unusable = None
+        if row is not None:
+            gone = row.missing_since is not None
+            unusable = unusable_reason(name, policy.entries[name], project=slug, missing=gone)
         access = access_of(
             name,
             enabled=row is None or row.enabled,
