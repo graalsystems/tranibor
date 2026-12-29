@@ -339,6 +339,8 @@ export type {
   AgentPromotionRefusal,
   AgentPromotionRequest,
   AgentPromotionRequestList,
+  AgentRead,
+  AgentReadList,
   AgentScopeChange,
   AgentUpstream,
   AgentLifecycleChange,

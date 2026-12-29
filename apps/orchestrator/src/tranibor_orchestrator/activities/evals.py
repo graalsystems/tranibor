@@ -118,7 +118,7 @@ TOOLS = eval_doors.TOOLS
 LIVE_TOOLS: dict[str, dict[str, int] | None] = {"mcp": None, "scripts": {"max_concurrent_calls": 4}}
 #: The journal's events of the tool scripts (S57-07, S57-08).
 CLIENT_EVENT, SCRIPT_EVENT, SCRIPT_CALL_EVENT = "tools.client", "tools.script", "tools.script.call"
-EVAL_BRANCH_PREFIX = "choregos-evals"
+EVAL_BRANCH_PREFIX = "tranibor-evals"
 #: The adapter slot a reference ticket's toy repository is committed through: the `software-delivery`
 #: plugin's source control (ADR 0181, round D). A deployment without it skips those cases, saying so.
 SOURCE_CONTROL = "scm"
