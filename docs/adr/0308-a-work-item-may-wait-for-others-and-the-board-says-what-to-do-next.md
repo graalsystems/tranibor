@@ -81,4 +81,5 @@ or which tasks block the others; it is very confusing." Reading the code and tha
 ## Not decided here
 
 - A graph or plan view of a project's dependencies.
-- Dependencies across projects.
+- Dependencies across projects: decided since by
+  [ADR 0390](0390-a-work-item-s-agents-are-told-of-the-work-beside-it-and-do-not-write-to-one-another.md) §2.
