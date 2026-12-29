@@ -49,6 +49,7 @@ from tranibor_contracts import (
     type_of_value,
 )
 from tranibor_contracts.wire import header
+from tranibor_core.plugins import app_cards
 from tranibor_core.unified_diff import UnifiedDiff
 
 from ..db.models import ArtifactRecord, Run, WorkItem
@@ -782,10 +783,7 @@ async def handed_artifacts(session: AsyncSession, work_item_id: str) -> list[Art
 
 def filename_of(row: ArtifactRecord) -> str:
     """The file name a revision is downloaded and mounted under: its name, with its type's extension."""
-    extension = ARTIFACT_TYPES[row.type].extension if row.type in ARTIFACT_TYPES else ""
-    if not extension or row.name.lower().endswith(f".{extension}"):
-        return row.name
-    return f"{row.name}.{extension}"
+    return app_cards.file_name(row.name, row.type)
 
 
 async def revision(session: AsyncSession, work_item_id: str, ref: str) -> ArtifactRecord:

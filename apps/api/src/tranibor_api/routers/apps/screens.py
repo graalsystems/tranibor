@@ -81,15 +81,7 @@ async def get_my_app(ctx: AppCtx, session: Db) -> dict[str, Any]:
         last_message=None,
     )
     said["screens"] = [
-        {
-            "id": screen["id"],
-            "title": found.words(screen["title"]),
-            "icon": screen.get("icon"),
-            "tab": screen.get("tab", True),
-            "page": "page" in screen,
-            "waiting": waiting[screen["id"]],
-        }
-        for screen in screens
+        app_cards.screen_entry(screen, words=found.words, waiting=waiting[screen["id"]]) for screen in screens
     ]
     return said
 

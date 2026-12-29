@@ -949,7 +949,13 @@ def load_directory(root: Path) -> Plugin:
     apps, app_warnings = _apps(plugin, problems)
     if problems:
         raise PluginError(problems)
-    plugin = replace(plugin, apps=apps, warnings=(*_knowledge_warnings(agents, shipped), *app_warnings))
+    packed = [
+        f"{ref}: example data is for `tranibor app preview` only: take it out of what the plugin ships"
+        for ref in files
+        if ref.startswith("examples/apps/")
+    ]
+    warnings = (*_knowledge_warnings(agents, shipped), *app_warnings, *packed)
+    plugin = replace(plugin, apps=apps, warnings=warnings)
     if conformance := conformance_problems(plugin):
         raise PluginError(conformance)
     return plugin

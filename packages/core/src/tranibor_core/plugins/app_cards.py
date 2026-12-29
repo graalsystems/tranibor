@@ -22,6 +22,8 @@ from decimal import Decimal
 from typing import Any, Final
 from zoneinfo import ZoneInfo
 
+from tranibor_contracts import ARTIFACT_TYPES, HumanActor, Workflow
+
 Item = Mapping[str, Any]
 Outputs = Mapping[str, Any]
 Words = Callable[[str], str]
@@ -40,6 +42,8 @@ WAITING_MOST: Final = 99
 DAY: Final = r"[0-9]{4}-[0-9]{2}-[0-9]{2}"
 #: The order without `source.sort`.
 NEWEST_FIRST: Final[Mapping[str, Any]] = {"by": "item.created_at", "descending": True}
+#: What a work item closed outside a terminal state reads as (ADR 0308 §6).
+STOPPED_DISPLAY: Final = "Stopped"
 #: Keys of a setting's schema that keep its value off every screen.
 _NEVER_DRAWN: Final = ("writeOnly", "x-secret", "x-private")
 
@@ -199,6 +203,29 @@ def meets(
     return all(_meets(value_of(item, outputs, c["field"]), c, today, zone) for c in conditions)
 
 
+def in_source(
+    item: Item, outputs: Outputs, source: Mapping[str, Any], *, now: datetime, zone: str | None
+) -> bool:
+    """Whether `source` shows this work item of its workflow: the states, `open`, `since_days`, `where`."""
+    if (states := source.get("states")) and item.get("state") not in states:
+        return False
+    if (opened := source.get("open")) is not None and (item.get("closed_at") is None) is not opened:
+        return False
+    if (days := source.get("since_days")) and aware(item["created_at"]) < aware(now) - timedelta(
+        days=int(days)
+    ):
+        return False
+    return meets(item, outputs, source.get("where") or [], today=today_in(zone, now), zone=zone)
+
+
+def sort_of(block: Mapping[str, Any]) -> Mapping[str, Any] | None:
+    """What orders a block's cards: `source.sort`; an agenda without one is ordered by its `date`."""
+    declared: Mapping[str, Any] | None = block["source"].get("sort")
+    if declared is None and block["type"] == "agenda":
+        return {"by": block["date"]}
+    return declared
+
+
 def sort_key(value: Any) -> tuple[int, Decimal, str]:
     """(numbers then texts then nothing, the number, the text): what `source.sort` orders by."""
     if isinstance(value, datetime):
@@ -238,6 +265,20 @@ def total(values: Sequence[Any]) -> tuple[int | float, bool]:
     return (int(found) if found == found.to_integral_value() else float(found)), partial
 
 
+def total_value(
+    declared: Mapping[str, Any], *, count: int | None = None, values: Sequence[Any] | None = None
+) -> tuple[dict[str, Any], bool]:
+    """What a `total` block shows, from its `value`: `count` when it counts, else the sum of `values`;
+    nothing when it asks for neither. The second result says something was left out."""
+    shown = declared.get("format", "number")
+    if declared["count"]:
+        return {"value": count, "format": shown}, False
+    if "sum" not in declared:
+        return {"value": None, "format": shown}, False
+    value, partial = total(values or ())
+    return {"value": value, "format": shown}, partial
+
+
 # -- a card -----------------------------------------------------------------------------------------------
 
 
@@ -249,6 +290,27 @@ def status(choices: Sequence[Mapping[str, Any]], outcome: str | None) -> str:
     if outcome is None:
         return "working"
     return "done" if outcome == "success" else "stopped"
+
+
+def state_read(current: str, state: Any, *, closed: bool, imported: bool = False) -> tuple[str, str | None]:
+    """How a work item's state reads: its display, and its outcome when it ended (`success`, `declined`,
+    `cancelled`). `state` is what its workflow declares for `current`, or `None`. A work item closed outside a
+    terminal state was stopped (ADR 0308 §6): it reads `Stopped`, `cancelled`, not as the step it waited in.
+    A demonstration import (ADR 0216) reads as it was written."""
+    if state is not None and state.terminal:
+        return state.display, str(state.outcome)
+    if closed and not imported:
+        return STOPPED_DISPLAY, "cancelled"
+    return (state.display if state else current), None
+
+
+def file_name(name: str, artifact_type: str | None) -> str:
+    """The file name a revision is downloaded and mounted under: its name, with its type's extension."""
+    declared = ARTIFACT_TYPES.get(artifact_type or "")
+    extension = declared.extension if declared else ""
+    if not extension or name.lower().endswith(f".{extension}"):
+        return name
+    return f"{name}.{extension}"
 
 
 def _shown(item: Item, outputs: Outputs, ref: str | None, state_display: str) -> Any:
@@ -382,6 +444,59 @@ def offered(transition_id: str | None, payload: Mapping[str, Any]) -> dict[str, 
     return {transition_id: payload} if transition_id else {}
 
 
+def actor_of_step(workflow: Workflow, transition_id: str | None) -> HumanActor | None:
+    """The human actor of the transition a request belongs to, or `None`."""
+    if not transition_id:
+        return None
+    for transition in workflow.transitions:
+        if transition.key == transition_id:
+            actor = workflow.actor_of(transition)
+            return actor if isinstance(actor, HumanActor) else None
+    return None
+
+
+def may_answer(
+    user: str | None,
+    group: str | None,
+    *,
+    email: str | None,
+    answers_for: Collection[str],
+    after_sla: bool,
+) -> bool:
+    """Whether a person of an app may answer a step addressed to `user` and `group`: it names them, or its
+    group is one their role answers for. A step that asks a person first opens to its group after the SLA
+    (ADR 0153). `group` and `answers_for` are both resolved for the project."""
+    if user and (email or "").strip().lower() == user:
+        return True
+    return group is not None and (user is None or after_sla) and group in answers_for
+
+
+def takeable(
+    workflow: Workflow,
+    transition_id: str | None,
+    payload: Mapping[str, Any],
+    *,
+    may_other: Callable[[HumanActor], bool] | None,
+) -> dict[str, Mapping[str, Any]]:
+    """Of the transitions a waiting request offers, those this person may take. The caller has checked the
+    request itself; `may_other` checks the group of each OTHER transition, `None` when the request was
+    reassigned."""
+    found = {}
+    for offered_id, asks in offered(transition_id, payload).items():
+        actor = actor_of_step(workflow, offered_id)
+        if actor is None:
+            continue
+        if offered_id != transition_id and may_other is not None and not may_other(actor):
+            continue
+        found[offered_id] = asks
+    return found
+
+
+def waits(block: Mapping[str, Any], allowed: Collection[str]) -> bool:
+    """Whether a card of this `decisions` block waits for the person who may take `allowed`."""
+    return bool({choice["transition"] for choice in block["choices"]} & set(allowed))
+
+
 def choices(
     block: Mapping[str, Any],
     item: Item,
@@ -496,6 +611,39 @@ def start_form(
     if "done" in start:
         found["done"] = words(start["done"])
     return found
+
+
+def block_head(block: Mapping[str, Any], *, words: Words, opened: Collection[str]) -> dict[str, Any]:
+    """What every block says of itself; `opened` are the screens the person's role opens."""
+    drawn: dict[str, Any] = {"id": block["id"], "type": str(block["type"])}
+    for key in ("title", "help", "empty"):
+        if key in block:
+            drawn[key] = words(block[key])
+    if block.get("opens") in opened:
+        drawn["opens"] = block["opens"]
+    return drawn
+
+
+def assistant_card(document: Mapping[str, Any], language: str) -> dict[str, Any]:
+    """The name and first words of an assistant of the app's plugin, in `language`."""
+    metadata = document["metadata"]
+    said = (metadata.get("i18n") or {}).get(language) or {}
+    return {
+        "name": said.get("display_name") or metadata["display_name"],
+        "welcome": said.get("description") or metadata.get("description"),
+    }
+
+
+def screen_entry(screen: Mapping[str, Any], *, words: Words, waiting: int) -> dict[str, Any]:
+    """One screen as the app's frame lists it."""
+    return {
+        "id": screen["id"],
+        "title": words(screen["title"]),
+        "icon": screen.get("icon"),
+        "tab": screen.get("tab", True),
+        "page": "page" in screen,
+        "waiting": waiting,
+    }
 
 
 def screens_of(app: Mapping[str, Any], role: str) -> list[Mapping[str, Any]]:

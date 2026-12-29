@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
+from functools import partial
 from typing import Any
 
 from sqlalchemy import or_, select
@@ -30,7 +31,7 @@ from ...logging import get_logger
 from .. import plugin_files, work_item_messages
 from ..artifacts import SENT_BY_A2A, SENT_BY_PERSON, filename_of, sent_by_caller
 from ..definitions import workflow_model
-from ..human_assignee import actor_of_the_step, assignee_from_actor, assignees_of_requests, sla_passed
+from ..human_assignee import assignee_from_actor, assignees_of_requests, sla_passed
 from ..human_decisions import require_answers_for
 from ..pending_requests import already_answered_here, by_default
 from ..tickets import state_read
@@ -108,13 +109,6 @@ def _missing(found: Reading, screen_id: str, block: Mapping[str, Any], workflow:
     return True
 
 
-def _sort_of(block: Mapping[str, Any]) -> Mapping[str, Any] | None:
-    declared: Mapping[str, Any] | None = block["source"].get("sort")
-    if declared is None and block["type"] == "agenda":
-        return {"by": block["date"]}
-    return declared
-
-
 # -- the cards --------------------------------------------------------------------------------------------
 
 
@@ -158,6 +152,10 @@ def _may_answer(found: Reading, assignee: Any, *, after_sla: bool) -> bool:
     return True
 
 
+def _may_answer_actor(found: Reading, actor: HumanActor, *, after_sla: bool) -> bool:
+    return _may_answer(found, assignee_from_actor(actor, found.ctx.project.slug), after_sla=after_sla)
+
+
 async def _waiting(
     found: Reading, items: Sequence[WorkItem], models: Mapping[str, Workflow | None]
 ) -> dict[str, _Waiting]:
@@ -192,17 +190,14 @@ async def _waiting(
             found.session, workflow, item, row
         ):
             continue
-        takeable = {}
-        for transition_id, asks in app_cards.offered(row.transition_id, row.payload or {}).items():
-            actor = actor_of_the_step(workflow, transition_id)
-            if not isinstance(actor, HumanActor):
-                continue
-            # Another transition than the request's own: its group too is one the role answers for.
-            if transition_id != row.transition_id and not (assignee and assignee.reassigned):
-                other = assignee_from_actor(actor, found.ctx.project.slug)
-                if not _may_answer(found, other, after_sla=after_sla):
-                    continue
-            takeable[transition_id] = asks
+        takeable = app_cards.takeable(
+            workflow,
+            row.transition_id,
+            row.payload or {},
+            may_other=None
+            if assignee and assignee.reassigned
+            else partial(_may_answer_actor, found, after_sla=after_sla),
+        )
         if takeable:
             answered[item.id] = _Waiting(row, takeable)
     return answered
@@ -398,24 +393,17 @@ async def _assistant(found: Reading, name: str) -> dict[str, Any] | None:
         return None
     if document is None:
         return None
-    metadata = document["metadata"]
-    said = (metadata.get("i18n") or {}).get(installation.language) or {}
-    return {
-        "name": said.get("display_name") or metadata["display_name"],
-        "welcome": said.get("description") or metadata.get("description"),
-    }
+    return app_cards.assistant_card(document, installation.language)
 
 
 async def _total(found: Reading, block: Mapping[str, Any]) -> tuple[dict[str, Any], bool]:
     declared = block["value"]
+    count, values = None, None
     if declared["count"]:
         count = await queries.count_items(found.session, found.scope, block["source"])
-        return {"value": count, "format": declared.get("format", "number")}, False
-    if "sum" not in declared:
-        return {"value": None, "format": declared.get("format", "number")}, False
-    values = await queries.values_of(found.session, found.scope, block["source"], declared["sum"])
-    value, partial = app_cards.total(values)
-    return {"value": value, "format": declared.get("format", "number")}, partial
+    elif "sum" in declared:
+        values = await queries.values_of(found.session, found.scope, block["source"], declared["sum"])
+    return app_cards.total_value(declared, count=count, values=values)
 
 
 async def read_block(
@@ -423,14 +411,8 @@ async def read_block(
 ) -> dict[str, Any]:
     """One block with what it shows; `cursor` asks the next cards of one that lists them."""
     words, kind = found.words, str(block["type"])
-    drawn: dict[str, Any] = {"id": block["id"], "type": kind}
-    for key in ("title", "help", "empty"):
-        if key in block:
-            drawn[key] = words(block[key])
-    if "opens" in block:
-        opened = {s["id"] for s in app_cards.screens_of(found.app, found.ctx.role)}
-        if block["opens"] in opened:
-            drawn["opens"] = block["opens"]
+    opened = {s["id"] for s in app_cards.screens_of(found.app, found.ctx.role)}
+    drawn = app_cards.block_head(block, words=words, opened=opened)
     if kind == "text":
         installation = found.ctx.installation
         drawn["text"] = app_cards.settings_text(
@@ -459,7 +441,7 @@ async def read_block(
             found.session,
             found.scope,
             block["source"],
-            sort=_sort_of(block),
+            sort=app_cards.sort_of(block),
             block=f"{found.ctx.installation.id}/{screen_id}/{block['id']}",
             cursor=cursor,
         )
@@ -497,11 +479,10 @@ async def asked_of(
         limit=app_cards.WAITING_MOST + 1,
     )
     models = await _models(found, items)
-    declared = {choice["transition"] for choice in block["choices"]}
     return {
         item_id: asked.request
         for item_id, asked in (await _waiting(found, items, models)).items()
-        if declared & set(asked.takeable)
+        if app_cards.waits(block, asked.takeable)
     }
 
 

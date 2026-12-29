@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_contracts import Control, EventType, HumanDecision, HumanRequestKind, Workflow
 from tranibor_core import utcnow
 from tranibor_core.dsl.groups import group_for
+from tranibor_core.plugins import app_cards
 
 from ..audit import record
 from ..config import Settings
@@ -291,10 +292,13 @@ def require_answers_for(
     SLA (ADR 0153)."""
     if assignee is None:
         raise forbidden("this step is addressed to nobody: a role answers only a step of one of its groups")
-    if assignee.user and (principal.email or "").strip().lower() == assignee.user:
-        return
-    group_may_answer = assignee.group is not None and (assignee.user is None or after_sla)
-    if group_may_answer and assignee.group in {group_for(group, project.slug) for group in answers_for}:
+    if app_cards.may_answer(
+        assignee.user,
+        assignee.group,
+        email=principal.email,
+        answers_for={group_for(group, project.slug) for group in answers_for},
+        after_sla=after_sla,
+    ):
         return
     raise forbidden(refusal(assignee, after_sla=after_sla))
 
