@@ -128,6 +128,16 @@ the catalogue router is), service `services/model_requests.py`.
 - Proof: tests per transition and per right; the 409 in `enforce`; `data_warning` in `report`;
   deduplication; the 429; audit lines; a decided request cannot be decided again.
 
+### S106-45 · feat(api): a discussion about a project uses the models granted to that project
+
+Size S. Base S106-41 and S106-42. The owner's decision of 2026-12-27.
+- `services/conversation_models.py`: the list of models, the choice and the check before each turn load the
+  policy with the project the discussion is about (`scope_kind` `project`), when its person may start a run
+  there. `services/data_reach.py`: that project's floor counts in the discussion's data class.
+- No contract change, no migration.
+- Proof: offered, chosen and called about the project; refused with no subject, about another project and to a
+  reader; the next turn refused once the grant, the subject or the right is gone.
+
 ### S106-43 · feat(web): the administrator grants a model to projects and answers the requests
 
 Size M. Base S106-40. Mocks first (`src/mocks/data.ts`, handlers).

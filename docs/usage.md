@@ -2779,11 +2779,14 @@ a spend back leaves the line `unmeasured`).
   an entry that is not enabled may be granted to projects (`granted_projects` of
   `PATCH /orgs/{org}/models/{id}`, the project slugs, which replaces the list; API only until the console's page
   carries it). It is then usable in those projects and nowhere else: by their runs, agent and code sessions, project
-  profiles, decision steps and the versions of an agent scoped to them. Outside any project, in a member's space
-  (every Ask conversation opens in one), for a knowledge base's `embed`, `distill` or `ocr`, and behind a tier, only
-  an enabled entry serves: a grant never makes a model a default, and a tier naming a model that is not enabled is
+  profiles, decision steps and the versions of an agent scoped to them. Outside any project, in a member's space,
+  for a knowledge base's `embed`, `distill` or `ocr`, and behind a tier, only an enabled entry serves: a grant never makes a model a default, and a tier naming a model that is not enabled is
   refused. A grant passes no other bound: price, provider, usage, role and the data policy apply as before. A grant
   removed refuses the next run before any key.
+  In discussions: a discussion **about a project** also offers the models granted to that project, to a person who
+  may start a run there; a discussion about everything or about a work item, and a person who only reads the
+  project, get the enabled entries only. It is read again at every turn, the project's minimum data class counts
+  in the discussion's, and the spend is charged to the person's space, not to the project's budget.
 - **Refusals**: a disabled model cannot be named by an agent version (publication and trial answer
   422 naming it) nor mapped by a project profile, and a stage whose model was disabled after
   publication stops without a key and goes to a person (not retried). Embedding and distillation
