@@ -1131,6 +1131,10 @@ headless Chromium, LibreOffice and Poppler, built with `packages/render-check/Do
 `ghcr.io/graalsystems/tranibor-render-check:<version>`: map `render-check` to the digest of the release you run. Without that key nothing is opened, and every page
 or Office file Ask writes is delivered as **not opened before delivery**, which the person sees.
 
+The same image carries `tranibor-visuals` ([ADR 0399](adr/0399-a-step-draws-what-an-agent-wrote.md)), which a
+workflow's `job` step runs with `image: render-check` to draw a carousel or a reel from what an agent wrote
+([guide](site/use/visuals.md)). FFmpeg is in the image for it. Nothing more to map.
+
 Ask's `make` task (ADR 0309 §5, S97-08) runs a script the person confirmed on the discussion's files, as a
 job step with no network: its image is the job image named `make`, built with `packages/make/Dockerfile`
 FROM the render check's image (`--build-arg RENDER_CHECK_IMAGE=<its digest>`), which adds pandas, openpyxl,

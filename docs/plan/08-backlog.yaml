@@ -10195,6 +10195,18 @@ stories:
       - "describe_project gives the repositories, the tracker, the default workflow, the routing, the active workflows and what the caller may do, with console links"
       - "The route's audit rows carry canal: mcp"
     notes: "ADR 0311 points 1-4."
+  - id: S100-25
+    title: "feat(render-check): a step draws a carousel or a reel from what an agent wrote"
+    stream: S100
+    sprint: 2
+    priority: 1
+    size: M
+    depends_on: [S100-09]
+    acceptance:
+      - "A job step turns a JSON content into a PDF and a JPEG per page, or into an H.264 video, with no model and no network"
+      - "A text that does not fit is named with its page, and the reason reaches the agent that wrote it"
+      - "Colours and logo come from the workflow; a content brings no markup, no address and no picture"
+    notes: "ADR 0399. A carousel on Instagram also needs a public address for each picture, which is another story."
   - id: S100-03
     title: "feat(api): the MCP door validates, saves and routes a project's workflows"
     stream: S100

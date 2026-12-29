@@ -1,0 +1,51 @@
+/* The pages of `tranibor-visuals` (ADR 0399). Sizes are multiplied by --k, which the program lowers when a text
+   does not fit; the colours are the brand's, set on :root by the program. */
+* { margin: 0; box-sizing: border-box; }
+body { font-family: Geist, "DejaVu Sans", sans-serif; background: var(--background); color: var(--ink); }
+h1, h2, p, li, span { overflow-wrap: break-word; }
+ul { list-style: none; padding: 0; }
+img.logo { height: 44px; width: auto; max-width: 420px; }
+
+@page { size: 1080px 1350px; margin: 0; }
+.page { width: 1080px; height: 1350px; padding: 96px 88px 84px; display: flex; flex-direction: column; overflow: hidden; break-after: page; background: var(--background); }
+.page:last-child { break-after: auto; }
+.page .body { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; gap: calc(44px * var(--k)); }
+.page .foot { display: flex; justify-content: space-between; align-items: center; font-size: 30px; padding-top: 28px; }
+.page h1 { font-weight: 400; font-size: calc(104px * var(--k)); line-height: 1.04; letter-spacing: -0.03em; }
+.page h2 { font-weight: 500; font-size: calc(72px * var(--k)); line-height: 1.1; letter-spacing: -0.025em; }
+.page p, .page li { font-size: calc(41px * var(--k)); line-height: 1.42; }
+.page .soft { color: var(--muted); }
+.page .label { font-size: calc(34px * var(--k)); font-weight: 500; color: var(--accent); }
+.page .label.number { font-size: calc(190px * var(--k)); font-weight: 300; line-height: 0.9; letter-spacing: -0.04em; }
+.page .note { border-top: 3px solid var(--line); padding-top: 34px; font-size: calc(36px * var(--k)); color: var(--accent); }
+.page ul { display: grid; gap: calc(34px * var(--k)); }
+.page li { padding-bottom: calc(34px * var(--k)); border-bottom: 2px solid var(--line); }
+.page .answer { font-size: calc(58px * var(--k)); font-weight: 600; line-height: 1.15; color: var(--accent); }
+.page pre { font: 500 calc(30px * var(--k)) / 1.7 "Geist Mono", "DejaVu Sans Mono", monospace; background: var(--background); color: var(--ink); padding: 36px; border-radius: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.page.cover, .page.highlight { background: var(--cover); color: var(--cover-ink); }
+.page.cover p { font-size: calc(50px * var(--k)); line-height: 1.3; }
+.page.highlight p { font-size: calc(54px * var(--k)); line-height: 1.25; }
+.page.highlight .note { border-color: currentcolor; color: inherit; font-size: calc(36px * var(--k)); }
+.page.closing { background: var(--ink); color: var(--background); }
+.page.cover .logo, .page.highlight .logo { filter: var(--cover-logo); }
+.page.closing .logo { filter: var(--closing-logo); }
+
+/* A reel keeps its top and its bottom free: the apps draw their own buttons and captions there. */
+.scene { width: 1080px; height: 1920px; padding: 250px 84px 380px; display: flex; flex-direction: column; overflow: hidden; background: var(--background); }
+.scene .body { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; gap: calc(72px * var(--k)); }
+.scene h1 { font-weight: 500; font-size: calc(124px * var(--k)); line-height: 1.05; letter-spacing: -0.03em; }
+.scene.statement h1 { font-size: calc(144px * var(--k)); }
+.scene.accented, .scene.closing { background: var(--cover); color: var(--cover-ink); }
+.scene.closing h1 { font-size: calc(180px * var(--k)); }
+.scene p { font-size: calc(62px * var(--k)); line-height: 1.25; }
+.scene .link { font: 500 calc(46px * var(--k)) / 1.3 "Geist Mono", "DejaVu Sans Mono", monospace; overflow-wrap: anywhere; }
+.scene ul { display: grid; gap: calc(28px * var(--k)); }
+.scene li { font-size: calc(52px * var(--k)); line-height: 1.2; padding: calc(40px * var(--k)) 44px; border-radius: 22px; border: 3px solid var(--line); display: grid; grid-template-columns: 60px 1fr; gap: 32px; align-items: center; }
+.scene li svg { width: 60px; height: 60px; fill: none; stroke: currentcolor; stroke-width: 3; }
+.scene li.wrong { border-color: var(--accent); color: var(--accent); }
+.scene .result { font-size: calc(66px * var(--k)); font-weight: 600; color: var(--accent); }
+.scene .choices { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
+.scene .choices span { font-size: calc(52px * var(--k)); font-weight: 600; text-align: center; padding: 44px 16px; border-radius: 22px; border: 3px solid var(--line); min-width: 0; }
+.scene .choices .chosen { background: var(--accent); border-color: var(--accent); color: var(--background); }
+.scene .choices .pressed { outline: 10px solid var(--ink); outline-offset: 6px; }
+.scene .later { visibility: hidden; }
