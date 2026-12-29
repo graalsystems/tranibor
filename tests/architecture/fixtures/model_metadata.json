@@ -485,6 +485,13 @@
     "type": "DateTime(timezone=True)"
    },
    {
+    "default": null,
+    "name": "send_at",
+    "nullable": true,
+    "server_default": null,
+    "type": "DateTime(timezone=True)"
+   },
+   {
     "default": "False",
     "name": "imported",
     "nullable": false,

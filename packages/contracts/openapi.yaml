@@ -1423,7 +1423,7 @@ paths:
     post:
       tags: [actions]
       operationId: decideAction
-      description: Approve (a recent human session — 401 `step_up_required` otherwise), approve with changed arguments (see `ActionDecision.arguments`), or reject (with a reason). Whoever proposes does not decide; of two simultaneous approvals only one starts `action-<id>` in Temporal, and nothing runs within this request.
+      description: Approve (a recent human session — 401 `step_up_required` otherwise), approve with changed arguments (see `ActionDecision.arguments`), or reject (with a reason). Whoever proposes does not decide; of two simultaneous approvals only one starts `action-<id>` in Temporal, and nothing runs within this request. An action approved for a date that has not come (`ActionDecision.send_at`) may still be rejected by an approver, the one who approved it included; it then does not leave.
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: "#/components/schemas/ActionDecision" } } }
@@ -13721,6 +13721,14 @@ components:
             Refused 422 under a rule of one approval (nobody would confirm the change: reject with a message instead)
             and when the arguments are unchanged. The decision records `arguments` and `replaces`; the change counts as
             the changer's approval, and only approvals given since the last change count.
+        send_at:
+          type: [string, "null"]
+          format: date-time
+          description: >-
+            Approve now what leaves at this date (ADR 0398), at most 90 days ahead. Only with `approve`; refused 422 on a
+            run's tool call, whose run waits for the answer. Null: it leaves as soon as it is approved. Under a rule of
+            several approvals the latest date asked is the one kept. 409 `account_not_connected` when an account it calls
+            as the approver ends before that date.
     ActionEffect:
       type: object
       required: [position, key, effect, status]
@@ -13760,6 +13768,7 @@ components:
               decision: { type: string, enum: [approve, reject] }
               reason: { type: [string, "null"] }
               at: { type: string, format: date-time }
+              send_at: { type: string, format: date-time, description: "present only when this approval asked for a date (ADR 0398)" }
               auth_age_seconds: { type: [integer, "null"], description: "how old their authentication was, in seconds, when they decided" }
               sole_member: { type: boolean, description: "present, and true, only when a personal installation's one person decided alone what the rule asked of other people (ADR 0242 §3); absent otherwise" }
               rule_asked: { type: array, items: { type: string }, description: "beside `sole_member` only: what the rule asked of other people that the one person met alone (`separation_of_duties`, `group:<name>`, `excluded`, `approvers:<n>`)" }
@@ -13772,6 +13781,7 @@ components:
         project_slug: { type: [string, "null"] }
         created_at: { type: [string, "null"], format: date-time }
         finished_at: { type: [string, "null"], format: date-time }
+        send_at: { type: [string, "null"], format: date-time, description: "The date the action leaves at, chosen when it was approved (ADR 0398). While it is `approved` with this date it has not left: it waits for the date, or for its work item to resume, and an approver may still reject it. Null: it leaves as soon as it is approved" }
         imported: { type: boolean, description: "Proposed by a demonstration history import (ADR 0216, point 14): deciding it records the decision and plays nothing; its effects, when it is `succeeded`, were never played." }
         called_as_approver: { type: array, items: { type: string }, description: "While the action waits for a decision: the connectors it calls as whoever releases it, because their servers answer a person only (ADR 0385). Approving without a connected account there is a 409 `account_not_connected` with `connect_url`." }
         sends: { type: array, items: { type: object, additionalProperties: true }, description: "What each effect sends, in the order of `effects`: its `with`, the templates filled in with `params` and with what the effects before it returned. A value an earlier effect has not returned yet reads `‹connector/operation: path›`; a text nothing says for certain yet, because it computes with such a value or uses a construct outside the listed ones, keeps its template. Any other text is the one that leaves. Empty in a list of actions." }

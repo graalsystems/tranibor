@@ -2034,6 +2034,8 @@ export type ActionDecision = {
   arguments?: {
     [key: string]: unknown;
   } | null;
+  /** Approve now what leaves at this date (ADR 0398), at most 90 days ahead. Only with `approve`; refused 422 on a run's tool call, whose run waits for the answer. Null: it leaves as soon as it is approved. Under a rule of several approvals the latest date asked is the one kept. 409 `account_not_connected` when an account it calls as the approver ends before that date. */
+  send_at?: string | null;
 };
 
 /** An effect under its key (`<action>:<n>`) — recorded before it is attempted, confirmed after. */
@@ -2080,6 +2082,8 @@ export type Action = {
     decision?: "approve" | "reject";
     reason?: string | null;
     at?: string;
+    /** present only when this approval asked for a date (ADR 0398) */
+    send_at?: string;
     /** how old their authentication was, in seconds, when they decided */
     auth_age_seconds?: number | null;
     /** present, and true, only when a personal installation's one person decided alone what the rule asked of other people (ADR 0242 §3); absent otherwise */
@@ -2100,6 +2104,8 @@ export type Action = {
   project_slug?: string | null;
   created_at?: string | null;
   finished_at?: string | null;
+  /** The date the action leaves at, chosen when it was approved (ADR 0398). While it is `approved` with this date it has not left: it waits for the date, or for its work item to resume, and an approver may still reject it. Null: it leaves as soon as it is approved */
+  send_at?: string | null;
   /** Proposed by a demonstration history import (ADR 0216, point 14): deciding it records the decision and plays nothing; its effects, when it is `succeeded`, were never played. */
   imported?: boolean;
   /** While the action waits for a decision: the connectors it calls as whoever releases it, because their servers answer a person only (ADR 0385). Approving without a connected account there is a 409 `account_not_connected` with `connect_url`. */

@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import re
 import uuid
+from datetime import datetime
 from typing import Any, Literal
 
 from sqlalchemy import select, update
@@ -44,6 +45,7 @@ from .action_files import refuse_in_text, refuse_unsendable
 from .action_gate import target, why_open
 from .action_identity import called_as_the_approver, refuse_without_an_account
 from .action_outputs import outputs_for
+from .action_schedule import date_of, refuse_the_date, scheduled
 from .action_sends import cites_a_result
 from .approver_facts import ApproverFacts, SoleMember, agent_slug, names_the_responsible
 from .ended_actions import ended_reason
@@ -703,7 +705,20 @@ def _fresh_enough(principal: Any, freshness: Any, *, alone: bool, asked: bool, g
     return authentication_age(principal)
 
 
-async def decide(
+def _refuse_the_gesture(
+    principal: Any, decision: str, reason: str | None, arguments: dict[str, Any] | None
+) -> None:
+    """What no action needs to be read for: who decides, and what goes with an approval or a rejection."""
+    if not holds_a_person_session(principal) or principal.authenticated_at is None:
+        # An API token, an MCP client: they propose, they do not decide (ADR 0030, ADR 0154 §7).
+        raise refusal("deciding a governed action")
+    if decision == "reject" and not (reason or "").strip():
+        raise unprocessable("a rejection must say why")
+    if arguments is not None and decision != "approve":
+        raise unprocessable("only an approval changes the arguments; a rejection says why")
+
+
+async def decide(  # noqa: PLR0913 - a decision is these facts
     session: AsyncSession,
     project: Project,
     org_slug: str,
@@ -712,18 +727,14 @@ async def decide(
     reason: str | None,
     principal: Any,
     arguments: dict[str, Any] | None = None,
+    send_at: datetime | None = None,
 ) -> Action:
-    """A person's decision on a pending action. `arguments`: an approval with the call changed (ADR 0251 §5):
-    the changer's approval counts as one, and only approvals given since the last change count."""
+    """A person's decision on a pending action, or their rejection of one approved for a later date (ADR 0398:
+    `send_at` on an approval) that has not left yet. `arguments`: an approval with the call changed (ADR 0251
+    §5): the changer's approval counts as one, and only approvals given since the last change count."""
     from .changed_arguments import changed_call, since_the_last_change
 
-    if not holds_a_person_session(principal) or principal.authenticated_at is None:
-        # An API token, an MCP client: they propose, they do not decide (ADR 0030, ADR 0154 §7).
-        raise refusal("deciding a governed action")
-    if decision == "reject" and not (reason or "").strip():
-        raise unprocessable("a rejection must say why")
-    if arguments is not None and decision != "approve":
-        raise unprocessable("only an approval changes the arguments; a rejection says why")
+    _refuse_the_gesture(principal, decision, reason, arguments)
     action = (
         await session.execute(
             select(Action).where(Action.id == action_id, Action.project_id == project.id).with_for_update()
@@ -731,8 +742,11 @@ async def decide(
     ).scalar_one_or_none()
     if action is None:
         raise ApiError(404, "Action not found", action_id)
-    if action.status != ActionStatus.PENDING_APPROVAL.value:
+    was, withdrawn = action.status, decision == "reject" and scheduled(action)
+    if was != ActionStatus.PENDING_APPROVAL.value and not withdrawn:
         raise conflict(f"the action is already {action.status}")
+    if send_at is not None:
+        refuse_the_date(action, decision, send_at, utcnow())
     approval = action.approval or {}
     approvers = approval.get("approvers") or [{"role": "project_owner", "min": 1}]
     met_alone = await _one_of_its_approvers(
@@ -741,7 +755,7 @@ async def decide(
     if decision == "approve" and (over := await ended_reason(session, action)):
         raise conflict(f"this action can no longer be approved: {over}. Nothing was sent; you may reject it")
     standing = since_the_last_change(action.decisions or [])
-    if any(d.get("by", "").lower() == principal.email.lower() for d in standing):
+    if not withdrawn and any(d.get("by", "").lower() == principal.email.lower() for d in standing):
         raise conflict("you have already decided this action")
     # The sole member (ADR 0242 §3): read once, unless a waiver above has already said so.
     alone = bool(met_alone) or await decides_alone(session, project.org_id, principal)
@@ -772,6 +786,7 @@ async def decide(
         "reason": reason,
         "at": utcnow().isoformat(),
         "auth_age_seconds": age,
+        **({"send_at": send_at.isoformat()} if send_at is not None else {}),
         **decided_alone(met_alone),
         **changes,
     }
@@ -785,6 +800,7 @@ async def decide(
         else ActionStatus.PENDING_APPROVAL.value
     )
     if new_status == ActionStatus.APPROVED.value and not action.imported:
+        values["send_at"] = date_of(since_the_last_change(decisions))
         # What answers a person only is called as whoever releases the action (ADR 0385): no account there, no
         # decision, rather than an action that fails once approved.
         await refuse_without_an_account(
@@ -794,12 +810,14 @@ async def decide(
             action.id,
             values.get("effects", action.effects or []),
             values.get("params", action.params or {}),
+            until=values["send_at"],
         )
     # Compare-and-set: the row only moves while it is still pending. On PostgreSQL the read's lock
-    # already serialises; elsewhere this is what guards against the second decider.
+    # already serialises; elsewhere this is what guards against the second decider, and a rejection against
+    # the departure of an action whose date has come.
     done = await session.execute(
         update(Action)
-        .where(Action.id == action.id, Action.status == ActionStatus.PENDING_APPROVAL.value)
+        .where(Action.id == action.id, Action.status == was)
         .values(decisions=decisions, status=new_status, updated_at=utcnow(), **values)
         .execution_options(synchronize_session=False)
     )
@@ -818,6 +836,7 @@ async def decide(
         auth_age_seconds=age,
         **decided_alone(met_alone),
         **({"changed_arguments": sorted(_changed_keys(changes))} if changes else {}),
+        **({"send_at": action.send_at.isoformat()} if action.send_at is not None else {}),
     )
     await persist_event(
         session,
@@ -836,7 +855,8 @@ async def decide(
         # is all: no `ActionWorkflow`, no signal to an interpreter that does not exist.
         return action
     if new_status == ActionStatus.APPROVED.value:
-        start_once_committed(session, action)
+        if action.send_at is None:
+            start_once_committed(session, action)  # one with a date is the relay's, once it has come
     elif new_status == ActionStatus.REJECTED.value:
         await _notify_work_item(session, project, action)
     return action
@@ -992,7 +1012,10 @@ async def settle(
     moved = await session.execute(
         update(Action)
         .where(Action.id == action.id, Action.status == ActionStatus.IN_DOUBT.value)
-        .values(status=ActionStatus.APPROVED.value, error=None, finished_at=None, updated_at=now)
+        # Its date has come and gone: `approved` again, it is not one that waits to leave (ADR 0398).
+        .values(
+            status=ActionStatus.APPROVED.value, error=None, finished_at=None, send_at=None, updated_at=now
+        )
         .execution_options(synchronize_session=False)
     )
     if moved.rowcount != 1:  # type: ignore[attr-defined]
