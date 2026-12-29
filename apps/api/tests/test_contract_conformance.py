@@ -27,7 +27,6 @@ CONTRACT_ONLY: dict[str, str] = {
     "exportAppCustomer": "S112-45",
     "getAppExport": "S112-45",
     "downloadAppExport": "S112-45",
-    "downloadAppUsage": "S112-47",
     "listModelRequests": "S106-42 (ADR 0384)",
     "createModelRequest": "S106-42 (ADR 0384)",
     "approveModelRequest": "S106-42 (ADR 0384)",
@@ -50,7 +49,6 @@ CONTRACT_ONLY_PATHS: set[str] = {
     "/orgs/{org}/apps/{app}/exports",  # S112-45
     "/orgs/{org}/apps/{app}/exports/{id}",  # S112-45
     "/orgs/{org}/apps/{app}/exports/{id}/file",  # S112-45
-    "/orgs/{org}/app-usage",  # S112-47
     "/orgs/{org}/models/requests",
     "/orgs/{org}/models/requests/{request_id}/approve",
     "/orgs/{org}/models/requests/{request_id}/refuse",

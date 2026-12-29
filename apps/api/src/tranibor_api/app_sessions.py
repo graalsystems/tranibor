@@ -44,7 +44,7 @@ from .errors import ApiError, forbidden, not_found
 from .logging import bind
 from .rbac import Principal
 from .services import confidential
-from .services.usage_activity import APP, state_door
+from .services.usage_activity import APP, record_app_visit, state_door
 
 #: In `Session.info`: (organisation's slug, person's id, project's id) of a walled session.
 _WALL: Final = "tranibor.app_wall"
@@ -170,6 +170,9 @@ async def _context(
         answers_for = await answers_for_of(session, installation, grant.role)
     if installation.suspended_at is not None and not even_suspended:
         raise ApiError(409, "Conflict", organisation.name, extra={"code": APP_SUSPENDED})
+    if principal.credential == APP_CREDENTIAL:  # the console's preview is not the customer's person coming
+        async with in_platform_scope(session):
+            await record_app_visit(session, installation.org_id, principal.user_id)
     _without_roles(principal)
     ctx = AppContext(
         principal=principal,

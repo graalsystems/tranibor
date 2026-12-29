@@ -159,4 +159,25 @@ export const appsAdmin: Record<keyof typeof english, string> = {
   "appsAdmin.removeAsk": "Retirés : l'application pour ce client, les accès de ses personnes, invitations, sessions, téléphones et notifications. Conservés : le projet « {project} » avec tout son travail et ses documents, et les connecteurs qui lui sont réservés.", // lang: fr-ok
   "appsAdmin.removeErase": "Pour effacer les données, effacez le projet depuis ses réglages, dans la Zone de danger. Une fois effacé, le nom court « {slug} » ne pourra plus jamais être utilisé.", // lang: fr-ok
   "appsAdmin.removeConfirm": "Retirer le client", // lang: fr-ok
+  "appsAdmin.usage.quiet": "Pas ouverte depuis 14 jours", // lang: fr-ok
+  "appsAdmin.usage.thisMonth": "Ce mois-ci", // lang: fr-ok
+  "appsAdmin.usage.people": "{n} venu(s)", // lang: fr-ok
+  "appsAdmin.usage.title": "Usage et coût", // lang: fr-ok
+  "appsAdmin.usage.soFar": "{month}, à ce jour. Compté {when} : un coût peut arriver plus tard.", // lang: fr-ok
+  "appsAdmin.usage.came": "Personnes venues", // lang: fr-ok
+  "appsAdmin.usage.decisions": "Décisions prises", // lang: fr-ok
+  "appsAdmin.usage.workItems": "Tickets ouverts", // lang: fr-ok
+  "appsAdmin.usage.cost": "Coût des modèles", // lang: fr-ok
+  "appsAdmin.usage.minutes": "Minutes d'exécution des agents", // lang: fr-ok
+  "appsAdmin.usage.messages": "Messages envoyés par téléphone", // lang: fr-ok
+  "appsAdmin.usage.openedBy": "Ouverts par :", // lang: fr-ok
+  "appsAdmin.usage.by.person": "une personne", // lang: fr-ok
+  "appsAdmin.usage.by.phone": "un téléphone", // lang: fr-ok
+  "appsAdmin.usage.by.mail": "un e-mail", // lang: fr-ok
+  "appsAdmin.usage.by.schedule": "une planification", // lang: fr-ok
+  "appsAdmin.usage.by.other": "autre chose", // lang: fr-ok
+  "appsAdmin.usage.byMonth": "Mois par mois", // lang: fr-ok
+  "appsAdmin.usage.month": "Mois", // lang: fr-ok
+  "appsAdmin.usage.monthOfCsv": "Mois du CSV", // lang: fr-ok
+  "appsAdmin.usage.download": "Télécharger le mois (CSV)", // lang: fr-ok
 };

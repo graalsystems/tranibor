@@ -73,7 +73,8 @@ from ..project_creation import create_project_as
 from ..schedule_windows import with_time_zone
 from ..spaces import is_space
 from ..tickets import tracker_is_internal
-from . import mail, people, readiness, versions
+from ..usage_activity import month_of
+from . import mail, people, readiness, usage, versions
 
 log = get_logger("tranibor.apps.installations")
 
@@ -919,6 +920,8 @@ async def describe(
             for project_id, display_name, email in named.tuples():
                 owners.setdefault(str(project_id), []).append(display_name or email)
     base = await org_base_url(organisation.slug, settings)
+    now = utcnow()
+    used = await usage.of_installations(session, organisation, rows, [month_of(now)], now=now)
     described: list[dict[str, Any]] = []
     for row in rows:
         project = projects[row.project_id]
@@ -953,6 +956,7 @@ async def describe(
                 "waiting_since": _aware(waiting.get(row.project_id)),
                 "last_seen_at": _aware(seen.get(row.id)),
                 "created_at": _aware(row.created_at),
+                "usage": next(iter(used[row.id]), None),
             }
         )
     return described

@@ -231,6 +231,7 @@ async def figures_of(session: AsyncSession, org_id: str, month: date, now: datet
     return UsageFigures(
         active_people=len(members),
         active_by_door=UsageDoors(**{door: doors[door] for door in DOORS}),
+        app_people=len({person for person, door, _ in people if door == APP}),
         departments=departments_of(members.values()),
         peak_agents=agents.peak,
         peak_agents_at=agents.peak_at,

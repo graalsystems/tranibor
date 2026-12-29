@@ -22,6 +22,7 @@ import { ProjectAccess, projectHref, said, StatusBadge } from "./common";
 import { InvitationLink, NOBODY, proposedRole, type Roles } from "./invite";
 import { MissingList } from "./missing";
 import { People, usePeople } from "./people";
+import { UsageCard } from "./usage";
 
 const EditCustomer = dynamic(() => import("./edit").then((m) => m.EditCustomer));
 
@@ -102,6 +103,8 @@ export function Customer({ org, slug }: { org: string; slug: string }) {
         )}
         {apps.error && <ErrorNote>{apps.error.message}</ErrorNote>}
       </Card>
+
+      <UsageCard installation={installation} />
 
       <Access org={org} installation={installation} onChanged={reread} />
     </div>

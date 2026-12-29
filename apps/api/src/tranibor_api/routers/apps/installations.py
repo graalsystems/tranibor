@@ -10,6 +10,7 @@ from typing import Annotated, Any, Literal
 from fastapi import APIRouter, Header, Query, Response, status
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
+from tranibor_core import utcnow
 
 from ...db.models import AppInstallation, Organization
 from ...db.session import run_after_commit
@@ -19,9 +20,10 @@ from ...keyset import keyset_page
 from ...rbac import Permission, Principal
 from ...schemas import PageMeta
 from ...services import confidential
-from ...services.apps import installations
+from ...services.apps import installations, usage
 from ...services.organisations import organisation_by_slug
 from .people import AppInvitationCreate, AppInvitationCreated, AppInvitationDto
+from .usage import AppUsageDto, answered
 
 router = APIRouter(tags=["apps"])
 
@@ -112,6 +114,9 @@ class AppInstallationDto(BaseModel):
     waiting_since: datetime | None = None
     last_seen_at: datetime | None = None
     created_at: datetime
+    usage: AppUsageDto | None = Field(default=None, exclude_if=lambda v: v is None)
+    #: In `getAppInstallation` only.
+    usage_history: list[AppUsageDto] | None = Field(default=None, exclude_if=lambda v: v is None)
     #: In the first answer of `installApp` only.
     invitations: list[AppInvitationCreated] | None = Field(default=None, exclude_if=lambda v: v is None)
 
@@ -142,7 +147,12 @@ async def _one(
     session: Db, principal: Principal, organisation: Organization, row: AppInstallation, settings: Config
 ) -> AppInstallationDto:
     (described,) = await installations.describe(session, principal, organisation, [row], settings)
-    return AppInstallationDto(**described)
+    return _dto(described)
+
+
+def _dto(described: dict[str, Any]) -> AppInstallationDto:
+    found = described.pop("usage")
+    return AppInstallationDto(**described, usage=answered(found) if found is not None else None)
 
 
 @router.get(
@@ -190,7 +200,7 @@ async def list_app_installations(  # noqa: PLR0913 - the contract's filters
         )
     described = await installations.describe(session, principal, organisation, rows, settings)
     return AppInstallationPage(
-        items=[AppInstallationDto(**item) for item in described],
+        items=[_dto(item) for item in described],
         meta=meta,
         versions=[AppVersionCount(**c) for c in await installations.version_counts(session, organisation.id)],
     )
@@ -268,7 +278,11 @@ async def get_app_installation(
     organisation = await _managed(session, principal, org)
     row = await installations.one(session, organisation.id, app, held=True)
     await installations.refresh(session, row)
-    return await _one(session, principal, organisation, row, settings)
+    answer = await _one(session, principal, organisation, row, settings)
+    months = usage.history_months(utcnow())
+    past = (await usage.of_installations(session, organisation, [row], months))[row.id]
+    answer.usage_history = [one for one in map(answered, past) if one is not None]
+    return answer
 
 
 @router.patch(

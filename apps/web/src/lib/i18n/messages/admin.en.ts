@@ -2063,6 +2063,8 @@ export const admin = {
   "admin.usage.noAgent": "No agent worked",
   "admin.usage.hours": "Agent-hours",
   "admin.usage.spend": "Model spend",
+  "admin.usage.appPeople": "People of apps",
+  "admin.usage.appPeopleHint": "customers' people, apart from the active people",
   "admin.usage.doors": "Active people by door",
   "admin.usage.doorsNoteOne":
     "A person who used two doors is in both, so the doors do not add up to the {n} active person. Messages written in a chat channel are not counted.",

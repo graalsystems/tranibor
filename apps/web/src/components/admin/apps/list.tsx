@@ -13,6 +13,7 @@ import { relative } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
 import { nextCursor } from "@/lib/paging";
 import { customerHref, ProjectAccess, StatusBadge } from "./common";
+import { Quiet, ThisMonth, UsageDownload } from "./usage";
 
 /** On a phone the row keeps who, the status and what waits; the rest is on the customer's page. */
 const WIDE = "hidden md:table-cell";
@@ -132,14 +133,21 @@ export function CustomersList({ org }: { org: string }) {
     {
       key: "activity",
       header: t("appsAdmin.col.activity"),
-      cell: (row) => (row.last_seen_at ? relative(row.last_seen_at) : t("appsAdmin.never")),
+      cell: (row) => (
+        <>
+          {row.last_seen_at ? relative(row.last_seen_at) : t("appsAdmin.never")}
+          <Quiet installation={row} />
+        </>
+      ),
     },
+    { key: "usage", className: WIDE, header: t("appsAdmin.usage.thisMonth"), cell: (row) => <ThisMonth usage={row.usage} /> },
     { key: "project", header: t("appsAdmin.col.project"), cell: (row) => <ProjectAccess installation={row} /> },
   ];
 
   return (
     <div className="space-y-3">
       <Versions versions={versions} />
+      <UsageDownload org={org} />
       <ReadState lecture={list} quoi={t("appsAdmin.reading")} />
       <DataTable
         caption={t("appsAdmin.customers")}

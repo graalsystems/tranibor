@@ -18,6 +18,7 @@ import type {
   AppRolloutControl,
   AppRolloutStart,
   AppRolloutStep,
+  AppUsage,
   AppScreen,
   MyApp,
   MyAppAccount,
@@ -412,6 +413,19 @@ export async function mockAppFile(path: string): Promise<Blob> {
   return new Blob(["%PDF-1.4\n% demo\n"], { type: "application/pdf" });
 }
 
+const usageOf = (month: string, cost: string): AppUsage => ({
+  month,
+  people: 2,
+  decisions: 7,
+  work_items: 9,
+  work_items_by: { person: 3, phone: 6, mail: 0, schedule: 0, other: 0 },
+  cost,
+  currency: "EUR",
+  run_minutes: 34,
+  phone_messages: 5,
+  as_of: "2026-12-28T09:00:00Z",
+});
+
 /** The partner's side (S112-34): the same two customers, and a third the reader has no role on. */
 const installation = (
   slug: string,
@@ -436,6 +450,8 @@ const installation = (
   owners: ["Lea Martin"],
   address: `https://console.example.org/a/acme/${slug}`,
   created_at: "2026-12-01T08:00:00Z",
+  usage: usageOf("2026-12", "4.2000"),
+  usage_history: [usageOf("2026-11", "2.6000")],
   ...changes,
 });
 

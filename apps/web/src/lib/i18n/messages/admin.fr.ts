@@ -2104,6 +2104,8 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.usage.noAgent": "Aucun agent n'a travaillé", // lang: fr-ok
   "admin.usage.hours": "Heures d'agent", // lang: fr-ok
   "admin.usage.spend": "Dépenses de modèles", // lang: fr-ok
+  "admin.usage.appPeople": "Personnes des applications", // lang: fr-ok
+  "admin.usage.appPeopleHint": "les personnes des clients, à part des personnes actives", // lang: fr-ok
   "admin.usage.doors": "Personnes actives par porte d'entrée", // lang: fr-ok
   "admin.usage.doorsNoteOne":
     "Une personne passée par deux portes compte dans les deux : leur somme ne fait pas le total de {n} personne active. Les messages écrits dans un canal de discussion ne sont pas comptés.", // lang: fr-ok

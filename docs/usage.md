@@ -5109,6 +5109,8 @@ curl -s -H "Authorization: Bearer $TRANIBOR_TOKEN" "$TRANIBOR_URL/api/v1/orgs/ac
   so the doors do not add up to the total. The people of apps are the partner's customers: they are shown at their door
   and are not among the active people, unless they were also active by another one. A message written in a chat channel
   is not counted: the platform does not know who wrote it.
+- **`app_people`** counts those people of apps apart: who opened an app, or did something in it, in the month. Whether
+  they count for a licence is not decided by these figures, which give both numbers.
 - **By department** names only the departments of five active people or more. The others are one `other` line, which
   is withheld (`other_withheld`) when it is itself under five.
 - **`peak_agents`** is the most agents that held a runner slot at the same instant, and `peak_agents_at` when it was
@@ -5118,6 +5120,22 @@ curl -s -H "Authorization: Bearer $TRANIBOR_TOKEN" "$TRANIBOR_URL/api/v1/orgs/ac
 - **`work`** is the work items delivered, declined and cancelled by where they came from, as on
   [a project's health](adr/0347-a-project-s-health-is-measured-week-by-week-by-the-platform.md), and **`spend_usd`** what
   models cost.
+
+### What each customer of an app uses and costs
+
+The list of customers (**Administration → Apps**) shows who came and what each cost in the current month, and marks a
+customer whose app nobody opened for 14 days. A customer's page adds the six months before. **Download the month
+(CSV)**, or `GET /orgs/{org}/app-usage?month=2026-12`, gives one line per customer (`;` as separator): the people who
+came, the decisions taken, the work items opened (by a person, a phone, a mailbox, a schedule or otherwise), the model
+cost in the organisation's display currency, the agent run minutes and the messages phones sent. An organisation
+administrator reads them for every customer, without a role on any: counts and sums, never a title or a text.
+
+- A figure is computed when it is read and says `as_of` when: a cost can be booked after its month ended. Nothing is
+  frozen, so what is purged, erased or deleted later leaves the figures.
+- A customer removed since is not in the file, and what only its project cost is nobody's line.
+- The people of a month older than the retention of names (25 months by default) are left empty, not zero. A person
+  invited by several customers is counted for those whose app a session of theirs was open on that month, and for all
+  of theirs when no session says which.
 
 A month's `state` is `open` (the current one), `closing` (over, still computed for two days), `closed` (final: no
 purge or deletion changes it) or `unknown`: it ended before the platform recorded activity, and it has no `figures`.
