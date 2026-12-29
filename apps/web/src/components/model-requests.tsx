@@ -7,6 +7,8 @@ import { useState } from "react";
 import { DataTable, type DataColumn } from "@/components/data-table";
 import { Badge, ErrorNote, ReadState, Select, Tabs, tabClasses } from "@/components/ui";
 import { api } from "@/lib/api";
+import { useDataPolicyMode } from "@/lib/data-policy";
+import { shortDate } from "@/lib/format";
 import { useMessages, type MessageKey } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 import type { ModelRequest, ModelRequestStatus } from "@tranibor/contracts/api";
@@ -43,8 +45,6 @@ const STATUS_LABEL: Record<ModelRequestStatus, MessageKey> = {
 };
 const STATUSES = Object.keys(STATUS_LABEL) as ModelRequestStatus[];
 
-const day = (iso?: string | null) => (iso ? new Date(iso).toLocaleDateString() : "");
-
 /**
  * The requests for a model (ADR 0384), the newest first, a server page at a time (ADR 0206). An administrator
  * ticks the waiting ones and approves them for their project or for everyone, or refuses them with a reason.
@@ -54,6 +54,8 @@ export function ModelRequestsPanel() {
   const { t } = useMessages();
   const client = useQueryClient();
   const canDecide = (orgs ?? []).find((o) => o.slug === org)?.role === "org_admin";
+  // The API keeps a request's data warning whatever the mode: a policy that is `off` restricts nothing (S106-26).
+  const warned = useDataPolicyMode(org) !== "off";
   const [status, setStatus] = useState<ModelRequestStatus | "">("pending");
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -133,7 +135,7 @@ export function ModelRequestsPanel() {
           <span className="block" data-verbatim>
             {row.requested_by}
           </span>
-          <span className="text-ink-muted">{day(row.created_at)}</span>
+          <span className="text-ink-muted">{shortDate(row.created_at)}</span>
         </span>
       ),
       sortValue: (row) => row.created_at,
@@ -144,7 +146,7 @@ export function ModelRequestsPanel() {
       cell: (row) => (
         <span className="block max-w-md break-words text-xs">
           <span data-verbatim>{row.reason}</span>
-          {row.data_warning && (
+          {warned && row.data_warning && (
             <span className="mt-1 block text-warn" data-testid={`warning-${row.id}`}>
               <Badge tone="warn">{t("partsB.adminModelRequests.dataWarning")}</Badge>{" "}
               <span data-verbatim>{row.data_warning}</span>
@@ -160,7 +162,7 @@ export function ModelRequestsPanel() {
       header: t("partsB.adminModelRequests.decision"),
       cell: (row) => (
         <span className="block text-xs" data-testid={`decision-${row.id}`}>
-          <Badge tone={row.status === "approved" ? "ok" : "neutral"} variant="soft">
+          <Badge tone={row.status === "approved" ? "ok" : row.status === "refused" ? "danger" : "neutral"} variant="soft">
             {t(STATUS_LABEL[row.status])}
           </Badge>{" "}
           {row.decision_scope && (
@@ -174,7 +176,7 @@ export function ModelRequestsPanel() {
           )}
           {row.decided_by && (
             <span className="block text-ink-muted">
-              <span data-verbatim>{row.decided_by}</span> · {day(row.decided_at)}
+              <span data-verbatim>{row.decided_by}</span> · {shortDate(row.decided_at)}
             </span>
           )}
           {row.decision_reason && (

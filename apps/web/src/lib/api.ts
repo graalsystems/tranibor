@@ -194,6 +194,9 @@ import type {
   UserMergeReport,
   GatewayModel,
   ModelCatalogue,
+  ModelRequest,
+  ModelRequestCreate,
+  ModelRequestPage,
   ModelCatalogueEntry,
   ModelCatalogueEntryCreate,
   ModelCataloguePatch,
@@ -411,12 +414,7 @@ import type {
   SpacePolicy,
   SpaceState,
 } from "./types";
-// S106-43
-import type {
-  ModelRequest,
-  ModelRequestPage,
-  ModelRequestStatus,
-} from "@tranibor/contracts/api";
+import type { ModelRequestStatus } from "@tranibor/contracts/api";
 
 export const API_BASE = "/api/v1";
 /** Where the bytes of one revision (`name@version`) are downloaded: the content route, digest checked by the API. */
@@ -2321,7 +2319,6 @@ export const api = {
     request<GatewayModelPage>(`/platform/models${pageQuery(params)}`),
   platformModels: (): Promise<GatewayModel[]> =>
     everyRow((cursor) => api.platformModelsPage({ cursor, limit: 200 })),
-  /** The organisation's model catalogue and what an agent may use of it (ADR 0060). */
   // S106-43: the requests for a model an administrator answers (ADR 0384).
   modelRequests: (org: string, page: PageParams & { status?: ModelRequestStatus } = {}) =>
     request<ModelRequestPage>(
@@ -2338,6 +2335,7 @@ export const api = {
       body: JSON.stringify({ reason }),
     }),
 
+  /** The organisation's model catalogue and what an agent may use of it (ADR 0060). */
   modelCatalogue: (org: string) =>
     request<ModelCatalogue>(`/orgs/${org}/models`),
   usableModelsPage: (
@@ -2347,10 +2345,11 @@ export const api = {
       usage?: string;
       project?: string;
       agent?: string;
+      include?: "usable" | "all";
     } = {},
   ) =>
     request<UsableModelPage>(
-      `/orgs/${org}/models/usable${pageQuery(params, { role: params.role, usage: params.usage, project: params.project, agent: params.agent })}`,
+      `/orgs/${org}/models/usable${pageQuery(params, { role: params.role, usage: params.usage, project: params.project, agent: params.agent, include: params.include })}`,
     ),
   /** Every model the agent may be given for a role and usage: a picker needs the whole set. */
   usableModels: (
@@ -2360,10 +2359,28 @@ export const api = {
       usage?: string;
       project?: string;
       agent?: string;
+      include?: "usable" | "all";
     } = {},
   ): Promise<UsableModel[]> =>
     everyRow((cursor) =>
       api.usableModelsPage(org, { ...query, cursor, limit: 200 }),
+    ),
+  // S106-44: a member's own requests for a model (ADR 0384).
+  createModelRequest: (org: string, body: ModelRequestCreate) =>
+    request<ModelRequest>(`/orgs/${org}/models/requests`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  myModelRequests: (org: string): Promise<ModelRequest[]> =>
+    everyRow((cursor) =>
+      request<ModelRequestPage>(
+        `/orgs/${org}/models/requests${pageQuery({ cursor, limit: 200 }, { mine: "true" })}`,
+      ),
+    ),
+  withdrawModelRequest: (org: string, id: string) =>
+    request<ModelRequest>(
+      `/orgs/${org}/models/requests/${encodeURIComponent(id)}/withdraw`,
+      { method: "POST" },
     ),
   putModelCatalogueSettings: (org: string, body: ModelCatalogueSettings) =>
     request<ModelCatalogueSettings>(`/orgs/${org}/models/settings`, {

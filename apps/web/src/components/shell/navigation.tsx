@@ -551,7 +551,12 @@ export function adminGroups(
       pages("/admin/audit", t("shell.nav.audit"), ScrollText),
     ]),
     group("shell.nav.groupAi", Sparkles, [
-      page("/admin/models", t("shell.nav.models"), Cpu),
+      // Its Requests tab is below it (ADR 0384); the providers are an entry of their own.
+      {
+        ...page("/admin/models", t("shell.nav.models"), Cpu),
+        active: (pathname: string) =>
+          pathname === "/admin/models" || pathname === "/admin/models/requests",
+      },
       page("/admin/models/providers", t("shell.nav.providers"), PlugZap),
       page("/admin/data-classes", t("shell.nav.dataClasses"), ShieldCheck),
       page("/admin/remote-agents", t("shell.nav.remoteAgents"), Bot),
@@ -601,6 +606,11 @@ export function adminTrail(
   if (!section || section.href === "/admin") return [];
   const below = pathname.slice(section.href.length).split("/").filter(Boolean);
   if (below.length === 0) return [{ label: section.label }];
+  if (section.href === "/admin/models")
+    return [
+      { href: section.href, label: section.label },
+      { label: t("partsB.adminModelRequests.tab") },
+    ];
   // A member's page is named by an opaque id: the trail says what it is, the page says whose (ADR 0162).
   if (section.href === "/admin/members")
     return [

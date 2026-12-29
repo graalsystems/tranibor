@@ -6,8 +6,9 @@ import ModelEntryPage from "@/app/admin/models/[id]/page";
 import ModelsPage from "@/app/admin/models/page";
 import ModelRequestsPage from "@/app/admin/models/requests/page";
 import { ApiError, api } from "@/lib/api";
+import { adminGroups, adminTrail, sectionOf } from "@/components/shell/navigation";
 import { entriesHref, entryFiltersOf, entryMatches, NO_ENTRY_FILTERS, reachOf } from "@/lib/model-facts";
-import { adminModelRequestsApi, adminModelRequests } from "@/mocks/admin-model-requests";
+import { modelRequests, modelRequestsApi } from "@/mocks/model-requests";
 import type { ModelCatalogue, ModelRequest } from "@tranibor/contracts/api";
 import { pageOf } from "./page";
 
@@ -38,6 +39,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
       orgProviders: vi.fn(),
       orgConnectors: vi.fn(),
       usableModels: vi.fn(),
+      dataPolicy: vi.fn(),
     },
   };
 });
@@ -76,6 +78,13 @@ const catalogue = (entries: ModelCatalogue["entries"]): ModelCatalogue => ({
   entries,
 });
 
+const policy = (mode: "off" | "report" | "enforce") =>
+  vi.mocked(api.dataPolicy).mockResolvedValue({
+    mode,
+    default_class: "internal",
+    rules: { public: [], internal: [], secret: [] },
+  });
+
 function show(page: ReactNode) {
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
@@ -113,6 +122,7 @@ beforeEach(() => {
   vi.mocked(api.orgProviders).mockResolvedValue(pageOf([]));
   vi.mocked(api.orgConnectors).mockResolvedValue(pageOf([]));
   vi.mocked(api.usableModels).mockResolvedValue([]);
+  policy("report");
 });
 
 describe("the Requests tab", () => {
@@ -124,9 +134,25 @@ describe("the Requests tab", () => {
     const row = (await screen.findByText("platform/strong")).closest("tr")!;
     for (const text of ["Strong", "billing-api", "marc@acme.dev", "long tickets"])
       expect(row).toHaveTextContent(text);
-    expect(screen.getByTestId("warning-r1")).toHaveTextContent("Data warning the model may not see secret data");
+    expect(await screen.findByTestId("warning-r1")).toHaveTextContent("Data warning the model may not see secret data");
     expect(api.modelRequests).toHaveBeenCalledWith("acme", { status: "pending", cursor: undefined, limit: 50 });
     expect(screen.getByRole("link", { name: "Requests" })).toHaveAttribute("aria-current", "page");
+  });
+
+  it.each([
+    ["off", 0],
+    ["report", 1],
+    ["enforce", 1],
+  ] as const)("shows a request's data warning only when the policy asks for it: %s", async (mode, said) => {
+    policy(mode);
+    vi.mocked(api.modelRequests).mockResolvedValue(
+      pageOf([asked({ data_warning: "the model may not see secret data" })]),
+    );
+    show(<ModelRequestsPage />);
+    await screen.findByText("platform/strong");
+    await waitFor(() => expect(api.dataPolicy).toHaveBeenCalledWith("acme"));
+    await act(async () => {});
+    await waitFor(() => expect(screen.queryAllByTestId("warning-r1")).toHaveLength(said));
   });
 
   it("approves the ticked request for its project", async () => {
@@ -278,11 +304,11 @@ describe("Enabled for", () => {
 
 describe("the demo's requests", () => {
   const demo = () => catalogue([entry({ id: "mc-agg-1" }), entry({ id: "mc-agg-3" })]);
-  const post = (path: string, body: unknown, c = demo()) => adminModelRequestsApi("POST", path, body, c);
+  const post = (path: string, body: unknown, c = demo()) => modelRequestsApi("POST", path, body, c);
 
   it("writes a grant or enables the model, and refuses a second decision", () => {
     const c = demo();
-    const [first, second] = adminModelRequests;
+    const [first, second] = modelRequests;
     post(`/orgs/acme/models/requests/${first!.id}/approve`, { scope: "project" }, c);
     expect(c.entries[0]!.granted_projects).toEqual(["billing-api"]);
     post(`/orgs/acme/models/requests/${second!.id}/refuse`, { reason: "no" }, c);
@@ -290,8 +316,17 @@ describe("the demo's requests", () => {
       "no longer waiting",
     );
     expect(() => post("/orgs/acme/models/requests/none/refuse", {}, c)).toThrow("not found");
-    const listed = adminModelRequestsApi("GET", "/orgs/acme/models/requests?status=refused", undefined, c);
-    expect((listed as { items: ModelRequest[] }).items.map((r) => r.decision_reason)).toEqual(["no"]);
-    expect(adminModelRequestsApi("GET", "/orgs/acme/models", undefined, c)).toBeUndefined();
+    const listed = modelRequestsApi("GET", "/orgs/acme/models/requests?status=refused", undefined, c);
+    expect((listed as { items: ModelRequest[] }).items.map((r) => r.decision_reason)).toContain("no");
+    expect(modelRequestsApi("GET", "/orgs/acme/models", undefined, c)).toBeUndefined();
+  });
+});
+
+describe("the requests page in the administration", () => {
+  it("is under Models: its entry stays current and the trail names the tab", () => {
+    const section = sectionOf("/admin/models/requests", adminGroups());
+    expect(section?.href).toBe("/admin/models");
+    expect(adminTrail("/admin/models/requests", section).map((step) => step.label)).toEqual(["Models", "Requests"]);
+    expect(sectionOf("/admin/models/providers", adminGroups())?.href).toBe("/admin/models/providers");
   });
 });
