@@ -42,14 +42,16 @@ restricted: the owner confirms it again, and what is published is the same conte
 `services.shared_outputs`.
 
 What ends elsewhere takes its grants with it, at the platform scope: a group that is deleted or renamed
-(`forget_group`), and a membership that ends (`forget_member`: the artifacts of an owner who no longer
-holds a role in the organisation are unshared, and the grants that name a person who left are removed).
+(`forget_group`), and a membership that ends (`forget_member`: the grants that name a person who left are
+removed). What an owner who holds no role in the organisation any more shared is held as it was for seven
+days, then handed to one of its readers or unshared (`settle_departures`).
 """
 
 from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any, Final
 
 from fastapi import status as http
@@ -73,9 +75,10 @@ from ..db.models import (
     WorkItem,
 )
 from ..db.models.artifact_sharing import ROLES, SUBJECT_TYPES, VIEWER
-from ..db.session import in_platform_scope
+from ..db.session import ALL_ORGS, in_platform_scope, session_scope
 from ..errors import ApiError, conflict, not_found, unprocessable
 from ..extensions import GestureRequest, check_gesture
+from ..logging import get_logger
 from ..rbac import Permission, Principal
 from ..tenant_host import org_base_url
 from . import (
@@ -108,10 +111,14 @@ VERSION_REQUIRED: Final = "confirmation_names_no_version"
 UNKNOWN_SUBJECT: Final = "unknown_subject"
 THE_OWNER: Final = "subject_is_owner"
 SOURCE_NOT_READABLE: Final = "source_not_readable"
+log = get_logger("tranibor.artifact_grants")
+
 #: Why a grant went without its owner's gesture: what the `artifact.unshare` rows of `forget_member`,
 #: `forget_group`, `forget_reader` and `forget_project` say.
 OWNER_REMOVED: Final = "owner_removed"
 MEMBER_REMOVED: Final = "member_removed"
+#: The holder of a handed-over artifact is named by no grant of it: they own it now.
+BECAME_THE_OWNER: Final = "became_the_owner"
 GROUP_REMOVED: Final = "group_removed"
 READER_ERASED: Final = "reader_erased"
 PROJECT_ERASED: Final = "project_erased"
@@ -845,6 +852,80 @@ async def forget_reader(
     return await _forget(session, by, list(naming.scalars()), reason=READER_ERASED)
 
 
+async def hand_over_before_erasure(
+    session: AsyncSession, by: Principal | None, org_id: str, user_id: str, head_ids: list[str]
+) -> int:
+    """What the erasure of someone who holds no role in the organisation does first, to `head_ids`: whatever
+    is still held for them changes hands now (`person_artifacts.hand_over_shared`), and what the erasure then
+    removes is what is theirs alone. Nothing for a person who is still a member. How many changed hands."""
+    async with in_platform_scope(session):
+        holds_a_role = await session.execute(
+            select(Membership.id).where(
+                Membership.org_id == org_id,
+                Membership.user_id == user_id,
+                Membership.project_id.is_(None),
+            )
+        )
+        if holds_a_role.first() is not None:
+            return 0
+        await person_artifacts.lock_heads(session, head_ids)
+        return len((await _hand_over(session, by, org_id, user_id, head_ids)).held)
+
+
+async def _hand_over(
+    session: AsyncSession, by: Principal | None, org_id: str, user_id: str, head_ids: list[str]
+) -> person_artifacts.HandedOver:
+    """`person_artifacts.hand_over_shared`, then the grant that named each new owner goes."""
+    handed = await person_artifacts.hand_over_shared(session, by, org_id, user_id, head_ids)
+    for head_id, holder in handed.held:
+        own = await session.execute(
+            select(ArtifactGrant).where(
+                ArtifactGrant.head_id == head_id,
+                ArtifactGrant.subject_type == "user",
+                ArtifactGrant.subject == holder,
+            )
+        )
+        await _forget(session, by, list(own.scalars()), reason=BECAME_THE_OWNER)
+    return handed
+
+
+async def settle_departures(now: datetime | None = None) -> int:
+    """The retention's pass over what people shared before they lost their role in the organisation, once
+    `person_artifacts.HELD_FOR_DAYS` have gone by (ADR 0295 §7, amended): each artifact goes to one of its
+    readers, or, when none can hold it, stops being shared (`owner_removed`). One whose file cannot be copied
+    waits for the next pass, for `person_artifacts.RETRIED_FOR_DAYS`, then stops being shared too. How many
+    were settled.
+
+    One transaction per owner: a failure keeps that owner's artifacts as they were for the next pass and
+    takes back the files it copied, and the others still go. Two passes at once settle each artifact once:
+    the heads are held, then read again."""
+    moment = now or utcnow()
+    async with session_scope(orgs=ALL_ORGS) as session:
+        await person_artifacts.date_the_departures(session, moment)
+        owners = await person_artifacts.owners_to_settle(session, moment)
+    settled = 0
+    for org_id, user_id in owners:
+        try:
+            async with session_scope(orgs=ALL_ORGS) as session:
+                await person_artifacts.copies_held_for_their_owner(session, org_id, user_id)
+                due = await person_artifacts.heads_to_settle(session, org_id, user_id, moment)
+                await person_artifacts.lock_heads(session, due)
+                due = await person_artifacts.heads_to_settle(session, org_id, user_id, moment)
+                handed = await _hand_over(session, None, org_id, user_id, due)
+                waiting = await person_artifacts.tried_again(session, handed.not_copied, moment)
+                done = [head_id for head_id in due if head_id not in waiting]
+                left = await session.execute(
+                    select(ArtifactGrant).where(
+                        ArtifactGrant.head_id.in_(done), ArtifactGrant.owner_user_id == user_id
+                    )
+                )
+                await _forget(session, None, list(left.scalars()), reason=OWNER_REMOVED)
+            settled += len(done)
+        except Exception as error:
+            log.warning("artifacts.departure_not_settled", org=org_id, error=str(error)[:200])
+    return settled
+
+
 async def forget_member(
     session: AsyncSession,
     by: Principal | None,
@@ -858,17 +939,19 @@ async def forget_member(
     provider no longer maps the organisation), after the row is gone.
 
     - A person who no longer holds a role in the organisation is answered 404 on their own artifacts
-      (`person_artifacts.owned_head`): they could not unshare them, and no administrator can. So what they
-      shared stops being shared: its grants go and it publishes nothing (`owner_removed`).
+      (`person_artifacts.owned_head`). Nothing they shared changes hands or stops being shared yet: it is
+      dated (`owner_left_at`), its readers go on reading for `person_artifacts.HELD_FOR_DAYS`, and coming
+      back within that time leaves it as it was. Past it, `settle_departures`. What runs in their name (the
+      schedules and delegations of their artifacts) stops now.
     - A person who is no longer a member at any level is named by no grant (`member_removed`): added back
       later, they do not find what was shared with whoever they were. Their private records of the
       organisation's artifacts go, and the shared records they wrote last are pseudonymised (S97-09b, ADR 0314
       §9, `artifact_records.forget_member`).
 
-    The artifacts themselves stay, kept, until their owner's data is erased (S95-08); a copy of a work item's
+    The person's artifacts stay theirs, kept, until their data is erased (S95-08); a copy of a work item's
     output for thirty days from here (`person_artifacts.purge_left_copies`), in case they come back. `by` is
     who ended the membership, `None` for a sign-in; `project_id` the project whose membership it was, `None`
-    for the organisation's. A role in a project that ends later does not start the thirty days again.
+    for the organisation's. A role in a project that ends later does not start either time again.
     Each grant leaves its `artifact.unshare` row."""
     await session.flush()
     async with in_platform_scope(session):
@@ -882,8 +965,6 @@ async def forget_member(
             ).scalars()
         )
         ended: list[tuple[Any, str]] = []
-        if None not in levels:
-            ended.append((ArtifactGrant.owner_user_id == user_id, OWNER_REMOVED))
         if not levels:
             named = and_(ArtifactGrant.subject_type == "user", ArtifactGrant.subject == user_id)
             ended.append((named, MEMBER_REMOVED))
@@ -894,16 +975,20 @@ async def forget_member(
             .where(ArtifactGrant.org_id == org_id, or_(*(naming for naming, _ in ended), false()))
             .distinct()
         )
-        left = None not in levels and project_id is None
-        copies = await person_artifacts.copies_held_for_their_owner(session, org_id, user_id) if left else []
-        await person_artifacts.lock_heads(session, [*touched.scalars(), *copies])
+        theirs: list[str] = []
+        if None not in levels:
+            await person_artifacts.copies_held_for_their_owner(session, org_id, user_id)  # work items first
+            theirs = await person_artifacts.heads_held_by(session, org_id, user_id)
+        await person_artifacts.lock_heads(session, [*touched.scalars(), *theirs])
+        await person_artifacts.stop_what_runs_as(session, theirs)
+        if project_id is None:
+            await person_artifacts.owner_left(session, theirs, utcnow())
         gone = 0
         for naming, reason in ended:
             grants = await session.execute(
                 select(ArtifactGrant).where(ArtifactGrant.org_id == org_id, naming)
             )
             gone += await _forget(session, by, list(grants.scalars()), reason=reason)
-        await person_artifacts.owner_left(session, copies, utcnow())
         if not levels:  # ADR 0314 §9: their private records go, and the shared ones they wrote name nobody
             await artifact_records.forget_member(session, org_id, user_id)
     return gone

@@ -103,7 +103,7 @@ They read that one version's metadata, content and exports; any other version, a
 decides something (the grants, publishing, keeping, erasing), answers 404, as for an artifact that
 does not exist. The title and the layout they are shown, and their exports are named and laid out
 by, are those the artifact had when that version was published: a later write changes the owner's
-only. An artifact whose owner left the organisation has no reader: the removal takes its grants.
+only. An artifact whose owner left the organisation is still read for a week (below).
 `GET /me/artifacts/shared` lists what is shared with the caller, the last published first. The
 organisation's search (`POST /orgs/{org}/search`, ADR 0266) finds an artifact under the same rule: the
 caller's own kept ones by their title, and those shared with them by the title they were published under.
@@ -138,6 +138,19 @@ gesture leaves one audit row without content (`artifact.share`, `artifact.unshar
 read of a version (`artifact.read`); the owner's own reads are not audited. Erasing the artifact
 removes its grants, and deleting one of the organisation's groups removes the grants that named it.
 A shared artifact stays kept (409 `shared`): the owner stops sharing it first.
+When a person leaves the organisation (they hold no role on it any more), nothing they shared changes for
+**seven days**: its readers go on reading, and back within that time the person finds it as it was. They have
+no access meanwhile, and the schedules of their artifacts stop at once. After seven days, what they shared is
+handed to someone who could already read it, so that a team's dashboard does not go dark (ADR 0295 §7,
+amended). The new owner gets the **published version only**, at the same address and with the same readers,
+and is told which artifact and why; the audit log records it (`artifact.hand_over`). An artifact written in
+a confidential project goes to a member of that project. The person keeps an artifact of their own with
+everything they wrote, drafts included, shared with nobody: they find it if they come back, and the erasure
+of their data removes it, without touching the one handed over. An erasure asked for within the seven days
+hands over first. When nobody can hold it, it stops being shared. When the store cannot copy its file, the
+hand-over is tried again for a week more: its readers stop reading meanwhile, and read again once it is
+handed over. What they shared with nobody stays theirs.
+Administrators cannot choose the new owner yet.
 
 A person's artifacts are **erased with them** (ADR 0295 §12). A head remembers the assistant
 installation whose discussion wrote it (`artifact_heads.installation_id`), so the erasures find it

@@ -28,7 +28,8 @@ class ArtifactGrant(Base, PkMixin, TimestampMixin):
     """One subject that reads the published version of one head: the shape and the vocabulary of
     `knowledge_grants` (ADR 0081), with one more subject type, the organisation.
 
-    `owner_user_id` repeats the head's owner, who never changes: on PostgreSQL the policy of this table
+    `owner_user_id` repeats the head's owner (the platform rewrites both together when a head changes hands:
+    a merge of accounts, a departure): on PostgreSQL the policy of this table
     names the owner without reading `artifact_heads`, whose own policy reads this table (a policy that read
     the other back would recurse). A row is visible to the platform scope, to the head's owner and to a
     session that names its subject (`app.current_subjects`); only the first two write it.

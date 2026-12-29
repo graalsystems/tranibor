@@ -23,6 +23,7 @@ FRENCH: Final = "fr"
 TITLES_FR: Final = {
     "human_step": "Une étape vous attend",  # lang: fr-ok
     "human_step_reminder": "Une étape vous attend toujours",  # lang: fr-ok
+    "artifact_handed_over": "Un artefact est désormais le vôtre",  # lang: fr-ok
     "artifact_shared": "Un artefact a été partagé avec vous",  # lang: fr-ok
     "no_administrator_left": "Une organisation n'a plus d'administrateur",  # lang: fr-ok
     "last_administrator_kept": "Un doute sur le dernier administrateur d'une organisation",  # lang: fr-ok
@@ -103,6 +104,10 @@ LINES_FR: Final = {
 }
 #: A line that holds values, by the key its payload carries in `words` with them.
 TEMPLATES_FR: Final = {
+    "handed_over": (
+        "{title} : la personne qui le partageait a quitté l'organisation, "  # lang: fr-ok
+        "il est désormais à vous."  # lang: fr-ok
+    ),
     "version_ready": (
         "La version {version} de {name} est prête ; ses lecteurs lisent "  # lang: fr-ok
         "encore la version {published}."  # lang: fr-ok

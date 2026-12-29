@@ -82,6 +82,9 @@ HUMAN_STEP_REMINDER: Final = "human_step_reminder"
 #: An artifact shared with the person (S95-06, ADR 0295 §11): its reference is the artifact's id, so the
 #: same artifact shared with them again tells them once.
 ARTIFACT_SHARED: Final = "artifact_shared"
+#: What someone shared has a new owner, this person, because the former one left the organisation (ADR 0295
+#: §7, amended). Its reference is the artifact's id and who left.
+ARTIFACT_HANDED_OVER: Final = "artifact_handed_over"
 #: A start asked while a work item was blocked will not happen by itself: one of its blockers ended without
 #: being done (S96-03, ADR 0308 §2). Its reference is the waiting work item's id and the blocker's.
 DEPENDENCY_ABANDONED: Final = "dependency_abandoned"
@@ -137,6 +140,7 @@ KINDS: Final = (
     HUMAN_STEP,
     HUMAN_STEP_REMINDER,
     ARTIFACT_SHARED,
+    ARTIFACT_HANDED_OVER,
     DEPENDENCY_ABANDONED,
     ARTIFACT_VERSION_READY,
     *AUTOMATION_KINDS,
@@ -152,6 +156,7 @@ TITLES: Final = {
     HUMAN_STEP: "A step is waiting for you",
     HUMAN_STEP_REMINDER: "A step is still waiting for you",
     ARTIFACT_SHARED: "An artifact was shared with you",
+    ARTIFACT_HANDED_OVER: "An artifact is now yours",
     DEPENDENCY_ABANDONED: "A work item will not start by itself",
     ARTIFACT_VERSION_READY: "A new version is ready to publish",
     AUTOMATION_FAILED: "A run of your automation failed",
@@ -264,6 +269,22 @@ def shared_artifact_of(*, artifact_id: str, url: str) -> dict[str, Any]:
         "line": ARTIFACT_SHARED_LINE,
         "url": url,
         "refs": {"artifact_id": artifact_id},
+    }
+
+
+def handed_over_of(*, artifact_id: str, url: str, title: str, restricted: bool) -> dict[str, Any]:
+    """The words of an `artifact_handed_over` notice: the closed title, a line that names the artifact by
+    the title its readers are shown and says why it is theirs, and a link. It takes no content and nobody's
+    name; for a restricted version the line is withheld, as a marked work item's is (ADR 0114 §6)."""
+    line = f"{title}: the person who shared it left the organisation, so you hold it now."
+    words = {"words": {"key": "handed_over", "params": {"title": title}}}
+    return {
+        "kind": ARTIFACT_HANDED_OVER,
+        "title": TITLES[ARTIFACT_HANDED_OVER],
+        "line": WITHHELD if restricted else line,
+        "url": url,
+        "refs": {"artifact_id": artifact_id},
+        **({} if restricted else words),
     }
 
 
@@ -781,7 +802,7 @@ async def _still_waits(session: AsyncSession, notice: PersonalNotice, user: User
     work item has been marked since the notice was queued (ADR 0114 §6), the line is withheld now: the mark is
     read at delivery, not only at queue time."""
     refs = notice.payload.get("refs") or {}
-    if notice.kind == ARTIFACT_SHARED:
+    if notice.kind in (ARTIFACT_SHARED, ARTIFACT_HANDED_OVER):
         return await _still_reads(session, notice, user, str(refs.get("artifact_id") or ""))
     if notice.kind == ARTIFACT_VERSION_READY:
         return await _still_behind(session, notice, user, refs)
