@@ -10,7 +10,7 @@ from sqlalchemy import select
 from tranibor_adapters.errors import AdapterError
 from tranibor_adapters.fakes.tracker import FakeTracker
 from tranibor_contracts import InboundEvent, InboundEventType
-from tranibor_core.domain import NewItem
+from tranibor_core.domain import TRACKER_FIELD, NewItem, WorkItemData
 
 ONBOARDING = """apiVersion: tranibor/v1
 kind: Workflow
@@ -103,6 +103,53 @@ async def test_a_github_project_files_the_issue_then_the_work_item(
     # The person, not the platform's tracker account that files the issue (#1179).
     assert body["reporter"] == "admin@northwind.dev"
     assert interpreter_id("billing-api", key) in get_temporal().started  # type: ignore[attr-defined]
+
+
+class TellingTracker(FakeTracker):
+    """A tracker that says what it knows about an issue, as Jira's does (S51-04)."""
+
+    async def fetch_item(self, key: str) -> WorkItemData:
+        item = await super().fetch_item(key)
+        item.fields[TRACKER_FIELD] = {"kind": "jira", "key": key, "labels": list(item.labels)}
+        return item
+
+
+class UnreadableTracker(FakeTracker):
+    async def fetch_item(self, key: str) -> WorkItemData:
+        raise AdapterError("503 try later")
+
+
+async def test_a_filed_work_item_is_born_with_what_the_tracker_says_about_it(
+    client: AsyncClient, project: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Its first step starts at once: a job that reads `fields.tracker.labels` must not depend on a
+    webhook that comes later. The caller still may not write that field."""
+    fake = _install(monkeypatch, TellingTracker("billing-api"))
+    pid = await _github(client, project)
+    ask = {"title": "x", "workflow": "onboarding", "fields": {"role": "a"}, "labels": ["team:identity"]}
+    created = await client.post(f"/api/v1/projects/{pid}/work-items", json=ask)
+    assert created.status_code == 201, created.text
+    key, fields = created.json()["tracker_key"], created.json()["fields"]
+    assert fields["role"] == "a"
+    assert fields["tracker"] == {"kind": "jira", "key": key, "labels": fake.items[key].labels}
+    assert "team:identity" in fields["tracker"]["labels"]
+
+    forged = {**ask, "fields": {"role": "a", "tracker": {"labels": ["forged"]}}}
+    refused = await client.post(f"/api/v1/projects/{pid}/work-items", json=forged)
+    assert refused.status_code == 422 and len(fake.items) == 1, refused.text
+
+
+async def test_an_issue_filed_then_unreadable_still_has_its_work_item(
+    client: AsyncClient, project: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake = _install(monkeypatch, UnreadableTracker("billing-api"))
+    pid = await _github(client, project)
+    created = await client.post(
+        f"/api/v1/projects/{pid}/work-items",
+        json={"title": "x", "workflow": "onboarding", "fields": {"role": "a"}},
+    )
+    assert created.status_code == 201, created.text
+    assert created.json()["fields"] == {"role": "a"} and len(fake.items) == 1
 
 
 async def test_refused_fields_leave_no_issue(

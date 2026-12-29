@@ -58,3 +58,13 @@ def test_the_tool_asks_for_english_keywords_whatever_the_language() -> None:
     (search,) = [tool for tool in docs_tools() if tool.name == "docs_search"]
     assert "whatever the language of the question" in search.description
     assert "English keywords" in search.description
+
+
+def test_the_page_of_automations_says_how_to_pause_one(index: Index) -> None:
+    """The **Pause** button is on another page of the console. While the page of automations did not name it,
+    Ask read that page and answered that there was no such button (2026-12-28)."""
+    found = [hit.page.slug for hit in index.search("pause automation schedule", 3)]
+    assert "use/automations" in found
+    page = (SITE / "use" / "automations.md").read_text(encoding="utf-8")
+    assert "press **Pause**" in page and "press **Resume**" in page
+    assert "(my-space.md#what-runs-in-your-name)" in page
