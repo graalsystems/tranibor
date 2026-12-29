@@ -68,3 +68,5 @@ def test_the_page_of_automations_says_how_to_pause_one(index: Index) -> None:
     page = (SITE / "use" / "automations.md").read_text(encoding="utf-8")
     assert "press **Pause**" in page and "press **Resume**" in page
     assert "(my-space.md#what-runs-in-your-name)" in page
+    # A pause keeps the discussion (ADR 0356, amendment of 2026-12-29): the page must not say the opposite.
+    assert "While it is paused, its discussion is kept" in " ".join(page.split())
