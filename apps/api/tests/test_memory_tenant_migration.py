@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 from tranibor_api.config import get_settings
 from tranibor_api.db.models import Project
 
-from .conftest import PG_URL, _prepare_postgres, without_postgres
+from .conftest import PG_URL, _administer, _app_url, _prepare_postgres, without_postgres
 
 API = pathlib.Path(__file__).resolve().parents[1]
 BEFORE = "b41d7c09e6a2"
@@ -107,18 +107,26 @@ async def _run(url: str, work: Any) -> Any:
 async def test_the_projects_made_before_keep_their_slug_on_postgresql(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    from tranibor_api.db import session as db_session
+
+    # The schema belongs to the role the API connects as, as in a deployment: left to the superuser, the
+    # tables would outlive this test and refuse every later one of the same worker.
     await _prepare_postgres()
-    monkeypatch.setenv("TRANIBOR_DATABASE_URL", PG_URL)
+    url = _app_url(PG_URL)
+    monkeypatch.setenv("TRANIBOR_DATABASE_URL", url)
     get_settings.cache_clear()
+    await db_session.dispose_engine()
     try:
-        await asyncio.to_thread(command.upgrade, _config(PG_URL), BEFORE)
+        await asyncio.to_thread(command.upgrade, _config(url), BEFORE)
         await _run(PG_URL, _seed)
-        await asyncio.to_thread(command.upgrade, _config(PG_URL), AFTER)
+        await asyncio.to_thread(command.upgrade, _config(url), AFTER)
         assert await _run(PG_URL, _tenants) == [("p-o1", "devis"), ("p-o2", "devis")]
         await _run(PG_URL, _made_by_the_previous_release)
-        await asyncio.to_thread(command.downgrade, _config(PG_URL), BEFORE)
-        await asyncio.to_thread(command.upgrade, _config(PG_URL), "head")
+        await asyncio.to_thread(command.downgrade, _config(url), BEFORE)
+        await asyncio.to_thread(command.upgrade, _config(url), "head")
     finally:
+        await db_session.dispose_engine()
+        await _administer(PG_URL, "DROP SCHEMA public CASCADE", "CREATE SCHEMA public")
         get_settings.cache_clear()
 
 
