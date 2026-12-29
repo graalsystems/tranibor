@@ -1287,6 +1287,23 @@ it for the server, it sends it with the call.
   `GET /application/current-user`) and refuses a call made with someone else's; whether it checks may be an
   option of its configuration. The address is not a secret and is not listed in the audit's `member_secrets`.
 
+### A remote MCP server that implements a profile
+
+A server that already answers a profile's tools at its URL needs no plugin of its own
+([ADR 0387](adr/0387-a-remote-mcp-server-implements-a-profile-an-administrator-says-it-does-and-the-platform-proves-it.md)):
+declare it as an `mcp` connector, *Discover* its tools, then say which profiles it implements, on the
+connector's page (*Implements*) or with `PATCH /orgs/{org}/connectors/{name}`
+`{"implements": ["<plugin>/<name>@<version>"]}` (the organisation's administrator only).
+
+The platform refuses a claim the listed tools do not keep, with each reason: every tool of the profile listed,
+the same read or write, the profile's input accepted, an `outputSchema` the profile accepts, and each platform
+argument as an optional property of the input. The profile's floor holds for as long as the claim does: a write
+stays a write, `human_approval` stays `approval`. Its tools are opened one by one, like any discovered tool.
+
+A discovery that breaks the profile stops the connector from implementing it; the connector says why, and an
+agent that names the profile gets no tool from it (a `profile.unbound` line on the run). Uninstalling the
+plugin that declares the profile asks to take the claim back first.
+
 ### Named instances of a server
 
 The connector the install creates is the server's **default instance**. An administrator of the organisation
