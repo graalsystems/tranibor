@@ -19,6 +19,7 @@ PUT	/api/v1/internal/runs/{id}/outputs/{name}	internal door of a run (its own to
 POST	/api/v1/internal/runs/{id}/question	internal door of a run (its own token): the question is a human request on the item; its answer records `workitem.decision`
 POST	/api/v1/internal/runs/{id}/result	internal door of a run (its own token): the outcome is kept on the run and in its events; the workflow moves the item
 POST	/api/v1/internal/runs/{id}/scope-change	internal door of a run (its own token): the request is kept in the run events; a person deciding it records
+POST	/api/v1/me/apps/{org}/{app}/screens/{screen}/page	mints a short-lived link to a page of an app the caller already opens
 POST	/api/v1/me/assistants/{org}/{slug}/embed-token	finding: mints a short-lived token for the person's own embedded assistant and leaves no row
 POST	/api/v1/me/connected-accounts/{connector}/connect	starts the OAuth consent; `GET /me/connected-accounts/callback` records the connection
 POST	/api/v1/me/conversations/{conversation_id}/feedback	a person's rating of one answer of their own discussion: per message, and kept as a row of its own

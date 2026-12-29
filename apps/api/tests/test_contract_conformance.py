@@ -12,7 +12,6 @@ PREFIX = "/api/v1"
 # names the story that implements it; an entry the API does serve must be removed from here.
 CONTRACT_ONLY: dict[str, str] = {
     # apps (ADR 0391-0396, S112-10)
-    "openAppPage": "S112-40",
     "readMyAppAccount": "S112-45",
     "listMyAppQuestions": "S112-67",
     "answerMyAppQuestion": "S112-67",
@@ -39,7 +38,6 @@ CONTRACT_ONLY: dict[str, str] = {
 }
 CONTRACT_ONLY_PATHS: set[str] = {
     # apps (ADR 0391-0396, S112-10)
-    "/me/apps/{org}/{app}/screens/{screen}/page",  # S112-40
     "/me/apps/{org}/{app}/account",  # S112-45
     "/me/apps/{org}/{app}/questions",  # S112-67
     "/me/apps/{org}/{app}/questions/{id}",  # S112-67
