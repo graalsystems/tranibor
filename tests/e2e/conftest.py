@@ -195,6 +195,12 @@ class BridgedTemporal:
     async def start_lent_turn(self, workflow_id: str, payload: dict[str, Any]) -> str:
         return await self._start("LentTurn", workflow_id, payload)
 
+    async def start_app_rollout(self, workflow_id: str, payload: dict[str, Any]) -> str:
+        return await self._start("AppRollout", workflow_id, payload)
+
+    async def signal_app_rollout(self, workflow_id: str, payload: dict[str, Any]) -> None:
+        await self.signal(workflow_id, "wake", {})
+
     async def describe(self, workflow_id: str) -> Any:
         return None
 

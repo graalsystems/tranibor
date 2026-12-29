@@ -179,6 +179,15 @@ class TemporalGateway(Protocol):
         """A base's audit (S88-09, ADR 0346 §9): `KnowledgeAudit` in the orchestrator."""
         ...
 
+    async def start_app_rollout(self, workflow_id: str, payload: dict[str, Any]) -> str:
+        """The pass that moves an app's customers (S112-43): `AppRollout`. A running one is joined, one that
+        ended (or was never started) is started: the rows say what is left to do."""
+        ...
+
+    async def signal_app_rollout(self, workflow_id: str, payload: dict[str, Any]) -> str:
+        """`wake` the pass so that it reads its rows again, starting it first when it does not run."""
+        ...
+
     async def start_run_cancellation(self, workflow_id: str, payload: dict[str, Any]) -> str:
         """Stop a run on its executor, archive its logs, close its key and book its spend once:
         `RunCancellation` in the orchestrator, the `cancel_run` activity (ADR 0142 §2)."""
@@ -297,6 +306,17 @@ class FakeTemporal:
             self.memos[workflow_id] = current_organisation()
             self.gone.discard(workflow_id)
         self.signals.append((workflow_id, name, payload))
+
+    async def start_app_rollout(self, workflow_id: str, payload: dict[str, Any]) -> str:
+        self.started.setdefault(workflow_id, payload)
+        self.memos.setdefault(workflow_id, organisation_of_payload(payload) or current_organisation())
+        self.gone.discard(workflow_id)
+        return workflow_id
+
+    async def signal_app_rollout(self, workflow_id: str, payload: dict[str, Any]) -> str:
+        await self.start_app_rollout(workflow_id, payload)
+        self.signals.append((workflow_id, "wake", {}))
+        return workflow_id
 
     async def start_provisioning(self, workflow_id: str, payload: dict[str, Any]) -> str:
         self.started[workflow_id] = payload
@@ -627,6 +647,13 @@ class RealTemporal:
                 **({"start_signal": signal, "start_signal_args": [{}]} if signal else {}),
             )
         return str(handle.id)
+
+    async def start_app_rollout(self, workflow_id: str, payload: dict[str, Any]) -> str:
+        """`AppRollout` in the orchestrator (S112-43): a running pass is joined, never doubled."""
+        return await self._ensure("AppRollout", workflow_id, payload)
+
+    async def signal_app_rollout(self, workflow_id: str, payload: dict[str, Any]) -> str:
+        return await self._ensure("AppRollout", workflow_id, payload, signal="wake")
 
     async def start_hosted_build(self, workflow_id: str, payload: dict[str, Any]) -> str:
         """A zip version's image (S41-08): `HostedImageBuild` in the orchestrator."""

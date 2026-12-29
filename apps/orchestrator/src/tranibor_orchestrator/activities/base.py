@@ -31,6 +31,7 @@ from tranibor_api.db.models import Connector, Organization, OrgConnector, Policy
 from tranibor_api.db.session import ALL_ORGS, session_scope, wait_for_a_connection_up_to
 from tranibor_api.secret_store import resolve_store_fields
 from tranibor_api.services import (
+    app_fleet,
     default_workflow,
     internal_work_item_key,
     mail_requests,
@@ -62,6 +63,9 @@ from tranibor_core.tool_scripts_switch import OrgToolScripts, org_tool_scripts
 from ..queues import WAIT_QUEUE, WAITS_ON
 
 logger = structlog.get_logger("choregos.activities.base")
+
+#: The rollouts' passes (S112-43), read here by `activities/app_rollout.py` and `worker.py`.
+rollout_passes = app_fleet
 
 # The orchestrator owns the same tables as the API: it plugs in the same lexical fallback, the same
 # rendezvous (a governed action's effect may call a connector at an outpost, ADR 0149) and the same effect a

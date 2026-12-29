@@ -166,8 +166,11 @@ def _said(validator: str, value: Any) -> str:
     return f"does not meet `{validator}`: {value}"[:200]
 
 
-def checked_settings(document: Mapping[str, Any], given: Mapping[str, Any]) -> dict[str, Any]:
-    """`given` with the schema's defaults, or a 422 with the path of each thing wrong."""
+def checked_settings(
+    document: Mapping[str, Any], given: Mapping[str, Any], *, missing_ok: bool = False
+) -> dict[str, Any]:
+    """`given` with the schema's defaults, or a 422 with the path of each thing wrong. `missing_ok`: a
+    required setting that is absent is no error (a version change: the customer becomes `incomplete`)."""
     schema = document.get("settings") or {"type": "object"}
     settings = dict(given)
     for name, declared in (schema.get("properties") or {}).items():
@@ -180,6 +183,8 @@ def checked_settings(document: Mapping[str, Any], given: Mapping[str, Any]) -> d
         for error in Draft202012Validator(schema).iter_errors(settings):
             path = [str(part) for part in error.absolute_path]
             if error.validator == "required":
+                if missing_ok:
+                    continue
                 missing = [str(n) for n in error.validator_value if n not in error.instance]
                 errors += [
                     {"loc": ["body", "settings", *path, name], "msg": "is required", "code": "required"}
@@ -240,7 +245,7 @@ def checked_time_zone(zone: str) -> str:
     return zone
 
 
-async def _lock(session: AsyncSession, name: str) -> None:
+async def lock(session: AsyncSession, name: str) -> None:
     """Requests that would make the same thing queue until the transaction ends (PostgreSQL; SQLite has one
     writer)."""
     if session.get_bind().dialect.name == "postgresql":
@@ -300,7 +305,7 @@ async def install(
     """The customer's project, its installation and its first invitations, in the caller's transaction."""
     organisation = await organisation_by_slug(session, org)
     key_digest = hashlib.sha256(key.encode()).hexdigest()
-    await _lock(session, f"app-install:{organisation.id}:key:{key_digest}")
+    await lock(session, f"app-install:{organisation.id}:key:{key_digest}")
     async with confidential.unfiltered(session):
         earlier = (
             await session.execute(
@@ -317,7 +322,7 @@ async def install(
                 )
             return Installed(earlier, new=False)
         for name in sorted({f"slug:{body.slug}", f"project:{body.project or body.slug}"}):
-            await _lock(session, f"app-install:{organisation.id}:{name}")
+            await lock(session, f"app-install:{organisation.id}:{name}")
         await _refuse_taken(session, organisation, body.slug)
         row, files = await _app_of(session, organisation.id, body.plugin, body.app)
         document = files.document
@@ -370,7 +375,7 @@ async def install(
         await session.flush()
         # What the project pinned before this customer: removing the customer leaves those.
         held_pins = await _pinned(session, organisation.id, project.id)
-        installation.pins = await _pin_agents(session, principal, organisation, project, row.name)
+        installation.pins = await pin_agents(session, principal, organisation, project, row.name)
         _set_time_zone(project, zone, former=None)
         if body.project is None:
             await _team_of_new_project(session, principal, organisation, project, body.team)
@@ -379,14 +384,18 @@ async def install(
         invited, send = await _invite(
             session, principal, organisation, installation, files, invitees, settings
         )
-        await _compute(session, installation)
+        from . import rollouts  # it imports this module
+
+        # While customers move to a version, a new one is given that version.
+        await rollouts.follow_live(session, principal, organisation, project, installation)
+        await refresh(session, installation)
         await _record(
             session,
             principal,
             "app.install",
             installation,
             app=f"{row.name}/{body.app}",
-            version=row.version,
+            version=installation.plugin_version,
             project=project.slug,
             project_id=project.id,
             new_project=body.project is None,
@@ -505,7 +514,7 @@ async def _given_project(
     return project
 
 
-def _version_to_pin(agent: Agent, written: Sequence[tuple[int, str | None]], plugin: str) -> int | None:
+def version_to_pin(agent: Agent, written: Sequence[tuple[int, str | None]], plugin: str) -> int | None:
     """The revision the plugin ships now; never one that is kept out of production (above `stable`)."""
     ours = [
         version
@@ -527,7 +536,7 @@ async def _pinned(session: AsyncSession, org_id: str, project_id: str) -> list[s
     return list(found.scalars())
 
 
-async def _pin_agents(
+async def pin_agents(
     session: AsyncSession, principal: Principal, organisation: Organization, project: Project, plugin: str
 ) -> dict[str, int]:
     """Pin every agent the project's workflows name, and return what this customer runs. A pin the project
@@ -559,7 +568,7 @@ async def _pin_agents(
         written = await session.execute(
             select(AgentVersion.version, AgentVersion.created_by).where(AgentVersion.agent_id == agent.id)
         )
-        version = _version_to_pin(agent, written.tuples().all(), plugin)
+        version = version_to_pin(agent, written.tuples().all(), plugin)
         if version is None:
             continue
         session.add(
@@ -756,7 +765,7 @@ async def _record(
     )
 
 
-async def _compute(session: AsyncSession, installation: AppInstallation) -> None:
+async def refresh(session: AsyncSession, installation: AppInstallation) -> None:
     """What is missing now, stored for the list. `suspended_at` is not this function's."""
     found = await readiness.missing(session, installation)
     stored = [item.as_dict() for item in found]
@@ -844,10 +853,6 @@ async def one(session: AsyncSession, org_id: str, app: str, *, held: bool = Fals
     if found is None:
         raise not_found("App", app)
     return found
-
-
-async def refresh(session: AsyncSession, installation: AppInstallation) -> None:
-    await _compute(session, installation)
 
 
 def _aware(moment: datetime | None) -> datetime | None:
@@ -1046,7 +1051,7 @@ async def change(
         elif changes.get("status") == "ready":
             installation.suspended_at = None
         await session.flush()
-        await _compute(session, installation)
+        await refresh(session, installation)
     # The names of the fields, never their values: the journal is read by more people than the settings.
     await _record(
         session,
