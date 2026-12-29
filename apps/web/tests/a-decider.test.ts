@@ -43,7 +43,7 @@ describe("what waits for a person (S23-02)", () => {
         id,
         title: id,
         closed_at: closed ? heure(-1) : null,
-        blocked_by: blockers.map((b) => ({ id: b.id, tracker_key: b.id, title: b.id, closed: !!b.closed })),
+        blocked_by: blockers.map((b) => ({ id: b.id, tracker_key: b.id, project_slug: "p", title: b.id, closed: !!b.closed })),
         pending_request: null,
       }) as unknown as WorkItemDto;
     const tickets = [

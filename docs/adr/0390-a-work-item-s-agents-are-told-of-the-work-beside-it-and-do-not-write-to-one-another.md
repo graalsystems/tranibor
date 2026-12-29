@@ -40,7 +40,11 @@ and what has just landed.
 2. **A work item may wait for a work item of another project** of its organisation. `blocked_by` takes its id or its
    key; the caller must be able to read that project, and one they may not read answers as an unknown one does. A cycle
    is refused across projects too. The waiting work item shows that blocker's key and project, never its title: its
-   readers may not be the other project's. Everything else is ADR 0308's: the start is refused, remembered, and made
+   readers may not be the other project's. A confidential project
+   ([ADR 0372](0372-a-person-belongs-to-an-organisation-without-its-projects-and-a-project-can-be-kept-to-its-members.md))
+   and a personal space are waited for only within them, since even a key would say what they hold; a project that
+   becomes confidential, or is erased, is no longer waited for from the others, and a start that waited is dropped
+   and told. Everything else is ADR 0308's: the start is refused, remembered, and made
    when the last blocker is done.
 3. **A step is told of what merged beside it.** When a pull request of the project merged after the work item's first
    run, and what it changed is in the work item's scope, the next steps read it among the related items: which work

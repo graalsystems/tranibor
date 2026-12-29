@@ -800,7 +800,7 @@ async def create_work_item(  # noqa: PLR0913 - one creation path, the birth fact
     if birth is None:
         birth = await birth_holder(session, principal, project, request.responsible)
     # What it waits for is checked before anything is filed: a refused reference leaves no issue behind.
-    await resolve_blockers(session, project, request.blocked_by)
+    await resolve_blockers(session, project, request.blocked_by, reader=principal)
     row, adapter = await project_tracker(session, project)
     if in_platform:
         if not key:
@@ -866,7 +866,7 @@ async def create_work_item(  # noqa: PLR0913 - one creation path, the birth fact
     if birth is not None:
         await record_birth(session, principal, project, item, birth)
     waits_for = (
-        await set_blockers(session, project, item, request.blocked_by, by=principal.email)
+        await set_blockers(session, project, item, request.blocked_by, principal=principal)
         if request.blocked_by
         else []
     )
@@ -1205,7 +1205,12 @@ def _wait_entry(event: Event) -> TimelineEntry:
         "asked": f"{verb} asked while it waits for {', '.join(said.get('blocked_by') or [])}",
         "started": f"started: {blocker} is done",
         "resumed": f"resumed: {blocker} is done",
-        "dropped": f"the {verb} asked will not be made: {blocker} ended {outcome}",
+        "dropped": f"the {verb} asked will not be made: "
+        + (
+            f"{blocker} can no longer be waited for from this project"
+            if said.get("reason") == "out_of_reach"
+            else f"{blocker} ended {outcome}"
+        ),
     }
     details = {
         "asked": f"it will {verb} by itself, as {by}, once they are done",

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""What a work item waits for (ADR 0308 §1): one row per work item it is blocked by, in its own project."""
+"""What a work item waits for (ADR 0308 §1): one row per work item it is blocked by."""
 
 from __future__ import annotations
 
@@ -14,10 +14,11 @@ from ..base import Base, PkMixin, utcnow
 class WorkItemDependency(Base, PkMixin):
     """`work_item_id` waits for `blocked_by_id` (ADR 0308 §1).
 
-    Both are work items of `project_id`: the database cannot say so with a foreign key, so the one writer
-    (`services/work_item_dependencies.py`) refuses another project's work item, a work item waiting for
+    `project_id` is the waiting work item's; the other may be of another project of the same organisation
+    (ADR 0390 §2). The database cannot say either with a foreign key, so the one writer
+    (`services/work_item_dependencies.py`) refuses what whoever writes may not read, a work item waiting for
     itself and a cycle before it writes. The pair is unique, so a replayed link writes nothing twice
-    (ADR 0008). `project_id` keys the row-level security, as `work_items` is keyed. A work item's deletion
+    (ADR 0008). It keys the row-level security, as `work_items` is keyed. A work item's deletion
     takes its rows on both sides."""
 
     __tablename__ = "work_item_dependencies"
