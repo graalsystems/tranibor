@@ -63,6 +63,7 @@ OWN_SESSION = {
     "routers/agent_realtime.py:_resume": "`current_principal` arms it",
     "routers/runs.py:run_events": "one run, whose project was checked before the stream",
     "services/activity_turns.py:turn_entries": "arms it",
+    "services/apps/installations.py:provision": "the project an app manager just made; returns nothing",
     "services/audit_download.py:stream": "the audit journal, whole for whoever may audit",
     "services/plugin_tracker.py:_auditor": "writes the audit journal",
     "services/suite_checks.py:settle": "plays an agent's suites, for the platform",

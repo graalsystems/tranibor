@@ -30,12 +30,6 @@ CONTRACT_ONLY: dict[str, str] = {
     "startAppConversation": "S112-46",
     "readAppConversation": "S112-46",
     "sendAppMessage": "S112-46",
-    "listInstallableApps": "S112-24",
-    "listAppInstallations": "S112-24",
-    "installApp": "S112-24",
-    "getAppInstallation": "S112-24",
-    "updateAppInstallation": "S112-24",
-    "removeAppInstallation": "S112-24",
     "listAppRollouts": "S112-43",
     "startAppRollout": "S112-43",
     "getAppRollout": "S112-43",
@@ -69,9 +63,6 @@ CONTRACT_ONLY_PATHS: set[str] = {
     "/me/apps/{org}/{app}/conversations",  # S112-46
     "/me/apps/{org}/{app}/conversations/{id}",  # S112-46
     "/me/apps/{org}/{app}/conversations/{id}/messages",  # S112-46
-    "/orgs/{org}/app-catalogue",  # S112-24
-    "/orgs/{org}/apps",  # S112-24
-    "/orgs/{org}/apps/{app}",  # S112-24
     "/orgs/{org}/app-rollouts",  # S112-43
     "/orgs/{org}/app-rollouts/{id}",  # S112-43
     "/orgs/{org}/app-rollouts/{id}/control",  # S112-43

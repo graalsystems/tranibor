@@ -1511,6 +1511,9 @@ async def load_facts(session: AsyncSession, project: Project, org_slug: str) -> 
     connectors = await _connector_facts(session, project)
     policy = policy_model(await active_policy(session, project.id))
     known_groups = await groups_known_in(session, project.org_id)
+    from .apps.readiness import answered_groups  # an app's role counts as a member (S112-24)
+
+    known_groups |= await answered_groups(session, project)
     unknown_groups = sorted(
         {
             str(issue["message"]).split("`")[1]

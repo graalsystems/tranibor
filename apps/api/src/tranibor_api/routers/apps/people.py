@@ -126,7 +126,7 @@ async def list_app_people(org: str, app: str, session: Db, principal: Me) -> App
             AppPerson(
                 id=person.grant.id,
                 email=person.user.email,
-                display_name=person.user.display_name or None,
+                display_name=person.display_name,
                 role=person.grant.role,
                 since=_aware(person.grant.created_at),
                 last_seen_at=_aware(person.last_seen_at) if person.last_seen_at else None,
@@ -168,9 +168,17 @@ async def invite_to_app(
             invited_by=principal.user_id,
         )
         send = await mail.sender(session, organisation) if body.send_mail else None
+        if send is not None:
+            await people.check_mail_limit(session, installation)
         name = await manifest.app_name(session, installation)
         await _record(
-            session, principal, "app.invitation.create", installation, email=address, role=body.role
+            session,
+            principal,
+            "app.invitation.create",
+            installation,
+            email=address,
+            role=body.role,
+            mail=send is not None,
         )
     base = await org_base_url(organisation.slug, settings)
     # After `#`: the token reaches no server's log and no `Referer`.

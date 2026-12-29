@@ -27,6 +27,8 @@ from ...db.models import (
     AppInstallation,
     AppInvitation,
     AppSignInCode,
+    AuditLog,
+    Membership,
     PushSubscription,
     User,
     UserSession,
@@ -36,6 +38,9 @@ from ..confidential import ALL_PROJECTS
 from ..user_admin import RETIRED_DOMAIN
 
 INVITATION_TTL: Final = timedelta(days=7)
+#: The invitation mails one installation may send in an hour (S112-24): a link given without mail is not
+#: counted. An installation's own limit is not an organisation's: a new customer starts at nothing.
+MAILS_AN_HOUR: Final = 30
 TOKEN_BYTES: Final = 32
 #: ASCII only, and no character that separates two recipients (the mailer splits on commas): two addresses
 #: that look alike can then not be two accounts.
@@ -91,6 +96,29 @@ async def invite(
     return row, token
 
 
+async def check_mail_limit(session: AsyncSession, installation: AppInstallation) -> None:
+    """429 when the customer's mails of the last hour are used up. A mailed invitation is an
+    `app.invitation.create` whose payload says `mail`. The caller holds the installation's row, so two
+    requests do not both take the last one, and is in `in_platform_scope`."""
+    created = await session.execute(
+        select(AuditLog.payload).where(
+            AuditLog.org_id == installation.org_id,
+            AuditLog.action == "app.invitation.create",
+            AuditLog.target_id == installation.id,
+            AuditLog.ts > utcnow() - timedelta(hours=1),
+        )
+    )
+    if sum(1 for payload in created.scalars() if (payload or {}).get("mail")) >= MAILS_AN_HOUR:
+        raise ApiError(
+            429,
+            "Too many requests",
+            f"{MAILS_AN_HOUR} invitation mails were sent for this customer in the last hour: try later, or "
+            "invite without the mail and send the link yourself",
+            retry_after=3600,
+            extra={"code": "too_many_invitation_mails"},
+        )
+
+
 async def revoke_waiting(session: AsyncSession, installation_id: str, address: str) -> None:
     await session.execute(
         update(AppInvitation)
@@ -111,6 +139,8 @@ class Person:
     user: User
     last_seen_at: datetime | None
     phone: bool
+    #: The name this customer's administrator may read (`_names`).
+    display_name: str | None
 
 
 async def listed(
@@ -165,8 +195,51 @@ async def listed(
             .execution_options(**ALL_PROJECTS)
         )
     ).all()
-    people = [Person(grant, user, seen.get(grant.user_id), grant.user_id in phones) for grant, user in held]
+    names = await _names(session, installation_id, [user for _, user in held])
+    people = [
+        Person(grant, user, seen.get(grant.user_id), grant.user_id in phones, names.get(grant.user_id))
+        for grant, user in held
+    ]
     return people, [(invitation, sender) for invitation, sender in waiting]
+
+
+async def _names(session: AsyncSession, installation_id: str, users: Sequence[User]) -> dict[str, str]:
+    """What to call each person. An account is the instance's: its name may be the one another organisation
+    knows the person by. It is shown when they are a member of this organisation; else the name given in the
+    invitation they accepted here; else nothing, unless the account's name says no more than the address
+    (what an invitation without a name makes)."""
+    if not users:
+        return {}
+    ids = [user.id for user in users]
+    members = set(
+        (
+            await session.execute(
+                select(Membership.user_id)
+                .join(AppInstallation, AppInstallation.org_id == Membership.org_id)
+                .where(AppInstallation.id == installation_id, Membership.user_id.in_(ids))
+                .execution_options(**ALL_PROJECTS)
+            )
+        ).scalars()
+    )
+    accepted = await session.execute(
+        select(AppInvitation.accepted_by, AppInvitation.display_name)
+        .where(AppInvitation.installation_id == installation_id, AppInvitation.accepted_by.in_(ids))
+        .order_by(AppInvitation.accepted_at, AppInvitation.id)
+        .execution_options(**ALL_PROJECTS)
+    )
+    given = dict(accepted.tuples().all())  # the latest accepted wins
+    names: dict[str, str] = {}
+    name: str | None
+    for user in users:
+        if user.id in members:
+            name = user.display_name
+        elif given.get(user.id):
+            name = given[user.id]
+        else:
+            name = user.display_name if user.display_name == user.email.split("@")[0] else None
+        if name:
+            names[user.id] = name
+    return names
 
 
 async def revoke_invitation(session: AsyncSession, installation_id: str, invitation_id: str) -> str:
