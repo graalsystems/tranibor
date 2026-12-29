@@ -1497,6 +1497,13 @@ async def _call(
         return 422, {"error": redact(str(adapter_refusal))}
     except (SecretNotFound, httpx.HTTPError) as failure:
         return 502, {"error": redact(f"{instance.name} unreachable: {failure}")}
+    return _answered(tool, result, run=run, whole=whole)
+
+
+def _answered(
+    tool: BrokerTool, result: dict[str, Any], *, run: Run | None, whole: bool
+) -> tuple[int, dict[str, Any]]:
+    """What the caller is given of a server's answer."""
     refusal = output_refusal(tool, result)
     if refusal is not None:
         return 422, {"error": refusal, "type": "output_schema"}
@@ -1505,7 +1512,7 @@ async def _call(
     # A job (ADR 0056) has no model to protect: a snapshot's seven years of bars are its input, and a
     # cut answer is no bars at all. It is masked, never cut (S40-13b).
     job = run is not None and run.backend == "job"
-    if interfaces_on(instance):
+    if interfaces_on(tool.connector):
         _WHOLE_RESULT.set(_masked(result))
     return (200 if not result.get("isError") else 422), bounded_result(
         result, tool.operation.result_max_bytes, cut=not job
