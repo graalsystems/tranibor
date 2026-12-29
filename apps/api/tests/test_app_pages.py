@@ -360,6 +360,15 @@ async def test_the_file_s_line_ends_and_the_customer_s_colour(client: AsyncClien
     assert f"'sha256-{DIGESTS[0]}'" in page.headers["content-security-policy"]
 
 
+async def test_a_page_that_asks_its_shell_is_given_the_version_of_its_library(client: AsyncClient) -> None:
+    asks = PAGE.replace(b"<script>", b'<script src="/libs/app-1.0.0.js"></script>\n  <script>')
+    scene = await _customer(page=asks)
+    answer = await client.post(_asked(scene), headers=scene.headers)
+    assert (answer.status_code, answer.json()["library"]) == (200, "1.0.0"), answer.text
+    page = await _open(client, answer.json()["url"])
+    assert f"{ORIGIN}/libs/app-1.0.0.js 'sha256-" in page.headers["content-security-policy"]
+
+
 async def test_a_listed_library_is_named_and_another_refuses_the_page(client: AsyncClient) -> None:
     listed = PAGE.replace(b"<script>", b'<script src="/libs/chart-4.6.3.min.js"></script>\n  <script>')
     scene = await _customer(page=listed)

@@ -7,6 +7,7 @@ import { appsStart } from "../../i18n/messages/appsStart.fr";
 import { appsConversation } from "../../i18n/messages/appsConversation.fr";
 import { appsPhone } from "../../i18n/messages/appsPhone.fr";
 import { appsFields } from "../../i18n/messages/appsFields.fr";
+import { appsPage } from "../../i18n/messages/appsPage.fr";
 
 export const appFr: AppMessages = {
   ...appsShell,
@@ -15,4 +16,5 @@ export const appFr: AppMessages = {
   ...appsConversation,
   ...appsPhone,
   ...appsFields,
+  ...appsPage,
 };

@@ -51,7 +51,7 @@ from ..plugin_files import AppFiles, AppPage, app_at
 
 PAGES_OFF: Final = "pages_off"
 #: The manifest's name of the library a partner's page loads to speak with its shell (S112-41).
-PAGE_LIBRARY: Final = "app"
+PAGE_LIBRARY: Final = libraries.APP
 #: What one session may ask for in a minute, on each replica and in memory (`rate_limit.py`): addresses, and
 #: requests to the content host, of which opening a page makes two (its shell, then itself).
 ASKED = RateLimiter(30)

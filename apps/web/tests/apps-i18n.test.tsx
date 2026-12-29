@@ -20,7 +20,7 @@ import { en } from "@/lib/i18n/en";
 
 const SRC = join(import.meta.dirname, "../src");
 const MESSAGES = join(SRC, "lib/i18n/messages");
-const AREAS = ["appsShell", "appsBlocks", "appsStart", "appsConversation", "appsPhone", "appsFields"];
+const AREAS = ["appsShell", "appsBlocks", "appsStart", "appsConversation", "appsPhone", "appsFields", "appsPage"];
 /** Read by administrators, in the console. */
 const CONSOLE_AREAS = ["appsAdmin", "appsRollouts"];
 /** The one message each area was born with (S112-12), until its story draws it or takes it away. */

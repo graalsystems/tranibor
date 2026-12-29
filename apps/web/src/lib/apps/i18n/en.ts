@@ -10,6 +10,7 @@ import { appsStart } from "../../i18n/messages/appsStart.en";
 import { appsConversation } from "../../i18n/messages/appsConversation.en";
 import { appsPhone } from "../../i18n/messages/appsPhone.en";
 import { appsFields } from "../../i18n/messages/appsFields.en";
+import { appsPage } from "../../i18n/messages/appsPage.en";
 
 export const appEn = {
   ...appsShell,
@@ -18,6 +19,7 @@ export const appEn = {
   ...appsConversation,
   ...appsPhone,
   ...appsFields,
+  ...appsPage,
 };
 
 export type AppMessageKey = keyof typeof appEn;

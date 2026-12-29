@@ -438,9 +438,10 @@ describe("what the console hears from a page", () => {
    * The embedded assistant speaks with the site that embeds it, whose origin it checks; `live.ts` and `sse.ts` read
    * the platform's own event streams, not a window's messages. The records relay answers one request for a channel,
    * from the page of the frame the console made, then reads only its port (S97-09d, ADR 0314 §4). A service's own
-   * card talks through one bridge, from the window of its frame and the content host's origin (ADR 0353).
+   * card talks through one bridge, from the window of its frame and the content host's origin (ADR 0353). A partner's
+   * page of an app has the same single door, under `/a/` (S112-41, `lib/apps/page-relay.ts`).
    */
-  const LISTENS = ["components/ask/interface-card.tsx", "components/embed/embedded-assistant.tsx", "lib/live.ts", "lib/records-relay.ts", "lib/sse.ts"];
+  const LISTENS = ["components/ask/interface-card.tsx", "components/embed/embedded-assistant.tsx", "lib/apps/page-relay.ts", "lib/live.ts", "lib/records-relay.ts", "lib/sse.ts"];
 
   it("is nothing: no other file of the console listens to a message", () => {
     const root = join(__dirname, "../src");

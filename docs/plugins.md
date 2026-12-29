@@ -1020,6 +1020,87 @@ validator could read them differently: `noscript`, `<![`, a comment closed as `<
 a script, markup inside `style`, `textarea` or `title`, a text element left open. The names of refused
 elements are refused wherever they are written, a script or a comment included (write `'<' + 'iframe'`).
 
+#### What a page asks its shell for
+
+The page reaches no server. It loads `/libs/app-1.0.0.js` and asks the app's shell, which answers for the
+person who is signed in. `App.ready` gives `{ available, language, mode, colour, screen, features }`, or
+`{ available: false }` within four seconds outside a shell. Every call returns a promise.
+
+| Call | Gives |
+|:--|:--|
+| `App.block(id, { cursor })` | a block of this screen, as the platform would draw it, with its cards |
+| `App.file(item, id)` | a file of a card you were given, as a `Blob` (a file's address does not work in a page) |
+| `App.decide(blockId, item, choice, values)` | `{ card }`, once the person pressed on the platform's sheet |
+| `App.start(blockId, values)` | `{ item, done, screen }`, the same way |
+| `App.open(screenId)` | goes to another screen |
+| `App.format(value)` | a card's value in the customer's language and currency |
+| `App.onChange(fn)` | calls `fn` when what you read may have changed |
+
+**A page asks, the platform confirms.** `decide` and `start` open a sheet outside the frame: the card as it is
+now, every text that will be sent, whole, with what is not the card's own marked and hidden characters made
+visible. `values` only fill its fields, which the person can change. A refusal has a `code`: `cancelled`,
+`busy`, `paused`, `not_offered`, `invalid`, `changed_since`, `already_decided`, `unsent` (nobody knows
+whether it left)... After three refusals in a row the shell covers the page and asks the person whether to go
+on. A page that floods the channel is closed, and one that does not ask for its channel within eight seconds
+is replaced by the blocks. The person can always choose the blocks ("Simple view").
+
+A complete page, for a `decisions` block `to-send` whose choice `send` edits `message`:
+
+```html
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Reminders</title>
+  <style>body { font-family: var(--g-font-sans); } textarea { width: 100%; }</style>
+</head>
+<body>
+  <p id="status">Loading</p>
+  <ul id="list"></ul>
+  <script src="/libs/app-1.0.0.js"></script>
+  <script>
+    const status = document.getElementById("status");
+    const list = document.getElementById("list");
+
+    async function draw() {
+      const { cards } = await App.block("to-send");
+      list.replaceChildren();
+      status.textContent = cards.length ? "" : "Nothing waits for you.";
+      for (const card of cards) {
+        const row = list.appendChild(document.createElement("li"));
+        // textContent, never innerHTML: a card's words are a stranger's.
+        row.appendChild(document.createElement("h2")).textContent = card.title;
+        row.appendChild(document.createElement("p")).textContent = await App.format(card.amount);
+        const send = card.choices && card.choices.find((choice) => choice.id === "send");
+        if (!send) continue;
+        const text = row.appendChild(document.createElement("textarea"));
+        text.value = send.values.message;
+        const button = row.appendChild(document.createElement("button"));
+        button.textContent = send.label;
+        button.addEventListener("click", () =>
+          App.decide("to-send", card.item, "send", { message: text.value }).then(draw, (refusal) => {
+            status.textContent = refusal.message;
+          }));
+      }
+    }
+
+    App.ready.then((app) => {
+      if (app.available) { App.onChange(draw); draw(); }
+      else status.textContent = "Open this page from the app.";
+    });
+  </script>
+</body>
+</html>
+```
+
+**What the policy refuses**, whatever the validator let through: `fetch`, `XMLHttpRequest`, WebSockets and
+beacons; an image, a font or a media file from an address (use `data:` or a `blob:` made from `App.file`); a
+form that posts; `window.open`, pop-ups, alerts and downloads; navigating away; a script that is not one of the
+page's own inline scripts or a `/libs/` file it names in its markup, so a script made at run time and HTML
+inserted with a script or a handler in it do not run. **To see why** something does nothing, open the
+browser's developer tools, choose the page's frame in the console's context list and read the
+"Content Security Policy" lines; a refusal of the shell is the rejected promise's `code` and `message`.
+
 ## Pack and index
 
 ```

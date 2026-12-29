@@ -16,7 +16,7 @@ const SRC = join(WEB, "src");
 const ROOTS = ["components/apps", "lib/apps", "app/a"];
 
 /** The messages of the people of an app: data only, the one part of `lib/i18n` they may read. */
-const OWN_MESSAGES = /^lib\/i18n\/messages\/apps(Shell|Blocks|Start|Conversation|Phone|Fields)\.(en|fr)\.ts$/;
+const OWN_MESSAGES = /^lib\/i18n\/messages\/apps(Shell|Blocks|Start|Conversation|Phone|Fields|Page)\.(en|fr)\.ts$/;
 
 /** What `path` (from `src/`) must not be, or null. */
 function forbidden(path: string): string | null {
