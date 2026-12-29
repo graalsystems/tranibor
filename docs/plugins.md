@@ -1101,6 +1101,22 @@ inserted with a script or a handler in it do not run. **To see why** something d
 browser's developer tools, choose the page's frame in the console's context list and read the
 "Content Security Policy" lines; a refusal of the shell is the rejected promise's `code` and `message`.
 
+**See it on your computer.** `tranibor app preview <plugin>` draws a screen's page as the platform does: the
+app's own frame, relay and confirmation sheet, the page under the same headers from a second port (another
+origin), and the `/libs/` files the platform serves. **The terminal says what the browser refuses**: a request
+to another site, a script the policy does not name, a picture from an address, an attempt to leave the frame.
+It also says when a page loads no `/libs/app-1.0.0.js` (the blocks replace it after eight seconds) or names a
+library nobody serves (the blocks are drawn at once). It does not say what a browser refuses without a report:
+`window.open`, alerts, downloads and a form's post are stopped by the frame's sandbox, and are written in the
+developer tools' console only.
+
+What the preview does not show or isolate: it has no sign-in, so anyone on your computer can open it; the two
+origins are two ports of `127.0.0.1`, where the platform's content host is another host; an address is kept
+until the preview stops, where the platform's lasts five minutes and is checked at each request; the colours
+are the design system's defaults with your example's `colour`, never a customer's theme or title font; no
+limit on how often a page is asked for. With `--width`, a screen draws its blocks, not its page: the page asks
+the window at the top for its channel, so narrow the browser (or use its device toolbar) instead.
+
 ## Pack and index
 
 ```

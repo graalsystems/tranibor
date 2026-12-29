@@ -437,7 +437,9 @@ Usage: tranibor app preview [OPTIONS] {path}
   Open an app of a plugin in the browser with its example data: no server, no
   account. Saving a file reloads the page; a file that is refused shows its
   errors, with the file and the line. Stop with Ctrl-C. A decision moves the
-  example work item in memory only.
+  example work item in memory only. A screen's own page is served from a
+  second port under the platform's policy, and what the browser refuses is
+  said here.
 
 Arguments:
   path <dir>  The plugin directory.  [required]

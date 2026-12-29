@@ -23,6 +23,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 from tranibor_core.plugins import apps as app_files
 
+from .app_pages import PageHost
 from .app_world import ORG, PNG, Problem, ProblemsError, RefusedError, World
 
 HOST = "127.0.0.1"
@@ -96,7 +97,7 @@ class Preview:
     """The world as the last save left it: a valid one, or what is wrong with the files."""
 
     def __init__(self, root: Path, load: Callable[[], World], said: Callable[[str], None]) -> None:
-        self.root, self._load, self._said = root, load, said
+        self.root, self._load, self.said = root, load, said
         self.lock = threading.RLock()
         self.version = 0
         self.world: World | None = None
@@ -121,9 +122,9 @@ class Preview:
                 self.world, self.problems = None, [where]
             if self.problems:
                 for p in self.problems:
-                    self._said(f"{p.file}:{p.line}: {p.message}")
+                    self.said(f"{p.file}:{p.line}: {p.message}")
             elif not first:
-                self._said("reloaded")
+                self.said("reloaded")
 
     def state(self) -> dict[str, Any]:
         self.refresh()
@@ -145,6 +146,15 @@ class Server(ThreadingHTTPServer):
     def __init__(self, preview: Preview, *, width: int | None = None, port: int = 0) -> None:
         super().__init__((HOST, port), Handler)
         self.preview, self.width = preview, width
+        #: The second port, a screen's own page is served from (another origin than the app's).
+        self.pages = PageHost(f"http://{self.authority}", preview.said, narrow=width is not None)
+        threading.Thread(target=self.pages.serve_forever, kwargs={"poll_interval": 0.2}, daemon=True).start()
+
+    def server_close(self) -> None:
+        if pages := getattr(self, "pages", None):  # absent when the port was taken
+            pages.shutdown()
+            pages.server_close()
+        super().server_close()
 
     @property
     def authority(self) -> str:
@@ -171,7 +181,11 @@ class Handler(BaseHTTPRequestHandler):
         self, status: int, body: bytes = b"", kind: str = "text/plain; charset=utf-8", **more: str
     ) -> None:
         self.send_response(status)
-        for name, value in {**_HEADERS, **more}.items():
+        headers = {**_HEADERS, **more}
+        headers["Content-Security-Policy"] = headers["Content-Security-Policy"].replace(
+            "frame-src 'self' blob:;", f"frame-src 'self' blob: {self.server.pages.origin};"
+        )
+        for name, value in headers.items():
             self.send_header(name.replace("_", "-"), value)
         self.send_header("Content-Type", kind)
         self.send_header("Content-Length", str(len(body)))
@@ -292,18 +306,18 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(200, world.account())
             case "GET", ["push-subscriptions"]:
                 self._json(200, {"public_key": None, "items": []})
-            case "GET", ["events", "stream"]:
-                self._send(204)  # an `EventSource` stops here: the page asks `/_preview/state`
             case "POST", ["items", item, "decisions"]:
                 self._json(200, world.decide(item, json.loads(body or b"{}")))
+            case "POST", ["screens", screen, "page"]:
+                self._json(200, self.server.pages.open(world, screen))
             case "POST", ["starts"]:
                 self._json(201, world.start(json.loads(body or b"{}")))
             case "POST", ["uploads"]:
                 self._json(201, world.upload(*self._uploaded(body or b"")))
             case "POST", ["transcriptions"]:
                 self._json(200, world.transcribe())
-            case "POST", ["sign-out"]:
-                self._send(204)
+            case ("GET", ["events", "stream"]) | ("POST", ["sign-out"]):
+                self._send(204)  # an `EventSource` stops here: the page asks `/_preview/state`
             case _:
                 self._refuse(404, "not found")
 

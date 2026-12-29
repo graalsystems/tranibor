@@ -193,7 +193,7 @@ async def test_the_policy_names_the_page_s_scripts_and_nothing_else(client: Asyn
     assert _directives(first) == {
         "sandbox": "allow-scripts",
         "default-src": "'none'",
-        "script-src": f"'sha256-{digest}'",
+        "script-src": f"{ORIGIN}/libs/app-1.0.0.js 'sha256-{digest}'",
         "style-src": "'unsafe-inline'",
         "img-src": "data: blob:",
         "media-src": "data: blob:",
@@ -208,8 +208,8 @@ async def test_the_policy_names_the_page_s_scripts_and_nothing_else(client: Asyn
         "frame-ancestors": f"{ORIGIN} {CONSOLE}",
     }
     # A digest also allows any script whose `integrity` names it, wherever it comes from: the second policy
-    # holds every address to the files the page names (none here). Inline scripts still need their digest.
-    assert second == "script-src 'unsafe-inline'"
+    # holds every address to the files the page names. Inline scripts still need their digest.
+    assert second == f"script-src 'unsafe-inline' {ORIGIN}/libs/app-1.0.0.js"
 
 
 def test_the_policy_differs_from_a_model_s_page_in_its_scripts_alone() -> None:
@@ -332,7 +332,7 @@ async def test_the_fixture_s_page_is_served_at_the_pinned_version(client: AsyncC
     answer = await client.post(_asked(scene), headers=scene.headers)
     assert answer.status_code == 200, answer.text
     said = answer.json()
-    assert said.keys() == {"url", "expires_at", "library"} and said["library"] == ""
+    assert said.keys() == {"url", "expires_at", "library"} and said["library"] == "1.0.0"
     assert said["url"].startswith(f"{ORIGIN}/s/app.")
     expires = datetime.fromisoformat(said["expires_at"]).timestamp()
     assert before + 299 <= expires <= time.time() + 300
@@ -360,9 +360,14 @@ async def test_the_file_s_line_ends_and_the_customer_s_colour(client: AsyncClien
     assert f"'sha256-{DIGESTS[0]}'" in page.headers["content-security-policy"]
 
 
+async def test_a_page_that_loads_no_library_is_given_no_version(client: AsyncClient) -> None:
+    scene = await _customer(page=PAGE.replace(b'<script src="/libs/app-1.0.0.js"></script>', b""))
+    answer = await client.post(_asked(scene), headers=scene.headers)
+    assert (answer.status_code, answer.json()["library"]) == (200, ""), answer.text
+
+
 async def test_a_page_that_asks_its_shell_is_given_the_version_of_its_library(client: AsyncClient) -> None:
-    asks = PAGE.replace(b"<script>", b'<script src="/libs/app-1.0.0.js"></script>\n  <script>')
-    scene = await _customer(page=asks)
+    scene = await _customer()
     answer = await client.post(_asked(scene), headers=scene.headers)
     assert (answer.status_code, answer.json()["library"]) == (200, "1.0.0"), answer.text
     page = await _open(client, answer.json()["url"])

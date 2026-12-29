@@ -8,6 +8,10 @@
  * `LICENSES.txt` carries the licence of everything bundled. The same sources give the same bytes: no date, no path
  * of the machine.
  *
+ * A screen's own page (S112-48) is drawn by the console's `app-page.tsx`, with its relay and its sheet. The page
+ * itself is served by the CLI as the content host serves it, so the platform's libraries of `/libs/` are copied to
+ * `libs/`, with their manifest and licences, and the design system's default colours to `theme.json`.
+ *
  * Run `node scripts/build-app-preview.mts` and commit. The drift test (`tests/app-preview-drift.test.ts`) fails
  * when the committed files differ from what this makes.
  */
@@ -22,6 +26,7 @@ const WEB = resolve(import.meta.dirname, "..");
 export const OUTPUT = resolve(WEB, "../../packages/cli/src/tranibor_cli/app_preview");
 const SOURCE = join(WEB, "page-app-preview");
 const STYLES = join(WEB, "src/app/globals.css");
+const API = resolve(WEB, "../api/src/tranibor_api");
 
 /** What Next and the console give that the preview replaces. */
 const stands: Plugin = {
@@ -37,7 +42,6 @@ const stands: Plugin = {
     onResolve({ filter: /^next\/link$/ }, own("link.tsx"));
     onResolve({ filter: /^next\/navigation$/ }, own("navigation.ts"));
     onResolve({ filter: /^next\/dynamic$/ }, own("dynamic.tsx"));
-    onResolve({ filter: /^\.\/app-page$/ }, own("page.tsx"));
     onResolve({ filter: /^@\/mocks\// }, own("nothing.ts"));
   },
 };
@@ -133,6 +137,19 @@ function licences(inputs: string[]): Buffer {
   return Buffer.from(`What the files beside this one bundle, each under its licence.\n\n${all.join("\n\n")}\n`);
 }
 
+/** What the CLI's page host serves, the files the content host does, unchanged. */
+function served(): [string, Buffer][] {
+  const libs = join(API, "content/libs");
+  const manifest = readFileSync(join(libs, "manifest.json"));
+  const files = (JSON.parse(manifest.toString("utf-8")) as { libraries: { file: string }[] }).libraries.map((each) => each.file);
+  const stems = files.map((file) => file.replace(/(\.min)?\.[a-z0-9]+$/, ""));
+  return [
+    ["libs/manifest.json", manifest],
+    ...[...files, ...stems.map((stem) => `${stem}.LICENSE.txt`)].map((file): [string, Buffer] => [`libs/${file}`, readFileSync(join(libs, file))]),
+    ["theme.json", readFileSync(join(API, "theme_data/defaults.json"))],
+  ];
+}
+
 export async function plannedPreview(): Promise<Map<string, Buffer>> {
   const made = await script();
   const fonts = packageDir("@fontsource-variable/geist", packageDir("@graalsystems/fonts"));
@@ -141,14 +158,15 @@ export async function plannedPreview(): Promise<Map<string, Buffer>> {
     ["app.css", await stylesheet(made.inputs)],
     ["geist.woff2", readFileSync(join(fonts, "files/geist-latin-wght-normal.woff2"))],
     ["LICENSES.txt", licences(made.inputs)],
+    ...served(),
   ]);
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === import.meta.filename) {
   const planned = await plannedPreview();
   rmSync(OUTPUT, { recursive: true, force: true });
-  mkdirSync(OUTPUT, { recursive: true });
   for (const [file, bytes] of planned) {
+    mkdirSync(dirname(join(OUTPUT, file)), { recursive: true });
     writeFileSync(join(OUTPUT, file), bytes);
     console.log(`${file}: ${bytes.length} bytes`);
   }

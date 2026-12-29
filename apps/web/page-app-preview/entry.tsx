@@ -10,14 +10,13 @@ import { Account } from "@/components/apps/shell/account";
 import { SignedApp } from "@/components/apps/shell/frame";
 import { ScreenView } from "@/components/apps/shell/screen-view";
 import { usePathname } from "./navigation";
-import { pages } from "./page";
 
 export type PreviewState = {
   version: number;
   org: string;
   app: string | null;
   problems: { file: string; line: number; message: string }[];
-  /** Screen id → the page the app draws for it. */
+  /** Screen id → its own page's file. */
   pages: Record<string, string>;
 };
 
@@ -62,7 +61,6 @@ async function main() {
   light.addEventListener("change", mode);
 
   const state = await read();
-  Object.assign(pages, state.pages);
   const root = createRoot(document.getElementById("root")!);
   root.render(
     state.problems.length > 0 || !state.app ? (

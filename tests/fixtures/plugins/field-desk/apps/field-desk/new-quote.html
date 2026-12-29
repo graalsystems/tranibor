@@ -4,16 +4,30 @@
   <meta charset="utf-8">
   <title>New quote</title>
   <style>
-    body { font-family: sans-serif; margin: 1rem; }
+    body { font-family: var(--g-font-sans, sans-serif); margin: 1rem; }
+    label, input, button { display: block; margin-block: 0.5rem; font: inherit; }
   </style>
 </head>
 <body>
   <h1>New quote</h1>
-  <p id="status">Ready.</p>
+  <p id="status">Loading.</p>
+  <label for="client">Client</label>
+  <input id="client" type="text">
+  <label for="notes">Notes</label>
+  <input id="notes" type="text">
   <button id="start" type="button">Prepare the quote</button>
+  <script src="/libs/app-1.0.0.js"></script>
   <script>
+    const status = document.getElementById("status");
+    const value = (id) => document.getElementById(id).value;
+
+    App.ready.then(function (app) {
+      status.textContent = app.available ? "Ready." : "Open this page from the app.";
+    });
     document.getElementById("start").addEventListener("click", function () {
-      document.getElementById("status").textContent = "Sent to the platform.";
+      App.start("dictate", { client: value("client"), notes: value("notes") }).then(
+        function (made) { status.textContent = made.done || "Sent."; },
+        function (refusal) { status.textContent = refusal.message; });
     });
   </script>
 </body>
