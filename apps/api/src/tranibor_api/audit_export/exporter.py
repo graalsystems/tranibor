@@ -105,7 +105,7 @@ class Exporter:
         orgs: list[str] | None = None,
         platform: bool = True,
         batch: int = 500,
-        source: str = "choregos",
+        source: str = "tranibor",
         with_canonical: bool = True,
         selects: Callable[[Link], bool] | None = None,
         scope: Callable[..., AbstractAsyncContextManager[AsyncSession]] = session_scope,

@@ -17,20 +17,18 @@
 1	apps/api/src/tranibor_api/a2a/push.py
 1	apps/api/src/tranibor_api/a2a/v1.py
 3	apps/api/src/tranibor_api/audit_chain.py
-6	apps/api/src/tranibor_api/audit_export/events.py
-2	apps/api/src/tranibor_api/audit_export/exporter.py
-5	apps/api/src/tranibor_api/audit_export/sinks.py
+1	apps/api/src/tranibor_api/audit_export/events.py
+1	apps/api/src/tranibor_api/audit_export/exporter.py
 1	apps/api/src/tranibor_api/audit_retention.py
 1	apps/api/src/tranibor_api/bootstrap.py
 3	apps/api/src/tranibor_api/cli_install/install.ps1
 4	apps/api/src/tranibor_api/cli_install/install.sh
-14	apps/api/src/tranibor_api/config.py
+12	apps/api/src/tranibor_api/config.py
 10	apps/api/src/tranibor_api/db/session.py
 1	apps/api/src/tranibor_api/demo_inline.py
 3	apps/api/src/tranibor_api/deps.py
-1	apps/api/src/tranibor_api/egress/__init__.py
-2	apps/api/src/tranibor_api/egress/__main__.py
-12	apps/api/src/tranibor_api/egress/proxy.py
+1	apps/api/src/tranibor_api/egress/__main__.py
+1	apps/api/src/tranibor_api/egress/proxy.py
 1	apps/api/src/tranibor_api/egress/report.py
 4	apps/api/src/tranibor_api/errors.py
 20	apps/api/src/tranibor_api/events.py
@@ -110,7 +108,6 @@
 1	apps/api/src/tranibor_api/temporal.py
 1	apps/api/src/tranibor_api/tenant_host.py
 1	apps/api/src/tranibor_api/trace_drift.py
-1	apps/api/tests/egress/test_proxy.py
 1	apps/api/tests/fixtures/joiners-leavers-v1/joiners-leavers/manifest.yaml
 1	apps/api/tests/fixtures/joiners-leavers-v1/joiners-leavers/workflows/offboarding.yaml
 1	apps/api/tests/fixtures/joiners-leavers-v1/joiners-leavers/workflows/onboarding.yaml
@@ -143,7 +140,6 @@
 1	apps/api/tests/test_assistant_tasks.py
 2	apps/api/tests/test_audit_chain.py
 3	apps/api/tests/test_audit_chain_postgres.py
-6	apps/api/tests/test_audit_export.py
 4	apps/api/tests/test_authentication_security.py
 3	apps/api/tests/test_bare_routers.py
 1	apps/api/tests/test_builtin_agent.py
@@ -243,7 +239,6 @@
 1	apps/orchestrator/src/tranibor_orchestrator/activities/children.py
 1	apps/orchestrator/src/tranibor_orchestrator/activities/decision.py
 2	apps/orchestrator/src/tranibor_orchestrator/activities/eval_doors.py
-1	apps/orchestrator/src/tranibor_orchestrator/activities/evals.py
 5	apps/orchestrator/src/tranibor_orchestrator/activities/execution.py
 1	apps/orchestrator/src/tranibor_orchestrator/activities/findings.py
 1	apps/orchestrator/src/tranibor_orchestrator/activities/outcome.py
@@ -268,7 +263,6 @@
 1	apps/orchestrator/tests/test_cross_backend.py
 13	apps/orchestrator/tests/test_egress.py
 4	apps/orchestrator/tests/test_eval_doors_parity.py
-3	apps/orchestrator/tests/test_eval_live.py
 7	apps/orchestrator/tests/test_eval_live_agent_cases.py
 1	apps/orchestrator/tests/test_eval_plugin_cases.py
 2	apps/orchestrator/tests/test_eval_tools.py
@@ -351,7 +345,7 @@
 1	charts/tranibor/templates/values/keys/merged/first.yaml
 2	charts/tranibor/tests/renamed_test.yaml
 12	charts/tranibor/tests/tenant_test.yaml
-35	charts/tranibor/values.yaml
+33	charts/tranibor/values.yaml
 7	charts/tranibor/values/all-in-one.yaml
 2	charts/tranibor/values/local.yaml
 1	charts/tranibor/values/prod.yaml
@@ -380,7 +374,7 @@
 1	docker/tools.Dockerfile
 2	docs/TRADEMARK.md
 2	docs/code-agents.md
-591	docs/deployment.md
+594	docs/deployment.md
 17	docs/development.md
 1	docs/getting-started.md
 6	docs/hosted-agents.md
@@ -397,7 +391,7 @@
 9	docs/runbooks/api-5xx.md
 6	docs/runbooks/ecphoria-quorum.md
 6	docs/runbooks/keycloak-mcp.md
-4	docs/runbooks/live-eval-matrix.md
+2	docs/runbooks/live-eval-matrix.md
 1	docs/runbooks/mcp-gateway-down.md
 2	docs/runbooks/node-loss.md
 8	docs/runbooks/postgres-restore.md

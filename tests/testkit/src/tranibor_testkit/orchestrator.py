@@ -8,6 +8,7 @@ from __future__ import annotations
 import os
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -213,6 +214,26 @@ async def temporal_env() -> AsyncIterator[Any]:
 SUITE_DEADLOCK_SECONDS = 10.0
 
 
+@pytest.fixture(autouse=True)
+def replays_get_the_suite_s_window(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A `Replayer` of these suites gets `SUITE_DEADLOCK_SECONDS` too (issue #3980).
+
+    It builds a workflow worker of its own, which `worker_factory` never sees: a test whose run had passed
+    failed at the replay of its history, on a busy runner. For the time of a test only: `tests/replay` may
+    run in the same process and keeps the SDK's window."""
+    from temporalio.worker import _replayer
+    from tranibor_orchestrator.testing import set_deadlock_seconds
+
+    build = _replayer._WorkflowWorker
+
+    def with_the_window(**options: Any) -> Any:
+        worker = build(**options)
+        set_deadlock_seconds(SimpleNamespace(_workflow_worker=worker), SUITE_DEADLOCK_SECONDS)
+        return worker
+
+    monkeypatch.setattr(_replayer, "_WorkflowWorker", with_the_window)
+
+
 @pytest.fixture
 def worker_factory(temporal_env: Any) -> Any:
     """The test's workers, **one per queue**, as the chart deploys one per queue.
@@ -284,6 +305,7 @@ __all__ = [
     "Fixture",
     "recording_history",
     "refine_result",
+    "replays_get_the_suite_s_window",
     "setup",
     "stage_result",
     "temporal_env",
