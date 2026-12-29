@@ -65,6 +65,11 @@ export function useAppSession(): AppSessionValue {
   return value;
 }
 
+/** `tick`, for a block that keeps its own reading: 0 outside a session, alone in a test. */
+export function useTick(): number {
+  return useContext(Session)?.tick ?? 0;
+}
+
 const nothing = () => {};
 
 /** `readAgain`, for a block: one drawn outside a session, alone in a test, has nothing to read again. */

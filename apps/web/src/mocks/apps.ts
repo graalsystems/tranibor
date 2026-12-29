@@ -12,6 +12,7 @@
 import type {
   AppBlock,
   AppCard,
+  AppConversation,
   AppInstallation,
   AppPeople,
   AppRollout,
@@ -55,6 +56,9 @@ const WORDS = {
     prepared: "The quote is being prepared",
     heard: "Two rooms to paint, next week.",
     looksAfter: "Who looks after",
+    assistant: "Your secretary",
+    welcome: "Ask me about your reminders.",
+    assistantAnswer: "Here is the first reminder waiting. Press Send on the card.",
   },
   fr: {
     statement: "releve.pdf", // lang: fr-ok
@@ -75,6 +79,9 @@ const WORDS = {
     prepared: "Le devis est en préparation", // lang: fr-ok
     heard: "Deux pièces à peindre, la semaine prochaine.", // lang: fr-ok
     looksAfter: "La personne qui suit", // lang: fr-ok
+    assistant: "Votre secrétaire", // lang: fr-ok
+    welcome: "Interrogez-moi sur vos relances.", // lang: fr-ok
+    assistantAnswer: "Voici la première relance en attente. Appuyez sur Envoyer sur la carte.", // lang: fr-ok
   },
 };
 
@@ -244,6 +251,7 @@ function screens(customer: Customer): Record<string, AppScreen> {
           },
         },
         { id: "requests", type: "list", title: words.requests, empty: words.nothing, cards: customer.requests },
+        { id: "ask", type: "conversation", assistant: { name: words.assistant, welcome: words.welcome } },
       ],
     },
     reminders: {
@@ -325,6 +333,8 @@ function publicRoute(method: string, org: string, slug: string, customer: Custom
   throw refuse(404, "Not found");
 }
 
+const conversations = new Map<string, AppConversation>();
+
 function ownRoute(method: string, org: string, slug: string, customer: Customer, rest: string, body: unknown): unknown {
   const route = `${method} ${rest}`;
   if (route === "GET ") return myApp(org, slug, customer);
@@ -364,7 +374,33 @@ function ownRoute(method: string, org: string, slug: string, customer: Customer,
       return { card: { ...card, status: sent ? "done" : "stopped", choices: [], request_id: null } };
     }
   }
-  // A conversation, a phone: the stories that draw them add their answers here.
+  if (route === "POST conversations") {
+    const id = `conversation-${conversations.size + 1}`;
+    conversations.set(`${slug}/${id}`, { id, answering: false, messages: [] });
+    return conversations.get(`${slug}/${id}`);
+  }
+  const talk = /^(GET|POST) conversations\/([^/]+)(\/messages)?$/.exec(route);
+  if (talk) {
+    const conversation = conversations.get(`${slug}/${talk[2]}`);
+    if (!conversation) throw refuse(404, "Not found");
+    if (talk[1] === "POST") {
+      // The demo has no model: it answers at once with what waits on the reminders.
+      const at = new Date().toISOString();
+      const due = screens(customer).reminders?.blocks[0]?.cards ?? [];
+      conversation.messages = [
+        ...conversation.messages,
+        { role: "person", text: (body as { text: string }).text, at },
+        {
+          role: "assistant",
+          text: words.assistantAnswer,
+          at,
+          cards: due.slice(0, 1).map((card) => ({ screen: "reminders", block: "to-send", card })),
+        },
+      ];
+    }
+    return conversation;
+  }
+  // A phone: the story that draws it adds its answers here.
   throw refuse(404, "Not found");
 }
 

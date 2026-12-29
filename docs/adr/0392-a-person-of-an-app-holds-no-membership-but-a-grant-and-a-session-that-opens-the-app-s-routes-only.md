@@ -79,6 +79,16 @@ consumer provider and will not be created in the partner's directory.
     second administrator who must approve a plugin whose app has a page, and by `app_pages: off` for an organisation that
     wants none.
 
+### The assistant
+
+12. **What an app's assistant may call is a closed list**, whoever asks and whatever the agent version grants: the
+    knowledge bases the customer's project owns (never a restricted one, nor one of the organisation), the reads of the
+    connectors reserved to that project, on their own identity, the blocks and cards the person's role opens, and the web
+    only when the agent names it. No write, no memory, no task, no launch, no reader of the platform. It starts nothing
+    and decides nothing: it puts a card under its answer, read again at every reading, and the person presses it. Its
+    discussion is opened in the customer's project, the console takes no turn of it, and the assistant's limits
+    (turns, caps by discussion, by person and by customer per month) hold as for an installed assistant (S112-46).
+
 ## Consequences
 
 - A stolen phone gives the thief one customer's app until its session is ended, never the console, never another app of the

@@ -374,7 +374,7 @@ async def read_card(found: Reading, screen_id: str, block_id: str, item_id: str)
 # -- the blocks -------------------------------------------------------------------------------------------
 
 
-def _assistant_document(root: Any, name: str) -> Mapping[str, Any] | None:
+def assistant_document(root: Any, name: str) -> Mapping[str, Any] | None:
     manifest = app_files.read_app(root, "plugin.yaml")
     for ref in (manifest.get("contents") or {}).get("assistants") or []:
         document: Mapping[str, Any] = app_files.read_app(root, str(ref))
@@ -390,7 +390,7 @@ async def _assistant(found: Reading, name: str) -> dict[str, Any] | None:
     if root is None:
         return None
     try:
-        document = _assistant_document(root, name)
+        document = assistant_document(root, name)
     except app_files.AppFileError as refused:
         log.warning("apps.screens.assistant_unreadable", assistant=name, problems=refused.problems[:3])
         return None
