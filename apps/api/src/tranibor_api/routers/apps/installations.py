@@ -20,8 +20,9 @@ from ...keyset import keyset_page
 from ...rbac import Permission, Principal
 from ...schemas import PageMeta
 from ...services import confidential
-from ...services.apps import installations, usage
+from ...services.apps import exports, installations, usage
 from ...services.organisations import organisation_by_slug
+from .exports import AppExportDto
 from .people import AppInvitationCreate, AppInvitationCreated, AppInvitationDto
 from .usage import AppUsageDto, answered
 
@@ -117,6 +118,8 @@ class AppInstallationDto(BaseModel):
     usage: AppUsageDto | None = Field(default=None, exclude_if=lambda v: v is None)
     #: In `getAppInstallation` only.
     usage_history: list[AppUsageDto] | None = Field(default=None, exclude_if=lambda v: v is None)
+    #: In `getAppInstallation` only.
+    latest_export: AppExportDto | None = Field(default=None, exclude_if=lambda v: v is None)
     #: In the first answer of `installApp` only.
     invitations: list[AppInvitationCreated] | None = Field(default=None, exclude_if=lambda v: v is None)
 
@@ -282,6 +285,8 @@ async def get_app_installation(
     months = usage.history_months(utcnow())
     past = (await usage.of_installations(session, organisation, [row], months))[row.id]
     answer.usage_history = [one for one in map(answered, past) if one is not None]
+    if asked := await exports.latest(session, row.id):
+        answer.latest_export = AppExportDto(**exports.described(asked))
     return answer
 
 

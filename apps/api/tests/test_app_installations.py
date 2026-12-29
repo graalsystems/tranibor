@@ -716,6 +716,33 @@ async def test_a_removed_app_loses_its_people_and_keeps_its_project(desk: AsyncC
     assert await _count(Project, Project.id == made["project"]["id"]) == 1
 
 
+async def _add_again(values: dict[str, Any]) -> None:
+    from tranibor_api.db.models import ProjectAgent
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope(orgs="*") as session:
+        session.add(ProjectAgent(**values))
+
+
+async def test_removing_an_app_keeps_the_pins_the_project_already_held(desk: AsyncClient) -> None:
+    from tranibor_api.db.models import ProjectAgent
+    from tranibor_api.db.session import session_scope
+
+    made = await _made(desk, "acme")
+    held = ProjectAgent.project_id == made["project"]["id"]
+    async with session_scope(orgs="*") as session:
+        pin = (await session.execute(select(ProjectAgent).where(held))).scalar_one()
+        by_hand = {c.name: getattr(pin, c.name) for c in ProjectAgent.__table__.columns if c.name != "id"}
+    # Removed, then added again on the same project, which holds a pin of its own by then.
+    assert (await desk.delete(f"{APPS}/acme")).status_code == 204
+    assert await _count(ProjectAgent, held) == 0
+    await _add_again(by_hand)
+    again = await _make(desk, "acme", key="a-second-time", project=made["project"]["slug"])
+    assert again.status_code == 201, again.text
+    assert (await desk.delete(f"{APPS}/acme")).status_code == 204
+    assert await _count(ProjectAgent, held) == 1
+
+
 async def test_a_name_from_another_organisation_is_not_shown(desk: AsyncClient) -> None:
     from tranibor_api.db.models import AppGrant, AppInstallation, User
     from tranibor_api.db.session import session_scope

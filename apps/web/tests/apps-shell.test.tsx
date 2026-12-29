@@ -72,6 +72,7 @@ const ACCOUNT = {
     { id: "s2", current: false, name: "Old laptop", opened_at: "2026-11-01T08:00:00Z" },
   ],
   partner: { name: "Partner Ltd", people: ["Sam Partner"] },
+  others: [],
 };
 
 type Reply = Response | Error;
@@ -296,6 +297,18 @@ describe("the account screen", () => {
     expect(screen.getByText("phone settings")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "End Old laptop" }));
     await waitFor(() => expect(asked.some((r) => r.method === "DELETE" && r.url === `${BASE}/sessions/s2`)).toBe(true));
+  });
+
+  it("names the others of the app, since when, and says whom to ask for a copy", async () => {
+    const others = [
+      { name: "Alex Admin", role: "owner", since: "2026-12-20T08:00:00Z" },
+      { name: "", role: "viewer", since: "2026-12-01T08:00:00Z", until: "2026-12-05T08:00:00Z" },
+    ];
+    replies[`GET ${BASE}/account`] = () => json({ ...ACCOUNT, others });
+    render(signed(<Account />));
+    expect(await screen.findByText(/^Alex Admin, Owner, since .*20.*2026$/)).toBeInTheDocument();
+    expect(screen.getByText(/^Somebody without a name, Read only, since .*, until .*2026$/)).toBeInTheDocument();
+    expect(screen.getByText("To get a copy of your data, ask Partner Ltd.")).toBeInTheDocument();
   });
 
   it("leaves out what the account route does not serve yet", async () => {

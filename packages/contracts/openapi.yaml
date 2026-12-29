@@ -12062,7 +12062,7 @@ paths:
       tags: [apps]
       operationId: readMyAppAccount
       security: [{ appSession: [] }, { bearer: [] }, { session: [] }]
-      description: "Who the caller is in this app, their sessions, and who at the partner can read this customer's data."
+      description: "Who the caller is in this app, their sessions, and who else can read this customer's data: the partner's people and the others of the app, by name."
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/MyAppAccount" } } } }
         "401": { $ref: "#/components/responses/Unauthorized" }
@@ -12353,13 +12353,14 @@ paths:
     delete:
       tags: [apps]
       operationId: removeAppInstallation
-      description: "Removes the installation, its grants, invitations, devices and sessions. The project stays, with its work; erasing it is the project's own gesture."
+      description: "Removes the installation, its grants, invitations, devices and sessions. Its uploads and exports are deleted from the object store. The project stays, with its work; erasing it is the project's own gesture."
       responses:
         "204": { description: Done }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
+        "502": { description: "The object store kept a file of the customer: nothing is removed; ask again" }
   /orgs/{org}/apps/{app}/people:
     parameters: [{ $ref: "#/components/parameters/Org" }, { $ref: "#/components/parameters/AppSlug" }]
     get:
@@ -24661,13 +24662,17 @@ components:
     AppPushSubscriptions: { type: object, required: [public_key, items], properties: { public_key: { type: [string, "null"], description: "null: notifications are off here" }, items: { type: array, items: { $ref: "#/components/schemas/PushSubscriptionDevice" } } } }
     MyAppAccount:
       type: object
-      required: [email, role, sessions, partner]
+      required: [email, role, sessions, partner, others]
       properties:
         email: { type: string }
         display_name: { type: [string, "null"] }
         role: { type: string }
         sessions: { type: array, items: { type: object, required: [id, current, opened_at], properties: { id: { type: string }, current: { type: boolean }, name: { type: [string, "null"] }, opened_at: { type: string, format: date-time }, last_seen_at: { type: [string, "null"], format: date-time } } } }
         partner: { type: object, required: [name, people], properties: { name: { type: string }, people: { type: array, items: { type: string }, description: "the names of those who hold a role on this customer's project, or administer the organisation" } } }
+        others:
+          type: array
+          description: "the other people of this app, those removed included, so that the customer sees who came in: names, never addresses (empty: the account has none)"
+          items: { type: object, required: [name, role, since], properties: { name: { type: string }, role: { type: string }, since: { type: string, format: date-time }, until: { type: [string, "null"], format: date-time, description: "when they were removed; null: they are still in" } } }
         attribution: { type: [string, "null"], description: "the line shown at the foot of the account screen (who makes the platform); null: none" }
     AppQuestion: { type: object, required: [id, title, text, "yes", "no", asked_at], properties: { id: { type: string }, title: { type: string, maxLength: 120 }, text: { type: string, maxLength: 1000, description: "plain text" }, "yes": { type: string, maxLength: 60, description: "the words of the button" }, "no": { type: string, maxLength: 60, description: "the words of the button" }, asked_at: { type: string, format: date-time }, expires_at: { type: [string, "null"], format: date-time } } }
     AppQuestionList: { type: object, required: [items], properties: { items: { type: array, maxItems: 20, items: { $ref: "#/components/schemas/AppQuestion" } } } }

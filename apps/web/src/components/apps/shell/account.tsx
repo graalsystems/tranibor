@@ -3,7 +3,8 @@
 
 /**
  * The account screen (S112-30): address, role, where one is signed in, notifications, who can see one's
- * data, the phone application's entry, and sign out.
+ * data (the partner's people, and the others of the app, since when), how to get a copy of it, the phone
+ * application's entry, and sign out.
  */
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -56,6 +57,9 @@ function Mine({ me }: { me: MyApp }) {
       wanted = false;
     };
   }, [org, app, tick, report]);
+
+  const day = (at: string) =>
+    new Date(at).toLocaleDateString(locale, { dateStyle: "medium", timeZone: me.time_zone });
 
   const leave = () => {
     forget(org, app);
@@ -119,9 +123,7 @@ function Mine({ me }: { me: MyApp }) {
                       </>
                     )}
                     <span className="block text-sm text-ink-muted">
-                      {t("appsShell.since", {
-                        date: new Date(session.opened_at).toLocaleDateString(locale, { dateStyle: "medium", timeZone: me.time_zone }),
-                      })}
+                      {t("appsShell.since", { date: day(session.opened_at) })}
                     </span>
                   </p>
                   <button
@@ -155,10 +157,34 @@ function Mine({ me }: { me: MyApp }) {
           <ul className="list-disc pl-5">
             {account.partner.people.map((person, index) => (
               <li key={index}>
-                <Words>{person}</Words>
+                <Words>{person || t("appsShell.noName")}</Words>
               </li>
             ))}
           </ul>
+          {account.others.length > 0 && (
+            <>
+              <h3 className="text-ink">{t("appsShell.others")}</h3>
+              <ul className="list-disc pl-5">
+                {account.others.map((other, index) => (
+                  <li key={index}>
+                    <Words>
+                      {[
+                        other.name || t("appsShell.noName"),
+                        other.role in ROLES ? t(ROLES[other.role as keyof typeof ROLES]) : other.role,
+                        t("appsShell.since", { date: day(other.since) }),
+                        other.until ? t("appsShell.until", { date: day(other.until) }) : null,
+                      ]
+                        .filter(Boolean)
+                        .join(", ")}
+                    </Words>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          <p>
+            <Words>{t("appsShell.askCopy", { partner: account.partner.name })}</Words>
+          </p>
         </section>
       )}
 

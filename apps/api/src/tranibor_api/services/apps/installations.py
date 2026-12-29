@@ -25,6 +25,7 @@ from zoneinfo import ZoneInfo
 from jsonschema import Draft202012Validator
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
+from tranibor_adapters.storage import ObjectStoreError
 from tranibor_contracts import EventType, ProjectConfig, Role
 from tranibor_core import utcnow
 from tranibor_core.domain import Message
@@ -38,12 +39,15 @@ from ...db.models import (
     Agent,
     AgentVersion,
     AppDevice,
+    AppExport,
     AppGrant,
     AppInstallation,
     AppInvitation,
     AppRollout,
     AppRolloutStep,
     AppSignInCode,
+    AppUpload,
+    AuditLog,
     HumanRequest,
     Membership,
     Organization,
@@ -57,8 +61,9 @@ from ...db.models import (
     WorkItem,
 )
 from ...db.session import in_platform_scope, session_scope
-from ...errors import conflict, not_found, unprocessable
+from ...errors import conflict, not_found, unprocessable, upstream
 from ...logging import get_logger
+from ...object_store import object_store
 from ...rbac import Principal
 from ...schemas import ProjectCreate
 from ...tenant_host import org_base_url
@@ -363,6 +368,8 @@ async def install(
         )
         session.add(installation)
         await session.flush()
+        # What the project pinned before this customer: removing the customer leaves those.
+        held_pins = await _pinned(session, organisation.id, project.id)
         installation.pins = await _pin_agents(session, principal, organisation, project, row.name)
         _set_time_zone(project, zone, former=None)
         if body.project is None:
@@ -381,7 +388,9 @@ async def install(
             app=f"{row.name}/{body.app}",
             version=row.version,
             project=project.slug,
+            project_id=project.id,
             new_project=body.project is None,
+            held_pins=held_pins,
         )
         await session.flush()
     return Installed(installation, new=True, invitations=invited, send=send)
@@ -505,6 +514,17 @@ def _version_to_pin(agent: Agent, written: Sequence[tuple[int, str | None]], plu
         and (agent.stable_version is None or version <= agent.stable_version)
     ]
     return max(ours, default=agent.stable_version or max((v for v, _ in written), default=None))
+
+
+async def _pinned(session: AsyncSession, org_id: str, project_id: str) -> list[str]:
+    """The slugs of the agents the project pins."""
+    found = await session.execute(
+        select(Agent.slug)
+        .join(ProjectAgent, ProjectAgent.agent_id == Agent.id)
+        .where(Agent.org_id == org_id, ProjectAgent.project_id == project_id)
+        .order_by(Agent.slug)
+    )
+    return list(found.scalars())
 
 
 async def _pin_agents(
@@ -1038,8 +1058,41 @@ async def change(
     )
 
 
+async def stored_files(session: AsyncSession, installation_id: str) -> list[str]:
+    """The keys of the bytes the object store holds for an installation: uploads and exports. The rows go
+    with the installation (cascade); the bytes are deleted by whoever removes it. The rows are locked: a
+    worker that finishes an export meanwhile waits, finds it gone and removes what it wrote."""
+    uploads = (
+        select(AppUpload.storage_key).where(AppUpload.installation_id == installation_id).with_for_update()
+    )
+    archives = (
+        select(AppExport.storage_key)
+        .where(AppExport.installation_id == installation_id, AppExport.storage_key.is_not(None))
+        .with_for_update()
+    )
+    return [str(key) for query in (uploads, archives) for key in (await session.execute(query)).scalars()]
+
+
+async def _delete_files(keys: Sequence[str]) -> None:
+    """All of them, or the removal is refused and nothing of the database goes: asked again, it takes up
+    where it stopped (deleting what is gone is not an error)."""
+    kept = 0
+    for key in keys:
+        try:
+            await object_store().delete(key)
+        except ObjectStoreError as failed:
+            kept += 1
+            log.warning("apps.remove.file_kept", key=key, error=str(failed)[:200])
+    if kept:
+        raise upstream(
+            "object-store",
+            f"{kept} of this customer's stored files could not be deleted; the customer is not removed",
+        )
+
+
 async def remove(session: AsyncSession, principal: Principal, org_id: str, app: str) -> None:
-    """The installation and everything of its people; the project stays, with its work."""
+    """The installation and everything of its people; the project stays, with its work and the pins it held
+    before this customer."""
     async with confidential.unfiltered(session), in_platform_scope(session):
         installation = await one(session, org_id, app)
         # In the order `people.join` takes its locks (the invitation, then the installation).
@@ -1063,7 +1116,17 @@ async def remove(session: AsyncSession, principal: Principal, org_id: str, app: 
                 "a version change includes this customer: wait for its end, or stop it",
                 extra={"code": "rollout_running"},
             )
+        journal = await session.execute(
+            select(AuditLog.payload).where(
+                AuditLog.org_id == org_id,
+                AuditLog.action == "app.install",
+                AuditLog.target_id == installation.id,
+            )
+        )
+        held = {slug for payload in journal.scalars() for slug in (payload or {}).get("held_pins", [])}
         for slug, version in installation.pins.items():
+            if slug in held:
+                continue
             agent_id = select(Agent.id).where(Agent.org_id == org_id, Agent.slug == slug).scalar_subquery()
             await session.execute(
                 delete(ProjectAgent).where(
@@ -1091,8 +1154,11 @@ async def remove(session: AsyncSession, principal: Principal, org_id: str, app: 
             app=f"{installation.plugin}/{installation.app_name}",
             customer_slug=installation.slug,
         )
+        keys = await stored_files(session, installation.id)
         await session.delete(installation)
         await session.flush()
+        # After the rows, which stay locked until the commit, and before it.
+        await _delete_files(keys)
 
 
 def request_digest(body: Mapping[str, Any]) -> str:

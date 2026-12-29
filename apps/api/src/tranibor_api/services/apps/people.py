@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any, Final
 
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_core import utcnow
 
@@ -139,7 +139,7 @@ class Person:
     user: User
     last_seen_at: datetime | None
     phone: bool
-    #: The name this customer's administrator may read (`_names`).
+    #: The name this customer's administrator may read (`names`).
     display_name: str | None
 
 
@@ -176,7 +176,15 @@ async def listed(
         (
             await session.execute(
                 select(AppDevice.user_id)
-                .where(AppDevice.installation_id == installation_id, AppDevice.user_id.in_(ids))
+                # A session ended elsewhere leaves its phone's row behind: live sessions only.
+                .join(UserSession, UserSession.id == AppDevice.session_id)
+                .where(
+                    AppDevice.installation_id == installation_id,
+                    AppDevice.user_id.in_(ids),
+                    UserSession.revoked_at.is_(None),
+                    UserSession.expires_at > utcnow(),
+                    or_(UserSession.idle_expires_at.is_(None), UserSession.idle_expires_at > utcnow()),
+                )
                 .execution_options(**ALL_PROJECTS)
             )
         ).scalars()
@@ -195,15 +203,15 @@ async def listed(
             .execution_options(**ALL_PROJECTS)
         )
     ).all()
-    names = await _names(session, installation_id, [user for _, user in held])
+    called = await names(session, installation_id, [user for _, user in held])
     people = [
-        Person(grant, user, seen.get(grant.user_id), grant.user_id in phones, names.get(grant.user_id))
+        Person(grant, user, seen.get(grant.user_id), grant.user_id in phones, called.get(grant.user_id))
         for grant, user in held
     ]
     return people, [(invitation, sender) for invitation, sender in waiting]
 
 
-async def _names(session: AsyncSession, installation_id: str, users: Sequence[User]) -> dict[str, str]:
+async def names(session: AsyncSession, installation_id: str, users: Sequence[User]) -> dict[str, str]:
     """What to call each person. An account is the instance's: its name may be the one another organisation
     knows the person by. It is shown when they are a member of this organisation; else the name given in the
     invitation they accepted here; else nothing, unless the account's name says no more than the address

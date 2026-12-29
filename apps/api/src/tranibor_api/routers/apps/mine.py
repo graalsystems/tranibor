@@ -2,24 +2,64 @@
 """The person's own sessions in an app: `endMyAppSession` and `signOutOfApp` (S112-22), and `readMyAppAccount`
 (S112-45).
 
-Both gestures see the sessions of this person in this installation and no other: a link the partner made can
-open an app as somebody who has other apps and a console, and it ends none of those."""
+Both ending gestures see the sessions of this person in this installation and no other: a link the partner
+made can open an app as somebody who has other apps and a console, and it ends none of those."""
 
 from __future__ import annotations
 
+from datetime import datetime
+
 from fastapi import APIRouter, Request, Response, status
+from pydantic import BaseModel
 from sqlalchemy import delete
 
 from ... import audit
-from ...app_sessions import AppContext, LeavingAppCtx
+from ...app_sessions import AppContext, AppCtx, LeavingAppCtx
 from ...browser_sessions import APP_KIND, end_session
 from ...db.models import AppDevice, UserSession
 from ...decision_session import APP_CREDENTIAL
 from ...deps import Config, Db
 from ...doors import clear_app_cookie
 from ...errors import not_found
+from ...services.apps import account
 
 router = APIRouter(tags=["apps"])
+
+
+class AppAccountSession(BaseModel):
+    id: str
+    current: bool
+    name: str | None = None
+    opened_at: datetime
+    last_seen_at: datetime | None = None
+
+
+class AppAccountPartner(BaseModel):
+    name: str
+    people: list[str]
+
+
+class AppAccountPerson(BaseModel):
+    name: str
+    role: str
+    since: datetime
+    until: datetime | None = None
+
+
+class MyAppAccount(BaseModel):
+    email: str
+    display_name: str | None = None
+    role: str
+    sessions: list[AppAccountSession]
+    partner: AppAccountPartner
+    others: list[AppAccountPerson]
+    attribution: str | None = None
+
+
+@router.get("/me/apps/{org}/{app}/account", response_model=MyAppAccount, operation_id="readMyAppAccount")
+async def read_my_app_account(ctx: AppCtx, session: Db) -> MyAppAccount:
+    """Who the caller is in this app, their sessions, and who can read this customer's data."""
+    return MyAppAccount(**await account.read(session, ctx))
 
 
 async def _end(session: Db, ctx: AppContext, sid: str, action: str) -> None:

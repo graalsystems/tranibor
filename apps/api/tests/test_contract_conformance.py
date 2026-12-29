@@ -12,7 +12,6 @@ PREFIX = "/api/v1"
 # names the story that implements it; an entry the API does serve must be removed from here.
 CONTRACT_ONLY: dict[str, str] = {
     # apps (ADR 0391-0396, S112-10)
-    "readMyAppAccount": "S112-45",
     "listMyAppQuestions": "S112-67",
     "answerMyAppQuestion": "S112-67",
     "claimPhoneMessages": "S112-52",
@@ -24,9 +23,6 @@ CONTRACT_ONLY: dict[str, str] = {
     "startAppRollout": "S112-43",
     "getAppRollout": "S112-43",
     "controlAppRollout": "S112-43",
-    "exportAppCustomer": "S112-45",
-    "getAppExport": "S112-45",
-    "downloadAppExport": "S112-45",
     "listModelRequests": "S106-42 (ADR 0384)",
     "createModelRequest": "S106-42 (ADR 0384)",
     "approveModelRequest": "S106-42 (ADR 0384)",
@@ -35,7 +31,6 @@ CONTRACT_ONLY: dict[str, str] = {
 }
 CONTRACT_ONLY_PATHS: set[str] = {
     # apps (ADR 0391-0396, S112-10)
-    "/me/apps/{org}/{app}/account",  # S112-45
     "/me/apps/{org}/{app}/questions",  # S112-67
     "/me/apps/{org}/{app}/questions/{id}",  # S112-67
     "/me/apps/{org}/{app}/device/outbox/claims",  # S112-52
@@ -46,9 +41,6 @@ CONTRACT_ONLY_PATHS: set[str] = {
     "/orgs/{org}/app-rollouts",  # S112-43
     "/orgs/{org}/app-rollouts/{id}",  # S112-43
     "/orgs/{org}/app-rollouts/{id}/control",  # S112-43
-    "/orgs/{org}/apps/{app}/exports",  # S112-45
-    "/orgs/{org}/apps/{app}/exports/{id}",  # S112-45
-    "/orgs/{org}/apps/{app}/exports/{id}/file",  # S112-45
     "/orgs/{org}/models/requests",
     "/orgs/{org}/models/requests/{request_id}/approve",
     "/orgs/{org}/models/requests/{request_id}/refuse",

@@ -67,6 +67,9 @@ NAMES_THE_MODEL: dict[str, frozenset[str]] = {
     # S112-11: the wall by project says which project a row is of, by the tables' names; it reads none
     "db/project_wall.py": MODELS,
 }
+#: Where the tables' names alone may be written, as data, by a module that selects nothing of them: the list
+#: of what a customer's export leaves out (S112-45). Every other rule holds for it, the models included.
+NAMES_THE_TABLES = frozenset({"services/apps/exports.py"})
 #: Where `head_id` may be named: `None` for a whole module, else the functions that may.
 NAMES_THE_COLUMN: dict[str, frozenset[str] | None] = {
     "db/models/runs.py": None,
@@ -603,7 +606,8 @@ def violations(package: Path) -> list[str]:
         tree = ast.parse(path.read_text(encoding="utf-8"))
         # a module that may name a model may name any table: a foreign key, an index, a message
         may = NAMES_THE_MODEL.get(relative, frozenset())
-        if surplus := _models_named(tree) - may - (set(TABLES) if may else set()):
+        tables = set(TABLES) if may or relative in NAMES_THE_TABLES else set()
+        if surplus := _models_named(tree) - may - tables:
             found.append(f"{relative}: names {sorted(surplus)}")
         if relative not in NAMES_THE_MODEL:
             recording = (NAMES_THE_COLUMN.get(relative) or frozenset()) | ANY_REVISION.get(
@@ -799,7 +803,7 @@ def test_nothing_outside_the_api_names_a_persons_artifact() -> None:
 
 
 def test_the_allowlists_name_files_and_functions_that_exist() -> None:
-    for relative in [*NAMES_THE_MODEL, *NAMES_THE_COLUMN]:
+    for relative in [*NAMES_THE_MODEL, *NAMES_THE_COLUMN, *NAMES_THE_TABLES]:
         assert (API / relative).is_file(), f"{relative} is gone: remove it from the allowlist"
     for relative, functions in NAMES_THE_COLUMN.items():
         tree = ast.parse((API / relative).read_text(encoding="utf-8"))

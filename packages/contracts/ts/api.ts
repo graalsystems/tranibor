@@ -12532,6 +12532,14 @@ export type MyAppAccount = {
     /** the names of those who hold a role on this customer's project, or administer the organisation */
     people: Array<string>;
   };
+  /** the other people of this app, those removed included, so that the customer sees who came in: names, never addresses (empty: the account has none) */
+  others: Array<{
+    name: string;
+    role: string;
+    since: string;
+    /** when they were removed; null: they are still in */
+    until?: string | null;
+  }>;
   /** the line shown at the foot of the account screen (who makes the platform); null: none */
   attribution?: string | null;
 };

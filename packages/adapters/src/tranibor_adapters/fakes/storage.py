@@ -7,6 +7,8 @@ that a read checks the digest; `forget` removes one; `fail_next` makes the next 
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
+
 from ..storage import ObjectNotFoundError, ObjectStoreError
 
 
@@ -33,6 +35,13 @@ class FakeObjectStore:
             return self.objects[key.lstrip("/")][0]
         except KeyError:
             raise ObjectNotFoundError(f"no object at {self.url_of(key)}") from None
+
+    async def put_stream(self, key: str, chunks: AsyncIterator[bytes], media_type: str) -> str:
+        """Held whole, this store being memory: a chunk that raises leaves nothing."""
+        return await self.put(key, b"".join([chunk async for chunk in chunks]), media_type)
+
+    async def get_stream(self, key: str) -> AsyncIterator[bytes]:
+        yield await self.get(key)
 
     async def delete(self, key: str) -> None:
         self._maybe_fail()
