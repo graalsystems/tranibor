@@ -395,7 +395,7 @@ async def test_splunk_hec_gets_concatenated_events_and_a_refusal_in_a_200_is_a_f
     assert request.headers["authorization"] == "Splunk hec-token"
     lines = [json.loads(line) for line in request.content.decode().split("\n")]
     assert [line["event"]["seq"] for line in lines] == [1, 2]
-    assert lines[0]["index"] == "audit" and lines[0]["sourcetype"] == "choregos:audit"
+    assert lines[0]["index"] == "audit" and lines[0]["sourcetype"] == "tranibor:audit"
     assert lines[0]["time"] == events[0].epoch
     receiver.body = {"text": "Incorrect data format", "code": 6}
     with pytest.raises(SinkError, match="Incorrect data format"):
@@ -417,7 +417,7 @@ async def test_elastic_bulk_names_each_document_by_its_chain_and_place(orgs: dic
     assert request.url.path == "/_bulk" and request.headers["authorization"] == "ApiKey k"
     assert request.headers["content-type"] == "application/x-ndjson"
     lines = [json.loads(line) for line in request.content.decode().splitlines()]
-    assert lines[0] == {"index": {"_index": "choregos-audit", "_id": f"{orgs['a']}:1"}}
+    assert lines[0] == {"index": {"_index": "tranibor-audit", "_id": f"{orgs['a']}:1"}}
     assert lines[1]["@timestamp"].endswith("Z") and lines[1]["seq"] == 1
     receiver.body = {"errors": True, "items": [{"index": {"error": {"type": "mapper_parsing_exception"}}}]}
     with pytest.raises(SinkError, match="mapper_parsing_exception"):
@@ -544,7 +544,7 @@ async def test_syslog_sends_rfc5424_frames_over_tls_that_verify(orgs: dict[str, 
     first = server.frames[0]
     # PRI VERSION TIMESTAMP HOSTNAME APP-NAME PROCID MSGID [SD] MSG
     assert first.startswith(
-        "<110>1 2026-11-20T08:00:01.250000Z api-0 choregos-audit - AUDIT [choregos-audit@32473 "
+        "<110>1 2026-11-20T08:00:01.250000Z api-0 tranibor-audit - AUDIT [tranibor-audit@32473 "
     )
     header, _, message = first.partition("] ")
     assert f'org="a" seq="1" prev_hash="{"0" * 64}"' in header
@@ -559,7 +559,7 @@ async def test_syslog_in_cef_carries_the_chain_in_labelled_fields(orgs: dict[str
     await sink.send(events)
     await asyncio.wait_for(server.done.wait(), 5)
     cef = server.frames[0].partition("] ")[2]
-    assert cef.startswith("CEF:0|Choregos|Choregos|")
+    assert cef.startswith("CEF:0|Tranibor|Tranibor|")
     assert "|thing.1|thing.1|3|" in cef
     assert "cn1Label=seq cn1=1" in cef and f"cs3Label=hash cs3={events[0].hash}" in cef
     assert f"cs2Label=prevHash cs2={'0' * 64}" in cef and "suser=u-1" in cef

@@ -37,7 +37,9 @@ from .events import ExportEvent
 PRI = 13 * 8 + 6
 #: The structured-data ID: `name@<private enterprise number>`. 32473 is the number RFC 5612 reserves for
 #: documentation; an operator that holds its own sets `sd_id`.
-SD_ID = "choregos-audit@32473"
+SD_ID = "tranibor-audit@32473"
+#: Splunk's `sourcetype` of an event in the platform's own format.
+SOURCETYPE = "tranibor:audit"
 TIMEOUT_S = 15.0
 
 
@@ -116,7 +118,7 @@ class HttpJsonSink:
         scheme: str = "Bearer",
         index: str = "",
         ca_file: str = "",
-        source: str = "choregos",
+        source: str = "tranibor",
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
         if format not in self.FORMATS:
@@ -151,7 +153,7 @@ class HttpJsonSink:
                     "time": event.epoch,
                     "host": socket.gethostname(),
                     "source": self.source,
-                    "sourcetype": "choregos:audit",
+                    "sourcetype": SOURCETYPE,
                     "event": event.as_json(),
                 }
                 if self.index:
@@ -160,7 +162,7 @@ class HttpJsonSink:
             return "application/json", "\n".join(lines)
         lines = []
         for event in events:
-            action = {"index": {"_index": self.index or "choregos-audit", "_id": event.key}}
+            action = {"index": {"_index": self.index or "tranibor-audit", "_id": event.key}}
             document = {"@timestamp": timestamp(event.moment), **event.as_json()}
             lines.append(json.dumps(action, separators=(",", ":")))
             lines.append(json.dumps(document, ensure_ascii=False, separators=(",", ":")))
@@ -244,7 +246,7 @@ class SyslogSink:
         text = event.as_cef(__version__) if self.format == "cef" else event.message()
         stamp = timestamp(event.moment)
         # RFC 5424: PRI VERSION TIMESTAMP HOSTNAME APP-NAME PROCID MSGID STRUCTURED-DATA MSG
-        header = f"<{PRI}>1 {stamp} {self.hostname} choregos-audit - AUDIT"
+        header = f"<{PRI}>1 {stamp} {self.hostname} tranibor-audit - AUDIT"
         message = f"{header} {event.structured_data(self.sd_id)} {text}".encode()
         return f"{len(message)} ".encode() + message
 

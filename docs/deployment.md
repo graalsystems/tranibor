@@ -2777,7 +2777,7 @@ global:
     sink: https                  # https | syslog
     format: splunk-hec           # https: webhook | splunk-hec | elastic-bulk; syslog: rfc5424 | cef
     url: https://splunk.example:8088/services/collector/event
-    index: choregos_audit        # Splunk's index (not `audit`: Splunk's own `_audit` collides), or the Elastic index
+    index: tranibor_audit        # Splunk's index (not `audit`: Splunk's own `_audit` collides), or the Elastic index
     token:
       secretRef: siem-token      # a Secret you create; the token is read by reference, never written here
       key: audit-export-token
@@ -2833,7 +2833,7 @@ global:
     sink: https
     format: elastic-bulk
     url: https://opensearch.example:9200/_bulk
-    index: choregos-audit
+    index: tranibor-audit
     caFile: /etc/siem/root-ca.pem       # mounted with tranibor-api.extraVolumes
     token: { secretRef: siem-token, key: audit-export-token, scheme: Basic }
 ```
@@ -2847,7 +2847,7 @@ must read RFC 5425 octet-counted frames (syslog-ng's `syslog()` source does; its
 
 
 A tested recipe, Splunk Enterprise 9.4.2 (the `splunk/splunk` image, trial licence) through HEC with TLS on. In
-Splunk, create an index (`choregos_audit`; `audit` cannot be created, it collides with `_audit`), enable HEC with
+Splunk, create an index (`tranibor_audit`; `audit` cannot be created, it collides with `_audit`), enable HEC with
 `enableSSL = 1` and a `serverCert` whose subject alternative name is the host the API dials, and create a token
 whose allowed `indexes` include it. The event's `sourcetype` is `choregos:audit`, its `source` is `choregos`
 (`source` of the settings) and its `_raw` is the event's JSON. A token with no right to the index is refused
@@ -2862,13 +2862,13 @@ global:
     sink: https
     format: splunk-hec
     url: https://splunk.example:8088/services/collector/event
-    index: choregos_audit
+    index: tranibor_audit
     caFile: /etc/siem/root-ca.pem       # the CA of HEC's certificate, mounted with tranibor-api.extraVolumes
     token: { secretRef: siem-token, key: audit-export-token, scheme: Splunk }
 ```
 
 To check the chains from Splunk alone, search the index over all time
-(`search index=choregos_audit sourcetype="choregos:audit" | table _raw`, through
+(`search index=tranibor_audit sourcetype="choregos:audit" | table _raw`, through
 `/services/search/jobs/export` with `output_mode=json`), parse each `_raw`, group by `org_id`, drop repeats on
 `(org_id, seq)` (Splunk keeps both copies of a repeat), sort by `seq` and run the OpenSearch check above.
 HEC is not given an acknowledgement (`useACK` is off): a `200` means Splunk queued the batch, not that it
@@ -4293,6 +4293,25 @@ value>` on the first model call. Nothing said the key had never resolved.
 
 If the API refuses to start with `réglages non résolus`, fix the source of the secret — the key
 is missing where it is stored, not where it is read.
+
+## Upgrading past 0.34.10: the SIEM export and the egress proxy say Tranibor
+
+Only a deployment with `global.auditExport.enabled: true` has something to do. A receiver that filters on the
+former name must take the new one **before** the upgrade:
+
+| What the receiver sees | Before | Now | Keep the former one |
+|---|---|---|---|
+| The label on every event | `choregos` | `tranibor` | `global.auditExport.source: choregos` |
+| The default Elastic index | `choregos-audit` | `tranibor-audit` | `global.auditExport.index: choregos-audit` |
+| Splunk's `sourcetype` | `choregos:audit` | `tranibor:audit` | No setting: accept both |
+| The CEF header | `CEF:0`, vendor and product under the former name | `CEF:0\|Tranibor\|Tranibor` | No setting: accept both |
+| Syslog's application name and structured-data id | `choregos-audit`, `choregos-audit@32473` | `tranibor-audit`, `tranibor-audit@32473` | No setting: accept both |
+
+The tag of the event's shape stays `choregos.audit.export/1`: archives already written carry it, and the shape did
+not change. The cursors do not move, so nothing is shipped twice.
+
+A refusal of the egress proxy now begins with `tranibor-egress:`. The branches of a live evaluation begin with
+`tranibor-evals/`; those named `choregos-evals/` can be deleted from the evaluation repository.
 
 ## Upgrading past 0.34.6: a new project's branches begin with `tranibor/`
 
@@ -6009,7 +6028,7 @@ non-public address, and it connects to the address it resolved.
 invisible to it, and one tunnel can carry many HTTP/2 requests. It is a wall only where the network forces
 traffic through it.
 
-**Reading a `502`.** `choregos-egress: <host>:<port> is allowed for this run but could not be reached`
+**Reading a `502`.** `tranibor-egress: <host>:<port> is allowed for this run but could not be reached`
 means Tranibor allowed the host and something *below* it blocked or lost the connection: the node's
 network, an egress firewall, a Cilium FQDN rule that does not list the host, DNS. It shows in Network
 activity as `unreachable`. A `403` names the reason (`not_allowed`, `denied:<pattern>`, `ip_literal`,

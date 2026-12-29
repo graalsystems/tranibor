@@ -25,7 +25,7 @@ async def main() -> None:
     proxy = EgressProxy(settings, source, reporter)
     port = await proxy.start()
     health = await serve_health(settings.health_port)
-    log.info("choregos-egress started", port=port, health_port=settings.health_port, ports=settings.ports)
+    log.info("tranibor-egress started", port=port, health_port=settings.health_port, ports=settings.ports)
 
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()
