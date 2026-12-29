@@ -52,7 +52,7 @@ def test_the_sources_card_is_the_card_and_its_arguments_are_details() -> None:
     ]
     # what is sent stays readable, and the platform's own warning does not depend on the source
     assert [(line.label, line.value) for line in preview.details] == [
-        ("Operation", "bulk_update_records"),
+        ("Action", "bulk_update_records"),
         ("Ids", "1, 2, 3"),
         ("Set", "State: 2"),
     ]

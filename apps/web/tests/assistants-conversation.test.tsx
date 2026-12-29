@@ -639,7 +639,7 @@ describe("a conversation", () => {
             { title: "Client → Archived", title_i18n: { fr: "Client → Archivé" }, items: ["Contoso", "Northwind"] }, // lang: fr-ok
             { title: "Prospect → Archived", items: ["Fabrikam"] },
           ],
-          details: [{ label: "Operation", value: "bulk_update_records", label_key: "label.operation" }],
+          details: [{ label: "Action", value: "bulk_update_records", label_key: "label.operation" }],
           warnings: [],
         });
         mocks.conversation.mockResolvedValue({ ...summary, messages: [] });
@@ -653,7 +653,7 @@ describe("a conversation", () => {
         expect(groups).toHaveTextContent("Prospect → Archived 1Fabrikam");
         const details = within(card).getByTestId("proposal-details");
         expect(details).not.toHaveAttribute("open");
-        expect(details).toHaveTextContent("Opérationbulk_update_records"); // lang: fr-ok
+        expect(details).toHaveTextContent("Actionbulk_update_records"); // lang: fr-ok
       }),
     );
 

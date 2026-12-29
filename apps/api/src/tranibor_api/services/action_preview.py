@@ -643,7 +643,7 @@ def _write(action: ConversationAction) -> ActionPreview:
             lines=[where, *card.lines],
             groups=card.groups,
             details=[
-                _line("operation", "Operation", action.operation),
+                _line("operation", "Action", action.operation),
                 *_lines(dict(action.arguments or {}), limit=LINES_MAX),
             ],
             warnings=warnings,
