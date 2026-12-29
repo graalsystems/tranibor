@@ -6,12 +6,15 @@ from __future__ import annotations
 
 import asyncio
 import json
+import time
 from collections.abc import Callable
 from typing import Any
 
 import httpx
 
 from .conftest import ORG, Api, lay_run, project
+
+PATIENCE_S = 120.0
 
 
 def _call(seq: int, call_id: str, title: str, status: str) -> dict[str, Any]:
@@ -35,7 +38,9 @@ def _screen(app: Any) -> str:
 
 
 async def _until(pilot: Any, condition: Callable[[], bool], what: str) -> None:
-    for _ in range(200):
+    # The bound only stops a test that hangs: ten seconds were not enough for three journals on a busy runner.
+    deadline = time.monotonic() + PATIENCE_S
+    while time.monotonic() < deadline:
         if condition():
             await pilot.pause()
             return
