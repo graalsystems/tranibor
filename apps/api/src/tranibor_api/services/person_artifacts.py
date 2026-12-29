@@ -145,6 +145,8 @@ from .artifacts import (
     sent_by_caller,
 )
 from .confidential import ALL_PROJECTS
+from .human_groups import groups_for_org
+from .org_groups import groups_carried_in
 from .output_publications import ByWorkflow
 from .row_transfer import Tally, transfer
 
@@ -3066,13 +3068,15 @@ class _Member:
     user_id: str
     email: str
     role: str
+    #: The identity provider's groups, as sent (`User.groups`).
+    claimed: tuple[str, ...] = ()
 
 
 async def _members_but(session: AsyncSession, org_id: str, leaving: str) -> list[_Member]:
     """The people who hold a role on the organisation itself, the oldest first: neither `leaving` nor a
     machine account. A role on a project alone does not open one's own artifacts (`_still_a_member`)."""
     rows = await session.execute(
-        select(User.id, User.email, Membership.role)
+        select(User.id, User.email, Membership.role, User.groups)
         .join(Membership, Membership.user_id == User.id)
         .where(
             Membership.org_id == org_id,
@@ -3082,15 +3086,48 @@ async def _members_but(session: AsyncSession, org_id: str, leaving: str) -> list
         )
         .order_by(Membership.created_at, Membership.id)
     )
-    return [_Member(user_id, email, role) for user_id, email, role in rows.tuples()]
+    return [
+        _Member(user_id, email, role, tuple(str(group) for group in groups or ()))
+        for user_id, email, role, groups in rows.tuples()
+    ]
+
+
+async def _groups_carried(
+    session: AsyncSession,
+    organisation: Organization,
+    members: list[_Member],
+    read: dict[str, dict[str, set[str]]],
+) -> dict[str, set[str]]:
+    """The groups each member carries in the organisation, read once for a whole hand-over (`read` keeps
+    them) and only if a grant names a group: the identity provider's claim and the table's groups
+    (`org_groups.groups_of`), as `groups_for_org` reads them, which is how a principal's are read
+    (`knowledge.access.subjects_of`)."""
+    if organisation.id not in read:
+        of_the_table = await groups_carried_in(session, organisation.id)
+        read[organisation.id] = {
+            member.user_id: groups_for_org(
+                [*member.claimed, *of_the_table.get(member.user_id, ())], organisation.slug
+            )
+            for member in members
+        }
+    return read[organisation.id]
 
 
 async def _in_order(
-    session: AsyncSession, org_id: str, grants: list[ArtifactGrant], members: list[_Member]
+    session: AsyncSession,
+    organisation: Organization,
+    grants: list[ArtifactGrant],
+    members: list[_Member],
+    groups: dict[str, dict[str, set[str]]],
 ) -> list[_Member]:
-    """`members` in the order they are asked: the people a grant names (an editor first), the owners then
-    the members of a project it names, the organisation's administrators when it is shared with the
-    organisation, then everyone else, the oldest first within each."""
+    """Those of `members` a grant can reach, in the order they are asked: the people a grant names (an
+    editor first), the owners then the members of a project it names, the organisation's administrators
+    when it is shared with the organisation, then everyone else a grant reaches (the carriers of a group
+    it names; everyone when it is shared with the organisation), the oldest first within each.
+
+    Whoever no grant reaches is not asked: `artifact_access.readable` would answer no once their rights were
+    resolved, and resolving them costs several queries each, with the heads held. Being reached decides
+    nothing: `_holder_of` still asks the one function for each."""
     named = {
         grant.subject: 0 if grant.role == "editor" else 1 for grant in grants if grant.subject_type == "user"
     }
@@ -3100,22 +3137,29 @@ async def _in_order(
         rows = await session.execute(
             select(Membership.user_id, Membership.role)
             .join(Project, Project.id == Membership.project_id)
-            .where(Project.org_id == org_id, Project.slug.in_(slugs))
+            .where(Project.org_id == organisation.id, Project.slug.in_(slugs))
             .execution_options(**ALL_PROJECTS)
         )
         for user_id, role in rows.tuples():
             rank = 2 if role == str(Role.PROJECT_OWNER) else 3
             of_projects[user_id] = min(rank, of_projects.get(user_id, rank))
     with_the_organisation = any(grant.subject_type == "org" for grant in grants)
+    of_groups = {grant.subject for grant in grants if grant.subject_type == "group"}
+    carried: dict[str, set[str]] = {}
+    if of_groups and not with_the_organisation:
+        carried = await _groups_carried(session, organisation, members, groups)
 
-    def rank_of(member: _Member) -> int:
+    def rank_of(member: _Member) -> int | None:
         if member.user_id in named:
             return named[member.user_id]
         if member.user_id in of_projects:
             return of_projects[member.user_id]
-        return 4 if with_the_organisation and member.role == str(Role.ORG_ADMIN) else 5
+        if with_the_organisation:
+            return 4 if member.role == str(Role.ORG_ADMIN) else 5
+        return 5 if of_groups & carried.get(member.user_id, set()) else None
 
-    return sorted(members, key=rank_of)  # stable: the oldest first within a rank
+    reached = [(place, member) for member in members if (place := rank_of(member)) is not None]
+    return [member for _, member in sorted(reached, key=lambda one: one[0])]  # stable: the oldest first
 
 
 async def _project_of(session: AsyncSession, head: ArtifactHead) -> str | None:
@@ -3151,12 +3195,13 @@ async def _holder_of(
     published: ArtifactRecord,
     members: list[_Member],
     principals: dict[str, Principal | None],
+    groups: dict[str, dict[str, set[str]]],
 ) -> str | None:
-    """The first member, in `_in_order`, who reads the published version NOW by the one function every door
-    asks (`artifact_access.readable`), so the organisation's sharing setting, groups and confidential
-    projects count as they do for a read. Never someone who does not read it already. For an artifact
-    written in a confidential project, only a member of that project (ADR 0372). Someone who already holds
-    an artifact of this name from this discussion cannot hold a second."""
+    """The first member a grant reaches, in `_in_order`, who reads the published version NOW by the one
+    function every door asks (`artifact_access.readable`), so the organisation's sharing setting, groups and
+    confidential projects count as they do for a read. Never someone who does not read it already. For an
+    artifact written in a confidential project, only a member of that project (ADR 0372). Someone who
+    already holds an artifact of this name from this discussion cannot hold a second."""
     from ..knowledge.on_behalf import principal_in_org  # it reaches the knowledge bases, which reach this
 
     taken = set(
@@ -3176,7 +3221,7 @@ async def _holder_of(
         published=published,
         owner_stands=True,  # it is being handed over because they no longer are
     )
-    for member in await _in_order(session, head.org_id, grants, members):
+    for member in await _in_order(session, organisation, grants, members, groups):
         if member.user_id in taken:
             continue
         if member.user_id not in principals:
@@ -3335,6 +3380,7 @@ async def hand_over_shared(
         return HandedOver()
     members = await _members_but(session, org_id, leaving)
     principals: dict[str, Principal | None] = {}
+    groups: dict[str, dict[str, set[str]]] = {}
     handed: list[tuple[str, str]] = []
     not_copied: list[str] = []
     for head in heads:
@@ -3356,7 +3402,7 @@ async def hand_over_shared(
         ).scalar_one_or_none()
         if not grants or published is None:
             continue
-        holder = await _holder_of(session, organisation, head, grants, published, members, principals)
+        holder = await _holder_of(session, organisation, head, grants, published, members, principals, groups)
         if holder is None:
             continue
         restricted = bool(published.restricted)
