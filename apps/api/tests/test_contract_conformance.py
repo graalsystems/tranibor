@@ -15,8 +15,6 @@ CONTRACT_ONLY: dict[str, str] = {
     "readMyAppAccount": "S112-45",
     "listMyAppQuestions": "S112-67",
     "answerMyAppQuestion": "S112-67",
-    "registerMyAppDevice": "S112-51",
-    "reportPhoneEvents": "S112-51",
     "claimPhoneMessages": "S112-52",
     "reportPhoneMessage": "S112-52",
     "startAppConversation": "S112-46",
@@ -41,8 +39,6 @@ CONTRACT_ONLY_PATHS: set[str] = {
     "/me/apps/{org}/{app}/account",  # S112-45
     "/me/apps/{org}/{app}/questions",  # S112-67
     "/me/apps/{org}/{app}/questions/{id}",  # S112-67
-    "/me/apps/{org}/{app}/device",  # S112-51
-    "/me/apps/{org}/{app}/device/events",  # S112-51
     "/me/apps/{org}/{app}/device/outbox/claims",  # S112-52
     "/me/apps/{org}/{app}/device/outbox/{message}/report",  # S112-52
     "/me/apps/{org}/{app}/conversations",  # S112-46
