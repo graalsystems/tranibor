@@ -29,6 +29,7 @@ import {
   ReadState,
   Select,
 } from "@/components/ui";
+import { useLiveProjects } from "@/lib/all-projects";
 import { api } from "@/lib/api";
 import { useMessages } from "@/lib/i18n";
 import { entryModel } from "@/lib/model-resolution";
@@ -159,7 +160,7 @@ export function ModelEntryPanel({ id }: { id: string }) {
             <Row label={t("partsB.modelCatalogue.col.seen")}>
               <SeenState entry={entry} />
             </Row>
-            <Row label={t("partsB.modelCatalogue.col.enabled")}>
+            <Row label={t("partsB.modelCatalogue.grant.column")}>
               <label className="flex items-center gap-2 text-xs">
                 <input
                   type="checkbox"
@@ -185,10 +186,13 @@ export function ModelEntryPanel({ id }: { id: string }) {
                 />
                 {t(
                   entry.enabled
-                    ? "partsB.modelCatalogue.stateOn"
-                    : "partsB.modelCatalogue.stateOff",
+                    ? "partsB.modelCatalogue.grant.everyone"
+                    : "partsB.modelCatalogue.grant.notEveryone",
                 )}
               </label>
+              {!entry.enabled && (
+                <GrantedProjects entry={entry} canEdit={canEdit} act={act} org={org} />
+              )}
             </Row>
             <Row label={t("partsB.modelCatalogue.col.servedBy")}>
               <ProviderChoice
@@ -411,6 +415,73 @@ function PriceEditor({
           )}
         </span>
       )}
+    </div>
+  );
+}
+
+/**
+ * The projects a model that is not enabled for everyone is granted to (ADR 0384), saved at each tick. The
+ * whole list is sent, so the ticks wait for the save in hand: a second one would drop the first.
+ */
+function GrantedProjects({
+  entry,
+  canEdit,
+  act,
+  org,
+}: {
+  entry: ModelCatalogueEntry;
+  canEdit: boolean;
+  act: Act;
+  org: string;
+}) {
+  const { t } = useMessages();
+  const projects = useLiveProjects(org, canEdit);
+  const [busy, setBusy] = useState(false);
+  const granted = entry.granted_projects ?? [];
+  const offered = (projects.data ?? []).map((p) => p.slug);
+  // A grant whose project is not offered (archived) stays listed, so that it can be taken back.
+  const slugs = [...new Set([...offered, ...granted])].sort();
+  async function save(next: string[]) {
+    setBusy(true);
+    await act(
+      () => api.updateModelCatalogueEntry(org, entry.id, { granted_projects: next }),
+      t("partsB.modelCatalogue.grant.saved", { model: entry.model_name }),
+    );
+    setBusy(false);
+  }
+  return (
+    <div className="mt-2 space-y-1" data-testid="entry-grants">
+      <p className="text-xs text-ink-muted">
+        {t(
+          granted.length
+            ? "partsB.modelCatalogue.grant.onlyThese"
+            : "partsB.modelCatalogue.grant.noProject",
+        )}
+      </p>
+      {projects.error && <ErrorNote>{String(projects.error)}</ErrorNote>}
+      <div className="flex max-h-48 flex-wrap gap-x-4 gap-y-1 overflow-y-auto">
+        {(canEdit ? slugs : granted).map((slug) => (
+          <label key={slug} className="flex items-center gap-1 text-xs">
+            <input
+              type="checkbox"
+              aria-label={t("partsB.modelCatalogue.grant.to", {
+                model: entry.model_name,
+                project: slug,
+              })}
+              checked={granted.includes(slug)}
+              disabled={!canEdit || busy}
+              onChange={(e) =>
+                void save(
+                  e.target.checked
+                    ? [...granted, slug]
+                    : granted.filter((s) => s !== slug),
+                )
+              }
+            />
+            <span data-verbatim>{slug}</span>
+          </label>
+        ))}
+      </div>
     </div>
   );
 }
