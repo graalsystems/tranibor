@@ -26,6 +26,16 @@ const TONES: Record<string, string> = {
   danger: "bg-danger-subtle text-danger-text",
 };
 
+/** What became of the message a decision let leave by the person's phone (S112-52). */
+const DELIVERY = {
+  queued: "appsBlocks.delivery.queued",
+  sending: "appsBlocks.delivery.sending",
+  sent: "appsBlocks.delivery.sent",
+  failed: "appsBlocks.delivery.failed",
+  expired: "appsBlocks.delivery.expired",
+  in_doubt: "appsBlocks.delivery.in_doubt",
+} as const;
+
 export type CardNote = { tone: "plain" | "trouble"; text: string };
 
 export type CardDraft = { seen: string; values: AppFieldValues };
@@ -247,6 +257,19 @@ export function CardView({
 
       {state && !leaving && (
         <p className={cn("text-sm font-medium text-ink-muted", ANYWHERE)}>{state}</p>
+      )}
+      {card.delivery && !leaving && (
+        <p
+          className={cn(
+            "text-sm font-medium",
+            ANYWHERE,
+            ["failed", "expired", "in_doubt"].includes(card.delivery.state)
+              ? "text-danger-text"
+              : "text-ink-muted",
+          )}
+        >
+          {t(DELIVERY[card.delivery.state])}
+        </p>
       )}
       <p
         role="status"

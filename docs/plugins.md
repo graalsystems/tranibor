@@ -1004,6 +1004,14 @@ the operation among its tools. It warns when another way leads to that state too
 `on_reject`, a `defaults` state, the step of an agent or of the platform): that time, the message waits. It
 warns as well when what is sent reads a field or an output the card does not show.
 
+**`phone.message`** takes `with: {to, text}`: a number in the international form (E.164) and at most 1,000
+characters; `within_hours` (2 to 24, 24 by default) says how long the phone has. The message leaves from the
+phone of the person who decided, never from a colleague's: a choice that leads to it is refused (409
+`phone_needed`) while none of their phones sends. No phone taking it an hour before its time ends is a
+failure; a phone that took it and did not say ends in doubt, and it is never sent again. The action is then
+`in_doubt` and follows the transition's `on_fail`: do not lead it back to the step where the person presses
+Send unless you want them to decide whether to write again.
+
 **A custom page** (`page:`) is one HTML file, 512 KiB of UTF-8 at most. Its scripts are inline, or come from
 `/libs/…`. Refused: a `script` from anywhere else or inside `svg` or `math`; an attribute `on*`;
 `javascript:`; `srcdoc`; `base`, `iframe`, `frame`, `object`, `embed`, `link`; `meta http-equiv`; a form

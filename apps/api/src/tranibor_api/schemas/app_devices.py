@@ -63,3 +63,24 @@ class AppPhoneEventReceipt(Dto):
 
 class AppPhoneEventReceipts(Dto):
     items: list[AppPhoneEventReceipt]
+
+
+class AppPhoneMessage(Dto):
+    """A claimed message: what this phone sends now."""
+
+    id: str
+    to: str
+    text: str
+    lease_until: AwareDatetime
+
+
+class AppPhoneMessages(Dto):
+    items: list[AppPhoneMessage]
+
+
+class AppPhoneMessageReport(Dto):
+    model_config = ConfigDict(extra="forbid")
+
+    outcome: Literal["sent", "failed"]
+    #: The system's reason; never the text.
+    detail: str | None = Field(default=None, max_length=200)

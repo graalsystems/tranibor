@@ -60,6 +60,13 @@ class AppChoice(Dto):
     attest: str | None = _optional()
 
 
+class AppDelivery(Dto):
+    """What became of the message a decision on a card let leave by the person's phone (S112-52)."""
+
+    state: Literal["queued", "sending", "sent", "failed", "expired", "in_doubt"]
+    detail: str | None = _optional()
+
+
 class AppCard(Dto):
     item: str
     title: str
@@ -77,6 +84,7 @@ class AppCard(Dto):
     documents: list[AppFile] = Field(default_factory=list)
     photos: list[AppFile] = Field(default_factory=list)
     messages: list[AppReceivedMessage] | None = _optional()
+    delivery: AppDelivery | None = _optional()
     request_id: str | None = _optional()
     choices: list[AppChoice] = Field(default_factory=list)
 

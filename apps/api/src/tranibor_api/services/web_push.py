@@ -55,6 +55,7 @@ from ..db.session import session_scope
 from ..deps import principal_for_user
 from ..schemas.pending import PendingItem
 from . import plugin_files
+from .apps import outbox as app_outbox
 from .apps import signals as app_signals
 from .my_pending import pending_for
 from .notice_words import PUSH_TITLES_FR, language_of, language_of_user, translated
@@ -90,6 +91,8 @@ COVERED = "covered"
 MOOT = "moot"
 #: What a device of an app is told, and nothing else (S112-27).
 APP_DECISIONS = "app_decisions"
+#: What a phone that sends is told: a message waits for it (S112-52). No number, no text.
+PHONE_OUTBOX = "phone_outbox"
 #: Without a daily summary, a device of an app gets one message per new decision, this far apart at least.
 APP_DECISION_EVERY = timedelta(minutes=10)
 #: Kinds that `/me/pending` lists: a message of such a kind is moot once its item has left the list.
@@ -309,9 +312,40 @@ async def _enqueue_app(session: AsyncSession, device: PushSubscription, now: dat
     try:
         # A savepoint: on PostgreSQL a failed statement would abort the whole pass's transaction.
         async with session.begin_nested():
+            await _tell_phone(session, device, now)
             await _tell_app(session, device, now)
     except Exception as error:
         log.warning("web_push.app_failed", subscription_id=device.id, error=type(error).__name__)
+
+
+async def _tell_phone(session: AsyncSession, device: PushSubscription, now: datetime) -> None:
+    """One message to a phone that sends, for each newest message that waits for it."""
+    if device.kinds and PHONE_OUTBOX not in device.kinds:
+        return
+    if device.installation_id is None or device.user_id is None or device.session_id is None:
+        return
+    newest = await app_outbox.to_send(session, device.installation_id, device.user_id, device.session_id)
+    if newest is not None:
+        await queue(session, device, PHONE_OUTBOX, newest, now=now)
+
+
+async def _phone_payload(session: AsyncSession, subscription: PushSubscription) -> dict[str, Any] | None:
+    """That something waits to be sent, and the app's address. `None` once nothing does."""
+    installation = await session.get(AppInstallation, subscription.installation_id)
+    if installation is None or subscription.user_id is None or subscription.session_id is None:
+        return None
+    organisation = await session.get(Organization, installation.org_id)
+    waits = await app_outbox.to_send(session, installation.id, subscription.user_id, subscription.session_id)
+    if organisation is None or waits is None:
+        return None
+    payload = payload_of(
+        PHONE_OUTBOX,
+        org=organisation.slug,
+        line="Open the app to send",
+        ref_id=installation.id,
+        url=f"/a/{organisation.slug}/{installation.slug}/s",
+    )
+    return translated(payload, installation.language, titles=PUSH_TITLES_FR)
 
 
 async def _tell_app(session: AsyncSession, device: PushSubscription, now: datetime) -> None:
@@ -457,6 +491,8 @@ async def _payload_of_row(
 ) -> dict[str, Any] | None:
     """The payload to send now, or `None` when the item has left what the person may decide (`moot`)."""
     if subscription.installation_id is not None:
+        if row.kind == PHONE_OUTBOX:
+            return await _phone_payload(session, subscription)
         return await _app_payload(session, subscription) if row.kind == APP_DECISIONS else None
     if row.kind == "test":
         return payload_test()
@@ -569,7 +605,7 @@ async def run_pass(settings: Settings | None = None, sender: WebPushSender | Non
                 _encode(item.payload),
                 kind=item.kind,
                 reference=item.reference,
-                urgent=item.kind in (*LISTED_KINDS, APP_DECISIONS),
+                urgent=item.kind in (*LISTED_KINDS, APP_DECISIONS, PHONE_OUTBOX),
             )
         except Exception as error:
             log.warning("web_push.send_failed", kind=item.kind, error=type(error).__name__)

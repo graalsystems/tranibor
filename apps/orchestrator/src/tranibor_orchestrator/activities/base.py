@@ -26,7 +26,7 @@ from tranibor_adapters import (
 )
 from tranibor_adapters.project_repository import with_project_repository
 from tranibor_adapters.registry import default_memory_type
-from tranibor_api.adapter_wiring import attach_dependencies, attach_lexical_memory, attach_outposts
+from tranibor_api.adapter_wiring import attach_dependencies, attach_platform
 from tranibor_api.db.models import Connector, Organization, OrgConnector, PolicyDef, Project, WorkItem
 from tranibor_api.db.session import ALL_ORGS, session_scope, wait_for_a_connection_up_to
 from tranibor_api.secret_store import resolve_store_fields
@@ -63,10 +63,10 @@ from ..queues import WAIT_QUEUE, WAITS_ON
 
 logger = structlog.get_logger("choregos.activities.base")
 
-# The orchestrator owns the same tables as the API: it plugs in the same lexical fallback.
-attach_lexical_memory()
-# ... and the same rendezvous: a governed action's effect may call a connector at an outpost (ADR 0149).
-attach_outposts()
+# The orchestrator owns the same tables as the API: it plugs in the same lexical fallback, the same
+# rendezvous (a governed action's effect may call a connector at an outpost, ADR 0149) and the same effect a
+# person's phone plays (S112-52).
+attach_platform()
 # ... and the extensions declared outside the tree, as the API does.
 load_extensions()
 

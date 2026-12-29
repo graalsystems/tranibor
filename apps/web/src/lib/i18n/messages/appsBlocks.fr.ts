@@ -36,7 +36,13 @@ export const appsBlocks: Record<keyof typeof english, string> = {
   "appsBlocks.changed": "Ceci a changé. Regardez à nouveau", // lang: fr-ok
   "appsBlocks.already": "Déjà fait", // lang: fr-ok
   "appsBlocks.gone": "Ceci n'est plus là", // lang: fr-ok
-  "appsBlocks.phoneNeeded": "Il faut votre téléphone pour cela. Rien n'a été envoyé", // lang: fr-ok
+  "appsBlocks.phoneNeeded": "Activez l'envoi sur votre téléphone. Rien n'a été envoyé", // lang: fr-ok
+  "appsBlocks.delivery.queued": "Attend que votre téléphone l'envoie", // lang: fr-ok
+  "appsBlocks.delivery.sending": "Votre téléphone l'envoie", // lang: fr-ok
+  "appsBlocks.delivery.sent": "Envoyé depuis votre téléphone", // lang: fr-ok
+  "appsBlocks.delivery.failed": "Le message n'est pas parti", // lang: fr-ok
+  "appsBlocks.delivery.expired": "Le message n'est pas parti : votre téléphone ne l'a pas pris à temps", // lang: fr-ok
+  "appsBlocks.delivery.in_doubt": "Nous ne savons pas s'il est parti. Regardez vos messages", // lang: fr-ok
   "appsBlocks.suspended": "Cette application est suspendue. Rien n'a été envoyé", // lang: fr-ok
   "appsBlocks.signedOut": "Reconnectez-vous. Rien n'a été envoyé", // lang: fr-ok
   "appsBlocks.invalid": "Refusé. Vérifiez ce que vous avez écrit", // lang: fr-ok

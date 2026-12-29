@@ -35,7 +35,7 @@ from ..human_assignee import assignee_from_actor, assignees_of_requests, sla_pas
 from ..human_decisions import require_answers_for
 from ..pending_requests import already_answered_here, by_default
 from ..tickets import state_read
-from . import queries
+from . import outbox, queries
 
 log = get_logger("tranibor.apps.screens")
 
@@ -308,6 +308,7 @@ async def _draw(found: Reading, block: Mapping[str, Any], items: Sequence[WorkIt
     outputs = await _outputs(found, block, ids)
     messages = await work_item_messages.last_ids(found.session, ids)
     held = await _held(found, ids)
+    deliveries = await outbox.of_items(found.session, ids)
     drawn = []
     for item in items:
         workflow = models.get(item.id)
@@ -340,6 +341,8 @@ async def _draw(found: Reading, block: Mapping[str, Any], items: Sequence[WorkIt
             request_id=request.id if request else None,
             choices=choices,
         )
+        if item.id in deliveries:
+            card["delivery"] = deliveries[item.id]
         card["seen"] = app_cards.seen(
             card,
             state=item.state,

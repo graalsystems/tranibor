@@ -14,8 +14,6 @@ CONTRACT_ONLY: dict[str, str] = {
     # apps (ADR 0391-0396, S112-10)
     "listMyAppQuestions": "S112-67",
     "answerMyAppQuestion": "S112-67",
-    "claimPhoneMessages": "S112-52",
-    "reportPhoneMessage": "S112-52",
     "startAppConversation": "S112-46",
     "readAppConversation": "S112-46",
     "sendAppMessage": "S112-46",

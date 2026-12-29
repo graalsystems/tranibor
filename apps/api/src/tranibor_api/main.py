@@ -32,7 +32,7 @@ from tranibor_core.temporal_connection import refuse_clear_payloads
 
 from . import __version__
 from .a2a.push import push_loop
-from .adapter_wiring import attach_lexical_memory, attach_outposts
+from .adapter_wiring import attach_platform
 from .audit_export.destinations import destinations_loop
 from .audit_export.exporter import Exporter, export_loop
 from .audit_retention import Pruner
@@ -612,8 +612,7 @@ def _check_the_settings(settings: Settings) -> None:
 
 def create_app() -> FastAPI:
     settings = get_settings()
-    attach_lexical_memory()
-    attach_outposts()
+    attach_platform()
     # The extensions installed alongside (enterprise edition, house connectors) register
     # themselves. A declared extension that does not load stops the startup, on purpose.
     load_extensions()

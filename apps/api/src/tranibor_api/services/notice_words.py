@@ -61,6 +61,7 @@ KEY_TITLES_FR: Final = {
 }
 #: A line that is the same for every notice of its sort, by its English words.
 LINES_FR: Final = {
+    "Open the app to send": "Ouvrez l'application pour envoyer",  # lang: fr-ok
     WITHHELD: "Détails masqués : ouvrez la console",  # lang: fr-ok
     "Open it in the console to read its published version.": (
         "Ouvrez-le dans la console pour lire sa version publiée."  # lang: fr-ok

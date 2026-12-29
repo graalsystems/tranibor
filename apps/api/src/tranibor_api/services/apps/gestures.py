@@ -27,7 +27,7 @@ from ...schemas.app_screens import AppCard
 from .. import human_decisions, tickets
 from ..definitions import work_item_workflow, workflow_model
 from ..handed_files import HandedFile, hand_files, refuse_start_below_min
-from . import cards, queries, uploads
+from . import cards, outbox, queries, uploads
 
 #: The `code` of the 409 of a card that no longer shows what the person read.
 CHANGED_SINCE = "changed_since"
@@ -135,6 +135,10 @@ async def decide(
         )
     elif body.values:
         raise unprocessable("this choice takes no value")
+    # A choice that sends a text message needs a phone that sends (ADR 0394): said before it is taken.
+    model = workflow_model(await work_item_workflow(session, drawn.item))
+    if outbox.sends_after(model, transition) and not await outbox.can_send(session, ctx):
+        raise conflict("turn on sending on your phone", extra={"code": outbox.PHONE_NEEDED})
     try:
         await human_decisions.decide(
             session,

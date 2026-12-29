@@ -578,3 +578,24 @@ describe("a card with messages received since it began (S112-64)", () => {
     expect(screen.queryByRole("list", { name: "Received since" })).toBeNull();
   });
 });
+
+describe("a message that leaves by the person's phone (S112-52)", () => {
+  it.each([
+    ["queued", "Waiting for your phone to send it"],
+    ["sending", "Your phone is sending it"],
+    ["sent", "Sent from your phone"],
+    ["failed", "It did not leave"],
+    ["expired", "It did not leave: your phone did not take it in time"],
+    ["in_doubt", "We do not know if it left. Look at your messages"],
+  ] as const)("says what became of it: %s", (state, words) => {
+    view(decisions([card("1", { choices: [], delivery: { state } })]));
+    expect(screen.getByText(words)).toBeInTheDocument();
+  });
+
+  it("says to turn on sending when the choice needs a phone that sends", async () => {
+    decide.mockRejectedValue(problem(409, "phone_needed"));
+    view(decisions([card("1", { choices: [yes] })]));
+    await userEvent.click(button("Approve"));
+    expect(await screen.findByText("Turn on sending on your phone. Nothing was sent")).toBeInTheDocument();
+  });
+});
