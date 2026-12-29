@@ -2,9 +2,10 @@
 """The step outputs a workflow's action sends (ADR 0380): the values `{{ outputs.<name> }}` renders.
 
 The value is the one the next step would be given: the work item's document, else its latest revision, a
-text file's content included. Only the outputs the action names are read, each of the work item's present
-pass, and nothing from a work item that read a restricted knowledge base: an action leaves the platform, and
-that content stays with the base's readers (ADR 0114)."""
+text file's content included. A file that is no text is a reference (`action_files`, ADR 0397). Only the
+outputs the action names are read, each of the work item's present pass, and nothing from a work item that
+read a restricted knowledge base: an action leaves the platform, and that content stays with the base's
+readers (ADR 0114)."""
 
 from __future__ import annotations
 
@@ -18,6 +19,7 @@ from tranibor_core.dsl.action_outputs import UnnamedOutput, outputs_read
 
 from ..db.models import ArtifactRecord, WorkItem
 from ..object_store import object_store
+from .action_files import is_file, reference
 from .artifacts import ArtifactCorruptedError, latest, read_content
 
 #: The most characters one output brings into an action: its parameters are stored and shown to the approver.
@@ -65,14 +67,14 @@ def _structured(value: Any) -> Any:
 
 
 async def _file_text(row: ArtifactRecord) -> str:
+    if is_file(row):
+        return reference(row)
     if row.size > MAX_CHARS * 4:
         raise _refused(f"output `{row.name}` is {row.size} bytes: too large for an action")
     try:
         return (await read_content(object_store(), row)).decode("utf-8")
-    except UnicodeDecodeError as binary:
-        raise _refused(
-            f"output `{row.name}` is not a text ({row.media_type}): an action sends texts and values"
-        ) from binary
+    except UnicodeDecodeError:
+        return reference(row)
     except ArtifactCorruptedError as corrupted:
         raise _refused(str(corrupted)) from corrupted
 

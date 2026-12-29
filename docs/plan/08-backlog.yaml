@@ -10345,6 +10345,18 @@ stories:
     acceptance:
       - "Edits announced with their path alone never trip the loop limit; the same edit repeated still does"
     notes: "Found on 2026-12-24: a writer's first run stopped with reason `loop` while it wrote its only document."
+  - id: S100-22
+    title: "feat(api, web): an action carries a file, and its approver sees it"
+    stream: S100
+    sprint: 2
+    priority: 1
+    size: M
+    depends_on: [S100-09, S100-14]
+    acceptance:
+      - "An output that is a file is sent by the action, to an argument that asks for one, as it was approved"
+      - "The action's page shows the image, the PDF or the video that leaves"
+      - "A file that could not leave refuses the proposal, with the reason"
+    notes: "ADR 0397. Asked on 2026-12-28 to publish carousels and videos."
   - id: S100-06
     title: "fix(api): a person sets up a workflow through the door and learns what is wrong before it runs"
     stream: S100

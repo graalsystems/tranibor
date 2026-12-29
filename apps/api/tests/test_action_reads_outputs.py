@@ -99,20 +99,21 @@ async def test_the_content_of_a_text_file_is_sent(
     assert params == {"text": "# Title"}
 
 
-async def test_a_binary_file_and_one_of_an_earlier_pass_are_refused(
+async def test_a_file_that_is_no_text_is_a_reference_and_one_of_an_earlier_pass_is_refused(
     client: AsyncClient, project: dict[str, Any], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from tranibor_api.db.base import utcnow
     from tranibor_api.effects import EffectRefused
+    from tranibor_api.services.artifacts import artifact_digest
 
-    item = await _item(client, project["id"])
-    await _file(item, "image", b"\xff\xd8\xff", "image/jpeg")
+    item, image = await _item(client, project["id"]), b"\xff\xd8\xff"
+    await _file(item, "image", image, "image/jpeg")
     reading = _reading("{{ outputs.image }}")
-    with pytest.raises(EffectRefused, match="is not a text"):
-        await _params(project["id"], item, reading, monkeypatch)
     later = utcnow() + timedelta(minutes=1)
     with pytest.raises(EffectRefused, match="before the work item came back"):
         await _params(project["id"], item, reading, monkeypatch, recurred_at=later)
+    _, params = await _params(project["id"], item, reading, monkeypatch, recurred_at=None)
+    assert params == {"text": f"artifact:image@1#{artifact_digest(image)}"}
 
 
 @pytest.mark.parametrize(

@@ -34,6 +34,9 @@ export const project: Record<keyof typeof english, string> = {
   "project.action.notKnownYet": "Ce texte n'est pas encore connu", // lang: fr-ok
   "project.action.notKnownYetText":
     "Il est calculé quand l'étape s'exécute : ce qui sera envoyé ne peut pas être montré. Son modèle :", // lang: fr-ok
+  "project.action.fileNotShown": "Le fichier {name} ne peut pas être affiché", // lang: fr-ok
+  "project.action.fileNotShownText":
+    "Le ticket n'a pas ce fichier avec le contenu proposé par cette action. L'appel serait refusé.", // lang: fr-ok
   "project.action.sendsNothing": "Elle n'envoie aucune valeur.", // lang: fr-ok
   "project.action.sendsLater": "Une valeur entre ‹ › est connue une fois l'étape nommée exécutée.", // lang: fr-ok
   "project.action.whyAPerson": "Pourquoi une personne décide", // lang: fr-ok

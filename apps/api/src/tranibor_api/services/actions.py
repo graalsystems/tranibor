@@ -40,6 +40,7 @@ from ..freshness import authentication_age, require_fresh_authentication
 from ..personal_installation import decided_alone, decides_alone, require_fresh_alone, the_sole_member
 from ..rbac import rank_of
 from ..schemas.actions import ActionCreate, ActionDto, ActionEffectDto, ActionSettlementBody, ApprovalSpec
+from .action_files import refuse_in_text, refuse_unsendable
 from .action_gate import target, why_open
 from .action_identity import called_as_the_approver, refuse_without_an_account
 from .action_outputs import outputs_for
@@ -355,6 +356,14 @@ async def propose_for_transition(
         if action.approval
         else ApprovalSpec(),
         work_item_id=item.id,
+    )
+    refuse_in_text(body.title, body.justification)
+    await refuse_unsendable(
+        session,
+        project.org_id,
+        item.id,
+        [e.model_dump(by_alias=True, exclude_none=True) for e in body.effects],
+        body.params,
     )
     proposed = await propose(
         session,
