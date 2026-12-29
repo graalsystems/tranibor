@@ -45,7 +45,6 @@ ALLOWED_SOURCES = frozenset(
         "test_agent_realtime",
         "test_agent_release_channels",
         "test_agent_sessions",
-        "test_app_screens",
         "test_artifact_pages",
         "test_artifact_records",
         "test_artifact_records_postgres",

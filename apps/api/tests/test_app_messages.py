@@ -18,7 +18,7 @@ from sqlalchemy import select
 from tranibor_adapters.notify.web_push import FakeWebPushSender, generate_vapid_private_key
 from tranibor_core import utcnow
 
-from .test_app_screens import TASK, Scene, _add, _ask, _item, _manifest, _scene, _set
+from .kits.app_scenes import TASK, Scene, _add, _ask, _item, _manifest, _scene, _set
 
 # A real P-256 point and a 16-octet secret: the keys a browser would hand over.
 P256DH = "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4"

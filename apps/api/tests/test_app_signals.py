@@ -18,7 +18,7 @@ from sqlalchemy import select, text
 from tranibor_contracts import EventType
 from tranibor_core import utcnow
 
-from .test_app_screens import Scene, _add, _item, _manifest, _scene, _set
+from .kits.app_scenes import Scene, _add, _item, _manifest, _scene, _set
 
 EVERY_SCREEN = ["today", "reminders", "new-quote"]
 

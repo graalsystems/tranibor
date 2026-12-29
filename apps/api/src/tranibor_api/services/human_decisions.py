@@ -363,6 +363,16 @@ async def _request_to_decide(
         row = await pending_request(session, item, workflow)
     if row is None:
         raise conflict("no human request is pending on this work item")
+    # Locked, and read again: of two decisions taken at once, from two doors or by two people, the second
+    # waits, then reads that the request is decided. One decision reaches the workflow.
+    row = (
+        await session.execute(
+            select(HumanRequest)
+            .where(HumanRequest.id == row.id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    ).scalar_one()
     if row.decided_at is not None:
         raise conflict("this request has already been decided", extra={"code": ALREADY_DECIDED})
     if (earlier := await already_answered_here(session, workflow, item, row)) is not None:

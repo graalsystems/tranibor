@@ -17,6 +17,7 @@ from httpx import AsyncClient
 from sqlalchemy import func, select
 from tranibor_core import utcnow
 
+from .agent_scopes_kit import ADMIN, as_user
 from .conftest import without_postgres
 from .kits import app_scenes as screens
 from .kits.directory_actions import _directory, _play, _policy, graph  # noqa: F401 - fixture
@@ -144,6 +145,43 @@ async def test_two_taps_at_once_send_once(
         assert (one.status_code, two.status_code) == (202, 409), (one.text, two.text)
         assert two.json()["code"] == "already_decided"
     assert await _count(AppRequest) == 1
+
+
+@without_postgres
+@pytest.mark.usefixtures("on_postgres")
+async def test_the_console_and_an_app_at_once_decide_once(
+    client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from tranibor_api.db.models import Membership, User
+    from tranibor_api.services import human_decisions
+
+    delivered = human_decisions.deliver_decision
+
+    async def _slow(*args: Any) -> None:
+        await asyncio.sleep(0.7)
+        await delivered(*args)
+
+    monkeypatch.setattr(human_decisions, "deliver_decision", _slow)
+    scene = await screens._scene()
+    item, request = await screens._reminder(scene)
+    body = _press(await _card(client, scene, item))
+    said = {"request_id": request, "kind": "reject", "reason": "Not this one."}
+    console_client = AsyncClient(transport=client._transport, base_url="http://test")
+    await as_user(console_client, ADMIN)
+    (boss,) = await _rows(User, User.email == ADMIN)
+    await screens._add(
+        Membership(org_id=scene.org_id, user_id=boss.id, project_id=scene.project_id, role="project_owner")
+    )
+
+    async def _console() -> Any:
+        await asyncio.sleep(0.2)
+        return await console_client.post(f"/api/v1/work-items/{item}/decisions", json=said)
+
+    app, console = await asyncio.gather(_decide(client, scene, item, body), _console())
+
+    assert app.status_code == 202, app.text
+    assert (console.status_code, console.json().get("code")) == (409, "already_decided"), console.text
+    assert await _decisions_delivered() == 1
 
 
 async def test_a_card_that_changed_is_not_decided(client: AsyncClient) -> None:
