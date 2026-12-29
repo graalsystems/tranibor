@@ -12,7 +12,9 @@ class Instance(Protocol):
     name: Any
     serves_as: Any
     exclusive_project_id: Any
-    implemented_profiles: Any
+
+    @property
+    def implemented_profiles(self) -> Any: ...
 
 
 def _implements(instance: Instance, profile: str) -> bool:
