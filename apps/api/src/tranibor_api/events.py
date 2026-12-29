@@ -255,14 +255,15 @@ LIVE_PING_S = 15
 def live_signals(topic: str) -> Any:
     """The SSE response a live page listens to (S59-08): what happens on `topic` from now on, as
     `sse_signal` messages. Nothing is replayed: a page refetches what it shows."""
-    from sse_starlette.sse import EventSourceResponse
+    from .sse import OPENING, EventStream
 
     async def stream() -> AsyncIterator[dict[str, str]]:
         with get_bus().listen(topic) as queue:
+            yield OPENING
             while True:
                 yield sse_signal(await queue.get())
 
-    return EventSourceResponse(stream(), ping=LIVE_PING_S)
+    return EventStream(stream(), ping=LIVE_PING_S)
 
 
 def sse_signal(event: ChoregosEvent) -> dict[str, str]:
@@ -276,7 +277,7 @@ def sse_signal(event: ChoregosEvent) -> dict[str, str]:
 
 
 def sse_format(event: ChoregosEvent) -> dict[str, str]:
-    """Returns an event in the format `sse_starlette.EventSourceResponse` expects."""
+    """Returns an event in the format `EventStream` expects."""
     return {
         "id": event.id,
         "event": str(event.type),

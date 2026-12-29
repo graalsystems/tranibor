@@ -8,7 +8,6 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Header, Query, Request, status
 from sqlalchemy import select
-from sse_starlette.sse import EventSourceResponse
 from tranibor_contracts import EventType
 from tranibor_core import access_report
 from tranibor_core.agent_tree import NodeStatus, agent_nodes
@@ -46,6 +45,7 @@ from ..services.run_access import readable_run
 from ..services.run_cancel import cancel_run_now
 from ..services.sensitive_reads import run_journal_read
 from ..services.step_models import configured_effort_of
+from ..sse import EventStream
 
 router = APIRouter(tags=["runs"])
 
@@ -221,7 +221,7 @@ async def run_events(
         async for live_event in bus.subscribe(f"run:{run_id}", last_event_id):
             yield sse_format(live_event)
 
-    return EventSourceResponse(stream())
+    return EventStream(stream())
 
 
 @router.get(

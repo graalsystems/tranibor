@@ -10347,6 +10347,17 @@ stories:
       - "After the consent, the person is back on the action they were approving, which says the account is connected"
       - "A refused approval names every account to connect, each with its link"
     notes: "Finding #3919, origin S100-14."
+  - id: S100-26
+    title: "fix(api): a live page hears its events through the console's own server"
+    stream: S100
+    sprint: 2
+    priority: 2
+    size: S
+    depends_on: [S59-08]
+    acceptance:
+      - "A stream read through the console's server delivers each message when it is sent, compression accepted by the browser or not"
+      - "A stream with nothing to say yet is open at once"
+    notes: "Finding #4016, found on 2026-12-29 while filming the local install."
   - id: S100-07
     title: "fix(runner): five edits of one file are not one call made five times"
     stream: S100
