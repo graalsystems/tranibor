@@ -4297,7 +4297,8 @@ cannot answer, the next one does, among those the ceiling and the policy accept,
 question. The search is booked to the engine that answered; the event names the others (`search_tried`) and
 says of each whether the question was sent to it (`asked`). An engine that was asked and could not answer has
 a line in the costs too, at zero: the question left, so it counts in that connector's `requests_per_minute`.
-An engine passed over before it was asked (the network policy, its rate) has none.
+An engine passed over before it was asked (the network policy, its rate, a key that cannot be read, a
+declaration that cannot be built, an outbound proxy that cannot be used) has none, and is not one of the two.
 An engine without a date filter (Staan) says that `recency` was not applied. In a discussion, the step names
 the engine that answered ("Searched the web with Staan"), beside the pages the answer cites: the person knows
 who read their question.

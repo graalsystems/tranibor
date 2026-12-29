@@ -1738,10 +1738,11 @@ def _served(result_body: Any) -> dict[str, Any]:
 
 def _never_left(result_body: Any, searched: web_search.Backend | None) -> bool:
     """Whether the call was stopped before anything was sent (see `call_tool`): then it has no ledger line.
-    A search knows it for itself: an engine's own 429 reads `rate_limited` too, and answers a question that
-    was sent to it, so that one is counted (ADR 0386 §4, amended)."""
-    if searched is not None and searched.asked:
-        return False
+    A search knows it for itself, whatever its refusal reads (ADR 0386 §4, amended): an engine's own 429 is
+    `rate_limited` too and answers a question that was sent, and a key that could not be read is `upstream`
+    like an engine's failure and sent nothing."""
+    if searched is not None:
+        return not searched.asked
     return isinstance(result_body, dict) and result_body.get("type") in {
         "network_policy",
         "rate_limited",

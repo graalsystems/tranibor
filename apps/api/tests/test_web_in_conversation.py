@@ -313,6 +313,48 @@ async def test_an_engine_that_failed_a_discussion_s_question_has_its_line_and_th
     assert event["search_tried"] == [{"provider": "search:staan", "refusal": "upstream", "asked": True}]
 
 
+async def test_a_discussion_s_question_that_left_for_no_engine_is_not_booked(
+    client: AsyncClient,
+    admin: str,
+    project: dict[str, Any],
+    upstream: Upstream,
+    backend: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Neither engine's key can be read (ADR 0386 §4, amended): the refusal reads `upstream`, as an engine's
+    failure does, and nothing was sent."""
+    from tranibor_api.db.models import CostLedger
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services import web_search
+
+    first = {
+        "name": "search-staan",
+        "kind": "web_search",
+        "type": "staan",
+        "config": {"data_handling": ZERO, "market": "en-us", "priority": 1},
+        "secret_refs": {"api_key": "env:CONNECTOR_TEST_SEARCH_KEY"},
+    }
+    assert (await client.post(f"{ORG}/connectors", json=first)).status_code == 201
+    conversation = await _conversation(client, admin)
+    monkeypatch.delenv("CONNECTOR_TEST_SEARCH_KEY")
+    web_search.forget_failures()
+    upstream.model.call("web_search", {"query": QUERY}).say("I could not search.")
+    try:
+        await _turn(client, conversation)
+    finally:
+        web_search.forget_failures()
+    assert "FAILED (status 502)" in _tool_results(upstream)[-1] and backend.calls == []
+    async with session_scope(orgs="*") as session:
+        searches = (
+            await session.execute(select(CostLedger.provider).where(CostLedger.model == "web_search"))
+        ).scalars()
+        assert list(searches) == [], "no engine was asked: no line, for the one told nor for the other"
+    assert (await _record(conversation)).tool_calls == 0
+    (event,) = [p for _, p in (await _lines(conversation))["events"]]
+    assert event["provider"] == "search:staan"
+    assert event["search_tried"] == [{"provider": "search:brave", "refusal": "upstream", "asked": False}]
+
+
 async def test_each_query_is_a_step_the_person_sees_and_the_journal_keeps_no_query(
     client: AsyncClient, admin: str, project: dict[str, Any], upstream: Upstream, backend: Any
 ) -> None:

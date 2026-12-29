@@ -101,7 +101,13 @@ was an engine's own 429, none was: it read as a refusal made before asking.
    discussion's count and one in what a person did that day: those read the lines that name the run, the
    discussion or the person.
 5. **An engine refused before it was asked has no line**: the network bound, its rate, a query that holds a
-   secret. Nothing was sent.
+   secret, a key that cannot be read, a declaration the adapter refuses to build, an outbound proxy that cannot
+   be used. Nothing was sent. Such an engine still rests for a minute and the event still names it, with
+   `asked: false`; it is **not one of the two engines asked**, so the question may go on to two others, and a
+   refusal is never booked to it while another engine was really asked.
+   Not covered: a refusal an adapter raises from its own search before its request (no key in the
+   configuration, a `site` that is no host name) reads like a failed answer, and is counted as a question that
+   left. The count errs towards one question more, never one fewer.
 6. **The outcome is in the event, not in the ledger.** The ledger has no column for it: a line says that a
    question left and what it cost. The call's event says why each other engine could not answer and whether the
    question reached it (`search_tried`: `provider`, `refusal`, `asked`); an entry with `asked: true` is an

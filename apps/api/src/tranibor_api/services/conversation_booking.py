@@ -86,7 +86,7 @@ async def book_call(  # noqa: PLR0913 - one call, fact by fact
     operation: str = "",
     audit: Mapping[str, Any] | None = None,
     journal: bool = True,
-    sent: bool = False,
+    sent: bool | None = None,
     others: Sequence[CostLedger] = (),
 ) -> BookedCall:
     """Books one tool call of `record` and guards what the model will read (see the module).
@@ -96,9 +96,10 @@ async def book_call(  # noqa: PLR0913 - one call, fact by fact
     (`connector` and `operation` say which). `subject` is what the call was about (type, key), `None` to
     take the one the conversation resolved. `mode` is the policy's injection mode when the caller already
     has it, `guard_mode` a mode that can only tighten it; `journal=False` when the callee writes a line
-    of its own. `sent` says that the call left although its body reads as a refusal made before leaving (a
-    search engine's own 429, ADR 0386 §4); `others` are ledger lines the call owes beside its own (the other
-    engines a search was sent to), booked with it."""
+    of its own. `sent` is given by a caller that knows whether the call left, whatever its body reads (a
+    search, ADR 0386 §4: an engine's own 429 left, a key that could not be read did not); `None` lets the
+    body say. `others` are ledger lines the call owes beside its own (the other engines a search was sent
+    to), booked with it."""
     from tranibor_core.injection import suspicions as find
     from tranibor_core.page_cursors import page_cursors
 
@@ -111,7 +112,7 @@ async def book_call(  # noqa: PLR0913 - one call, fact by fact
         mode = (await effective_policy(session, project.id)).sandbox.prompt_injection
     if guard_mode == "block":
         mode = "block"
-    stopped = refused_by_network(body) and not sent
+    stopped = refused_by_network(body) if sent is None else not sent
     session.add_all(others)
     # Only a connector's answer has cursors known by their place: a page's author writes its structure too.
     cursors = page_cursors(body) if connector is not None and status < 400 else frozenset()
@@ -382,7 +383,8 @@ async def answer_extra(
             mode=policy.sandbox.prompt_injection,
             operation=name,
             audit=audit,
-            sent=searched.asked,
+            # A query refused for what it holds reached no engine and keeps the booking it had.
+            sent=None if (body or {}).get("type") == "query_redacted" else searched.asked,
             others=others,
         )
         if booked.status == 200:

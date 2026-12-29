@@ -25,7 +25,11 @@ fingerprint and length, never its text (ADR 0015). **Every engine the question w
 line**, whether it answered or not (ADR 0386, amended): its `requests_per_minute` counts the questions
 that left, and the spending shows them. The engine that answered, or whose refusal is returned, has the
 call's own line (`Backend.asked` says whether it was reached); each other one asked has a line at zero
-(`lines_of_the_others_asked`). An engine refused before it was asked has none: nothing was sent.
+(`lines_of_the_others_asked`). An engine refused before it was asked has none: nothing was sent. That
+is the network bound and the connector's rate (`_refused_before_asking`), and what `_ask` finds before
+the question leaves: a key that cannot be read, a declaration the adapter refuses to build, an outbound
+proxy that cannot be used. Such an engine rests like one that failed, takes none of the two places and
+is never the engine a refusal is booked to while another one was really asked.
 
 A connector the live eval matrix declared on a case's fake web (`fake_scene: web`, #1378) is served by that
 scene, where the deployment serves eval fakes (`TRANIBOR_EVAL_FAKE_SCENES`): its results are the case's,
@@ -123,7 +127,8 @@ class Backend:
     #: The other engines that could not answer, as the event says them: `{provider, refusal, asked}`.
     tried: tuple[dict[str, str | bool], ...] = ()
     #: Whether the question was sent to this engine. False for a refusal made before asking (the network
-    #: bound, the connector's rate, a query that was not sent): then nothing is booked to it.
+    #: bound, the connector's rate, a query that was not sent, a key, a declaration or a proxy that could
+    #: not be used): then nothing is booked to it.
     asked: bool = False
 
     @property
@@ -311,7 +316,7 @@ async def search(
         if (refused := await _refused_before_asking(session, caller, backend)) is not None:
             refusals.append((False, *refused, backend))
             continue
-        code, body = await _ask(session, caller, backend, query, arguments)
+        code, body, left = await _ask(session, caller, backend, query, arguments)
         if code == 200:
             _RESTING.pop(backend.connector.id, None)
             return code, body, replace(backend, tried=_as_tried(refusals), asked=True)
@@ -323,7 +328,8 @@ async def search(
             refusal=body.get("type"),
             reason=body.get("error"),
         )
-        refusals.append((True, code, body, backend))
+        # Only an engine the question left for is one of the two asked, and has a ledger line.
+        refusals.append((left, code, body, backend))
         if sum(asked for asked, *_ in refusals) >= MAX_ENGINES_ASKED:
             break
     # The refusal returned and booked is that of the first engine the question was really sent to.
@@ -397,8 +403,12 @@ async def _refused_before_asking(
 
 async def _ask(
     session: AsyncSession, caller: WebCaller, backend: Backend, query: str, arguments: dict[str, Any]
-) -> tuple[int, dict[str, Any]]:
-    """The question sent to one backend: its results as an MCP result, or its refusal."""
+) -> tuple[int, dict[str, Any], bool]:
+    """The question sent to one backend: its results as an MCP result, or its refusal, and whether the
+    question left. It did not when the key could not be read, when the adapter refused to build the
+    declaration or when the outbound proxy could not be used: all found before any request. A failure
+    raised by the adapter's own `search` is taken for a question that left, although an adapter may refuse
+    before its request (no key in the configuration, a `site` that is no host name): it does not say which."""
     from tranibor_adapters import build
     from tranibor_adapters.errors import AdapterError
     from tranibor_adapters.fakes.scenes import bound_web_scene
@@ -416,6 +426,12 @@ async def _ask(
         )
         scene = bound_web_scene(connector.config)
         client = scene.search if scene is not None else build(connector.kind, connector.type, config)
+    except AdapterError as refused:
+        # A declaration the adapter refuses to build: no client, so nothing was sent.
+        return *_refusal(502, "upstream", redact(str(refused))), False
+    except SecretNotFound as missing:
+        return *_refusal(502, "upstream", redact(f"{connector.name}: {missing}")), False
+    try:
         async with (
             egress_scope_for_org(session, connector.org_id, "api", f"web_search:{connector.name}"),
             proxy_scope(session, connector.org_id, (TOOL_NAME,)),
@@ -430,14 +446,15 @@ async def _ask(
                 recency=recency,
             )
     except SearchRateLimited as limited:
-        return _refusal(429, "rate_limited", redact(str(limited)), retry_after_s=limited.retry_after_s)
+        refusal = _refusal(429, "rate_limited", redact(str(limited)), retry_after_s=limited.retry_after_s)
+        return *refusal, True
     except AdapterError as failed:
-        return _refusal(502, "upstream", redact(str(failed)))
+        return *_refusal(502, "upstream", redact(str(failed))), True
     except SecretNotFound as missing:
-        return _refusal(502, "upstream", redact(f"{connector.name}: {missing}"))
+        return *_refusal(502, "upstream", redact(f"{connector.name}: {missing}")), False
     except OutboundProxyError as unusable:
         # Fail closed (ADR 0087 §2): the proxy applies and cannot be built, so nothing is sent.
-        return _refusal(502, "proxy_unavailable", redact(str(unusable)))
+        return *_refusal(502, "proxy_unavailable", redact(str(unusable))), False
     network = await caller.network(session)
     reach = [*network.allow, *network.implied]
     results = []
@@ -455,7 +472,7 @@ async def _ask(
         )
     # An MCP result: the agent reads the text block, which the injection guard reads too.
     text = json.dumps(found_here, ensure_ascii=False)
-    return 200, {"content": [{"type": "text", "text": text}], "structuredContent": found_here}
+    return 200, {"content": [{"type": "text", "text": text}], "structuredContent": found_here}, True
 
 
 async def eval_web_scene(session: AsyncSession, project: Project) -> WebScene | None:
