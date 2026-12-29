@@ -65,6 +65,7 @@ from ..services.connected_accounts import AccountNotConnected, consented_token
 from ..services.connector_discovery import (
     apply_listing,
     changed_parts,
+    not_answered,
     record_listing,
 )
 from ..services.connector_secrets import (
@@ -1057,12 +1058,12 @@ async def discover_operations(
         # refused, and the connector is not `error`.
         raise route_problem(refused) from refused
     except (McpError, SecretNotFound, httpx.HTTPError) as failure:
-        instance.status, instance.last_check_at = "error", utcnow()
-        instance.discovered_at = instance.last_check_at
-        instance.last_error = redact(str(failure))[:1000]
+        waits = await not_answered(session, instance, utcnow(), failure)
         # The response is an error, and the request would be rolled back with it: the connector's
         # state, however, must stay: the screen says why it is down. Nothing follows this commit.
         await session.commit()
+        if waits:
+            raise conflict(f"`{name}`: {instance.last_error}") from failure
         raise upstream(instance.name, redact(str(failure))[:500]) from failure
     listing = await apply_listing(
         session, organisation, instance, tools, told, remove_unlisted=remove_unlisted, initialized=initialized
