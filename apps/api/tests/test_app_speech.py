@@ -579,10 +579,6 @@ async def test_behind_the_wall_the_cost_and_the_alert_are_written(
 
 @pytest.mark.usefixtures("on_postgres")
 @without_postgres
-@pytest.mark.xfail(
-    strict=True,
-    reason="the organisation's monthly cap sums every project, which a session behind the wall does not read",
-)
 async def test_behind_the_wall_the_organisation_s_cap_counts_every_customer(
     client: AsyncClient, gateway: FakeGateway
 ) -> None:
@@ -602,6 +598,95 @@ async def test_behind_the_wall_the_organisation_s_cap_counts_every_customer(
     await _spent(other.project_id, 10.0)
 
     assert (await _say(client, customer)).status_code == 409
+
+
+@pytest.mark.usefixtures("on_postgres")
+@without_postgres
+async def test_behind_the_wall_another_customer_s_open_key_counts_too(
+    client: AsyncClient, gateway: FakeGateway
+) -> None:
+    from tranibor_api.db.models import GatewayKeyRow, Organization
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services.definitions import CEILING_KEY
+
+    customer = await _customer("acme")
+    other = await _customer("bolt", email="lee@example.org")
+    async with session_scope(orgs="*") as session:
+        organisation = await session.get(Organization, customer.org_id)
+        assert organisation is not None
+        organisation.settings = {
+            **organisation.settings,
+            CEILING_KEY: {"ceiling": {"budgets": {"monthly_org_usd": 10.0}}},
+        }
+    await _add(
+        GatewayKeyRow(key_id="open", run_id="note:other", project_id=other.project_id, budget_usd=10.0)
+    )
+
+    assert (await _say(client, customer)).status_code == 409
+
+
+@pytest.mark.usefixtures("on_postgres")
+@without_postgres
+async def test_the_organisation_s_spend_is_one_number_and_every_customer_s(
+    client: AsyncClient,
+) -> None:
+    """Neither the wall nor the filter of confidential projects takes a spend out of the cap; the wall is
+    back after it, and no row stays behind."""
+    from sqlalchemy import select
+    from tranibor_api.db.models import CostLedger, GatewayKeyRow, Project
+    from tranibor_api.db.session import limit_to_project, session_scope
+    from tranibor_api.rbac import Principal
+    from tranibor_api.services import confidential
+    from tranibor_api.services.apps.organisation_spend import spent_and_reserved
+    from tranibor_api.services.budgets import start_of_month
+
+    customer = await _customer("acme")
+    other = await _customer("bolt", email="lee@example.org")
+    await _spent(customer.project_id, 1.0)
+    await _spent(other.project_id, 2.0)
+    await _add(GatewayKeyRow(key_id="open", run_id="note:other", project_id=other.project_id, budget_usd=4.0))
+    reader = Principal(
+        user_id="nobody", email="n@example.org", confidential={"northwind/c-bolt": other.project_id}
+    )
+
+    async with session_scope(orgs=["northwind"]) as session:
+        await limit_to_project(session, customer.project_id)
+        confidential.arm(session, reader)
+
+        assert await spent_and_reserved(session, customer.org_id, start_of_month()) == 7.0
+        assert list((await session.execute(select(Project.id))).scalars()) == [customer.project_id]
+        assert [c.cost_usd for c in (await session.execute(select(CostLedger))).scalars()] == [1.0]
+
+
+@pytest.mark.usefixtures("on_postgres")
+@without_postgres
+async def test_two_customers_never_reserve_the_same_remainder_of_the_month(
+    client: AsyncClient, gateway: FakeGateway, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The organisation's cap is read under its lock, as a session or a stage of a run reads it."""
+    from tranibor_api.db.models import Organization
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services.definitions import CEILING_KEY
+
+    customer = await _customer("acme")
+    async with session_scope(orgs="*") as session:
+        organisation = await session.get(Organization, customer.org_id)
+        assert organisation is not None
+        organisation.settings = {
+            **organisation.settings,
+            CEILING_KEY: {"ceiling": {"budgets": {"monthly_org_usd": 10.0}}},
+        }
+    locked: list[str] = []
+    lock = speech.lock_budget_scopes
+
+    async def _locked(session: Any, scopes: list[str]) -> None:
+        locked.extend(scopes)
+        await lock(session, scopes)
+
+    monkeypatch.setattr(speech, "lock_budget_scopes", _locked)
+
+    assert (await _say(client, customer)).status_code == 200
+    assert f"org:{customer.org_id}" in locked
 
 
 @pytest.mark.usefixtures("on_postgres")

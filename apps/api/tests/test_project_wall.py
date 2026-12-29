@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """The wall by project, as it is declared (S112-11, ADR 0393): every table has a verdict, every foreign key
-between two walled tables is judged, and only two places may lift the wall. What PostgreSQL does with it is in
-`test_rls_postgres.py`."""
+between two walled tables is judged, and only three places may lift the wall. What PostgreSQL does with it
+is in `test_rls_postgres.py`."""
 
 from __future__ import annotations
 
@@ -151,9 +151,13 @@ def _trees() -> list[tuple[str, ast.Module]]:
     ]
 
 
-def test_only_two_callers_lift_the_wall() -> None:
+def test_only_three_callers_lift_the_wall() -> None:
     """Any mention counts, not only a call: an import under another name is a lift too."""
-    assert len(LIFTS_THE_WALL) == 2
+    assert dict(LIFTS_THE_WALL) == {
+        "services/apps/account.py": "who_administers_the_organisation",
+        "services/apps/conversations.py": "the_organisations_models",
+        "services/apps/organisation_spend.py": "the_organisations_spend",
+    }
     callers, renamed = set(), []
     for path, tree in _trees():
         if path == "db/session.py":

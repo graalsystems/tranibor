@@ -39,8 +39,9 @@ consumer provider and will not be created in the partner's directory.
    content without one (its outputs, its events, what was sent), through their parent, and on `projects` itself. A
    definition of the organisation that names no project (an agent, a model's profile) can be read and not written. Every
    table of the schema has a written verdict, and a test refuses one that has none. An error in a query of this feature
-   then gives an empty answer, not another customer's work. Unset, the policy changes nothing for anyone else. Two reads
-   lift it, by name: who administers the organisation (point 9), and which models it allows (an app's discussion).
+   then gives an empty answer, not another customer's work. Unset, the policy changes nothing for anyone else. Three reads
+   lift it, by name: who administers the organisation (point 9), which models it allows (an app's discussion), and
+   what the organisation spent this month, since its cap sums every customer and one number leaves (a call an app makes to a model: a dictated note today).
 6. **A role answers for groups, in one project.** `roles.owner.answers_for: [owner]` lets the grant answer a human step
    addressed to the group `owner`, in the installation's project only. The person is in no group of the organisation.
 7. **A decision is of what was seen.** Each card carries `seen`, a digest of what it showed. A decision sends it back; if

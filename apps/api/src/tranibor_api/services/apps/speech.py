@@ -7,9 +7,8 @@ not kept. The call is bounded like any other: the catalogue and its grants, the 
 data class, what is left of the project's day, a virtual key capped at that and revoked after.
 
 **Behind the wall by project.** Everything here reads and writes the customer's project. One figure does
-not: the organisation's monthly cap sums every project, and this session reads one. The cap is compared
-with this project's own spend, which refuses only when it alone exhausts it; the spend is booked, so the
-cap counts it wherever the whole organisation is read.
+not: the organisation's monthly cap sums every project. It is read as one number by
+`organisation_spend.spent_and_reserved`, which lifts the wall for those two sums only.
 """
 
 from __future__ import annotations
@@ -53,7 +52,6 @@ from ..budgets import (
     DEFAULT_FLOOR_USD,
     lock_budget_scopes,
     open_reservations,
-    org_spent_since,
     project_spent_since,
     reserve,
     start_of_day,
@@ -67,6 +65,7 @@ from ..gateway import project_gateway
 from ..model_catalogue import load_policy, price_of, priced_spend, provider_model_of
 from ..permission_rules import levels_for
 from ..usage_activity import APP, record_activity
+from .organisation_spend import spent_and_reserved
 
 log = get_logger("tranibor.app_speech")
 
@@ -246,13 +245,16 @@ async def transcription_on(session: AsyncSession, organisation: Organization, pr
 async def _reserve(
     session: AsyncSession, organisation: Organization, project: Project, policy: Policy
 ) -> float:
-    """What the note may spend: what is left of the project's day, and of the organisation's month as far
-    as this project spent it (see the module)."""
+    """What the note may spend: what is left of the project's day, and of the organisation's month."""
     day = PolicyEngine(policy).daily_budget()
     ceiling = ceiling_of(organisation)
     month = ceiling.budgets.monthly_org_usd if ceiling is not None else None
-    if day is not None:
-        await lock_budget_scopes(session, [f"project:{project.id}"])
+    # Taken together, until the key that holds the reservation is committed: two notes, of two customers too,
+    # never both read the same remainder.
+    scopes = [f"project:{project.id}"] if day is not None else []
+    if month is not None:
+        scopes.append(f"org:{organisation.id}")
+    await lock_budget_scopes(session, scopes)
     left: dict[str, float | None] = {"call": CALL_CAP_USD}
     if day is not None:
         left["project_day"] = (
@@ -261,11 +263,7 @@ async def _reserve(
             - await open_reservations(session, project_id=project.id)
         )
     if month is not None:
-        left["org_month"] = (
-            month
-            - await org_spent_since(session, organisation.id, start_of_month())
-            - await open_reservations(session, org_id=organisation.id)
-        )
+        left["org_month"] = month - await spent_and_reserved(session, organisation.id, start_of_month())
     reservation = reserve(left)
     if reservation.below(DEFAULT_FLOOR_USD):
         log.info("app_speech.budget_exhausted", left=reservation.describe())

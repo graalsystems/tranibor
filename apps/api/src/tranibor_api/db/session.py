@@ -458,12 +458,13 @@ async def _set_project(session: AsyncSession, project_id: str) -> None:
     await session.execute(_STATE, {"name": "app.current_project", "value": project_id})
 
 
-#: Why the wall is lifted: there are two reads that belong to no project, and no third.
-WallLift = Literal["who_administers_the_organisation", "the_organisations_models"]
+#: Why the wall is lifted: there are three reads that belong to no project, and no fourth.
+WallLift = Literal["who_administers_the_organisation", "the_organisations_models", "the_organisations_spend"]
 #: The modules that may call `without_the_project_wall`, each with its read. Relative to `tranibor_api`.
 LIFTS_THE_WALL: Final[Mapping[str, WallLift]] = {
     "services/apps/account.py": "who_administers_the_organisation",
     "services/apps/conversations.py": "the_organisations_models",
+    "services/apps/organisation_spend.py": "the_organisations_spend",
 }
 
 
