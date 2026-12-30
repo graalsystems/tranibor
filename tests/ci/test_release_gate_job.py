@@ -19,6 +19,9 @@ sys.modules["release_gate"] = rg
 _spec.loader.exec_module(rg)
 
 
+NOT_A_PUSH = "github.event_name != 'push' && ("
+
+
 def _workflow(name: str) -> dict:  # type: ignore[type-arg]
     return yaml.safe_load((WORKFLOWS / name).read_text(encoding="utf-8"))
 
@@ -74,7 +77,11 @@ def test_a_job_a_full_run_may_skip_is_named_by_the_gate() -> None:
         condition = " ".join(str(job.get("if", "")).split())
         if condition in ("", "always()"):
             continue
+        # The two long suites leave a push out, and no full event is one: the rest of the condition decides.
+        if condition.startswith(NOT_A_PUSH) and condition.endswith(")"):
+            condition = condition.removeprefix(NOT_A_PUSH).removesuffix(")")
         if not condition.endswith("needs.changes.outputs.full == 'true'"):
             may_skip.add(name)
+    assert "push" not in rg.FULL_EVENTS
     assert may_skip == set(rg.SKIPPABLE)
     assert rg.GATE_JOB in jobs

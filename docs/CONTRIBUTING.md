@@ -87,7 +87,10 @@ work builds on it, and ask before naming a **product** as if it were ours.
 
 A pull request and a push to `main` run the jobs their paths call for (`ci.yml`, the `changes` job). The
 full run starts every job those paths would skip: every three hours on `main`, by hand (`workflow_dispatch`)
-and in the merge queue. A push to `main` is never cancelled: each commit gets its own verdict.
+and in the merge queue. A push to `main` is never cancelled: each commit gets its own verdict, less the two
+long suites (`python`, `python-postgres`), which a push to `main` never runs: the pull request ran them, and the
+full run plays them on `main` every three hours. A break that two merges make together shows there, within a few
+hours; start a full run by hand when you cannot wait.
 
 The nightly adds: e2e on kind, conformance of every ACP backend, playbook evals, replay of
 archived Temporal histories, a blocking dependency scan.

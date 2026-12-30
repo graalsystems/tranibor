@@ -3,8 +3,12 @@
 # A push to main is targeted the same way: `dorny/paths-filter` compares the pushed commit with the push's
 # `before` (the previous tip of main), so each merge runs the jobs its own paths call for. The jobs a push to
 # main used to run whatever its paths run in the full run (`needs.changes.outputs.full`): every three hours on
-# main, on demand, and in the merge queue. The others (`python`, `contracts`, ...) stay targeted by path, as
-# they were on main. Until 2026-12-17 every push to main ran every job, 43 of them, and with about 25 merges a day main
+# main, on demand, and in the merge queue. The others (`contracts`, `web`, ...) stay targeted by path, as
+# they were on main, except the two long suites, `python` and `python-postgres`: a push to main never runs them
+# (since 2026-12-30). They take about two hours of a runner for each merge, after the pull request already ran
+# them, and kept ten runs of main waiting ahead of the open pull requests. The full run plays them on main every
+# three hours, and a release needs a full run on its own commit (ADR 0375), so a push run never opened that gate.
+# Until 2026-12-17 every push to main ran every job, 43 of them, and with about 25 merges a day main
 # kept a full run going all day long out of the twenty jobs GitHub runs at once for the organisation.
 name: ci
 
@@ -484,7 +488,7 @@ jobs:
 
   python:
     needs: changes
-    if: needs.changes.outputs.python == 'true' || needs.changes.outputs.contracts == 'true' || needs.changes.outputs.full == 'true'
+    if: github.event_name != 'push' && (needs.changes.outputs.python == 'true' || needs.changes.outputs.contracts == 'true' || needs.changes.outputs.full == 'true')
     runs-on: ${{ needs.changes.outputs.python-runner }}
     # A real PostgreSQL: RLS does not exist on SQLite, and it was "tested" for a
     # week without ever running (status review of 2026-09-24). `test_rls_postgres.py` only
@@ -551,7 +555,7 @@ jobs:
     # The two jobs now run side by side, each with its own service, and each pytest spreads over the
     # runner's cores (one database per worker, `conftest.py` at the root).
     needs: changes
-    if: needs.changes.outputs.python == 'true' || needs.changes.outputs.contracts == 'true' || needs.changes.outputs.full == 'true'
+    if: github.event_name != 'push' && (needs.changes.outputs.python == 'true' || needs.changes.outputs.contracts == 'true' || needs.changes.outputs.full == 'true')
     runs-on: ${{ needs.changes.outputs.python-runner }}
     services:
       postgres:
