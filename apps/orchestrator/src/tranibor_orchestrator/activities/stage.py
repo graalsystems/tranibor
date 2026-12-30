@@ -615,7 +615,7 @@ async def _runtimes(
     code_runtime, remote_runtime, hosted = (
         _code_runtime(agent),
         a2a_runtime(agent),
-        _hosted_call(agent, builds),
+        _hosted_call(agent, builds, project=bundle.project),
     )
     urls = scope_urls(members)
     if urls and _clones(workspace, remote=remote_runtime is not None, hosted=hosted):

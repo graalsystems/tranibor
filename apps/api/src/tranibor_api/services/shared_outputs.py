@@ -174,6 +174,9 @@ async def share_output(
     another one, which `publish_version` publishes. `by`: a workflow shares, for `principal` (S95-12)."""
     item = await work_item_access.readable_item(session, principal, item_id)
     organisation = await _organisation_of(session, principal, item)
+    project = await session.get(Project, item.project_id)
+    if project is not None and project.app_person_id is not None:
+        raise _forbidden("nothing of a person's own app is published beyond it", "personal_app")
     await work_item_access.hold_for_a_copy(session, item.id)
     asked = await _chosen(session, item, ref, share.version)
     held = [

@@ -189,3 +189,70 @@ def test_a_call_that_carries_a_file_is_never_released() -> None:
     effect = {"with": {"arguments": {}}, "files": ["attachments"]}
     _shown, _hidden, problems = app_personal.read_call(effect, {}, unshown=(), platform=())
     assert problems == ["it carries a file"]
+
+
+# -- one exit -----------------------------------------------------------------------------------------------
+
+
+def _effect(action: dict[str, Any], **with_: Any) -> None:
+    action["effects"][0]["with"].update(with_)
+
+
+@pytest.mark.parametrize(
+    "change, words",
+    [
+        (lambda a: a["effects"].append({"effect": "tracker.update", "with": {}}), "no other effect"),
+        (
+            lambda a: a["effects"][0].update(compensate={"effect": "work_item.file", "with": {}}),
+            "no other effect",
+        ),
+        (lambda a: _effect(a, connector="stray"), "`stray/send_message` is not in the `reads`"),
+        (lambda a: _effect(a, operation="wipe"), "`mailbox/wipe` is not in the `reads`"),
+        (lambda a: _effect(a, connector="{{ params.to }}"), "named literally"),
+    ],
+)
+def test_a_personal_app_leaves_by_its_needs_alone(
+    desk: Path, change: Callable[[dict[str, Any]], object], words: str
+) -> None:
+    personal(desk)
+    send(desk, change)
+    refused(desk, words)
+
+
+def test_a_personal_app_publishes_no_output(desk: Path) -> None:
+    personal(desk)
+    workflow(
+        desk,
+        "reminder",
+        lambda doc: transition(doc, "t-draft").update(publish={"message": {"to": ["project"]}}),
+    )
+    refused(desk, "nothing of a personal app leaves it")
+
+
+def test_a_shared_need_of_a_personal_app_names_its_reads(desk: Path) -> None:
+    def change(doc: dict[str, Any]) -> None:
+        doc["needs"]["connectors"].append(
+            {"name": "board", "server": "plugin:board/board", "reads": ["list_notes"]}
+        )
+
+    personal(desk)
+    app(desk, change)
+    held = load_directory(desk)
+    agreed = app_personal.agreement(held.apps["field-desk"])
+    assert agreed["board"] == {"as": "customer", "reads": ["list_notes"], "operations": [], "unshown": {}}
+
+
+def test_what_a_later_version_asks_more_is_named() -> None:
+    held = {"mailbox": {"as": "person", "reads": ["list"], "operations": [], "unshown": {}}}
+    need = {"name": "mailbox", "as": "person", "reads": ["list"]}
+    same = {"needs": {"connectors": [need]}}
+    assert app_personal.beyond(held, same) == []
+    for more, words in (
+        ({**need, "reads": ["list", "read"]}, "`mailbox/read`"),
+        ({**need, "operations": ["send"]}, "`mailbox/send`"),
+        ({**need, "operations": ["send"], "unshown": {"send": ["message_id"]}}, "`message_id` unshown"),
+        ({**need, "as": "customer"}, "as `customer`"),
+    ):
+        assert any(words in each for each in app_personal.beyond(held, {"needs": {"connectors": [more]}}))
+    two = {"needs": {"connectors": [need, {"name": "diary", "as": "person"}]}}
+    assert app_personal.beyond(held, two) == ["the connector `diary`"]

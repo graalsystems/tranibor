@@ -595,6 +595,8 @@ async def tell_the_step(
                 for user_id in await _group_to_tell(session, project, row, who.group)
                 if user_id != named
             ]
+        if project.app_person_id is not None:
+            recipients = [each for each in recipients if each[0] == project.app_person_id]
         if not recipients:
             return False
         organisation = await session.get(Organization, project.org_id)

@@ -38,7 +38,7 @@ from tranibor_core.placement import provider_of
 
 from .placement import StepAsks
 from .plan import StagePlan
-from .remote import A2A_BACKEND
+from .remote import A2A_BACKEND, refuse_hosted_for_a_personal_app
 
 logger = structlog.get_logger("choregos.stage")
 
@@ -75,7 +75,7 @@ def _prompt_call(agent: Any) -> PromptCall | None:
 
 
 def _hosted_call(
-    agent: Any, builds: Mapping[str, Any] | None = None, *, session: bool = False
+    agent: Any, builds: Mapping[str, Any] | None = None, *, session: bool = False, project: Any = None
 ) -> HostedCall | None:
     """The step a hosted agent carries (ADR 0080), from its version's runtime; `None` for any other.
 
@@ -87,6 +87,7 @@ def _hosted_call(
     runtime = getattr(getattr(agent, "spec", None), "runtime", None)
     if runtime is None or runtime.kind != "hosted":
         return None
+    refuse_hosted_for_a_personal_app(project)
     who = f"`{agent.agent.slug}` v{agent.version}"
     socket = "invocations_ws" in runtime.protocols
     protocol = next((p for p in runtime.protocols if p in ("responses", "invocations")), None)

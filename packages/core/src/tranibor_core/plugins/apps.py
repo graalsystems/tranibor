@@ -915,10 +915,11 @@ class _Check:
     def as_person(self, where: str, need: dict[str, Any]) -> None:
         """What a need says of the account it is met with (ADR 0401)."""
         if need.get("as") != "person":
-            for key in ("reads", "unshown"):
-                if key in need:
-                    self.error(f"{where}/{key}", f"`{key}` is for a need `as: person`")
-            return
+            if "unshown" in need:
+                self.error(f"{where}/unshown", "`unshown` is for a need `as: person`")
+            if "reads" in need and not app_personal.is_personal(self.doc):
+                why = "`reads` is for a need `as: person`, or for the other needs of a personal app"
+                self.error(f"{where}/reads", why)
         writes = set(need.get("operations", []))
         for operation in sorted(writes & set(need.get("reads", []))):
             self.error(f"{where}/reads", f"`{operation}` is a write of `operations`: it is not a read")
@@ -946,11 +947,42 @@ class _Check:
                     f"template `{self.doc['template']}` declares `defaults.{section}`: nobody is behind "
                     "such a start, and an app with a need `as: person` reads nothing without its person",
                 )
+        self.one_exit()
         if not any(b["type"] == "start" for s in self.doc["screens"] for b in s["blocks"]):
             self.warn(
                 "screens",
                 "no `start` block: the person's account is read only in work they started from the app",
             )
+
+    def one_exit(self) -> None:
+        """A personal app reaches the connectors it declares, and nothing else leaves it (ADR 0401)."""
+        declared = app_personal.agreement(self.doc)
+        for wf in self.workflows.values():
+            for transition in wf.transitions:
+                where = f"workflows/{wf.metadata.name}/transitions/{transition.key}"
+                if transition.publish:
+                    self.error(where, "`publish` shares an output: nothing of a personal app leaves it")
+                for effect in transition.action.effects if transition.action else []:
+                    dumped = effect.model_dump(by_alias=True, exclude_none=True)
+                    for call in (dumped, dumped.get("compensate")):
+                        if call is None:
+                            continue
+                        kind, with_ = call.get("effect"), call.get("with") or {}
+                        if kind != CONNECTOR_EFFECT:
+                            self.error(
+                                where,
+                                f"`{kind}`: a personal app plays `{CONNECTOR_EFFECT}` to the connectors "
+                                "it declares, and no other effect",
+                            )
+                            continue
+                        name, operation = str(with_.get("connector")), str(with_.get("operation"))
+                        need = declared.get(name)
+                        if need is None or operation not in (*need["reads"], *need["operations"]):
+                            self.error(
+                                where,
+                                f"`{name}/{operation}` is not in the `reads` or `operations` of a need of "
+                                "`needs.connectors`: a personal app calls what it declares, named literally",
+                            )
 
     def what_leaves(self) -> None:
         """What a workflow sends right after a person's decision (ADR 0391 point 7). The wall is checked

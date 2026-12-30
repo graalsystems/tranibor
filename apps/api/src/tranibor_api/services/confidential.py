@@ -100,6 +100,19 @@ async def marked(session: AsyncSession, member_of: Mapping[str, str]) -> dict[st
     return {f"{member_of[org_id]}/{slug}": project_id for org_id, slug, project_id in rows.all()}
 
 
+async def personal_apps(session: AsyncSession, member_of: Mapping[str, str]) -> frozenset[str]:
+    """`org/slug` of the projects that are one person's own app (ADR 0401): what `Principal.personal_apps`
+    holds. All of them are confidential."""
+    if not member_of:
+        return frozenset()
+    rows = await session.execute(
+        select(Project.org_id, Project.slug)
+        .where(Project.org_id.in_(sorted(member_of)), Project.app_person_id.is_not(None))
+        .execution_options(**ALL_PROJECTS)
+    )
+    return frozenset(f"{member_of[org_id]}/{slug}" for org_id, slug in rows.all())
+
+
 def hidden_from(principal: Principal) -> frozenset[str]:
     """The ids of the confidential projects the principal has no role on."""
     return frozenset(

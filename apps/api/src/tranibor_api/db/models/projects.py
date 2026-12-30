@@ -73,6 +73,9 @@ class Project(Base, PkMixin, TimestampMixin):
     #: connectors the app needs `as: person` are used with their account. Never emptied: the work stays
     #: theirs once the app is removed. No foreign key: an account that is gone or merged matches nobody.
     app_person_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    #: What that person agreed the app may read and do, by connector name (ADR 0401): no other connector and
+    #: no other operation is reached from this project. NULL with `app_person_id`: nothing is.
+    app_agreed: Mapped[dict[str, Any] | None] = mapped_column(Json, nullable=True)
     #: The name of the default workflow (ADR 0031): the one for a ticket that names none and that no
     #: routing rule selects. The default belongs to the project, not to a version.
     default_workflow: Mapped[str | None] = mapped_column(String(64), nullable=True)

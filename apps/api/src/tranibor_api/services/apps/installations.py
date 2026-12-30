@@ -527,6 +527,7 @@ async def install_for_oneself(
         project = (await session.execute(select(Project).where(Project.id == made.id))).scalar_one()
         project.confidential = True
         project.app_person_id = user.id
+        project.app_agreed = app_personal.agreement(document)
         config = project.config or {}
         if config.get("schedules") or config.get("triggers"):
             raise conflict(

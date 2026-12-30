@@ -176,6 +176,7 @@ async def _principal_from_user(session: AsyncSession, user: User, *, narrow: boo
         email=user.email,
         display_name=user.display_name,
         confidential=confidential_projects,
+        personal_apps=await confidential.personal_apps(session, member_of),
         # A machine account (ADR 0131) is never a person: every gate that asks for one refuses it.
         kind="machine" if user.is_service else "user",
         org_roles=org_roles,

@@ -45,6 +45,42 @@ def is_personal(app: Mapping[str, Any]) -> bool:
     return bool(personal_needs(app))
 
 
+def agreement(app: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
+    """What installing the app agrees to, by connector: whose account, the reads, the writes and, per write,
+    the arguments the card does not show. A personal project reaches this and nothing else."""
+    return {
+        str(need["name"]): {
+            "as": str(need.get("as") or "customer"),
+            "reads": sorted(need.get("reads") or []),
+            "operations": sorted(need.get("operations") or []),
+            "unshown": {
+                str(operation): sorted(names)
+                for operation, names in sorted((need.get("unshown") or {}).items())
+                if names
+            },
+        }
+        for need in (app.get("needs") or {}).get("connectors") or []
+    }
+
+
+def beyond(agreed: Mapping[str, Any], app: Mapping[str, Any]) -> list[str]:
+    """What `app` asks that `agreed` does not hold, one phrase each."""
+    more: list[str] = []
+    for name, asked in agreement(app).items():
+        held = agreed.get(name)
+        if held is None:
+            more.append(f"the connector `{name}`")
+            continue
+        if asked["as"] != held.get("as"):
+            more.append(f"`{name}` as `{asked['as']}`")
+        for key in ("reads", "operations"):
+            more += [f"`{name}/{op}`" for op in asked[key] if op not in held.get(key, ())]
+        for operation, names in asked["unshown"].items():
+            seen = (held.get("unshown") or {}).get(operation) or []
+            more += [f"`{name}/{operation}` sends `{n}` unshown" for n in names if n not in seen]
+    return more
+
+
 def unshown_of(need: Mapping[str, Any], operation: str) -> frozenset[str]:
     return frozenset(str(name) for name in (need.get("unshown") or {}).get(operation) or [])
 

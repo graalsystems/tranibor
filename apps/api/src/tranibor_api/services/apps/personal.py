@@ -116,6 +116,11 @@ async def standing(session: AsyncSession, personal: Personal) -> User:
         raise PersonalRefused("personal_app_gone", "the app of this project is not installed any more")
     if installation.suspended_at is not None:
         raise PersonalRefused("app_suspended", "the app is suspended")
+    if more := app_personal.beyond(project.app_agreed or {}, personal.document):
+        raise PersonalRefused(
+            "app_asks_more",
+            f"this version of the app asks for more than its person agreed to: {', '.join(more[:5])}",
+        )
     async with in_platform_scope(session):
         member = await session.scalar(
             select(Membership.id).where(
@@ -211,15 +216,13 @@ async def acting_for_run(
     if personal is None:
         return None
     need = await need_of(session, personal, connector)
+    user = await standing(session, personal)
     if need is None:
         if person_only(connector):
-            if personal.installation is None or not personal.document:
-                await standing(session, personal)  # says `personal_app_gone`
             raise PersonalRefused(
                 "not_a_need_of_the_app", f"`{connector.name}` is not a connector of this app"
             )
         return None
-    user = await standing(session, personal)
     if write or operation not in (need.get("reads") or []):
         raise PersonalRefused(
             "not_a_read_of_the_app",
@@ -240,9 +243,9 @@ async def guard_call(
     personal = await of_project(session, project)
     if personal is None:
         return
+    user = await standing(session, personal)
     if acting is None and await need_of(session, personal, connector) is None:
         return
-    user = await standing(session, personal)
     if acting is None or acting.user_id != user.id:
         raise PersonalRefused(
             "not_the_person", f"`{connector.name}` is called as the person of this app, or not at all"
@@ -309,7 +312,7 @@ async def released_calls(
     action: Mapping[str, Any],
     request_id: str | None,
 ) -> tuple[frozenset[tuple[str, str]], frozenset[tuple[str, str]], str | None]:
-    """Of the writes of the transition's `action` (as the workflow writes it) on the person's connectors:
+    """Of the writes of the transition's `action` (as the workflow writes it) on the app's connectors:
     those the press of request `request_id` releases and those that wait for the person's approval, each as
     `(connector id, operation)`, and why one waits."""
     personal = await of_project(session, project)
@@ -336,13 +339,16 @@ async def released_calls(
     held: set[tuple[str, str]] = set()
     refused: str | None = None
     params = action.get("params") or {}
+    needs = {
+        str(need["name"]): need for need in (personal.document.get("needs") or {}).get("connectors") or []
+    }
     for effect in action.get("effects") or []:
         for declared, is_compensation in (
             (effect.get("with"), False),
             ((effect.get("compensate") or {}).get("with"), True),
         ):
             name, operation = str((declared or {}).get("connector")), str((declared or {}).get("operation"))
-            need = personal.needs.get(name)
+            need = needs.get(name)
             connector = await connector_named(session, project, name) if need is not None else None
             if need is None or connector is None or operation in (need.get("reads") or []):
                 continue
@@ -380,7 +386,8 @@ async def _why_not_released(  # noqa: PLR0913 - the facts of one call and of one
         return "the person of the app did not press in their app"
     try:
         user = await standing(session, personal)
-        await _as_person(session, user, connector)
+        if need.get("as") == "person":
+            await _as_person(session, user, connector)
     except PersonalRefused as refused:
         return str(refused)
     installation = personal.installation

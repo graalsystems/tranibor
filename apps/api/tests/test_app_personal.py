@@ -679,9 +679,9 @@ async def test_no_door_gives_a_second_reader(world: day.World) -> None:
     assert (role.status_code, role.json().get("code")) == (409, "personal_app"), role.text
     assert (invited.status_code, invited.json().get("code")) == (409, "personal_app"), invited.text
     assert (exported.status_code, exported.json().get("code")) == (403, "personal_app"), exported.text
-    # The person themselves cannot open the project to their organisation either.
+    # The person themselves cannot open the project to their organisation either: they cannot change it.
     opened = await world.mine.patch(f"/api/v1/projects/{project.id}", json={"confidential": False})
-    assert (opened.status_code, opened.json().get("code")) == (409, "personal_app"), opened.text
+    assert opened.status_code == 403, opened.text
     mine = await world.mine.post(
         f"{day.ORG}/members", json={"email": day.OTHER, "role": "viewer", "project_slug": "mine"}
     )

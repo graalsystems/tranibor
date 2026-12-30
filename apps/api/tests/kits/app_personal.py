@@ -196,7 +196,9 @@ PLAIN: dict[str, Any] = {
 }
 
 
-def write_plugin(root: Path, app: dict[str, Any] | None = None) -> None:
+def write_plugin(
+    root: Path, app: dict[str, Any] | None = None, workflow: dict[str, Any] | None = None
+) -> None:
     target = root / "my-day" / "1.0.0"
     (target / "apps").mkdir(parents=True)
     (target / "templates" / "my-day" / "workflows").mkdir(parents=True)
@@ -230,7 +232,7 @@ def write_plugin(root: Path, app: dict[str, Any] | None = None) -> None:
             "inputs": [{"name": "signature", "type": "string"}],
             "steps": [],
         },
-        "templates/my-day/workflows/reply.yaml": WORKFLOW,
+        "templates/my-day/workflows/reply.yaml": workflow or WORKFLOW,
     }
     for name, document in documents.items():
         (target / name).write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
@@ -261,12 +263,14 @@ async def world(
     provider: FakeOAuthProvider,
     supplier: Any,
     sealed_store: None,
+    request: pytest.FixtureRequest,
 ) -> Any:
     """The plugin installed, both connectors declared and discovered with the administrator's account, which
     is then disconnected; two members, `robin` (connected) and `sam`, whose role creates no project."""
     from tranibor_api.services.plugin_supply import OfflineDirectory, use_plugin_supply
 
-    write_plugin(tmp_path / "plugins")
+    # A test module that installs a variant of the app names it `APP_DOCUMENTS`.
+    write_plugin(tmp_path / "plugins", *getattr(request.module, "APP_DOCUMENTS", (APP, WORKFLOW)))
     use_plugin_supply(OfflineDirectory(tmp_path / "plugins"))
     await as_user(client, ADMIN)
     body = {"source": "offline", "name": "my-day", "version": "1.0.0"}

@@ -213,6 +213,9 @@ async def action_policy(
             policy, subject = effect_policy(name), name
             if not by_transition:
                 policy = outside_a_transition(policy)
+            if project.app_person_id is not None:
+                # A person's own app plays `connector.call` and nothing else (ADR 0401).
+                policy, cause = "forbidden", "a person's own app plays `connector.call` only"
         if policy != "allowed":
             said = f" ({why['level']}'s approval condition matched at {why['path']})" if why else ""
             reasons.append(f"{subject}: {policy}{said}" + (f" ({cause})" if cause else ""))

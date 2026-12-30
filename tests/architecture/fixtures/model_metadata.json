@@ -17757,6 +17757,13 @@
    },
    {
     "default": null,
+    "name": "app_agreed",
+    "nullable": true,
+    "server_default": null,
+    "type": "Json()"
+   },
+   {
+    "default": null,
     "name": "default_workflow",
     "nullable": true,
     "server_default": null,

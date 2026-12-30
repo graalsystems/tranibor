@@ -119,9 +119,21 @@ def effect_policy(name: str) -> str:
 
 def effect(name: str) -> Execute:
     try:
-        return _EFFECTS[name]
+        execute = _EFFECTS[name]
     except KeyError:
         raise EffectRefused(f"unknown effect: {name} (known: {', '.join(sorted(_EFFECTS))})") from None
+
+    async def played(ctx: EffectContext, params: dict[str, Any]) -> dict[str, Any]:
+        refuse_beyond_a_personal_app(ctx.project, name)
+        return await execute(ctx, params)
+
+    return played
+
+
+def refuse_beyond_a_personal_app(project: Project, name: str) -> None:
+    """A person's own app plays `connector.call`, to the connectors they agreed to, and nothing else."""
+    if project.app_person_id is not None and name != "connector.call":
+        raise EffectRefused(f"{name}: a person's own app plays `connector.call` and no other effect")
 
 
 def declared_effects() -> frozenset[str]:
