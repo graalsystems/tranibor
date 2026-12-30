@@ -164,11 +164,11 @@ export function CapacityCard() {
   );
 }
 
-function Figure({ label, value }: { label: string; value: string }) {
+function Figure({ label, value, small }: { label: string; value: string; small?: boolean }) {
   return (
     <div>
       <dt className="text-xs text-ink-muted">{label}</dt>
-      <dd className="text-lg font-medium tabular-nums">{value}</dd>
+      <dd className={cn("font-medium tabular-nums", small ? "text-sm" : "text-lg")}>{value}</dd>
     </div>
   );
 }
@@ -178,6 +178,18 @@ const EXECUTORS: Record<string, MessageKey> = {
   agent_sandbox: "admin.capacity.executor.agent_sandbox",
   k8s_job: "admin.capacity.executor.k8s_job",
 };
+
+/** What a pod or a container takes of one resource, as a person reads it. */
+function amount(name: "cpu" | "memory", of: { cpu?: string | null; memory?: string | null } | null | undefined): string {
+  return name === "cpu" ? formatCores(cpuCores(of?.cpu)) : formatBytes(bytes(of?.memory));
+}
+
+const CONTAINER_COLUMNS = [
+  ["cpu", "requests", "requestsCpu"],
+  ["cpu", "limits", "limitsCpu"],
+  ["memory", "requests", "requestsMemory"],
+  ["memory", "limits", "limitsMemory"],
+] as const;
 
 function ExecutorSettings({
   report,
@@ -199,11 +211,17 @@ function ExecutorSettings({
   const runClasses = runStorageClasses(capacity.executors ?? [], report.namespace);
   const quotas = quotaRows(report);
   const of = (family: Family) => quotas.filter((row) => row.family === family);
-  const cpu = of("cpu");
-  const memory = of("memory");
   const storage = of("storage");
   const other = of("other");
   const label = EXECUTORS[report.executor];
+  const slots = [
+    ["agentSlots", cap(report.max_active)],
+    ["share", cap(report.max_active_per_project)],
+    ["jobSlots", cap(report.max_active_jobs)],
+    ["warmPool", pool && t("admin.capacity.warmPoolValue", { ready: pool.ready ?? 0, desired: pool.desired ?? 0 })],
+    ["usagePods", usage && String(usage.pods ?? 0)],
+    ["isolation", shape && ([report.agent_isolation, shape.runtime_class].filter(Boolean).join(", ") || "—")],
+  ] as const;
   return (
     <section className="mt-5 border-t border-line pt-4" data-testid={`capacity-executor-${report.executor}`}>
       <h3
@@ -217,47 +235,28 @@ function ExecutorSettings({
         {isStale(report, capacity) && <Badge tone="warn">{t("admin.capacity.stale")}</Badge>}
       </h3>
       <dl className="mb-4 grid grid-cols-2 gap-x-8 gap-y-3 text-xs sm:grid-cols-3 lg:grid-cols-6" data-testid="capacity-slots">
-        <Fact label={t("admin.capacity.agentSlots")} value={cap(report.max_active)} />
-        <Fact label={t("admin.capacity.share")} value={cap(report.max_active_per_project)} />
-        <Fact label={t("admin.capacity.jobSlots")} value={cap(report.max_active_jobs)} />
-        {pool && (
-          <Fact
-            label={t("admin.capacity.warmPool")}
-            value={t("admin.capacity.warmPoolValue", { ready: pool.ready ?? 0, desired: pool.desired ?? 0 })}
-          />
-        )}
-        {usage && <Fact label={t("admin.capacity.usagePods")} value={String(usage.pods ?? 0)} />}
-        {shape && (
-          <Fact
-            label={t("admin.capacity.isolation")}
-            value={[report.agent_isolation, shape.runtime_class].filter(Boolean).join(", ") || "—"}
-          />
+        {slots.map(
+          ([name, value]) =>
+            value && <Figure key={name} small label={t(`admin.capacity.${name}`)} value={value} />,
         )}
       </dl>
       {quotas.length > 0 && <p className="mb-2 text-xs text-ink-muted">{t("admin.capacity.quotaScope")}</p>}
       <div className="grid gap-3 text-xs lg:grid-cols-2" data-testid="capacity-resources">
-        {(cpu.length > 0 || shape || usage) && (
-          <Resource name="cpu" title={t("admin.capacity.resource.cpu")} rows={cpu}>
-            {shape && (
-              <>
-                <Setting label={t("admin.capacity.podRequests")} value={formatCores(cpuCores(shape.requests?.cpu))} />
-                <Setting label={t("admin.capacity.podLimits")} value={formatCores(cpuCores(shape.limits?.cpu))} />
-              </>
-            )}
-            {usage && <Setting label={t("admin.capacity.usage")} value={formatCores(cpuCores(usage.cpu))} />}
-          </Resource>
-        )}
-        {(memory.length > 0 || shape || usage) && (
-          <Resource name="memory" title={t("admin.capacity.resource.memory")} rows={memory}>
-            {shape && (
-              <>
-                <Setting label={t("admin.capacity.podRequests")} value={formatBytes(bytes(shape.requests?.memory))} />
-                <Setting label={t("admin.capacity.podLimits")} value={formatBytes(bytes(shape.limits?.memory))} />
-              </>
-            )}
-            {usage && <Setting label={t("admin.capacity.usage")} value={formatBytes(bytes(usage.memory))} />}
-          </Resource>
-        )}
+        {(["cpu", "memory"] as const).map((name) => {
+          const rows = of(name);
+          if (rows.length === 0 && !shape && !usage) return null;
+          return (
+            <Resource key={name} name={name} title={t(`admin.capacity.resource.${name}`)} rows={rows}>
+              {shape && (
+                <>
+                  <Setting label={t("admin.capacity.podRequests")} value={amount(name, shape.requests)} />
+                  <Setting label={t("admin.capacity.podLimits")} value={amount(name, shape.limits)} />
+                </>
+              )}
+              {usage && <Setting label={t("admin.capacity.usage")} value={amount(name, usage)} />}
+            </Resource>
+          );
+        })}
         {(storage.length > 0 || volumes.length > 0) && (
           <Resource name="storage" title={t("admin.capacity.resource.storage")} rows={storage} runClasses={runClasses}>
             {workspaces.map((volume) => (
@@ -281,10 +280,11 @@ function ExecutorSettings({
             <THead>
               <TR>
                 <TH>{t("admin.capacity.container")}</TH>
-                <TH align="right">{t("admin.capacity.quota.requestsCpu")}</TH>
-                <TH align="right">{t("admin.capacity.quota.limitsCpu")}</TH>
-                <TH align="right">{t("admin.capacity.quota.requestsMemory")}</TH>
-                <TH align="right">{t("admin.capacity.quota.limitsMemory")}</TH>
+                {CONTAINER_COLUMNS.map(([, , label]) => (
+                  <TH key={label} align="right">
+                    {t(`admin.capacity.quota.${label}`)}
+                  </TH>
+                ))}
               </TR>
             </THead>
             <TBody>
@@ -296,10 +296,11 @@ function ExecutorSettings({
                       <span className="text-ink-muted"> ({container.role})</span>
                     )}
                   </TD>
-                  <TD align="right">{formatCores(cpuCores(container.requests?.cpu))}</TD>
-                  <TD align="right">{formatCores(cpuCores(container.limits?.cpu))}</TD>
-                  <TD align="right">{formatBytes(bytes(container.requests?.memory))}</TD>
-                  <TD align="right">{formatBytes(bytes(container.limits?.memory))}</TD>
+                  {CONTAINER_COLUMNS.map(([name, side, label]) => (
+                    <TD key={label} align="right">
+                      {amount(name, container[side])}
+                    </TD>
+                  ))}
                 </TR>
               ))}
             </TBody>
@@ -348,30 +349,29 @@ export function runStorageClasses(
 
 type Family = "cpu" | "memory" | "storage" | "other";
 
-/** What a quota's resource bounds: its family, its place in it, and its name in and out of its group. */
-const QUOTAS: Record<string, { family: Family; order: number; short: MessageKey; full: MessageKey }> = {
-  "requests.cpu": { family: "cpu", order: 0, short: "admin.capacity.quota.reserved", full: "admin.capacity.quota.requestsCpu" },
-  cpu: { family: "cpu", order: 0, short: "admin.capacity.quota.reserved", full: "admin.capacity.quota.requestsCpu" },
-  "limits.cpu": { family: "cpu", order: 1, short: "admin.capacity.quota.ceiling", full: "admin.capacity.quota.limitsCpu" },
-  "requests.memory": { family: "memory", order: 0, short: "admin.capacity.quota.reserved", full: "admin.capacity.quota.requestsMemory" },
-  memory: { family: "memory", order: 0, short: "admin.capacity.quota.reserved", full: "admin.capacity.quota.requestsMemory" },
-  "limits.memory": { family: "memory", order: 1, short: "admin.capacity.quota.ceiling", full: "admin.capacity.quota.limitsMemory" },
-  "requests.storage": { family: "storage", order: 0, short: "admin.capacity.quota.size", full: "admin.capacity.quota.storage" },
-  persistentvolumeclaims: { family: "storage", order: 1, short: "admin.capacity.quota.volumes", full: "admin.capacity.quota.volumes" },
-  "count/persistentvolumeclaims": { family: "storage", order: 1, short: "admin.capacity.quota.volumes", full: "admin.capacity.quota.volumes" },
-  pods: { family: "other", order: 0, short: "admin.capacity.quota.pods", full: "admin.capacity.quota.pods" },
-  "count/pods": { family: "other", order: 0, short: "admin.capacity.quota.pods", full: "admin.capacity.quota.pods" },
-  "services.loadbalancers": { family: "other", order: 1, short: "admin.capacity.quota.loadBalancers", full: "admin.capacity.quota.loadBalancers" },
-  "count/services.loadbalancers": { family: "other", order: 1, short: "admin.capacity.quota.loadBalancers", full: "admin.capacity.quota.loadBalancers" },
-};
+/** What a quota's resource bounds, in reading order: its family, then its message in its group and out of it. */
+const QUOTAS = {
+  "requests.cpu": ["cpu", "reserved", "requestsCpu"],
+  "limits.cpu": ["cpu", "ceiling", "limitsCpu"],
+  "requests.memory": ["memory", "reserved", "requestsMemory"],
+  "limits.memory": ["memory", "ceiling", "limitsMemory"],
+  "requests.storage": ["storage", "size", "storage"],
+  persistentvolumeclaims: ["storage", "volumes", "volumes"],
+  pods: ["other", "pods", "pods"],
+  "services.loadbalancers": ["other", "loadBalancers", "loadBalancers"],
+} as const;
+const quotaNames = (resource: string) => (QUOTAS as Partial<Record<string, (typeof QUOTAS)[keyof typeof QUOTAS]>>)[resource];
+const ORDER = Object.keys(QUOTAS);
+/** Kubernetes has two spellings for some resources: `cpu` is `requests.cpu`, `count/pods` is `pods`. */
+const canonical = (resource: string) => resource.replace(/^count\//, "").replace(/^(cpu|memory)$/, "requests.$1");
 const BY_CLASS = /^(.+)\.storageclass\.storage\.k8s\.io\/(requests\.storage|persistentvolumeclaims)$/;
 
 type QuotaRow = {
   key: string;
   quota: string;
+  /** The resource's canonical name, without its storage class. */
   resource: string;
   family: Family;
-  order: number;
   /** The storage class the quota bounds, for a quota by class. */
   storageClass?: string;
   used: number;
@@ -388,14 +388,12 @@ function quotaRows(report: ExecutorCapacity): QuotaRow[] {
       // Nothing allowed and nothing taken (a quota that forbids load balancers): nothing to watch.
       if (hard === null || (hard === 0 && used === 0)) continue;
       const byClass = BY_CLASS.exec(resource);
-      const known = QUOTAS[resource];
+      const name = byClass?.[2] ?? canonical(resource);
       rows.push({
         key: `${quota.name}/${resource}`,
         quota: quota.name,
-        resource,
-        family: byClass ? "storage" : (known?.family ?? "other"),
-        // By class: after the totals, each class's size then its number of volumes.
-        order: byClass ? (byClass[2] === "requests.storage" ? 2 : 3) : (known?.order ?? 2),
+        resource: name,
+        family: quotaNames(name)?.[0] ?? "other",
         storageClass: byClass?.[1],
         used,
         hard,
@@ -405,7 +403,7 @@ function quotaRows(report: ExecutorCapacity): QuotaRow[] {
   return rows.sort(
     (a, b) =>
       (a.storageClass ?? "").localeCompare(b.storageClass ?? "") ||
-      a.order - b.order ||
+      ORDER.indexOf(a.resource) - ORDER.indexOf(b.resource) ||
       a.resource.localeCompare(b.resource),
   );
 }
@@ -425,35 +423,26 @@ function Resource({
   children?: ReactNode;
 }) {
   const { t } = useMessages();
-  const totals = rows.filter((row) => !row.storageClass);
-  const classes = [...new Set(rows.flatMap((row) => (row.storageClass ? [row.storageClass] : [])))];
+  // The totals first, then each storage class.
+  const groups = [...new Set(rows.map((row) => row.storageClass))];
+  const byClass = groups.some(Boolean);
   return (
     <section
-      className={cn("space-y-3 border border-line p-3", classes.length > 0 && "lg:col-span-2")}
+      className={cn("space-y-3 border border-line p-3", byClass && "lg:col-span-2")}
       data-testid={`capacity-resource-${name}`}
     >
       <h4 className="text-sm font-medium text-ink">{title}</h4>
-      <div className={cn("space-y-3", classes.length > 0 && "lg:grid lg:grid-cols-3 lg:gap-x-8 lg:gap-y-4 lg:space-y-0")}>
-        {totals.length > 0 && (
-          <div className="space-y-2">
-            {classes.length > 0 && (
-              <h5 className="font-medium text-ink">{t("admin.capacity.quota.allClasses")}</h5>
-            )}
-            <ul className="space-y-2.5">
-              {totals.map((row) => (
-                <QuotaMeter key={row.key} row={row} />
-              ))}
-            </ul>
-          </div>
-        )}
-        {classes.map((storageClass) => {
+      <div className={cn("space-y-3", byClass && "lg:grid lg:grid-cols-3 lg:gap-x-8 lg:gap-y-4 lg:space-y-0")}>
+        {groups.map((storageClass) => {
           // A class no run claims a volume on: full, it holds back no run, so it is no alarm.
-          const foreign = runClasses !== null && !runClasses.has(storageClass);
+          const foreign = Boolean(storageClass && runClasses && !runClasses.has(storageClass));
           return (
-            <div key={storageClass} className="space-y-2">
-              <h5 className="font-medium text-ink" data-verbatim>
-                {storageClass}
-              </h5>
+            <div key={storageClass ?? ""} className="space-y-2">
+              {byClass && (
+                <h5 className="font-medium text-ink" data-verbatim={storageClass ? true : undefined}>
+                  {storageClass ?? t("admin.capacity.quota.allClasses")}
+                </h5>
+              )}
               <ul className="space-y-2.5">
                 {rows
                   .filter((row) => row.storageClass === storageClass)
@@ -461,11 +450,7 @@ function Resource({
                     <QuotaMeter key={row.key} row={row} calm={foreign} />
                   ))}
               </ul>
-              {runClasses !== null && (
-                <p className="text-ink-muted">
-                  {foreign ? t("admin.capacity.classOthers") : t("admin.capacity.classRuns")}
-                </p>
-              )}
+              {foreign && <p className="text-ink-muted">{t("admin.capacity.classOthers")}</p>}
             </div>
           );
         })}
@@ -481,19 +466,14 @@ function Resource({
 function QuotaMeter({ row, calm = false }: { row: QuotaRow; calm?: boolean }) {
   const { t } = useMessages();
   const share = row.hard > 0 ? Math.min(100, Math.round((row.used / row.hard) * 100)) : 100;
-  const known = QUOTAS[row.resource];
-  const isVolumes = row.resource.endsWith("persistentvolumeclaims");
-  const short = row.storageClass
-    ? t(isVolumes ? "admin.capacity.quota.volumes" : "admin.capacity.quota.size")
-    : known
-      ? t(known.short)
-      : row.resource;
+  const known = quotaNames(row.resource);
+  const short = known ? t(`admin.capacity.quota.${known[1]}`) : row.resource;
   const full = row.storageClass
-    ? t(isVolumes ? "admin.capacity.quota.classVolumes" : "admin.capacity.quota.classStorage", {
+    ? t(row.resource === "requests.storage" ? "admin.capacity.quota.classStorage" : "admin.capacity.quota.classVolumes", {
         storageClass: row.storageClass,
       })
     : known
-      ? t(known.full)
+      ? t(`admin.capacity.quota.${known[2]}`)
       : row.resource;
   const said = t("admin.capacity.quota.value", formatQuotaUse(row.resource, row.used, row.hard));
   return (
@@ -520,15 +500,6 @@ function QuotaMeter({ row, calm = false }: { row: QuotaRow; calm?: boolean }) {
         />
       </div>
     </li>
-  );
-}
-
-function Fact({ label, value }: { label: string; value: string }) {
-  return (
-    <div>
-      <dt className="text-ink-muted">{label}</dt>
-      <dd className="text-sm font-medium tabular-nums text-ink">{value}</dd>
-    </div>
   );
 }
 

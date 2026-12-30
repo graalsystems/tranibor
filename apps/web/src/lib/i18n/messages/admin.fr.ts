@@ -1986,13 +1986,12 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.capacity.usage": "Utilisé par toutes maintenant", // lang: fr-ok
   "admin.capacity.usagePods": "Pods d'exécution", // lang: fr-ok
   "admin.capacity.container": "Conteneur", // lang: fr-ok
-  "admin.capacity.quotaScope": "Chaque barre montre ce que tout le namespace prend de son quota : tout ce qui y tourne compte, pas seulement les exécutions.", // lang: fr-ok
+  "admin.capacity.quotaScope": "Chaque barre compte tout le namespace, pas seulement les exécutions.", // lang: fr-ok
   "admin.capacity.resource.cpu": "Processeur", // lang: fr-ok
   "admin.capacity.resource.memory": "Mémoire", // lang: fr-ok
   "admin.capacity.resource.storage": "Stockage", // lang: fr-ok
   "admin.capacity.resource.other": "Autres limites", // lang: fr-ok
-  "admin.capacity.classRuns": "Les espaces de travail des exécutions sont ici.", // lang: fr-ok
-  "admin.capacity.classOthers": "Aucune exécution n'écrit ici : ces volumes sont ceux des autres services du namespace.", // lang: fr-ok
+  "admin.capacity.classOthers": "Aucune exécution n'écrit ici, seulement les autres services du namespace.", // lang: fr-ok
   "admin.capacity.quota.reserved": "Réservé", // lang: fr-ok
   "admin.capacity.quota.ceiling": "Maximum", // lang: fr-ok
   "admin.capacity.quota.allClasses": "Toutes classes confondues", // lang: fr-ok
