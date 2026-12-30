@@ -38,6 +38,7 @@ done
 [[ $version =~ ^([0-9]{1,4})\.([0-9]{1,2})\.([0-9]{1,2})(-[0-9A-Za-z.-]+)?$ ]] ||
   fail "--version '$version' is not MAJOR.MINOR.PATCH (MINOR and PATCH under 100)"
 code=$((10#${BASH_REMATCH[1]} * 10000 + 10#${BASH_REMATCH[2]} * 100 + 10#${BASH_REMATCH[3]}))
+[ "$code" -gt 0 ] || fail "--version 0.0.0: Android takes no versionCode of 0"
 
 present=()
 missing=()

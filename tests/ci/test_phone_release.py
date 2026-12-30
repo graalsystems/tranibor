@@ -11,6 +11,7 @@ from __future__ import annotations
 import hashlib
 import os
 import pathlib
+import re
 import shutil
 import subprocess
 import xml.etree.ElementTree as ET
@@ -164,7 +165,7 @@ def test_the_version_of_the_tag_is_the_version_of_the_application(tmp_path: path
         assert f":phone:{task}" in asked
 
 
-@pytest.mark.parametrize("version", ["", "1.2", "v1.2.3", "1.100.0", "1.2.100", "1.2.3;true"])
+@pytest.mark.parametrize("version", ["", "0.0.0", "1.2", "v1.2.3", "1.100.0", "1.2.100", "1.2.3;true"])
 def test_a_version_an_update_cannot_order_is_refused(tmp_path: pathlib.Path, version: str) -> None:
     tree = _tree(tmp_path)
     done = _release(tmp_path, tree, "--version", version, "--out", str(tmp_path / "out"))
@@ -301,3 +302,10 @@ def test_the_page_of_the_docs_says_what_an_administrator_adds() -> None:
     for name in (*KEY, "TRANIBOR_PHONE_HOSTS", "web.phoneCertSha256", "TRANIBOR_PHONE_APK_URL",
                  "TRANIBOR_PHONE_APK_SHA256", "TRANIBOR_PHONE_APK_VERSION"):  # fmt: skip
         assert name in text, name
+
+
+def test_the_version_of_the_dry_run_is_one_android_takes() -> None:
+    """The stand-in for Gradle takes any version code; Android refuses 0, so the script does before it."""
+    said = re.search(r"release\.sh --version (\S+)", (ROOT / ".github/workflows/ci.yml").read_text("utf-8"))
+    assert said is not None
+    assert said[1] != "0.0.0"

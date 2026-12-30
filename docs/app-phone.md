@@ -82,7 +82,7 @@ export ANDROID_HOME=... ANDROID_KEYSTORE_BASE64=$(base64 -w0 release.jks) ANDROI
 tools/android/release.sh --version 1.2.3     # writes dist/phone/
 ```
 
-CI runs the same script without a key on every change to the application (version `0.0.0`, artifact
+CI runs the same script without a key on every change to the application (version `0.0.1`, artifact
 `tranibor-phone`): the release itself runs on a tag only.
 
 ## Not proven
