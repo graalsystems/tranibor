@@ -32,11 +32,11 @@ const API = resolve(WEB, "../api/src/tranibor_api");
 const stands: Plugin = {
   name: "preview",
   setup({ onLoad, onResolve }) {
-    // A JSON file is bundled whole: its comment, written for this repository's maintainers, stays here.
+    // Nothing of an app's screens says who publishes the platform (ADR 0156), but the console's modules read it: the
+    // preview carries the names of these values and none of them, so that moving the publication never touches it.
     onLoad({ filter: /publishing\.json$/ }, ({ path }) => {
-      const identity = JSON.parse(readFileSync(path, "utf-8"));
-      delete identity.$comment;
-      return { contents: JSON.stringify(identity), loader: "json" };
+      const names = Object.keys(JSON.parse(readFileSync(path, "utf-8"))).filter((name) => name !== "$comment");
+      return { contents: JSON.stringify(Object.fromEntries(names.map((name) => [name, ""]))), loader: "json" };
     });
     const own = (file: string) => () => ({ path: join(SOURCE, file) });
     onResolve({ filter: /^next\/link$/ }, own("link.tsx"));
