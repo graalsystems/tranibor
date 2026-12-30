@@ -657,6 +657,37 @@ describe("a conversation", () => {
       }),
     );
 
+    it(
+      "shows what a source changes as a difference, and several records as a table (S63-187)",
+      inFrench(async () => {
+        const write = preview("Change 2 companies", {
+          lines: [{ label: "State", value: "Archived", before: "Client", label_i18n: { fr: "État" }, value_i18n: { fr: "Archivé" } }], // lang: fr-ok
+          effect: "change",
+          table: {
+            columns: [{ label: "Name", label_i18n: { fr: "Nom" } }, { label: "Town" }], // lang: fr-ok
+            rows: [
+              [{ value: "Contoso" }, { value: "Lyon", before: "Paris" }],
+              [{ value: "Northwind" }, { value: "Lille" }],
+            ],
+          },
+          warnings: [],
+        });
+        mocks.conversation.mockResolvedValue({ ...summary, messages: [] });
+        mocks.conversationActions.mockResolvedValue({ items: [action("a1", { preview: write })] });
+        wrap(<ConversationView id="c1" />);
+        const card = await screen.findByTestId("proposal-card");
+        const [line, cell] = within(card).getAllByTestId("proposal-difference");
+        expect(line?.querySelector("del")).toHaveTextContent("Client");
+        expect(line?.querySelector("ins")).toHaveTextContent("Archivé"); // lang: fr-ok
+        expect(cell).toHaveTextContent("Avant : Paris→ Après : Lyon"); // lang: fr-ok (the colours are said too)
+        const table = within(within(card).getByTestId("proposal-table")).getByRole("table");
+        expect(within(table).getByRole("columnheader", { name: "Nom" })).toBeInTheDocument(); // lang: fr-ok
+        expect(within(table).getAllByRole("row")).toHaveLength(3);
+        expect(within(table).getAllByRole("cell", { name: "Modifié" })).toHaveLength(2); // lang: fr-ok
+        expect(within(table).getByRole("cell", { name: "Lille" }).querySelector("del")).toBeNull();
+      }),
+    );
+
     it("keeps the server's English for a key the catalogue does not know, and when no key came", async () => {
       mocks.conversation.mockResolvedValue({ ...summary, messages: [] });
       mocks.conversationActions.mockResolvedValue({

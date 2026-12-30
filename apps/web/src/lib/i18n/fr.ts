@@ -898,6 +898,12 @@ export const fr: Messages = {
   "proposal.safe": "Rien ne change avant votre confirmation.", // lang: fr-ok
   "proposal.notSentConnect": "Non envoyé : votre compte {name} n'est pas connecté. Connectez-le, puis confirmez à nouveau.", // lang: fr-ok
   "proposal.details": "Détails", // lang: fr-ok
+  "proposal.before": "Avant :", // lang: fr-ok
+  "proposal.after": "Après :", // lang: fr-ok
+  "proposal.effect": "Ce qui est fait", // lang: fr-ok
+  "proposal.effect.create": "Créé", // lang: fr-ok
+  "proposal.effect.change": "Modifié", // lang: fr-ok
+  "proposal.effect.delete": "Supprimé", // lang: fr-ok
   "proposal.needsOk": "Votre accord est nécessaire", // lang: fr-ok
   "proposal.confirm": "Confirmer", // lang: fr-ok
   "proposal.cancel": "Annuler", // lang: fr-ok

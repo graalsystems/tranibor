@@ -6,7 +6,7 @@ import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { ChangeList } from "@/components/ask/change-list";
 import { sayLabel, sayOwn, sayPhrase, sayTitle, unmarked } from "@/components/ask/phrase";
-import { Alert, Badge, Button, Card, ErrorNote, Field, Input, Select, Textarea, buttonClasses } from "@/components/ui";
+import { Alert, Badge, Button, Card, ErrorNote, Field, Input, Select, TBody, TD, TH, THead, TR, Table, Textarea, buttonClasses } from "@/components/ui";
 import { useSourceTitle } from "@/components/source-name";
 import { unsentForAccount } from "@/lib/assistants";
 import { assistantsApi } from "@/lib/assistants-api";
@@ -14,7 +14,7 @@ import { connectHref } from "@/lib/connect-return";
 import { ApiError } from "@/lib/api";
 import { clockOrDate, dayAndTime, fullDate, shortDate } from "@/lib/format";
 import { CATALOGUES, useMessages, type MessageKey } from "@/lib/i18n";
-import type { ActionFormField, ActionGroup, ActionLine, RecipeView, ReplacedProposal, ScriptChange } from "@tranibor/contracts/api";
+import type { ActionCell, ActionFormField, ActionGroup, ActionLine, ActionPreview, ActionTable, RecipeView, ReplacedProposal, ScriptChange } from "@tranibor/contracts/api";
 import type { ConversationAction } from "@/lib/assistants-api";
 
 /** What the person changed on the form, as the confirm route takes it (`ConversationActionConfirmation`). */
@@ -153,6 +153,91 @@ function RecipeViewBlock({ recipe }: { recipe: RecipeView }) {
 
 const WOULD_CHANGE = "label.would_change";
 
+const GONE = "rounded-sm bg-failed-soft px-1 text-failed-ink line-through decoration-1";
+const COME = "rounded-sm bg-succeeded-soft px-1 text-succeeded-ink no-underline";
+/** Past this, the two values of a change are read one under the other. */
+const SIDE_BY_SIDE = 60;
+
+type Effect = NonNullable<ActionPreview["effect"]>;
+
+/** A value, and before it the one it replaces: struck then marked, and said to who does not see the colours (S63-187). */
+function Difference({ before, children, stacked }: { before: string; children: string; stacked: boolean }) {
+  const { t } = useMessages();
+  const box = stacked ? "block w-fit max-w-full" : "";
+  return (
+    <span data-testid="proposal-difference">
+      <span className="sr-only">{t("proposal.before")} </span>
+      <del className={`${GONE} ${box}`}>{before}</del>
+      {stacked ? (
+        <span className="block h-1" />
+      ) : (
+        <span aria-hidden className="mx-1.5 text-ink-muted">
+          →
+        </span>
+      )}
+      <span className="sr-only"> {t("proposal.after")} </span>
+      <ins className={`${COME} ${box}`}>{children}</ins>
+    </span>
+  );
+}
+
+function ChangedValue({ line }: { line: ActionLine | ActionCell }) {
+  const { t, locale } = useMessages();
+  const value = sayOwn(locale, "value_phrase" in line ? sayPhrase(t, line.value_phrase, line.value) : line.value, line.value_i18n);
+  if (line.before == null) return <>{value}</>;
+  const before = sayOwn(locale, line.before, line.before_i18n);
+  const long = before.length + value.length > SIDE_BY_SIDE || /\n/.test(before + value);
+  return (
+    <Difference before={before} stacked={long}>
+      {value}
+    </Difference>
+  );
+}
+
+const SIGN: Record<Effect, string> = { create: "+", change: "~", delete: "−" };
+const SIGNED: Record<Effect, string> = { create: "text-succeeded-ink", change: "text-ink-muted", delete: "text-failed-ink" };
+const ROW: Record<Effect, string> = { create: "bg-succeeded-soft", change: "", delete: "bg-failed-soft" };
+
+/** Several records of one write, a row each, as a difference is read: what comes, what goes, what changes (S63-187). */
+function PreviewTable({ table, effect }: { table: ActionTable; effect: Effect | undefined }) {
+  const { t, locale } = useMessages();
+  return (
+    <div className="mt-2 max-h-96 overflow-y-auto rounded border border-line" data-testid="proposal-table">
+      <Table>
+        <THead>
+          <TR>
+            {effect && (
+              <TH className="w-6">
+                <span className="sr-only">{t("proposal.effect")}</span>
+              </TH>
+            )}
+            {table.columns.map((column, index) => (
+              <TH key={`${column.label}-${index}`}>{sayOwn(locale, column.label, column.label_i18n)}</TH>
+            ))}
+          </TR>
+        </THead>
+        <TBody>
+          {table.rows.map((row, at) => (
+            <TR key={at} className={effect && ROW[effect]}>
+              {effect && (
+                <TD className={`font-mono ${SIGNED[effect]}`}>
+                  <span aria-hidden>{SIGN[effect]}</span>
+                  <span className="sr-only">{t(`proposal.effect.${effect}`)}</span>
+                </TD>
+              )}
+              {row.map((cell, index) => (
+                <TD key={index} className="break-words whitespace-pre-wrap">
+                  <ChangedValue line={cell} />
+                </TD>
+              ))}
+            </TR>
+          ))}
+        </TBody>
+      </Table>
+    </div>
+  );
+}
+
 /** The lines of a card, the labels in one column. What a source would change, said field by field, is told once
  * by its heading, not on each line. */
 function PreviewLines({ lines }: { lines: readonly ActionLine[] }) {
@@ -169,7 +254,7 @@ function PreviewLines({ lines }: { lines: readonly ActionLine[] }) {
               : sayOwn(locale, sayLabel(t, line.label_key, line.label, line.label_params), line.label_i18n)}
           </dt>
           <dd className="max-h-80 min-w-0 overflow-auto break-words whitespace-pre-wrap">
-            {sayOwn(locale, sayPhrase(t, line.value_phrase, line.value), line.value_i18n)}
+            <ChangedValue line={line} />
           </dd>
         </div>
       ))}
@@ -441,6 +526,7 @@ export function ProposalCard({
       </p>
       {preview?.replaces && <ReplacesNote replaced={preview.replaces} />}
       {preview && preview.lines.length > 0 && <PreviewLines lines={preview.lines} />}
+      {preview?.table && <PreviewTable table={preview.table} effect={preview.effect} />}
       {preview?.groups && preview.groups.length > 0 && <PreviewGroups groups={preview.groups} />}
       {preview?.details && preview.details.length > 0 && (
         <details className="mt-2 text-xs" data-testid="proposal-details">
