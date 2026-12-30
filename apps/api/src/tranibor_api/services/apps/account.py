@@ -1,11 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 """What a person of an app is told of their account (S112-45): their address and role, where they are
-signed in, and who else can read this customer's data.
+signed in, who else can read this customer's data, and who took a copy of it.
 
 **Names, never addresses**, but the person's own. Two kinds of people read: those of the partner, who hold a
 role on this project or administer the organisation, and the other people of the app. The second are named
 with their role and since when, those who were removed too: an administrator with no role could otherwise
 invite an address of their own, read the customer through the app, and leave nothing for the customer to see.
+An export needs no role on the project either: it is named too, long after its archive is gone.
 """
 
 from __future__ import annotations
@@ -20,11 +21,12 @@ from tranibor_core import utcnow
 from ... import edition
 from ...app_sessions import AppContext
 from ...browser_sessions import APP_KIND
-from ...db.models import AppGrant, Membership, Organization, User, UserSession
+from ...db.models import AppExport, AppGrant, Membership, Organization, User, UserSession
 from ...db.session import in_platform_scope, without_the_project_wall
 from . import manifest, people
 
 ATTRIBUTION_FEATURE: Final = "app_attribution"
+COPIES: Final = 50
 _RUNS_ON: Final = {
     "en": "Runs on Tranibor",
     "fr": "Fonctionne avec Tranibor",  # lang: fr-ok
@@ -123,6 +125,14 @@ async def read(session: AsyncSession, ctx: AppContext) -> dict[str, Any]:
             }
             for grant, user in granted
         ]
+        taken = await session.execute(
+            select(AppExport.asked_at, User.display_name)
+            .outerjoin(User, User.id == AppExport.asked_by)
+            .where(AppExport.installation_id == installation_id, AppExport.status != "failed")
+            .order_by(AppExport.asked_at.desc(), AppExport.id)
+            .limit(COPIES)
+        )
+        copies = [{"name": _name(display_name), "at": at} for at, display_name in taken.tuples()]
     return {
         "email": ctx.principal.email,
         "display_name": _name(ctx.principal.display_name) or None,
@@ -130,5 +140,6 @@ async def read(session: AsyncSession, ctx: AppContext) -> dict[str, Any]:
         "sessions": mine,
         "partner": {"name": organisation, "people": theirs},
         "others": others,
+        "copies": copies,
         "attribution": await _attribution(ctx),
     }

@@ -298,6 +298,7 @@ function account(customer: Customer): MyAppAccount {
     sessions: [{ id: "this-one", current: true, name: devices.get(customer) ?? "This browser", opened_at: "2026-12-28T08:00:00Z" }],
     partner: { name: "Acme", people: [`${WORDS[customer.language].looksAfter} ${customer.customer}`] },
     others: [],
+    copies: [],
   };
 }
 

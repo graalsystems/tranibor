@@ -73,6 +73,7 @@ const ACCOUNT = {
   ],
   partner: { name: "Partner Ltd", people: ["Sam Partner"] },
   others: [],
+  copies: [],
 };
 
 type Reply = Response | Error;
@@ -309,6 +310,18 @@ describe("the account screen", () => {
     expect(await screen.findByText(/^Alex Admin, Owner, since .*20.*2026$/)).toBeInTheDocument();
     expect(screen.getByText(/^Somebody without a name, Read only, since .*, until .*2026$/)).toBeInTheDocument();
     expect(screen.getByText("To get a copy of your data, ask Partner Ltd.")).toBeInTheDocument();
+  });
+
+  it("says who took a copy of the data, and when", async () => {
+    const copies = [
+      { name: "Alex Admin", at: "2026-12-20T08:00:00Z" },
+      { name: "", at: "2026-12-01T08:00:00Z" },
+    ];
+    replies[`GET ${BASE}/account`] = () => json({ ...ACCOUNT, copies });
+    render(signed(<Account />));
+    expect(await screen.findByRole("heading", { name: "Copies taken of my data" })).toBeInTheDocument();
+    expect(screen.getByText(/^Alex Admin, .*20.*2026$/)).toBeInTheDocument();
+    expect(screen.getByText(/^Somebody without a name, .*2026$/)).toBeInTheDocument();
   });
 
   it("leaves out what the account route does not serve yet", async () => {

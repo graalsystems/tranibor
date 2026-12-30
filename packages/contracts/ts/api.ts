@@ -12572,6 +12572,11 @@ export type MyAppAccount = {
     /** when they were removed; null: they are still in */
     until?: string | null;
   }>;
+  /** the exports of this customer's data asked for in the console, the last ones first, so that the customer sees who took a copy: a name (empty: the account has none, or is gone), never an address */
+  copies: Array<{
+    name: string;
+    at: string;
+  }>;
   /** the line shown at the foot of the account screen (who makes the platform); null: none */
   attribution?: string | null;
 };

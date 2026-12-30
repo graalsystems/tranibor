@@ -55,6 +55,7 @@ export const appsShell = {
   "appsShell.noName": "Somebody without a name",
   "appsShell.others": "The other people of this app",
   "appsShell.until": "until {date}",
+  "appsShell.copies": "Copies taken of my data",
   "appsShell.askCopy": "To get a copy of your data, ask {partner}.",
   "appsShell.signOut": "Sign out",
   "appsShell.installTitle": "Put this app on your home screen",
