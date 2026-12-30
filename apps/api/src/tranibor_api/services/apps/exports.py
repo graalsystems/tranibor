@@ -240,6 +240,8 @@ _SECRET_KEY: Final = re.compile(
 #: The keys of a declared call that are the platform's own.
 _PLATFORMS: Final = frozenset({"as_written", "instance"})
 _FORMULA: Final = ("=", "+", "-", "@", "\t", "\r", "\n")
+#: A formula that would begin a cell of its own where a spreadsheet splits at `;`, a tab or a line.
+_WITHIN: Final = re.compile(r"(?<=[;\t\r\n])(?=[=+\-@])")
 _RESERVED: Final = frozenset(
     {"con", "prn", "aux", "nul", *(f"com{i}" for i in range(1, 10)), *(f"lpt{i}" for i in range(1, 10))}
 )
@@ -682,7 +684,7 @@ class _Names:
 
 def cell(value: object) -> str:
     """A cell of a CSV a spreadsheet will not run."""
-    text = "" if value is None else str(value)
+    text = _WITHIN.sub("'", "" if value is None else str(value))
     return f"'{text}" if text.startswith(_FORMULA) else text
 
 

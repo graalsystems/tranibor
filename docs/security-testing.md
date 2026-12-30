@@ -195,3 +195,50 @@ printed by the run (`pytest -s`).
 - The wall itself on SQLite, which has none: there the campaign proves the routes' own checks.
 - The partner's administrators, who read every customer of their organisation by design.
 
+### By the doors that are not a request (S112-73)
+
+`apps/api/tests/test_app_side_doors.py` runs with the suite. `apps/web/e2e-pages/app-customers.spec.ts` plays the
+partner's page in real browsers, with the other pages of that folder (`pnpm e2e:pages`, the CI's `web-pages`
+job). Two customers of one organisation and one of another each have a mailbox of their own.
+
+**What was tried**
+
+- **Mail**: the same sender quotes one customer's thread, message identifier and work item to the others; a
+  project names a mailbox reserved to another.
+- **A stranger's mail** (markup, a fence, a formula, an order to a model, control and reordering characters in
+  the body, the subject and the contact's name; an HTML part; HTML, SVG, CSV and image attachments), followed
+  into the card, which is also what a partner's page is given, the served file, the task of a step's agent and
+  both customers' archives.
+- **The assistant**: its agent is granted every tool of the customer's mailbox, and its model calls the one that
+  sends, as the mail asks, then shows another customer's card.
+- **The export's list of people**, read as a spreadsheet would with a comma, a semicolon or a tab between cells.
+- **A lost phone**: it holds a message, its session is ended, and the person signs in on another.
+- **The rollout**: another organisation's customer named alone, among one's own and in a dry run; a version that
+  is not the app's; another organisation's pass read and controlled by its id; a pass stopped in the middle and
+  started again, its late activities played.
+- **The page**: a page that knows another customer's ids asks its shell for their card and file; one customer's
+  session at another's screen; one's page address typed in another's browser, asked for as a frame, then after
+  the sign-out.
+
+Already tried by the campaign above or by the story of each feature, and not again here: the texts on a phone,
+claimed and reported by another customer's phone; a send whose provider took it and did not answer; a phone
+whose lease ends (`test_app_phone_outbox.py`); a mailbox pass that stops midway (`test_mail_requests.py`); what
+closes a page's address (`test_app_pages.py`).
+
+**What it found**
+
+- In `people.csv`, a name holding `;`, a tab or a line break followed by `=`, `+`, `-` or `@` gave, in a
+  spreadsheet that splits at that character, a cell it would compute. Fixed: such a character is now written
+  after an apostrophe.
+- Nothing else gave one customer anything of another, sent anything, or moved anybody twice.
+- As designed: the address of a partner's page is a five-minute capability. Who holds it and says it asks from a
+  frame is given what the partner wrote and the customer's colour, never what the page is shown; a browser
+  opens it only in the console's frame.
+- As designed: a file a stranger sent is kept in the archive as it was received, its content not rewritten.
+
+**What was not tried**
+
+- A real mail server, so how it turns an HTML part into the text the platform reads; a real phone.
+- The words inside a file or a photo as words: nothing in an app reads them.
+- A real model, timing, races between two requests, floods.
+

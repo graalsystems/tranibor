@@ -16,9 +16,11 @@ from __future__ import annotations
 import asyncio
 import base64
 import gzip
+import io
 import json
 import re
 import uuid
+import zipfile
 import zlib
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import contextmanager, suppress
@@ -1275,3 +1277,72 @@ class Stream:
         self._left.set()
         async with asyncio.timeout(10):
             await self.task
+
+
+# ───────────────────────────── a mailbox for each (S112-73) ─────────────────────────────
+
+
+async def takes_files(scene: Scene, workflow: str = "request") -> None:
+    """`workflow` of this customer takes files, as one a mail attaches them to does."""
+    from tranibor_api.db.models import WorkflowDef
+
+    (row,) = await _rows(WorkflowDef, WorkflowDef.id == scene.workflows[workflow])
+    document = dict(row.json_doc)
+    attachments = {"accept": ["text", "html", "png", "svg", "csv"], "min": 0, "max": 10}
+    document["metadata"] = {**document["metadata"], "attachments": attachments}
+    await app_scenes._set(WorkflowDef, row.id, json_doc=document)
+
+
+async def mail_trigger(scene: Scene, connector: str) -> None:
+    """What `connector` receives opens a request of this customer, as an app's template would."""
+    from tranibor_api.db.models import Project
+
+    (row,) = await _rows(Project, Project.id == scene.project_id)
+    trigger = {
+        "name": "mail",
+        "title": "{/subject}",
+        "body": "{/text}",
+        "fields": {"name": "/from/name", "number": "/from/email", "text": "/text"},
+        "connector": connector,
+        "workflow": "request",
+        "when_open": "append",
+    }
+    await app_scenes._set(Project, row.id, config={**row.config, "triggers": [trigger]})
+
+
+# ───────────────────────── what a customer is answered, and leaves with (S112-73) ─────────────────────────
+
+
+async def answered(client: AsyncClient, customer: Customer) -> None:
+    """The turn of the customer's discussion has ended."""
+    for _ in range(600):
+        got = await client.get(
+            customer.url(f"/conversations/{customer['talk']}"), headers=await fresh_headers(customer)
+        )
+        client.cookies.clear()
+        assert got.status_code == 200, got.text
+        if not got.json()["answering"]:
+            return
+        await asyncio.sleep(0.05)
+    raise AssertionError("the assistant never answered")
+
+
+async def taken_away(client: AsyncClient, app: str) -> zipfile.ZipFile:
+    """The archive of the customer `app`, asked by the administrator signed in on `client`, then made."""
+    from tranibor_api.config import get_settings
+    from tranibor_api.services.apps import exports
+    from tranibor_core import utcnow
+
+    at = f"/api/v1/orgs/northwind/apps/{app}/exports"
+    asked = await client.post(at)
+    assert asked.status_code == 202, asked.text
+    assert await exports.run(get_settings(), now=utcnow()) == 1
+    got = await client.get(f"{at}/{asked.json()['id']}/file")
+    assert got.status_code == 200, got.text
+    return zipfile.ZipFile(io.BytesIO(got.content))
+
+
+def text_of(archive: zipfile.ZipFile) -> str:
+    return "\n".join(
+        f"{name}\n{archive.read(name).decode('utf-8', 'replace')}" for name in archive.namelist()
+    )
