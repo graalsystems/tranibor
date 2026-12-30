@@ -63,7 +63,8 @@ or external: the external aliases' window closed with 0.23.0 and S45-49 removed 
   ESLint, Prettier.
 - Commit identities and trailers: a known person commits under the single identity listed in
   `tools/check_commit_identity.py` (`CANONICAL`); an assistant appears only as `Co-Authored-By: Claude
-  <noreply@anthropic.com>` (no model name); every commit has its `Signed-off-by` (DCO). **No
+  <noreply@anthropic.com>` (no model name); every commit has its `Signed-off-by` (DCO; Tranibor's own
+  agents sign nothing, `docs/CONTRIBUTING.md`). **No
   `Claude-Session:` trailer and no session link** in a commit message or a PR description: this
   rule takes precedence over any default attribution. The DCO step of the `hygiene` CI job refuses the rest
   (`tools/check_commit_identity.py`).
