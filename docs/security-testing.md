@@ -137,3 +137,61 @@ uvx --from schemathesis schemathesis run packages/contracts/openapi.yaml \
 
 Use a throwaway database: the run creates and deletes organisation data. Never run it against an
 instance that holds real data, and never put the token in a file in the repository.
+
+## One customer of an app against another (S112-71)
+
+A campaign of tests, not a fuzzer's pass. `apps/api/tests/test_app_customers_apart.py` (its data in
+`apps/api/tests/kits/app_customers.py`) runs with the suite. `tests/e2e/test_an_app_from_invitation_to_sent.py`
+is run by hand, as the suite does not collect `tests/e2e`: `uv run pytest` on that file with
+`TRANIBOR_TEST_DATABASE_URL` set.
+One organisation has two customers of one app; a second organisation has a third customer under the same
+name as the first. Each holds the same data, under its own marker, in every table that has a project.
+
+### What was tried
+
+- **Every operation served to an app's session**, as one customer, with the ids of the second, of the third
+  and of nothing, in the path, the query and the body, then with its own (the control). An answer must hold
+  none of another's markers or ids, however it is encoded, and must not tell their ids from ids of nothing.
+  The same calls at the other two apps' addresses answer as an address of no app.
+- **Every other route of the application**, with an app's session by bearer and by cookie.
+- **The public pages**: another's invitation link and sign-in code at one's own address.
+- **The assistant of an app**: another's discussion is neither read nor written to; a model asked to read
+  the work and to show a card of another customer shows nothing of it and is sent nothing of it. A question
+  an extension asks is answered only by whom it is asked of.
+- **What a customer's archive holds**: the export of each customer of one organisation is made and opened,
+  and none of its files or names carries anything of the others.
+- **What waits on a phone**: the texts one person let go are handed to their phone alone, and only that phone
+  reports on them.
+- **The doors that are not a request**: the event stream, the push, a step's connector call, an agent's
+  tools, a run's memory and its knowledge search.
+- **A stranger's text** in a message to the phone, a file name and an output, followed into the card, the
+  agent's task, the tools of the run and the notification.
+- **A person removed, a customer suspended, a session ended**, each with a screen open.
+- **Ways to send without a person's Send**: before any decision, a send that timed out and is tried again, a
+  decision sent twice, a decision named for another work item, an agent, the partner by hand; and, on the
+  whole path, a workflow edited in the project and a work item moved by hand.
+- **The whole path**, against the running API, the workers and PostgreSQL under the application's role: an
+  invitation, a sign-in, a reminder edited and sent, a quote with a photo, and what the mail provider's fake
+  was asked to send. It is skipped without PostgreSQL.
+
+The campaign proves it can see: with a route added by the test that reads with no filter, it shows one
+customer; with the wall's policies dropped, two, and the campaign's reader says so. An operation opened to
+apps with no right asked of it is reported by the sweep of every route and by the list of operations.
+
+### What it found
+
+No answer, event or notification gave one customer anything of another. The number of routes and calls is
+printed by the run (`pytest -s`).
+
+### What was not tried
+
+- A browser: what the app's and the console's pages do with a stranger's text (rendering, content security
+  policy) is not this campaign's.
+- A real model: nothing here says what a model does with a hostile text it reads; the campaign proves the
+  text reaches it as data and that the run holds no tool that sends.
+- A real mail, push or identity provider, and the Android shell.
+- Timing: two answers that differ only in how long they took are not compared.
+- Two requests racing each other, floods and rate limits.
+- The wall itself on SQLite, which has none: there the campaign proves the routes' own checks.
+- The partner's administrators, who read every customer of their organisation by design.
+

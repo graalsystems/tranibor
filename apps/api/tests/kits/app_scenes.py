@@ -38,9 +38,10 @@ class Scene:
     user_id: str
     headers: dict[str, str]
     workflows: dict[str, str] = field(default_factory=dict)
+    org: str = "northwind"
 
     def url(self, path: str = "") -> str:
-        return f"/api/v1/me/apps/northwind/{self.app}{path}"
+        return f"/api/v1/me/apps/{self.org}/{self.app}{path}"
 
 
 async def _scene(
@@ -51,6 +52,8 @@ async def _scene(
     time_zone: str = "Europe/Paris",
     language: str = "en",
     settings: dict[str, Any] | None = None,
+    org: str = "northwind",
+    email: str | None = None,
 ) -> Scene:
     """What `installApp` and `joinApp` will make: a project with the template's workflows, an installation,
     a person with a grant and an app session."""
@@ -63,10 +66,10 @@ async def _scene(
     digest = f"sha256:{next(_NUMBERS):064d}"
     async with session_scope(orgs="*") as session:
         organisation = (
-            await session.execute(select(Organization).where(Organization.slug == "northwind"))
+            await session.execute(select(Organization).where(Organization.slug == org))
         ).scalar_one_or_none()
         if organisation is None:
-            organisation = Organization(slug="northwind", name="Northwind")
+            organisation = Organization(slug=org, name=org.title())
             session.add(organisation)
             await session.flush()
         slug = f"c-{app_slug}"
@@ -75,7 +78,7 @@ async def _scene(
             slug=slug,
             name=app_slug,
             status="active",
-            config={"slug": slug, "org": "northwind"},
+            config={"slug": slug, "org": org},
             confidential=True,
             default_workflow="request",
         )
@@ -110,7 +113,7 @@ async def _scene(
             time_zone=time_zone,
             settings=settings or {"trade_name": "Acme *works*", "vat_rate": 10},
         )
-        user = User(email=f"{app_slug}@example.org", display_name=app_slug)
+        user = User(email=email or f"{app_slug}@example.org", display_name=app_slug)
         session.add_all([installation, user])
         await session.flush()
         session.add(
@@ -136,6 +139,7 @@ async def _scene(
             user.id,
             {"Authorization": f"Bearer cha_{value}"},
             workflows,
+            org,
         )
     document = document or _manifest()
     plugin_files._apps[(scene.org_id, digest, "field-desk")] = plugin_files.AppFiles(
