@@ -102,9 +102,10 @@ def test_the_first_and_last_jobs_run_on_ours_only_for_trusted_code() -> None:
         assert runs_on.endswith("&& vars.LIGHT_RUNNER || 'ubuntu-latest' }}")
 
 
-def test_a_release_branch_runs_at_github_whatever_the_variables_say() -> None:
-    """A tag waits for that run (ADR 0375): it does not queue behind the day's work on our own machine."""
-    away = "!startsWith(github.ref, 'refs/heads/release/') && "
+def test_a_release_branch_and_the_scheduled_run_stay_at_github_whatever_the_variables_say() -> None:
+    """A tag waits for the first (ADR 0375), and the second tells main's health: neither queues behind the
+    day's work on our own machine."""
+    away = "!startsWith(github.ref, 'refs/heads/release/') && github.event_name != 'schedule' && "
     env = _step()["env"]
     assert env["OURS"] == "${{ " + away + "vars.PYTHON_RUNNER || '' }}"
     assert env["LIGHT"] == "${{ " + away + "vars.LIGHT_RUNNER || '' }}"
