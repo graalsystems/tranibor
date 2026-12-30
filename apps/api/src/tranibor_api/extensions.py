@@ -74,6 +74,7 @@ def reset() -> None:
     _SECTIONS.clear()
     _INSTALLERS.clear()
     _THEME_PROVIDER.clear()
+    _APP_THEME_PROVIDER.clear()
     _EXPORT_TEMPLATE_PROVIDER.clear()
     _KEPT_ARTIFACT_RETENTION.clear()
     _READINESS_ITEMS.clear()
@@ -484,6 +485,27 @@ def declare_theme_provider(provider: Any) -> None:
 
 def theme_provider() -> Any | None:
     return _THEME_PROVIDER[0] if _THEME_PROVIDER else None
+
+
+#: The look of the apps an organisation runs for its customers, when it is not its console's (S112-67).
+_APP_THEME_PROVIDER: list[Any] = []
+
+
+def declare_app_theme_provider(provider: Any) -> None:
+    """Called by an extension when it loads: `provider(session, org) -> dict | None`, on the terms of
+    `declare_theme_provider`, asked for the apps of `org` in place of it. None: the platform's own look, never
+    the console's. Without one, an app takes the theme of its organisation's console."""
+    if not callable(provider):
+        raise TypeError("an app theme provider is a callable (session, org) -> dict | None")
+    if _APP_THEME_PROVIDER and _APP_THEME_PROVIDER[0] is not provider:
+        raise RuntimeError("an app theme provider is already declared; only one is allowed")
+    if not _APP_THEME_PROVIDER:
+        _APP_THEME_PROVIDER.append(provider)
+
+
+def app_theme_provider() -> Any | None:
+    """What gives an app its organisation's look: the extension's own provider, else the console's."""
+    return _APP_THEME_PROVIDER[0] if _APP_THEME_PROVIDER else theme_provider()
 
 
 # ───────────────────────────── the export template provider (S95-17, ADR 0295 §15) ───────────────

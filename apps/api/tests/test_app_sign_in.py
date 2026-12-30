@@ -300,6 +300,7 @@ async def test_the_link_s_host_is_the_configured_one_and_no_name_breaks_the_mail
     assert made.json()["link"].startswith("http://localhost:3000/a/northwind/mine/join#")
     message = mail.sent[-1][1]
     assert not set("\r\n\u202e") & set(message.title)
+    assert message.subject == message.title  # the customer reads the app's name, not the platform's
     assert "\nBcc:" not in message.body and "invitation" in message.title and "Martin" not in message.body
 
 

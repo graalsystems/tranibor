@@ -3,7 +3,8 @@
 
 They leave through one of the organisation's own notice connectors, the first by name that tells a person at
 their address and can send. The only words of an operator in them are the partner's organisation and the
-app's name, stripped of what could start a header or reorder a line; nothing a person typed is repeated."""
+app's name, stripped of what could start a header or reorder a line; nothing a person typed is repeated. The
+subject is theirs alone: the reader is a customer, who may never have heard of the platform."""
 
 from __future__ import annotations
 
@@ -123,11 +124,13 @@ _CODE: Final = {
 def invitation(*, language: str, partner: str, app: str, link: str) -> Message:
     title, body = _INVITATION.get(language, _INVITATION["en"])
     words = {"partner": one_line(partner), "app": one_line(app)}
-    return Message(title=title.format(**words), body=body.format(**words), url=link)
+    said = title.format(**words)
+    return Message(title=said, subject=said, body=body.format(**words), url=link)
 
 
 def sign_in_code(*, language: str, partner: str, app: str, code: str) -> Message:
     """No link: a code is typed where it was asked for."""
     title, body = _CODE.get(language, _CODE["en"])
     words = {"partner": one_line(partner), "app": one_line(app), "code": code}
-    return Message(title=title.format(**words), body=body.format(**words))
+    said = title.format(**words)
+    return Message(title=said, subject=said, body=body.format(**words))
