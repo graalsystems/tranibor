@@ -12327,6 +12327,33 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
         "422": { $ref: "#/components/responses/ValidationError" }
+  /orgs/{org}/personal-apps:
+    parameters: [{ $ref: "#/components/parameters/Org" }]
+    post:
+      tags: [apps]
+      operationId: installPersonalApp
+      description: "A member installs an app with a need `as: person` for themselves (ADR 0401): a new confidential project whose only reader they are. 403 unless the caller is a person in their own session and a member of the organisation; 409 `not_a_personal_app` for any other app."
+      parameters:
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, minLength: 8, maxLength: 100 } }
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/AppPersonalInstall" } } } }
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { $ref: "#/components/schemas/AppPersonal" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /orgs/{org}/personal-apps/{app}:
+    parameters: [{ $ref: "#/components/parameters/Org" }, { $ref: "#/components/parameters/AppSlug" }]
+    get:
+      tags: [apps]
+      operationId: getPersonalApp
+      description: "The caller's own app: what it lacks before it is `ready`, with the link that connects their account. 404 for any other."
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AppPersonal" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
   /orgs/{org}/apps/{app}:
     parameters: [{ $ref: "#/components/parameters/Org" }, { $ref: "#/components/parameters/AppSlug" }]
     get:
@@ -24756,12 +24783,39 @@ components:
       required: [code, says]
       description: "One thing an installation lacks before it is `ready`."
       properties:
-        code: { type: string, enum: [setting, connector, connector_shared, operation_waits, sends_alone, workflow, group, transcription, mail_sender, person], description: "`setting`: a required one is empty; `connector`: absent or not connected; `connector_shared`: not reserved to this customer's project; `operation_waits`: an operation a person's decision should release waits for an approval; `sends_alone`: it runs with nobody deciding; `workflow`: absent or inactive; `group`: a role answers for nobody; `transcription`: no model chosen; `mail_sender`: no way to send codes; `person`: nobody invited" }
+        code: { type: string, enum: [setting, connector, connector_shared, operation_waits, sends_alone, workflow, group, transcription, mail_sender, person, account_not_connected], description: "`account_not_connected`: a personal app, whose person has not connected their account (ADR 0401); `setting`: a required one is empty; `connector`: absent or not connected; `connector_shared`: not reserved to this customer's project; `operation_waits`: an operation a person's decision should release waits for an approval; `sends_alone`: it runs with nobody deciding; `workflow`: absent or inactive; `group`: a role answers for nobody; `transcription`: no model chosen; `mail_sender`: no way to send codes; `person`: nobody invited" }
         says: { type: string, description: "an English sentence; a client has its own words by `code`" }
         name: { type: [string, "null"], description: "what is missing: a setting, a connector instance's exact name, a workflow, a role" }
         operation: { type: [string, "null"], description: "for `operation_waits` and `sends_alone`: the operation of the connector `name`" }
         server: { type: [string, "null"], description: "for `connector`: the `plugin:<plugin>/<server>` to make it from, when the app names a server" }
         profile: { type: [string, "null"], description: "for `connector`: the `plugin:<plugin>/<profile>` its server must meet, when the app names a profile" }
+        connect_url: { type: string, description: "for `account_not_connected`: the console page that connects the account" }
+    AppPersonalInstall:
+      type: object
+      additionalProperties: false
+      required: [plugin, app, slug]
+      properties:
+        plugin: { type: string }
+        app: { type: string }
+        slug: { type: string, pattern: "^[a-z0-9][a-z0-9-]{0,62}$" }
+        language: { type: string, enum: [en, fr] }
+        time_zone: { type: string, maxLength: 64 }
+        settings: { type: object }
+    AppPersonal:
+      type: object
+      required: [slug, plugin, app, version, status, project, address, language, time_zone, settings, missing]
+      properties:
+        slug: { type: string }
+        plugin: { type: string }
+        app: { type: string }
+        version: { type: string }
+        status: { $ref: "#/components/schemas/AppInstallationStatus" }
+        project: { type: object, required: [id, slug, name], properties: { id: { type: string }, slug: { type: string }, name: { type: string } } }
+        address: { type: string }
+        language: { type: string }
+        time_zone: { type: string }
+        settings: { type: object }
+        missing: { type: array, items: { $ref: "#/components/schemas/AppMissing" } }
     InstallableApp:
       type: object
       required: [plugin, app, display, version, settings, roles, needs]
@@ -24807,6 +24861,7 @@ components:
         waiting_since: { type: [string, "null"], format: date-time, description: "since when the oldest decision waits" }
         held: { type: integer, description: "this customer's actions that wait for an approval in the console: each is a message somebody may believe gone" }
         may_open: { type: boolean, description: "the caller holds a role on this customer's project" }
+        personal: { type: boolean, description: "true: one person's own app (ADR 0401). Nobody else reads it, invites to it or takes a copy, and its `settings` are empty for anybody else" }
         usage: { $ref: "#/components/schemas/AppUsage" }
         usage_history: { type: array, maxItems: 6, items: { $ref: "#/components/schemas/AppUsage" }, description: "the months before this one, the oldest first; in `getAppInstallation` only" }
         latest_export: { oneOf: [{ $ref: "#/components/schemas/AppExport" }, { type: "null" }], description: "the last export asked for this customer; in `getAppInstallation` only" }

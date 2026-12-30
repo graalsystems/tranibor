@@ -66,6 +66,9 @@ function Gesture({ item, ...props }: Gestures & { item: AppMissing }) {
       return here(props.onInvite && (() => props.onInvite!(item.name ?? undefined)), t("appsAdmin.fix.group"));
     case "connector":
       return <Connector item={item} {...props} />;
+    case "account_not_connected":
+      // Their own gesture, from their app: an administrator connects nobody else's account.
+      return to(installedConnectorHref(item.name ?? ""), t("appsAdmin.fix.openConnector"));
     case "connector_shared":
       return (
         <p>

@@ -418,6 +418,7 @@ async def _as_the_person(ctx: EffectContext, instance: OrgConnector, operation: 
     a person only as whoever approved the action (`action_identity.acting_of_approver`, ADR 0385). A person
     who cannot be called as refuses the effect: nothing is sent."""
     from .services.action_identity import acting_of_approver
+    from .services.apps.personal import PersonalRefused, guard_call
     from .services.broker import client_as
     from .services.connected_accounts import AccountNotConnected
     from .services.identity_exchange import IdentityUnavailable
@@ -427,9 +428,12 @@ async def _as_the_person(ctx: EffectContext, instance: OrgConnector, operation: 
         acting = await acting_of_confirmed(ctx.session, ctx.action, instance) or await acting_of_approver(
             ctx.session, ctx.action, instance
         )
+        await guard_call(ctx.session, ctx.project, instance, acting)
         if acting is None:
             return None
         return await client_as(ctx.session, instance, operation, acting)
+    except PersonalRefused as refused:
+        raise EffectRefused(f"{instance.name}/{operation}: {refused}; nothing was sent") from refused
     except (IdentityUnavailable, AccountNotConnected) as unavailable:
         raise EffectRefused(
             f"{instance.name}/{operation}: it is made as the person who confirmed or approved it, who cannot "

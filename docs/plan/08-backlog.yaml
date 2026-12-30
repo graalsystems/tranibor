@@ -12898,3 +12898,13 @@ stories:
     acceptance:
       - "the reference app signs a reminder with the customer's trade name and prices a quote from that customer's list"
     notes: "Brief: docs/plan/s112/S112-75.md. ADR 0391, ADR 0393. Found by S112-70."
+  - id: S112-76
+    title: "feat(contracts,api): an app a member installs for themselves works with their own account"
+    stream: S112
+    sprint: 11
+    priority: 1
+    size: L
+    depends_on: [S112-24, S112-73]
+    acceptance:
+      - "a personal app reads a calendar and a mailbox, on the fakes, after a press of its person, and puts a reply in the drafts or sends it, as that person, after another"
+    notes: "Brief: docs/plan/s112/S112-76.md. ADR 0401."

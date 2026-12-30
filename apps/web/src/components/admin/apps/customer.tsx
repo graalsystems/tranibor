@@ -65,8 +65,9 @@ export function Customer({ org, slug }: { org: string; slug: string }) {
               {t("appsAdmin.customer.newVersion", { version: installation.available_version })}
             </Link>
           )}
-          <ProjectAccess installation={installation} />
+          {!installation.personal && <ProjectAccess installation={installation} />}
         </p>
+        {installation.personal && <p>{t("appsAdmin.customer.personal")}</p>}
         {installation.address && (
           <p className="[overflow-wrap:anywhere]">
             {t("appsAdmin.customer.address")} <code className="select-all">{installation.address}</code>
@@ -90,19 +91,23 @@ export function Customer({ org, slug }: { org: string; slug: string }) {
         />
       </Card>
 
-      <OwnView org={org} installation={installation} roles={roles} />
-      <People org={org} slug={slug} roles={roles} invitee={invitee} onInvitee={setInvitee} />
+      {!installation.personal && (
+        <>
+          <OwnView org={org} installation={installation} roles={roles} />
+          <People org={org} slug={slug} roles={roles} invitee={invitee} onInvitee={setInvitee} />
 
-      <Card id="apps-edit" data-testid="apps-edit" title={t("appsAdmin.edit.title")}>
-        {editing && app ? (
-          <EditCustomer org={org} installation={installation} schema={app.settings as JsonSchema} onSaved={reread} />
-        ) : (
-          <Button size="sm" disabled={!app} onClick={() => setEditing(true)}>
-            {t("appsAdmin.edit.open")}
-          </Button>
-        )}
-        {apps.error && <ErrorNote>{apps.error.message}</ErrorNote>}
-      </Card>
+          <Card id="apps-edit" data-testid="apps-edit" title={t("appsAdmin.edit.title")}>
+            {editing && app ? (
+              <EditCustomer org={org} installation={installation} schema={app.settings as JsonSchema} onSaved={reread} />
+            ) : (
+              <Button size="sm" disabled={!app} onClick={() => setEditing(true)}>
+                {t("appsAdmin.edit.open")}
+              </Button>
+            )}
+            {apps.error && <ErrorNote>{apps.error.message}</ErrorNote>}
+          </Card>
+        </>
+      )}
 
       <UsageCard installation={installation} />
 
@@ -212,22 +217,24 @@ function Access({ org, installation, onChanged }: { org: string; installation: A
           </ConfirmedGesture>
         )}
 
-        <div className="space-y-1">
-          <h3 className="font-medium">{t("appsAdmin.export.title")}</h3>
-          {asked && (
-            <p role="status">{t(`appsAdmin.export.${asked.status}`, { when: relative(asked.asked_at) })}</p>
-          )}
-          {asked?.status === "ready" && (
-            <Button size="sm" onClick={() => void run(() => download(asked.id))}>
-              {t("appsAdmin.export.download")}
-            </Button>
-          )}{" "}
-          {asked?.status !== "preparing" && (
-            <Button size="sm" onClick={() => void run(() => orgAppApi.exportCustomer(org, slug))}>
-              {t("appsAdmin.export.ask")}
-            </Button>
-          )}
-        </div>
+        {!installation.personal && (
+          <div className="space-y-1">
+            <h3 className="font-medium">{t("appsAdmin.export.title")}</h3>
+            {asked && (
+              <p role="status">{t(`appsAdmin.export.${asked.status}`, { when: relative(asked.asked_at) })}</p>
+            )}
+            {asked?.status === "ready" && (
+              <Button size="sm" onClick={() => void run(() => download(asked.id))}>
+                {t("appsAdmin.export.download")}
+              </Button>
+            )}{" "}
+            {asked?.status !== "preparing" && (
+              <Button size="sm" onClick={() => void run(() => orgAppApi.exportCustomer(org, slug))}>
+                {t("appsAdmin.export.ask")}
+              </Button>
+            )}
+          </div>
+        )}
 
         <ConfirmedGesture
           tonDuBouton="danger"

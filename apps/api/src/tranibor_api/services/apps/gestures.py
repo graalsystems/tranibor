@@ -27,7 +27,7 @@ from ...schemas.app_screens import AppCard
 from .. import human_decisions, tickets
 from ..definitions import work_item_workflow, workflow_model
 from ..handed_files import HandedFile, hand_files, refuse_start_below_min
-from . import cards, outbox, queries, uploads
+from . import cards, outbox, personal, queries, uploads
 
 #: The `code` of the 409 of a card that no longer shows what the person read.
 CHANGED_SINCE = "changed_since"
@@ -137,6 +137,7 @@ async def decide(
         raise unprocessable("this choice takes no value")
     # A choice that sends a text message needs a phone that sends (ADR 0394): said before it is taken.
     model = workflow_model(await work_item_workflow(session, drawn.item))
+    shown_fields = dict(drawn.item.fields or {})
     if outbox.sends_after(model, transition) and not await outbox.can_send(session, ctx):
         raise conflict("turn on sending on your phone", extra={"code": outbox.PHONE_NEEDED})
     try:
@@ -165,6 +166,8 @@ async def decide(
             raise ApiError(401, refused.title, refused.detail, extra={"code": CODE_REQUIRED}) from refused
         raise
     await session.flush()
+    if ctx.project.app_person_id is not None and ctx.project.app_person_id == ctx.principal.user_id:
+        await _keep_what_was_shown(session, ctx, body, request.id, choice, shown_fields, values)
     try:
         after = (await cards.read_card(found, body.screen, body.block, item_id)).card
     except ApiError as gone:
@@ -173,6 +176,38 @@ async def decide(
         # What was decided took the work item off the block.
         after = {**drawn.card, "status": "working", "request_id": None, "choices": []}
     return {"card": _card(after)}
+
+
+async def _keep_what_was_shown(
+    session: AsyncSession,
+    ctx: AppContext,
+    body: AppDecision,
+    request_id: str,
+    choice: Mapping[str, Any],
+    fields: Mapping[str, Any],
+    values: Mapping[str, Any],
+) -> None:
+    """On the decision of a personal app's person: that they pressed in their app, and what they were shown
+    (ADR 0401). Written in the transaction of the decision, which the interpreter's activity waits for."""
+    row = (
+        await session.execute(
+            select(HumanRequest)
+            .where(HumanRequest.id == request_id, HumanRequest.project_id == ctx.project_id)
+            .execution_options(populate_existing=True)
+        )
+    ).scalar_one()
+    mark = personal.press_mark(
+        person_id=ctx.principal.user_id,
+        digest=ctx.installation.plugin_digest,
+        screen=body.screen,
+        block=body.block,
+        choice=choice,
+        fields=fields,
+        stored=values,
+        typed=body.values,
+    )
+    row.decision = {**(row.decision or {}), personal.PRESS: mark}
+    await session.flush()
 
 
 async def _screen_that_shows(found: cards.Reading, workflow: str, item_id: str) -> str | None:
@@ -224,6 +259,8 @@ async def start(session: AsyncSession, ctx: AppContext, body: AppStart) -> dict[
         ),
         canal="app",
     )
+    if ctx.project.app_person_id == ctx.principal.user_id:
+        item.app_person_id = ctx.principal.user_id  # their own gesture (ADR 0401)
     if taken:
         model = workflow_model(await work_item_workflow(session, item))
         # Numbered: a phone names every photo alike, and two of one name would be two versions of one file.

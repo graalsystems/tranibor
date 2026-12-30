@@ -623,6 +623,10 @@ async def update_project(ctx: ProjectCtx, body: ProjectUpdate, session: Db) -> P
                 "again, is decided by one of them",
                 extra={"code": "no_role_of_your_own"},
             )
+        if ctx.project.app_person_id is not None and not body.confidential:
+            raise conflict(
+                "this is one person's own app: it stays kept to them", extra={"code": "personal_app"}
+            )
         ctx.project.confidential = body.confidential
         if body.confidential:
             await detach_from_other_projects(session, ctx.project)  # its keys leave them (ADR 0390 §2)

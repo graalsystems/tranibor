@@ -29,6 +29,7 @@ from tranibor_adapters.storage import ObjectStoreError
 from tranibor_contracts import EventType, ProjectConfig, Role
 from tranibor_core import utcnow
 from tranibor_core.domain import Message
+from tranibor_core.plugins import app_personal
 from tranibor_core.plugins.apps import secret_properties
 from tranibor_core.temporal_connection import organisation_scope
 
@@ -62,7 +63,8 @@ from ...db.models import (
     WorkItem,
 )
 from ...db.session import in_platform_scope, session_scope
-from ...errors import conflict, not_found, unprocessable, upstream
+from ...decision_session import PERSON_CREDENTIALS
+from ...errors import ApiError, conflict, forbidden, not_found, unprocessable, upstream
 from ...extensions import GestureRequest, check_gesture
 from ...logging import get_logger
 from ...object_store import object_store
@@ -110,7 +112,8 @@ async def installable(session: AsyncSession, org_id: str) -> list[dict[str, Any]
     for row in list(rows):
         for name in sorted((row.contents or {}).get("apps") or []):
             files = await app_at(session, org_id, row.digest, str(name))
-            if files is not None:
+            # A personal app is installed by its person, never for a customer (ADR 0401).
+            if files is not None and not app_personal.is_personal(files.document):
                 found.append(_installable(row, str(name), files.document))
     return found
 
@@ -326,6 +329,11 @@ async def install(
         await _refuse_taken(session, organisation, body.slug)
         row, files = await _app_of(session, organisation.id, body.plugin, body.app)
         document = files.document
+        if app_personal.is_personal(document):
+            raise conflict(
+                "this app works with a person's own account: each member installs it for themselves",
+                extra={"code": "personal_app"},
+            )
         values = checked_settings(document, body.settings)
         look = checked_look(body.look)
         zone = checked_time_zone(body.time_zone or "UTC")
@@ -417,6 +425,180 @@ async def install(
     return Installed(installation, new=True, invitations=invited, send=send)
 
 
+# ───────────────────────────── a member's own app (ADR 0401) ─────────────────────────────
+
+
+@dataclass(frozen=True, slots=True)
+class PersonalRequest:
+    """`AppPersonalInstall`, as the route read it."""
+
+    plugin: str
+    app: str
+    slug: str
+    language: str | None
+    time_zone: str | None
+    settings: Mapping[str, Any]
+
+
+async def require_member(session: AsyncSession, principal: Principal, organisation: Organization) -> User:
+    """The caller, a person in their own session and a member of the organisation itself."""
+    if principal.kind != "user" or principal.credential not in PERSON_CREDENTIALS:
+        raise forbidden("an app is installed for oneself in one's own session")
+    member = await session.scalar(
+        select(Membership.id).where(
+            Membership.user_id == principal.user_id,
+            Membership.org_id == organisation.id,
+            Membership.project_id.is_(None),
+        )
+    )
+    user = await session.get(User, principal.user_id)
+    if member is None or user is None:
+        raise forbidden(f"installing an app for oneself takes being a member of {organisation.slug}")
+    return user
+
+
+async def install_for_oneself(
+    session: AsyncSession,
+    principal: Principal,
+    org: str,
+    body: PersonalRequest,
+    *,
+    key: str,
+    digest: str,
+) -> Installed:
+    """A new confidential project whose one person, and only reader, is the caller: their role on it, their
+    grant of the app. Nobody else is named, invited or given a role."""
+    organisation = await organisation_by_slug(session, org)
+    user = await require_member(session, principal, organisation)
+    key_digest = hashlib.sha256(f"{principal.user_id}:{key}".encode()).hexdigest()
+    await lock(session, f"app-install:{organisation.id}:key:{key_digest}")
+    async with confidential.unfiltered(session):
+        earlier = (
+            await session.execute(
+                select(AppInstallation).where(
+                    AppInstallation.org_id == organisation.id, AppInstallation.request_key == key_digest
+                )
+            )
+        ).scalar_one_or_none()
+        if earlier is not None:
+            if earlier.request_digest != digest:
+                raise conflict(
+                    "this `Idempotency-Key` was used for another request: send a new one",
+                    extra={"code": "key_reused"},
+                )
+            return Installed(earlier, new=False)
+        for name in sorted({f"slug:{body.slug}", f"project:{body.slug}"}):
+            await lock(session, f"app-install:{organisation.id}:{name}")
+        await _refuse_taken(session, organisation, body.slug)
+        row, files = await _app_of(session, organisation.id, body.plugin, body.app)
+        document = files.document
+        if not app_personal.is_personal(document) or len(document["roles"]) != 1:
+            raise conflict(
+                "this app is installed for a customer, by an administrator of the organisation",
+                extra={"code": "not_a_personal_app"},
+            )
+        values = checked_settings(document, body.settings)
+        zone = checked_time_zone(body.time_zone or "UTC")
+        name = mail.one_line(principal.display_name or "") or principal.email
+        template = f"plugin:{row.name}/{document['template']}"
+        await check_gesture(
+            session,
+            GestureRequest(
+                "app.install",
+                organisation.slug,
+                principal,
+                {"app": f"{row.name}/{body.app}", "project": body.slug},
+            ),
+        )
+        made = await create_project_as(
+            session,
+            principal,
+            org,
+            ProjectCreate(
+                slug=body.slug,
+                name=name[:120],
+                template_ref=template,
+                config=ProjectConfig.model_validate({"slug": body.slug, "org": org}),
+                inputs=values,
+            ),
+            customer=True,
+            for_oneself=True,
+        )
+        project = (await session.execute(select(Project).where(Project.id == made.id))).scalar_one()
+        project.confidential = True
+        project.app_person_id = user.id
+        config = project.config or {}
+        if config.get("schedules") or config.get("triggers"):
+            raise conflict(
+                "the app's template starts work by itself, which nobody is behind",
+                extra={"code": "opening_not_allowed"},
+            )
+        await _refuse_external(session, project)
+        installation = AppInstallation(
+            org_id=organisation.id,
+            project_id=project.id,
+            slug=body.slug,
+            plugin=row.name,
+            app_name=body.app,
+            plugin_version=row.version,
+            plugin_digest=row.digest,
+            customer=name[:120],
+            settings=values,
+            language=body.language or document["metadata"].get("language") or "en",
+            time_zone=zone,
+            created_by=principal.user_id,
+            request_key=key_digest,
+            request_digest=digest,
+        )
+        session.add(installation)
+        await session.flush()
+        held_pins = await _pinned(session, organisation.id, project.id)
+        installation.pins = await pin_agents(session, principal, organisation, project, row.name)
+        _set_time_zone(project, zone, former=None)
+        (role,) = document["roles"]
+        session.add(
+            AppGrant(org_id=organisation.id, installation_id=installation.id, user_id=user.id, role=role)
+        )
+        await session.flush()
+        await refresh(session, installation)
+        await _record(
+            session,
+            principal,
+            "app.install",
+            installation,
+            app=f"{row.name}/{body.app}",
+            version=installation.plugin_version,
+            project=project.slug,
+            project_id=project.id,
+            new_project=True,
+            held_pins=held_pins,
+            for_oneself=True,
+        )
+        await session.flush()
+    return Installed(installation, new=True)
+
+
+async def own(session: AsyncSession, principal: Principal, org: str, app: str) -> AppInstallation:
+    """The caller's own installation; 404 for every other."""
+    organisation = await organisation_by_slug(session, org)
+    await require_member(session, principal, organisation)
+    async with confidential.unfiltered(session):
+        found = (
+            await session.execute(
+                select(AppInstallation)
+                .join(Project, Project.id == AppInstallation.project_id)
+                .where(
+                    AppInstallation.org_id == organisation.id,
+                    AppInstallation.slug == app,
+                    Project.app_person_id == principal.user_id,
+                )
+            )
+        ).scalar_one_or_none()
+    if found is None:
+        raise not_found("App", app)
+    return found
+
+
 async def _refuse_taken(session: AsyncSession, organisation: Organization, slug: str) -> None:
     taken = await session.execute(
         select(AppInstallation.id).where(
@@ -506,6 +688,11 @@ async def _given_project(
     ).scalar_one_or_none()
     if project is None:
         raise not_found("Project", f"{organisation.slug}/{slug}")
+    if project.app_person_id is not None:
+        raise conflict(
+            f"`{slug}` holds what a member did with their own account: no customer is given it",
+            extra={"code": "project_of_a_person"},
+        )
     if is_space(project):
         raise conflict("a member's space cannot hold a customer", extra={"code": "project_is_a_space"})
     if project.status == "archived":
@@ -939,9 +1126,13 @@ async def describe(
             found.id: found
             for found in (
                 await session.execute(
-                    select(Project.id, Project.slug, Project.name, Project.confidential).where(
-                        Project.id.in_(project_ids)
-                    )
+                    select(
+                        Project.id,
+                        Project.slug,
+                        Project.name,
+                        Project.confidential,
+                        Project.app_person_id,
+                    ).where(Project.id.in_(project_ids))
                 )
             ).all()
         }
@@ -1030,7 +1221,11 @@ async def describe(
                 "language": row.language,
                 "time_zone": row.time_zone,
                 "currency": (document.get("metadata") or {}).get("currency") or "EUR",
-                "settings": {k: v for k, v in row.settings.items() if k not in secret},
+                "personal": project.app_person_id is not None,
+                # A person's own app (ADR 0401): what they filled in is theirs alone.
+                "settings": {k: v for k, v in row.settings.items() if k not in secret}
+                if project.app_person_id in (None, principal.user_id)
+                else {},
                 "missing": row.missing,
                 "people": granted.get(row.id, 0),
                 "held": held.get(row.project_id, 0),
@@ -1075,6 +1270,7 @@ async def change(
             await session.execute(select(Project).where(Project.id == installation.project_id))
         ).scalar_one()
         if changes.get("settings") is not None:
+            await refuse_unless_the_person(session, principal, installation, "its settings")
             files = await app_at(
                 session, installation.org_id, installation.plugin_digest, installation.app_name
             )
@@ -1117,6 +1313,23 @@ async def change(
         fields=sorted(changes),
         **({"status": changes["status"]} if changes.get("status") else {}),
     )
+
+
+async def refuse_unless_the_person(
+    session: AsyncSession, principal: Principal, installation: AppInstallation, what: str
+) -> None:
+    """403 `personal_app` for anybody but the person of a personal installation (ADR 0401)."""
+    async with confidential.unfiltered(session):
+        person = (
+            await session.execute(select(Project.app_person_id).where(Project.id == installation.project_id))
+        ).scalar_one_or_none()
+    if person is not None and person != principal.user_id:
+        raise ApiError(
+            403,
+            "Forbidden",
+            f"this is one person's own app: {what} are theirs alone",
+            extra={"code": "personal_app"},
+        )
 
 
 async def stored_files(session: AsyncSession, installation_id: str) -> list[str]:

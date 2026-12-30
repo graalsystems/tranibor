@@ -2051,6 +2051,21 @@ async def _propose_by_the_broker(
         check_arguments(tool, arguments)
     except ArgumentsRefused as refusal:
         raise _arguments_problem(refusal) from refusal
+    if not tool.is_write:
+        # A read of a person's own app is never proposed past its rule (ADR 0401).
+        from ..services.apps.personal import PersonalRefused, acting_for_run
+
+        try:
+            await acting_for_run(
+                session,
+                project,
+                run.work_item_id,
+                tool.connector,
+                tool.operation.name,
+                write=False,
+            )
+        except PersonalRefused as refused:
+            return refused.status, {"error": str(refused), "type": refused.code}, []
     reason = EXPORTS_AFTER_RESTRICTED_READ if restricted_export else None
     code, result_body = await propose_call(
         session, run, project, tool, arguments, reason=reason, approval_reason=approval_reason

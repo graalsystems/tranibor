@@ -40,7 +40,9 @@ async def _managed(
     if not principal.can(Permission.APP_MANAGE, org):
         raise forbidden(f"managing the apps of {org[:64]} takes being its org_admin")
     organisation = await organisation_by_slug(session, org)
-    return organisation, await installations.one(session, organisation.id, app)
+    installation = await installations.one(session, organisation.id, app)
+    await installations.refuse_unless_the_person(session, principal, installation, "a copy of its data")
+    return organisation, installation
 
 
 @router.post(

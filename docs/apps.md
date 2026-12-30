@@ -362,6 +362,33 @@ The `mailbox` connector of the example comes from the `mailbox` plugin of the ag
 `preview` do not look for it; an organisation installs it before your app. A text message from the person's own
 phone is the effect `phone.message` ([how it behaves](plugins.md#apps)).
 
+### An app for oneself
+
+A member can use an app with **their own** mailbox and calendar. Say it on each need:
+
+```text
+# in the app's file, under `needs`
+connectors:
+  - name: mailbox
+    server: "plugin:mailbox/mailbox"
+    as: person
+    reads: [list_messages, read_message]
+    operations: [draft_reply, send_reply]
+    unshown: { draft_reply: [message_id], send_reply: [message_id] }
+```
+
+The connector is the organisation's, one that answers a person only. Each member installs the app for themselves
+(`POST /orgs/{org}/personal-apps` with `plugin`, `app` and `slug`), in a confidential project that only they read, and
+connects their own account. No screen of the console installs it yet. The rules are in
+[ADR 0401](adr/0401-an-app-a-member-installs-for-themselves-works-with-their-own-account.md):
+
+- the app has one role, no `phone`, and its template has no schedule and no trigger;
+- an agent reads with the account only in work the person started from a `start` block;
+- a press sends only what the person saw. Each argument of the call is a constant, the platform's key, or
+  `{{ params.x }}` where `x` is `"{{ fields.y }}"` and the card shows `y` or the choice edits it. Nothing is mixed
+  with words or filtered. `unshown` lists arguments ending in `_id` that are one field and are not shown: your
+  connector must check them against what was (`send_reply` takes `to` too, and refuses another sender).
+
 ### A conversation
 
 The `ask` screen needs an assistant of the plugin, and the assistant an agent that runs as a `prompt` agent:

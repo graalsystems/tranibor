@@ -110,6 +110,9 @@ export const appsAdmin = {
   "appsAdmin.missing.transcription": "No model is chosen to turn dictated notes into text.",
   "appsAdmin.missing.mail_sender": "No way to send sign-in codes by e-mail.",
   "appsAdmin.missing.person": "Nobody is invited.",
+  "appsAdmin.missing.account_not_connected": "The person has not connected their account at “{name}”.",
+  "appsAdmin.customer.personal":
+    "A member’s own app, used with their own account. Only they read its work: nobody is invited, and no copy or setting is shown to anybody else.",
   "appsAdmin.fix.setting": "Fill in the settings",
   "appsAdmin.fix.create": "Create the connector “{name}”",
   "appsAdmin.fix.server": "Server to make it from",

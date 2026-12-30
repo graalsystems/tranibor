@@ -448,3 +448,16 @@ describe("one customer", () => {
     );
   });
 });
+
+describe("a member's own app", () => {
+  it("offers no invitation, no copy and no setting, and says whose it is", async () => {
+    vi.mocked(orgAppApi.installation).mockResolvedValue(customer({ personal: true, may_open: false, people: 1 }));
+    show(<CustomerRoute />);
+    expect(await screen.findByText(/A member’s own app/)).toBeInTheDocument();
+    expect(screen.queryByTestId("apps-edit")).toBeNull();
+    expect(screen.queryByText("Export this customer's data")).toBeNull();
+    expect(screen.queryByRole("button", { name: /invit/i })).toBeNull();
+    expect(orgAppApi.people).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Suspend" })).toBeInTheDocument();
+  });
+});

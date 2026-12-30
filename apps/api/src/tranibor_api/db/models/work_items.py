@@ -106,6 +106,9 @@ class WorkItem(Base, PkMixin, TimestampMixin):
     #: action, by, at}`). Cleared when the interpreter records the migration, applied or refused, and when the
     #: work item ends.
     pending_migration: Mapped[dict[str, Any] | None] = mapped_column(Json, nullable=True)
+    #: The person of a personal app who started this work item with their own gesture in the app (ADR
+    #: 0401). Written by `startFromApp` alone.
+    app_person_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
     #: Filed with `start: false`: until it has an interpreter (`temporal_wf_id`), only a person or the caller
     #: that filed it starts it, never the catch-up of a project whose tracker is internal (ADR 0201 §7).
     start_held: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())

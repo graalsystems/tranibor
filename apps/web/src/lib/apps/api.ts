@@ -18,6 +18,8 @@ import type {
   AppDeviceUpdate,
   AppInstall,
   AppInstallation,
+  AppPersonal,
+  AppPersonalInstall,
   AppInstallationPage,
   AppInstallationUpdate,
   AppInvitationCreate,
@@ -287,6 +289,11 @@ export const orgAppApi = {
     ),
   installation: (org: string, app: string) =>
     request<AppInstallation>(`/orgs/${part(org)}/apps/${part(app)}`),
+  /** A member's own app (ADR 0401): no screen calls these yet. */
+  installPersonal: (org: string, body: AppPersonalInstall, key: string) =>
+    request<AppPersonal>(`/orgs/${part(org)}/personal-apps`, json("POST", body, key)),
+  personal: (org: string, app: string) =>
+    request<AppPersonal>(`/orgs/${part(org)}/personal-apps/${part(app)}`),
   updateInstallation: (
     org: string,
     app: string,

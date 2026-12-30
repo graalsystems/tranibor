@@ -114,6 +114,9 @@ export const appsAdmin: Record<keyof typeof english, string> = {
   "appsAdmin.missing.transcription": "Aucun modèle n'est choisi pour transcrire les notes dictées.", // lang: fr-ok
   "appsAdmin.missing.mail_sender": "Aucun moyen d'envoyer les codes de connexion par e-mail.", // lang: fr-ok
   "appsAdmin.missing.person": "Personne n'est invité.", // lang: fr-ok
+  "appsAdmin.missing.account_not_connected": "La personne n'a pas connecté son compte « {name} ».", // lang: fr-ok
+  "appsAdmin.customer.personal":
+    "L'application personnelle d'un membre, utilisée avec son propre compte. Seule cette personne lit son travail : personne n'y est invité, et ni copie ni réglage n'est montré à quelqu'un d'autre.", // lang: fr-ok
   "appsAdmin.fix.setting": "Remplir les réglages", // lang: fr-ok
   "appsAdmin.fix.create": "Créer le connecteur « {name} »", // lang: fr-ok
   "appsAdmin.fix.server": "Serveur à partir duquel le créer", // lang: fr-ok

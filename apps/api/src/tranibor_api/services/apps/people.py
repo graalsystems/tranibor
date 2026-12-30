@@ -29,11 +29,12 @@ from ...db.models import (
     AppSignInCode,
     AuditLog,
     Membership,
+    Project,
     PushSubscription,
     User,
     UserSession,
 )
-from ...errors import ApiError, not_found, unprocessable
+from ...errors import ApiError, conflict, not_found, unprocessable
 from ...extensions import GestureRequest, check_gesture
 from ...rbac import Principal
 from ..confidential import ALL_PROJECTS
@@ -100,6 +101,12 @@ async def invite(
 
     An invitation is a way into a customer's data, for whoever holds the address: the gesture
     `app.person.invite` is played first, here, so that no door writes one without it."""
+    mine = select(Project.app_person_id).where(Project.id == installation.project_id)
+    if (await session.execute(mine.execution_options(**ALL_PROJECTS))).scalar() is not None:
+        raise conflict(
+            "this is one person's own app, which is used with their account: nobody else is invited to it",
+            extra={"code": "personal_app"},
+        )
     ever = select(exists().where(AppGrant.installation_id == installation.id))
     joined = bool((await session.execute(ever.execution_options(**ALL_PROJECTS))).scalar())
     target = {"app": installation.slug, "address": address, "role": role, "first": not joined}

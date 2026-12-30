@@ -91,6 +91,31 @@ MAX_EXCLUDED = 10
 _TRANSITION_NAMESPACE = uuid.UUID("6f1c9a52-3b0e-4d7a-9e21-5c8b0d4f7a13")
 
 
+def _on_whose_account(
+    call: tuple[str, str] | None,
+    policy: str,
+    why: dict[str, str] | None,
+    *,
+    carries_a_file: bool,
+    as_a_person: set[str],
+    pressed: frozenset[tuple[str, str]],
+    held: frozenset[tuple[str, str]],
+) -> tuple[str, dict[str, str] | None, str]:
+    """What the account a call `(connector id, operation)` is made with changes of its policy: the policy,
+    the condition that says why, and what is added to the call's name."""
+    if call is None or policy == "forbidden":
+        return policy, why, ""
+    if call in held:
+        return "approval", why, ", which no press of the app released"
+    if call in pressed and why is None and not carries_a_file:
+        # The press of the person the call is made as, on what they were shown (ADR 0401).
+        return "after_person", None, ""
+    if policy in ("allowed", "after_person") and call[0] in as_a_person:
+        # Its server answers a person only: the approver is who the call is made as (ADR 0385).
+        return "approval", None, ", called as the person who approves"
+    return policy, why, ""
+
+
 async def action_policy(
     session: AsyncSession,
     project: Project,
@@ -98,12 +123,16 @@ async def action_policy(
     params: dict[str, Any],
     *,
     by_transition: bool = False,
+    pressed: frozenset[tuple[str, str]] = frozenset(),
+    held: frozenset[tuple[str, str]] = frozenset(),
 ) -> tuple[str, list[str]]:
     """The strictest of the policies that its effects, and their compensations, demand for THIS
     project (ADR 0034), and what imposes it. `forbidden` refuses the action; `approval` asks for a
     person; `allowed`: the organisation's policy is enough. `after_person` is answered for a transition's
     action alone (`by_transition`, which `propose_for_transition` says and nothing else): elsewhere it is
-    `approval`."""
+    `approval`. `pressed`: the writes `(connector id, operation)` that the press of a personal app releases
+    (ADR 0401): `after_person` unless forbidden or a level's condition matched. `held`: the writes of a
+    personal app that no press releases: they wait for an approval, whatever the policy allows."""
     from ..effects import FILES, EffectRefused, effect_policy, is_as_written, render, sent_with
     from .connectors import RANK, outside_a_transition, policy_for_call, why_forbidden
 
@@ -165,11 +194,21 @@ async def action_policy(
                 # A file leaves the platform only when a person has read its name and its digest.
                 policy, why = "approval", None
                 subject += ", which carries a file"
-            meant = await instance_meant(session, project, connector, chosen) if as_a_person else None
-            if policy in ("allowed", "after_person") and meant is not None and meant.id in as_a_person:
-                # Its server answers a person only: the approver is who the call is made as (ADR 0385).
-                policy, why = "approval", None
-                subject += ", called as the person who approves"
+            account = (
+                await instance_meant(session, project, connector, chosen)
+                if as_a_person or pressed or held
+                else None
+            )
+            policy, why, said = _on_whose_account(
+                (account.id, operation) if account is not None else None,
+                policy,
+                why,
+                carries_a_file=bool(spec.get(FILES)),
+                as_a_person=as_a_person,
+                pressed=pressed,
+                held=held,
+            )
+            subject += said
         else:
             policy, subject = effect_policy(name), name
             if not by_transition:
@@ -419,6 +458,7 @@ async def propose_for_transition(
 
     from ..effects import render
     from ..rbac import SYSTEM
+    from .apps import personal  # here: it refuses as a delegation does, whose module imports this one
 
     # A work item that came back (ADR 0125) counts this transition's attempts from one again: without its pass
     # in the key it was handed the action of the pass before, already played, and did nothing.
@@ -481,9 +521,25 @@ async def propose_for_transition(
         action_id=identifier,
         decided_by="policy" if action.approval is None else "approvers",
     )
+    pressed: frozenset[tuple[str, str]] = frozenset()
+    held: frozenset[tuple[str, str]] = frozenset()
+    not_pressed: str | None = None
+    if action.approval is None:
+        pressed, held, not_pressed = await personal.released_calls(
+            session, project, item, spec, decided_by_request
+        )
     worst, _reasons = await action_policy(
-        session, project, proposed.effects, proposed.params or {}, by_transition=True
+        session,
+        project,
+        proposed.effects,
+        proposed.params or {},
+        by_transition=True,
+        pressed=pressed,
+        held=held,
     )
+    if not_pressed and worst == "approval":
+        said = proposed.justification
+        proposed.justification = f"{not_pressed}. {said}" if said else not_pressed
     if action.approval is None and worst == "allowed":
         # Started by the activity that proposed it, once the row is written (orchestrator).
         await approved_by_policy(session, project, proposed)
@@ -495,7 +551,7 @@ async def propose_for_transition(
                 session, item, decided_by_request, transition, proposed.id, files=files
             )
         if permit is not None:
-            await _released_by_decision(session, project, proposed, permit)
+            await _released_by_decision(session, project, proposed, permit, personal_app=bool(pressed))
         else:
             why = (
                 f"{NO_DECISION_BEFORE}, on this version of the file it carries"
@@ -508,7 +564,12 @@ async def propose_for_transition(
 
 
 async def _released_by_decision(
-    session: AsyncSession, project: Project, action: Action, permit: decision_permits.Permit
+    session: AsyncSession,
+    project: Project,
+    action: Action,
+    permit: decision_permits.Permit,
+    *,
+    personal_app: bool = False,
 ) -> None:
     """The person's decision on the step before releases the action: it is born approved in their name, with
     the event and the audit line of a person's approval. `permit` on the decision is what the call is judged
@@ -524,7 +585,11 @@ async def _released_by_decision(
             "reason": f"their decision on the step `{permit.step}`, right before this one",
             "at": permit.decided_at.isoformat(),
             "auth_age_seconds": None,
-            "permit": {"request_id": permit.request_id, "step": permit.step},
+            "permit": {
+                "request_id": permit.request_id,
+                "step": permit.step,
+                **({"personal": True} if personal_app else {}),
+            },
         }
     ]
     await record(

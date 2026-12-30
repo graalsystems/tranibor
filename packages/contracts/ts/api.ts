@@ -12742,8 +12742,8 @@ export type AppNeeds = {
 
 /** One thing an installation lacks before it is `ready`. */
 export type AppMissing = {
-  /** `setting`: a required one is empty; `connector`: absent or not connected; `connector_shared`: not reserved to this customer's project; `operation_waits`: an operation a person's decision should release waits for an approval; `sends_alone`: it runs with nobody deciding; `workflow`: absent or inactive; `group`: a role answers for nobody; `transcription`: no model chosen; `mail_sender`: no way to send codes; `person`: nobody invited */
-  code: "setting" | "connector" | "connector_shared" | "operation_waits" | "sends_alone" | "workflow" | "group" | "transcription" | "mail_sender" | "person";
+  /** `account_not_connected`: a personal app, whose person has not connected their account (ADR 0401); `setting`: a required one is empty; `connector`: absent or not connected; `connector_shared`: not reserved to this customer's project; `operation_waits`: an operation a person's decision should release waits for an approval; `sends_alone`: it runs with nobody deciding; `workflow`: absent or inactive; `group`: a role answers for nobody; `transcription`: no model chosen; `mail_sender`: no way to send codes; `person`: nobody invited */
+  code: "setting" | "connector" | "connector_shared" | "operation_waits" | "sends_alone" | "workflow" | "group" | "transcription" | "mail_sender" | "person" | "account_not_connected";
   /** an English sentence; a client has its own words by `code` */
   says: string;
   /** what is missing: a setting, a connector instance's exact name, a workflow, a role */
@@ -12754,6 +12754,39 @@ export type AppMissing = {
   server?: string | null;
   /** for `connector`: the `plugin:<plugin>/<profile>` its server must meet, when the app names a profile */
   profile?: string | null;
+  /** for `account_not_connected`: the console page that connects the account */
+  connect_url?: string;
+};
+
+export type AppPersonalInstall = {
+  plugin: string;
+  app: string;
+  slug: string;
+  language?: "en" | "fr";
+  time_zone?: string;
+  settings?: {
+    [key: string]: unknown;
+  };
+};
+
+export type AppPersonal = {
+  slug: string;
+  plugin: string;
+  app: string;
+  version: string;
+  status: AppInstallationStatus;
+  project: {
+    id: string;
+    slug: string;
+    name: string;
+  };
+  address: string;
+  language: string;
+  time_zone: string;
+  settings: {
+    [key: string]: unknown;
+  };
+  missing: Array<AppMissing>;
 };
 
 export type InstallableApp = {
@@ -12828,6 +12861,8 @@ export type AppInstallation = {
   held: number;
   /** the caller holds a role on this customer's project */
   may_open: boolean;
+  /** true: one person's own app (ADR 0401). Nobody else reads it, invites to it or takes a copy, and its `settings` are empty for anybody else */
+  personal?: boolean;
   usage?: AppUsage;
   /** the months before this one, the oldest first; in `getAppInstallation` only */
   usage_history?: Array<AppUsage>;
@@ -13314,6 +13349,7 @@ export interface Operations {
   getOrgUsage: { method: "GET"; path: "/orgs/{org}/usage"; body: never; response: UsageReport };
   getOutboundProxy: { method: "GET"; path: "/orgs/{org}/outbound-proxy"; body: never; response: OutboundProxyState };
   getOutpost: { method: "GET"; path: "/orgs/{org}/outposts/{slug}"; body: never; response: Outpost };
+  getPersonalApp: { method: "GET"; path: "/orgs/{org}/personal-apps/{app}"; body: never; response: AppPersonal };
   getPlatformCapacity: { method: "GET"; path: "/platform/capacity"; body: never; response: PlatformCapacity };
   getPlatformGitHubApp: { method: "GET"; path: "/platform/github-app"; body: never; response: GitHubAppRegistrationStatus };
   getPlatformIdentity: { method: "GET"; path: "/platform/identity"; body: never; response: PlatformIdentity };
@@ -13453,6 +13489,7 @@ export interface Operations {
   installAssistant: { method: "POST"; path: "/orgs/{org}/assistants"; body: AssistantInstall; response: Assistant };
   installCatalogueAgent: { method: "POST"; path: "/orgs/{org}/agent-catalogue/{slug}/install"; body: AgentCatalogueInstall; response: Agent };
   installMcpCatalogueEntry: { method: "POST"; path: "/orgs/{org}/mcp-catalogue/{entry_id}/install"; body: McpCatalogueInstall; response: OrgConnector };
+  installPersonalApp: { method: "POST"; path: "/orgs/{org}/personal-apps"; body: AppPersonalInstall; response: AppPersonal };
   installPlugin: { method: "POST"; path: "/orgs/{org}/plugins/install"; body: PluginInstall; response: InstalledPlugin };
   installSkillCatalogueEntry: { method: "POST"; path: "/orgs/{org}/skill-catalogue/{entry_id}/install"; body: SkillCatalogueInstall; response: Skill };
   inviteToApp: { method: "POST"; path: "/orgs/{org}/apps/{app}/invitations"; body: AppInvitationCreate; response: AppInvitationCreated };
