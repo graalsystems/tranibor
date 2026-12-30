@@ -2783,9 +2783,11 @@ a spend back leaves the line `unmeasured`).
   for a knowledge base's `embed`, `distill` or `ocr`, and behind a tier, only an enabled entry serves: a grant never makes a model a default, and a tier naming a model that is not enabled is
   refused. A grant passes no other bound: price, provider, usage, role and the data policy apply as before. A grant
   removed refuses the next run before any key. It does not stop a run that already has its key: one in the queue
-  or running goes on with the model to its end, and so does one that waits for a person's answer, once answered (the
-  key of a queued or resumed run is replaced without reading the grants again). To cut the model off at once, stop
-  those runs (*Stop a run*, or stop their work item): the key is revoked when the run ends.
+  or running goes on with the model to its end. To cut the model off at once, stop those runs (*Stop a run*, or stop
+  their work item): the key is revoked when the run ends. A run that waits for a person's answer is judged again when
+  the answer comes: if its model was closed meanwhile (grant removed, model disabled, or refused by the data
+  policy), the run does not go on, and the work item waits for a person with the reason; the answer is kept for the
+  replayed stage.
   In discussions: a discussion **about a project** also offers the models granted to that project, to a person who
   may start a run there; a discussion about everything or about a work item, and a person who only reads the
   project, get the enabled entries only. It is read again at every turn, the project's minimum data class counts
