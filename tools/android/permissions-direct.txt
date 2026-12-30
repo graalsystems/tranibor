@@ -1,0 +1,15 @@
+# What the `direct` build of the phone application asks for, as `aapt2 dump permissions` reads its APK.
+android.permission.ACCESS_NETWORK_STATE
+android.permission.CAMERA
+android.permission.FOREGROUND_SERVICE
+android.permission.INTERNET
+android.permission.MODIFY_AUDIO_SETTINGS
+android.permission.POST_NOTIFICATIONS
+android.permission.READ_CALL_LOG
+android.permission.READ_CONTACTS
+android.permission.RECEIVE_BOOT_COMPLETED
+android.permission.RECEIVE_SMS
+android.permission.RECORD_AUDIO
+android.permission.SEND_SMS
+android.permission.WAKE_LOCK
+systems.graal.tranibor.phone.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION

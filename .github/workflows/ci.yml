@@ -115,6 +115,7 @@ jobs:
             android:
               - 'apps/android/**'
               - 'packages/contracts/openapi.yaml'
+              - 'tools/android/**'
             # The desktop app (ADR 0243 section 6): its supervision logic and its tests, read against the status schema.
             desktop:
               - 'apps/desktop/**'
@@ -756,6 +757,15 @@ jobs:
             apps/android/app/build/outputs/apk/release/*.apk
             apps/android/phone/build/outputs/apk/store/release/*.apk
             apps/android/phone/build/outputs/apk/direct/release/*.apk
+          retention-days: 7
+      # The dry run of the release (S112-57): the same script, without a key, since a release runs on a tag only.
+      - name: the two files of the phone application, unsigned, with their digests and permissions
+        working-directory: .
+        run: tools/android/release.sh --version 0.0.0 --out dist/phone
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tranibor-phone
+          path: dist/phone/*
           retention-days: 7
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()

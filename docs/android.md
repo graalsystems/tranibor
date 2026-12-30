@@ -166,10 +166,12 @@ make android-ci            # Android lint, the unit suites, the unsigned release
 cd apps/android && ./gradlew testDebugUnitTest
 ```
 
+`tools/android/release.sh` makes the files a release gives for the application of apps ([app-phone.md](app-phone.md)).
 The Gradle wrapper is pinned by checksum; the dependencies are in `gradle/libs.versions.toml`. The CI job
 `android` runs the same three tasks on every change to the app or to `packages/contracts/openapi.yaml`, keeps
-the three APKs (`:app`, `:phone` store and direct) for seven days, and fails if the built `store` APK asks for
-a message or call permission.
+the three APKs (`:app`, `:phone` store and direct) for seven days, fails if the built `store` APK asks for
+a message or call permission, and then runs the release of the application of apps without a key (the
+`tranibor-phone` artifact).
 
 ## Sign a release
 
@@ -190,17 +192,15 @@ same key.
 keytool -genkeypair -v -keystore release.jks -alias tranibor -keyalg RSA -keysize 4096 -validity 9125
 ```
 
-Then build the release on a machine that holds the four variables and attach the APK to the release:
+The two builds of the application of apps are signed and attached by the release workflow, from repository
+secrets of the same four names ([app-phone.md](app-phone.md)). The application of this page (`:app`) is not:
+build it on a machine that holds the four variables and attach the APK to the release:
 
 ```sh
 export ANDROID_KEYSTORE_BASE64=$(base64 -w0 release.jks) ANDROID_KEYSTORE_PASSWORD=... ANDROID_KEY_ALIAS=tranibor ANDROID_KEY_PASSWORD=...
-(cd apps/android && ./gradlew assembleRelease -Ptranibor.versionName=1.2.3 -Ptranibor.versionCode=10203)
+(cd apps/android && ./gradlew :app:assembleRelease -Ptranibor.versionName=1.2.3 -Ptranibor.versionCode=10203)
 apksigner verify --print-certs apps/android/app/build/outputs/apk/release/app-release.apk
 ```
-
-The release workflow does not build the APK yet (it would put an Android build in front of the changelog
-job): the APK is built and attached by hand, as above, until the signing secrets are stored as repository
-secrets and a release job is added.
 
 ## What is not verified
 
