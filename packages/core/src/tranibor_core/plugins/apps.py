@@ -37,6 +37,7 @@ from ..dsl.parser import parse_workflow
 from ..dsl.validator import deployment_issues
 from ..errors import TraniborError, ValidationError
 from ..paths import PathOutsideError, inside
+from . import app_personal
 
 if TYPE_CHECKING:
     from . import Plugin
@@ -417,6 +418,18 @@ def template_workflows(plugin: Plugin, root: Path, template: str) -> dict[str, W
     return None
 
 
+def _template_defaults(plugin: Plugin, root: Path, template: str) -> Mapping[str, Any]:
+    """`defaults` of the plugin's template `template`; empty when it cannot be read (said elsewhere)."""
+    for folder in plugin.manifest["contents"].get("templates", []):
+        try:
+            manifest = read_app(root, f"{folder}/manifest.yaml")
+        except AppFileError:
+            continue
+        if isinstance(manifest, dict) and (manifest.get("metadata") or {}).get("name") == template:
+            return manifest.get("defaults") or {}
+    return {}
+
+
 def workflow_of(root: Path, folder: str, ref: str) -> Workflow:
     """The workflow `ref` of the template in `folder`, as a project made from it gets it; `AppFileError`."""
     where = f"{folder}/{ref.removeprefix('./')}"
@@ -511,15 +524,6 @@ def _names_read(value: Any, root: str) -> set[str] | None:
             named += 1
     whole = sum(1 for node in tree.find_all(nodes.Name) if node.name == root) > named
     return None if whole else found
-
-
-def _card_references(card: dict[str, Any]) -> set[str]:
-    found = {card[key] for key in ("amount", "date", "text", "phone", "email") if card.get(key)}
-    for key in ("title", "subtitle"):
-        found.update(_BRACES.findall(card.get(key, "")))
-    found.update(line["value"] for line in card.get("lines", []))
-    found.update(f"outputs.{name}" for name in card.get("documents", []))
-    return found
 
 
 # -- the meaning -----------------------------------------------------------------------------------------
@@ -906,6 +910,47 @@ class _Check:
             seen.add(need["name"])
             if ("server" in need) == ("profile" in need):
                 self.error(where, f"`{need['name']}` names a `server` or a `profile`, one of the two")
+            self.as_person(where, need)
+
+    def as_person(self, where: str, need: dict[str, Any]) -> None:
+        """What a need says of the account it is met with (ADR 0401)."""
+        if need.get("as") != "person":
+            for key in ("reads", "unshown"):
+                if key in need:
+                    self.error(f"{where}/{key}", f"`{key}` is for a need `as: person`")
+            return
+        writes = set(need.get("operations", []))
+        for operation in sorted(writes & set(need.get("reads", []))):
+            self.error(f"{where}/reads", f"`{operation}` is a write of `operations`: it is not a read")
+        for operation in need.get("unshown") or {}:
+            if operation not in writes:
+                self.error(f"{where}/unshown", f"`{operation}` is not in the `operations` of this need")
+
+    def one_person(self, root: Path) -> None:
+        """A personal app has one person, and nothing in it acts without them (ADR 0401)."""
+        if not app_personal.is_personal(self.doc):
+            return
+        if len(self.doc["roles"]) != 1:
+            self.error("roles", "an app with a need `as: person` has one person: declare one role")
+        if "phone" in self.doc:
+            self.error(
+                "phone",
+                "an app with a need `as: person` takes no `phone`: what a phone reports starts work "
+                "nobody pressed for",
+            )
+        defaults = _template_defaults(self.plugin, root, self.doc["template"])
+        for section in ("schedules", "triggers"):
+            if defaults.get(section):
+                self.error(
+                    "template",
+                    f"template `{self.doc['template']}` declares `defaults.{section}`: nobody is behind "
+                    "such a start, and an app with a need `as: person` reads nothing without its person",
+                )
+        if not any(b["type"] == "start" for s in self.doc["screens"] for b in s["blocks"]):
+            self.warn(
+                "screens",
+                "no `start` block: the person's account is read only in work they started from the app",
+            )
 
     def what_leaves(self) -> None:
         """What a workflow sends right after a person's decision (ADR 0391 point 7). The wall is checked
@@ -933,7 +978,9 @@ class _Check:
                         )
                     elif pair in operations:
                         called.add(pair)
-                        self.leaves(wf, transition, f"{pair[0]}/{pair[1]}", effect.with_)
+                        self.leaves(wf, transition, f"{pair[0]}/{pair[1]}", effect.with_, operations[pair])
+                        if operations[pair].get("as") == "person":
+                            self.all_shown(wf, transition, pair, operations[pair])
                     elif self.let_go_here(wf, transition):
                         self.warn(
                             "needs/connectors",
@@ -982,7 +1029,53 @@ class _Check:
                             "person's gesture sends is called by the workflow only. Take it from the agent",
                         )
 
-    def leaves(self, wf: Workflow, transition: Transition, what: str, arguments: dict[str, Any]) -> None:
+    def all_shown(
+        self, wf: Workflow, transition: Transition, pair: tuple[str, str], need: dict[str, Any]
+    ) -> None:
+        """What a person's press sends with their own account was all shown to them (ADR 0401)."""
+        assert transition.action is not None
+        where = f"workflows/{wf.metadata.name}/transitions/{transition.key}"
+        unshown = app_personal.unshown_of(need, pair[1])
+        people = {t.id for t in wf.transitions if t.to == transition.from_ and _is_human(wf, t)}
+        offered = [
+            (block, choice)
+            for screen in self.doc["screens"]
+            for block in screen["blocks"]
+            if block["type"] == "decisions"
+            and (block.get("source") or {}).get("workflow") == wf.metadata.name
+            for choice in block.get("choices", [])
+            if choice["transition"] in people
+        ]
+        for effect in transition.action.effects:
+            call = effect.model_dump(by_alias=True, exclude_none=True)
+            declared = call.get("with") or {}
+            if (declared.get("connector"), declared.get("operation")) != pair:
+                continue
+            shown, _hidden, problems = app_personal.read_call(
+                call,
+                transition.action.params,
+                unshown=unshown,
+                platform=app_personal.PLATFORM_ARGUMENTS,
+            )
+            for problem in problems:
+                self.error(where, f"`{pair[0]}/{pair[1]}` is sent with the person's account: {problem}")
+            for block, choice in offered:
+                for name in sorted(shown - app_personal.shown_fields(block, choice)):
+                    self.error(
+                        where,
+                        f"`{pair[0]}/{pair[1]}` sends `fields.{name}`, which the card of the choice "
+                        f"`{choice['id']}` neither shows nor edits: the person would send what they "
+                        "did not see",
+                    )
+
+    def leaves(
+        self,
+        wf: Workflow,
+        transition: Transition,
+        what: str,
+        arguments: dict[str, Any],
+        need: Mapping[str, Any] | None = None,
+    ) -> None:
         state = transition.from_
         where = f"workflows/{wf.metadata.name}/transitions/{transition.key}"
         people = [t for t in wf.transitions if t.to == state and _is_human(wf, t)]
@@ -1006,6 +1099,8 @@ class _Check:
                 f"{way}, `{transition.key}` is reached without a decision: the message waits for your "
                 f"approval. Send it back to `{back}` instead",
             )
+        if need is not None and need.get("as") == "person":
+            return  # `all_shown` refuses what this would warn of
         self.unseen(wf, transition, what, arguments, people, where)
 
     def other_ways(self, wf: Workflow, state: str) -> Iterator[str]:
@@ -1065,7 +1160,7 @@ class _Check:
                     for choice in block.get("choices", []):
                         if choice["transition"] != person.id:
                             continue
-                        refs = _card_references(block["card"])
+                        refs = app_personal.card_references(block["card"])
                         for entry in choice.get("edit", []):
                             refs |= {f"fields.{entry['field']}", entry.get("from", "")}
                         shown.append(refs)
@@ -1139,6 +1234,7 @@ def check(doc: Any, ref: str, plugin: Plugin, root: Path, problems: list[str]) -
         return []
     checking = _Check(doc, ref, plugin, workflows, problems)
     checking.connectors()
+    checking.one_person(root)
     checking.screens_and_blocks()
     checking.answered()
     checking.phone()
