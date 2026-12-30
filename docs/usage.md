@@ -988,6 +988,13 @@ not sent to a target the repository lacks (S59-04). The runner image carries `uv
 manages beside its own 3.12, so a project that develops with uv is checked as its CI checks it
 (`uv run pytest -q test/unit`, `uv run ruff check .`); no interpreter is downloaded during a run.
 
+**A step that changed no file runs them only when one of its guarantees reads them** (ADR 0400). A review,
+a triage or a plan that writes nothing leaves the three commands out, unless its transition carries
+`evidence_present`, `already_fixed_proven`, `coverage_delta_min`, or a fact gate that names `tests_passed`,
+`tests_run`, `tests_failed`, `lint` or `typecheck`. The journal then says `dod.commands_skipped`, `lint` and
+`typecheck` read `skipped`, and no test fact is measured. The project's `dod.facts` commands always run. A
+step that must measure the suite without writing (a tester) is held to `evidence_present`.
+
 **Git LFS files** stay pointers by default (#3254). A repository that keeps large files in Git LFS gets, in a
 run's workspace, the small text file git checks out in place of each one; the runner never runs git's
 filters, so it downloads none. The agent's task lists them under *Git LFS files*, saying their content is not

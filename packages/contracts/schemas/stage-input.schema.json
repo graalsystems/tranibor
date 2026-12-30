@@ -212,6 +212,11 @@
             }
           },
           "default": []
+        },
+        "checks_unread": {
+          "type": "boolean",
+          "default": false,
+          "description": "No guarantee of the step reads what the repository's commands measure (the tests, the lint, the type check): a step that changed no file does not run them (ADR 0400). Absent when false. A runner built before the field refuses a stage input that carries it."
         }
       }
     },
