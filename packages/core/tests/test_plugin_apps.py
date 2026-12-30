@@ -19,7 +19,7 @@ from typing import Any
 
 import pytest
 import yaml
-from tranibor_core.plugins import Plugin, PluginError, load_directory, pack
+from tranibor_core.plugins import Plugin, PluginError, app_cards, load_directory, pack
 from tranibor_core.plugins.apps import AppFileError, read_page
 
 FIXTURES = Path(__file__).resolve().parents[3] / "tests" / "fixtures" / "plugins"
@@ -189,6 +189,34 @@ REFUSALS: dict[str, tuple[Callable[[dict[str, Any]], object], tuple[str, ...]]] 
     "value of an edit": (
         lambda d: block(d, "reminders/to-send")["choices"][0]["edit"][0].update({"from": "outputs.nope"}),
         ("choices/send/edit/message", "`outputs.nope`"),
+    ),
+    "a value of the words a message starts from": (
+        lambda d: block(d, "reminders/to-send")["choices"][0]["edit"][0].update(write="Hello {fields.nope}"),
+        ("choices/send/edit/message", "`nope`"),
+    ),
+    "two braces in the words a message starts from": (
+        lambda d: block(d, "reminders/to-send")["choices"][0]["edit"][0].update(
+            write="Hello {{ fields.client }}"
+        ),
+        ("choices/send/edit/message", "one brace"),
+    ),
+    "a value and words for one field": (
+        lambda d: block(d, "reminders/to-send")["choices"][0]["edit"][0].update(
+            {"from": "fields.client", "write": "Hello"}
+        ),
+        ("choices/send/edit/message", "keep one"),
+    ),
+    "words nobody would read": (
+        lambda d: (
+            block(d, "reminders/to-send")["choices"][0]["edit"][0].pop("from", None),
+            block(d, "reminders/to-send")["choices"][0]["edit"][0].update(write="Hello {fields.client}"),
+            block(d, "reminders/to-send").update(all_at_once=True),
+        ),
+        ("choices/send/edit/message", "`all_at_once`"),
+    ),
+    "a title without its braces": (
+        lambda d: block(d, "today/requests")["card"].update(subtitle="fields.name"),
+        ("card/subtitle", "write `{fields.name}`"),
     ),
     "condition without its value": (
         lambda d: block(d, "today/requests")["source"].update(
@@ -770,3 +798,25 @@ def test_a_base_of_each_project_is_named_by_its_agents_without_a_warning(desk: P
     )
     edit(desk, "plugin.yaml", lambda d: d["contents"].update(agents=["agents/quoter.yaml"]))
     assert not [w for w in load_directory(desk).warnings if "price-list" in w]
+
+
+# -- the words a message starts from --------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("default", ["Hello {{ fields.client }}", "Hello {fields.client}", "{settings.name}"])
+def test_a_default_that_would_be_sent_with_its_braces_is_refused(desk: Path, default: str) -> None:
+    def change(doc: dict[str, Any]) -> None:
+        transition(doc, "t-approve")["task"]["form"]["properties"]["message"].update(default=default)
+
+    workflow(desk, "reminder", change)
+    refused(desk, "the `default` of `message` is not filled", "write:")
+
+
+def test_a_letter_is_filled_with_what_the_work_item_holds() -> None:
+    item = {"fields": {"name": "Ada\nLovelace\u202e", "day": "2027-01-03", "odd": "2027-99-99", "n": 480.0}}
+    words = "Hello {fields.name},\n\nSee you on {fields.day}.{fields.none} {fields.n} {outputs.note} {other}"
+    said = app_cards.letter(words, item, {"note": "{fields.n}"}, "en")
+    assert said == "Hello Ada Lovelace,\n\nSee you on 3 January 2027. 480 {fields.n} {other}"
+    assert app_cards.letter("{fields.day}", item, {}, "fr") == "03/01/2027"
+    assert app_cards.letter("{fields.day}", item, {}, "de") == "2027-01-03"
+    assert app_cards.letter("{fields.odd}", item, {}, "en") == "2027-99-99"

@@ -184,8 +184,17 @@ def example_of(app: dict[str, Any], workflows: dict[str, Workflow]) -> dict[str,
         photos = any((b.get("card") or {}).get("photos") for b in mine)
         inputs = (workflow.metadata.inputs or {}).get("properties") or {}
         for state in dict.fromkeys(states):
+            # Left empty, so that the preview shows the words the app starts them from.
+            to_write = {
+                edit["field"]
+                for b in mine
+                if state in (b["source"].get("states") or [workflow.initial_state])
+                for choice in b.get("choices") or []
+                for edit in choice.get("edit") or []
+                if "write" in edit
+            }
             for number in (1, 2):
-                fields = {f: _sample(f, spec, number) for f, spec in inputs.items()}
+                fields = {f: _sample(f, spec, number) for f, spec in inputs.items() if f not in to_write}
                 item: dict[str, Any] = {"workflow": name, "state": state, "fields": fields}
                 outputs = {n: f"Example {n} {number}" for n in read if n not in documents}
                 files = {n: typed.get(n, "pdf") for n in read if n in documents}

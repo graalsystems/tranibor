@@ -81,6 +81,8 @@ _REFERENCE = re.compile(
     r"|item\.(key|title|state|created_at|updated_at|closed_at))"
 )
 _BRACES = re.compile(r"\{([^{}]*)\}")
+#: A value named where words are shown as they are written: the braces are missing, or are not read there.
+_IN_WORDS = re.compile(r"\{\{|\{(fields|outputs|item|settings)\.")
 
 
 class AppFileError(TraniborError):
@@ -666,8 +668,26 @@ class _Check:
         if block["type"] == "decisions":
             self.choices(where, screen, block, wf)
 
+    def braces(self, where: str, text: str) -> None:
+        if _REFERENCE.fullmatch(text.strip()):
+            self.error(where, f"`{text}` would be shown as these very words: write `{{{text.strip()}}}`")
+
+    def defaults(self, where: str, properties: Mapping[str, Any], names: Iterable[str]) -> None:
+        """A `default` is given to the person, then sent, as it is written."""
+        for name in names:
+            declared = properties.get(name)
+            default = declared.get("default") if isinstance(declared, dict) else None
+            if isinstance(default, str) and _IN_WORDS.search(default):
+                self.error(
+                    where,
+                    f"the `default` of `{name}` is not filled: its braces would be shown and sent as they "
+                    "are. In a choice, write the text with `edit: [{ field: "
+                    f'{name}, write: "Hello {{fields.x}}" }}]`',
+                )
+
     def card(self, where: str, wf: Workflow, card: dict[str, Any]) -> None:
         for key in ("title", "subtitle"):
+            self.braces(f"{where}/{key}", card.get(key, ""))
             for reference in _BRACES.findall(card.get(key, "")):
                 self.value(f"{where}/{key}", wf, reference)
         for key in ("amount", "date", "text", "phone", "email"):
@@ -697,8 +717,24 @@ class _Check:
             seen.add(choice["id"])
             edited = [e["field"] for e in choice.get("edit", [])]
             for entry in choice.get("edit", []):
+                spot = f"{at}/edit/{entry['field']}"
                 if "from" in entry:
-                    self.value(f"{at}/edit/{entry['field']}", wf, entry["from"])
+                    self.value(spot, wf, entry["from"])
+                if "write" not in entry:
+                    continue
+                if "from" in entry:
+                    self.error(spot, "`from` and `write` both fill it: keep one")
+                if "{{" in entry["write"]:
+                    self.error(spot, "one brace on each side in `write`: `{fields.x}`")
+                    continue
+                for reference in _BRACES.findall(entry["write"]):
+                    self.value(spot, wf, reference)
+                if block.get("all_at_once") and choice is block["choices"][0]:
+                    self.error(
+                        spot,
+                        "`all_at_once` takes this choice without opening each form: nobody would have read "
+                        "what `write` says. Take one of the two out",
+                    )
             name = choice["transition"]
             transition = by_id.get(name)
             if transition is None:
@@ -731,6 +767,7 @@ class _Check:
         task = transition.task
         form = task.form if task is not None else {}
         properties = form.get("properties") or {}
+        self.defaults(where, properties, properties)
         for name in edited:
             if name not in properties:
                 self.error(
@@ -803,6 +840,8 @@ class _Check:
                     "can never be sent",
                 )
         entered = {*fields, *([start["dictate"]] if "dictate" in start else [])}
+        self.defaults(f"{where}/fields", (wf.metadata.inputs or {}).get("properties") or {}, sorted(entered))
+        self.braces(f"{where}/title", start.get("title", ""))
         for reference in _BRACES.findall(start.get("title", "")):
             if not (reference.startswith("fields.") and reference[7:] in entered):
                 self.error(

@@ -22,8 +22,9 @@ tranibor app preview desk     # opens it in your browser; save a file and it rel
 ```
 
 A file the platform would refuse is shown with its file and line. A decision moves the example work item in
-memory only. `--role`, `--language fr` and `--width 360` change the view. The preview does not show
-conversations.
+memory only. `--role`, `--language fr` and `--width 360` change the view, `--no-open` leaves the browser alone. The
+preview does not show conversations. Its example data fills every field but those of `write`; real work often
+leaves some empty.
 
 ## The words
 
@@ -33,6 +34,8 @@ conversations.
 | **work item** | one such piece of work: a request, a reminder |
 | **template** | the workflows and the settings a customer's project is made from |
 | **screen, block** | a tab of the app, and what is on it, from top to bottom |
+| **effect** | what the platform does outside itself at a step, once: send a mail, a text message |
+| **connector** | an account at an outside service (a mailbox), kept by the platform for one customer |
 
 A screen changes nothing by itself. A person can do **three things**: take a decision a workflow waits for,
 start a workflow, or talk to an assistant of the plugin. Anything else is a workflow to write.
@@ -134,7 +137,8 @@ marks a state that waits for a person, `terminal: true` an end. `metadata.inputs
 work item: a card, a filter and a form can name only a declared field. More in [usage](usage.md).
 
 The reminder below also sends. Its `t-send` is a person's: its `task.form` is what they may correct, and it
-leads to a state where the platform (`by: platform`) acts.
+leads to a state where the platform (`by: platform`) acts. `on_fail` says where the work goes when that fails:
+here back to the person at once, never a second try by itself.
 
 ```yaml
 # file: templates/desk/workflows/reminder.yaml
@@ -275,7 +279,10 @@ screens:
             label: Send
             transition: t-send
             tone: primary
-            edit: [{ field: email }, { field: message }]
+            edit:
+              - { field: email }
+              - field: message
+                write: "Hello {fields.client}, your invoice of {fields.due_on} is still open."
             done: On its way
           - { id: drop, label: Not this time, transition: t-drop }
   - id: ask
@@ -303,18 +310,27 @@ nothing). No other key is accepted than these and the ones of its type.
 
 - **`source`** says which work items: `workflow`, then any of `states`, `open` (not ended), `since_days`,
   `where` (at most 4 conditions, all met; `is` is `set`, `unset`, `equals`, `past`, `today` or `coming`, the last
-  three against the customer's day) and `sort: { by, descending }`.
+  three against the customer's day: `past` and `coming` leave today out) and `sort: { by, descending }`.
 - **A reference** is `fields.x`, `outputs.x` (something a step of the workflow writes) or `item.key`, `title`,
-  `state`, `created_at`, `updated_at`, `closed_at`. It is never an expression. In a title, write it in braces:
-  `"Request from {fields.name}"`.
+  `state`, `created_at`, `updated_at`, `closed_at`. It is never an expression. **Inside a sentence**, that is in a
+  `title`, a `subtitle` or `write`, put it in braces: `"Request from {fields.name}"`. **Alone** (`text`, `date`,
+  `amount`, `from`), write it bare: `fields.name`.
+- **`value`** of a total: `{ count: true }`, or `{ count: false, sum: fields.amount, format: money }`.
 - **A card** shows `title` and, if you say so, `subtitle`, `amount`, `date`, `text`, `phone`, `email`, `lines`
   (label, value, format), `documents` (files the workflow wrote), `photos` and `badges` (a word and a tone for
-  a state). Nothing else of the work item reaches the phone.
+  a state). Nothing else of the work item reaches the phone. A card with nothing to press says that it is being
+  handled, done or stopped; to show the name of a state, give it a badge.
 - **A choice** is `id`, `label`, `transition` (a person's transition that leaves a state the block shows) and,
   if you want, `tone` (`primary`, `quiet`, `danger`), `confirm`, `done` and `edit`: the fields of the task's form
-  the person may change, with `from` to fill one the work item does not hold yet. A field the form requires
-  must be in `edit`, or have a `default` in the form. Four choices at most.
-  `all_at_once: true` offers the first one for every card shown, after one confirmation that lists them.
+  the person may change. A field the form requires must be in `edit`, or have a `default` in the form. Four
+  choices at most.
+- **A message already written.** The person finds in the form what the work item holds in the field of that
+  name; when it holds nothing, what `edit` says, one of the two: `from: outputs.draft`, what an agent of the
+  workflow wrote, or `write: "Hello {fields.name}, …"`, your own words, with no model and no cost. In `write` a
+  day is written out, a missing value leaves a gap, and `texts` translates the whole sentence. A `default` in the
+  workflow's form is given as it is, so it takes no braces. `format: multiline` on a field of the form always
+  draws it on several lines; a long text gets them by itself.
+- `all_at_once: true` offers the first one for every card shown, after one confirmation that lists them.
 - **`start`** takes `workflow`, `label`, `title`, `fields` (the workflow's inputs to ask for; every required
   one must be there), `dictate` (the field the microphone fills), `photos` (up to 10; the workflow must take
   files: `metadata.attachments: { accept: [jpeg, png], max: 10 }`) and `done`.
@@ -336,19 +352,20 @@ platform acts. Their press is the approval, once, for what they saw. For it to w
 
 1. list the connector and the operation under `needs.connectors[].operations`;
 2. no agent of the plugin has that operation among its tools;
-3. show on the card what the message will hold.
+3. show the person what the message will hold: on the card, or in the form of the choice.
 
 By any other way into that state (a retry, a timeout, an agent, a workflow somebody changed), the message
 waits for your approval in the console, and the customer believes it left. `validate` refuses or warns of the
 drawings it can tell; **read its warnings**, then do
 [the check before the first real message](app-customer.md#before-the-first-real-message) for each customer.
-The `mailbox` connector of the example comes from the `mailbox` plugin, which must be installed first; a text
-message from the person's own phone is the effect `phone.message`
-([how it behaves](plugins.md#apps)).
+The `mailbox` connector of the example comes from the `mailbox` plugin of the agents repository. `validate` and
+`preview` do not look for it; an organisation installs it before your app. A text message from the person's own
+phone is the effect `phone.message` ([how it behaves](plugins.md#apps)).
 
 ### A conversation
 
-The `ask` screen needs an assistant of the plugin, and the assistant an agent that runs as a `prompt` agent.
+The `ask` screen needs an assistant of the plugin, and the assistant an agent that runs as a `prompt` agent:
+a model and its instructions, with no machine of its own.
 
 ```yaml
 # file: agents/helper.yaml
@@ -362,7 +379,7 @@ agent:
   description: Answers questions about what waits and what was done.
   spec:
     runtime: { kind: prompt }
-    model: profile:standard
+    model: profile:standard      # the platform's choice for everyday work; a customer's organisation decides which
     instructions: |
       Answer the question from the cards and documents you can read. Say so when you do not know.
 ```
@@ -375,9 +392,9 @@ metadata: { name: helper, display_name: Helper, description: Questions about you
 agent: helper
 ```
 
-In an app, whatever the agent is granted, the assistant only reads this customer's knowledge bases and reserved
-connectors, shows cards the person's role may open, and searches the web only if the agent names it. It sends
-nothing, starts nothing and decides nothing.
+In an app, whatever the agent is granted, the assistant only reads this customer's knowledge bases and
+the connectors made for them, shows cards the person's role may open, and searches the web only if the agent
+names it. It sends nothing, starts nothing and decides nothing.
 
 ## The phone, notifications, another language
 
@@ -396,11 +413,13 @@ phone:                     # what the phone application may report or send, once
 notifications:
   summary_at: "07:30"      # one message a day when something waits, instead of one per decision
 texts:
-  fr:                      # your own words, keyed by the text as written above
+  fr:                      # keyed by the text as written: headings, buttons, `write`, badges, a form's titles
     Today: Aujourd'hui
     Reminders: Relances
     Send: Envoyer
 ```
+
+A card's own `title` and `subtitle` are not translated: they hold what the work item says.
 
 `needs: { features: [transcription] }` makes a customer's check list say when no dictation model is chosen.
 `when_open: append` (the default) adds a second message from the same number to the work item still open. An

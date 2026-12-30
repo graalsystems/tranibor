@@ -338,12 +338,14 @@ export type AppChoice = {
   transition: string;
   /** how much the button stands out */
   tone?: "primary" | "quiet" | "danger";
-  /** the task's form fields the person may change before they press; `from` fills one the work item does not hold yet */
+  /** the task's form fields the person may change before they press; `from` or `write` fills one the work item does not hold yet */
   edit?: Array<{
     /** a field of the task's form */
     field: string;
     /** where its value comes from when the work item holds none */
     from?: AppRef;
+    /** the words it starts from when the work item holds none, with values in braces: `Hello {fields.name}`; translated by `texts`; not with `from` */
+    write?: string;
   }>;
   /** asked before it is taken; always asked when a custom page draws the screen */
   confirm?: AppLabel;

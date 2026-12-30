@@ -329,6 +329,7 @@ class World:
                 item.facts,
                 values,
                 words=self.words,
+                language=self.language,
                 request_payload=asked[1],
                 takeable=asked[2],
             )
