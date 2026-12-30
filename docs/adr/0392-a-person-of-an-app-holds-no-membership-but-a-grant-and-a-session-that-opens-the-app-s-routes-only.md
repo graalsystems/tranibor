@@ -1,6 +1,6 @@
 # 0392 — A person of an app holds no membership, but a grant and a session that opens the app's routes only
 
-- **Status**: proposed, 2026-12-28 (stream S112)
+- **Status**: accepted, 2026-12-30 (stream S112)
 - **Concerns**: `app_grants`, `app_invitations`, `user_sessions.kind = app`, the cookie `tranibor_app`,
   `deps.APP_OPERATIONS`, `services/human_decisions.py`, the content host's app pages; builds on
   [ADR 0154](0154-the-terminal-is-a-surface-of-the-platform.md) §6 and §7 and

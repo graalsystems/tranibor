@@ -13,6 +13,9 @@ it through a workflow you declare, and every step is bounded, evidenced and audi
 | [Agents written in code](code-agents.md) | The Python SDK, the image, the registry entry, conformance, two examples |
 | [Prompt, voice and hosted agents](hosted-agents.md) | Foundry's three agent kinds: what a version may say, what runs today (the contract only) |
 | [Writing a plugin](plugins.md) | The plugin format (ADR 0093): layout, what `tranibor plugin validate` checks, pack and index |
+| [Apps: your first one](apps.md) | What a partner ships to a customer: a whole example, each block in YAML, a page of your own, what an app cannot do |
+| [Apps: a customer](app-customer.md) | From the organisation to the departure, the check before the first real message, data protection, the limits |
+| [The phone application of the apps](app-phone.md) | What leaves a phone and what does not, iPhone, texts for the customer, how it is released |
 | [Plugins, extensions and editions](site/build/plugins-and-trades.md) | One unit per trade, the plugin; its content and its extension; extension seams; editions; what leaves the core before 1.0 (ADR 0181) |
 | [A trade end to end](site/build/a-trade-end-to-end.md) | The purchasing journey of the local install, three offers to an attested award, each guarantee where it acts, the cost, the three limits (ADR 0202) |
 | [Load testing](load-testing.md) | A first load test of one node in fakes mode: the knee, what broke first, and what it does not prove (no high availability, no real model) |

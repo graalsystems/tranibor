@@ -252,6 +252,7 @@ profile or a provider of your own: [Write a generic MCP server](generic-mcp-serv
 
 - Write a profile, or a provider's server for one: [Write a generic MCP server](generic-mcp-servers.md).
 - A plugin can also ship a conversational assistant: [Ship an assistant in a plugin](assistants.md).
+- A plugin can ship an app for the people of a customer: [your first app](../../apps.md).
 - What a plugin is beside the core, an extension and an edition, and what each trade ships:
   [Plugins, extensions and editions](plugins-and-trades.md).
 - The full plugin format, servers and trust:

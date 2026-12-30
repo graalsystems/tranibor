@@ -1017,6 +1017,11 @@ row-level policy.
 
 ### Apps
 
+Start with [your first app](apps.md): a whole example, block by block. Then
+[a customer, from the first day to the last](app-customer.md). This section is the reference: what is refused,
+what leaves, what a page may do. One thing to check in a plugin written before apps: `tranibor plugin
+validate` refuses a YAML key with nothing after it, which is what an unquoted comma inside `{ }` makes.
+
 An app (`contents.apps`, `app.schema.json`, [ADR 0391](adr/0391-an-app-is-the-screens-a-partner-ships-for-people-who-never-open-the-console.md))
 is the screens of people who never open the console. It names a template of the plugin, and its blocks name
 that template's workflows, their states, fields, outputs and transitions. Its icon and its pages are paths from

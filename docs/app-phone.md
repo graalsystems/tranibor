@@ -1,7 +1,69 @@
-# Releasing the phone application of the apps
+# The phone application of the apps
 
-`:phone` (`apps/android/phone`, [ADR 0394](adr/0394-a-phone-reports-and-sends-for-an-app-and-decides-nothing.md)) is
-released with the platform. What it does is in [android.md](android.md#the-application-of-the-people-of-apps).
+An [app](apps.md) works in the browser of any phone, and can be put on the home screen. On Android an application
+(`apps/android/phone`, [ADR 0394](adr/0394-a-phone-reports-and-sends-for-an-app-and-decides-nothing.md)) adds text
+messages, missed calls, sending from the person's number, notifications and the opening of invitation links.
+How it works is in [android.md](android.md#the-application-of-the-people-of-apps); this page says what to tell a
+customer, then how it is released.
+
+## What leaves the phone, and what does not
+
+Only the build installed from a file (`direct`) reads or sends messages and calls. Nothing is read before the
+person allows it on their phone, per app and per kind, and only what arrives afterwards leaves.
+
+| Leaves, once allowed | Stays |
+|:--|:--|
+| a text message from a telephone number: number, time, text, contact's name if contacts are allowed | messages from short numbers and names (banks, deliveries) |
+| a missed call: number, time, name | messages that look like they hold a one-time code |
+| what became of a message the person approved | numbers on the person's *Never send* list, hidden numbers |
+| the phone's model, the application's version, what is switched on | the contacts, the list itself, chat (RCS) messages |
+
+**Personal messages are not told apart from business ones**: a friend's text leaves like a customer's unless
+their number is on *Never send*. The code filter is a rule of thumb that misses some
+([android.md](android.md#messages-and-missed-calls-direct-build)). With two apps allowed on one phone, each
+receives everything.
+
+## iPhone
+
+The same app opens in Safari and goes on the home screen (**Share**, **Add to Home Screen**). Screens, forms,
+dictation and decisions are there. **No application exists for an iPhone, and no message or call is read or
+sent**, so a choice that sends by the phone is refused there. For incoming messages, give the business a second
+number at an operator that posts them to a [trigger](starting-a-workflow-from-outside.md), or let the person
+add a screenshot through a form that takes photos. Say this before you sell it.
+
+## WhatsApp
+
+A personal WhatsApp account is not read, by this application or otherwise, and no button of an app writes to it.
+
+## Texts to give the customer
+
+Adapt them; they describe what the software does and are not legal advice.
+
+**Installing**
+
+> Open the link we sent you and press "Download the application". Open the file. If your phone asks, allow your
+> browser to install applications. If a permission is refused later: Settings, Apps, this application, the menu
+> at the top right, "Allow restricted settings".
+
+**Before turning messages on**
+
+> If you allow it, the text messages you receive and your missed calls are copied to the business tool run by
+> your provider, with the number, the time and the text. Messages from short numbers, and messages that look
+> like a one-time code, stay on your phone, but the sorting can make mistakes. Personal messages are copied too:
+> add those numbers to "Never send". You can turn this off at any time.
+
+**Before turning sending on**
+
+> Messages you approve in the app leave from your phone, with your number, at your operator's price. They leave
+> only after you press the button.
+
+**To the people who write or call** (to put where your customer informs theirs)
+
+> Messages and calls to this number are recorded in the tool we use to answer them. Ask us to see or erase yours.
+
+## Releasing it
+
+`:phone` is released with the platform.
 
 ## What a release gives
 
