@@ -43,6 +43,19 @@ class ActionLine(Dto):
     #: The value as a phrase, when the server wrote it ("You", "A ticket is created in …"); `None` when the
     #: value is the person's or the model's own words.
     value_phrase: Phrase | None = None
+    #: The label and the value in other languages (`{"fr": "…"}`), as the source of a two-step write gave them
+    #: on its card (S63-186); the console picks the person's language, else `label` and `value`.
+    label_i18n: dict[str, str] = Field(default_factory=dict, exclude_if=lambda value: not value)
+    value_i18n: dict[str, str] = Field(default_factory=dict, exclude_if=lambda value: not value)
+
+
+class ActionGroup(Dto):
+    """Things a write does the same to, listed under what it does to them (S63-186): "Client → Archived" and
+    the companies it is true of."""
+
+    title: str
+    title_i18n: dict[str, str] = Field(default_factory=dict, exclude_if=lambda value: not value)
+    items: list[str]
 
 
 class ActionFormField(Dto):
@@ -140,6 +153,10 @@ class ActionPreview(Dto):
     recipe: RecipeView | None = None
     #: The proposal this one replaced, still undecided when this one was proposed (S63-153).
     replaces: ReplacedProposal | None = None
+    #: The card the source of a two-step write made (S63-186): `lines` are then its own, `groups` what the
+    #: write does to a list, and `details` the operation and the arguments it is sent with.
+    groups: list[ActionGroup] = Field(default_factory=list, exclude_if=lambda value: not value)
+    details: list[ActionLine] = Field(default_factory=list, exclude_if=lambda value: not value)
 
 
 class ActionReceipt(Dto):
