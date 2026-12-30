@@ -19,6 +19,7 @@ organisation administrator's override. Anything else is not found.
 from __future__ import annotations
 
 import json
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -76,22 +77,31 @@ async def may_answer(
     return verdict
 
 
-async def own_requests(
-    session: AsyncSession,
+@dataclass(frozen=True, slots=True)
+class WaitingName:
+    """What a waiting request is called. NOT CHECKED: it is matched against what a person typed, and only
+    what `own_requests` then gives back for its id may be shown, counted or hinted at."""
+
+    request_id: str
+    project_id: str
+    key: str
+    title: str
+    item_title: str
+
+
+def _waiting(
     principal: Principal,
-    *,
+    *columns: Any,
     work_item_id: str | None = None,
     org_id: str | None = None,
     org_slug: str | None = None,
     project_slug: str | None = None,
-    limit: int = 50,
-) -> list[OwnRequest]:
-    """The waiting requests the person may answer themselves, oldest first."""
+) -> Any:
+    """`columns` of the requests that wait in the person's organisations, oldest first."""
     orgs = sorted(set(principal.org_roles) | {key.split("/", 1)[0] for key in principal.project_roles})
-    if not orgs:
-        return []
     query = (
-        select(HumanRequest, WorkItem, Project, Organization.slug)
+        select(*columns)
+        .select_from(HumanRequest)
         .join(WorkItem, HumanRequest.work_item_id == WorkItem.id)
         .join(Project, HumanRequest.project_id == Project.id)
         .join(Organization, Project.org_id == Organization.id)
@@ -106,6 +116,63 @@ async def own_requests(
         query = query.where(Organization.slug == org_slug)
     if project_slug is not None:
         query = query.where(Project.slug == project_slug)
+    return query
+
+
+async def waiting_names(
+    session: AsyncSession,
+    principal: Principal,
+    *,
+    work_item_id: str | None = None,
+    org_id: str | None = None,
+    project_slug: str | None = None,
+) -> list[WaitingName]:
+    """The names of the waiting requests, oldest first, without their payloads nor their work items' content:
+    a long backlog is searched whole for the price of its names."""
+    query = _waiting(
+        principal,
+        HumanRequest.id,
+        HumanRequest.project_id,
+        WorkItem.tracker_key,
+        HumanRequest.payload["title"].as_string(),
+        WorkItem.title,
+        work_item_id=work_item_id,
+        org_id=org_id,
+        project_slug=project_slug,
+    )
+    return [
+        WaitingName(request_id, project_id, key, title or item_title, item_title)
+        for request_id, project_id, key, title, item_title in (await session.execute(query)).all()
+    ]
+
+
+async def own_requests(
+    session: AsyncSession,
+    principal: Principal,
+    *,
+    work_item_id: str | None = None,
+    org_id: str | None = None,
+    org_slug: str | None = None,
+    project_slug: str | None = None,
+    request_ids: Sequence[str] | None = None,
+    limit: int = 50,
+) -> list[OwnRequest]:
+    """The waiting requests the person may answer themselves, oldest first; `request_ids`: among these."""
+    if not (principal.org_roles or principal.project_roles):
+        return []
+    query = _waiting(
+        principal,
+        HumanRequest,
+        WorkItem,
+        Project,
+        Organization.slug,
+        work_item_id=work_item_id,
+        org_id=org_id,
+        org_slug=org_slug,
+        project_slug=project_slug,
+    )
+    if request_ids is not None:
+        query = query.where(HumanRequest.id.in_(request_ids))
     rows = [
         OwnRequest(row, item, project, org)
         for row, item, project, org in (await session.execute(query)).all()
