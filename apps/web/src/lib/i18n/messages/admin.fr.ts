@@ -2164,6 +2164,9 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.spaces.memory": "Les assistants gardent une mémoire", // lang: fr-ok
   "admin.spaces.runner": "Le poste d'un membre peut servir ses exécutions", // lang: fr-ok
   "admin.spaces.lent": "L'abonnement IA prêté par un membre peut servir son espace", // lang: fr-ok
+  "admin.spaces.searchReuse": "La recherche web peut passer par un moteur qui peut réutiliser ce que les personnes cherchent", // lang: fr-ok
+  "admin.spaces.searchReuseHint":
+    "Pour l'espace de chaque membre, discussions avec un assistant comprises. Un tel moteur utilise les requêtes pour entraîner, classer ou indexer, ou ne dit pas s'il le fait. Il n'est interrogé que si le plafond de politique de l'organisation accepte lui aussi la réutilisation des requêtes. Décoché : un tel moteur n'est jamais interrogé depuis un espace.", // lang: fr-ok
   "admin.spaces.runRetention": "Conserver les exécutions terminées (jours)", // lang: fr-ok
   "admin.spaces.discussionRetention": "Conserver les discussions (jours)", // lang: fr-ok
   "admin.spaces.discussionRetentionHint": "Vide : le réglage de l'installation.", // lang: fr-ok

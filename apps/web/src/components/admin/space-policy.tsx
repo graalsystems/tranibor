@@ -23,8 +23,9 @@ const PROBLEMS: Record<SpacePolicyFormError["problem"], MessageKey> = {
 
 /**
  * The organisation's policy of its members' spaces (ADR 0348 §6): who may spend in their space, the monthly cap per
- * person and the cap of one run, the network, memory, a personal runner, a lent subscription, and how long runs,
- * discussions and a frozen space are kept. Each space's own policy is derived from it when it is saved.
+ * person and the cap of one run, the network, memory, a personal runner, a lent subscription, a search engine that
+ * may reuse queries (ADR 0386), and how long runs, discussions and a frozen space are kept. Each space's own policy is
+ * derived from it when it is saved.
  */
 export function SpacePolicyCard({ org, canEdit }: { org: string; canEdit: boolean }) {
   const { t } = useMessages();
@@ -83,11 +84,23 @@ function PolicyForm({ org, policy }: { org: string; policy: SpacePolicy }) {
     }
   }
 
-  const toggle = (key: "memory" | "runner" | "lent", label: MessageKey) => (
-    <label className="flex items-center gap-2 text-sm">
-      <input type="checkbox" checked={form[key]} onChange={(event) => set(key, event.target.checked)} />
-      {t(label)}
-    </label>
+  const toggle = (key: "memory" | "runner" | "lent" | "searchReuse", label: MessageKey, hint?: MessageKey) => (
+    <div>
+      <label className="flex items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          checked={form[key]}
+          onChange={(event) => set(key, event.target.checked)}
+          aria-describedby={hint ? `space-policy-${key}-hint` : undefined}
+        />
+        {t(label)}
+      </label>
+      {hint && (
+        <p id={`space-policy-${key}-hint`} className="ml-6 text-xs text-ink-muted">
+          {t(hint)}
+        </p>
+      )}
+    </div>
   );
 
   return (
@@ -124,6 +137,7 @@ function PolicyForm({ org, policy }: { org: string; policy: SpacePolicy }) {
         {toggle("memory", "admin.spaces.memory")}
         {toggle("runner", "admin.spaces.runner")}
         {toggle("lent", "admin.spaces.lent")}
+        {toggle("searchReuse", "admin.spaces.searchReuse", "admin.spaces.searchReuseHint")}
       </fieldset>
       <Field label={t("admin.spaces.runRetention")} error={problem("runRetention")}>
         {(props) => (

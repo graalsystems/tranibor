@@ -23084,6 +23084,13 @@
     "server_default": null
    },
    {
+    "name": "search_query_reuse_allowed",
+    "type": "Boolean()",
+    "nullable": false,
+    "default": "False",
+    "server_default": "<sqlalchemy.sql.elements.False_ object>"
+   },
+   {
     "name": "run_retention_days",
     "type": "Integer()",
     "nullable": false,

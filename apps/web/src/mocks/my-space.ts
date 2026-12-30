@@ -19,6 +19,7 @@ let policy: SpacePolicy = {
   memory_enabled: true,
   personal_runner_allowed: true,
   lent_subscription_allowed: true,
+  search_query_reuse_allowed: false,
   run_retention_days: 90,
   discussion_retention_days: null,
   frozen_retention_days: 30,

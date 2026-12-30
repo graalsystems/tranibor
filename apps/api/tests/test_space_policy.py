@@ -3,6 +3,9 @@
 Each guard has its test:
 - the policy is the organisation's administrator's to read and to set (403 for any other member, and nothing
   is stored); an organisation that never set it reads the defaults; setting it is audited;
+- whether a space accepts a search engine that may reuse queries is off by default, the administrator's alone
+  to switch, audited, and derived into no space's policy (#4028; what it opens is in
+  `test_space_search_reuse`);
 - it is derived into every space's own policy (network, memory, the personal runner) when it is set, and into
   a space created afterwards; a host the organisation's ceiling does not allow is refused (`outside_ceiling`);
 - who may spend: a member outside its audience gets a refusal, not a rung; the monthly cap counts every line
@@ -70,6 +73,7 @@ async def test_only_the_administrator_reads_and_sets_the_space_policy(
         "memory_enabled": True,
         "personal_runner_allowed": True,
         "lent_subscription_allowed": True,
+        "search_query_reuse_allowed": False,
         "run_retention_days": 90,
         "discussion_retention_days": None,
         "frozen_retention_days": 30,
@@ -103,6 +107,49 @@ async def test_only_the_administrator_reads_and_sets_the_space_policy(
         )
     assert len(audited) == 2 and audited[0].payload["month_cap_usd"] == 20
     assert (await client.put(POLICY, json={"surprise": 1})).status_code == 422
+
+
+async def test_only_the_administrator_accepts_query_reuse_in_spaces_and_it_is_audited(
+    client: AsyncClient, admin: str
+) -> None:
+    from tranibor_api.db.models import AuditLog, OrgSpacePolicy, PolicyDef
+    from tranibor_api.db.session import session_scope
+
+    await add_member(client, MEMBER, "project_owner")
+    space = await _space_of(MEMBER)
+    await as_user(client, MEMBER)
+    refused = await client.put(POLICY, json={"search_query_reuse_allowed": True})
+    assert refused.status_code == 403, refused.text
+    async with session_scope(orgs="*") as session:
+        assert (await session.execute(select(OrgSpacePolicy))).first() is None
+
+    await as_user(client, admin)
+    assert (await client.put(POLICY, json={"search_query_reuse_allowed": "yes please"})).status_code == 422
+    assert (await client.put(POLICY, json={})).json()["search_query_reuse_allowed"] is False
+
+    async def versions() -> int:
+        async with session_scope(orgs="*") as session:
+            rows = await session.execute(select(PolicyDef).where(PolicyDef.project_id == space.id))
+            return len(rows.scalars().all())
+
+    before = await versions()
+    put = await client.put(POLICY, json={"search_query_reuse_allowed": True})
+    assert put.status_code == 200 and put.json()["search_query_reuse_allowed"] is True, put.text
+    assert (await client.get(POLICY)).json()["search_query_reuse_allowed"] is True
+    # Read where a search is judged, never written into a space's own policy.
+    assert await versions() == before
+    assert (await _space_policy(space.id)).web_search.allow_query_reuse is False
+    async with session_scope(orgs="*") as session:
+        audited = (
+            (await session.execute(select(AuditLog).where(AuditLog.action == "space_policy.update")))
+            .scalars()
+            .all()
+        )
+    assert sorted(entry.payload["search_query_reuse_allowed"] for entry in audited) == [False, True]
+    assert {entry.target_type for entry in audited} == {"organization"}
+
+    # Replaced whole: a later PUT that does not name it switches it off again.
+    assert (await client.put(POLICY, json={"month_cap_usd": 5})).json()["search_query_reuse_allowed"] is False
 
 
 async def test_the_policy_is_derived_into_every_space_and_into_a_new_one(
