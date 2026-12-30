@@ -13,7 +13,7 @@ Android 10 or later (API 29). No Google services are required.
 |:--|:--|
 | `:shared` | A library for both applications: the transport to an instance, the sealed storage of a credential, the server-sent events. The typed calls stay in each application. |
 | `:app` | The application this page describes, `systems.graal.tranibor`. |
-| `:phone` | The application of the people of apps ([ADR 0394](adr/0394-a-phone-reports-and-sends-for-an-app-and-decides-nothing.md)), `systems.graal.tranibor.phone`: it opens an app from its invitation ([below](#the-application-of-the-people-of-apps)). Its `store` build asks for no message or call permission, its `direct` build is where those will be. |
+| `:phone` | The application of the people of apps ([ADR 0394](adr/0394-a-phone-reports-and-sends-for-an-app-and-decides-nothing.md)), `systems.graal.tranibor.phone`: it opens an app from its invitation ([below](#the-application-of-the-people-of-apps)). Its `store` build asks for no message or call permission, its `direct` build reads [text messages and missed calls](#messages-and-missed-calls-direct-build) once its owner said yes. |
 
 ## Install
 
@@ -106,6 +106,50 @@ No Google service. The application looks every 15 minutes (Android may delay it 
 that something waits, never what. Where a [UnifiedPush](https://unifiedpush.org) distributor application is
 installed, it registers a web push subscription as a browser does, and the notice arrives as it is sent. The
 person turns notifications on from the app's account screen.
+
+### Messages and missed calls (`direct` build)
+
+The account screen of an app opens *What leaves this phone*. Nothing leaves before the person switches a kind
+on, for that app, and only what arrives after that leaves. An app asks for a kind in its manifest (`phone`);
+a kind it does not ask for is not offered.
+
+| Permission | For | Asked |
+|:--|:--|:--|
+| `RECEIVE_SMS` | each new text message | after a screen that says what for; *Not now* asks nothing |
+| `READ_CALL_LOG` | the missed calls | the same |
+| `READ_CONTACTS` | the sender's name, optional | the same |
+| `RECEIVE_BOOT_COMPLETED` | to start again after a restart | granted at install |
+| `SEND_SMS` | declared for sending what a person approved (S112-56) | not by this screen |
+
+**Restricted settings.** Android 13 and later holds these permissions back from an application installed from a
+file until the person allows it: *Settings > Apps > Tranibor Phone > ⋮ > Allow restricted settings*. The screen
+shows the steps after a refusal the system asked nothing for. An organisation that manages its phones grants
+them itself.
+
+**What stays on the phone.** The rule runs on the phone (`phone/filter/`): a sender that is not a telephone
+number of 7 to 15 digits, a text with four to eight digits near a word such as *code* or *password* (English and
+French) or written `G-123456`, and the numbers of the person's list *Never send* (matched on their last nine
+digits). Hidden numbers are left out. It is a rule of thumb: on the 200 messages written to test it, it keeps
+16 that could have left (a door code a customer gives, an appliance's error code) and lets through 8 that
+should have stayed (a code with no such word near it, in letters or in words, or in the address of a link).
+
+**RCS.** Chat messages are not text messages: Android gives them to no application, and they do not come.
+
+**What is sent.** The telephone number (E.164, with the SIM's country), the time, the text of a message, and the
+contact's name when the contacts may be read. The contacts and the list are never sent. Opening the screen
+registers the phone with the app (its model, the application's version, what is switched on).
+
+**What is kept.** One file, sealed by a key of the Android Keystore and in no backup: the last ten messages seen
+since the permission (sender and first 80 characters, no text when it holds a code), the events that wait to be
+sent (seven days, then dropped and counted), the list *Never send*, and counts. Signing out of an app, or
+signing in again, drops what waited for it and switches it off.
+
+**In the background.** A message is taken as it arrives. The call log is watched by a WorkManager request
+triggered by its address, and looked at every 15 minutes. Events leave in batches of 50 once there is a
+network. A manufacturer's battery saver may stop this work: the screen says when the last check was more than an
+hour ago.
+
+**Google Play** refuses these permissions for this use: the `direct` build is not published there.
 
 ### Not verified
 

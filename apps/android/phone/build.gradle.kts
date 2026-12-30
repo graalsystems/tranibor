@@ -124,6 +124,17 @@ kotlin {
     jvmToolchain(17)
 }
 
+// `ApkTest` reads the built APK of the variant it runs for: what `store` must not hold is read there.
+tasks.withType<Test>().configureEach {
+    val variant = name.removePrefix("test").removeSuffix("UnitTest")
+    val type = if (variant.endsWith("Release")) "Release" else "Debug"
+    val flavor = variant.removeSuffix(type).lowercase()
+    val apks = layout.buildDirectory.dir("outputs/apk/$flavor/${type.lowercase()}")
+    dependsOn("assemble$variant")
+    inputs.files(apks)
+    systemProperty("tranibor.apkDir", apks.get().asFile.absolutePath)
+}
+
 dependencies {
     implementation(project(":shared"))
     implementation(libs.androidx.activity)
