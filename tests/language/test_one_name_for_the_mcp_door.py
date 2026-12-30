@@ -31,7 +31,8 @@ def _files() -> list[pathlib.Path]:
         if path.is_file():
             files.append(path)
         else:
-            files += [f for f in path.rglob("*") if f.suffix in SUFFIXES and "node_modules" not in f.parts]
+            found = (f for f in path.rglob("*") if f.suffix in SUFFIXES and f.is_file())
+            files += [f for f in found if "node_modules" not in f.parts]
     return files
 
 
