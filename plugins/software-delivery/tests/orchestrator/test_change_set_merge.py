@@ -161,6 +161,43 @@ async def test_two_members_merge_in_order_the_primary_last(setup: Fixture) -> No
     }
 
 
+async def test_each_member_keeps_when_it_merged_and_what_it_changed_in_its_repository(setup: Fixture) -> None:
+    """ADR 0390 §3: the diff of a scope of several names its repositories; a member keeps its own paths."""
+    from tranibor_api.db.models import Run
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services.change_requests import change_set
+    from tranibor_software_delivery.source_control import enqueue_merge
+    from tranibor_testkit.orchestrator import stage_result
+
+    await _change_set(setup)
+    diff = [{"path": "billing-api/src/a.py"}, {"path": "client/src/api.ts"}]
+    result = stage_result("implemented", artifacts={"reports": {"diff_files": json.dumps(diff)}})
+    async with session_scope() as session:
+        session.add(
+            Run(
+                id=f"{setup.work_item_id}-t-implement-1",
+                work_item_id=setup.work_item_id,
+                project_id=setup.project_id,
+                transition_id="t-implement",
+                stage_role="implement",
+                attempt=1,
+                status="succeeded",
+                result=result.model_dump(mode="json", by_alias=True),
+            )
+        )
+    await _judge(setup)
+
+    await enqueue_merge(_ids(setup))
+
+    async with session_scope() as session:
+        rows = await change_set(session, setup.work_item_id)
+        assert all(row.merged_at is not None for row in rows)
+        assert {row.repository: row.changed_paths for row in rows} == {
+            "billing-api": ["src/a.py"],
+            "client": ["src/api.ts"],
+        }
+
+
 async def test_merge_order_is_honoured_and_the_members_it_leaves_out_follow_in_the_default_order(
     setup: Fixture,
 ) -> None:

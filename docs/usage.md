@@ -5218,7 +5218,12 @@ the work items of the project in progress whose scope (`allowed_paths`) meets it
 shared paths and their pull request. They are in the run's context, under its related items. A work item whose
 scope is not declared yet is told of every declared one, so that its plan can go around them.
 
-- At most ten are told, those that share more than Markdown files first, then the latest.
+It is told too of what merged beside it: the work items whose pull request merged after its own work item's first run
+and changed files of its scope, with those files, since its plan or its branch may predate them. The files are those of
+the forge's diff at that work item's last step, not what an agent declared. Nothing is sent to an agent at work: its
+next step reads it.
+
+- At most ten of each are told. Of the work in progress, those that share more than Markdown files first, then the latest.
 - A [marked](adr/0114-what-a-run-writes-after-reading-a-restricted-base-stays-restricted.md) work item is never told to another, nor is
   one that has not started, or whose scope is the whole repository (`**`): it says nothing of what it changes.
 - It informs only: nothing waits because two scopes meet. To make a work item wait, use `blocked_by` (below).

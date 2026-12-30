@@ -3,10 +3,12 @@
 
 from __future__ import annotations
 
-from sqlalchemy import CheckConstraint, ForeignKey, Index, Integer, String, UniqueConstraint
+from datetime import datetime
+
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
-from ..base import Base, PkMixin, TimestampMixin
+from ..base import Base, Json, PkMixin, TimestampMixin
 
 #: The states a member of a change set is in; `partially_merged` is the set's, never a member's.
 CHANGE_REQUEST_STATES = ("open", "merged", "closed")
@@ -39,3 +41,8 @@ class ChangeRequest(Base, PkMixin, TimestampMixin):
     pr_number: Mapped[int | None] = mapped_column(Integer, nullable=True)
     state: Mapped[str] = mapped_column(String(16), default="open")
     merged_sha: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    #: When the platform learnt that it merged; null for one merged before this was kept (ADR 0390 §3).
+    merged_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    #: What it changed, as paths of its repository: the source control's diff at the work item's last step
+    #: before the merge, kept here because a run's result is compacted. Null when no diff was read.
+    changed_paths: Mapped[list[str] | None] = mapped_column(Json, nullable=True)
