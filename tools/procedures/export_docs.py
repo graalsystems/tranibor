@@ -275,10 +275,15 @@ def plugin_procedures(plugins: pathlib.Path, lenient: bool = False) -> list[Plug
 #: link up to the `<`, backslash included, so the `<` cannot be escaped there. It is written as code.
 _PLACEHOLDER_URL = re.compile(r"https?://[^\s`|]*<[^\s`|]*")
 _URL_TAIL = ".,;:!?)'\"*_"
+#: An address between angle brackets (`<https://example.com>`): a link in Markdown, a tag in MDX.
+#: Escaping the `<` alone would leave the `>` inside the address.
+_BRACKETED_URL = re.compile(r"<(https?://[^\s<>`]+)>")
 
 
 def _escape_plain(text: str) -> str:
-    """Prose without code: an address holding a placeholder becomes code, `<`, `{` and `}` are escaped."""
+    """Prose without code: an address between angle brackets becomes a link, one holding a placeholder becomes
+    code, `<`, `{` and `}` are escaped."""
+    text = _BRACKETED_URL.sub(r"[\1](\1)", text)
     out: list[str] = []
     at = 0
     for match in _PLACEHOLDER_URL.finditer(text):
