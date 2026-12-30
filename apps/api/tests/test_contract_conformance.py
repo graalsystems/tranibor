@@ -20,8 +20,6 @@ CONTRACT_ONLY: dict[str, str] = {
 }
 CONTRACT_ONLY_PATHS: set[str] = {
     # apps (ADR 0391-0396, S112-10)
-    "/me/apps/{org}/{app}/device/outbox/claims",  # S112-52
-    "/me/apps/{org}/{app}/device/outbox/{message}/report",  # S112-52
     "/orgs/{org}/models/requests",
     "/orgs/{org}/models/requests/{request_id}/approve",
     "/orgs/{org}/models/requests/{request_id}/refuse",

@@ -110,7 +110,7 @@ def _colours() -> str:
 
 def _first_scripts() -> dict[str, libraries.Library]:
     """The script of each library a page is told of: the first file of its name (a font is not named, nor the
-    report's renderer, which only the platform's page of a report loads, nor what a page of an app speaks with:
+    report's renderer, which only the platform's page of a report loads, nor the library of an app's page:
     a page of a discussion has no shell to hear it)."""
     scripts = [
         library

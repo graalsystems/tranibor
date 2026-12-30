@@ -331,15 +331,19 @@ async def test_two_spellings_of_an_address_are_one_person(app: Any, partner: Asy
 
 async def _left_over(customer: Customer, role: str = "office") -> str:
     """The token of an invitation of Ann that waits although she is in the app, as no route makes one."""
-    from tranibor_api.db.models import AppInstallation
+    from sqlalchemy import select
+    from tranibor_api.db.models import AppInstallation, User
     from tranibor_api.db.session import session_scope
+    from tranibor_api.rbac import Principal
     from tranibor_api.services.apps import people
 
     async with session_scope(orgs="*") as session:
         installation = await session.get(AppInstallation, customer.installation_id)
         assert installation is not None
+        admin = (await session.execute(select(User).where(User.email == "admin@northwind.dev"))).scalar_one()
+        partner = Principal(user_id=admin.id, email=admin.email)
         _, token = await people.invite(
-            session, installation, address=ANN, display_name=None, role=role, invited_by=None
+            session, installation, address=ANN, display_name=None, role=role, by=partner, org="northwind"
         )
     return token
 
