@@ -314,6 +314,110 @@ async def test_only_someone_who_already_read_it_holds_it(
     assert (await reader.get(f"{API}/artifacts/{head}/grants")).json()["grants"][0]["created_by"] is None
 
 
+async def _in_a_group_of_the_table(email: str, slug: str = "sales") -> None:
+    """A group the organisation keeps itself (ADR 0160), with that one member."""
+    from tranibor_api.db.models import OrgGroup, OrgGroupMember
+    from tranibor_api.db.session import session_scope
+
+    org_id, user_id = await _ids(email)
+    async with session_scope(orgs="*") as session:
+        group = OrgGroup(org_id=org_id, slug=slug, name=slug, source="internal")
+        session.add(group)
+        await session.flush()
+        session.add(OrgGroupMember(org_id=org_id, group_id=group.id, user_id=user_id))
+
+
+@pytest.fixture
+def resolved(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """The address of each member whose rights were resolved, once per resolution."""
+    from tranibor_api.knowledge import on_behalf
+
+    asked: list[str] = []
+    resolve = on_behalf.principal_in_org
+
+    async def counted(session: Any, org_id: str, email: str) -> Any:
+        asked.append(email)
+        return await resolve(session, org_id, email)
+
+    monkeypatch.setattr(on_behalf, "principal_in_org", counted)
+    return asked
+
+
+async def test_when_nobody_can_hold_it_only_those_a_grant_reaches_have_their_rights_resolved(
+    client: AsyncClient,
+    admin: str,
+    enter: Enter,
+    store: Store,
+    project: dict[str, Any],
+    resolved: list[str],
+) -> None:
+    """Two artifacts nobody can hold, in an organisation that stopped sharing: the rights of the four people
+    their grants reach are resolved, once each for both, and those of the members no grant reaches are not
+    (each resolution is several queries, with the heads held)."""
+    slug = project["slug"]
+    reached = [f"{how}@northwind.dev" for how in ("named", "claimed", "tabled", "project")]
+    owner = await enter(OWNER, org_role="contributor", projects={slug: "contributor"}, groups=["sales"])
+    for number in range(6):
+        await enter(f"bystander{number}@northwind.dev")
+    await enter(reached[0])
+    await enter(reached[1], groups=["sales"])
+    await enter(reached[2])
+    await _in_a_group_of_the_table(reached[2])
+    await enter(reached[3], projects={slug: "viewer"})
+    # The project's creator holds a role on it: taken away, so that no grant reaches the administrator.
+    await _shape(ADMIN, "org_admin", {}, [])
+    head = await _plan(store)
+    await _share(owner, head, "user", subject=await _user_id(reached[0]))
+    await _share(owner, head, "group", subject="sales")
+    await _share(owner, head, "project", subject=slug)
+    other, _ = await _write(store, OWNER, ORIGIN, name="notes", content=V2, title="Notes")
+    await _share(owner, other, "group", subject="sales")
+    await _sharing("off")
+    await _leaves_for_good(client)
+    assert sorted(resolved) == sorted(reached)
+    for one in (head, other):
+        await _not_handed_over(one)
+
+
+@pytest.mark.parametrize("carried", ["claimed", "namespaced", "former prefix", "table", "project"])
+async def test_whoever_a_grant_reaches_through_a_group_or_a_project_still_holds_it(
+    client: AsyncClient,
+    admin: str,
+    enter: Enter,
+    store: Store,
+    project: dict[str, Any],
+    resolved: list[str],
+    carried: str,
+) -> None:
+    """However the reader carries the group the grant names (the identity provider's claim, bare or
+    namespaced under either prefix, or a group of the organisation's own), and for a project's member: they
+    are asked, and nobody else is."""
+    from tranibor_contracts import wire
+
+    slug = project["slug"]
+    claims = {
+        "claimed": ["sales"],
+        "namespaced": [wire.group("northwind", "sales")],
+        "former prefix": [f"{wire.GROUP_PREFIXES[1]}northwind:sales"],
+    }
+    owner = await enter(OWNER, org_role="contributor", projects={slug: "contributor"}, groups=["sales"])
+    await enter(OTHER, groups=[wire.group("contoso", "sales")])  # older, and of another organisation's group
+    await enter(
+        READER, groups=claims.get(carried, []), projects={slug: "viewer"} if carried == "project" else {}
+    )
+    if carried == "table":
+        await _in_a_group_of_the_table(READER)
+    await _shape(ADMIN, "org_admin", {}, [])
+    head = await _plan(store)
+    if carried == "project":
+        await _share(owner, head, "project", subject=slug)
+    else:
+        await _share(owner, head, "group", subject="sales")
+    await _leaves_for_good(client)
+    await _owner_is(head, READER)
+    assert resolved == [READER]
+
+
 async def test_an_organisation_that_stopped_sharing_has_no_reader_to_hand_it_to(
     client: AsyncClient, admin: str, enter: Enter, store: Store
 ) -> None:
