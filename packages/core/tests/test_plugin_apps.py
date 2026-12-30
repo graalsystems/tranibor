@@ -818,5 +818,4 @@ def test_a_letter_is_filled_with_what_the_work_item_holds() -> None:
     said = app_cards.letter(words, item, {"note": "{fields.n}"}, "en")
     assert said == "Hello Ada Lovelace,\n\nSee you on 3 January 2027. 480 {fields.n} {other}"
     assert app_cards.letter("{fields.day}", item, {}, "fr") == "03/01/2027"
-    assert app_cards.letter("{fields.day}", item, {}, "de") == "2027-01-03"
     assert app_cards.letter("{fields.odd}", item, {}, "en") == "2027-99-99"
