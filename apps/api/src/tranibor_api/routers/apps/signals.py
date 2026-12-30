@@ -5,7 +5,7 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Response, status
-from sse_starlette.sse import EventSourceResponse
+from fastapi.responses import StreamingResponse
 from tranibor_core.plugins import app_cards
 
 from ...app_sessions import AppContext, AppCtx
@@ -14,6 +14,7 @@ from ...deps import Db
 from ...errors import forbidden
 from ...schemas.push import AppPushSubscriptions, PushSubscriptionCreate, PushSubscriptionDevice
 from ...services.apps import cards, signals
+from ...sse import EventStream
 from ..push_subscriptions import delete_device, list_devices, register_device
 
 router = APIRouter(tags=["apps"])
@@ -23,15 +24,15 @@ _SUBSCRIPTIONS = "/me/apps/{org}/{app}/push-subscriptions"
 @router.get(
     "/me/apps/{org}/{app}/events/stream",
     operation_id="streamAppEvents",
-    response_class=EventSourceResponse,
+    response_class=StreamingResponse,
     responses={200: {"content": {"text/event-stream": {"schema": {"type": "string"}}}}},
 )
-async def stream_app_events(ctx: AppCtx, session: Db) -> EventSourceResponse:
+async def stream_app_events(ctx: AppCtx, session: Db) -> EventStream:
     """`changed` when something of the installation's project moved. The request's session ends before the
     stream starts: the stream opens its own, briefly, when it needs one."""
     found = await cards.reading(ctx, session)
     screens = [str(screen["id"]) for screen in app_cards.screens_of(found.app, ctx.role)]
-    return EventSourceResponse(signals.changes(ctx, screens), ping=signals.PING_EVERY_S)
+    return EventStream(signals.changes(ctx, screens), ping=signals.PING_EVERY_S)
 
 
 def _session_of(ctx: AppContext) -> str:
