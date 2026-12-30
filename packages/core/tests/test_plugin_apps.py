@@ -523,6 +523,18 @@ def test_an_operation_no_workflow_calls_is_warned(desk: Path) -> None:
     warned(desk, "needs/connectors/mailbox", "`send_mesage`")
 
 
+def test_a_sending_operation_the_app_does_not_declare_is_warned(desk: Path) -> None:
+    app(desk, lambda d: d.pop("needs"))
+    warned(desk, "needs/connectors", "`t-send`", "`send_message` of `mailbox`", "waits for your approval")
+
+    # An action with an approval of its own is meant for the console: nothing to say.
+    def own(doc: dict[str, Any]) -> None:
+        transition(doc, "t-send")["action"]["approval"] = {"approvers": [{"group": "owner"}]}
+
+    workflow(desk, "reminder", own)
+    assert not [w for w in load_directory(desk).warnings if "needs/connectors" in w]
+
+
 # -- point 8: the icon -----------------------------------------------------------------------------------
 
 

@@ -895,11 +895,34 @@ class _Check:
                     elif pair in operations:
                         called.add(pair)
                         self.leaves(wf, transition, f"{pair[0]}/{pair[1]}", effect.with_)
+                    elif self.let_go_here(wf, transition):
+                        self.warn(
+                            "needs/connectors",
+                            f"{where} calls `{pair[1]}` of `{pair[0]}` after a person's decision in the app, "
+                            f"but `needs.connectors` does not name it: nobody is told to let it run, so the "
+                            f"message waits for your approval. Add `{pair[1]}` to the `operations` of "
+                            f"`{pair[0]}`",
+                        )
         for pair, need in operations.items():
             where = f"needs/connectors/{pair[0]}/operations"
             if pair not in called:
                 self.warn(where, f"no workflow of the template calls `{pair[1]}`")
             self.agents(where, need, pair[1])
+
+    def let_go_here(self, wf: Workflow, transition: Transition) -> bool:
+        """A choice of the app leads straight to this transition, whose action asks for no approval of its
+        own."""
+        if transition.action is None or transition.action.approval is not None:
+            return False
+        choices = {
+            choice["transition"]
+            for screen in self.doc["screens"]
+            for block in screen["blocks"]
+            if block["type"] == "decisions"
+            and (block.get("source") or {}).get("workflow") == wf.metadata.name
+            for choice in block.get("choices", [])
+        }
+        return any(t.to == transition.from_ and t.id in choices for t in wf.transitions)
 
     def agents(self, where: str, need: dict[str, Any], operation: str) -> None:
         """An operation an agent holds would be its to call: it is `after_person`, so it would wait."""
