@@ -575,13 +575,10 @@ async def _voice_terms(
 
 async def _organisation_month(session: AsyncSession, org_id: str, since: datetime) -> float:
     """What the organisation spent since `since`, plus its open reservations: the one place a session's or a
-    turn's monthly cap sums it. Behind the wall by project (an app's turn, S112-46) these two sums see one
-    project: `apps.organisation_spend.spent_and_reserved(session, org_id, since)` is to be returned here."""
-    from .budgets import open_reservations, org_spent_since
+    turn's monthly cap sums it. An app's turn is behind the wall by project and sees one customer's."""
+    from .apps.organisation_spend import spent_and_reserved
 
-    return float(
-        await org_spent_since(session, org_id, since) + await open_reservations(session, org_id=org_id)
-    )
+    return await spent_and_reserved(session, org_id, since)
 
 
 async def reserve_budget(

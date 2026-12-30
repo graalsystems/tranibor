@@ -7,6 +7,7 @@ import type { AppBlock, AppCard, AppChoice, AppScreen, MyApp } from "@tranibor/c
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 import { AppPage, ASKS_WITHIN_MS, forgetStrikes } from "@/components/apps/app-page";
+import { Sheet } from "@/components/apps/blocks/parts";
 import { ARMED_AFTER_MS, marked, toSend } from "@/components/apps/confirm-sheet";
 import { ApiError } from "@/lib/api";
 import { appApi } from "@/lib/apps/api";
@@ -235,6 +236,26 @@ async function framed(): Promise<{ frame: HTMLIFrameElement; page: MessagePort; 
   page.onmessage = (event) => heard.push(event.data as Record<string, unknown>);
   return { frame, page, heard, hello };
 }
+
+describe("a sheet that closes", () => {
+  it("gives the keyboard back to a button, and not to a frame", () => {
+    const button = document.body.appendChild(document.createElement("button"));
+    const frame = document.body.appendChild(document.createElement("iframe"));
+    for (const [held, back] of [
+      [button, button],
+      [frame, document.body],
+    ] as const) {
+      held.focus();
+      expect(document.activeElement).toBe(held);
+      const sheet = render(<Sheet title="Check">text</Sheet>);
+      expect(screen.getByRole("dialog")).toHaveFocus();
+      sheet.unmount();
+      expect(document.activeElement).toBe(back);
+    }
+    button.remove();
+    frame.remove();
+  });
+});
 
 describe("a partner's page in the shell", () => {
   let decide: MockInstance<typeof appApi.decide>;

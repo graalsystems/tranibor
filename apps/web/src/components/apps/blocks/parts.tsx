@@ -35,7 +35,8 @@ const FOCUSABLE =
 
 /**
  * A sheet from the bottom of the phone, a dialog on a wider screen. Focus stays inside, Escape closes it,
- * and focus goes back where it was. `onClose` absent: it cannot be closed now.
+ * and focus goes back where it was, never into a partner's page: a frame has the keyboard by a press of the
+ * person, and `useKeptFocus` counts any other way in as taken. `onClose` absent: it cannot be closed now.
  */
 export function Sheet({
   title,
@@ -81,7 +82,7 @@ export function Sheet({
     return () => {
       document.removeEventListener("keydown", onKey);
       document.body.style.overflow = overflow;
-      if (before?.isConnected) before.focus();
+      if (before?.isConnected && !(before instanceof HTMLIFrameElement)) before.focus();
     };
   }, []);
 

@@ -62,6 +62,9 @@ test("one press in the page and one on the sheet send one edited reminder", asyn
   await sheet(page).getByRole("button", { name: "Send", exact: true }).click();
   await expect(sheet(page)).toBeHidden();
   await expect(frame.locator("#status")).toHaveText(/^sent /);
+  // The press in the page left the keyboard there: that is the person's doing, not a page that insists.
+  await page.waitForTimeout(500);
+  await expect(page.getByText("This page keeps asking. Continue?")).toBeHidden();
   const sent = await gestures(context);
   expect(sent).toHaveLength(1);
   expect(sent[0]).toMatchObject({ status: 202, body: { values: { message: "Could you settle this by Friday?" }, drawn_by: "page" } });

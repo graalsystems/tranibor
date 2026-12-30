@@ -18,6 +18,7 @@ import pytest
 import yaml
 from httpx import AsyncClient
 from sqlalchemy import select
+from tranibor_core import utcnow
 
 from .conftest import without_postgres
 from .kits.app_scenes import Scene, _manifest, _reminder, _scene, _set
@@ -489,3 +490,36 @@ async def test_every_session_of_a_discussion_has_the_wall(
             break
         await asyncio.sleep(0.05)
     assert len(seen) >= 4 and all(found == {mine} for found in seen), seen
+
+
+@without_postgres
+@pytest.mark.usefixtures("on_postgres")
+async def test_the_organisation_s_month_counts_every_customer_s_spend(
+    client: AsyncClient, project: dict[str, Any], upstream: Upstream, assistant: dict[str, Any]
+) -> None:
+    """Behind the wall a turn sees one customer; the cap of the organisation is on all of them."""
+    from tranibor_api.db.models import CostLedger, Organization
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services.definitions import CEILING_KEY
+
+    scene = await _scene("acme", document=_document())
+    other = await _scene("bolt", document=_document())
+    await _agent(client, "secretary")
+    async with session_scope(orgs="*") as session:
+        organisation = await session.get(Organization, scene.org_id)
+        assert organisation is not None
+        organisation.settings = {
+            **organisation.settings,
+            CEILING_KEY: {"ceiling": {"budgets": {"monthly_org_usd": 10.0}}},
+        }
+    opened = (await _start(client, scene)).json()
+    async with session_scope(orgs="*") as session:
+        session.add(CostLedger(project_id=other.project_id, ts=utcnow(), kind="model", cost_usd=10.0))
+
+    upstream.model.say("Never said.")
+    # The cap is read when the turn begins, as a console's turn does: the message stays, with no answer.
+    assert (await _send(client, scene, opened["id"])).status_code == 202
+    got = await _answered(client, scene, opened["id"])
+
+    assert [m["role"] for m in got["messages"]] == ["person"]
+    assert not upstream.model.requests
