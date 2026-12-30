@@ -314,6 +314,19 @@ async def test_an_app_s_discussion_has_limits(
     assert [line.backend for line in await _ledger() if line.kind == "model"] == ["app_chat"]
 
 
+async def test_a_discussion_nothing_was_said_in_is_given_back(
+    client: AsyncClient, project: dict[str, Any], upstream: Upstream, assistant: dict[str, Any]
+) -> None:
+    scene = await _scene("acme", document=_document())
+    await _agent(client, "secretary")
+    upstream.model.say("Here.")
+    first = (await _start(client, scene)).json()["id"]
+    assert (await _start(client, scene)).json()["id"] == first
+    assert (await _send(client, scene, first)).status_code == 202
+    await _answered(client, scene, first)
+    assert (await _start(client, scene)).json()["id"] != first
+
+
 async def test_an_assistant_that_is_not_ready_takes_no_message(
     client: AsyncClient, project: dict[str, Any], upstream: Upstream, assistant: dict[str, Any]
 ) -> None:

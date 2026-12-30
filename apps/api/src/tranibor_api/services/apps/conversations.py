@@ -127,7 +127,8 @@ def _unavailable(why: str) -> ApiError:
 async def open_app_conversation(
     session: AsyncSession, ctx: AppContext, screen_id: str, block_id: str
 ) -> AgentSessionRecord:
-    """A discussion with the assistant of a `conversation` block the person's role opens. No model call."""
+    """A discussion with the assistant of a `conversation` block the person's role opens. No model call. One
+    nothing was said in yet is given back rather than doubled: opening the screen again leaves no row."""
     found = await cards.reading(ctx, session)
     block = cards.block_of(found, screen_id, block_id)
     if block["type"] != "conversation":
@@ -137,6 +138,8 @@ async def open_app_conversation(
     terms = await terms_of_app(session, installation, name)
     if terms.status != "ready" or terms.document is None:
         raise _unavailable(f"the assistant of this app is {terms.status}")
+    if (silent := await _silent(session, ctx, name, screen_id, block_id)) is not None:
+        return silent
     organisation = await session.get(Organization, installation.org_id)
     assert organisation is not None
     record = await open_session(
@@ -174,6 +177,33 @@ async def open_app_conversation(
     )
     await session.flush()
     return record
+
+
+async def _silent(
+    session: AsyncSession, ctx: AppContext, assistant: str, screen_id: str, block_id: str
+) -> AgentSessionRecord | None:
+    """The person's last discussion here, when it is this block's, of the version installed, still open, and
+    without a word."""
+    last = (
+        await session.execute(
+            select(AgentSessionRecord)
+            .where(
+                AgentSessionRecord.kind == "conversation",
+                AgentSessionRecord.app_installation_id == ctx.installation.id,
+                AgentSessionRecord.user_id == ctx.principal.user_id,
+            )
+            .order_by(AgentSessionRecord.created_at.desc(), AgentSessionRecord.id.desc())
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    if (
+        last is None
+        or last.status not in ("open", "idle")
+        or last.app_digest != ctx.installation.plugin_digest
+    ):
+        return None
+    unsaid = {"assistant": assistant, "screen": screen_id, "block": block_id, "said": []}
+    return last if _kept(last) == unsaid else None
 
 
 def _render(record: AgentSessionRecord, document: Mapping[str, Any]) -> None:
