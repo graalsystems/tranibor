@@ -44,6 +44,7 @@ from .action_gate import target, why_open
 from .action_identity import called_as_the_approver, refuse_without_an_account
 from .action_outputs import outputs_for
 from .action_sends import cites_a_result
+from .approver_facts import ApproverFacts, SoleMember, agent_slug, names_the_responsible
 from .ended_actions import ended_reason
 from .events import persist_event
 from .human_groups import groups_for_org
@@ -534,10 +535,14 @@ async def signal_evidence(action_id: str, position: int, ok: bool, detail: str) 
     )
 
 
-async def _agent_owner(session: AsyncSession, proposed_by: dict[str, Any], org_id: str) -> str | None:
-    if proposed_by.get("kind") != "agent":
+async def _agent_owner(
+    session: AsyncSession, proposed_by: dict[str, Any], org_id: str, facts: ApproverFacts | None = None
+) -> str | None:
+    slug = agent_slug(proposed_by)
+    if slug is None:
         return None
-    slug = str(proposed_by.get("id", "")).removeprefix("agent:")
+    if facts is not None:
+        return facts.agent_owners.get((org_id, slug))
     agent = (
         await session.execute(select(Agent).where(Agent.org_id == org_id, Agent.slug == slug))
     ).scalar_one_or_none()
@@ -547,13 +552,18 @@ async def _agent_owner(session: AsyncSession, proposed_by: dict[str, Any], org_i
     return owner.email.lower() if owner is not None else None
 
 
-async def _excluded_now(session: AsyncSession, action: Action, approval: dict[str, Any]) -> set[str]:
+async def _excluded_now(
+    session: AsyncSession, action: Action, approval: dict[str, Any], facts: ApproverFacts | None = None
+) -> set[str]:
     """The addresses the action's `excluded` names, the responsible person's read again now (ADR 0247 §10):
     the holder at the proposal is already in the list, a hand-over since adds the holder of this moment."""
     excluded = {str(e).strip().lower() for e in approval.get("excluded") or []}
-    if RESPONSIBLE_TEMPLATE.lower() in excluded:
+    if names_the_responsible(approval):
         excluded.discard(RESPONSIBLE_TEMPLATE.lower())
-        holder = await responsible_email(session, action.work_item_id, lock=True)
+        if facts is None:
+            holder = await responsible_email(session, action.work_item_id, lock=True)
+        else:
+            holder = facts.responsibles.get(action.work_item_id or "")
         if holder:
             excluded.add(holder)
     return excluded
@@ -567,6 +577,7 @@ async def _one_of_its_approvers(
     principal: Any,
     gesture: str,
     verb: str,
+    facts: ApproverFacts | None = None,
 ) -> list[str]:
     """The rank, the groups and the separation of duties of the action's rule: who may approve it, and
     who may settle it once it is in doubt (S65-26). `gesture` and `verb` name the refusal.
@@ -574,21 +585,22 @@ async def _one_of_its_approvers(
     Returns what the rule asked of other people that the installation's sole member met alone (ADR 0242
     §3): `excluded`, `group:<name>`, `separation_of_duties`. Empty for anyone else, and whenever the
     person met the rule as written; when it is not, the caller records it. The fresh authentication is the
-    caller's (`_fresh_enough`), asked of the sole member whether or not this list is empty."""
+    caller's (`_fresh_enough`), asked of the sole member whether or not this list is empty.
+
+    `facts`: what a list read for all its actions at once (`approver_facts`); a decision gives none and
+    reads its own action's, the work item's row locked."""
     approval = action.approval or {}
     approvers = approval.get("approvers") or [{"role": "project_owner", "min": 1}]
     met_alone: list[str] = []
-    alone: list[bool] = []
+    alone = facts.alone if facts is not None else SoleMember(session, principal)
 
     async def by_themself() -> bool:
         """Read once, and only where the rule would refuse: outside the posture, one row's read."""
-        if not alone:
-            alone.append(await decides_alone(session, project.org_id, principal))
-        return alone[0]
+        return await alone.decides(project.org_id)
 
     # Named by the action itself (ADR 0196): the person it concerns, who asked for it. Before the
     # rank, so an organisation administrator is no exception; the sole member is (ADR 0242 §3).
-    excluded = await _excluded_now(session, action, approval)
+    excluded = await _excluded_now(session, action, approval, facts)
     if principal.email.lower() in excluded:
         if not await by_themself():
             raise forbidden(
@@ -622,7 +634,7 @@ async def _one_of_its_approvers(
         proposed_by = action.proposed_by or {}
         me = principal.email.lower()
         if (proposed_by.get("kind") == "user" and str(proposed_by.get("id", "")).lower() == me) or (
-            await _agent_owner(session, proposed_by, project.org_id)
+            await _agent_owner(session, proposed_by, project.org_id, facts)
         ) == me:
             if not await by_themself():
                 raise unprocessable(
@@ -630,7 +642,7 @@ async def _one_of_its_approvers(
                     f"does not {verb}"
                 )
             met_alone.append("separation_of_duties")
-        elif await _runner_of_the_proposal_is(session, project, action, principal):
+        elif await _runner_of_the_proposal_is(session, project, action, principal, facts):
             # The person whose own machine produced the proposal made its facts (ADR 0248 §9).
             if not await by_themself():
                 raise unprocessable(
@@ -642,13 +654,19 @@ async def _one_of_its_approvers(
 
 
 async def _runner_of_the_proposal_is(
-    session: AsyncSession, project: Project, action: Action, principal: Any
+    session: AsyncSession,
+    project: Project,
+    action: Action,
+    principal: Any,
+    facts: ApproverFacts | None = None,
 ) -> bool:
     """Whether `principal` owns the personal runner that executed the run which proposed `action` (ADR 0248
     §9). Never in a personal space, whose runs are its owner's own work (ADR 0240 §8) and which nobody else
     reads; a run placed on the platform, or none, names no runner."""
     if action.run_id is None or not capabilities(project).separation_of_duties:
         return False
+    if facts is not None:
+        return facts.runner_owners.get(action.run_id) == str(principal.user_id)
     executed_at = (
         await session.execute(select(Run.executed_at).where(Run.id == action.run_id))
     ).scalar_one_or_none()
