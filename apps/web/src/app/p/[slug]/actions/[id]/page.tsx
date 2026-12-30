@@ -19,12 +19,13 @@ import {
   Settled,
   settlementOf,
 } from "@/components/actions/settle";
+import { WaitsForItsDate } from "@/components/actions/send-at";
 import { Sent } from "@/components/actions/sent";
 import { NOTHING_UNDOES_IT, Status, propose } from "@/components/actions/status";
 import { MarkdownView } from "@/components/markdown-view";
 import { Card, Empty, ErrorNote, Heading } from "@/components/ui";
 import { api } from "@/lib/api";
-import { relative, shortDate } from "@/lib/format";
+import { dayAndTime, relative, shortDate } from "@/lib/format";
 import { rich } from "@/components/project/rich";
 import { useMessages } from "@/lib/i18n";
 
@@ -99,6 +100,7 @@ export default function ActionPage({
       )}
       <Card title={t("project.action.decision")}>
         <RejectionReason action={a} />
+        <WaitsForItsDate projet={slug} action={a} />
         {a.status === "pending_approval" ? (
           <DecisionDAction projet={slug} action={a} />
         ) : (a.decisions ?? []).length === 0 ? (
@@ -116,6 +118,7 @@ export default function ActionPage({
                 })}
                 {d.at ? ` · ${shortDate(String(d.at))}` : ""}
                 {d.reason ? ` — ${String(d.reason)}` : ""}
+                {d.send_at ? ` · ${t("workflow.action.askedFor", { date: dayAndTime(String(d.send_at)) })}` : ""}
                 {typeof d.auth_age_seconds === "number" ? (
                   <span className="text-xs text-ink-muted">
                     {" "}

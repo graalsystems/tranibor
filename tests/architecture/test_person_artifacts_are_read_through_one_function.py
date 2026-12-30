@@ -75,7 +75,8 @@ NAMES_THE_COLUMN: dict[str, frozenset[str] | None] = {
     # the grants of the head it was handed, read and written by a share; and what a group, a membership or a
     # person's data that ends takes with it, found from the grants
     "services/artifact_grants.py": frozenset(
-        {"_grants", "share", "_forget", "forget_member", "forget_reader"}
+        # ... and what an owner who left the organisation shared, once settled (ADR 0295 §7)
+        {"_grants", "share", "_forget", "forget_member", "forget_reader", "_hand_over", "settle_departures"}
     ),
     # recording a revision numbers it after the head's latest: a write, called by `person_artifacts` only
     "services/artifacts.py": frozenset({"_latest_held", "_record", "record_for_head"}),
@@ -196,6 +197,17 @@ INTERNAL: dict[str, dict[str, str]] = {
         "purge_kept": "the retention's: what people kept, past the time an extension says; a count",
         "copies_held_for_their_owner": "ids of the copies of whoever leaves the organisation, held; no head",
         "owner_left": "writes a date by ids at the platform scope, when a membership ends",
+        "hand_over_shared": "once a person's time without a role is over, or before their erasure, at the "
+        "platform scope: re-points the heads they shared to one of their readers, asked of the one function "
+        "for each; ids and (id, holder) pairs leave it, no content",
+        # ADR 0295 §7: what an owner who left the organisation shared, held, then settled
+        "owner_stands": "yes or no from what it is handed; it reads nothing",
+        "heads_held_by": "ids of a person's heads in an organisation, at the platform scope; no head",
+        "date_the_departures": "writes or forgets the date of an owner's departure, at the platform scope",
+        "owners_to_settle": "the retention's: (organisation, person) pairs; no head",
+        "heads_to_settle": "the retention's: ids of what a departed person still shares; no head",
+        "tried_again": "the retention's: those of these ids that the next pass tries again; no head",
+        "stop_what_runs_as": "disables the schedules and ends the delegations of heads by id; no answer",
         "hand_over_artifacts": "re-points a person's heads, grants and marks to the account that replaces "
         "theirs (ADR 0325), at the platform scope; counts",
         # S97-04: the render check opens the revision the platform just wrote, in a pod that speaks as that id
@@ -235,6 +247,9 @@ INTERNAL: dict[str, dict[str, str]] = {
         "refuse_subject": "whether a subject exists and the caller may name it; it reads no artifact",
         "forget_group": "removes the grants of a group that ends, at the platform scope; answers a count",
         "forget_member": "removes the grants of a membership that ends; answers a count",
+        "hand_over_before_erasure": "before the erasure of someone who is no member, at the platform scope; "
+        "a count",
+        "settle_departures": "the retention's: what departed owners shared, handed over or unshared; a count",
         "forget_reader": "removes the grants that name a person being erased; answers a count",
         "forget_project": "removes the grants that name a project being erased; answers a count",
     },
@@ -305,6 +320,14 @@ USES: dict[str, dict[str, frozenset[str]]] = {
                 "latest_of",
                 "lock_head",
                 "lock_heads",
+                "HandedOver",
+                "hand_over_shared",
+                "tried_again",
+                "date_the_departures",
+                "heads_held_by",
+                "heads_to_settle",
+                "owners_to_settle",
+                "stop_what_runs_as",
                 "owner_left",
                 "restated",
                 "revision_of",
@@ -448,6 +471,8 @@ USES: dict[str, dict[str, frozenset[str]]] = {
         "routers/person_artifacts.py": frozenset({"grants_of", "publish", "share", "unshare"}),
         # S105-16: what every ending of a membership takes with it
         "services/memberships.py": frozenset({"forget_member"}),
+        # ADR 0295 §7: the retention settles what departed owners shared; their erasure hands over first
+        "services/assistant_retention.py": frozenset({"settle_departures"}),
         "services/org_groups.py": frozenset({"forget_group"}),
         # ADR 0313: a project erased for good is named by no grant any more
         "services/project_erasure.py": frozenset({"forget_project"}),
@@ -462,7 +487,7 @@ USES: dict[str, dict[str, frozenset[str]]] = {
                 "source_now",
             }
         ),
-        "services/person_artifacts.py": frozenset({"forget_reader"}),
+        "services/person_artifacts.py": frozenset({"forget_reader", "hand_over_before_erasure"}),
         # S95-12: what a by-hand share refuses, asked for the person it acts for, and for a workflow's author
         "services/workflow_publications.py": frozenset(
             {"candidate_of", "group_named", "refuse_before_copying", "refuse_subject"}

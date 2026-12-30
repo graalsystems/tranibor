@@ -104,6 +104,32 @@ async def principal_groups(session: AsyncSession, user_id: str) -> list[str]:
     return [wire.group(org_slug, group_slug) for org_slug, group_slug in rows]
 
 
+async def groups_carried_in(session: AsyncSession, org_id: str) -> dict[str, list[str]]:
+    """`principal_groups` for every person who holds a role on the organisation `org_id` itself, by person:
+    one query, however many they are. The same rows, so the two cannot disagree on who carries what."""
+    rows = (
+        await session.execute(
+            select(OrgGroupMember.user_id, Organization.slug, OrgGroup.slug)
+            .select_from(OrgGroupMember)
+            .join(OrgGroup, OrgGroup.id == OrgGroupMember.group_id)
+            .join(Organization, Organization.id == OrgGroupMember.org_id)
+            .where(
+                OrgGroupMember.user_id.in_(
+                    select(Membership.user_id).where(
+                        Membership.org_id == org_id, Membership.project_id.is_(None)
+                    )
+                ),
+                _in_the_organisation(OrgGroupMember.user_id, OrgGroupMember.org_id),
+            )
+            .order_by(Organization.slug, OrgGroup.slug)
+        )
+    ).all()
+    carried: dict[str, list[str]] = {}
+    for user_id, org_slug, group_slug in rows:
+        carried.setdefault(user_id, []).append(wire.group(org_slug, group_slug))
+    return carried
+
+
 async def external_group_ids(session: AsyncSession, user_id: str, org_id: str) -> list[str]:
     """The directory identifiers (`external_id`, ADR 0160) of the organisation's groups one person belongs to,
     sorted: what an external knowledge index names a group by (ADR 0291). A group without one (an internal

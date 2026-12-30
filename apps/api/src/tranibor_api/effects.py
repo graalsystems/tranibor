@@ -34,7 +34,7 @@ from typing import TYPE_CHECKING, Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from .db.models import Action, ConnectorOperation, OrgConnector, Project
+from .db.models import Action, ArtifactRecord, ConnectorOperation, OrgConnector, Project
 from .services.platform_network import PlatformNetworkRefused, enforce_connector_call
 
 if TYPE_CHECKING:
@@ -238,6 +238,7 @@ async def _deliver(
 ) -> dict[str, Any]:
     """The operation's row, everything that decides the call, then the call. `of_the_action`: it is a call of
     the context's action, which leaves only as that action was released (`services/action_gate.py`)."""
+    from .services.action_files import with_content
     from .services.action_gate import refuse_what_nobody_released
 
     instance = (
@@ -261,7 +262,9 @@ async def _deliver(
             await refuse_what_nobody_released(
                 ctx.session, ctx.project, ctx.action, name, operation, arguments
             )
-        delivery = await _decided(ctx, instance, row, arguments)
+        delivery, files = await _decided(ctx, instance, row, arguments)
+        # The files last: what decides the call, and its `action_key`, read the references approved.
+        arguments = await with_content(arguments, files)
     except EffectRefused as refused:
         await _unless_a_delivery_is_out(ctx, instance, row, refused)
         raise
@@ -270,11 +273,13 @@ async def _deliver(
 
 async def _decided(
     ctx: EffectContext, instance: OrgConnector, row: ConnectorOperation, arguments: dict[str, Any]
-) -> Any:
+) -> tuple[Any, dict[str, ArtifactRecord]]:
     """Everything that decides the call, read again at the moment it would leave: the project's
     policy, the argument schema, what the platform fills, the network bounds and the route, and for a
     write through an outpost the rule it is delivered under. Returns how such a write is delivered
-    (`None` for any other call); `arguments` leaves with what the platform filled."""
+    (`None` for any other call) and the files the call carries; `arguments` leaves with what the platform
+    filled."""
+    from .services.action_files import judged
     from .services.connectors import policy_for_project
 
     name, operation = instance.name, row.name
@@ -291,12 +296,13 @@ async def _decided(
     confirms = two_step_name(instance, row)
     if confirms is not None:
         arguments.pop(confirms, None)
+    files, shown = await judged(ctx.session, ctx.action.work_item_id, instance, row, arguments)
     if row.input_schema:
         import jsonschema
 
         try:
             jsonschema.validate(
-                {**arguments, confirms: False} if confirms is not None else arguments, row.input_schema
+                {**shown, confirms: False} if confirms is not None else shown, row.input_schema
             )
         except jsonschema.ValidationError as exc:
             raise EffectRefused(f"{name}/{operation} : {exc.message}") from exc
@@ -304,7 +310,7 @@ async def _decided(
     if confirms is not None:
         arguments[confirms] = True
     route = await _within_the_network_bounds(ctx, instance, f"{name}/{operation}")
-    return _delivery_through_an_outpost(ctx, instance, row) if route.via_outpost else None
+    return (_delivery_through_an_outpost(ctx, instance, row) if route.via_outpost else None), files
 
 
 async def _unless_a_delivery_is_out(

@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { ChangeList } from "@/components/ask/change-list";
-import { sayLabel, sayPhrase, sayTitle, unmarked } from "@/components/ask/phrase";
+import { sayLabel, sayOwn, sayPhrase, sayTitle, unmarked } from "@/components/ask/phrase";
 import { Alert, Badge, Button, Card, ErrorNote, Field, Input, Select, Textarea, buttonClasses } from "@/components/ui";
 import { useSourceTitle } from "@/components/source-name";
 import { unsentForAccount } from "@/lib/assistants";
@@ -14,7 +14,7 @@ import { connectHref } from "@/lib/connect-return";
 import { ApiError } from "@/lib/api";
 import { clockOrDate, dayAndTime, fullDate, shortDate } from "@/lib/format";
 import { CATALOGUES, useMessages, type MessageKey } from "@/lib/i18n";
-import type { ActionFormField, RecipeView, ReplacedProposal, ScriptChange } from "@tranibor/contracts/api";
+import type { ActionFormField, ActionGroup, ActionLine, RecipeView, ReplacedProposal, ScriptChange } from "@tranibor/contracts/api";
 import type { ConversationAction } from "@/lib/assistants-api";
 
 /** What the person changed on the form, as the confirm route takes it (`ConversationActionConfirmation`). */
@@ -147,6 +147,66 @@ function RecipeViewBlock({ recipe }: { recipe: RecipeView }) {
           {recipe.script_truncated && <p className="mt-1 text-ink-muted">{t("proposal.recipeScriptCut")}</p>}
         </details>
       )}
+    </div>
+  );
+}
+
+const WOULD_CHANGE = "label.would_change";
+
+/** The lines of a card, the labels in one column. What a source would change, said field by field, is told once
+ * by its heading, not on each line. */
+function PreviewLines({ lines }: { lines: readonly ActionLine[] }) {
+  const { t, locale } = useMessages();
+  const said = lines.filter((line) => line.label_key !== WOULD_CHANGE);
+  const changes = lines.filter((line) => line.label_key === WOULD_CHANGE);
+  const list = (shown: readonly ActionLine[]) => (
+    <dl className="grid grid-cols-1 gap-x-4 gap-y-1 text-sm sm:grid-cols-[minmax(6rem,max-content)_minmax(0,1fr)]">
+      {shown.map((line, index) => (
+        <div key={`${line.label}-${index}`} className="contents">
+          <dt className="text-ink-muted">
+            {line.label_key === WOULD_CHANGE
+              ? (line.label_params?.field ?? line.label)
+              : sayOwn(locale, sayLabel(t, line.label_key, line.label, line.label_params), line.label_i18n)}
+          </dt>
+          <dd className="max-h-80 min-w-0 overflow-auto break-words whitespace-pre-wrap">
+            {sayOwn(locale, sayPhrase(t, line.value_phrase, line.value), line.value_i18n)}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+  return (
+    <div className="mt-2 space-y-2">
+      {said.length > 0 && list(said)}
+      {changes.length > 0 && (
+        <div data-testid="proposal-changes">
+          <p className="mb-1 text-xs text-ink-muted">{t("ask.phrase.label.what_would_change")}</p>
+          {list(changes)}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** What a write does to a list: each thing once, under what is done to it, with how many (S63-186). */
+function PreviewGroups({ groups }: { groups: readonly ActionGroup[] }) {
+  const { locale } = useMessages();
+  return (
+    <div className="mt-2 space-y-2 text-sm" data-testid="proposal-groups">
+      {groups.map((group, index) => (
+        <section key={`${group.title}-${index}`}>
+          <p className="font-medium">
+            {sayOwn(locale, group.title, group.title_i18n)} <Badge dot={false}>{group.items.length}</Badge>
+          </p>
+          <ul className="mt-1 max-h-64 list-disc overflow-auto pl-5">
+            {group.items.map((item, at) => (
+              <li key={`${item}-${at}`} className="break-words">
+                {item}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
     </div>
   );
 }
@@ -380,15 +440,13 @@ export function ProposalCard({
         )}
       </p>
       {preview?.replaces && <ReplacesNote replaced={preview.replaces} />}
-      {preview && preview.lines.length > 0 && (
-        <dl className="space-y-1 text-sm">
-          {preview.lines.map((line, index) => (
-            <div key={`${line.label}-${index}`} className="flex flex-wrap gap-x-2">
-              <dt className="text-ink-muted">{sayLabel(t, line.label_key, line.label, line.label_params)}</dt>
-              <dd className="whitespace-pre-wrap">{sayPhrase(t, line.value_phrase, line.value)}</dd>
-            </div>
-          ))}
-        </dl>
+      {preview && preview.lines.length > 0 && <PreviewLines lines={preview.lines} />}
+      {preview?.groups && preview.groups.length > 0 && <PreviewGroups groups={preview.groups} />}
+      {preview?.details && preview.details.length > 0 && (
+        <details className="mt-2 text-xs" data-testid="proposal-details">
+          <summary className="cursor-pointer text-ink-muted">{t("proposal.details")}</summary>
+          <PreviewLines lines={preview.details} />
+        </details>
       )}
       {preview?.script_change && <ScriptChangeView change={preview.script_change} />}
       {preview?.recipe && <RecipeViewBlock recipe={preview.recipe} />}

@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
@@ -55,11 +56,40 @@ def test_lines_with_values_are_said_with_them() -> None:
             ),
             "La version 3 de report est prête ; ses lecteurs lisent encore la version 2.",  # lang: fr-ok
         ),
+        (
+            personal_notices.account_ending_of(
+                url="u", connector="social", account_id="a", ends=datetime(2027, 2, 26, tzinfo=UTC)
+            ),
+            "social : reconnectez-le avant le 2027-02-26 pour continuer à vous en servir.",  # lang: fr-ok
+        ),
     ]:
         assert translated(payload, "fr")["line"] == french
         assert translated(payload, "en") == translated(payload, None) == payload
     marked = personal_notices.stale_run_of(url="u", tracker_key="K-1", hours=24, marked=True)
     assert translated(marked, "fr")["line"] == "Détails masqués : ouvrez la console"  # lang: fr-ok
+
+
+def test_the_notices_of_a_model_request_are_said_in_french() -> None:
+    from tranibor_api.services import personal_notices
+    from tranibor_api.services.notice_words import translated
+
+    asked = personal_notices.model_requested_of(url="u", project_slug="billing", request_id="r")
+    decided = [
+        personal_notices.model_request_decided_of(
+            url="u", project_slug="billing", model_name="acme/large", approved=approved
+        )
+        for approved in (True, False)
+    ]
+    answered = "Votre demande de modèle a reçu une réponse"  # lang: fr-ok
+    assert [(said["title"], said["line"]) for said in (translated(p, "fr") for p in [asked, *decided])] == [
+        (
+            "Un modèle a été demandé",  # lang: fr-ok
+            "billing : une demande de modèle attend votre décision.",  # lang: fr-ok
+        ),
+        (answered, "billing · acme/large : approuvée."),  # lang: fr-ok
+        (answered, "billing · acme/large : refusée."),  # lang: fr-ok
+    ]
+    assert all(translated(p, "en") == p for p in [asked, *decided])
 
 
 @pytest.mark.parametrize(

@@ -40,7 +40,7 @@ and `2025-03-26`.
 | `summarize_run` | One agent run: stage, backend, model, status, cost, summary | `mcp:read` |
 | `list_pending_decisions` | What waits for a person, a governed action to approve included, with the link where it is decided | `mcp:read` |
 | `get_pending_decision` | What waits for **your** decision: the list, or one request's full context (question, form, work item, existing draft, link); an action you may approve is listed with its page, and has nothing to draft | `mcp:read` |
-| `create_work_item` | Opens a work item in a project (in its tracker first when external, ADR 0059), waiting for others of the project when `blocked_by` names them (ADR 0308); a field left out takes the default its workflow declares, and a refusal names the field | `mcp:write` and the right to control work items |
+| `create_work_item` | Opens a work item in a project (in its tracker first when external, ADR 0059), waiting for others of the project, or of another one the person can read, when `blocked_by` names them (ADR 0308, 0390); a field left out takes the default its workflow declares, and a refusal names the field | `mcp:write` and the right to control work items |
 | `create_project` | Creates a draft project you own, with its repositories and the internal tracker (ADR 0311, see below); on `/mcp` only; an external agent has it only when its version names it in full | `mcp:write` and `project:create` in the organisation (its administrator) |
 | `save_workflow` | Checks a workflow as `validate_workflow` does, then publishes it (`putNamedWorkflow`): `activate`, `create_only`, `base_version` (a version published since answers 409); with an error, nothing is saved and the errors are returned | `mcp:write` and the right to write workflows |
 | `set_workflow_routing` | The default workflow and the rules that choose a new work item's workflow (`putWorkflowRouting`); the rules given replace the project's | `mcp:write` and the right to write workflows |
@@ -673,6 +673,12 @@ It applies to runs too (S63-134, [ADR 0290](adr/0290-a-runs-two-step-write-is-ap
 the agent's schema has no such property and a value it sends is dropped; an `allowed` write, or one a person
 approved, is sent with it true, once, by the platform (the `action_key` is the same with or without the
 declaration); a run's read has it forced false. Runs' approvals show no source preview.
+A server may word the card itself (S63-186): beside its fields, its preview answers
+`"card": {"title": {"en": "Archive 2 companies", "fr": "…"}, "lines": [{"label": "Reason", "value": "Duplicates"}],
+"groups": [{"title": "Client → Archived", "items": ["Contoso", "Northwind"]}]}`. A text is a string or an object of
+language to text, `en` needed. At most 40 lines, 20 groups and 500 items in all; a title takes 200 characters, a
+label 100, an item 500, a value or a group's title 10,000. Past that, or with another key, the card is not shown and
+the fields are, as without it: the person never confirms a card that was cut.
 
 `lists_per_person` (optional, a direct `mcp` connector; S63-130, [ADR 0285](adr/0285-ask-offers-what-the-server-lists-for-the-person.md)):
 `true` when the server's `tools/list` differs by person, because it hides the tools a person may not use

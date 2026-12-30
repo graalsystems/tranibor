@@ -7,8 +7,9 @@ every replica; the work is idempotent, so no lock). `retention_loop` is one more
 - the conversations past `retention_until` (set at each turn from the installation's policy) with their
   transcript events, through the same `delete_conversation` a person's deletion uses (the ledger lines stay);
   one whose artifacts the object store will not delete is kept whole for the next pass (S95-02). One whose
-  artifact has a schedule that is on, suspended by an administrator or not, is held (S108-06, ADR 0356 §7):
-  each run moves its clock (`make_again`), and removing or stopping the schedule gives it back. An erasure
+  artifact has a schedule that is on, or paused by an owner who is still a member, suspended by an
+  administrator or not, is held (S108-06, ADR 0356 §7 as amended): each run moves its clock (`make_again`),
+  and removing the schedule, its stopping or its owner's departure gives it back. An erasure
   somebody asks for is not concerned;
 - the memory facts of a `user`, `user_subject` or `installation` store older than the store's
   `retention_days`, pinned ones excepted as in `assistant_memory._expire`;
@@ -18,6 +19,8 @@ every replica; the work is idempotent, so no lock). `retention_loop` is one more
 - the copies of work items' outputs whose owner left the organisation thirty days ago
   (`person_artifacts.purge_left_copies`, S95-11): nobody reads them any more, and
   where no assistant is installed nobody could erase them;
+- the artifacts shared by someone who has held no role in the organisation for seven days, handed to one of
+  their readers or no longer shared (`artifact_grants.settle_departures`, ADR 0295 §7);
 - the artifacts people kept, past the time an extension says their organisation keeps them
   (`person_artifacts.purge_kept`, S95-17): never without such an extension.
 
@@ -193,8 +196,12 @@ async def purge_once(session: AsyncSession, now: datetime | None = None) -> dict
 
 
 async def run_purge() -> dict[str, int]:
+    from .artifact_grants import settle_departures
+
+    # First, and in its own transactions: the erasures that follow find what changed hands already gone.
+    done = {"departed_artifacts": await settle_departures()}
     async with session_scope(orgs=ALL_ORGS) as session:
-        return await purge_once(session)
+        return done | await purge_once(session)
 
 
 async def retention_loop(interval_s: float) -> None:

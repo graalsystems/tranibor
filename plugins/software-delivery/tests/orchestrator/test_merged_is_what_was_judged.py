@@ -308,6 +308,78 @@ async def test_merging_twice_is_not_a_second_merge(setup: Fixture) -> None:
     assert len(scm.merge_queue) == 1
 
 
+async def _recorded(setup: Fixture) -> tuple[str, str | None, bool, list[str] | None]:
+    """What the pull request's row says of the merge: state, commit, whether it is dated, changed paths."""
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services.change_requests import change_set
+
+    async with session_scope() as session:
+        [row] = await change_set(session, setup.work_item_id)
+        return row.state, row.merged_sha, row.merged_at is not None, row.changed_paths
+
+
+async def _ready_to_merge(setup: Fixture) -> tuple[Any, str]:
+    """A pull request the platform opened after a run whose diff it read, its gates green."""
+    from tranibor_orchestrator.activities.gates import evaluate_gates
+    from tranibor_software_delivery.source_control import collect_run_artifacts, open_pull_request
+
+    scm = setup.adapters.scm
+    scm.set_diff(REPOSITORY, "main", BRANCH, IN_SCOPE)
+    run_id = await _run(setup, commits=["c0ffee"])
+    assert (await collect_run_artifacts(_ids(setup, run_id=run_id)))["files"] == 2
+    await open_pull_request(_ids(setup))
+    [ref] = [pr.ref for pr in scm.prs.values()]
+    scm.set_checks(ref, "success")
+    assert all(v["passed"] for v in await evaluate_gates(_ids(setup, gates=[{"name": "ci_green"}])))
+    return ref, await scm.head_of(REPOSITORY, BRANCH)
+
+
+async def test_the_merge_is_kept_with_its_date_and_the_files_it_changed(setup: Fixture) -> None:
+    """ADR 0390 §3: the work items beside it read it, whether or not the forge sends its webhook."""
+    from tranibor_software_delivery.source_control import enqueue_merge
+
+    _, head = await _ready_to_merge(setup)
+    assert await _recorded(setup) == ("open", None, False, None)
+
+    await enqueue_merge(_ids(setup))
+
+    assert await _recorded(setup) == ("merged", head, True, [path for path, *_ in IN_SCOPE])
+
+
+async def test_a_merge_the_forge_only_queued_is_not_recorded_as_made(setup: Fixture) -> None:
+    from tranibor_software_delivery.source_control import enqueue_merge
+
+    await _ready_to_merge(setup)
+    setup.adapters.scm.queues_merges = True
+
+    await enqueue_merge(_ids(setup))
+
+    assert await _recorded(setup) == ("open", None, False, None), "its webhook will say when it lands"
+
+
+async def test_a_merge_that_cannot_be_read_back_is_a_merge_all_the_same(
+    setup: Fixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from tranibor_adapters.errors import UpstreamError
+    from tranibor_software_delivery.source_control import enqueue_merge
+
+    ref, head = await _ready_to_merge(setup)
+
+    scm = setup.adapters.scm
+    read = scm.get_pr
+
+    async def unreachable_once_merged(asked: Any) -> Any:
+        if scm.merged_at:
+            raise UpstreamError("scm", "502 Bad Gateway")
+        return await read(asked)
+
+    monkeypatch.setattr(scm, "get_pr", unreachable_once_merged)
+
+    assert await enqueue_merge(_ids(setup)) == {"enqueued": True, "pr_url": ref.url, "sha": head}
+    assert scm.merged_at == {(REPOSITORY, ref.number): head}
+    assert (await _recorded(setup))[0] == "open", "its webhook will say it"
+
+
 async def test_a_connector_that_cannot_name_a_commit_is_not_asked_to_merge(
     setup: Fixture, monkeypatch: pytest.MonkeyPatch
 ) -> None:

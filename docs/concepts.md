@@ -54,7 +54,8 @@ refuses the rows to any session that names neither the owner nor a reader, and e
 function (`artifact_access.readable`). A person holds at most 50 artifacts per discussion and a revision at
 most 10 MiB. Deleting the discussion, by hand, by retention or by an erasure, erases the artifacts
 nobody kept and their bytes; when the object store refuses, nothing is erased and the discussion
-stays. The retention leaves a discussion whose artifact has a schedule that is on (ADR 0356 §7).
+stays. The retention leaves a discussion whose artifact has a schedule that is on, or that its
+owner, still a member, paused (ADR 0356 §7).
 
 A person **keeps** an artifact (ADR 0295 §6): `PUT /artifacts/{id}/keep` sets `kept_at`, once, and
 `DELETE /artifacts/{id}/keep` clears it; each real change leaves one audit row (`artifact.keep`,
@@ -103,7 +104,7 @@ They read that one version's metadata, content and exports; any other version, a
 decides something (the grants, publishing, keeping, erasing), answers 404, as for an artifact that
 does not exist. The title and the layout they are shown, and their exports are named and laid out
 by, are those the artifact had when that version was published: a later write changes the owner's
-only. An artifact whose owner left the organisation has no reader: the removal takes its grants.
+only. An artifact whose owner left the organisation is still read for a week (below).
 `GET /me/artifacts/shared` lists what is shared with the caller, the last published first. The
 organisation's search (`POST /orgs/{org}/search`, ADR 0266) finds an artifact under the same rule: the
 caller's own kept ones by their title, and those shared with them by the title they were published under.
@@ -138,6 +139,19 @@ gesture leaves one audit row without content (`artifact.share`, `artifact.unshar
 read of a version (`artifact.read`); the owner's own reads are not audited. Erasing the artifact
 removes its grants, and deleting one of the organisation's groups removes the grants that named it.
 A shared artifact stays kept (409 `shared`): the owner stops sharing it first.
+When a person leaves the organisation (they hold no role on it any more), nothing they shared changes for
+**seven days**: its readers go on reading, and back within that time the person finds it as it was. They have
+no access meanwhile, and the schedules of their artifacts stop at once. After seven days, what they shared is
+handed to someone who could already read it, so that a team's dashboard does not go dark (ADR 0295 §7,
+amended). The new owner gets the **published version only**, at the same address and with the same readers,
+and is told which artifact and why; the audit log records it (`artifact.hand_over`). An artifact written in
+a confidential project goes to a member of that project. The person keeps an artifact of their own with
+everything they wrote, drafts included, shared with nobody: they find it if they come back, and the erasure
+of their data removes it, without touching the one handed over. An erasure asked for within the seven days
+hands over first. When nobody can hold it, it stops being shared. When the store cannot copy its file, the
+hand-over is tried again for a week more: its readers stop reading meanwhile, and read again once it is
+handed over. What they shared with nobody stays theirs.
+Administrators cannot choose the new owner yet.
 
 A person's artifacts are **erased with them** (ADR 0295 §12). A head remembers the assistant
 installation whose discussion wrote it (`artifact_heads.installation_id`), so the erasures find it
@@ -550,7 +564,9 @@ the step's ([ADR 0127](adr/0127-an-agent-is-a-closed-set.md), amended 2026-12-17
 the **project's** profiles, the **organisation's tier** (`/admin/models`), the **platform** aliases
 (`platform/<tier>`); then it checks the result against the gateway's list, the backend, the eval
 matrix and, last, the **organisation's model catalogue** for the stage's role (a disabled model, or a
-model without an entry in `curated` mode, is refused, and `allow_unvalidated` does not bypass it). See
+model without an entry in `curated` mode, is refused, and `allow_unvalidated` does not bypass it; a model
+that is not enabled serves the projects it is granted to and no other, and never behind a tier,
+[ADR 0384](adr/0384-a-model-may-be-enabled-for-some-projects-and-asked-for.md)). See
 [ADR 0060](adr/0060-a-gateway-agnostic-model-catalogue.md). `/admin/models` shows, for each name, the
 provider's model behind it ("Claude Opus 5.5", with the name as its alias), who makes that model (the
 Provider column: Anthropic, OpenAI), and what serves it (the organisation's gateway or a declared

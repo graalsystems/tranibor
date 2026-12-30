@@ -376,7 +376,8 @@ an account you connected.
 3. The account then shows **Connected**, the scopes you gave and when it was last used.
 
 **Revoke** removes the connection at once, and Tranibor forgets its secret. **Reconnect** appears when a
-source stopped accepting the account. Until you connect, the assistant carries on without that source and
+source stopped accepting the account. Some sources, LinkedIn for example, never renew an account: its line
+then shows the day it ends, and you receive a notice five days before, with a link to connect it again. Until you connect, the assistant carries on without that source and
 says so; it never reads it with someone else's rights. The same list is at `/me/connected-accounts`.
 
 ## Tasks, and the standing delegation

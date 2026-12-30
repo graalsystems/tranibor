@@ -27,13 +27,15 @@ FROM ${RUNNER_IMAGE}
 USER root
 COPY --from=wheel /dist /tmp/dist
 COPY packages/render-check/requirements.txt /tmp/render-check-requirements.txt
-# LibreOffice draws an export, Poppler its pages, fonts so that both draw text; then the checker by hash, its
+# LibreOffice draws an export, Poppler its pages, fonts so that both draw text, FFmpeg writes a reel
+# (`tranibor-visuals`, ADR 0399); then the checker by hash, its
 # browser and the browser's system libraries, and the command linked by name like the runner's own.
 RUN set -eux; \
     uv pip freeze --python /app/.venv/bin/python > /tmp/runner-before.txt; \
     apt-get update; \
     apt-get install -y --no-install-recommends \
-      libreoffice-impress libreoffice-writer libreoffice-calc poppler-utils fonts-dejavu-core fonts-liberation2; \
+      libreoffice-impress libreoffice-writer libreoffice-calc poppler-utils ffmpeg \
+      fonts-dejavu-core fonts-liberation2; \
     uv venv /opt/render-check --python /usr/local/bin/python3.12; \
     VIRTUAL_ENV=/opt/render-check uv pip install --require-hashes --no-deps --no-cache \
       -r /tmp/render-check-requirements.txt; \
@@ -43,8 +45,9 @@ RUN set -eux; \
     chmod -R a+rX /opt/render-check; \
     rm -rf /var/lib/apt/lists/*; \
     ln -sf /opt/render-check/bin/tranibor-render-check /usr/local/bin/tranibor-render-check; \
-    cd /tmp && tranibor-render-check --help >/dev/null; \
-    soffice --version; pdftoppm -v; \
+    ln -sf /opt/render-check/bin/tranibor-visuals /usr/local/bin/tranibor-visuals; \
+    cd /tmp && tranibor-render-check --help >/dev/null; tranibor-visuals --help >/dev/null; \
+    soffice --version; pdftoppm -v; ffmpeg -v error -encoders | grep -q libx264; \
     tranibor-runner --help >/dev/null; \
     uv pip freeze --python /app/.venv/bin/python > /tmp/runner-after.txt; \
     cmp /tmp/runner-before.txt /tmp/runner-after.txt; \

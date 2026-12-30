@@ -100,7 +100,7 @@ async def test_report_accepts_and_says_it_would_refuse(
         "connector",
     )
     assert event["agent"] == "helper" and event["site"] == "agent_session.open"
-    assert "may not see secret data" in event["sentence"] and "hr-suite" in event["sentence"]
+    assert "may not be used with secret data" in event["sentence"] and "hr-suite" in event["sentence"]
     assert len(upstream.gateway.keys) == 1, "reported, not refused: the session opened"
 
 
@@ -113,9 +113,9 @@ async def test_enforce_refuses_with_the_sentence_before_any_key(
     assert refused.status_code == 422, refused.text
     detail = refused.json()["detail"]
     assert detail.startswith(
-        f"the model `{MODEL}` may not see secret data, which the connector `hr-suite` brings in"
+        f"The model `{MODEL}` may not be used with secret data (required by the connector `hr-suite`)"
     )
-    assert "it is not known how long the provider keeps the prompts" in detail
+    assert "a guarantee that the provider keeps nothing of the prompts" in detail
     assert upstream.gateway.keys == {}, "no key was minted"
     (event,) = await checks()
     assert event["refused"] is True and event["would_refuse"] is False and event["sentence"] == detail
@@ -140,7 +140,7 @@ async def test_a_model_without_a_catalogue_row_has_no_facts_and_is_refused_for_i
     refused = await _ask(client, project)
     assert refused.status_code == 422, refused.text
     assert (
-        "may not see internal data, which the organisation's default data class brings in"
+        "may not be used with internal data (required by the organisation's default data class)"
         in (refused.json()["detail"])
     )
     assert upstream.gateway.keys == {}
@@ -160,10 +160,8 @@ async def test_a_class_above_what_the_model_attests_is_refused_and_a_lower_one_i
     assert (await _ask(client, project)).status_code == 200
     await classify(client, "hr-suite", "secret")
     refused = await _ask(client, project)
-    assert refused.status_code == 422 and "may not see secret data" in refused.json()["detail"]
-    assert (
-        "its data handling is only declared by the provider, not under a contract" in refused.json()["detail"]
-    )
+    assert refused.status_code == 422 and "may not be used with secret data" in refused.json()["detail"]
+    assert "It would need a contract covering its data handling" in refused.json()["detail"]
 
 
 # ───────────────────────────── a code session ─────────────────────────────
@@ -195,7 +193,7 @@ async def test_a_code_session_answers_to_the_projects_class_in_every_mode(
     assert refused.status_code == 422, refused.text
     assert refused.json()["code"] == "model_not_allowed"
     assert (
-        "may not see secret data, which the project's minimum data class brings in"
+        "may not be used with secret data (required by the project's minimum data class)"
         in refused.json()["detail"]
     )
     assert len(served.keys) == minted + 1, "no key was minted"
@@ -227,7 +225,7 @@ async def test_a_conversation_opens_and_is_refused_in_enforce_before_a_key(
     await policy(client, "enforce")
     with pytest.raises(ApiError) as refused:
         await _open("northwind", admin)
-    assert "may not see secret data, which the connector `hr-suite` brings in" in refused.value.detail
+    assert "may not be used with secret data (required by the connector `hr-suite`)" in refused.value.detail
     assert upstream.gateway.keys == {}
 
 
@@ -243,7 +241,7 @@ async def test_choosing_a_model_the_policy_refuses_is_refused_with_the_sentence(
     refused = await client.patch(f"{ME}/{conversation}", json={"model": "platform/strong"})
     assert refused.status_code == 422, refused.text
     assert refused.json()["code"] == "model_not_choosable"
-    assert "the model `platform/strong` may not see secret data" in refused.json()["detail"]
+    assert "The model `platform/strong` may not be used with secret data" in refused.json()["detail"]
     assert (await checks())[-1]["site"] == "conversation.choose"
     assert upstream.gateway.keys == {}
 
@@ -264,7 +262,9 @@ async def test_each_turn_reads_the_class_again_so_a_reclassified_connector_chang
     keys = len(upstream.gateway.keys)
     refused = await _say(client, conversation, "Two?")
     assert refused.status_code == 422, refused.text
-    assert "may not see secret data, which the connector `hr-suite` brings in" in refused.json()["detail"]
+    assert (
+        "may not be used with secret data (required by the connector `hr-suite`)" in refused.json()["detail"]
+    )
     assert len(upstream.gateway.keys) == keys, "the refused turn minted nothing"
     assert (await checks())[-1]["site"] == "conversation.turn"
 

@@ -179,7 +179,7 @@ describe("a work item others wait for, in the inbox (LEARNING, 2026-12-20)", () 
           title: "DNS for the content host",
           state: "inbox",
           closed_at: null,
-          blocked_by: [{ id: "w7", tracker_key: "acme/billing-api#7", title: "Separate content host", closed: false }],
+          blocked_by: [{ id: "w7", tracker_key: "acme/billing-api#7", project_slug: "billing-api", title: "Separate content host", closed: false }],
         },
       ],
       meta: { has_more: false },

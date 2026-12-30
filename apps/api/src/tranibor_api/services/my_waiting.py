@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """What needs the person's OK, as one list for the Ask home strip and the top-bar badge (S63-57, ADR 0236).
 
-It composes `my_pending.pending_for` (decisions waiting for the person, governed actions they may approve,
+It composes `my_pending.read_pending` (decisions waiting for the person, governed actions they may approve,
 changes and starts an assistant proposed in their discussions and they have not confirmed) and adds nothing of
 its own: every item has already passed the rule of the route that decides it, and the readability of the work
 item behind it is checked in batches there. Reading it decides nothing and calls no model.
@@ -14,10 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..rbac import Principal
 from ..schemas.ask_home import WaitingItem, WaitingList
 from ..schemas.pending import PendingItem
-from .my_pending import pending_for
-
-#: How many are read before the count: more than this waiting at once reads as "99+" in any client.
-COUNTED = 1000
+from .my_pending import read_pending
 
 
 def open_path(item: PendingItem) -> str:
@@ -54,7 +51,7 @@ async def waiting_for(
     session: AsyncSession, principal: Principal, *, org: str | None = None, limit: int = 20
 ) -> WaitingList:
     """Everything that needs the person's OK, newest first as `/me/pending` lists it. `org` keeps one
-    organisation's; `count` is the whole, `items` the first `limit`."""
-    pending = await pending_for(session, principal, limit=COUNTED)
-    items = [_waiting(p) for p in pending if org is None or p.where.org == org]
-    return WaitingList(count=len(items), items=items[:limit])
+    organisation's, in the queries themselves, so another's backlog hides none of them; `count` is the whole
+    (a kind is read up to `my_pending.READ_AHEAD`), `items` the first `limit`."""
+    pending = (await read_pending(session, principal, org=org)).items
+    return WaitingList(count=len(pending), items=[_waiting(p) for p in pending[:limit]])

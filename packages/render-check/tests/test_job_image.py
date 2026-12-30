@@ -36,6 +36,8 @@ def test_the_image_holds_the_programs_the_checker_calls() -> None:
         assert program in DOCKERFILE
     assert "/usr/local/bin/tranibor-render-check" in DOCKERFILE, "on the runner's PATH"
     assert "tranibor-render-check --help" in DOCKERFILE and "soffice --version" in DOCKERFILE
+    assert "/usr/local/bin/tranibor-visuals" in DOCKERFILE and "tranibor-visuals --help" in DOCKERFILE
+    assert "ffmpeg -v error -encoders | grep -q libx264" in DOCKERFILE, "a reel is H.264 (ADR 0399)"
     assert "apps/api/src/tranibor_api/content/libs" in DOCKERFILE, "the libraries the content host serves"
 
 

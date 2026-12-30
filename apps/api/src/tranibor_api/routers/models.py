@@ -110,7 +110,7 @@ async def put_models(ctx: ProjectCtx, body: ProjectModels, session: Db) -> Proje
     from ..services.model_catalogue import load_policy
 
     # The organisation's catalogue refuses a profile mapped to a model that is not enabled (ADR 0060).
-    policy = await load_policy(session, ctx.project.org_id)
+    policy = await load_policy(session, ctx.project.org_id, project=ctx.project.slug)
     resolver = ModelResolver(
         gateway_url="", gateway_models=[], validated_backends=validated, catalogue=policy
     )

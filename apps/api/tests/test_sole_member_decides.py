@@ -277,6 +277,38 @@ async def test_an_action_the_person_s_own_agent_proposed(bench: Bench) -> None:
     assert audited["sole_member"] is True and audited["rule_asked"] == ["separation_of_duties"]
 
 
+async def test_a_long_list_reads_once_that_its_person_decides_alone(bench: Bench) -> None:
+    """Whether the person is the sole member is theirs, not each action's: a list reads it once (S100-20)."""
+    from sqlalchemy import event
+    from tranibor_api.db.session import get_engine
+
+    mine = await _my_agent(bench)
+    seen: list[str] = []
+
+    def keep(conn: Any, cursor: Any, statement: str, *rest: Any) -> None:
+        seen.append(statement)
+
+    async def statements() -> int:
+        seen.clear()
+        await _pending(bench)
+        return len(seen)
+
+    engine = get_engine().sync_engine
+    event.listen(engine, "before_cursor_execute", keep)
+    try:
+        for _ in range(2):
+            await _action(bench, proposed_by=mine)
+        await statements()  # what is read once per process is read
+        few = await statements()
+        for _ in range(30):
+            await _action(bench, proposed_by=mine)
+        many = await statements()
+        assert len(await _pending(bench)) == (32 if bench.personal else 0)
+    finally:
+        event.remove(engine, "before_cursor_execute", keep)
+    assert many == few, f"32 actions read {many} statements and 2 read {few}"
+
+
 @pytest.mark.parametrize("step_up_minutes", [10, None], ids=["the-rule-s-minutes", "a-rule-naming-none"])
 async def test_a_stale_sign_in_decides_nothing_alone(
     bench: Bench, stale: None, step_up_minutes: int | None

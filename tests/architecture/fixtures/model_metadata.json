@@ -485,6 +485,13 @@
     "type": "DateTime(timezone=True)"
    },
    {
+    "default": null,
+    "name": "send_at",
+    "nullable": true,
+    "server_default": null,
+    "type": "DateTime(timezone=True)"
+   },
+   {
     "default": "False",
     "name": "imported",
     "nullable": false,
@@ -5213,6 +5220,20 @@
    {
     "name": "merged_sha",
     "type": "String(length=64)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "merged_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "changed_paths",
+    "type": "Json()",
     "nullable": true,
     "default": null,
     "server_default": null
@@ -14012,6 +14033,13 @@
     "nullable": true,
     "default": null,
     "server_default": null
+   },
+   {
+    "name": "profile_claims",
+    "type": "Json()",
+    "nullable": false,
+    "default": "<function dict>",
+    "server_default": "'{}'"
    },
    {
     "name": "outpost_id",

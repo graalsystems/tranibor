@@ -364,7 +364,7 @@ global:
     # https: the receiver's address, `https://` only (`.../services/collector/event` for Splunk HEC,
     # the cluster's address for Elastic or OpenSearch: `/_bulk` is added).
     url: ""
-    # Splunk's `index`, or the Elastic index (default `choregos-audit`).
+    # Splunk's `index`, or the Elastic index (default `tranibor-audit`).
     index: ""
     syslog:
       host: ""
@@ -388,7 +388,7 @@ global:
     # Each event carries `canonical`, the text its hash covers, so the receiver verifies the chain.
     canonical: true
     # A label put on every event.
-    source: choregos
+    source: tranibor
     intervalSeconds: 10
     batch: 500
     # Egress to the sink, for `networkPolicies.enabled`: CIDRs or a namespace. None given: no policy is

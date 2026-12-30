@@ -5,12 +5,15 @@ or the project open the stream."""
 from __future__ import annotations
 
 import json
+import re
+from pathlib import Path
 from typing import Any
 
 import pytest
+import tranibor_api
 from httpx import AsyncClient
-from tranibor_api.events import EventBus, sse_signal
-from tranibor_contracts import ChoregosEvent, EventType
+from tranibor_api.events import EventBus, get_bus, live_signals, sse_signal
+from tranibor_contracts import ChoregosEvent, EventType, TraniborEvent
 
 
 def test_an_event_with_ids_is_filed_under_its_work_item_and_its_project() -> None:
@@ -63,3 +66,27 @@ async def test_persist_event_carries_the_ids_to_the_bus(
 
 async def test_an_unknown_work_item_has_no_stream(client: AsyncClient, admin: str) -> None:
     assert (await client.get("/api/v1/work-items/nope/events/stream")).status_code == 404
+
+
+async def test_a_live_stream_opens_at_once_and_no_proxy_may_hold_it() -> None:
+    """Finding #4016: compressed by the console's own server, a stream delivered nothing until it closed;
+    silent, it was not even open until the first ping."""
+    answer = live_signals("work-item:w-1")
+    assert "no-transform" in answer.headers["cache-control"].split(", ")
+    messages = answer.body_iterator
+    assert await anext(messages) == {"comment": "open"}, "sent before any event, and heard by no listener"
+    event = TraniborEvent.emit(
+        EventType.WORKITEM_STATE_CHANGED, source="/t", subject="FON-276", work_item_id="w-1"
+    )
+    get_bus().publish(event)
+    assert (await anext(messages))["id"] == event.id
+
+
+def test_every_stream_of_the_api_is_answered_the_same_way() -> None:
+    root = Path(tranibor_api.__file__).parent
+    direct = [
+        str(path.relative_to(root))
+        for path in root.rglob("*.py")
+        if path.name != "sse.py" and re.search(r"import EventSourceResponse", path.read_text())
+    ]
+    assert not direct, "answer an EventStream (tranibor_api/sse.py), which no proxy may compress"

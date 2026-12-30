@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """A personal agent's promotion, asked for by its owner and decided by whoever it needs (S105-17, ADR 0348
-§13)."""
+§13), and who read it, for its owner (S105-21)."""
 
 from __future__ import annotations
 
@@ -13,8 +13,9 @@ from ...schemas import (
     AgentPromotionRefusal,
     AgentPromotionRequestDto,
     AgentPromotionRequestList,
+    AgentReadList,
 )
-from ...services import agent_promotions
+from ...services import agent_promotions, agent_reads
 from ...services.agent_access import load_visible_agent, require_agent_reader
 from ...services.agent_views import agent_dto
 from ...services.organisations import organisation_by_slug
@@ -96,3 +97,15 @@ async def withdraw_agent_promotion(
     organisation = await organisation_by_slug(session, org)
     request = await agent_promotions.withdraw(session, principal, organisation, request_id)
     return await agent_promotions.request_dto(session, request)
+
+
+@router.get(
+    "/orgs/{org}/agents/{slug}/reads",
+    response_model=AgentReadList,
+    operation_id="listAgentReads",
+)
+async def list_agent_reads(org: str, slug: Slug, session: Db, principal: Me) -> AgentReadList:
+    """Who read the caller's own agent, when and what: its owner alone, newest first (S105-21, ADR 0348 §13).
+    Reading this list is not itself a read of the agent: it writes nothing."""
+    _, agent, subject = await load_visible_agent(session, principal, org, slug)
+    return await agent_reads.reads_of(session, principal, agent, subject)

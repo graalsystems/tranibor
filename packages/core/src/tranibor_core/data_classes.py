@@ -192,81 +192,67 @@ def validate_rules(rules: object) -> list[str]:
 # --- deciding ----------------------------------------------------------------------------------------------
 
 
-def _unmet_vendor(facts: ModelFacts, value: Any) -> str | None:
-    if facts.vendor is None:
-        return "its vendor is not known"
-    return None if facts.vendor == value else f"its vendor is {facts.vendor}, not {value}"
+def _need_vendor(facts: ModelFacts, value: Any) -> str | None:
+    return None if facts.vendor == value else f"to come from the vendor {value}"
 
 
-def _unmet_provider(facts: ModelFacts, value: Any) -> str | None:
-    if facts.provider_name is None:
-        return "its provider is not known"
-    return None if facts.provider_name == value else f"its provider is {facts.provider_name}, not {value}"
+def _need_provider(facts: ModelFacts, value: Any) -> str | None:
+    return None if facts.provider_name == value else f"to be served by the provider {value}"
 
 
-def _unmet_model(facts: ModelFacts, value: Any) -> str | None:
-    if facts.model_name is None:
-        return "its name is not known"
-    return None if fnmatchcase(facts.model_name, value) else f"its name does not match `{value}`"
+def _need_model(facts: ModelFacts, value: Any) -> str | None:
+    if facts.model_name is not None and fnmatchcase(facts.model_name, value):
+        return None
+    return f"a name that matches `{value}`"
 
 
-def _unmet_hosting(facts: ModelFacts, value: Any) -> str | None:
-    if facts.hosting is None:
-        return "it is not known where it is hosted"
+def _need_hosting(facts: ModelFacts, value: Any) -> str | None:
     if facts.hosting in value:
         return None
-    if facts.hosting == "aggregator" and "vendor" in value:
-        return "the provider is an aggregator, not the vendor itself"
-    where = _HOSTING_WORDS.get(facts.hosting, facts.hosting)
-    return f"it is hosted {where}, not {_or_list(value, _HOSTING_WORDS)}"
+    return f"to be hosted {_or_list(value, _HOSTING_WORDS)}"
 
 
-def _unmet_retention(facts: ModelFacts, value: Any) -> str | None:
-    if facts.retention_days is None:
-        return "it is not known how long the provider keeps the prompts"
-    if facts.retention_days <= value:
+def _need_retention(facts: ModelFacts, value: Any) -> str | None:
+    if facts.retention_days is not None and facts.retention_days <= value:
         return None
-    kept = f"the provider keeps the prompts for {_days(facts.retention_days)}"
-    return kept if value == 0 else f"{kept}, more than {_days(value)}"
+    kept = "nothing of the prompts" if value == 0 else f"the prompts at most {_days(value)}"
+    return f"a guarantee that the provider keeps {kept}"
 
 
-def _unmet_training(facts: ModelFacts, value: Any) -> str | None:
-    if facts.training_use is None:
-        return "it is not known whether the provider trains on the prompts"
-    return None if facts.training_use is False else "the provider trains on the prompts"
+def _need_training(facts: ModelFacts, value: Any) -> str | None:
+    if facts.training_use is False:
+        return None
+    return "a guarantee that the provider does not train on the prompts"
 
 
-def _unmet_assurance(facts: ModelFacts, value: Any) -> str | None:
-    if facts.assurance is None:
-        return "no assurance on its data handling is stated"
+def _need_assurance(facts: ModelFacts, value: Any) -> str | None:
     if facts.assurance in value:
         return None
-    have = _ASSURANCE_WORDS.get(facts.assurance, facts.assurance)
-    return f"its data handling is {have}, not {_or_list(value, _ASSURANCE_WORDS)}"
+    if len(value) > 1:
+        return "an assurance on its data handling"
+    return _ASSURANCE_NEEDS[value[0]]
 
 
-def _unmet_region(facts: ModelFacts, value: Any) -> str | None:
-    if facts.region is None:
-        return "it is not known where the prompts are processed"
+def _need_region(facts: ModelFacts, value: Any) -> str | None:
     if facts.region in value:
         return None
-    return f"the prompts are processed in {facts.region}, not in {_or_list(value)}"
+    return f"to have its prompts processed in {_or_list(value)}"
 
 
-def _unmet_tag(facts: ModelFacts, value: Any) -> str | None:
-    return None if value in facts.tags else f"it does not carry the tag `{value}`"
+def _need_tag(facts: ModelFacts, value: Any) -> str | None:
+    return None if value in facts.tags else f"the tag `{value}`"
 
 
 _CHECKS: dict[str, Callable[[ModelFacts, Any], str | None]] = {
-    "tag": _unmet_tag,
-    "vendor": _unmet_vendor,
-    "provider": _unmet_provider,
-    "model": _unmet_model,
-    "hosting": _unmet_hosting,
-    "max_retention_days": _unmet_retention,
-    "training_use": _unmet_training,
-    "assurance": _unmet_assurance,
-    "region": _unmet_region,
+    "tag": _need_tag,
+    "vendor": _need_vendor,
+    "provider": _need_provider,
+    "model": _need_model,
+    "hosting": _need_hosting,
+    "max_retention_days": _need_retention,
+    "training_use": _need_training,
+    "assurance": _need_assurance,
+    "region": _need_region,
 }
 
 
@@ -280,6 +266,10 @@ _HOSTING_WORDS = {
     "aggregator": "through an aggregator",
 }
 _ASSURANCE_WORDS = {"contract": "under a contract", "declared": "only declared by the provider"}
+_ASSURANCE_NEEDS = {
+    "contract": "a contract covering its data handling",
+    "declared": "a statement from the provider on its data handling",
+}
 
 
 def _or_list(items: Sequence[str], words: Mapping[str, str] | None = None) -> str:
@@ -288,7 +278,8 @@ def _or_list(items: Sequence[str], words: Mapping[str, str] | None = None) -> st
 
 
 def first_unmet(facts: ModelFacts, alternative: Alternative) -> str | None:
-    """The first condition of the alternative the model does not meet, in words; None when all hold."""
+    """What the model would need for the first condition of the alternative it does not meet, in words that
+    complete "It would need"; None when all hold."""
     for key in KEYS:
         if key in alternative:
             reason = _CHECKS[key](facts, alternative[key])
@@ -296,7 +287,7 @@ def first_unmet(facts: ModelFacts, alternative: Alternative) -> str | None:
                 return reason
     for key in alternative:  # a key outside the grammar can never hold
         if key not in KEYS:
-            return f"it cannot be checked against `{key}`"
+            return f"a condition on `{key}`, which cannot be checked"
     return None
 
 
@@ -349,20 +340,18 @@ def sentence(alternative: Alternative) -> str:
 
 
 def refusal(facts: ModelFacts, klass: str, source: str | None, rules: Rules = DEFAULT_RULES) -> str | None:
-    """None when the model may serve `klass`; else one sentence naming the model, the class, the source that
-    raises it and, for each alternative of the rule, what the model lacks."""
+    """None when the model may serve `klass`; else two short sentences: the model, the class and the source
+    that raises it, then, for each alternative of the rule, what the model would need."""
     validate_class(klass)
-    alternatives = _alternatives(rules, klass)
-    reasons: list[str] = []
-    for alternative in alternatives:
-        reason = first_unmet(facts, alternative)
-        if reason is None:
+    needs: list[str] = []
+    for alternative in _alternatives(rules, klass):
+        need = first_unmet(facts, alternative)
+        if need is None:
             return None
-        reasons.append(reason)
-    name = facts.model_name or "this model"
-    raised = f", which {source} brings in" if source else ""
-    if len(reasons) == 1:
-        lack = reasons[0]
-    else:
-        lack = "; ".join(f"either {r}" if i == 0 else f"or {r}" for i, r in enumerate(reasons))
-    return f"the model `{name}` may not see {klass} data{raised}: {lack}."
+        needs.append(need)
+    name = f"The model `{facts.model_name}`" if facts.model_name else "This model"
+    raised = f" (required by {source})" if source else ""
+    return (
+        f"{name} may not be used with {klass} data{raised}. "
+        f"It would need {', or '.join(dict.fromkeys(needs))}."
+    )

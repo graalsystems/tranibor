@@ -48,6 +48,25 @@ def _packages() -> dict[str, pathlib.Path]:
     return trouves
 
 
+def what_the_build_said(stderr: str) -> str:
+    """The build's errors, without the packages it did build.
+
+    `uv` ends its output with one line per package built, which pushed the backend's error out of the
+    tail this fixture printed: a failure named no cause.
+    """
+    said = [line for line in stderr.splitlines() if not line.startswith("Successfully built ")]
+    return "\n".join(said)[-20000:]
+
+
+def test_a_failed_build_keeps_its_cause_whatever_else_was_built() -> None:
+    built = "\n".join(f"Successfully built dist/package_{n}-0.1.0-py3-none-any.whl" for n in range(200))
+    stderr = f"error: Failed to build `workspace`\n  cause: FileNotFoundError: gone.txt\n{built}\n"
+    said = what_the_build_said(stderr)
+    assert "FileNotFoundError: gone.txt" in said
+    assert "Successfully built" not in said
+    assert "FileNotFoundError" not in stderr[-3000:], "the tail alone would have hidden it"
+
+
 @pytest.fixture(scope="module")
 def wheels(tmp_path_factory: pytest.TempPathFactory) -> dict[str, pathlib.Path]:
     """Build the WHOLE workspace once, and return {name: wheel}.
@@ -66,7 +85,7 @@ def wheels(tmp_path_factory: pytest.TempPathFactory) -> dict[str, pathlib.Path]:
         # CalledProcessError trace that hides which package refused to build.
         check=False,
     )
-    assert result.returncode == 0, f"`uv build --all-packages` failed:\n{result.stderr[-3000:]}"
+    assert result.returncode == 0, f"`uv build --all-packages` failed:\n{what_the_build_said(result.stderr)}"
     return {wheel.name.split("-")[0].replace("_", "-"): wheel for wheel in output.glob("*.whl")}
 
 

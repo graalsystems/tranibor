@@ -64,7 +64,7 @@ def test_unknown_fact_fails_the_conditions_that_read_it() -> None:
     assert "secret" not in allowed_classes(newer, rule)
     assert "secret" in allowed_classes(ZERO_CONTRACT, rule)
     text = refusal(newer, "secret", "the connector `payroll`", rule)
-    assert text and "how long the provider keeps the prompts" in text
+    assert text and "a guarantee that the provider keeps nothing of the prompts" in text
 
 
 @pytest.mark.parametrize(
@@ -112,7 +112,7 @@ def test_same_vendor_through_an_aggregator_is_not_the_vendor() -> None:
     assert not satisfies(routed, alternative)
     assert satisfies(ZERO_CONTRACT, alternative)
     text = refusal(routed, "secret", None, {"secret": [alternative]})
-    assert text and "an aggregator, not the vendor itself" in text
+    assert text and "to be hosted at the vendor itself" in text
 
 
 def test_or_across_alternatives_and_inside_one() -> None:
@@ -198,15 +198,26 @@ def test_validate_rules_accepts_a_full_alternative() -> None:
 def test_refusal_is_a_plain_sentence() -> None:
     entry = ModelFacts(model_name="free-model", provider_name="openrouter", hosting="aggregator")
     text = refusal(entry, "secret", "the connector `payroll`", DEFAULT_RULES)
-    assert text is not None
-    assert "free-model" in text and "the connector `payroll`" in text and "secret" in text
-    assert "it is not known how long the provider keeps the prompts" in text
-    for banned in ("{", "_", "None", "["):
-        assert banned not in text
+    assert text == (
+        "The model `free-model` may not be used with secret data (required by the connector `payroll`). "
+        "It would need a guarantee that the provider keeps nothing of the prompts, or to be hosted on "
+        "premises."
+    )
     assert refusal(ZERO_CONTRACT, "secret", "x", DEFAULT_RULES) is None
     assert refusal(entry, "public", None, DEFAULT_RULES) is None
     without_source = refusal(entry, "secret", None, DEFAULT_RULES)
-    assert without_source and "brings in" not in without_source
+    assert without_source and without_source.startswith(
+        "The model `free-model` may not be used with secret data. It would need "
+    )
+    unnamed = refusal(ModelFacts(), "secret", None, DEFAULT_RULES)
+    assert unnamed and unnamed.startswith("This model may not be used")
+
+
+def test_refusal_says_a_need_shared_by_two_alternatives_once() -> None:
+    rules: dict[str, Any] = {"secret": [{"tag": "ok", "vendor": "a"}, {"tag": "ok", "region": ["eu"]}]}
+    assert refusal(facts(), "secret", None, rules) == (
+        "The model `m` may not be used with secret data. It would need the tag `ok`."
+    )
 
 
 def test_refusal_words_for_each_condition() -> None:
@@ -219,20 +230,28 @@ def test_refusal_words_for_each_condition() -> None:
         region="us",
         assurance="declared",
     )
-    cases = {
-        "tag": ("reviewed", "tag `reviewed`"),
-        "vendor": ("a", "vendor is b, not a"),
-        "provider": ("q", "provider is p, not q"),
-        "model": ("z*", "does not match `z*`"),
-        "max_retention_days": (0, "keeps the prompts for 9 days"),
-        "training_use": (False, "trains on the prompts"),
-        "region": (["eu"], "processed in us, not in eu"),
-        "assurance": (["contract"], "only declared by the provider, not under a contract"),
+    cases: dict[str, tuple[Any, str]] = {
+        "tag": ("reviewed", "the tag `reviewed`"),
+        "vendor": ("a", "to come from the vendor a"),
+        "provider": ("q", "to be served by the provider q"),
+        "model": ("z*", "a name that matches `z*`"),
+        "hosting": (["on_premise", "vendor"], "to be hosted on premises or at the vendor itself"),
+        "max_retention_days": (7, "keeps the prompts at most 7 days"),
+        "training_use": (False, "does not train on the prompts"),
+        "region": (["eu"], "to have its prompts processed in eu"),
+        "assurance": (["contract"], "a contract covering its data handling"),
     }
     for key, (value, words) in cases.items():
         text = refusal(entry, "secret", None, {"secret": [{key: value}]})
         assert text and words in text, key
         assert "_" not in text and "{" not in text
+    unstated = facts()
+    for value, words in (
+        (["declared"], "a statement from the provider on its data handling"),
+        (["declared", "contract"], "an assurance on its data handling"),
+    ):
+        text = refusal(unstated, "secret", None, {"secret": [{"assurance": value}]})
+        assert text and words in text
 
 
 def test_sentence() -> None:

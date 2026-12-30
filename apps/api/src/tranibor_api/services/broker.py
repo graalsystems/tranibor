@@ -420,7 +420,7 @@ async def _profile_tools(
         for c in (
             await session.execute(select(OrgConnector).where(OrgConnector.org_id == project.org_id))
         ).scalars()
-        if entry.profile in ((c.plugin_server or {}).get("implements") or [])
+        if entry.profile in c.implemented_profiles
     ]
     if not instances:
         note.unbound[entry.profile] = "no connector of the organisation implements it"

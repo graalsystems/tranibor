@@ -1133,6 +1133,28 @@ class AgentPromotionRequestList(Dto):
     items: list[AgentPromotionRequestDto] = Field(default_factory=list)
 
 
+class AgentReadDto(Dto):
+    """One read of a personal agent's definition by someone other than its owner (ADR 0348 §13), shown to its
+    owner: who, when, what, and the version and file when there is one."""
+
+    at: datetime
+    #: The reader's address; empty when their account is gone.
+    reader: str | None = None
+    #: `definition`, `version`, `source_file`, `access`, `export`, `evaluations`, `capability_requests`,
+    #: `feedback_candidates` or `permission_trial`.
+    read: str
+    version: int | None = None
+    path: str | None = None
+
+
+class AgentReadList(Dto):
+    """The reads of an agent by others, newest first, at most `AGENT_READS_SHOWN`; `more` when older ones
+    exist (the organisation's audit log holds them all)."""
+
+    items: list[AgentReadDto] = Field(default_factory=list)
+    more: bool = False
+
+
 class AgentPermissions(Dto):
     """What the caller may do with an agent, decided by the server (ADR 0061)."""
 

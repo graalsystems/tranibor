@@ -33,7 +33,7 @@ from ..db.models import ModelCatalogueRow, Organization, Project, Run
 from . import data_policy
 from .data_reach import Reach
 from .events import persist_event
-from .model_catalogue import model_facts
+from .model_catalogue import load_policy, model_facts
 
 #: A reach, or what computes it: the check asks only when the mode is not `off`.
 ReachSource = Reach | Callable[[], Awaitable[Reach]]
@@ -154,8 +154,14 @@ async def run_refusal(
     role: str,
 ) -> str | None:
     """The verdict on the model of a real run, for the orchestrator's `mint_run_key` (the orchestrator
-    imports this one name): the class of what the run's agent version, or its trial's draft, can reach."""
+    imports this one name). First the catalogue, read again before the key: a model no longer enabled for the
+    organisation, nor granted to the run's project (ADR 0384). Then the class of what the run's agent version,
+    or its trial's draft, can reach."""
     from .data_reach import run_reach
+
+    catalogue = await load_policy(session, project.org_id, project=project.slug)
+    if (closed := catalogue.admission_refusal(model_name, provider_model)) is not None:
+        return closed
 
     organisation = await session.get(Organization, project.org_id)
     if organisation is None:

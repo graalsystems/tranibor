@@ -52,3 +52,12 @@ leads this project" never saw who the requester was. A team builds on the same d
 - **A new column or a contract change on `WorkItem`**: `fields` already reaches every reader (stage
   input, internal ticket, jobs, evals); a column would need each of them taught.
 - **Answers keyed by `customfield_*` id**: meaningless to an agent and different on every site.
+
+## Amendment, 2026-12-27: a work item filed from Tranibor carries it from birth
+
+A work item opened in Tranibor (the console, the API, the MCP door) in a project whose tracker is external
+creates the issue first. The issue was read back for its address only, so `fields.tracker` stayed absent until
+a webhook came, and for good where the tracker announces only some issues: a job of the first step saw no
+label, although the issue carried them. The block read back from the tracker is now kept at birth. It is still
+the tracker's word: what the caller gives under `fields.tracker` is refused, and an issue that cannot be read
+back leaves the field absent, as before.

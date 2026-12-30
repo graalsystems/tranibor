@@ -142,6 +142,9 @@ Three rules apply:
   not, the console sends you through your identity provider again, then brings you back.
 - **Not your own proposal.** The person who proposed the action, or who owns the agent that proposed
   it, does not decide it.
+- **Send it later.** On what a workflow sends, fill in **Send on** before you approve. The button becomes **Approve,
+  send on that date**, and nothing goes out until then. To change your mind, open the action again, give a reason and
+  press **Do not send it**. Stopping the work item stops it too; pausing it holds it.
 - **Several approvers.** A rule may ask for two different people.
 
 If the work item is stopped or abandoned, or the project is archived, before you decide, the action leaves your

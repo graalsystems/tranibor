@@ -98,7 +98,7 @@ const request = (id: string, workItem: number, since: string, where: Partial<Pen
     decision: { method: "POST", path: `/work-items/w${workItem}/decisions`, url: "https://console.example/x" },
   }) as PendingItem;
 
-const blocker = (n: number, closed: boolean) => ({ id: `w${n}`, tracker_key: `FON-${n}`, title: `Ticket ${n}`, closed });
+const blocker = (n: number, closed: boolean) => ({ id: `w${n}`, tracker_key: `FON-${n}`, project_slug: "p", title: `Ticket ${n}`, closed });
 
 describe("what to do next, worked out (S96-05)", () => {
   const items = [

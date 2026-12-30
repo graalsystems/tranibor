@@ -88,3 +88,21 @@ these connectors work when the administration's page of automations does not lis
 - A deployment on Keycloak whose realm bounds offline sessions sets `TRANIBOR_OFFLINE_SESSION_MAX_DAYS` to that bound:
   the platform cannot read it from the provider.
 - A discussion may outlive its retention for as long as its schedule runs; removing the schedule gives it back.
+
+## Amendment, 2026-12-29: a pause holds the discussion too
+
+Asked for by the product owner on 2026-12-29. Point 7 held the discussion of a schedule that is on. One its owner had
+paused held nothing: past its retention the discussion was erased, and the automation could never be resumed, since
+each run reads the discussion's files. A pause is meant to lose nothing.
+
+- **A schedule its owner paused holds its discussion as one that is on does**, for as long as it is paused. One that
+  stopped by itself still gives it back, as removing the schedule does.
+- **Only while its owner is a member of the organisation.** A departure turns their schedules off in the same way
+  (ADR 0348 §10); what they leave follows the organisation's retention, not the pause.
+- **Turning it on again moves the discussion's clock, as a run does.** The clock may have passed during the pause, and
+  an agreement lasts 90 days at most: without this, a schedule that stops at its first window would lose its
+  discussion before its owner could agree again.
+
+The price: a forgotten pause keeps its discussion past the retention the organisation chose, until the schedule is
+removed, its owner leaves, or somebody asks for the erasure. Ending a pause by itself after some time was left out: it
+would delete, unasked, what its owner chose to keep.

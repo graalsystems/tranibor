@@ -579,8 +579,11 @@ async def test_a_quiet_stream_is_live_before_its_first_event(platform: Platform)
     async with app.run_test(size=(190, 40)) as pilot:
         await ready(pilot)
         await until(pilot, lambda: platform.stream_opens > 0, "the stream")
-        await until(pilot, lambda: app.flow.connection == "live", "live without an event")
-        assert "LIVE" in screen_text(app) and "RECONNECTING" not in screen_text(app)
+        await until(
+            pilot,
+            lambda: "LIVE" in screen_text(app) and "RECONNECTING" not in screen_text(app),
+            "live without an event",
+        )
 
 
 async def test_a_dropped_stream_is_said_then_followed_again(
@@ -588,8 +591,8 @@ async def test_a_dropped_stream_is_said_then_followed_again(
 ) -> None:
     from tranibor_cli import live_app
 
-    # A reopened stream is live at once: wait long enough between attempts for the drop to be seen.
-    monkeypatch.setattr(live_app, "RECONNECT_S", 0.6)
+    # A reopened stream is live at once: wait long enough between attempts for the drop to be drawn.
+    monkeypatch.setattr(live_app, "RECONNECT_S", 1.5)
     app = make_app()
     async with app.run_test(size=(190, 40)) as pilot:
         await ready(pilot)
@@ -597,12 +600,11 @@ async def test_a_dropped_stream_is_said_then_followed_again(
         platform.push("activity.upsert", entry("run-1"))
         await until(pilot, lambda: app.flow.connection == "live", "live")
         platform.drop()
-        await until(pilot, lambda: app.flow.connection == "reconnecting", "the drop")
-        assert "RECONNECTING" in screen_text(app)
+        # The screen is drawn after the state changed: what is waited for is what a person reads (#3981).
+        await until(pilot, lambda: "RECONNECTING" in screen_text(app), "the drop")
         await until(pilot, lambda: platform.stream_opens >= 2, "a second connection")
         platform.push("activity.upsert", entry("run-1"))
-        await until(pilot, lambda: app.flow.connection == "live", "live again")
-        assert "LIVE" in screen_text(app)
+        await until(pilot, lambda: "LIVE" in screen_text(app), "live again")
 
 
 async def test_the_screen_writes_nothing(platform: Platform) -> None:

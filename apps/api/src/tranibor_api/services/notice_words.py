@@ -23,7 +23,10 @@ FRENCH: Final = "fr"
 TITLES_FR: Final = {
     "human_step": "Une étape vous attend",  # lang: fr-ok
     "human_step_reminder": "Une étape vous attend toujours",  # lang: fr-ok
+    "artifact_handed_over": "Un artefact est désormais le vôtre",  # lang: fr-ok
     "artifact_shared": "Un artefact a été partagé avec vous",  # lang: fr-ok
+    "no_administrator_left": "Une organisation n'a plus d'administrateur",  # lang: fr-ok
+    "last_administrator_kept": "Un doute sur le dernier administrateur d'une organisation",  # lang: fr-ok
     "dependency_abandoned": "Un travail ne démarrera pas tout seul",  # lang: fr-ok
     "artifact_version_ready": "Une nouvelle version est prête à publier",  # lang: fr-ok
     "automation_failed": "Une exécution de votre automatisation a échoué",  # lang: fr-ok
@@ -39,6 +42,9 @@ TITLES_FR: Final = {
     "agent_promotion_asked": "La promotion d'un agent attend votre décision",  # lang: fr-ok
     "agent_promotion_accepted": "La promotion de votre agent a été acceptée",  # lang: fr-ok
     "agent_promotion_refused": "La promotion de votre agent a été refusée",  # lang: fr-ok
+    "model_requested": "Un modèle a été demandé",  # lang: fr-ok
+    "model_request_decided": "Votre demande de modèle a reçu une réponse",  # lang: fr-ok
+    "account_ending": "Un de vos comptes connectés prend bientôt fin",  # lang: fr-ok
     "several": "Plusieurs choses vous attendent",  # lang: fr-ok
     "test": "Avis d'essai",  # lang: fr-ok
 }
@@ -101,6 +107,10 @@ LINES_FR: Final = {
 }
 #: A line that holds values, by the key its payload carries in `words` with them.
 TEMPLATES_FR: Final = {
+    "handed_over": (
+        "{title} : la personne qui le partageait a quitté l'organisation, "  # lang: fr-ok
+        "il est désormais à vous."  # lang: fr-ok
+    ),
     "version_ready": (
         "La version {version} de {name} est prête ; ses lecteurs lisent "  # lang: fr-ok
         "encore la version {published}."  # lang: fr-ok
@@ -119,8 +129,17 @@ TEMPLATES_FR: Final = {
         "{project} · {item} reste en pause : sa clé et son jeton sont révoqués."  # lang: fr-ok
     ),
     "code_session": "{project} : sa clé et son jeton sont révoqués.",  # lang: fr-ok
+    "no_administrator_left": "{organisation} : nommez-en un autre.",  # lang: fr-ok
+    "last_administrator_kept": "{organisation} : l'annuaire ne lui donne plus ce rôle, "  # lang: fr-ok
+    "qui a été conservé. Faites rétablir son groupe, ou nommez un autre administrateur.",  # lang: fr-ok
     "run_stale": "{item} : rien n'avait avancé depuis {hours} heures.",  # lang: fr-ok
     "work_stopped": "{item} : ouvrez-le et relancez-le.",  # lang: fr-ok
+    "model_requested": "{project} : une demande de modèle attend votre décision.",  # lang: fr-ok
+    "model_request_approved": "{project} · {model} : approuvée.",  # lang: fr-ok
+    "model_request_refused": "{project} · {model} : refusée.",  # lang: fr-ok
+    "account_ending": (
+        "{connector} : reconnectez-le avant le {day} pour continuer à vous en servir."  # lang: fr-ok
+    ),
     "several": "{count} choses vous attendent.",  # lang: fr-ok
     "push_several": "{count} éléments vous attendent",  # lang: fr-ok
     "push_one": "1 élément vous attend",  # lang: fr-ok
