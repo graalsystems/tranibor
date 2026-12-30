@@ -153,80 +153,60 @@ function RecipeViewBlock({ recipe }: { recipe: RecipeView }) {
 
 const WOULD_CHANGE = "label.would_change";
 
-const GONE = "rounded-sm bg-failed-soft px-1 text-failed-ink line-through decoration-1";
-const COME = "rounded-sm bg-succeeded-soft px-1 text-succeeded-ink no-underline";
+type Effect = NonNullable<ActionPreview["effect"]>;
+
 /** Past this, the two values of a change are read one under the other. */
 const SIDE_BY_SIDE = 60;
 
-type Effect = NonNullable<ActionPreview["effect"]>;
-
-/** A value, and before it the one it replaces: struck then marked, and said to who does not see the colours (S63-187). */
-function Difference({ before, children, stacked }: { before: string; children: string; stacked: boolean }) {
-  const { t } = useMessages();
-  const box = stacked ? "block w-fit max-w-full" : "";
-  return (
-    <span data-testid="proposal-difference">
-      <span className="sr-only">{t("proposal.before")} </span>
-      <del className={`${GONE} ${box}`}>{before}</del>
-      {stacked ? (
-        <span className="block h-1" />
-      ) : (
-        <span aria-hidden className="mx-1.5 text-ink-muted">
-          →
-        </span>
-      )}
-      <span className="sr-only"> {t("proposal.after")} </span>
-      <ins className={`${COME} ${box}`}>{children}</ins>
-    </span>
-  );
-}
-
+/** A value, and before it the one it replaces: struck, then marked, and said to who does not see the colours (S63-187). */
 function ChangedValue({ line }: { line: ActionLine | ActionCell }) {
   const { t, locale } = useMessages();
-  const value = sayOwn(locale, "value_phrase" in line ? sayPhrase(t, line.value_phrase, line.value) : line.value, line.value_i18n);
-  if (line.before == null) return <>{value}</>;
+  const value = sayOwn(locale, sayPhrase(t, (line as ActionLine).value_phrase, line.value), line.value_i18n);
+  if (line.before == null) return value;
   const before = sayOwn(locale, line.before, line.before_i18n);
-  const long = before.length + value.length > SIDE_BY_SIDE || /\n/.test(before + value);
+  const box = `rounded-sm px-1 ${before.length + value.length > SIDE_BY_SIDE ? "block w-fit" : ""}`;
   return (
-    <Difference before={before} stacked={long}>
-      {value}
-    </Difference>
+    <>
+      <span className="sr-only">{t("proposal.before")} </span>
+      <del className={`${box} bg-failed-soft text-failed-ink`}>{before}</del>
+      <span aria-hidden className="text-ink-muted"> → </span>
+      <span className="sr-only">{t("proposal.after")} </span>
+      <ins className={`${box} bg-succeeded-soft text-succeeded-ink no-underline`}>{value}</ins>
+    </>
   );
 }
 
-const SIGN: Record<Effect, string> = { create: "+", change: "~", delete: "−" };
-const SIGNED: Record<Effect, string> = { create: "text-succeeded-ink", change: "text-ink-muted", delete: "text-failed-ink" };
-const ROW: Record<Effect, string> = { create: "bg-succeeded-soft", change: "", delete: "bg-failed-soft" };
+/** What marks a row for the eye; the card's title says it to everyone. */
+const MARK: Record<Effect, [string, string]> = {
+  create: ["+", "bg-succeeded-soft"],
+  change: ["~", ""],
+  delete: ["−", "bg-failed-soft"],
+};
 
 /** Several records of one write, a row each, as a difference is read: what comes, what goes, what changes (S63-187). */
 function PreviewTable({ table, effect }: { table: ActionTable; effect: Effect | undefined }) {
-  const { t, locale } = useMessages();
+  const { locale } = useMessages();
+  const [sign, tint] = effect ? MARK[effect] : [];
   return (
     <div className="mt-2 max-h-96 overflow-y-auto rounded border border-line" data-testid="proposal-table">
       <Table>
         <THead>
           <TR>
-            {effect && (
-              <TH className="w-6">
-                <span className="sr-only">{t("proposal.effect")}</span>
-              </TH>
-            )}
             {table.columns.map((column, index) => (
-              <TH key={`${column.label}-${index}`}>{sayOwn(locale, column.label, column.label_i18n)}</TH>
+              <TH key={index}>{sayOwn(locale, column.label, column.label_i18n)}</TH>
             ))}
           </TR>
         </THead>
         <TBody>
           {table.rows.map((row, at) => (
-            <TR key={at} className={effect && ROW[effect]}>
-              {effect && (
-                <TD className={`font-mono ${SIGNED[effect]}`}>
-                  <span aria-hidden>{SIGN[effect]}</span>
-                  <span className="sr-only">{t(`proposal.effect.${effect}`)}</span>
-                </TD>
-              )}
+            <TR key={at} className={tint}>
               {row.map((cell, index) => (
                 <TD key={index} className="break-words whitespace-pre-wrap">
+                  {sign && index === 0 && (
+                    <span aria-hidden className="mr-3 font-mono">
+                      {sign}
+                    </span>
+                  )}
                   <ChangedValue line={cell} />
                 </TD>
               ))}

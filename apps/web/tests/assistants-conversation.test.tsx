@@ -676,14 +676,14 @@ describe("a conversation", () => {
         mocks.conversationActions.mockResolvedValue({ items: [action("a1", { preview: write })] });
         wrap(<ConversationView id="c1" />);
         const card = await screen.findByTestId("proposal-card");
-        const [line, cell] = within(card).getAllByTestId("proposal-difference");
+        const [line, cell] = card.querySelectorAll("dd:has(del), td:has(del)");
         expect(line?.querySelector("del")).toHaveTextContent("Client");
         expect(line?.querySelector("ins")).toHaveTextContent("Archivé"); // lang: fr-ok
-        expect(cell).toHaveTextContent("Avant : Paris→ Après : Lyon"); // lang: fr-ok (the colours are said too)
+        expect(cell).toHaveTextContent("Avant : Paris → Après : Lyon"); // lang: fr-ok (the colours are said too)
         const table = within(within(card).getByTestId("proposal-table")).getByRole("table");
         expect(within(table).getByRole("columnheader", { name: "Nom" })).toBeInTheDocument(); // lang: fr-ok
         expect(within(table).getAllByRole("row")).toHaveLength(3);
-        expect(within(table).getAllByRole("cell", { name: "Modifié" })).toHaveLength(2); // lang: fr-ok
+        expect(within(table).getAllByRole("cell")[0]).toHaveTextContent("~Contoso");
         expect(within(table).getByRole("cell", { name: "Lille" }).querySelector("del")).toBeNull();
       }),
     );
