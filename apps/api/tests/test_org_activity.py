@@ -372,6 +372,7 @@ async def test_the_stream_sends_an_upsert_then_an_ended_for_a_run(
     async with session_scope() as session:
         response = await stream_org_activity("northwind", session, viewer)
     messages = response.body_iterator
+    assert await anext(messages) == {"comment": "open"}
     first = asyncio.ensure_future(anext(messages))
     while get_bus().subscriber_count("*") == 0:
         await asyncio.sleep(0.01)

@@ -7,7 +7,6 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Path, Query, Request, status
 from sqlalchemy import func, or_, select
-from sse_starlette.sse import EventSourceResponse
 from tranibor_contracts import EventType, Role, wire
 from tranibor_core import utcnow
 from tranibor_core.agent_completeness import ORG_SETTING as COMPLETE_AGENTS_SETTING
@@ -75,6 +74,7 @@ from ..services.project_erasure import erase_project
 from ..services.projects import config_revision
 from ..services.spaces import ensure_for_membership, listed
 from ..services.work_item_dependencies import detach_from_other_projects
+from ..sse import EventStream
 from ..temporal import get_temporal, provisioning_id
 
 router = APIRouter(tags=["projects"])
@@ -835,4 +835,4 @@ async def provision_status(
             }:
                 break
 
-    return EventSourceResponse(stream())
+    return EventStream(stream())

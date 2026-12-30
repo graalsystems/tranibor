@@ -13,7 +13,6 @@ from collections.abc import AsyncIterator
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Query
-from sse_starlette.sse import EventSourceResponse
 
 from ..deps import Db, Me
 from ..errors import forbidden
@@ -22,6 +21,7 @@ from ..schemas.activity import ActivityKind, ActivityList
 from ..services.activity import ActivityFilters, ActivityReader, activity_messages, list_activity
 from ..services.agent_governance import is_member
 from ..services.organisations import organisation_by_slug
+from ..sse import OPENING, EventStream
 
 router = APIRouter(tags=["runs"])
 
@@ -82,7 +82,8 @@ async def stream_org_activity(
         # Every event of the platform: those of another organisation are dropped by the entry's own
         # check (its project must be one of this organisation's, readable by this reader).
         with get_bus().listen("*", size=1000) as queue:
+            yield OPENING
             async for message in activity_messages(reader, queue, lambda: session_scope(org)):
                 yield message
 
-    return EventSourceResponse(stream(), ping=LIVE_PING_S)
+    return EventStream(stream(), ping=LIVE_PING_S)

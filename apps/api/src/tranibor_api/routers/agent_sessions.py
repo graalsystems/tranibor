@@ -17,7 +17,6 @@ from typing import Any
 
 from fastapi import APIRouter, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
-from sse_starlette.sse import EventSourceResponse
 
 from ..db.models import AgentSessionRecord, Organization, Project
 from ..deps import Db, Me, Pagination
@@ -42,6 +41,7 @@ from ..services.agent_sessions import close_session, open_session, respond, sess
 from ..services.conversation_feedback import feedback_dto, give_feedback, proposed_candidates
 from ..services.conversations import response_events
 from ..services.organisations import organisation_by_slug
+from ..sse import EventStream
 
 router = APIRouter(tags=["agents"])
 
@@ -87,7 +87,7 @@ async def create_agent_response(
     answer = await respond(session, record, project, inputs)
     if not body.stream:
         return answer
-    return EventSourceResponse(response_events(answer))
+    return EventStream(response_events(answer))
 
 
 @router.get(
