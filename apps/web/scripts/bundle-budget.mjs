@@ -243,7 +243,10 @@ const ROUTES = join(NEXT, "server", "app");
 // 2026-12-28 (S106-43 and S106-44, the owner's decision): 4850 -> 4875 kB. A model enabled for some projects and asked
 // for (ADR 0384): the administrator's grants and Requests tab, the Library's states, the request dialog and "My
 // requests", their messages in both languages. 4856 kB measured on a normal build of 71ea314555. No new dependency.
-const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 4875);
+// 2026-12-30 (S112, PROPOSED: the owner decides, by merging this line or not): 4875 -> 4990 kB. The partner's pages of
+// customers, updates, use and cost (S112-34, 44, 47), their messages in both languages, and the console's frame loaded
+// apart from the apps' (S112-30). 4973 kB measured on a normal build of 42a35c5faf. No new dependency in the console.
+const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 4990);
 // 2026-12-28 (S112-12): what only the pages of an app (`/a/`, ADR 0391) load is measured
 // apart, with a budget of its own, and the console's total does not count it. A chunk the console loads too
 // (React, the message catalogue) stays in the console's total.
