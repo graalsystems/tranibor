@@ -26,7 +26,7 @@ ORG = "/api/v1/orgs/northwind"
 APPS = f"{ORG}/apps"
 FIXTURES = Path(__file__).resolve().parents[3] / "tests" / "fixtures" / "plugins"
 ADMIN, SECOND = "admin@northwind.dev", "second-admin@northwind.dev"
-SECRET_WORDS = "zebra-umbrella-4417"
+SECRET_WORDS = "zebra-umbrella-4417"  # made up; gitleaks:allow
 SEND = {
     "name": "send_message",
     "description": "send a message",
