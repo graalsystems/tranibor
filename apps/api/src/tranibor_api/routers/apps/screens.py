@@ -23,7 +23,7 @@ from ...errors import not_found
 from ...logging import get_logger
 from ...object_store import object_store
 from ...schemas.app_screens import AppBlock, AppCard, AppScreen, MyApp
-from ...services.apps import cards, speech
+from ...services.apps import cards, manifest, speech
 from ...services.artifacts import ArtifactCorruptedError, content_headers, read_content
 
 router = APIRouter(tags=["apps"])
@@ -64,7 +64,7 @@ async def get_my_app(ctx: AppCtx, session: Db) -> dict[str, Any]:
         "name": found.words(document["metadata"]["display"]),
         "customer": installation.customer,
         "partner": organisation.name,
-        "look": installation.look,
+        "look": await manifest.look_of(installation.look, organisation.slug) or None,
         "language": installation.language,
         "currency": document["metadata"].get("currency", "EUR"),
         "time_zone": installation.time_zone,

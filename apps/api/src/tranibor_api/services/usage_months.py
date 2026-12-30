@@ -34,7 +34,7 @@ from tranibor_core.domain import aware
 from tranibor_core.run_closure import OPEN_RUN_STATUSES
 
 from ..config import get_settings
-from ..db.models import CostLedger, Organization, Project, Run, User
+from ..db.models import AppInstallation, AuditLog, CostLedger, Organization, Project, Run, User
 from ..db.models.usage import UsageActivity, UsageMonthRow
 from ..db.session import ALL_ORGS, session_scope
 from ..logging import get_logger
@@ -50,6 +50,7 @@ from ..schemas.usage import (
     UsageWork,
 )
 from .capacity import JOB_BACKEND
+from .confidential import ALL_PROJECTS
 from .project_health import CANCELLED, DECLINED, DELIVERED, ORIGINS, ended_in_organisation
 from .usage_activity import APP, DOORS, month_of
 
@@ -216,6 +217,40 @@ def members_among(people: Iterable[tuple[str, str, str | None]]) -> dict[str, st
     return {person: department for person, door, department in people if door != APP}
 
 
+async def installed_apps(session: AsyncSession, org_id: str, start: datetime, end: datetime) -> int:
+    """The app installations of the organisation that were not suspended on at least one day of
+    `[start, end)` (S112-67): a count, which cuts nothing. A removed one is read from the audit
+    (`app.remove`), counted when it was made before `end` and removed after `start`. A suspension that was
+    lifted is not remembered: the figure of a month is what the rows say when it is computed."""
+    found = await session.execute(
+        select(AppInstallation.id)
+        .where(
+            AppInstallation.org_id == org_id,
+            AppInstallation.created_at < end,
+            or_(AppInstallation.suspended_at.is_(None), AppInstallation.suspended_at > start),
+        )
+        .execution_options(**ALL_PROJECTS)
+    )
+    present = set(found.scalars())
+    removed = await session.execute(
+        select(AuditLog.target_id).where(
+            AuditLog.org_id == org_id, AuditLog.action == "app.remove", AuditLog.ts >= start
+        )
+    )
+    gone = {target for target in removed.scalars() if target}
+    if gone:
+        born_later = await session.execute(
+            select(AuditLog.target_id).where(
+                AuditLog.org_id == org_id,
+                AuditLog.action == "app.install",
+                AuditLog.ts >= end,
+                AuditLog.target_id.in_(sorted(gone)),
+            )
+        )
+        gone -= set(born_later.scalars())
+    return len(present | gone)
+
+
 async def figures_of(session: AsyncSession, org_id: str, month: date, now: datetime) -> UsageFigures:
     """The figures of `month`, up to `now` when it is not over. The session is in the platform's scope."""
     start, end = starts_at(month), min(starts_at(month_after(month)), _utc(now))
@@ -232,6 +267,7 @@ async def figures_of(session: AsyncSession, org_id: str, month: date, now: datet
         active_people=len(members),
         active_by_door=UsageDoors(**{door: doors[door] for door in DOORS}),
         app_people=len({person for person, door, _ in people if door == APP}),
+        installed_apps=await installed_apps(session, org_id, start, end),
         departments=departments_of(members.values()),
         peak_agents=agents.peak,
         peak_agents_at=agents.peak_at,

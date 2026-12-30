@@ -22,9 +22,9 @@ from ...errors import conflict, forbidden, not_found, unprocessable
 from ...rbac import Permission, Principal
 from ...services import confidential
 from ...services.apps import mail, manifest, people
+from ...services.apps.addresses import app_url
 from ...services.organisations import organisation_by_slug
 from ...services.plugin_files import app_at
-from ...tenant_host import org_base_url
 
 router = APIRouter(tags=["apps"])
 
@@ -171,7 +171,8 @@ async def invite_to_app(
             address=address,
             display_name=mail.one_line(body.display_name or "") or None,
             role=body.role,
-            invited_by=principal.user_id,
+            by=principal,
+            org=organisation.slug,
         )
         send = await mail.sender(session, organisation) if body.send_mail else None
         if send is not None:
@@ -186,9 +187,8 @@ async def invite_to_app(
             role=body.role,
             mail=send is not None,
         )
-    base = await org_base_url(organisation.slug, settings)
     # After `#`: the token reaches no server's log and no `Referer`.
-    link = f"{base}/a/{organisation.slug}/{installation.slug}/join#{token}"
+    link = f"{await app_url(organisation.slug, installation.slug, 'join', settings)}#{token}"
     answer = _invitation(row, principal.email)
     message = mail.invitation(language=installation.language, partner=organisation.name, app=name, link=link)
     await session.commit()

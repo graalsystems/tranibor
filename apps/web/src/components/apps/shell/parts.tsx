@@ -27,9 +27,11 @@ export function Words({ children }: { children: ReactNode }) {
 }
 
 export function Logo({ src }: { src: string | null | undefined }) {
-  // A data address the server checked: nothing for a framework to optimise.
+  // A data address the server checked, or a file the platform serves (the organisation theme's logo): nothing
+  // for a framework to optimise.
+  const ours = src?.startsWith("data:image/") || src?.startsWith("/api/v1/");
   // eslint-disable-next-line @next/next/no-img-element
-  return src?.startsWith("data:image/") ? <img src={src} alt="" className="h-8 max-w-24 shrink-0 object-contain" /> : null;
+  return src && ours ? <img src={src} alt="" className="h-8 max-w-24 shrink-0 object-contain" /> : null;
 }
 
 /** A page with no frame: joining, signing in, and what is said instead of an app. */

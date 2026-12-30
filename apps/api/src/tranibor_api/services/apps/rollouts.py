@@ -55,6 +55,7 @@ from ...db.models import (
 from ...db.session import session_scope
 from ...errors import ApiError, conflict, not_found, unprocessable
 from ...events import broadcast
+from ...extensions import GestureRequest, check_gesture
 from ...logging import get_logger
 from ...rbac import SYSTEM, Principal
 from ...schemas import AgentCreate, AgentSpec, PageMeta, RoutingRule
@@ -692,6 +693,7 @@ async def start(
             await session.rollback()
             return {**answer, "dry_run": True}
 
+        await _checked(session, principal, org, app, version, sum(c.digest != target for c in ordered))
         await versions.pin(session, organisation.id, target)
         moving = any(c.digest != target for c in ordered)
         rollout = AppRollout(
@@ -787,6 +789,8 @@ async def control(
                 )
             if await _count(session, rollout.id) > 1 and not _fleet():
                 raise _several_refused()
+            left = await _count(session, rollout.id, status="planned")
+            await _checked(session, principal, org, rollout.app, rollout.to_version, left)
             rollout.status, rollout.first = "running", []
         else:
             if rollout.status not in LIVE:
@@ -816,8 +820,18 @@ async def _stop(session: AsyncSession, rollout: AppRollout, why: str | None = No
     await session.flush()
 
 
-async def _count(session: AsyncSession, rollout_id: str) -> int:
+async def _checked(
+    session: AsyncSession, principal: Principal, org: str, app: str, version: str, customers: int
+) -> None:
+    """The gesture `app.rollout`, before anything moves (S112-67)."""
+    target = {"app": app, "version": version, "customers": customers}
+    await check_gesture(session, GestureRequest("app.rollout", org, principal, target))
+
+
+async def _count(session: AsyncSession, rollout_id: str, *, status: str | None = None) -> int:
     query = select(func.count(AppRolloutStep.id)).where(AppRolloutStep.rollout_id == rollout_id)
+    if status is not None:
+        query = query.where(AppRolloutStep.status == status)
     return int((await session.execute(query)).scalar_one())
 
 

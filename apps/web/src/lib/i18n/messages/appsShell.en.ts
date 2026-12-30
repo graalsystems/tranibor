@@ -8,6 +8,8 @@ export const appsShell = {
   "appsShell.failed": "Something went wrong. Try again.",
   "appsShell.tabs": "Screens",
   "appsShell.account": "Account",
+  "appsShell.questions": "Questions for you",
+  "appsShell.answerBefore": "Answer before {date}",
   "appsShell.waiting": "{count} waiting",
   "appsShell.notFound": "This page does not exist",
   "appsShell.noScreen": "There is nothing to show here yet.",

@@ -10,18 +10,25 @@ invite an address of their own, read the customer through the app, and leave not
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Final
 
 from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_contracts import Role
 from tranibor_core import utcnow
 
+from ... import edition
 from ...app_sessions import AppContext
 from ...browser_sessions import APP_KIND
 from ...db.models import AppGrant, Membership, Organization, User, UserSession
 from ...db.session import in_platform_scope, without_the_project_wall
-from . import people
+from . import manifest, people
+
+ATTRIBUTION_FEATURE: Final = "app_attribution"
+_RUNS_ON: Final = {
+    "en": "Runs on Tranibor",
+    "fr": "Fonctionne avec Tranibor",  # lang: fr-ok
+}
 
 
 def _name(display_name: str | None) -> str:
@@ -51,6 +58,16 @@ async def _partner_people(session: AsyncSession, ctx: AppContext, org_id: str) -
         )
         people = {user_id: _name(display_name) for user_id, display_name in found.tuples()}
     return sorted(people.values(), key=str.casefold)
+
+
+async def _attribution(ctx: AppContext) -> str | None:
+    """The line at the foot of the account screen: what the app runs on. An edition that declares the feature
+    `app_attribution` puts there what the organisation's theme says (`footer.text`), or nothing (S112-67)."""
+    if ATTRIBUTION_FEATURE not in edition.features():
+        return _RUNS_ON.get(ctx.installation.language, _RUNS_ON["en"])
+    theme = await manifest.organisation_theme(ctx.org_slug)
+    footer = (theme or {}).get("footer") or {}
+    return str(footer.get("text") or "").strip() or None
 
 
 async def read(session: AsyncSession, ctx: AppContext) -> dict[str, Any]:
@@ -113,5 +130,5 @@ async def read(session: AsyncSession, ctx: AppContext) -> dict[str, Any]:
         "sessions": mine,
         "partner": {"name": organisation, "people": theirs},
         "others": others,
-        "attribution": None,
+        "attribution": await _attribution(ctx),
     }

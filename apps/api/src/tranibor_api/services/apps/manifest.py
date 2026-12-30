@@ -20,8 +20,14 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...db.models import AppInstallation, Organization
+from ...db.session import ALL_ORGS, get_sessionmaker, limit_to_organisations
+from ...extensions import theme_provider
+from ...logging import get_logger
+from ...theme import effective_tokens, resolve_theme
 from .. import confidential
 from ..plugin_files import app_at
+
+log = get_logger("tranibor.apps.manifest")
 
 #: The side of the platform's own icon, in pixels.
 ICON_PIXELS: Final = 512
@@ -36,11 +42,41 @@ class OpenApp:
     organisation: Organization
     #: The app's own name, in the installation's language.
     name: str
+    #: `look_of` the installation, the organisation's theme under it.
+    look: dict[str, str]
 
-    @property
-    def look(self) -> dict[str, str]:
-        look = self.installation.look or {}
-        return {key: str(look[key]) for key in ("colour", "logo") if look.get(key)}
+
+async def organisation_theme(org: str) -> dict[str, Any] | None:
+    """The theme an extension provides for the organisation, or None for the default one (no provider, none
+    for it, or one that fails or gives an invalid theme: a look never keeps an app from opening).
+
+    Read as `GET /theme` reads it: the provider gets the platform's scope, in a session of its own that the
+    wall of an app's request does not reach."""
+    if theme_provider() is None:
+        return None
+    try:
+        async with get_sessionmaker()() as session:
+            await limit_to_organisations(session, ALL_ORGS)
+            theme, source = await resolve_theme(session, org)
+            await session.commit()
+    except Exception:
+        log.exception("app.theme_failed", org=org)
+        return None
+    return theme if source == "provided" else None
+
+
+async def look_of(installed: Mapping[str, Any] | None, org: str) -> dict[str, str]:
+    """The colour and the logo of an app: the installation's, else the organisation's theme's, else none,
+    which is the platform's own (S112-67)."""
+    look = {key: str((installed or {})[key]) for key in ("colour", "logo") if (installed or {}).get(key)}
+    theme = await organisation_theme(org) if len(look) < 2 else None
+    if theme is None:
+        return look
+    if "colour" not in look and (theme.get("tokens") or {}).get("light", {}).get("primary"):
+        look["colour"] = effective_tokens(theme, "light")["primary"]
+    if "logo" not in look and theme.get("logo"):
+        look["logo"] = str(theme["logo"])
+    return look
 
 
 async def app_name(session: AsyncSession, installation: AppInstallation) -> str:
@@ -71,7 +107,9 @@ async def open_app(session: AsyncSession, org: str, app: str) -> OpenApp | None:
     if found is None:
         return None
     installation, organisation = found
-    return OpenApp(installation, organisation, await app_name(session, installation))
+    name = await app_name(session, installation)
+    look = await look_of(installation.look, organisation.slug)
+    return OpenApp(installation, organisation, name, look)
 
 
 def web_manifest(found: OpenApp) -> dict[str, Any]:

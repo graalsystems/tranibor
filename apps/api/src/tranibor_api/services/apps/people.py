@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any, Final
 
-from sqlalchemy import delete, func, or_, select, update
+from sqlalchemy import delete, exists, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_core import utcnow
 
@@ -34,6 +34,8 @@ from ...db.models import (
     UserSession,
 )
 from ...errors import ApiError, not_found, unprocessable
+from ...extensions import GestureRequest, check_gesture
+from ...rbac import Principal
 from ..confidential import ALL_PROJECTS
 from ..user_admin import RETIRED_DOMAIN
 
@@ -90,10 +92,18 @@ async def invite(
     address: str,
     display_name: str | None,
     role: str,
-    invited_by: str,
+    by: Principal,
+    org: str,
 ) -> tuple[AppInvitation, str]:
     """A new invitation, and its token, given once. The former ones of this address end. The caller holds
-    the installation's row, so two invitations of one address do not both stand."""
+    the installation's row, so two invitations of one address do not both stand.
+
+    An invitation is a way into a customer's data, for whoever holds the address: the gesture
+    `app.person.invite` is played first, here, so that no door writes one without it."""
+    ever = select(exists().where(AppGrant.installation_id == installation.id))
+    joined = bool((await session.execute(ever.execution_options(**ALL_PROJECTS))).scalar())
+    target = {"app": installation.slug, "address": address, "role": role, "first": not joined}
+    await check_gesture(session, GestureRequest("app.person.invite", org, by, target))
     now = utcnow()
     await revoke_waiting(session, installation.id, address)
     token = secrets.token_urlsafe(TOKEN_BYTES)
@@ -105,7 +115,7 @@ async def invite(
         role=role,
         token_sha256=token_digest(token),
         expires_at=now + INVITATION_TTL,
-        invited_by=invited_by,
+        invited_by=by.user_id,
     )
     session.add(row)
     await session.flush()

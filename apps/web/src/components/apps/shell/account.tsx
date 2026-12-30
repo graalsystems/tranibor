@@ -9,6 +9,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { MyApp, MyAppAccount } from "@tranibor/contracts/api";
+import { Attribution } from "@/components/apps/account/attribution";
+import { Questions } from "@/components/apps/account/questions";
 import { PhoneSettings } from "@/components/apps/registry";
 import { ApiError } from "@/lib/api";
 import { appApi } from "@/lib/apps/api";
@@ -91,6 +93,7 @@ function Mine({ me }: { me: MyApp }) {
     <>
       <title>{`${t("appsShell.account")} · ${me.name}`}</title>
       <h1 className={TITLE}>{t("appsShell.account")}</h1>
+      <Questions />
       <dl className={CARD}>
         {account && (
           <>
@@ -198,6 +201,7 @@ function Mine({ me }: { me: MyApp }) {
       <button type="button" className={TOUCH_BUTTON("danger")} onClick={() => void signOut()}>
         {t("appsShell.signOut")}
       </button>
+      <Attribution line={account?.attribution} />
     </>
   );
 }

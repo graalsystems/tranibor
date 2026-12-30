@@ -81,7 +81,7 @@ from ..db.models import (
 )
 from ..errors import ApiError, conflict, not_found, unprocessable
 from ..rbac import Principal
-from . import assistant_delegations
+from . import assistant_delegations, project_roles
 from .connected_accounts import forget_account
 from .lent_subscriptions import withdraw_on_leaving
 from .person_artifacts import hand_over_artifacts
@@ -207,28 +207,57 @@ async def _end(session: AsyncSession, tally: Tally, model: Any, column: str, sou
     tally.add(tally.dropped, model.__tablename__, len(rows))
 
 
-async def _merge_memberships(session: AsyncSession, tally: Tally, source: str, target: str) -> None:
-    """Each place (organisation, or project) keeps the highest role of the two, and `manual` over `idp`."""
+async def _merge_memberships(
+    session: AsyncSession, principal: Principal, tally: Tally, source: str, target: User
+) -> None:
+    """Each place (organisation, or project) keeps the highest role of the two, and `manual` over `idp`. What
+    the target gains on a project passes `project_roles.give`: a refusal refuses the whole merge."""
     mine = {
         (row.org_id, row.project_id): row
-        for row in (await session.execute(select(Membership).where(Membership.user_id == target))).scalars()
+        for row in (
+            await session.execute(select(Membership).where(Membership.user_id == target.id))
+        ).scalars()
     }
     for row in list(
         (await session.execute(select(Membership).where(Membership.user_id == source))).scalars()
     ):
         held = mine.get((row.org_id, row.project_id))
+        higher = held is not None and _rank(row.role) > _rank(held.role)
+        if row.project_id is not None and (held is None or higher):
+            await _given(session, principal, target, row, held)
         if held is None:
-            row.user_id = target
+            if row.project_id is None:
+                row.user_id = target.id
             mine[(row.org_id, row.project_id)] = row
             tally.add(tally.moved, "memberships")
             continue
-        if _rank(row.role) > _rank(held.role):
+        if higher and row.project_id is None:
             held.role = row.role
         if row.source == "manual":
             held.source = "manual"
         await session.delete(row)
         tally.add(tally.dropped, "memberships")
     await session.flush()
+
+
+async def _given(
+    session: AsyncSession, principal: Principal, target: User, row: Membership, held: Membership | None
+) -> None:
+    """The role of `row`, on its project, becomes the target's."""
+    organisation = await session.get_one(Organization, row.org_id)
+    project = await session.get_one(Project, row.project_id)
+    await project_roles.give(
+        session,
+        principal,
+        organisation,
+        project,
+        user_id=target.id,
+        address=target.email,
+        role=row.role,
+        reason="changed",
+        held=held,
+        moved=row if held is None else None,
+    )
 
 
 async def _lent_orgs(session: AsyncSession, user_id: str) -> set[str]:
@@ -296,7 +325,7 @@ async def _merge(session: AsyncSession, principal: Principal, source: User, targ
     tally = Tally()
     s, t = source.id, target.id
     await _end_credentials(session, principal, tally, source)
-    await _merge_memberships(session, tally, s, t)
+    await _merge_memberships(session, principal, tally, s, target)
 
     def move(
         model: Any,

@@ -12,6 +12,8 @@ export const appsShell: Record<keyof typeof english, string> = {
   "appsShell.failed": "Un problème est survenu. Réessayez.", // lang: fr-ok
   "appsShell.tabs": "Écrans", // lang: fr-ok
   "appsShell.account": "Compte", // lang: fr-ok
+  "appsShell.questions": "Des questions pour vous", // lang: fr-ok
+  "appsShell.answerBefore": "Répondre avant le {date}", // lang: fr-ok
   "appsShell.waiting": "{count} en attente", // lang: fr-ok
   "appsShell.notFound": "Cette page n'existe pas", // lang: fr-ok
   "appsShell.noScreen": "Il n'y a encore rien à afficher ici.", // lang: fr-ok

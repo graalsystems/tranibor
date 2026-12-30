@@ -62,13 +62,13 @@ from ...db.models import (
 )
 from ...db.session import in_platform_scope, session_scope
 from ...errors import conflict, not_found, unprocessable, upstream
+from ...extensions import GestureRequest, check_gesture
 from ...logging import get_logger
 from ...object_store import object_store
 from ...rbac import Principal
 from ...schemas import ProjectCreate
-from ...tenant_host import org_base_url
 from ...theme import contrast_ratio, load_defaults
-from .. import confidential
+from .. import confidential, project_roles
 from ..agent_catalogue import named_agents
 from ..definitions import workflow_model
 from ..memberships import after_membership_ended, after_role_changed
@@ -80,6 +80,7 @@ from ..spaces import is_space
 from ..tickets import tracker_is_internal
 from ..usage_activity import month_of
 from . import mail, people, readiness, usage, versions
+from .addresses import app_url
 
 log = get_logger("tranibor.apps.installations")
 
@@ -332,6 +333,15 @@ async def install(
         invitees = _checked_people(document, body.people)
         await _checked_team(session, organisation.id, body.team)
         template = f"plugin:{row.name}/{document['template']}"
+        await check_gesture(
+            session,
+            GestureRequest(
+                "app.install",
+                organisation.slug,
+                principal,
+                {"app": f"{row.name}/{body.app}", "project": body.project or body.slug},
+            ),
+        )
 
         if body.project is None:
             made = await create_project_as(
@@ -345,6 +355,7 @@ async def install(
                     config=ProjectConfig.model_validate({"slug": body.slug, "org": org}),
                     inputs=values,
                 ),
+                customer=True,
             )
             project = (await session.execute(select(Project).where(Project.id == made.id))).scalar_one()
             project.confidential = True
@@ -639,6 +650,32 @@ async def _audit_member(
     )
 
 
+async def _give(
+    session: AsyncSession,
+    principal: Principal,
+    organisation: Organization,
+    project: Project,
+    user_id: str,
+    role: str,
+    reason: project_roles.Reason,
+    held: Membership | None,
+) -> Membership:
+    """A role on the customer's project, through the one door."""
+    async with in_platform_scope(session):
+        address = (await session.execute(select(User.email).where(User.id == user_id))).scalar_one()
+    return await project_roles.give(
+        session,
+        principal,
+        organisation,
+        project,
+        user_id=user_id,
+        address=address,
+        role=role,
+        reason=reason,
+        held=held,
+    )
+
+
 async def _team_of_new_project(
     session: AsyncSession,
     principal: Principal,
@@ -653,10 +690,18 @@ async def _team_of_new_project(
                 Membership.user_id == principal.user_id, Membership.project_id == project.id
             )
         )
-    ).scalar_one()
-    wanted = dict(team) if team is not None else {principal.user_id: str(Role.PROJECT_OWNER)}
+    ).scalar_one_or_none()
+    # None when an extension refused the creator's role (`create_project_as`): the team, when given, still
+    # says who holds what; without one the customer's project has no member.
+    wanted = (
+        dict(team)
+        if team is not None
+        else ({principal.user_id: str(Role.PROJECT_OWNER)} if own is not None else {})
+    )
     role = wanted.get(principal.user_id)
-    if role is None:
+    if own is None:
+        pass
+    elif role is None:
         await session.delete(own)
         await after_membership_ended(
             session, principal, organisation, principal.user_id, project_id=project.id
@@ -665,12 +710,10 @@ async def _team_of_new_project(
             session, principal, project, "member.remove", principal.user_id, str(Role.PROJECT_OWNER)
         )
     else:
-        own.role = str(role)
+        await _give(session, principal, organisation, project, principal.user_id, str(role), "team", own)
     for user_id, given in wanted.items():
-        if user_id != principal.user_id:
-            session.add(
-                Membership(user_id=user_id, org_id=organisation.id, project_id=project.id, role=str(given))
-            )
+        if user_id != principal.user_id or own is None:
+            await _give(session, principal, organisation, project, user_id, str(given), "team", None)
         await _audit_member(session, principal, project, "member.add", user_id, str(given))
     await session.flush()
 
@@ -693,13 +736,11 @@ async def _team_of_given_project(
     for user_id, role in team or ():
         membership = held.get(user_id)
         if membership is None:
-            membership = Membership(
-                user_id=user_id, org_id=organisation.id, project_id=project.id, role=str(role)
+            held[user_id] = await _give(
+                session, principal, organisation, project, user_id, str(role), "team", None
             )
-            session.add(membership)
-            held[user_id] = membership
         elif membership.role != str(role):
-            membership.role = str(role)
+            await _give(session, principal, organisation, project, user_id, str(role), "changed", membership)
             lowered.append(user_id)
         await _audit_member(session, principal, project, "member.add", user_id, str(role))
     if not any(m.role == Role.PROJECT_OWNER for m in held.values()):
@@ -722,7 +763,6 @@ async def _invite(
 ) -> tuple[list[Invited], mail.Sender | None]:
     if not invitees:
         return [], None
-    base = await org_base_url(organisation.slug, settings)
     name = await mail_name(session, installation, files)
     send = await mail.sender(session, organisation) if any(p[3] for p in invitees) else None
     invited: list[Invited] = []
@@ -734,10 +774,11 @@ async def _invite(
                 address=address,
                 display_name=display_name,
                 role=role,
-                invited_by=principal.user_id,
+                by=principal,
+                org=organisation.slug,
             )
             # After `#`: the token reaches no server's log and no `Referer`.
-            link = f"{base}/a/{organisation.slug}/{installation.slug}/join#{token}"
+            link = f"{await app_url(organisation.slug, installation.slug, 'join', settings)}#{token}"
             message = None
             if send_mail and send is not None:
                 await people.check_mail_limit(session, installation)
@@ -959,7 +1000,6 @@ async def describe(
             )
             for project_id, display_name, email in named.tuples():
                 owners.setdefault(str(project_id), []).append(display_name or email)
-    base = await org_base_url(organisation.slug, settings)
     now = utcnow()
     used = await usage.of_installations(session, organisation, rows, [month_of(now)], now=now)
     described: list[dict[str, Any]] = []
@@ -984,7 +1024,7 @@ async def describe(
                 else principal.role_for(organisation.slug, project.slug) is not None,
                 "project": {"id": project.id, "slug": project.slug, "name": project.name},
                 "owners": owners.get(row.project_id, []),
-                "address": f"{base}/a/{organisation.slug}/{row.slug}",
+                "address": (await app_url(organisation.slug, row.slug, settings=settings)).rstrip("/"),
                 "look": row.look or {},
                 "language": row.language,
                 "time_zone": row.time_zone,

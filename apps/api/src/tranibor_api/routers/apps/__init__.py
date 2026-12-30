@@ -20,6 +20,7 @@ from . import (
     pages,
     people,
     public,
+    questions,
     rollouts,
     screens,
     signals,
@@ -44,6 +45,7 @@ routers: tuple[APIRouter, ...] = (
     rollouts.router,
     exports.router,
     usage.router,
+    questions.router,
 )
 
 __all__ = ["routers"]
