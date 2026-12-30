@@ -27,13 +27,18 @@ MODULES = (
     "usage",
 )
 
+#: What every route of a module asks for, by name: the host an app answers on (S112-67), so that a public
+#: route added later cannot forget it. Never a sign-in.
+ON_EVERY_ROUTE = {"public": ["_of_this_host"]}
+
 
 @pytest.mark.parametrize("name", MODULES)
 def test_each_story_has_a_router_of_its_own(name: str) -> None:
     module = importlib.import_module(f"tranibor_api.routers.apps.{name}")
     assert module.router.tags == ["apps"]
     assert "S112-" in (module.__doc__ or "")
-    assert not module.router.dependencies, "a dependency here would reach every route of the module"
+    asked = [getattr(d.dependency, "__name__", "") for d in module.router.dependencies]
+    assert asked == ON_EVERY_ROUTE.get(name, []), "a dependency here would reach every route of the module"
 
 
 async def test_what_a_module_declares_is_served_and_asks_for_no_sign_in_of_its_own(app: Any) -> None:
@@ -55,7 +60,7 @@ async def test_what_a_module_declares_is_served_and_asks_for_no_sign_in_of_its_o
             transport=ASGITransport(app=create_app()), base_url="http://test"
         ) as anonymous:
             for name in MODULES:
-                answer = await anonymous.get(f"/api/v1/public/apps-probe/{name}")
+                answer = await anonymous.get(f"/api/v1/public/apps-probe/{name}", params={"org": "any"})
                 assert (answer.status_code, answer.json()) == (200, name), name
     finally:
         for router, route in added:
