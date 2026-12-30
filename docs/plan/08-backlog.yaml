@@ -10404,6 +10404,19 @@ stories:
       - "An owner turns a connector on, writes the project's agent, renames the project and retires a workflow; a member asks for an MCP server"
       - "A workflow's YAML is read back through the door"
     notes: "ADR 0311: each tool calls the REST route's own function."
+  - id: S100-24
+    title: "contract(api), feat(api, orchestrator, web): an action approved now leaves at the date its approver chose"
+    stream: S100
+    sprint: 2
+    priority: 1
+    size: M
+    depends_on: [S100-13, S100-17]
+    acceptance:
+      - "`ActionDecision.send_at` with an approval: nothing leaves before the date, and the relay sends it once it has come"
+      - "Before the date an approver may reject it, the end of its work item ends it, and a pause holds it"
+      - "An account that ends before the date is asked again at the approval"
+      - "The action's page offers the date, says when it leaves and stops it"
+    notes: "ADR 0398. Two weeks of publications are read and approved in one sitting."
   - id: S100-09
     title: "feat(api): an action sends what a step wrote"
     stream: S100

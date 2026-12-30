@@ -126,6 +126,7 @@ async def decide_action(
         body.reason,
         ctx.principal,
         arguments=body.arguments,
+        send_at=body.send_at,
     )
     return await service.dto(session, action)
 

@@ -13,8 +13,9 @@ What is over, for an action still waiting:
   person approves the write it proposed (ADR 0251).
 
 `ended_reason` refuses the approval (`actions.decide`), `ended_ids` leaves these actions out of the inboxes,
-and `end_with_the_work_item` closes them when the work item ends. A demonstration import (ADR 0216) runs
-nothing: its actions stay as they were written.
+and `end_with_the_work_item` closes them when the work item ends, with those approved for a date that has not
+come (ADR 0398): stopped before it leaves, a publication does not go out. A demonstration import (ADR 0216)
+runs nothing: its actions stay as they were written.
 """
 
 from __future__ import annotations
@@ -22,7 +23,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from typing import Any
 
-from sqlalchemy import select, update
+from sqlalchemy import and_, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_contracts import ActionOrigin, ActionStatus, StateOutcome
 from tranibor_core import utcnow
@@ -30,6 +31,7 @@ from tranibor_core import utcnow
 from ..audit import record
 from ..db.models import Action, Project, WorkItem
 from ..rbac import SYSTEM
+from .action_schedule import scheduled
 
 ARCHIVED = "its project is archived"
 #: Who ends the action in its decisions, as for the requests an ended work item leaves (`close_out`).
@@ -91,16 +93,23 @@ async def ended_ids(session: AsyncSession, actions: Iterable[Action]) -> set[str
 async def end_with_the_work_item(
     session: AsyncSession, project: Project, item: WorkItem, outcome: str
 ) -> int:
-    """The work item just ended with `outcome`: its waiting actions are rejected in the platform's name, with
-    the reason and an audit line each. No interpreter is told: the one that waited is ending. Idempotent: a
-    replayed `close_out` finds none waiting. A pass that begins again proposes its own (`recurrence`)."""
+    """The work item just ended with `outcome`: its waiting actions, and those approved for later that did not
+    leave, are rejected in the platform's name, with the reason and an audit line each. No interpreter is
+    told: the one that waited is ending. Idempotent: a replayed `close_out` finds none waiting. A pass that
+    begins again proposes its own (`recurrence`)."""
     if item.imported:
         return 0
     rows = list(
         (
             await session.execute(
                 select(Action)
-                .where(Action.work_item_id == item.id, Action.status == ActionStatus.PENDING_APPROVAL.value)
+                .where(
+                    Action.work_item_id == item.id,
+                    or_(
+                        Action.status == ActionStatus.PENDING_APPROVAL.value,
+                        and_(Action.status == ActionStatus.APPROVED.value, Action.send_at.is_not(None)),
+                    ),
+                )
                 .with_for_update()
             )
         ).scalars()
@@ -109,7 +118,9 @@ async def end_with_the_work_item(
     for action in rows:
         if not _moot(action, outcome):
             continue
-        reason = f"the work item ended in `{item.state}` before anybody approved the action"
+        was = action.status
+        before = "the action left" if scheduled(action) else "anybody approved the action"
+        reason = f"the work item ended in `{item.state}` before {before}"
         entry: dict[str, Any] = {
             "by": PLATFORM,
             "decision": "reject",
@@ -119,7 +130,7 @@ async def end_with_the_work_item(
         # Compare-and-set, as `decide`: an approval that won the race is kept.
         done = await session.execute(
             update(Action)
-            .where(Action.id == action.id, Action.status == ActionStatus.PENDING_APPROVAL.value)
+            .where(Action.id == action.id, Action.status == was)
             .values(
                 status=ActionStatus.REJECTED.value,
                 decisions=[*(action.decisions or []), entry],

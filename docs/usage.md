@@ -4766,6 +4766,10 @@ transitions:
   (`409 account_not_connected`) and nothing is decided: `accounts` names every account to connect, each with a
   link that comes back to the action once the account is connected. A person decides such an action
   even when the operation is `allowed`.
+- **When it leaves.** As soon as it is approved, or at the date its approver chooses (`send_at`, at most 90 days
+  ahead; [ADR 0398](adr/0398-an-approver-may-choose-when-the-action-leaves.md)): they read and approve today what goes
+  out next week. Until then nothing is sent, and an approver may still reject it; stopping the work item stops it,
+  pausing it holds it. `not_before` is something else: it delays the proposal, so the approval falls on that day.
 - **What follows.** The transition passes when its action **succeeded** (`action_succeeded`, an
   implicit guarantee). Rejected, it follows `on_reject` when there is one; failed — compensated —,
   rejected without `on_reject`, or impossible to propose (a missing field, a forbidden operation),

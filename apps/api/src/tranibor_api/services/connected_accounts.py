@@ -551,6 +551,15 @@ async def account_state(
     return RECONNECT if row.provider_digest != provider_digest(connector, declared) else CONNECTED
 
 
+async def account_ends_at(
+    session: AsyncSession, org_id: str, user_id: str, connector: str
+) -> datetime | None:
+    """When the person has to connect this account again (`ends_at`), with its zone."""
+    row = await _account(session, org_id, user_id, connector)
+    ends = ends_at(row) if row is not None else None
+    return ends if ends is None or ends.tzinfo else ends.replace(tzinfo=UTC)
+
+
 async def accounts_of(session: AsyncSession, principal: Principal) -> list[tuple[str, ConnectedAccount]]:
     """`(organisation slug, account)` of the caller's own accounts."""
     rows = (

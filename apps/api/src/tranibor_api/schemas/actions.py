@@ -6,7 +6,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Annotated, Any, Literal
 
-from pydantic import ConfigDict, Field
+from pydantic import AwareDatetime, ConfigDict, Field
 
 from .base import Dto, PageMeta, absent
 
@@ -56,6 +56,8 @@ class ActionDecisionBody(Dto):
     #: Approve WITH CHANGES (ADR 0251 §5): the call's arguments as they will run, checked as a new call of the
     #: run would be. Only with `approve`, on a run's tool call whose rule asks for two approvals or more.
     arguments: dict[str, Any] | None = None
+    #: Approve now what leaves at this date (ADR 0398). Only with `approve`, and not on a run's tool call.
+    send_at: AwareDatetime | None = None
 
 
 class ActionSettlementBody(Dto):
@@ -119,6 +121,8 @@ class ActionDto(Dto):
     project_slug: str | None = None
     created_at: datetime | None = None
     finished_at: datetime | None = None
+    #: The date it leaves at, chosen when it was approved (ADR 0398); None: as soon as it is approved.
+    send_at: datetime | None = None
     #: Proposed by a demonstration history import (ADR 0216, point 14): deciding it plays nothing.
     imported: bool = False
     #: While it waits for a decision: the connectors it calls as whoever approves it, because their servers

@@ -2621,6 +2621,8 @@ export const api = {
       decision: "approve" | "reject";
       reason?: string;
       arguments?: Record<string, unknown>;
+      // Approve now what leaves at this date (ADR 0398), with `approve` only.
+      send_at?: string;
     },
   ) =>
     request<Action>(`/projects/${qualify(id)}/actions/${actionId}/decision`, {
