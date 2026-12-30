@@ -117,6 +117,36 @@ def test_the_backup_and_the_restore_mount_the_claims_the_owners_mount(
     assert not adopted & rendered, "a claim is rendered over an adopted volume"
 
 
+@pytest.mark.parametrize(
+    "sets",
+    [
+        (),
+        (
+            "tranibor-ecphoria.deploymentName=ecphoria",
+            r"tranibor-ecphoria.selectorLabels.app\.kubernetes\.io/name=ecphoria",
+        ),
+    ],
+    ids=["defaults", "adopted deployment"],
+)
+def test_the_backup_and_the_restore_run_on_the_memory_s_node(sets: tuple[str, ...]) -> None:
+    """The memory's claim is ReadWriteOnce: on a network volume (Ceph RBD, a cloud disk), a pod placed on
+    another node waits for the volume until its deadline and the night has no backup."""
+    docs = _docs(*sets)
+    (owner,) = [d for d in docs if d["kind"] == "Deployment" and "ecphoria" in d["metadata"]["name"]]
+    for job in JOBS:
+        affinity = _job_pod(_one(docs, "CronJob", job))["affinity"]
+        (term,) = affinity["podAffinity"]["requiredDuringSchedulingIgnoredDuringExecution"]
+        assert term["topologyKey"] == "kubernetes.io/hostname", job
+        # Exactly the labels Ecphoria's Deployment selects its one pod by.
+        assert term["labelSelector"] == owner["spec"]["selector"], job
+
+
+def test_without_an_embedded_memory_the_backup_waits_for_no_other_pod() -> None:
+    docs = _docs("global.memory.embedded=false")
+    for job in JOBS:
+        assert "affinity" not in _job_pod(_one(docs, "CronJob", job)), job
+
+
 def test_the_memory_has_one_writer_and_the_backup_never_opens_its_duckdb_files() -> None:
     docs = _docs("tranibor-ecphoria.persistence.existingClaim=ecphoria-data")
     (ecphoria,) = [d for d in docs if d["kind"] == "Deployment" and d["metadata"]["name"] == "c-ecphoria"]

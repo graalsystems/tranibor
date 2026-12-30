@@ -370,9 +370,9 @@ dependency, as they admit the embedded Temporal in `server` mode:
 - **The memory** needs `tranibor-ecphoria.persistence.enabled=true` (the default): its DuckDB and SQLite
   files live on the chart's claim `<release>-ecphoria` or on the adopted `persistence.existingClaim`. Without
   it the pod writes to an emptyDir that a restart wipes, and the render is refused. The chart's scheduled
-  backup (`backup.enabled`) mounts the claim Ecphoria mounts, the adopted one included (S80-27), beside its
-  owner, which only a single node guarantees: on a multi-node cluster, the operator's volume snapshots back
-  the memory up.
+  backup (`backup.enabled`) mounts the claim Ecphoria mounts, the adopted one included (S80-27), and its pod
+  runs on Ecphoria's node, as the restore's does: a `ReadWriteOnce` volume is mounted by one node at a time.
+  The backup therefore serves a multi-node cluster too, on a volume tied to a node as on a network volume.
 - Every other refusal stands: the embedded PostgreSQL, the Temporal in `dev` mode, `global.devSecrets`,
   `global.devLogin.enabled`, `demoFakes.enabled` and the fakes.
 
@@ -3636,7 +3636,8 @@ is 50 GiB, the backup volume 50 GiB. The volumes use the default StorageClass.
 **What is not production-grade.** Single replicas everywhere, no high availability, no rolling upgrade of the
 volumes' owners (`Recreate`). The recovery point is the backup interval (24 h), and the backup lands on a volume
 of the same cluster until `backup.target` points off it (`kind: s3`). The backup pod mounts the embedded volumes
-beside their owners, which a one-node cluster allows and a multi-node one may not. The realm is imported **once**,
+beside their owners: it runs on the memory's node, and nothing ties it to the node of a `dev` mode Temporal, so
+on a multi-node cluster the two may not be reachable together. The realm is imported **once**,
 at Keycloak's first start: later changes to `tranibor-keycloak.realm` do not alter a realm that exists. The
 NetworkPolicies need a CNI that enforces them (the egress gate holds every agent pod until a direct connection out
 is refused, and holds forever where nothing refuses it). `RustFS` and `Keycloak`'s images are pinned by tag and digest

@@ -88,6 +88,9 @@ the existing chart on one k3s node, with a backup.
 - The backup pod mounts the volumes of Temporal and the memory beside their owners. A ReadWriteOnce
   volume allows it on one node and nowhere else: the backup is for this profile, not a general
   backup of the chart's embedded dependencies on a cluster.
+  *Amended 2026-12-30*: the backup and the restore now require the memory's node (a pod affinity on
+  Ecphoria's own labels), so the memory alone is backed up on a multi-node cluster too, whatever its
+  storage class. A `dev` mode Temporal keeps the limit above.
 - The memory's DuckDB files are copied as files, consistent between two checkpoints of Ecphoria, not
   at an instant: a backup taken during a write may restore the memory a few writes behind. The
   database and Temporal copies are consistent.
