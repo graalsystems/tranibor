@@ -10358,6 +10358,16 @@ stories:
       - "A stream read through the console's server delivers each message when it is sent, compression accepted by the browser or not"
       - "A stream with nothing to say yet is open at once"
     notes: "Finding #4016, found on 2026-12-29 while filming the local install."
+  - id: S100-27
+    title: "fix(docs): an address between angle brackets is a link on the documentation site"
+    stream: S100
+    sprint: 2
+    priority: 2
+    size: S
+    depends_on: []
+    acceptance:
+      - "A procedure that writes `<https://example.com>` gives a page with a working link, and the site builds"
+    notes: "Found when a plugin's page stopped the site's build on main and on every pull request."
   - id: S100-07
     title: "fix(runner): five edits of one file are not one call made five times"
     stream: S100

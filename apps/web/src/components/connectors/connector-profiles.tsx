@@ -41,39 +41,49 @@ export function ConnectorProfiles({ org, instance }: { org: string; instance: Or
     }
   };
 
+  const row = (profile: string) => {
+    const claim = claims.find((c) => c.profile === profile);
+    return (
+      <div key={profile} className="space-y-1">
+        <span className="inline-flex flex-wrap items-center gap-2">
+          <code className="text-xs">{profile}</code>
+          {claim && (
+            <Badge tone={claim.problems.length ? "danger" : "ok"}>
+              {claim.problems.length ? t("partsB.connectorProfiles.broken") : t("partsB.connectorProfiles.kept")}
+            </Badge>
+          )}
+          {canEdit && (
+            <Button
+              size="sm"
+              disabled={saving}
+              aria-label={t(claim ? "partsB.connectorProfiles.removeNamed" : "partsB.connectorProfiles.addNamed", {
+                profile,
+              })}
+              onClick={() => void toggle(profile, !claim)}
+            >
+              {t(claim ? "partsB.connectorProfiles.remove" : "partsB.connectorProfiles.add")}
+            </Button>
+          )}
+        </span>
+        {claim && claim.problems.length > 0 && <Reasons reasons={claim.problems} />}
+      </div>
+    );
+  };
+  // A profile nobody declared is not one the server implements: it is offered apart, closed, to who may declare it.
+  const offered = names.filter((profile) => !claimed.includes(profile));
+
   return (
     <div className="space-y-2" data-testid={`connector-profiles-${instance.name}`}>
-      {names.map((profile) => {
-        const claim = claims.find((c) => c.profile === profile);
-        return (
-          <div key={profile} className="space-y-1">
-            <span className="inline-flex flex-wrap items-center gap-2">
-              <code className="text-xs">{profile}</code>
-              {claim && (
-                <Badge tone={claim.problems.length ? "danger" : "ok"}>
-                  {claim.problems.length
-                    ? t("partsB.connectorProfiles.broken")
-                    : t("partsB.connectorProfiles.kept")}
-                </Badge>
-              )}
-              {canEdit && (
-                <Button
-                  size="sm"
-                  disabled={saving}
-                  aria-label={t(
-                    claim ? "partsB.connectorProfiles.removeNamed" : "partsB.connectorProfiles.addNamed",
-                    { profile },
-                  )}
-                  onClick={() => void toggle(profile, !claim)}
-                >
-                  {t(claim ? "partsB.connectorProfiles.remove" : "partsB.connectorProfiles.add")}
-                </Button>
-              )}
-            </span>
-            {claim && claim.problems.length > 0 && <Reasons reasons={claim.problems} />}
-          </div>
-        );
-      })}
+      {claimed.length === 0 && <span className="text-ink-muted">{t("partsB.connectorProfiles.noneDeclared")}</span>}
+      {names.filter((profile) => claimed.includes(profile)).map(row)}
+      {canEdit && offered.length > 0 && (
+        <details data-testid={`connector-profiles-offered-${instance.name}`}>
+          <summary className="cursor-pointer text-xs text-ink-muted">
+            {t("partsB.connectorProfiles.offer", { count: offered.length })}
+          </summary>
+          <div className="mt-2 space-y-2">{offered.map(row)}</div>
+        </details>
+      )}
       {refusal.length > 0 && (
         <div role="alert" className="space-y-1">
           <p>{t("partsB.connectorProfiles.refused")}</p>
