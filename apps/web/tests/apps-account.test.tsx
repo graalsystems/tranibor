@@ -37,6 +37,7 @@ const ACCOUNT = {
   partner: { name: "Partner Ltd", people: [] },
   others: [],
   attribution: "Runs on Something",
+  copies: [],
 };
 const QUESTION = {
   id: "ext:q1",
