@@ -17,7 +17,7 @@ import base64
 import hashlib
 import math
 import re
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from fnmatch import fnmatchcase
 from html.parser import HTMLParser
@@ -107,6 +107,27 @@ class Icon:
 
 
 # -- reading ------------------------------------------------------------------------------------------
+
+
+def secret_places(schema: Any, at: str = "") -> list[str]:
+    """Where a schema of settings asks for a secret (`format: password`, `writeOnly` or `x-secret`), as paths
+    of the schema, at any depth."""
+    if isinstance(schema, list):
+        return [p for n, part in enumerate(schema) for p in secret_places(part, f"{at}/{n}".lstrip("/"))]
+    if not isinstance(schema, dict):
+        return []
+    if (
+        schema.get("format") == "password"
+        or schema.get("writeOnly") is True
+        or schema.get("x-secret") is True
+    ):
+        return [at]
+    return [p for key, part in schema.items() for p in secret_places(part, f"{at}/{key}".lstrip("/"))]
+
+
+def secret_properties(schema: Mapping[str, Any]) -> set[str]:
+    """The settings, by name, that hold a secret somewhere."""
+    return {str(name) for name, part in (schema.get("properties") or {}).items() if secret_places(part)}
 
 
 def _bytes_of(root: Path, ref: str, limit: int) -> bytes:
@@ -1037,6 +1058,12 @@ def check(doc: Any, ref: str, plugin: Plugin, root: Path, problems: list[str]) -
             problems.append(f"{ref}:settings: not a valid JSON Schema ({str(exc).splitlines()[0][:200]})")
         if settings.get("type") != "object":
             problems.append(f"{ref}:settings: describes an object (`type: object`)")
+        problems.extend(
+            f"{ref}:settings/{where}: a setting is stored in clear and given to the steps, so it holds no "
+            "secret: ask for it as a connector's secret (a `needs.connectors` entry, whose connector the "
+            "partner sets up with its secret, sealed)"
+            for where in secret_places(settings)
+        )
     try:
         workflows = template_workflows(plugin, root, doc["template"])
     except AppFileError as exc:

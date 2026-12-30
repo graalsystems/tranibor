@@ -3402,6 +3402,8 @@ export type Template = {
       name: string;
       description?: string;
       serving_mode?: "files" | "index";
+      /** each project born of the template has its own base, owned by it and served to it alone, of slug `{project}-<slug>`, which is what an agent names in `spec.knowledge`; it may have no source, the documents being added to it afterwards */
+      per_project?: boolean;
       sources?: Array<{
         name: string;
         /** a git repository; other kinds need an organisation connector a template cannot know */

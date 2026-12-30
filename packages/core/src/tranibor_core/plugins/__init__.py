@@ -85,6 +85,8 @@ MANIFEST = "plugin.yaml"
 #: Files at the root that ship with a plugin when present, though `contents` does not name them.
 ROOT_FILES = ("README.md", "LICENSE")
 #: `requires.connectors.tracker: plugin:<plugin>/<server>` in a template: a plugin's server is the tracker.
+#: How an agent names a base of the project it runs in: `{project}-<slug>` (ADR 0393).
+PER_PROJECT = "{project}-"
 PLUGIN_TRACKER = "plugin:"
 #: Bounds on what a plugin may hold, unpacked: generous for agents, skills and templates, small
 #: enough that an archive cannot fill a disk.
@@ -663,7 +665,7 @@ def _template_knowledge(manifest: dict[str, Any], where: str, problems: list[str
     declared = {str(i.get("name")) for i in manifest.get("inputs") or []}
     shipped: set[str] = set()
     for index, base in enumerate((manifest.get("defaults") or {}).get("knowledge") or []):
-        shipped.add(str(base["slug"]))
+        shipped.add(f"{PER_PROJECT}{base['slug']}" if base.get("per_project") else str(base["slug"]))
         for source in base.get("sources") or []:
             name = (source.get("config") or {}).get("url_from_input")
             if name is not None and name not in declared:

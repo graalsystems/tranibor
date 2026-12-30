@@ -54,6 +54,7 @@ from .ended_actions import ended_reason
 from .events import persist_event
 from .human_groups import groups_for_org
 from .spaces import UNDECIDABLE_IN_SPACE, capabilities
+from .step_settings import settings_for_steps
 
 
 def _rank_asked(rule: dict[str, Any]) -> int:
@@ -433,7 +434,12 @@ async def propose_for_transition(
     }
     # What the steps wrote, for the title, the justification and the parameters alone (ADR 0380): who approves
     # comes from the fields, and the connector called from the workflow's text or the parameters.
-    written = {**context, "outputs": await outputs_for(session, item, action)}
+    # What is set for the project (S112-75), for the same three alone, as data.
+    written = {
+        **context,
+        "outputs": await outputs_for(session, item, action),
+        "settings": await settings_for_steps(session, project),
+    }
     body = ActionCreate(
         kind=action.kind,
         title=str(render(action.title, written))[:300],

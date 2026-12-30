@@ -3796,6 +3796,8 @@ inputs:
   to this one when none of its sources reads a project's repository; any other is **left alone**, the
   project born without it and the audit log saying why (`template.knowledge.skip`) — a template never
   shows one project's repository to another, nor widens a base an administrator scoped.
+- A base marked `per_project: true` is each project's own, slug `<project>-<slug>`, with or without a source
+  ([a base each project has its own of](plugins.md#knowledge-bases)).
 - A source whose repository cannot be resolved is skipped the same way. A wrong `defaults.knowledge` (a
   source reading an undeclared input, a base twice, a cron under five minutes) creates no project (`422`).
   A network refusal or a missing connector shows on the source at its first sync; it does not refuse the

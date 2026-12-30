@@ -29,6 +29,7 @@ from tranibor_adapters.storage import ObjectStoreError
 from tranibor_contracts import EventType, ProjectConfig, Role
 from tranibor_core import utcnow
 from tranibor_core.domain import Message
+from tranibor_core.plugins.apps import secret_properties
 from tranibor_core.temporal_connection import organisation_scope
 
 from ... import audit
@@ -77,6 +78,7 @@ from ..plugin_files import AppFiles, app_at
 from ..project_creation import create_project_as
 from ..schedule_windows import with_time_zone
 from ..spaces import is_space
+from ..template_knowledge import drop_project_bases
 from ..tickets import tracker_is_internal
 from ..usage_activity import month_of
 from . import mail, people, readiness, usage, versions
@@ -149,13 +151,9 @@ def _installable(row: OrgPlugin, name: str, document: Mapping[str, Any]) -> dict
 
 
 def _secret_settings(schema: Mapping[str, Any]) -> set[str]:
-    """The settings the app marks as not to be read back (`writeOnly`, or a password)."""
-    return {
-        str(name)
-        for name, declared in (schema.get("properties") or {}).items()
-        if isinstance(declared, Mapping)
-        and (declared.get("writeOnly") or declared.get("format") == "password")
-    }
+    """The settings the app marks as secret, never read back: a version installed before the validator
+    refused them."""
+    return secret_properties(schema)
 
 
 def _said(validator: str, value: Any) -> str:
@@ -1216,6 +1214,11 @@ async def remove(session: AsyncSession, principal: Principal, org_id: str, app: 
             project_id=installation.project_id,
         )
         keys = await stored_files(session, installation.id)
+        # The customer's own knowledge goes with it (ADR 0393); the project stays.
+        project = (
+            await session.execute(select(Project).where(Project.id == installation.project_id))
+        ).scalar_one()
+        await drop_project_bases(session, project)
         await session.delete(installation)
         await session.flush()
         # After the rows, which stay locked until the commit, and before it.

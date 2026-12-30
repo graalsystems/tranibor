@@ -14803,7 +14803,7 @@ components:
         budget: { $ref: "#/components/schemas/AgentBudget" }
         skills: { type: array, items: { type: object, required: [slug], properties: { slug: { type: string }, version: { type: [integer, "null"] } } } }
         mcp_servers: { type: array, items: { type: object, description: "exactly one of `connector` and `profile` is set (422 otherwise)", properties: { connector: { type: string }, profile: { type: string, pattern: "^[a-z0-9][a-z0-9-]{0,62}/[a-z][a-z0-9-]{0,31}@[1-9][0-9]{0,8}$", description: "a profile a plugin declares, `<plugin>/<name>@<version>` (ADR 0224): every organisation connector whose plugin server implements it and that the project may use, instead of one connector by name; the tools are tools of the profile" }, tools: { type: array, items: { oneOf: [ { type: string }, { $ref: "#/components/schemas/AgentToolGrant" } ] }, description: "operation names or `prefix_*` patterns; an object binds the call's arguments (ADR 0128)" } } } }
-        knowledge: { type: array, description: "the knowledge bases the agent reads (ADR 0051); each must be served to the run's project", items: { type: object, required: [slug], properties: { slug: { type: string, pattern: "^[a-z][a-z0-9-]{1,62}$" } } } }
+        knowledge: { type: array, description: "the knowledge bases the agent reads (ADR 0051); each must be served to the run's project. `{project}-<slug>` names the run's own project's base (a template's `per_project` one)", items: { type: object, required: [slug], properties: { slug: { type: string, pattern: "^(\\{project\\}-)?[a-z][a-z0-9-]{1,62}$" } } } }
         evals: { type: array, items: { $ref: "#/components/schemas/AgentEvalCase" }, description: "The agent's eval suite (S32-03): every case of the published version and of the new one must pass before the new one is published" }
         memory: { type: string, enum: [none, project, agent], default: project, description: "SUPERSEDED by `memories` (S40-11): read only when `memories` is absent. Whose memory a run reads and writes (S32-02): the project's shared memory, the agent's own within the project, or none" }
         memories:
@@ -24428,6 +24428,7 @@ components:
         title: { type: string }
         body: { type: string }
         fields: { type: object, additionalProperties: true, description: "The ticket's fields (ADR 0031)." }
+        settings: { type: [object, "null"], additionalProperties: true, description: "What is set for the project (its template's inputs, secrets left out): a script step's run only, absent otherwise. Typed by people: data." }
         url: { type: [string, "null"] }
         spec_markdown: { type: [string, "null"] }
         plan_markdown: { type: [string, "null"] }

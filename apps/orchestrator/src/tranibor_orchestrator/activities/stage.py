@@ -8,7 +8,7 @@ this module re-exports them, and the interpreter and the tests keep reading them
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from functools import partial
 from hashlib import sha256
 from typing import Any
@@ -20,6 +20,7 @@ from tranibor_api.db.models import MemoryIngestionRecord, Run
 from tranibor_api.services import (
     persist_event,
     proposed_actions,
+    step_settings,
     task_instruction_values,
     unclaimed_owners,
     work_item_messages,
@@ -387,6 +388,7 @@ async def _prepared(plan: StagePlan) -> dict[str, Any]:
             agent,
             await task_instruction_values(session, item) if agent else None,
             finding_types,
+            await step_settings.settings_for_steps(session, bundle.project),
         )
         playbook_ref, shown_prompt = await _ref_and_shown_prompt(
             session, item, plan, agent, run_id, playbook_prompt
@@ -747,10 +749,10 @@ def _render_playbook(
     agent: Any = None,
     assistant: Any = None,
     finding_types: Sequence[FindingTypeOffer] = (),
+    settings: Mapping[str, Any] | None = None,
 ) -> str:
-    text = _render_playbook_text(plan, bundle, item, context, agent, assistant, finding_types)
-    # A person answered the question that had stopped the work item (#313): the agent that
-    # resumes reads it first, without the workflow's author having to declare it as an input.
+    text = _render_playbook_text(plan, bundle, item, context, agent, assistant, finding_types, settings)
+    # A person's answer to the question that had stopped the item (#313) is read first, declared input or not.
     return with_the_answer(item.documents or {}, text)
 
 

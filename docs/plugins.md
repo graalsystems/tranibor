@@ -166,6 +166,60 @@ is served to the project and never rewritten; otherwise the project is born with
 says why (`template.knowledge.skip`). [Knowledge bases from a template](usage.md#knowledge-bases-from-a-template)
 has the full rules.
 
+**A base each project has its own of** (ADR 0393): one customer's price list is not another's.
+
+```yaml
+# templates/field-desk/manifest.yaml
+defaults:
+  knowledge:
+    - slug: price-list
+      name: Price list
+      per_project: true                # no `sources`: the partner adds the customer's documents
+```
+
+```yaml
+# agents/quote-writer.yaml
+agent:
+  spec:
+    knowledge: [{ slug: "{project}-price-list" }]
+```
+
+Each project born of the template gets the base `<project>-price-list`, owned by it and served to it alone. In a
+run, `{project}-…` is the run's own project, and only a base that project owns answers to it: an agent that
+names another project's base by its full slug is refused. A project that already holds a base of that slug
+that is not its own alone is born without it (`template.knowledge.skip` in the audit log). A knowledge base's
+slug holds 63 characters: a longer `<project>-<slug>` is cut and ends with a digest, which the run resolves the
+same way. The base goes when the app's customer is removed, and is in the customer's export.
+
+### What a step reads of a project's settings
+
+A project's settings are the values of the inputs its template declares; an app's `settings` are those of
+each of its customers. They are read when a step runs, so a change reaches the next step.
+
+| Where | How |
+|:--|:--|
+| an agent's step | a section `## Settings of this project` of its prompt: JSON, fenced as data |
+| a script (`job`) step | `.tranibor/settings.json`, absent when nothing is set |
+| a transition's `action`, in `title`, `justification` and `params` | `{{ settings.trade_name }}`; an optional one `{{ settings.sign_off \| default('') }}` |
+
+```yaml
+# templates/field-desk/manifest.yaml: only what is declared here is given to a step
+inputs:
+  - { name: trade_name, type: string, required: true }
+  - { name: sign_off, type: string }
+```
+
+```yaml
+# a workflow: an effect reads `params`, never `settings`
+action:
+  params: { to: "{{ fields.email }}", text: "{{ fields.message }}", from: "{{ settings.trade_name }}" }
+```
+
+A setting is typed by a partner or a customer: a script must read it as data, never run it. **It is not a
+place for a secret**: an input of type `secret-ref` is never given to a step, and an app whose `settings` mark
+a value `format: password`, `writeOnly` or `x-secret` is refused. Ask for it as a connector's secret, with a
+`needs.connectors` entry. A project whose template declares no input is given nothing new.
+
 ### Evals
 
 An eval file (`plugin-evals.schema.json`) has the shape of the catalogue's cases (the core's own until
@@ -994,6 +1048,8 @@ its ids, such as `screens/reminders/blocks/to-send/choices/send`. It refuses:
   `edit`; a task that asks the person to `attest`; an input the workflow requires and `start.fields` (or
   `phone.*.fields`) leaves out; `photos` on a workflow whose `metadata.attachments` does not take `jpeg` and
   `png`, or takes fewer, or needs more;
+- **a secret among the `settings`** (`format: password`, `writeOnly`, `x-secret`, at any depth): see
+  [What a step reads of a project's settings](#what-a-step-reads-of-a-projects-settings);
 - **an icon** that is not a square PNG of 512 pixels at least, in 512 KiB at most.
 
 **What leaves** (`needs.connectors[].operations`, and the effect `phone.message`) is let go by the decision of

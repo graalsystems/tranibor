@@ -712,3 +712,49 @@ def test_an_agent_that_holds_the_operation_through_a_profile(desk: Path) -> None
 
     app(desk, by_profile)
     refused(desk, "needs/connectors/mailbox", "`writer`", "`send_message`")
+
+
+@pytest.mark.parametrize(
+    "setting",
+    [
+        {"type": "string", "format": "password"},
+        {"type": "string", "writeOnly": True},
+        {"type": "string", "x-secret": True},
+        {"type": "object", "properties": {"word": {"type": "string", "format": "password"}}},
+    ],
+)
+def test_an_app_that_asks_for_a_secret_setting_is_refused_with_the_way_to_do_it(
+    desk: Path, setting: dict[str, Any]
+) -> None:
+    app(desk, lambda d: d["settings"]["properties"].update(shop_key=setting))
+    refused(desk, APP, "settings/properties/shop_key", "a connector's secret", "needs.connectors")
+
+
+def test_a_setting_named_like_a_secret_word_is_not_one(desk: Path) -> None:
+    app(desk, lambda d: d["settings"]["properties"].update(format={"type": "string"}, writeOnly={}))
+    load_directory(desk)
+
+
+def test_a_base_of_each_project_is_named_by_its_agents_without_a_warning(desk: Path) -> None:
+    edit(
+        desk,
+        "templates/field-desk/manifest.yaml",
+        lambda d: d["defaults"].update(knowledge=[{"slug": "price-list", "name": "P", "per_project": True}]),
+    )
+    (desk / "agents").mkdir(exist_ok=True)
+    (desk / "agents" / "quoter.yaml").write_text(
+        yaml.safe_dump(
+            {
+                "catalogue": {"version": 1, "role": "quoter", "summary": "Quotes.", "outputs": ["lines"]},
+                "agent": {
+                    "slug": "quoter",
+                    "display_name": "Quoter",
+                    "description": "Quotes.",
+                    "spec": {"instructions": "Quote.", "knowledge": [{"slug": "{project}-price-list"}]},
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    edit(desk, "plugin.yaml", lambda d: d["contents"].update(agents=["agents/quoter.yaml"]))
+    assert not [w for w in load_directory(desk).warnings if "price-list" in w]

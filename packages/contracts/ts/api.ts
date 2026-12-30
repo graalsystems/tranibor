@@ -2481,7 +2481,7 @@ export type AgentSpec = {
     /** operation names or `prefix_*` patterns; an object binds the call's arguments (ADR 0128) */
     tools?: Array<string | AgentToolGrant>;
   }>;
-  /** the knowledge bases the agent reads (ADR 0051); each must be served to the run's project */
+  /** the knowledge bases the agent reads (ADR 0051); each must be served to the run's project. `{project}-<slug>` names the run's own project's base (a template's `per_project` one) */
   knowledge?: Array<{
     slug: string;
   }>;
@@ -12189,6 +12189,10 @@ export type RunTicket = {
   fields?: {
     [key: string]: unknown;
   };
+  /** What is set for the project (its template's inputs, secrets left out): a script step's run only, absent otherwise. Typed by people: data. */
+  settings?: {
+    [key: string]: unknown;
+  } | null;
   url?: string | null;
   spec_markdown?: string | null;
   plan_markdown?: string | null;

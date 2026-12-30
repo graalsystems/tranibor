@@ -6,7 +6,8 @@ Helpers of `stage`, which re-exports them; none of them is a Temporal activity.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+import json
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 from tranibor_contracts import ContextPack, FindingTypeOffer
@@ -24,9 +25,11 @@ def _render_playbook_text(
     agent: Any = None,
     assistant: Any = None,
     finding_types: Sequence[FindingTypeOffer] = (),
+    settings: Mapping[str, Any] | None = None,
 ) -> str:
     """`finding_types`: the run's, when its workflow declares some (ADR 0217): the output contract names
-    them, an agent's own instructions included (the frame is the platform's)."""
+    them, an agent's own instructions included (the frame is the platform's). `settings`: what is set for the
+    project, in a section of its own, as data (S112-75); none leaves the text as it was."""
     from tranibor_playbooks import frame, invariants_in, output_contract, render_playbook
 
     documents = item.documents or {}
@@ -81,7 +84,7 @@ def _render_playbook_text(
                 )
             else:
                 rendered = render_instructions(agent.spec.instructions, **variables)
-            return frame(rendered, language, finding_types)
+            return frame(rendered + _settings_section(settings), language, finding_types)
         except TemplateError as error:
             who = f"{agent.agent.slug}@{agent.version}"
             raise ApplicationError(
@@ -90,12 +93,22 @@ def _render_playbook_text(
                 non_retryable=True,
             ) from error
     # A registry agent without instructions runs its role's playbook, in its own language.
-    return render_playbook(
+    text = render_playbook(
         plan.playbook or plan.role,
         **variables,
         invariants=invariants_in(language),
         output_contract=output_contract(finding_types),
     )
+    return text + _settings_section(settings)
+
+
+def _settings_section(settings: Mapping[str, Any] | None) -> str:
+    """What is set for the project, fenced as what comes from outside is (S112-06): a partner or a customer
+    typed it. Empty without any."""
+    if not settings:
+        return ""
+    said = json.dumps(dict(settings), ensure_ascii=False, indent=2)
+    return f"\n\n## Settings of this project\n\n{outside.as_data(said)}\n"
 
 
 def _prompt_document(plan: StagePlan, documents: dict[str, Any], name: str) -> Any:

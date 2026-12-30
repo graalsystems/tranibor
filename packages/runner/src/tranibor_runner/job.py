@@ -2,7 +2,8 @@
 """A job step (ADR 0056): the runner runs a command instead of an agent.
 
 The command reads what an agent would read — `.tranibor/task.md`, the declared inputs in
-`.tranibor/inputs/`, the work item's fields in `.tranibor/fields.json` — and writes what an agent
+`.tranibor/inputs/`, the work item's fields in `.tranibor/fields.json`, what is set for the project in
+`.tranibor/settings.json` (absent when nothing is; typed by people, so data) — and writes what an agent
 would write: files in `.tranibor/outputs/`, and `.tranibor/job.json`, whose `outputs` carry the
 declared inline outputs (json, markdown: values, not files — ADR 0049):
 
@@ -36,6 +37,7 @@ from .workspace import run_command
 
 JOB_RESULT = run_path("job.json")
 FIELDS = run_path("fields.json")
+SETTINGS = run_path("settings.json")
 #: The report keys a job's result carries: what ran, so that a result can be traced to its code.
 REPORT_IMAGE = "job_image"
 REPORT_COMMAND = "job_command_sha256"
@@ -61,6 +63,13 @@ def write_fields(workspace: Path, fields: dict[str, Any]) -> None:
     """The work item's fields (ADR 0031), as the job reads them: a campaign's universe and dates."""
     safe_files.write_text(
         workspace, FIELDS, json.dumps(fields, ensure_ascii=False, sort_keys=True, indent=2) + "\n"
+    )
+
+
+def write_settings(workspace: Path, settings: dict[str, Any]) -> None:
+    """What is set for the project (S112-75), as the job reads it."""
+    safe_files.write_text(
+        workspace, SETTINGS, json.dumps(settings, ensure_ascii=False, sort_keys=True, indent=2) + "\n"
     )
 
 
