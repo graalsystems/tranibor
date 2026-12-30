@@ -383,8 +383,9 @@ async def answer_extra(
             mode=policy.sandbox.prompt_injection,
             operation=name,
             audit=audit,
-            # A query refused for what it holds reached no engine and keeps the booking it had.
-            sent=None if (body or {}).get("type") == "query_redacted" else searched.asked,
+            # The one fact a run's booking reads too (`routers.internal._never_left`): a question that left
+            # for no engine, a query refused for what it holds included, has no line (ADR 0386 §5).
+            sent=searched.asked,
             others=others,
         )
         if booked.status == 200:

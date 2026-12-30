@@ -4350,7 +4350,8 @@ who read their question.
 The agent sends `query` (up to 400 characters), `max_results` (up to 10), optional `site` (a host name)
 and `recency` (`day`, `week`, `month`, `year`). It gets links and snippets, never pages, each with
 `fetchable`: whether the run's network lets `web_fetch` read it. A query that holds what looks like a
-secret is refused (`query_redacted`) and nothing is sent. The backend's host stays under the
+secret is refused (`query_redacted`): nothing is sent and nothing is booked to any engine, in a run as in
+a discussion (the refusal stays in the events). The backend's host stays under the
 organisation's network ceiling; `requests_per_minute` on the connector (30 by default) bounds the
 organisation's queries per backend (`429`, `retry_after_s`). Each search counts in
 `tool_calls_per_run`, writes a ledger row `search:<type>` at the connector's `price_usd_per_query`, and
