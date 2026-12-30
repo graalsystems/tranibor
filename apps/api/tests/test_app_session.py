@@ -7,6 +7,7 @@ policies, and SQLite has none."""
 from __future__ import annotations
 
 import asyncio
+import importlib.util
 import re
 from datetime import timedelta
 from pathlib import Path
@@ -116,6 +117,9 @@ def test_every_route_of_the_list_stands_behind_the_app_s_frame(app: Any) -> None
         assert route.path.startswith("/api/v1/me/apps/{org}/{app}"), route.path
     assert {"endMyAppSession", "signOutOfApp"} <= seen
 
+
+#: Served by the `software-delivery` plugin only.
+SOFTWARE_DELIVERY = {"POST /api/v1/webhooks/tekton", "POST /api/v1/webhooks/jenkins"}
 
 #: The routes that answer an app's session with something other than 401 or 403, because they ask nobody who
 #: they are: whoever calls them, signed in or not, gets the same. A new one is judged and written here.
@@ -341,7 +345,10 @@ async def test_an_app_session_opens_the_app_routes_only(unlimited: None, app: An
     assert not holes, "\n".join(sorted(set(holes)))
     assert tried > 700, tried
     assert sockets >= 1
-    assert not set(ASKS_NOBODY) - anyway, "listed, and it refuses: take it off"
+    # The core is tested alone too, without the plugins the workspace ships.
+    absent = set() if importlib.util.find_spec("tranibor_software_delivery") else SOFTWARE_DELIVERY
+    unused = set(ASKS_NOBODY) - anyway - absent
+    assert not unused, f"listed, and it refuses: take it off: {sorted(unused)}"
 
 
 # ───────────────────────── one session, one installation ─────────────────────────
