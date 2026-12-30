@@ -62,6 +62,26 @@ async def _partner_people(session: AsyncSession, ctx: AppContext, org_id: str) -
     return sorted(people.values(), key=str.casefold)
 
 
+async def _copies(session: AsyncSession, installation_id: str) -> list[dict[str, Any]]:
+    """The exports asked for, the last ones first. Who asks administers the organisation, or did: a person the
+    project wall hides, named here from the ids of this installation's exports alone."""
+    found = await session.execute(
+        select(AppExport.asked_by, AppExport.asked_at)
+        .where(AppExport.installation_id == installation_id, AppExport.status != "failed")
+        .order_by(AppExport.asked_at.desc(), AppExport.id)
+        .limit(COPIES)
+    )
+    asked = list(found.tuples())
+    wanted = {user_id for user_id, _ in asked if user_id is not None}
+    async with (
+        without_the_project_wall(session, "who_administers_the_organisation"),
+        in_platform_scope(session),  # one who left the organisation since is still named
+    ):
+        named = await session.execute(select(User.id, User.display_name).where(User.id.in_(wanted)))
+        names = {user_id: _name(display_name) for user_id, display_name in named.tuples()}
+    return [{"name": names.get(user_id or "", ""), "at": at} for user_id, at in asked]
+
+
 async def _attribution(ctx: AppContext) -> str | None:
     """The line at the foot of the account screen: what the app runs on. An edition that declares the feature
     `app_attribution` puts there what the organisation's theme says (`footer.text`), or nothing (S112-67)."""
@@ -125,14 +145,7 @@ async def read(session: AsyncSession, ctx: AppContext) -> dict[str, Any]:
             }
             for grant, user in granted
         ]
-        taken = await session.execute(
-            select(AppExport.asked_at, User.display_name)
-            .outerjoin(User, User.id == AppExport.asked_by)
-            .where(AppExport.installation_id == installation_id, AppExport.status != "failed")
-            .order_by(AppExport.asked_at.desc(), AppExport.id)
-            .limit(COPIES)
-        )
-        copies = [{"name": _name(display_name), "at": at} for at, display_name in taken.tuples()]
+    copies = await _copies(session, installation_id)
     return {
         "email": ctx.principal.email,
         "display_name": _name(ctx.principal.display_name) or None,
