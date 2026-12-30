@@ -16,7 +16,8 @@ Temporal (an interpreter that hangs is as stale as one that died, and the stop p
   running or ended).
 
 **Not stale**, whatever its age: a work item that waits for a person (an undecided request of a step, a batch
-of writes waiting for its owner's confirmation, which expires on its own after 7 days, ADR 0334 §4) or that
+of writes waiting for its owner's confirmation, which expires on its own after 7 days, ADR 0334 §4), for the
+date an approved action leaves at (ADR 0398), or that
 its owner paused. They wait on purpose, and the owner sees them in their own work.
 
 The task loop calls `sweep_when_due` each minute; it sweeps at most once per `EVERY` per replica and at most
@@ -35,7 +36,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_core import utcnow
 from tranibor_core.restricted import is_marked
 
-from ..db.models import Event, HumanRequest, PersonalNotice, Project, Run, WorkItem, WriteBatch
+from ..db.models import Action, Event, HumanRequest, PersonalNotice, Project, Run, WorkItem, WriteBatch
 from ..logging import get_logger
 from ..rbac import SYSTEM
 from . import personal_notices
@@ -71,6 +72,10 @@ def _still(cutoff: datetime) -> list[object]:
             Run.work_item_id == WorkItem.id, or_(Run.created_at > cutoff, Run.updated_at > cutoff)
         ),
         ~exists().where(HumanRequest.work_item_id == WorkItem.id, HumanRequest.decided_at.is_(None)),
+        # Approved for a date that has not come (ADR 0398): nothing moves until then, on purpose.
+        ~exists().where(
+            Action.work_item_id == WorkItem.id, Action.status == "approved", Action.send_at.is_not(None)
+        ),
         ~exists().where(WriteBatch.work_item_id == WorkItem.id, WriteBatch.state == WAITING),
         # Told once: a pass that already stopped it (its interpreter may take a moment to close it).
         ~exists().where(

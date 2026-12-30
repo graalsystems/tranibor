@@ -384,21 +384,21 @@ async def test_the_erasure_by_user_takes_their_records_on_others_artifacts_under
 
 async def _erased_after_they_left(client: AsyncClient, enter: Enter, store: Refusing) -> None:
     """The colleague is removed from the organisation first, and erased later. They left: `report` (a file,
-    kept, shared with the administrator), `memo` (inline, nobody kept, in a discussion that still exists)
-    and a first-read mark on the administrator's `deck`, shared with them in person. Someone who never was
-    a member asks too."""
+    kept, shared with nobody: what was shared would have changed hands), `memo` (inline, nobody kept, in a
+    discussion that still exists) and a first-read mark on the administrator's `deck`, shared with them in
+    person. Someone who never was a member asks too."""
     from tranibor_api.db.models import ArtifactGrant, ArtifactHead, ArtifactRead
 
     installation = await _assistant(client)
     colleague = await enter(COLLEAGUE, org_role="contributor")
     stranger = await enter("stranger@elsewhere.dev")
-    me, them = await _user_id(ADMIN), await _user_id(COLLEAGUE)
+    them = await _user_id(COLLEAGUE)
     mine, theirs = await _open(installation), await _open(installation, COLLEAGUE)
     deck = await _discussion_artifact(store, mine, b"%PDF-deck", name="deck")
     report = await _discussion_artifact(store, theirs, b"%PDF-report", name="report")
     memo = await _discussion_artifact(store, theirs, None, name="memo", type_="markdown", content=MEMO)
     await _shared(client, deck, "user", subject=them)
-    await _shared(colleague, report, "user", subject=me)
+    assert (await colleague.put(f"{API}/artifacts/{report}/keep")).status_code == 200
     assert (await colleague.get(f"{API}/artifacts/{deck}")).status_code == 200
 
     removed = await client.delete(f"{ORG}/members/{them}")
@@ -447,6 +447,48 @@ async def _erased_after_they_left(client: AsyncClient, enter: Enter, store: Refu
     again = await colleague.delete(ME)
     assert again.status_code == 403 and again.json()["detail"].endswith("is its members'"), again.text
     assert len(await _audited("assistant.erasure.by_user")) == 1
+
+
+async def _erased_after_a_hand_over(client: AsyncClient, enter: Enter, store: Refusing) -> None:
+    """The colleague shared `report` with the administrator, left, and erases their data within the week:
+    it changes hands first, then what is theirs alone goes, their own copy and its bytes, and the
+    administrator's artifact stays whole."""
+    from tranibor_api.db.models import ArtifactHead
+
+    installation = await _assistant(client)
+    colleague = await enter(COLLEAGUE, org_role="contributor")
+    me, them = await _user_id(ADMIN), await _user_id(COLLEAGUE)
+    theirs = await _open(installation, COLLEAGUE)
+    report = await _discussion_artifact(store, theirs, b"%PDF-report", name="report")
+    await _shared(colleague, report, "user", subject=me)
+    removed = await client.delete(f"{ORG}/members/{them}")
+    assert removed.status_code == 204, removed.text
+    assert await _rows(ArtifactHead, owner_user_id=them), "nothing has changed hands yet"
+
+    gone = await colleague.delete(ME)
+    assert gone.status_code == 200, gone.text
+    others = gone.json()["others"]
+    assert (others["artifacts"], others["artifact_files"]) == (1, 1)
+    assert await _heads() == [report]
+    (handed,) = await _audited("artifact.hand_over")
+    assert handed.payload["left_with_before"] != report
+    assert [key.split("/")[3] for key in store.objects] == [me]
+    content = await client.get(f"{API}/artifacts/{report}/versions/1/content")
+    assert content.status_code == 200 and content.content == b"%PDF-report"
+
+
+async def test_what_was_handed_over_outlives_the_erasure_of_whoever_left(
+    client: AsyncClient, admin: str, upstream: Upstream, offline: Path, enter: Enter, store: Refusing
+) -> None:
+    await _erased_after_a_hand_over(client, enter, store)
+
+
+@without_postgres
+@pytest.mark.usefixtures("on_postgres")
+async def test_what_was_handed_over_outlives_the_erasure_under_row_level_security(
+    client: AsyncClient, admin: str, upstream: Upstream, offline: Path, enter: Enter, store: Refusing
+) -> None:
+    await _erased_after_a_hand_over(client, enter, store)
 
 
 async def test_someone_removed_from_the_organisation_still_erases_what_they_left_there(

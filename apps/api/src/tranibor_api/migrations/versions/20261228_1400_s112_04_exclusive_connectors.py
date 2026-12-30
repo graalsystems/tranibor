@@ -9,7 +9,7 @@ Additive: nothing is reserved until somebody uses the fields. An older replica i
 reserved connector as any `selected_projects` one with no project turned on, so to no project.
 
 Revision ID: b41d7c09e6a2
-Revises: b6d3f8a1c472
+Revises: c5e7a1d94f36
 """
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "b41d7c09e6a2"
-down_revision: str | None = "b6d3f8a1c472"
+down_revision: str | None = "c5e7a1d94f36"
 branch_labels = None
 depends_on = None
 

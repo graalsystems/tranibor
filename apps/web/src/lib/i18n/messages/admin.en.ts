@@ -1321,7 +1321,9 @@ export const admin = {
   "admin.connectors.changeSettingsGesture": "Change the settings of {name}",
   "admin.connectors.needed.title": "Configuration needed",
   "admin.connectors.needed.intro":
-    "This connector stays unconfigured until the following are provided.",
+    "This connector does not work until the following are provided.",
+  "admin.connectors.needed.give":
+    "The server cannot answer yet. Give in its settings: {fields}.",
   "admin.connectors.needed.secret": "secret, sealed",
   "admin.connectors.needed.configure": "Configure",
   "admin.connectors.secretsTitle": "Secrets and settings",
@@ -1574,6 +1576,11 @@ export const admin = {
   "admin.connectors.detail.status.needsPerson": "Needs a person's sign-in",
   "admin.connectors.detail.status.viaOutpost":
     "Not tested from here: reached through an outpost",
+  "admin.connectors.detail.status.starting": "Starting",
+  "admin.connectors.detail.starting":
+    "The server is starting. Try Discover again in a minute.",
+  "admin.connectors.detail.serverFailed":
+    "The platform got no usable answer from the server at {server}. Details: {detail}",
   "admin.connectors.detail.description": "Description",
   "admin.connectors.detail.descriptionPlaceholder":
     "What it is for, in one sentence",

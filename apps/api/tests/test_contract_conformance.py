@@ -62,11 +62,6 @@ CONTRACT_ONLY: dict[str, str] = {
     "getAppExport": "S112-45",
     "downloadAppExport": "S112-45",
     "downloadAppUsage": "S112-47",
-    "listModelRequests": "S106-42 (ADR 0384)",
-    "createModelRequest": "S106-42 (ADR 0384)",
-    "approveModelRequest": "S106-42 (ADR 0384)",
-    "refuseModelRequest": "S106-42 (ADR 0384)",
-    "withdrawModelRequest": "S106-42 (ADR 0384)",
 }
 CONTRACT_ONLY_PATHS: set[str] = {
     # apps (ADR 0391-0396, S112-10)
@@ -115,19 +110,12 @@ CONTRACT_ONLY_PATHS: set[str] = {
     "/orgs/{org}/apps/{app}/exports/{id}",  # S112-45
     "/orgs/{org}/apps/{app}/exports/{id}/file",  # S112-45
     "/orgs/{org}/app-usage",  # S112-47
-    "/orgs/{org}/models/requests",
-    "/orgs/{org}/models/requests/{request_id}/approve",
-    "/orgs/{org}/models/requests/{request_id}/refuse",
-    "/orgs/{org}/models/requests/{request_id}/withdraw",
 }
 VERBS = {"get", "post", "put", "patch", "delete"}
 #: Contract-first for an input (ADR 0001): a body property or a query parameter the contract declares on an
 #: operation the API already serves, before the API honours it. Until the story named serves it, the API
 #: refuses it (422) rather than ignore it. The story that serves it removes the entry and the refusal.
-CONTRACT_ONLY_INPUTS: dict[tuple[str, str], str] = {
-    ("listUsableModels", "include"): "S106-41 (ADR 0384)",
-    ("updateModelCatalogueEntry", "granted_projects"): "S106-41 (ADR 0384)",
-}
+CONTRACT_ONLY_INPUTS: dict[tuple[str, str], str] = {}
 
 
 def _absent_plugins() -> set[str]:

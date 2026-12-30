@@ -17,6 +17,8 @@ dependencies = [
 [project.scripts]
 # What the runner's `render-check` command starts in the job image, with a directory in and a directory out.
 tranibor-render-check = "tranibor_render_check.cli:main"
+# A workflow's job step that draws a carousel or a reel from what an agent wrote (ADR 0399), in the same image.
+tranibor-visuals = "tranibor_render_check.visuals_cli:main"
 
 [build-system]
 requires = ["hatchling"]

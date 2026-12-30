@@ -437,8 +437,28 @@ action:
 - An output that is an object is read into (`{{ outputs.posts.linkedin }}`); written whole, it is JSON.
 - A step of the workflow must declare the output (`outputs:`); saving the workflow is refused otherwise.
 - The step fails, and `on_fail` applies, when the output has no value, was written before the work item came back
-  (a recurring work item), is not a text, is longer than 200,000 characters, or when the work item read a
+  (a recurring work item), is longer than 200,000 characters, or when the work item read a
   restricted knowledge base: that content does not leave the platform through an action.
+
+An output that is a file (an image, a PDF, a video) is sent the same way, as the whole value of a parameter:
+
+```yaml
+action:
+  kind: content.publish
+  title: "Publish on LinkedIn: {{ fields.topic }}"
+  params: { text: "{{ outputs.post }}", deck: "{{ outputs.carousel }}" }
+  effects:
+    - effect: connector.call
+      with:
+        connector: social
+        operation: publish_post
+        arguments: { text: "{{ params.text }}", media: [{ file: "{{ params.deck }}" }] }
+```
+
+The action's page shows the file, and the version approved is the one that leaves, whatever a step writes
+afterwards. The operation must ask for a file there: an argument whose schema has a `pattern` starting with
+`^data:`, which the server receives as a `data:` URI. The files of one call weigh 32 MiB at most, and none goes
+through an outpost.
 
 #### Deploy with Argo CD
 

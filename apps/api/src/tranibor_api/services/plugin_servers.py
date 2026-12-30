@@ -894,6 +894,33 @@ async def _apply(awaitable: Any, instance: OrgConnector) -> None:
         raise upstream("kubernetes", f"the server `{instance.name}` cannot be applied: {exc}") from exc
 
 
+async def _configuration(session: AsyncSession, instance: OrgConnector) -> dict[str, Any]:
+    """The server's settings and secrets, resolved; `SecretNotFound` when one it names is not there."""
+    refs = {f: r for f, r in (instance.secret_refs or {}).items() if f != SERVER_TOKEN_FIELD}
+    return await resolved_configuration(session, instance.org_id, KIND, TYPE, instance.config, refs)
+
+
+def _problems(server: dict[str, Any], resolved: dict[str, Any]) -> list[str]:
+    names = _env_names(server)
+    return configuration_problems(server, {k: v for k, v in resolved.items() if k in names}, partial=False)
+
+
+async def what_it_lacks(session: AsyncSession, instance: OrgConnector) -> list[str]:
+    """What keeps the server from running: a setting or a secret that is missing or breaks its schema."""
+    from tranibor_core.secrets import SecretNotFound
+
+    try:
+        resolved = await _configuration(session, instance)
+    except SecretNotFound as missing:
+        return [str(missing)]
+    return _problems(instance.plugin_server or {}, resolved)
+
+
+def incomplete(problems: list[str]) -> str:
+    """The words of an `unconfigured` connector."""
+    return ("configuration incomplete: " + "; ".join(problems))[:1000]
+
+
 async def reconcile(session: AsyncSession, instance: OrgConnector, settings: Settings | None = None) -> str:
     """The server's objects as its declaration and configuration say: idempotent. Returns the status
     (`deployed`, or `unconfigured` while the configuration does not satisfy the schema: no replica)."""
@@ -904,11 +931,10 @@ async def reconcile(session: AsyncSession, instance: OrgConnector, settings: Set
         return instance.status
     from tranibor_core.secrets import SecretNotFound
 
-    refs = {f: r for f, r in (instance.secret_refs or {}).items() if f != SERVER_TOKEN_FIELD}
     try:
         # Reconciling hands the token to the server, so a lost one is minted again here (#2396).
         token = await _server_token(session, instance, mint_missing=True)
-        resolved = await resolved_configuration(session, instance.org_id, KIND, TYPE, instance.config, refs)
+        resolved = await _configuration(session, instance)
     except SecretNotFound as missing:
         raise unprocessable(
             f"the server `{instance.name}` cannot read its configuration: {missing}"
@@ -925,9 +951,7 @@ async def reconcile(session: AsyncSession, instance: OrgConnector, settings: Set
     env = {names[f]: _env_value(v) for f, v in resolved.items() if f in names and v is not None}
     env[TOKEN_ENV] = token
     env[INSTANCE_ENV] = instance.name
-    problems = configuration_problems(
-        server, {k: v for k, v in resolved.items() if k in names}, partial=False
-    )
+    problems = _problems(server, resolved)
     from .private_egress import admitted_targets
 
     hosts = egress_of(server, resolved)
@@ -961,7 +985,7 @@ async def reconcile(session: AsyncSession, instance: OrgConnector, settings: Set
     await _apply(found.apply(d), instance)
     await _reconcile_fake(found, instance, server, token, settings)
     instance.status = UNCONFIGURED if problems else DEPLOYED
-    instance.last_error = ("configuration incomplete: " + "; ".join(problems))[:1000] if problems else None
+    instance.last_error = incomplete(problems) if problems else None
     await session.flush()
     return instance.status
 

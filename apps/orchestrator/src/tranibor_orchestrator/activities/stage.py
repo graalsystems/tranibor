@@ -97,6 +97,7 @@ from .images import named_image
 from .injection_guard import guard_against_injection
 from .interpretation import settle_finished_runs
 from .job import NO_MODEL, prepare_job
+from .neighbours import with_neighbours
 from .outcome import collect_spend, record_run_outcome
 from .placement import StepAsks, hold_the_holder, record_placement, subscription_resolver
 from .plan import StagePlan
@@ -270,7 +271,7 @@ async def _prepared(plan: StagePlan) -> dict[str, Any]:
             agent,
             StepAsks(remote=remote_runtime is not None, hosted=hosted is not None),
             settings=settings,
-            catalogue=await load_policy(session, bundle.project.org_id),
+            catalogue=await load_policy(session, bundle.project.org_id, project=bundle.project.slug),
         )
         # An agent's daily and monthly budgets are what its runs spend on the organisation's gateway: a run
         # on its work owner's own subscription spends none of it, and no USD cap bounds it (ADR 0264 §7).
@@ -368,7 +369,7 @@ async def _prepared(plan: StagePlan) -> dict[str, Any]:
             )
 
         resolved_memories, context_pack = await _memories_and_pack(
-            session, bundle, item, plan, agent, remote=remote_runtime is not None
+            session, bundle, item, plan, agent, remote=remote_runtime is not None, workspace=workspace
         )
         await guard_against_injection(session, bundle, item, run_id, plan, context_pack, agent)
         # A task run of an assistant's installation (ADR 0137) renders its `config` and its subscriber's
@@ -615,7 +616,7 @@ async def _model_resolver(session: Any, bundle: Any, settings: Any, placement: P
     """The organisation's model catalogue (ADR 0060): a model it disabled after the agent was published
     stops the stage, before any key is minted. A subscription run's model is the provider's own id, and no
     gateway is asked (ADR 0264 §3)."""
-    catalogue = await load_policy(session, bundle.project.org_id)
+    catalogue = await load_policy(session, bundle.project.org_id, project=bundle.project.slug)
     if placement.subscription:
         return subscription_resolver(placement, catalogue)
     return ModelResolver(
@@ -679,7 +680,7 @@ def _playbook_ref(plan: StagePlan, agent: Any, prompt: str) -> str:
 
 
 async def _memories_and_pack(
-    session: Any, bundle: Any, item: Any, plan: StagePlan, agent: Any, *, remote: bool
+    session: Any, bundle: Any, item: Any, plan: StagePlan, agent: Any, *, remote: bool, workspace: str
 ) -> tuple[ResolvedMemories, ContextPack]:
     """The memories this run binds and the context pack read from them, with what earlier stages proposed and
     did not see settle (ADR 0251 §4), which the injection guard then reads. A remote agent is sent what the
@@ -692,6 +693,7 @@ async def _memories_and_pack(
     pack = await _context_pack(bundle, item, plan, resolved, await org_memory(session, bundle), reads)
     await _record_memory_read(bundle.project.id, reads)
     pack = await with_open_items(session, item, pack, plan.role)  # a triage names a duplicate (#3251)
+    pack = await with_neighbours(session, bundle, item, pack, role=plan.role, workspace=workspace)  # ADR 0390
     pack.proposed_actions = await proposed_actions(session, item.id, _run_id(plan))
     return resolved, pack
 

@@ -10,14 +10,22 @@ The software-delivery plugin writes a row when it opens a pull request; the DTO 
 
 from __future__ import annotations
 
+import json
 from collections.abc import Mapping, Sequence
 from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from tranibor_core import utcnow
 from tranibor_core.domain import REPOSITORIES_DOCUMENT
+from tranibor_core.repositories import fixed_scope
 
-from ..db.models import ChangeRequest, WorkItem
+from ..db.models import ChangeRequest, Run, WorkItem
+
+#: The changed paths kept on a merged pull request: a change of more is known by its first ones.
+CHANGED_PATHS_MAX = 500
+#: How many of a work item's latest runs are looked at for the diff read after them.
+_RUNS_READ = 10
 
 #: The `documents` key under which a stage records the branch it pushed in each repository of a scope of
 #: several (S58-11): `{"<repository name>": {"branch": ..., "head": ...}}`.
@@ -151,6 +159,43 @@ async def member_of_event(
     )
 
 
+async def record_merged(session: AsyncSession, row: ChangeRequest, *, merged_sha: str | None) -> None:
+    """`row`'s pull request merged: its state, the commit, when, and what it changed (ADR 0390 §3). Told again
+    of the same commit (a retry, a webhook sent twice), it writes nothing more; of another commit, the date
+    and the paths follow, a work item that came back having merged a second time."""
+    again = row.state == "merged" and merged_sha in (None, row.merged_sha)
+    row.state = "merged"
+    row.merged_sha = merged_sha or row.merged_sha
+    if again and row.merged_at is not None:
+        return
+    row.merged_at = utcnow()
+    row.changed_paths = await _changed_paths(session, row)
+
+
+async def _changed_paths(session: AsyncSession, row: ChangeRequest) -> list[str] | None:
+    """The paths of `row`'s repository that its work item changed, from the diff the source control gave after
+    its latest step (`collect_run_artifacts`), never from what an agent said; `None` when none was read."""
+    results = await session.execute(
+        select(Run.result)
+        .where(Run.work_item_id == row.work_item_id, Run.result.is_not(None))
+        .order_by(Run.started_at.desc(), Run.id.desc())
+        .limit(_RUNS_READ)
+    )
+    for result in results.scalars():
+        reports = ((result or {}).get("artifacts") or {}).get("reports") or {}
+        if (diff := reports.get("diff_files")) is None:
+            continue
+        entries = json.loads(diff) if isinstance(diff, str) else diff
+        paths = [str(entry["path"]) for entry in entries if entry.get("path")]
+        item = await session.get(WorkItem, row.work_item_id)
+        if len(fixed_scope(item.documents if item is not None else None) or []) > 1:
+            # The diff of a scope of several names each path under its repository (ADR 0275 §6).
+            prefix = f"{row.repository}/"
+            paths = [path.removeprefix(prefix) for path in paths if path.startswith(prefix)]
+        return paths[:CHANGED_PATHS_MAX]
+    return None
+
+
 async def record_ended(
     session: AsyncSession, row: ChangeRequest, *, merged: bool, merged_sha: str | None
 ) -> str | None:
@@ -158,8 +203,7 @@ async def record_ended(
     answers the change set's state once it is recorded (`change_set_state`). A merged member stays merged:
     a late `closed` never undoes it (ADR 0275 §7)."""
     if merged:
-        row.state = "merged"
-        row.merged_sha = merged_sha or row.merged_sha
+        await record_merged(session, row, merged_sha=merged_sha)
     elif row.state != "merged":
         row.state = "closed"
     await session.flush()
@@ -185,6 +229,7 @@ __all__ = [
     "members_with_change",
     "pushed_branches",
     "record_ended",
+    "record_merged",
     "record_opened",
     "repository_path",
 ]

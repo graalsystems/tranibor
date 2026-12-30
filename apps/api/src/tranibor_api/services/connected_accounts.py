@@ -277,12 +277,18 @@ def _lasting_access(body: dict[str, Any]) -> str | None:
 
 
 def connect_url(
-    org_slug: str, connector: str, settings: Settings | None = None, *, back: str | None = None
+    org_slug: str,
+    connector: str,
+    settings: Settings | None = None,
+    *,
+    back: str | None = None,
+    console: str | None = None,
 ) -> str:
     """The console's page that starts the consent: what `account_not_connected` hands the person. `back` is
     the console path that asked for the account: the page keeps it in the person's own tab, checks it is a
-    path of the console and returns there once the account is connected. The API never redirects to it."""
-    base = (settings or get_settings()).public_url.rstrip("/")
+    path of the console and returns there once the account is connected. The API never redirects to it.
+    `console` is the organisation's own console address, where a link sent to the person opens."""
+    base = (console or (settings or get_settings()).public_url).rstrip("/")
     query = {"org": org_slug} | ({"return": back} if back else {})
     return f"{base}/me/connected-accounts/{connector}/connect?{urlencode(query)}"
 
@@ -547,6 +553,15 @@ async def account_state(
     if state_of(row) != CONNECTED:
         return RECONNECT
     return RECONNECT if row.provider_digest != provider_digest(connector, declared) else CONNECTED
+
+
+async def account_ends_at(
+    session: AsyncSession, org_id: str, user_id: str, connector: str
+) -> datetime | None:
+    """When the person has to connect this account again (`ends_at`), with its zone."""
+    row = await _account(session, org_id, user_id, connector)
+    ends = ends_at(row) if row is not None else None
+    return ends if ends is None or ends.tzinfo else ends.replace(tzinfo=UTC)
 
 
 async def accounts_of(session: AsyncSession, principal: Principal) -> list[tuple[str, ConnectedAccount]]:

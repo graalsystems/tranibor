@@ -34,6 +34,7 @@ from ..keyset import keyset_page
 from ..rbac import Permission
 from ..schemas import (
     ConnectorDiscovery,
+    ConnectorProfile,
     HeldDefinition,
     OperationDto,
     OperationPatch,
@@ -49,7 +50,7 @@ from ..schemas import (
     SecretValue,
 )
 from ..secret_store import secret_states
-from ..services import connector_view, data_classes, outpost_writes, plugin_servers
+from ..services import connector_profiles, connector_view, data_classes, outpost_writes, plugin_servers
 from ..services.argument_grants import refuse_condition, refuse_constraint
 from ..services.ask_person_listing import declares as lists_per_person
 from ..services.catalogue_rights import (
@@ -71,6 +72,7 @@ from ..services.connected_accounts import AccountNotConnected, consented_token
 from ..services.connector_discovery import (
     apply_listing,
     changed_parts,
+    not_answered,
     record_listing,
 )
 from ..services.connector_secrets import (
@@ -181,6 +183,10 @@ async def _dto(
     )
     dto.server = plugin_servers.console_view(instance)
     dto.exclusive_project = instance.exclusive_project_id
+    dto.profiles = [
+        ConnectorProfile(profile=profile, problems=claim["problems"])
+        for profile, claim in sorted((instance.profile_claims or {}).items())
+    ]
     # Whether its members' spaces reach it (ADR 0348 §6): every space when it is on for all projects.
     dto.available_in_spaces = instance.availability != SELECTED_PROJECTS or bool(instance.available_in_spaces)
     organisation = await session.get(Organization, instance.org_id)
@@ -428,6 +434,14 @@ async def get_org_connector(org: str, name: Name, session: Db, principal: Me) ->
     return await _dto(session, instance, principal)
 
 
+def _keep_reserved(instance: OrgConnector, body: OrgConnectorUpdate) -> None:
+    """A connector reserved to one project is opened to nobody else (ADR 0393)."""
+    if instance.exclusive_project_id is not None and (
+        body.availability == "all_projects" or body.available_in_spaces
+    ):
+        raise exclusive_refusal(instance.name)
+
+
 @router.patch(
     "/orgs/{org}/connectors/{name}", response_model=OrgConnectorDto, operation_id="updateOrgConnector"
 )
@@ -447,17 +461,16 @@ async def update_org_connector(
         or body.manager_groups is not None
         or body.user_groups is not None
         or body.available_in_spaces is not None
+        or body.implements is not None
         or body.allow_egress
         or "data_class" in body.model_fields_set
     ):
         raise forbidden(
-            f"who manages and who uses the connector `{name}`, where it is available, the hosts it opens "
-            f"and the class of data it serves are decided by the administrator of {org}"
+            f"who manages and who uses the connector `{name}`, where it is available, the hosts it opens, "
+            f"the class of data it serves and the profiles it implements are decided by the administrator "
+            f"of {org}"
         )
-    if instance.exclusive_project_id is not None and (
-        body.availability == "all_projects" or body.available_in_spaces
-    ):
-        raise exclusive_refusal(name)  # reserved: it is opened to nobody else (ADR 0393)
+    _keep_reserved(instance, body)
     await _set_spaces(session, principal, organisation, instance, body.available_in_spaces)
     if "description" in body.model_fields_set:
         await _describe(session, principal, organisation, instance, body.description)
@@ -468,7 +481,20 @@ async def update_org_connector(
             session, principal, instance, body.data_class, action="org.connector.data_class",
             org_id=organisation.id, target_type="org_connector", name=name,
         )  # fmt: skip
+    if body.implements is not None:
+        await connector_profiles.claim(session, instance, body.implements)
+        await record(
+            session,
+            principal,
+            "org.connector.profiles",
+            org_id=organisation.id,
+            target_type="org_connector",
+            target_id=instance.id,
+            name=name,
+            implements=sorted(instance.profile_claims),
+        )
     if body.model_fields_set <= {
+        "implements",
         "description",
         "title",
         "website_url",
@@ -902,6 +928,8 @@ async def update_operation(
             )
         op_row.result_max_bytes = body.result_max_bytes
     _bind_arguments(instance, op_row, body, f"{name}.{operation}")
+    # What a claimed profile was compared with may have changed, and its floor binds the row again.
+    await connector_profiles.reprove(session, instance)
     await record(
         session,
         principal,
@@ -1051,12 +1079,12 @@ async def discover_operations(
         # refused, and the connector is not `error`.
         raise route_problem(refused) from refused
     except (McpError, SecretNotFound, httpx.HTTPError) as failure:
-        instance.status, instance.last_check_at = "error", utcnow()
-        instance.discovered_at = instance.last_check_at
-        instance.last_error = redact(str(failure))[:1000]
+        waits = await not_answered(session, instance, utcnow(), failure)
         # The response is an error, and the request would be rolled back with it: the connector's
         # state, however, must stay: the screen says why it is down. Nothing follows this commit.
         await session.commit()
+        if waits:
+            raise conflict(f"`{name}`: {instance.last_error}") from failure
         raise upstream(instance.name, redact(str(failure))[:500]) from failure
     listing = await apply_listing(
         session, organisation, instance, tools, told, remove_unlisted=remove_unlisted, initialized=initialized

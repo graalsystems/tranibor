@@ -4,12 +4,12 @@ import { Suspense } from "react";
 import { describe, expect, it, vi } from "vitest";
 import ActionPage from "@/app/p/[slug]/actions/[id]/page";
 import { api } from "@/lib/api";
-import type { Action } from "@/lib/types";
+import type { Action, Artifact } from "@/lib/types";
 
 /** Whoever approves an action reads what it sends, never the workflow's template (S100-14). */
 vi.mock("@/lib/api", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/api")>();
-  return { ...real, api: { ...real.api, projectAction: vi.fn() } };
+  return { ...real, api: { ...real.api, projectAction: vi.fn(), artifacts: vi.fn(), artifactContent: vi.fn() } };
 });
 
 const call = (operation: string, args: Record<string, unknown>) => ({
@@ -86,6 +86,34 @@ describe("what an action sends", () => {
     expect(post.querySelector("dd")!.textContent).toBe(chart);
     expect(post).not.toHaveTextContent("This text is not known yet");
     expect(post).not.toHaveTextContent("known once the step it names has run");
+  });
+
+  const DIGEST = `sha256:${"a".repeat(64)}`;
+  const carrying = {
+    ...waiting,
+    work_item_id: "w1",
+    effects: [call("publish_post", { media: [{ file: "{{ params.file }}" }] })],
+    sends: [{ connector: "social", operation: "publish_post", arguments: { media: [{ file: `artifact:deck@2#${DIGEST}` }] } }],
+  } as unknown as Action;
+  const held = (digest: string) =>
+    [{ name: "deck", version: 2, type: "file", kind: "file", media_type: "application/pdf", size: 2048, digest }] as unknown as Artifact[];
+
+  it("a file is shown itself, from the revision the action names", async () => {
+    vi.mocked(api.artifacts).mockResolvedValue(held(DIGEST));
+    vi.mocked(api.artifactContent).mockResolvedValue(new Blob(["%PDF"], { type: "application/pdf" }));
+    await open(carrying);
+    expect(await screen.findByTestId("artifact-pdf")).toHaveAttribute("title", "deck (PDF)");
+    expect(api.artifactContent).toHaveBeenCalledWith("w1", "deck@2");
+    expect(screen.getByTestId("sent-file-deck")).toHaveTextContent("2.0 KiB");
+    expect(screen.getByTestId("sent-0")).not.toHaveTextContent("artifact:");
+  });
+
+  it("a file whose content is not the one proposed is a warning, and is not shown", async () => {
+    vi.mocked(api.artifactContent).mockClear();
+    vi.mocked(api.artifacts).mockResolvedValue(held(`sha256:${"b".repeat(64)}`));
+    await open(carrying);
+    expect(await screen.findByText("The file deck@2 cannot be shown")).toBeInTheDocument();
+    expect(api.artifactContent).not.toHaveBeenCalled();
   });
 
   it("a step nothing undoes is left as it is; a compensation that failed stays a failure", async () => {

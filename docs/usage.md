@@ -2775,6 +2775,18 @@ a spend back leaves the line `unmeasured`).
   profiles it would refuse.
 - **Tiers**: the model behind `cheap`, `standard`, `strong`, `aux`, `embed` and `local` for the
   organisation. Resolution is project profile, then organisation tier, then the platform alias.
+- **For some projects only** ([ADR 0384](adr/0384-a-model-may-be-enabled-for-some-projects-and-asked-for.md)):
+  an entry that is not enabled may be granted to projects (`granted_projects` of
+  `PATCH /orgs/{org}/models/{id}`, the project slugs, which replaces the list; API only until the console's page
+  carries it). It is then usable in those projects and nowhere else: by their runs, agent and code sessions, project
+  profiles, decision steps and the versions of an agent scoped to them. Outside any project, in a member's space,
+  for a knowledge base's `embed`, `distill` or `ocr`, and behind a tier, only an enabled entry serves: a grant never makes a model a default, and a tier naming a model that is not enabled is
+  refused. A grant passes no other bound: price, provider, usage, role and the data policy apply as before. A grant
+  removed refuses the next run before any key.
+  In discussions: a discussion **about a project** also offers the models granted to that project, to a person who
+  may start a run there; a discussion about everything or about a work item, and a person who only reads the
+  project, get the enabled entries only. It is read again at every turn, the project's minimum data class counts
+  in the discussion's, and the spend is charged to the person's space, not to the project's budget.
 - **Refusals**: a disabled model cannot be named by an agent version (publication and trial answer
   422 naming it) nor mapped by a project profile, and a stage whose model was disabled after
   publication stops without a key and goes to a person (not retried). Embedding and distillation
@@ -2782,6 +2794,19 @@ a spend back leaves the line `unmeasured`).
   `allow_unvalidated` never bypasses the catalogue.
 - **Reading**: every member sees the page read-only and the agent builder offers only the usable
   models (`GET /orgs/{org}/models/usable`, a page at a time: `q`, `limit`, `cursor`); changes need the `org_admin` role.
+  With `project`, the list holds the models granted to it. `include=all` lists every catalogue entry of the role,
+  whatever its usages, each with its `availability` for that context (`usable`, `on_request`, `refused_by_data` in `enforce`,
+  `unavailable`: provider, price, or no longer listed), why, whether it is `requestable` and the request already
+  waiting.
+- **Enabled for** ([ADR 0384](adr/0384-a-model-may-be-enabled-for-some-projects-and-asked-for.md)): a model's
+  page says who may use it: everyone (the model is enabled for the organisation) or, when that box is unticked, the
+  projects ticked under it, saved at each tick. A grant does not make a model a tier, and does not pass the data
+  policy. The list has a column *Enabled for* and a filter: everyone, some projects, nobody.
+- **Requests for a model** (the **Requests** tab of `/admin/models`, organisation administrators): the waiting
+  requests with the model, the project, who asks, the reason and, when the data policy would refuse it, the data
+  warning. Tick one or several, then *Approve for the project* (the project is granted the model), *Approve for
+  everyone* (the model is enabled, after a confirmation) or *Refuse* (a reason is required, and the person who asked
+  reads it). The status filter shows the approved, refused and withdrawn ones, with who decided, when and why.
 - **Voice spend rate**: `max_usd_per_minute` (API only, `PATCH /orgs/{org}/models/{id}`;
   `clear_max_usd_per_minute: true` removes it) caps a voice session of that model at that much per
   minute begun, on top of its reservation. A voice session needs the model's audio prices, from the
@@ -2831,11 +2856,11 @@ In `report` the model is accepted and the event `tranibor.security.data_class_ch
 the class, the source that raises it and the sentence. In `enforce` the run, session or turn is refused **before any
 key is minted**, with one sentence, which is the run's failure reason or the session's problem detail (`422`):
 
-> the model `openrouter/x/y:free` may not see secret data, which the connector `hr-suite` brings in: either it is not
-> known how long the provider keeps the prompts; or it is not known where it is hosted.
+> The model `openrouter/x/y:free` may not be used with secret data (required by the connector `hr-suite`). It would
+> need a guarantee that the provider keeps nothing of the prompts, or to be hosted on premises.
 
 The sentence names the model, the class, **what raises it** and, for each alternative of the rule for that class, what
-the model lacks. A model with no entry in the catalogue has no facts: every fact is unknown, and an unknown fact
+the model would need. A model with no entry in the catalogue has no facts: every fact is unknown, and an unknown fact
 satisfies no condition. To resolve it, in this order of preference:
 
 1. **The source is over-classified.** If the connector, operation, knowledge base or project named in the sentence
@@ -2876,8 +2901,23 @@ it then answers `truncated: true`, the console says so, and a warning is logged.
 
 `/library/models` (**Models**, in the Library group of the sidebar) is the page every member reads: the models they may
 give an agent in this organisation, one row each, searchable and sortable
-([ADR 0265](adr/0265-a-list-page-is-a-table-with-search-pages-bulk-gestures-and-a-create-page.md)). It changes nothing:
-there is no tick and no Create button; the administrator's choices are made in `/admin/models`.
+([ADR 0265](adr/0265-a-list-page-is-a-table-with-search-pages-bulk-gestures-and-a-create-page.md)). It changes nothing
+in the catalogue: there is no tick and no Create button; the administrator's choices are made in `/admin/models`. A
+member may ask for a model from it (below).
+
+**Seeing is not using** ([ADR 0384](adr/0384-a-model-may-be-enabled-for-some-projects-and-asked-for.md)). The page reads
+the whole catalogue and gives each model one **State** for the project chosen in the **Project** picker (none by
+default): *Usable*; *On request* (not enabled here, it can be asked for); *Refused by the data policy* (the data the
+project reaches forbids it); *Unavailable* (it could not run even if granted: its provider is off or in error, it has
+no price, or the gateway no longer lists it). Only the usable models are shown until another state, or *Every state*,
+is chosen; the state and the project are kept in the address. A model granted to the project alone says so.
+
+**Ask for a model.** On its page, *Ask for this model* opens a dialog: the project and why you need it (500 characters
+at most), both required. You must be a member of the project. While the request waits, the page shows it with
+*Withdraw*; a request someone else of the project made is shown as waiting. When the model cannot be asked for, the
+page says why. **My requests**, under the list, gives each of yours with its status (*Waiting*, *Approved* for the
+project or for the whole organisation, *Refused*, *Withdrawn*) and the administrator's reason. At most 20 of your
+requests may wait at once.
 
 - **Model, Vendor, Served by**: the model as its maker names it, with the maker's mark and, when the name you give an
   agent is an alias, that alias (the same naming as `/admin/models`), who makes it, and the provider that serves it
@@ -2906,11 +2946,12 @@ In **report** and **enforce** the column, the filter and the card are shown. The
 in *Used for*, what each model is enabled for (agents, embeddings, and so on).
 
 **One model** (`/library/models/<name>`; the name keeps its slashes, so a link reads `/library/models/openrouter/google/some-model%3Afree`)
-leads with the model it really is. A model the organisation does not offer (an administrator may have disabled it) says
-so, with a link back to the list. From top to bottom:
+leads with the model it really is. A model the catalogue does not hold says it is not available, with a link back to the
+list. From top to bottom:
 
 - **Header**: the maker and its mark, the model as its maker names it, the name to use in an agent (with a button that
   copies it) and, when that name is an alias, the fact that it is one. The administrator's tags show under it.
+- **State**: what you may do with it in the project chosen, and *Ask for this model* (above).
 - **Verdict**: one sentence on the data the model may be given (*Usable for all your data*, *Public data only*, …) and
   one chip per class saying *Yes* or *No*. With the policy off, the sentence that nothing is restricted stands here.
 - **Figures**: price per million tokens (or *Free*, with the warning that a free model shares a daily quota across the
@@ -4294,7 +4335,11 @@ results are, for any engine that answers JSON. It is called `http/<engine>` in t
 journal, and the ceiling must list it: a ceiling that lists no backend opens the shipped engines only.
 **Several engines** are asked in the order of their `priority` (the lowest first, then by name). When one
 cannot answer, the next one does, among those the ceiling and the policy accept, and two at most for one
-question. The search is booked to the engine that answered; the event names the others (`search_tried`).
+question. The search is booked to the engine that answered; the event names the others (`search_tried`) and
+says of each whether the question was sent to it (`asked`). An engine that was asked and could not answer has
+a line in the costs too, at zero: the question left, so it counts in that connector's `requests_per_minute`.
+An engine passed over before it was asked (the network policy, its rate, a key that cannot be read, a
+declaration that cannot be built, an outbound proxy that cannot be used) has none, and is not one of the two.
 An engine without a date filter (Staan) says that `recency` was not applied. In a discussion, the step names
 the engine that answered ("Searched the web with Staan"), beside the pages the answer cites: the person knows
 who read their question.
@@ -4730,6 +4775,10 @@ transitions:
   (`409 account_not_connected`) and nothing is decided: `accounts` names every account to connect, each with a
   link that comes back to the action once the account is connected. A person decides such an action
   even when the operation is `allowed`.
+- **When it leaves.** As soon as it is approved, or at the date its approver chooses (`send_at`, at most 90 days
+  ahead; [ADR 0398](adr/0398-an-approver-may-choose-when-the-action-leaves.md)): they read and approve today what goes
+  out next week. Until then nothing is sent, and an approver may still reject it; stopping the work item stops it,
+  pausing it holds it. `not_before` is something else: it delays the proposal, so the approval falls on that day.
 - **What follows.** The transition passes when its action **succeeded** (`action_succeeded`, an
   implicit guarantee). Rejected, it follows `on_reject` when there is one; failed — compensated —,
   rejected without `on_reject`, or impossible to propose (a missing field, a forbidden operation),
@@ -5174,25 +5223,56 @@ change over the bound (an agent asks to "raise the cap for this ticket"), they c
 Nothing is re-judged in place: the parked step takes the new bound when it is replayed (`rerun_stage`, or the
 replay of its abandon request). A later specification that outputs a size overrides it.
 
+### What a step is told of the work beside it
+
+Several work items of a project run at once. A step that works on a repository is told of the others that may change
+the same files ([ADR 0390](adr/0390-a-work-item-s-agents-are-told-of-the-work-beside-it-and-do-not-write-to-one-another.md)):
+the work items of the project in progress whose scope (`allowed_paths`) meets its own, with their key, title, state, the
+shared paths and their pull request. They are in the run's context, under its related items. A work item whose
+scope is not declared yet is told of every declared one, so that its plan can go around them.
+
+It is told too of what merged beside it: the work items whose pull request merged after its own work item's first run
+and changed files of its scope, with those files, since its plan or its branch may predate them. The files are those of
+the forge's diff at that work item's last step, not what an agent declared. Nothing is sent to an agent at work: its
+next step reads it.
+
+- At most ten of each are told. Of the work in progress, those that share more than Markdown files first, then the latest.
+- A [marked](adr/0114-what-a-run-writes-after-reading-a-restricted-base-stays-restricted.md) work item is never told to another, nor is
+  one that has not started, or whose scope is the whole repository (`**`): it says nothing of what it changes.
+- It informs only: nothing waits because two scopes meet. To make a work item wait, use `blocked_by` (below).
+- Agents do not write to one another. What one finds for another work item is a finding.
+
 ### A work item that waits for others
 
-A work item may wait for other work items of its project ([ADR 0308](adr/0308-a-work-item-may-wait-for-others-and-the-board-says-what-to-do-next.md)
-§1), named by key (`BILLING-API-12`) or by id:
+A work item may wait for other work items ([ADR 0308](adr/0308-a-work-item-may-wait-for-others-and-the-board-says-what-to-do-next.md)
+§1), of its project or of another project of the organisation
+([ADR 0390](adr/0390-a-work-item-s-agents-are-told-of-the-work-beside-it-and-do-not-write-to-one-another.md) §2), named by key
+(`BILLING-API-12`) or by id:
 
 - at birth, `blocked_by` on `POST /projects/{id}/work-items` or on the MCP door's `create_work_item`;
 - later, `PATCH /work-items/{id}` with `{"blocked_by": [...]}`, which replaces the list (`[]` clears it) and is
   audited as `workitem.blocked_by`; `fields`, `blocked_by` and `size` may be sent together or alone;
-- from a workflow, the internal tracker's `link(a, b, "blocks")`, which records that `b` waits for `a`. An
-  external tracker (GitHub, Jira, GitLab…) keeps its own links: they are not imported.
+- from a workflow, the internal tracker's `link(a, b, "blocks")`, which records that `b` waits for `a`, both of the
+  same project. An external tracker (GitHub, Jira, GitLab…) keeps its own links: they are not imported.
 
-A reference that names no work item of the project (an unknown one, or another project's: dependencies stay
-within a project), the work item itself, or a work item that already waits for it, directly or through others,
-is refused with `422`, and nothing is created or changed. The message names the chain, for example
+A reference that names no work item, the work item itself, or a work item that already waits for it, directly or
+through others whatever their project, is refused with `422`, and nothing is created or changed. For another project:
+
+- you must be able to read it: a work item you may not read answers as an unknown one;
+- a key that several other projects hold is refused with their names: use the id;
+- a confidential project's work items, and a personal space's, are waited for only within them. When a project becomes
+  confidential or is erased, the others stop waiting for its work items; a start that waited is dropped, and the
+  responsible person receives the notice `dependency_abandoned`;
+- anyone who may change the list may keep a work item that is already in it.
+
+For a cycle, the message names the chain, for example
 `BILLING-API-1 cannot wait for BILLING-API-3: BILLING-API-3 already waits for BILLING-API-1 (BILLING-API-3 →
 BILLING-API-2 → BILLING-API-1)`. A work item waits for at most 50 others.
 
 A work item's answer lists what it waits for in `blocked_by`, in the project's order (by the key's number):
-each blocker's `id`, `tracker_key`, `title` and `closed` (it ended, however it ended). `blocked` is true while
+each blocker's `id`, `tracker_key`, `project_slug`, `title` and `closed` (it ended, however it ended). Another
+project's comes after, and its title is always "A work item of another project": those who read this work item may not
+read that one. `blocked` is true while
 one of them is still open. A redacted list entry keeps both.
 
 **A blocked work item does not start** (ADR 0308 §2). While one of the work items it waits for is open:
@@ -5588,8 +5668,8 @@ provider may ask you to agree there first, and you come back to the page. The ag
 less when your identity provider ends the session sooner: the page then says "Until …: your identity provider ends
 the session then". While the automation is scheduled you are told in person before it ends; **Renew the agreement**,
 there while it still holds, replaces it and leaves the schedule as it is. **Revoke the agreement** ends it at once.
-A discussion whose artifact has a schedule that is on is not erased by its retention, and each scheduled run counts
-as activity in it: once the schedule is removed or stops, the discussion has its full retention after the last run.
+A discussion whose artifact has a schedule that is on, or that you paused, is not erased by its retention. Each
+scheduled run, and turning the schedule on again, count as activity in it: once the schedule is removed or stops, the discussion has its full retention after the last run.
 Deleting it yourself, or an erasure, is not held back. Without an agreement, a scheduled
 run does not start: the schedule stops with "agree to the reads on its page" and you are told. An agreement covers
 reads, not one script: every revision of the automation that reads no more in your name, in the same way, runs

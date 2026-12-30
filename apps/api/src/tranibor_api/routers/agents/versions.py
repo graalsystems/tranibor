@@ -91,7 +91,7 @@ async def _append_version(  # noqa: PLR0913 - the actors and the three ways a ve
         await require_complete(session, organisation.id, agent.kind, spec)
     await check_agent_network(session, organisation.id, spec)
     await _skills_usable(session, organisation, spec)
-    await _model_allowed(session, organisation, spec)
+    await _model_allowed(session, organisation, spec, project=subject.project_slug)
     if restored_from is None:
         # A restore carries a version already published: its constraints were judged then.
         await _grants_bound(session, organisation, spec)

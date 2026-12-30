@@ -111,6 +111,13 @@ async def _purged(days: int = 0) -> dict[str, int]:
         return await purge_once(session, utcnow() + timedelta(days=days))
 
 
+async def _a_week_on() -> None:
+    """The retention's pass over what people who left had shared, more than a week from now."""
+    from tranibor_api.services.artifact_grants import settle_departures
+
+    await settle_departures(utcnow() + timedelta(days=8))
+
+
 async def _removed(client: AsyncClient, email: str, project: str | None = None) -> None:
     """An administrator ends the person's role in the organisation, or in one project of it."""
     at = {"project": project} if project else {}
@@ -257,7 +264,7 @@ async def _erased_after_they_left(
     await file_output(ticket, store)
     copy = await shared(owner, ticket, READER, "deck")
     assert (await client.delete(f"{ORG}/members/{(await _ids(OWNER))[1]}")).status_code == 204
-    await reads_nothing(reader, copy)
+    assert (await reader.get(f"{API}/artifacts/{copy}")).status_code == 200, "held for a week"
     assert (await owner.delete(f"{API}/artifacts/{copy}")).status_code == 404, "their own door is closed"
     assert await _heads() == [copy]
 
@@ -296,7 +303,8 @@ async def _left_with_no_assistant(
 ) -> None:
     """No assistant is installed, so that no erasure by user can be asked: the owner of `deck` and `report`
     is removed from the organisation, and keeps a role in a project of it. Both copies were written long
-    before. Nobody reads them from that moment, and they stay for thirty days from it; then the retention
+    before. Their readers read them for a week, then they are shared with nobody; they stay for thirty days
+    from the removal; then the retention
     takes both, one at a time when the store refuses the other. It leaves the colleague's, and `notes`, which
     an assistant wrote for the owner and nobody else has."""
     ticket = await a_ticket(project)
@@ -322,6 +330,7 @@ async def _left_with_no_assistant(
     assert (await _purged(60))["left_copies"] == 0, "their owners are members"
 
     await _removed(client, OWNER)
+    await _a_week_on()
     for head in left:
         await reads_nothing(reader, head)
         row = await _the_copy(head)
@@ -363,14 +372,16 @@ async def test_the_retention_erases_the_copies_of_someone_who_left_under_row_lev
 
 
 async def _left_and_back(client: AsyncClient, enter: Enter, project: dict[str, Any], store: Refusing) -> None:
-    """A membership that ended by mistake. Back after twenty days, the owner finds their copy, published to
-    nobody, and shares it again. The twenty days do not count when they leave a second time."""
+    """A membership that ended by mistake. Back after twenty days, past the week its sharing was held, the
+    owner finds their copy, published to nobody, and shares it again. The twenty days do not count when they
+    leave a second time."""
     ticket = await a_ticket(project)
     owner, reader = await enter(OWNER), await enter(READER)
     await output(ticket)
     copy = await shared(owner, ticket)
     await _removed(client, OWNER)
     await _dates(copy, owner_left_at=utcnow() - timedelta(days=20))
+    await _a_week_on()
     assert (await _purged())["left_copies"] == 0
     await _back(client, OWNER)
 

@@ -6,6 +6,9 @@ may be down or the process killed: the action stays `approved` and nothing runs 
 relay, for ever (a replayed broker call finds the action and starts nothing). Every replica runs the
 relay; starting `action-<id>` twice starts it once, so the replicas need no lock.
 
+It is also what starts an action at the date its approver chose (ADR 0398, `action_schedule.due`): nothing
+else starts one approved for later.
+
 What it does not do: start an action still `pending_approval`, or restart one already `running` —
 `load_action` moved it there, its workflow is Temporal's to retry. An action a person settled after a
 doubt (S65-26) is `approved` again although its first run completed: that one is restarted under the
@@ -25,6 +28,7 @@ from tranibor_core.temporal_connection import organisation_scope
 from ..db.models import Action
 from ..db.session import ALL_ORGS, session_scope
 from ..logging import get_logger
+from .action_schedule import due
 from .work_item_relay import start_unstarted_work_items
 
 logger = get_logger("choregos.actions.relay")
@@ -52,6 +56,7 @@ async def start_approved_actions(*, grace: timedelta = GRACE, batch: int = BATCH
                         Action.updated_at <= utcnow() - grace,
                         # An imported action's approval plays nothing (ADR 0216, point 14).
                         Action.imported.is_(False),
+                        due(utcnow()),
                     )
                     .order_by(Action.updated_at)
                     .limit(batch)

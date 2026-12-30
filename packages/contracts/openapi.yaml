@@ -1424,7 +1424,7 @@ paths:
     post:
       tags: [actions]
       operationId: decideAction
-      description: Approve (a recent human session — 401 `step_up_required` otherwise), approve with changed arguments (see `ActionDecision.arguments`), or reject (with a reason). Whoever proposes does not decide; of two simultaneous approvals only one starts `action-<id>` in Temporal, and nothing runs within this request.
+      description: Approve (a recent human session — 401 `step_up_required` otherwise), approve with changed arguments (see `ActionDecision.arguments`), or reject (with a reason). Whoever proposes does not decide; of two simultaneous approvals only one starts `action-<id>` in Temporal, and nothing runs within this request. An action approved for a date that has not come (`ActionDecision.send_at`) may still be rejected by an approver, the one who approved it included; it then does not leave.
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: "#/components/schemas/ActionDecision" } } }
@@ -8511,6 +8511,18 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
         "422": { $ref: "#/components/responses/ValidationError" }
+  /orgs/{org}/agents/{slug}/reads:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { name: slug, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [agents]
+      operationId: listAgentReads
+      description: Who read the caller's own agent, when and what (`agent.read` of the audit log, ADR 0348 §13), newest first, at most 200 with `more` when older ones exist. Its owner alone; 403 for anyone else, who reads the audit log instead. Reading this list writes nothing.
+      responses:
+        "200": { description: The reads, content: { application/json: { schema: { $ref: "#/components/schemas/AgentReadList" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
   /orgs/{org}/agent-promotion-requests:
     parameters:
       - { $ref: "#/components/parameters/Org" }
@@ -13479,10 +13491,18 @@ components:
         changed: { type: array, items: { type: string } }
         removed: { type: array, items: { type: string } }
         unchanged: { type: integer }
+    ConnectorProfile:
+      type: object
+      required: [profile, problems]
+      description: "a profile a remote MCP connector is said to implement (ADR 0387)"
+      properties:
+        profile: { type: string, description: "`<plugin>/<name>@<version>`" }
+        problems: { type: array, items: { type: string }, description: "why it is not implemented; empty when it is" }
     OrgConnector:
       type: object
       required: [name, kind, type, status]
       properties:
+        profiles: { type: array, items: { $ref: "#/components/schemas/ConnectorProfile" }, description: "the profiles this remote `mcp` connector is said to implement, each proven or not (ADR 0387); a plugin's server says its own in `server`" }
         name: { type: string }
         kind: { type: string }
         type: { type: string }
@@ -14241,6 +14261,7 @@ components:
       type: object
       description: Absent fields are unchanged; `secret_refs` and `secret_values` merge into the connector's.
       properties:
+        implements: { type: [array, "null"], maxItems: 16, items: { type: string, pattern: "^[a-z0-9][a-z0-9-]{0,62}/[a-z][a-z0-9-]{0,31}@[1-9][0-9]{0,8}$" }, description: "the profiles this remote `mcp` server implements, replacing the list (ADR 0387); the organisation's administrator only. A profile newly named is a 422 with every reason unless the tools the last discovery listed keep it" }
         config: { type: [object, "null"], additionalProperties: true }
         secret_refs: { type: [object, "null"], additionalProperties: { type: string } }
         secret_values: { type: [object, "null"], additionalProperties: { type: string }, writeOnly: true }
@@ -14346,6 +14367,14 @@ components:
             Refused 422 under a rule of one approval (nobody would confirm the change: reject with a message instead)
             and when the arguments are unchanged. The decision records `arguments` and `replaces`; the change counts as
             the changer's approval, and only approvals given since the last change count.
+        send_at:
+          type: [string, "null"]
+          format: date-time
+          description: >-
+            Approve now what leaves at this date (ADR 0398), at most 90 days ahead. Only with `approve`; refused 422 on a
+            run's tool call, whose run waits for the answer. Null: it leaves as soon as it is approved. Under a rule of
+            several approvals the latest date asked is the one kept. 409 `account_not_connected` when an account it calls
+            as the approver ends before that date.
     ActionEffect:
       type: object
       required: [position, key, effect, status]
@@ -14385,6 +14414,7 @@ components:
               decision: { type: string, enum: [approve, reject] }
               reason: { type: [string, "null"] }
               at: { type: string, format: date-time }
+              send_at: { type: string, format: date-time, description: "present only when this approval asked for a date (ADR 0398)" }
               auth_age_seconds: { type: [integer, "null"], description: "how old their authentication was, in seconds, when they decided" }
               sole_member: { type: boolean, description: "present, and true, only when a personal installation's one person decided alone what the rule asked of other people (ADR 0242 §3); absent otherwise" }
               rule_asked: { type: array, items: { type: string }, description: "beside `sole_member` only: what the rule asked of other people that the one person met alone (`separation_of_duties`, `group:<name>`, `excluded`, `approvers:<n>`)" }
@@ -14397,6 +14427,7 @@ components:
         project_slug: { type: [string, "null"] }
         created_at: { type: [string, "null"], format: date-time }
         finished_at: { type: [string, "null"], format: date-time }
+        send_at: { type: [string, "null"], format: date-time, description: "The date the action leaves at, chosen when it was approved (ADR 0398). While it is `approved` with this date it has not left: it waits for the date, or for its work item to resume, and an approver may still reject it. Null: it leaves as soon as it is approved" }
         imported: { type: boolean, description: "Proposed by a demonstration history import (ADR 0216, point 14): deciding it records the decision and plays nothing; its effects, when it is `succeeded`, were never played." }
         called_as_approver: { type: array, items: { type: string }, description: "While the action waits for a decision: the connectors it calls as whoever releases it, because their servers answer a person only (ADR 0385). Approving without a connected account there is a 409 `account_not_connected` with `connect_url`." }
         sends: { type: array, items: { type: object, additionalProperties: true }, description: "What each effect sends, in the order of `effects`: its `with`, the templates filled in with `params` and with what the effects before it returned. A value an earlier effect has not returned yet reads `‹connector/operation: path›`; a text nothing says for certain yet, because it computes with such a value or uses a construct outside the listed ones, keeps its template. Any other text is the one that leaves. Empty in a list of actions." }
@@ -16253,6 +16284,21 @@ components:
       required: [items]
       properties:
         items: { type: array, items: { $ref: "#/components/schemas/AgentPromotionRequest" } }
+    AgentRead:
+      type: object
+      required: [at, read]
+      properties:
+        at: { type: string, format: date-time }
+        reader: { type: [string, "null"], description: the reader's address; empty when their account is gone }
+        read: { type: string, description: "what was read: definition, version, source_file, access, export, evaluations, capability_requests, feedback_candidates or permission_trial" }
+        version: { type: [integer, "null"] }
+        path: { type: [string, "null"] }
+    AgentReadList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/AgentRead" } }
+        more: { type: boolean, default: false, description: older reads exist; the organisation's audit log holds them }
     AgentDraftRequest:
       type: object
       required: [display_name, description]
@@ -19753,9 +19799,11 @@ components:
           items: { type: string }
           maxItems: 50
           description: >-
-            The work items it waits for (ADR 0308 §1): keys or ids of work items of the same project. A
-            reference that names no work item of the project (an unknown one, another project's) is 422, and
-            nothing is created.
+            The work items it waits for (ADR 0308 §1): keys or ids of work items of the same project, or of
+            another project of the organisation the caller can read (ADR 0390 §2), but for a confidential
+            project's and a personal space's, waited for only within them. Any other reference is 422,
+            a work item the caller may not read answering as an unknown one, and so is a key that several other
+            projects hold (name it by id); nothing is created.
         force:
           type: boolean
           default: false
@@ -19780,9 +19828,12 @@ components:
           items: { type: string }
           maxItems: 50
           description: >-
-            Replaces the work items it waits for (ADR 0308 §1), by key or id; `[]` clears them. A reference
-            that names no work item of the project, the work item itself, or one that already waits for it
-            (directly or through others: a cycle) is 422, and nothing changes. Audited in
+            Replaces the work items it waits for (ADR 0308 §1), by key or id; `[]` clears them. They are of
+            the same project, or of another one of the organisation the caller can read (ADR 0390 §2), but for
+            a confidential project's and a personal space's, waited for only within them; one it
+            waits for already may be kept by anyone who changes the list. Any other reference, the work item
+            itself, or one that already waits for it (directly or through others, whatever their project: a
+            cycle) is 422, and nothing changes. Audited in
             `workitem.blocked_by`.
         size:
           type: string
@@ -20096,6 +20147,16 @@ components:
         script_change: { anyOf: [{ $ref: "#/components/schemas/ScriptChange" }, { type: "null" }], description: "A make that revises a recipe's script: what changes (ADR 0341 §2, S102-17); null for any other proposal." }
         recipe: { anyOf: [{ $ref: "#/components/schemas/RecipeView" }, { type: "null" }], description: "A make: the sources its script reads, its form with the values and its script (S63-153); null for any other proposal." }
         replaces: { anyOf: [{ $ref: "#/components/schemas/ReplacedProposal" }, { type: "null" }], description: "The make proposal this one replaced, still undecided when this one was proposed (S63-153)." }
+        groups: { type: array, items: { $ref: "#/components/schemas/ActionGroup" }, description: "What a write does to a list, as its source tells it on its card (S63-186); absent otherwise." }
+        details: { type: array, items: { $ref: "#/components/schemas/ActionLine" }, description: "Beside a source's own card: the operation and the arguments it is sent with (S63-186); absent otherwise." }
+    ActionGroup:
+      type: object
+      required: [title, items]
+      description: "Things a write does the same to, under what it does to them (S63-186)."
+      properties:
+        title: { type: string }
+        title_i18n: { type: object, additionalProperties: { type: string }, description: "`title` by language, as the source gave it." }
+        items: { type: array, items: { type: string } }
     RecipeView:
       type: object
       description: "What a proposed make would do (S63-153): two proposals of the same make may share their title and their question, and differ here."
@@ -20141,6 +20202,8 @@ components:
         label_key: { type: [string, "null"], description: "The key of a label the server fixed; null for a label made from a field's name (S63-95)." }
         label_params: { type: object, additionalProperties: { type: string }, description: "What fills the `{placeholders}` of the `label_key` message (`field`), when it has any (S63-113)." }
         value_phrase: { anyOf: [{ $ref: "#/components/schemas/Phrase" }, { type: "null" }], description: "The value as a phrase when the server wrote it; null when it is the person's or the model's own words (S63-95)." }
+        label_i18n: { type: object, additionalProperties: { type: string }, description: "`label` by language, on a card its source made (S63-186); the console picks the person's language, else `label`." }
+        value_i18n: { type: object, additionalProperties: { type: string }, description: "`value` by language, on a card its source made (S63-186); the console picks the person's language, else `value`." }
     ActionForm:
       type: object
       required: [title, title_max, fields]
@@ -21247,8 +21310,9 @@ components:
           items: { $ref: "#/components/schemas/WorkItemBlocker" }
           default: []
           description: >-
-            The work items it waits for (ADR 0308 §1), in the project's order (by the key's number), each
-            with its key, title and whether it is closed. Empty when it waits for none.
+            The work items it waits for (ADR 0308 §1), in the project's order (by the key's number), then
+            those of other projects, each with its key, its project, its title and whether it is closed. Empty
+            when it waits for none.
         blocked:
           type: boolean
           default: false
@@ -21277,15 +21341,19 @@ components:
     WorkItemBlocker:
       type: object
       description: "A work item another one waits for (ADR 0308 §1)."
-      required: [id, tracker_key, title, closed]
+      required: [id, tracker_key, project_slug, title, closed]
       properties:
         id: { type: string }
         tracker_key: { type: string }
+        project_slug:
+          type: string
+          description: "The project it is in: the waiting work item's, or another of the organisation (ADR 0390 §2)."
         title:
           type: string
           description: >-
             Its title; the neutral title for a marked work item whose title an agent wrote, as a redacted
-            list entry shows it (ADR 0114).
+            list entry shows it (ADR 0114), and for every work item of another project: the readers of the
+            one that waits may not be its readers.
         closed:
           type: boolean
           description: "Closed (`closed_at` is set), however it ended: done, declined or abandoned."

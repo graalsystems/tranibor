@@ -683,7 +683,7 @@ async def _switch(
     """Writes the kind's own switch. Turned back on, a window that passed while it was off is taken as run: a
     missed fire is not caught up. Idempotent."""
     from .assistant_tasks import latest_window  # not at the top, as `_tasks` says
-    from .make_again import refuse_suspended
+    from .make_again import refuse_suspended, turned_on
 
     held = await _held(session, space, automation_id)
     if held.schedule is not None:
@@ -701,6 +701,8 @@ async def _switch(
             held.schedule.enabled = on
             if on and (window := latest_window(held.schedule.cron, held.schedule.timezone, now)) is not None:
                 held.schedule.last_window = _stamp(window)
+            if on:
+                await turned_on(session, held.schedule, now)
     elif held.subscription is not None:
         sub = held.subscription
         if sub.enabled != on:

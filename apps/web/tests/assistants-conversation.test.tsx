@@ -619,9 +619,41 @@ describe("a conversation", () => {
         wrap(<ConversationView id="c1" />);
         const text = (await screen.findByTestId("proposal-card")).textContent ?? "";
         expect(text).toContain("Mettre à jour issue"); // lang: fr-ok
-        expect(text).toContain("Changerait : points"); // lang: fr-ok
+        expect(screen.getByTestId("proposal-changes")).toHaveTextContent("Ce qui changeraitpoints3"); // lang: fr-ok
+        expect(text).not.toContain("Changerait : points"); // lang: fr-ok (said once, by the heading)
         expect(text).not.toContain("Would change: points");
         expect(text).toContain("Would change: due date");
+      }),
+    );
+
+    it(
+      "shows the card its source made in the person's language, its lists counted, its arguments folded (S63-186)",
+      inFrench(async () => {
+        const write = preview("Archive 3 companies", {
+          title_i18n: { fr: "Archiver 3 sociétés" }, // lang: fr-ok
+          lines: [
+            { label: "Where", value: "Boondmanager", label_key: "label.where" },
+            { label: "State", value: "Archived", label_i18n: { fr: "État" }, value_i18n: { fr: "Archivé" } }, // lang: fr-ok
+          ],
+          groups: [
+            { title: "Client → Archived", title_i18n: { fr: "Client → Archivé" }, items: ["Contoso", "Northwind"] }, // lang: fr-ok
+            { title: "Prospect → Archived", items: ["Fabrikam"] },
+          ],
+          details: [{ label: "Action", value: "bulk_update_records", label_key: "label.operation" }],
+          warnings: [],
+        });
+        mocks.conversation.mockResolvedValue({ ...summary, messages: [] });
+        mocks.conversationActions.mockResolvedValue({ items: [action("a1", { preview: write })] });
+        wrap(<ConversationView id="c1" />);
+        const card = await screen.findByTestId("proposal-card");
+        expect(card).toHaveTextContent("Archiver 3 sociétés"); // lang: fr-ok
+        expect(card).toHaveTextContent("ÉtatArchivé"); // lang: fr-ok
+        const groups = within(card).getByTestId("proposal-groups");
+        expect(groups).toHaveTextContent("Client → Archivé 2ContosoNorthwind"); // lang: fr-ok
+        expect(groups).toHaveTextContent("Prospect → Archived 1Fabrikam");
+        const details = within(card).getByTestId("proposal-details");
+        expect(details).not.toHaveAttribute("open");
+        expect(details).toHaveTextContent("Actionbulk_update_records"); // lang: fr-ok
       }),
     );
 

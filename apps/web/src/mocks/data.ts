@@ -9,6 +9,7 @@
 import devComplex from "./dev-complex.json";
 import { agentSocialApi } from "./agent-social";
 import { pageOf } from "./paging";
+import { dataRefusal, entryAsModel, libraryModels, modelRequestsApi, priced } from "./model-requests";
 import { agentReleasesApi, applyPolicy, decorateAgent, savedRevision, touchAgent } from "./agent-releases";
 import { mockMentionables, mockUsableSkills } from "./mentionables";
 import type {
@@ -2365,7 +2366,7 @@ const CATALOGUE_EXTRA: ModelCatalogue["entries"] = [
     enabled: false,
     provider_name: "openrouter",
     allowed_roles: [],
-    usages: [],
+    usages: ["agent"],
     price_override: null,
     gateway: {
       provider: "meta",
@@ -2390,13 +2391,15 @@ const CATALOGUE_EXTRA: ModelCatalogue["entries"] = [
   },
   {
     id: "mc-agg-2",
+    // S106-43: not enabled, granted to one project.
+    granted_projects: ["billing-api"],
     model_name: "openrouter/acme/bare-model",
     display_name: "Bare model",
     source: "gateway",
     enabled: false,
     provider_name: "openrouter",
     allowed_roles: [],
-    usages: [],
+    usages: ["agent"],
     price_override: null,
     gateway: { provider: "acme", upstream_model: "openrouter/acme/bare-model" },
     tags: [],
@@ -2416,7 +2419,7 @@ const CATALOGUE_EXTRA: ModelCatalogue["entries"] = [
     enabled: false,
     provider_name: "openrouter",
     allowed_roles: [],
-    usages: [],
+    usages: ["agent"],
     price_override: null,
     gateway: {
       provider: "openai",
@@ -2485,9 +2488,12 @@ function searched<T>(rows: readonly T[], path: string, texts: (row: T) => (strin
 
 /** What an agent may be given: the enabled entries, for the role and usage asked, searched and paged. */
 export function usableModelsOf(path: string) {
+  const query = new URLSearchParams(path.split("?")[1] ?? "");
+  // S106-44: `include=all` adds the entries that are not enabled, and every model says its state.
+  const rows = query.get("include") === "all" ? libraryModels(usableModelsAll(path), modelCatalogue, query.get("project")) : usableModelsAll(path);
   return pageOf(
-    searched(usableModelsAll(path), path, (m) => [m.model_name, m.display_name, m.provider, m.vendor, m.description]),
-    path.split("?")[1] ?? "",
+    searched(rows, path, (m) => [m.model_name, m.display_name, m.provider, m.vendor, m.description]),
+    query,
   );
 }
 
@@ -2495,9 +2501,13 @@ function usableModelsAll(path: string): UsableModel[] {
   const query = new URLSearchParams(path.split("?")[1] ?? "");
   const role = query.get("role");
   const usage = query.get("usage") ?? "agent";
+  // A grant admits the model in its project and nowhere else (ADR 0384).
+  const project = query.get("project");
   return modelCatalogue.entries
-    .filter((e) => e.enabled && (usage === "any" ? (e.usages ?? []).length > 0 : (e.usages ?? []).includes(usage as "agent")) && (!role || !(e.allowed_roles ?? []).length || (e.allowed_roles ?? []).includes(role)))
+    .filter((e) => (e.enabled || (!!project && priced(e) && !!e.granted_projects?.includes(project))) && (usage === "any" ? (e.usages ?? []).length > 0 : (e.usages ?? []).includes(usage as "agent")) && (!role || !(e.allowed_roles ?? []).length || (e.allowed_roles ?? []).includes(role)))
     .map((e): UsableModel => ({
+      // The entries only an aggregator serves say the same facts once enabled or granted as before.
+      ...(CATALOGUE_EXTRA.includes(e) ? entryAsModel(e) : {}),
       model_name: e.model_name,
       display_name: e.display_name,
       provider: e.gateway?.provider ?? "",
@@ -2507,12 +2517,13 @@ function usableModelsAll(path: string): UsableModel[] {
       output_cost_per_1k: e.price_override?.output_per_1k ?? e.gateway?.output_cost_per_1k ?? null,
       priced_by: e.price_override ? ("override" as const) : e.gateway?.input_cost_per_1k != null ? ("gateway" as const) : ("none" as const),
       tiers: [],
+      ...(!e.enabled ? { granted: true } : {}),
       ...(USABLE_FACTS[e.model_name] ?? {}),
       // `usage=any`: each model says what it is enabled for.
       ...(usage === "any" ? { usages: [...(e.usages ?? [])] } : {}),
     }))
     .concat(usage === "agent" ? USABLE_EXTRA : usage === "any" ? USABLE_EXTRA.map((m) => ({ ...m, usages: ["agent"] })) : [])
-    .map((m) => withDataVerdict(m, query.get("project"), query.get("agent")));
+    .map((m) => withDataVerdict(m, project, query.get("agent")));
 }
 
 /**
@@ -2524,6 +2535,8 @@ function usableModelsAll(path: string): UsableModel[] {
 function withDataVerdict(model: UsableModel, project: string | null, agent: string | null): UsableModel {
   // `off` (a fresh demo organisation's mode) says nothing, as the API does: the verdict is for `report` and `enforce`.
   if (!project || demoDataPolicyMode() === "off") return model;
+  const granted = model.granted ? dataRefusal(model.display_name, model.allowed_classes, project) : null;
+  if (granted) return { ...model, allowed: false, refusal: granted };
   if (model.model_name !== "platform/standard" || project !== "billing-api") return { ...model, allowed: true, refusal: null };
   const reached = agent
     ? `this agent reaches the connector "hr-suite", which is classified secret`
@@ -5834,6 +5847,8 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
         target.website_url_source = target.website_url ? "organisation" : null;
       }
       if ("data_class" in reqBody) target.data_class = (reqBody as { data_class?: OrgConnector["data_class"] }).data_class ?? null;
+      const { implements: said } = reqBody as { implements?: string[] };
+      if (said) target.profiles = said.map((profile) => ({ profile, problems: [] }));
       target.config = reqBody.config ?? target.config;
       if (reqBody.availability && reqBody.availability !== target.availability) {
         // As the API does: restricting turns it on for no project.
@@ -5999,6 +6014,7 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
     const reqBody = JSON.parse(String(init.body ?? "{}")) as { clear_price_override?: boolean; clear_provider_name?: boolean; clear_data_handling_override?: boolean } & Partial<ModelCatalogue["entries"][number]>;
     const { clear_price_override: effacer, clear_provider_name: effacerFournisseur, clear_data_handling_override: effacerAttestation, ...champs } = reqBody;
     Object.assign(foundEntry, champs);
+    foundEntry.granted_projects?.sort();
     if (effacerAttestation) foundEntry.data_handling_override = null;
     if (champs.data_handling_override || effacerAttestation) {
       foundEntry.data_handling = { ...(foundEntry.gateway?.data_handling ?? {}), ...(foundEntry.data_handling_override ?? {}) };
@@ -6006,7 +6022,8 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
     }
     if (effacer) foundEntry.price_override = null;
     if (effacerFournisseur) foundEntry.provider_name = null;
-    return foundEntry as T;
+    // A copy, as over the wire: the same object handed back would look unchanged to the page's cache.
+    return structuredClone(foundEntry) as T;
   }
   if (method === "DELETE" && catalogueEcrit?.[1]) {
     modelCatalogue.entries = modelCatalogue.entries.filter((e) => e.id !== catalogueEcrit[1]);
@@ -6058,6 +6075,9 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
     if (at >= 0) proposedToGlobal.splice(at, 1);
     return { status: "accepted" } as T;
   }
+  // S106-43, S106-44: the requests for a model, asked and decided (ADR 0384).
+  const modelRequest = modelRequestsApi(method, path, body, modelCatalogue);
+  if (modelRequest !== undefined) return modelRequest as T;
   // The re-import is scheduled, as the API's 202 says (S47-17): no body.
   if (method === "POST" && /^\/projects\/[^/]+\/memory\/reimport$/.test(path.split("?")[0] ?? path)) return undefined as T;
   // The console's search (OR-1204-23, ADR 0266): the demo's own fixtures, grouped by kind like the API; a
@@ -6068,7 +6088,7 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
   }
   if (method !== "GET") return { ok: true } as T;
   const [route] = path.split("?");
-  if (/^\/orgs\/[^/]+\/models$/.test(route ?? "")) return modelCatalogue as T;
+  if (/^\/orgs\/[^/]+\/models$/.test(route ?? "")) return structuredClone(modelCatalogue) as T;
   if (/^\/orgs\/[^/]+\/models\/usable$/.test(route ?? "")) return usableModelsOf(path) as T;
   if (/^\/orgs\/[^/]+\/models\/curate-preview$/.test(route ?? "")) {
     return { refused: [{ kind: "agent", ref: agents[0]?.slug ?? "an-agent", model: "platform/strong" }] } as T;

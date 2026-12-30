@@ -1,8 +1,9 @@
 """A work item holds the work items it waits for (S96-02, ADR 0308 §1).
 
 At creation (`blocked_by`, keys or ids), by `PATCH` (`blocked_by` replaces the list, `[]` clears it),
-through the MCP door's `create_work_item`, and through the internal tracker's `link(a, b, "blocks")`. Another
-project's work item, an unknown one, the work item itself and a cycle are 422 with nothing written. The DTO
+through the MCP door's `create_work_item`, and through the internal tracker's `link(a, b, "blocks")`. An
+unknown work item, the work item itself and a cycle are 422 with nothing written (another project's:
+`test_work_items_wait_across_projects.py`). The DTO
 names each blocker's key, title and whether it is closed, and says `blocked` while one is open.
 """
 
@@ -48,15 +49,6 @@ async def _close(item: dict[str, Any]) -> None:
         row.closed_at = utcnow()
 
 
-async def _other_project(client: AsyncClient) -> dict[str, Any]:
-    response = await client.post(
-        "/api/v1/orgs/northwind/projects",
-        json={"slug": "ledger", "name": "Ledger", "config": {"slug": "ledger", "org": "northwind"}},
-    )
-    assert response.status_code == 201, response.text
-    return dict(response.json())
-
-
 async def test_a_work_item_is_born_waiting_for_others_by_key_or_by_id(
     client: AsyncClient, project: dict[str, Any]
 ) -> None:
@@ -74,10 +66,17 @@ async def test_a_work_item_is_born_waiting_for_others_by_key_or_by_id(
         {
             "id": first["id"],
             "tracker_key": first["tracker_key"],
+            "project_slug": "billing-api",
             "title": "Write the schema",
             "closed": False,
         },
-        {"id": second["id"], "tracker_key": second["tracker_key"], "title": "Write the API", "closed": False},
+        {
+            "id": second["id"],
+            "tracker_key": second["tracker_key"],
+            "project_slug": "billing-api",
+            "title": "Write the API",
+            "closed": False,
+        },
     ]
     assert first["blocked_by"] == [] and first["blocked"] is False
     # A list reads it the same.
@@ -98,19 +97,16 @@ async def test_a_closed_blocker_no_longer_blocks(client: AsyncClient, project: d
     assert [b["closed"] for b in read["blocked_by"]] == [True, True] and read["blocked"] is False
 
 
-async def test_an_unknown_or_foreign_blocker_is_422_and_nothing_is_created(
+async def test_an_unknown_blocker_is_422_and_nothing_is_created(
     client: AsyncClient, project: dict[str, Any]
 ) -> None:
-    other = await _other_project(client)
-    foreign = await _create(client, other, "Elsewhere")
     before = await _count()
-    for ref in ("BILLING-API-999", foreign["id"], foreign["tracker_key"]):
-        refused = await client.post(
-            f"/api/v1/projects/{project['id']}/work-items",
-            json={"title": "T", "start": False, "blocked_by": [ref]},
-        )
-        assert refused.status_code == 422, refused.text
-        assert f"`{ref}` names no work item of the project `billing-api`" in refused.json()["detail"]
+    refused = await client.post(
+        f"/api/v1/projects/{project['id']}/work-items",
+        json={"title": "T", "start": False, "blocked_by": ["BILLING-API-999"]},
+    )
+    assert refused.status_code == 422, refused.text
+    assert "`BILLING-API-999` names no work item of the project `billing-api`" in refused.json()["detail"]
     assert await _count() == before
 
 

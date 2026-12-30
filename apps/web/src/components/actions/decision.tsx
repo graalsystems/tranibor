@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { approvalsAsked, changeableCall } from "@/components/actions/approval-record";
+import { mayLeaveLater, SendAt } from "@/components/actions/send-at";
 import { ObjectFields } from "@/components/object-fields";
 import { Button, ErrorNote, Input } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
@@ -56,6 +57,7 @@ function AccountConnected({ connectors }: { connectors: readonly string[] }) {
  * An agent's call under a rule of two approvals or more may be approved with changed arguments (ADR 0251 §5): the
  * approver corrects the call as it will run, one argument a row, and the API checks it as a new call; their approval
  * counts once and another approver confirms the changed call.
+ * What a workflow sends may be approved now and leave at a date (ADR 0398, `send-at.tsx`).
  * A call to a service that answers a person only goes out as whoever approves it (ADR 0385): the page says so before
  * the decision, and an approver with no account there is refused with where to connect it, and comes back here.
  */
@@ -74,7 +76,9 @@ export function DecisionDAction({
   const [occupe, setOccupe] = useState(false);
   const proposed = changeableCall(action);
   const [changes, setChanges] = useState<Row[] | null>(null);
+  const [sendAt, setSendAt] = useState("");
   if (action.status !== "pending_approval") return null;
+  const dated = mayLeaveLater(action) && sendAt !== "";
   const read = changes && objectOf(changes);
   const changed = read && "value" in read ? read.value : null;
   const sameAsProposed =
@@ -91,6 +95,8 @@ export function DecisionDAction({
         decision,
         ...(decision === "reject" ? { reason: raison } : {}),
         ...(args ? { arguments: args } : {}),
+        // The field holds the approver's own time; the API is given the instant.
+        ...(decision === "approve" && dated ? { send_at: new Date(sendAt).toISOString() } : {}),
       });
       setChanges(null);
       await client.invalidateQueries({
@@ -121,13 +127,14 @@ export function DecisionDAction({
         </p>
       )}
       <AccountConnected connectors={action.called_as_approver ?? []} />
+      {mayLeaveLater(action) && <SendAt value={sendAt} onChange={setSendAt} />}
       <div className="flex flex-wrap items-end gap-2">
         <Button
           tone="primary"
           onClick={() => void decider("approve")}
           disabled={occupe}
         >
-          {t("workflow.action.approve")}
+          {t(dated ? "workflow.action.approveForLater" : "workflow.action.approve")}
         </Button>
         {proposed && changes === null && (
           <Button

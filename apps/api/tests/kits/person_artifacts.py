@@ -5,10 +5,12 @@ do, and reading the rows back."""
 from __future__ import annotations
 
 import hashlib
+from datetime import timedelta
 from typing import Any
 
 from sqlalchemy import select
 from tranibor_adapters.fakes import FakeObjectStore
+from tranibor_core.domain import aware
 
 DECK = b"PK\x03\x04" + b"slides" * 50
 
@@ -60,3 +62,24 @@ async def _revisions(head_id: str) -> list[Any]:
     from tranibor_api.db.models import ArtifactRecord
 
     return sorted(await _rows(ArtifactRecord, head_id=head_id), key=lambda row: row.version)
+
+
+async def _days_go_by(days: float) -> None:
+    """Moves back, by `days`, the moment each owner who left did."""
+    from tranibor_api.db.models import ArtifactHead
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope(orgs="*") as session:
+        found = await session.execute(select(ArtifactHead).where(ArtifactHead.owner_left_at.is_not(None)))
+        for head in found.scalars():
+            left = aware(head.owner_left_at)
+            assert left is not None
+            head.owner_left_at = left - timedelta(days=days)
+
+
+async def _the_week_passes(days: float = 7.1) -> None:
+    """The time a shared artifact is held goes by, and the retention passes."""
+    from tranibor_api.services.assistant_retention import run_purge
+
+    await _days_go_by(days)
+    await run_purge()

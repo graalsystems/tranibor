@@ -19,7 +19,6 @@ from fastapi import APIRouter, Header, Query, Response, status
 from sqlalchemy import case, exists, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer
-from sse_starlette.sse import EventSourceResponse
 from tranibor_core import utcnow
 from tranibor_core.domain import aware
 
@@ -83,6 +82,7 @@ from ..services.turn_follow import (
     start_turn,
 )
 from ..services.usage_activity import person_door
+from ..sse import EventStream
 
 router = APIRouter(tags=["agents"])
 
@@ -389,7 +389,7 @@ async def send_my_conversation_message(
         door=person_door(session, principal.user_id),
     )
     if body.stream:
-        return EventSourceResponse(_sent(run, detach=body.detach))
+        return EventStream(_sent(run, detach=body.detach))
     return await _answered(run)
 
 
@@ -440,17 +440,17 @@ async def follow_my_conversation_turn(
     run = run_of(conversation_id)
     after = position_after(last_event_id, after_seq)
     if run is not None:
-        return EventSourceResponse(run.follow(after))
+        return EventStream(run.follow(after))
     lease = aware(record.turn_lease_until)
     if lease is not None and lease > utcnow() and by_a_runner(record):
         # The runner's deltas are journaled while its turn runs: any replica follows it from there (S89-37).
-        return EventSourceResponse(follow_runner_turn(conversation_id, after))
+        return EventStream(follow_runner_turn(conversation_id, after))
     if lease is not None and lease > utcnow():
         raise conflict(
             f"the turn of conversation {conversation_id} runs on another replica: not followable here",
             extra={"code": "turn_on_another_replica"},
         )
-    return EventSourceResponse(_settled(await _latest_answer(session, record), after))
+    return EventStream(_settled(await _latest_answer(session, record), after))
 
 
 async def _latest_answer(session: AsyncSession, record: AgentSessionRecord) -> AgentResponse:

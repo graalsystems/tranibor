@@ -241,6 +241,17 @@ export const partsB: Record<keyof typeof english, string> = {
   "partsB.modelCatalogue.syncFrom": "Synchroniser depuis {provider}", // lang: fr-ok
   "partsB.modelCatalogue.syncedProvider": "{provider} synchronisé : {added} ajoutés, désactivés tant que vous ne les activez pas, {missing} disparus, {seen} vus", // lang: fr-ok
   "partsB.modelCatalogue.openProvider": "Ouvrir {provider}", // lang: fr-ok
+  "partsB.modelCatalogue.grant.column": "Activé pour", // lang: fr-ok
+  "partsB.modelCatalogue.grant.filterAll": "Toute portée", // lang: fr-ok
+  "partsB.modelCatalogue.grant.everyone": "Tout le monde", // lang: fr-ok
+  "partsB.modelCatalogue.grant.some": "Certains projets", // lang: fr-ok
+  "partsB.modelCatalogue.grant.nobody": "Personne", // lang: fr-ok
+  "partsB.modelCatalogue.grant.countOne": "{n} projet", // lang: fr-ok
+  "partsB.modelCatalogue.grant.countMany": "{n} projets", // lang: fr-ok
+  "partsB.modelCatalogue.grant.onlyThese": "Seuls ces projets peuvent l’utiliser :", // lang: fr-ok
+  "partsB.modelCatalogue.grant.noProject": "Aucun projet ne peut l’utiliser. Cochez ceux qui le peuvent :", // lang: fr-ok
+  "partsB.modelCatalogue.grant.to": "Accorder {model} à {project}", // lang: fr-ok
+  "partsB.modelCatalogue.grant.saved": "Projets de {model} enregistrés", // lang: fr-ok
   "partsB.modelCatalogue.noMatch": "Aucun modèle ne correspond à ces filtres.", // lang: fr-ok
   "partsB.modelCatalogue.filter.provider": "Servi par", // lang: fr-ok
   "partsB.modelCatalogue.filter.providerAll": "Tous les fournisseurs", // lang: fr-ok
@@ -254,7 +265,6 @@ export const partsB: Record<keyof typeof english, string> = {
     "Synchronisez depuis la passerelle, ou ajoutez-en un à la main.", // lang: fr-ok
   "partsB.modelCatalogue.noModelsMember":
     "Un administrateur le synchronise depuis la passerelle.", // lang: fr-ok
-  "partsB.modelCatalogue.col.enabled": "Activé", // lang: fr-ok
   "partsB.modelCatalogue.col.model": "Modèle", // lang: fr-ok
   "partsB.modelCatalogue.col.price": "Prix pour 1k (entrée / sortie)", // lang: fr-ok
   "partsB.modelCatalogue.col.roles": "Rôles", // lang: fr-ok
@@ -312,8 +322,6 @@ export const partsB: Record<keyof typeof english, string> = {
   "partsB.modelCatalogue.added": "{model} ajouté", // lang: fr-ok
   "partsB.modelCatalogue.addLabel":
     "Un modèle que la passerelle route sans le lister", // lang: fr-ok
-  "partsB.modelCatalogue.stateOn": "activé", // lang: fr-ok
-  "partsB.modelCatalogue.stateOff": "désactivé", // lang: fr-ok
   "partsB.modelCatalogue.search": "Rechercher un modèle", // lang: fr-ok
   "partsB.modelCatalogue.addModel": "Ajouter un modèle", // lang: fr-ok
   "partsB.modelCatalogue.bulkEnable": "Activer", // lang: fr-ok
@@ -323,6 +331,33 @@ export const partsB: Record<keyof typeof english, string> = {
   "partsB.modelCatalogue.removeQuestion": "Retirer {models} du catalogue ? Les agents et les paliers qui les nomment ne peuvent plus s'en servir ; ajoutez-les de nouveau à la main pour les retrouver.", // lang: fr-ok
   "partsB.modelCatalogue.providersBefore": "La passerelle qui sert un modèle se choisit dans", // lang: fr-ok
   "partsB.modelCatalogue.providersLink": "Modèles › Fournisseurs", // lang: fr-ok
+  "partsB.adminModelRequests.tabs": "Sections des modèles", // lang: fr-ok
+  "partsB.adminModelRequests.tab": "Demandes", // lang: fr-ok
+  "partsB.adminModelRequests.intro": "Les membres demandent un modèle pour un de leurs projets. Approuvez-le pour ce projet ou pour toute l’organisation, ou refusez-le avec un motif.", // lang: fr-ok
+  "partsB.adminModelRequests.adminOnly": "Seul un administrateur de l’organisation lit les demandes et y répond.", // lang: fr-ok
+  "partsB.adminModelRequests.readWhat": "les demandes", // lang: fr-ok
+  "partsB.adminModelRequests.empty": "Aucune demande ici.", // lang: fr-ok
+  "partsB.adminModelRequests.statusFilter": "Statut", // lang: fr-ok
+  "partsB.adminModelRequests.status.pending": "En attente", // lang: fr-ok
+  "partsB.adminModelRequests.status.approved": "Approuvée", // lang: fr-ok
+  "partsB.adminModelRequests.status.refused": "Refusée", // lang: fr-ok
+  "partsB.adminModelRequests.status.withdrawn": "Retirée", // lang: fr-ok
+  "partsB.adminModelRequests.status.all": "Tous les statuts", // lang: fr-ok
+  "partsB.adminModelRequests.project": "Projet", // lang: fr-ok
+  "partsB.adminModelRequests.askedBy": "Demandé par", // lang: fr-ok
+  "partsB.adminModelRequests.reason": "Motif", // lang: fr-ok
+  "partsB.adminModelRequests.dataWarning": "Alerte sur les données", // lang: fr-ok
+  "partsB.adminModelRequests.decision": "Décision", // lang: fr-ok
+  "partsB.adminModelRequests.forProject": "pour le projet", // lang: fr-ok
+  "partsB.adminModelRequests.forEveryone": "pour tout le monde", // lang: fr-ok
+  "partsB.adminModelRequests.approveProject": "Approuver pour le projet", // lang: fr-ok
+  "partsB.adminModelRequests.approveEveryone": "Approuver pour tout le monde", // lang: fr-ok
+  "partsB.adminModelRequests.everyoneQuestion": "Activer {models} pour toute l’organisation ? Tous les projets pourront l’utiliser.", // lang: fr-ok
+  "partsB.adminModelRequests.refuse": "Refuser", // lang: fr-ok
+  "partsB.adminModelRequests.refuseQuestion": "Refuser les demandes pour {models} ? Chaque personne qui a demandé lira votre motif.", // lang: fr-ok
+  "partsB.adminModelRequests.refuseReason": "Motif du refus", // lang: fr-ok
+  "partsB.adminModelRequests.approved": "Demandes approuvées : {n}", // lang: fr-ok
+  "partsB.adminModelRequests.refused": "Demandes refusées : {n}", // lang: fr-ok
   "partsB.modelEntry.notFoundTitle": "Modèle introuvable", // lang: fr-ok
   "partsB.modelEntry.notFound": "Ce catalogue ne contient pas ce modèle : il a peut-être été retiré.", // lang: fr-ok
   "partsB.modelEntry.back": "Retour aux modèles", // lang: fr-ok
@@ -914,6 +949,56 @@ export const partsB: Record<keyof typeof english, string> = {
   "partsB.libraryModels.detail.price.cached": "Entrée en cache, par million de jetons", // lang: fr-ok
   "partsB.libraryModels.detail.provider.model": "Modèle chez son éditeur", // lang: fr-ok
   "partsB.libraryModels.detail.provider.upstream": "Appelé en amont", // lang: fr-ok
+  "partsB.libraryModelRequests.col.state": "État", // lang: fr-ok
+  "partsB.libraryModelRequests.col.project": "Projet", // lang: fr-ok
+  "partsB.libraryModelRequests.col.asked": "Demandé le, et pourquoi", // lang: fr-ok
+  "partsB.libraryModelRequests.col.status": "Statut", // lang: fr-ok
+  "partsB.libraryModelRequests.col.answer": "Réponse", // lang: fr-ok
+  "partsB.libraryModelRequests.filter.state": "État", // lang: fr-ok
+  "partsB.libraryModelRequests.filter.stateAll": "Tous les états", // lang: fr-ok
+  "partsB.libraryModelRequests.noneUsable": "Aucun modèle n'est utilisable ici. Affichez tous les états pour en trouver un à demander.", // lang: fr-ok
+  "partsB.libraryModelRequests.project.context": "Projet", // lang: fr-ok
+  "partsB.libraryModelRequests.project.none": "Aucun projet", // lang: fr-ok
+  "partsB.libraryModelRequests.state.usable": "Utilisable", // lang: fr-ok
+  "partsB.libraryModelRequests.state.on_request": "Sur demande", // lang: fr-ok
+  "partsB.libraryModelRequests.state.refused_by_data": "Refusé par la politique de données", // lang: fr-ok
+  "partsB.libraryModelRequests.state.unavailable": "Indisponible", // lang: fr-ok
+  "partsB.libraryModelRequests.granted": "Accordé à ce projet", // lang: fr-ok
+  "partsB.libraryModelRequests.asked": "Une demande est en attente", // lang: fr-ok
+  "partsB.libraryModelRequests.band.usable": "Vous pouvez donner ce modèle à un agent.", // lang: fr-ok
+  "partsB.libraryModelRequests.band.on_request": "Ce modèle n'est pas activé ici. Il se demande, un projet à la fois.", // lang: fr-ok
+  "partsB.libraryModelRequests.band.refused_by_data": "La politique de données n'autorise pas ce modèle pour les données que ce projet atteint.", // lang: fr-ok
+  "partsB.libraryModelRequests.band.unavailable": "Ce modèle ne peut pas fonctionner pour le moment.", // lang: fr-ok
+  "partsB.libraryModelRequests.band.granted": "Il est accordé à ce projet, pas à toute l'organisation.", // lang: fr-ok
+  "partsB.libraryModelRequests.notRequestable": "Il ne peut pas être demandé.", // lang: fr-ok
+  "partsB.libraryModelRequests.ask": "Demander ce modèle", // lang: fr-ok
+  "partsB.libraryModelRequests.withdraw": "Retirer", // lang: fr-ok
+  "partsB.libraryModelRequests.pending.yours": "Votre demande attend un administrateur. Projet :", // lang: fr-ok
+  "partsB.libraryModelRequests.pending.others": "Une demande pour ce modèle dans ce projet attend déjà un administrateur.", // lang: fr-ok
+  "partsB.libraryModelRequests.refused.on": "Votre demande a été refusée le {date}.", // lang: fr-ok
+  "partsB.libraryModelRequests.dialog.project": "Pour quel projet", // lang: fr-ok
+  "partsB.libraryModelRequests.dialog.choose": "Choisissez un projet", // lang: fr-ok
+  "partsB.libraryModelRequests.dialog.reason": "Pourquoi vous en avez besoin", // lang: fr-ok
+  "partsB.libraryModelRequests.dialog.reasonHint": "L'administrateur le lit. 500 caractères au plus.", // lang: fr-ok
+  "partsB.libraryModelRequests.dialog.cancel": "Annuler", // lang: fr-ok
+  "partsB.libraryModelRequests.dialog.send": "Envoyer la demande", // lang: fr-ok
+  "partsB.libraryModelRequests.error.tooMany": "Vous avez déjà trop de demandes en attente (20 au plus). Retirez-en une, ou attendez une réponse.", // lang: fr-ok
+  "partsB.libraryModelRequests.error.forbidden": "Vous ne pouvez pas faire cela dans ce projet : il faut en être membre.", // lang: fr-ok
+  "partsB.libraryModelRequests.error.conflict": "Ce modèle ne peut pas être demandé dans ce projet.", // lang: fr-ok
+  "partsB.libraryModelRequests.error.notPending": "Cette demande n'est plus en attente.", // lang: fr-ok
+  "partsB.libraryModelRequests.error.send": "La demande n'a pas pu être envoyée.", // lang: fr-ok
+  "partsB.libraryModelRequests.error.withdraw": "La demande n'a pas pu être retirée.", // lang: fr-ok
+  "partsB.libraryModelRequests.mine.title": "Mes demandes", // lang: fr-ok
+  "partsB.libraryModelRequests.mine.reading": "Lecture de vos demandes…", // lang: fr-ok
+  "partsB.libraryModelRequests.mine.empty": "Vous n'avez demandé aucun modèle.", // lang: fr-ok
+  "partsB.libraryModelRequests.mine.error": "Vos demandes n'ont pas pu être lues.", // lang: fr-ok
+  "partsB.libraryModelRequests.mine.search": "Rechercher dans vos demandes", // lang: fr-ok
+  "partsB.libraryModelRequests.status.pending": "En attente", // lang: fr-ok
+  "partsB.libraryModelRequests.status.approved": "Approuvée", // lang: fr-ok
+  "partsB.libraryModelRequests.status.refused": "Refusée", // lang: fr-ok
+  "partsB.libraryModelRequests.status.withdrawn": "Retirée", // lang: fr-ok
+  "partsB.libraryModelRequests.scope.project": "Pour le projet", // lang: fr-ok
+  "partsB.libraryModelRequests.scope.organisation": "Pour toute l'organisation", // lang: fr-ok
   "partsB.dataClasses.sentence.any": "Tout modèle", // lang: fr-ok
   "partsB.dataClasses.sentence.model": "Un modèle", // lang: fr-ok
   "partsB.dataClasses.sentence.tag": "étiqueté {tag}", // lang: fr-ok
@@ -1017,6 +1102,15 @@ export const partsB: Record<keyof typeof english, string> = {
   "partsB.dataClasses.report.filter.classAll": "Toutes les classes", // lang: fr-ok
   "partsB.dataClasses.report.empty": "Rien à signaler : aucun projet n'utilise encore de modèle", // lang: fr-ok
   "partsB.dataClasses.report.search": "Chercher dans le rapport", // lang: fr-ok
+  "partsB.connectorProfiles.label": "Implémente", // lang: fr-ok
+  "partsB.connectorProfiles.none": "Aucun plugin installé ne déclare de profil", // lang: fr-ok
+  "partsB.connectorProfiles.kept": "Implémenté", // lang: fr-ok
+  "partsB.connectorProfiles.broken": "N'est plus implémenté", // lang: fr-ok
+  "partsB.connectorProfiles.add": "Déclarer", // lang: fr-ok
+  "partsB.connectorProfiles.remove": "Retirer", // lang: fr-ok
+  "partsB.connectorProfiles.addNamed": "Déclarer que ce serveur implémente {profile}", // lang: fr-ok
+  "partsB.connectorProfiles.removeNamed": "Retirer {profile}", // lang: fr-ok
+  "partsB.connectorProfiles.refused": "Ce serveur ne respecte pas le profil :", // lang: fr-ok
   "partsB.dataClassField.label": "Classe de données", // lang: fr-ok
   "partsB.dataClassField.unset": "Non définie — reprend la classe par défaut de l'organisation ({class})", // lang: fr-ok
   "partsB.dataClassField.declared": "Déclarée par le serveur : {class}", // lang: fr-ok

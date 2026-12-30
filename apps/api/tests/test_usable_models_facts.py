@@ -202,7 +202,7 @@ async def test_with_an_agent_a_secret_connector_refuses_the_model_that_attests_n
     assert items["acme/attested"]["allowed"] is True and items["acme/attested"]["refusal"] is None
     blank = items["acme/blank"]
     assert blank["allowed"] is False
-    assert blank["refusal"].startswith("the model `acme/blank` may not see secret data")
+    assert blank["refusal"].startswith("The model `acme/blank` may not be used with secret data")
     assert "the connector `hr-suite`" in blank["refusal"]
     assert items["platform/standard"]["allowed"] is False, "a model with no row has no facts"
     # the same agent, no connector: the project's `internal` class, which the declared facts satisfy
@@ -221,7 +221,10 @@ async def test_with_a_project_only_its_floor_decides(
     items = await _usable(client, project=project["slug"])
     declared = items["acme/declared"]
     assert declared["allowed"] is False
-    assert "may not see secret data, which the project's minimum data class brings in" in declared["refusal"]
+    assert (
+        "may not be used with secret data (required by the project's minimum data class)"
+        in declared["refusal"]
+    )
 
 
 @pytest.fixture
@@ -239,16 +242,9 @@ def reach_spy(monkeypatch: pytest.MonkeyPatch) -> list[str]:
 
         return wrapped
 
-    def spy_sync(name: str, real: Any) -> Any:
-        def wrapped(*args: Any, **kwargs: Any) -> Any:
-            calls.append(name)
-            return real(*args, **kwargs)
-
-        return wrapped
-
     monkeypatch.setattr(model_catalogue, "reach_of", spy("reach_of", model_catalogue.reach_of))
     monkeypatch.setattr(
-        model_catalogue, "project_reach", spy_sync("project_reach", model_catalogue.project_reach)
+        model_catalogue, "project_data_reach", spy("project_data_reach", model_catalogue.project_data_reach)
     )
     monkeypatch.setattr(
         conversation_models,
@@ -282,7 +278,7 @@ async def test_the_verdict_follows_the_mode_and_no_event_is_recorded(
         await _usable(client, project=project["slug"])
         assert reach_spy == []
     else:
-        assert blank["allowed"] is False and "may not see secret data" in blank["refusal"]
+        assert blank["allowed"] is False and "may not be used with secret data" in blank["refusal"]
         assert reach_spy == ["reach_of"]
     # the classes are served in every mode: an administrator reads them while preparing a policy
     assert blank["allowed_classes"] == ["public"]
@@ -413,7 +409,7 @@ async def test_the_conversation_list_says_allowed_and_why_not_and_hides_nothing(
         assert standard["allowed"] is True and standard["refusal"] is None
         strong = items["platform/strong"]
         assert strong["allowed"] is False
-        assert "the model `platform/strong` may not see secret data" in strong["refusal"]
+        assert "The model `platform/strong` may not be used with secret data" in strong["refusal"]
         assert "the connector `hr-suite`" in strong["refusal"]
         assert reach_spy == ["conversation_reach"]
     assert await checks() == []

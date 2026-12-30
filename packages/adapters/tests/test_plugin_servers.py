@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import json
+from typing import Any
 
 import httpx
 import pytest
@@ -97,6 +98,32 @@ async def test_apply_is_idempotent_and_delete_removes_everything() -> None:
     assert api.store("deployments")["hello-0123abcd"]["spec"]["replicas"] == 0
     await runtime.delete("hello-0123abcd")
     assert not any(api.store(r) for r in ("deployments", "services", "networkpolicies", "secrets"))
+
+
+@pytest.mark.parametrize(
+    ("status", "starting"),
+    [
+        ({}, True),
+        ({"observedGeneration": 1, "readyReplicas": 1}, True),  # the ready pod is the former generation's
+        ({"observedGeneration": 2, "conditions": [("Progressing", "ReplicaSetUpdated")]}, True),
+        ({"observedGeneration": 2, "readyReplicas": 1}, False),
+        ({"observedGeneration": 2, "conditions": [("Progressing", "NewReplicaSetAvailable")]}, False),
+        ({"observedGeneration": 2, "conditions": [("Progressing", "ProgressDeadlineExceeded")]}, False),
+    ],
+)
+async def test_a_server_is_starting_until_its_first_ready_pod(status: dict[str, Any], starting: bool) -> None:
+    api = FakeKubernetesApi()
+    runtime = PluginServerRuntime(api, "plugins")
+    conditions = [{"type": t, "reason": r} for t, r in status.get("conditions", [])]
+    api.store("deployments")["hello"] = {
+        "metadata": {"name": "hello", "uid": "u", "generation": 2},
+        "spec": {"replicas": 1},
+        "status": {**status, "conditions": conditions},
+    }
+    assert await runtime.is_starting("hello") is starting
+    api.store("deployments")["hello"]["spec"]["replicas"] = 0
+    assert await runtime.is_starting("hello") is False, "asked for no pod, it waits for none"
+    assert await runtime.is_starting("absent") is False
 
 
 async def test_the_server_client_presents_its_token_and_needs_no_egress_policy(

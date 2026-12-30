@@ -954,7 +954,7 @@ async def task_loop(interval_s: float = INTERVAL_S) -> None:
     import asyncio
 
     from ..db.session import session_scope
-    from . import code_sessions, make_again, stale_runs, write_batches
+    from . import account_reminders, code_sessions, make_again, stale_runs, write_batches
     from .task_delivery import deliver_pending
 
     while True:
@@ -977,6 +977,8 @@ async def task_loop(interval_s: float = INTERVAL_S) -> None:
             # A space's work item whose interpreter has not moved for a day is stopped, its owner told
             # (ADR 0348 §9, S105-08): at most once per ten minutes, a bounded batch per pass.
             await stale_runs.sweep_when_due()
+            # An account whose source renews no token ends soon: its person is told once (S100-23).
+            await account_reminders.sweep_when_due()
             await personal_notices.run_pass()
             await place_notices.run_pass()
         except asyncio.CancelledError:

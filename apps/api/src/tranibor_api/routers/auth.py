@@ -79,11 +79,17 @@ from ..rbac import Permission, Principal
 from ..schemas import ApiTokenCreate, ApiTokenCreated, ApiTokenPage, MeDto, MembershipDto
 from ..schemas.identity import AuthMethodsDto, OwnerTicketExchangeDto, SignInMethod
 from ..security import generate_api_token, read_session, sign_session
+from ..services.administrator_notices import tell_the_last_administrator_is_kept
 from ..services.api_tokens import api_token_dto, linked_projects
 from ..services.assistant_delegations import Consented, PendingConsent, read_consent_ticket
 from ..services.avatars import avatar_url
 from ..services.identity_relink import RESERVED_PREFIXES, normalised_issuer, placeholder, relink_candidates
-from ..services.memberships import after_membership_ended, after_membership_started, after_role_changed
+from ..services.memberships import (
+    after_membership_ended,
+    after_membership_started,
+    after_role_changed,
+    people_who_administer,
+)
 from ..tenant_host import TenantDoor, tenant_door
 from ..tenant_sign_in import OidcProvider, SignInHint, TenantSignIn, email_domain, resolve
 
@@ -972,7 +978,9 @@ async def _revoke_unmapped_memberships(
     The sign-in is authoritative only where it could have granted: a tenant sign-in (`only_org`)
     for that organisation alone; an instance-provider sign-in for the organisations that have no
     provider of their own (a tenant's role may have come from its provider, which this sign-in
-    does not speak for). The last org_admin of an organisation is kept, with a warning.
+    does not speak for). The last org_admin of an organisation is kept, with a warning, and whoever
+    else administers the platform is told: a group missing by mistake must not leave the organisation
+    with nobody. Once another person administers it, the next sign-in withdraws the role.
     """
     rows = (
         await session.execute(
@@ -992,22 +1000,12 @@ async def _revoke_unmapped_memberships(
                 continue
         elif await resolve(session, SignInHint(org=slug)) is not None:
             continue
-        if row.role == str(Role.ORG_ADMIN):
-            others = (
-                await session.execute(
-                    select(func.count())
-                    .select_from(Membership)
-                    .where(
-                        Membership.org_id == row.org_id,
-                        Membership.project_id.is_(None),
-                        Membership.role == str(Role.ORG_ADMIN),
-                        Membership.id != row.id,
-                    )
-                )
-            ).scalar_one()
-            if others == 0:
-                logger.warning("idp revocation skipped: last org_admin", org=slug, user=user.id)
-                continue
+        if row.role == str(Role.ORG_ADMIN) and not (
+            await people_who_administer(session, row.org_id) - {user.id}
+        ):
+            logger.warning("idp revocation skipped: last org_admin", org=slug, user=user.id)
+            await tell_the_last_administrator_is_kept(session, row)
+            continue
         await session.delete(row)
         await record(
             session,

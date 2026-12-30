@@ -14,6 +14,11 @@ model it calls; a name it does not show is still chosen by name.
 The choice is kept on the conversation (`model_choice`, null: the version's) and resolved at once into what
 the turns call (`model`, which the turn's key is minted for, the gateway is called with and the ledger books);
 a change is journaled `conversation.model`.
+
+A discussion about a team project also uses the models granted to that project (S106-45, ADR 0384), for a
+person who may start a run there (`granting_project`), read again at every list, choice and turn. The project
+is the discussion's subject (ADR 0230), never the space it is held in, and its data floor counts in the
+discussion's class (`subject_project`).
 """
 
 from __future__ import annotations
@@ -34,9 +39,9 @@ from tranibor_core.permissions import model_refusal
 from ..audit import record as audit
 from ..db.models import AgentSessionRecord, ModelCatalogueRow, Organization, Project, User
 from ..errors import ApiError, unprocessable
-from ..rbac import Principal
+from ..rbac import Permission, Principal
 from ..schemas.agent_sessions import ConversationModel, ConversationModelList
-from . import data_policy
+from . import data_policy, spaces
 from .data_reach import Reach, conversation_reach
 from .model_catalogue import load_policy, model_facts, org_settings, price_from
 
@@ -181,14 +186,51 @@ def _tier_model(tier: str, tiers: dict[str, Any]) -> str:
     return str(tiers.get(tier) or (platform.litellm_model if platform else ""))
 
 
-async def _candidates(session: AsyncSession, organisation: Organization) -> list[_Candidate]:
+async def subject_project(session: AsyncSession, record: AgentSessionRecord) -> Project | None:
+    """The team project the discussion is about (`scope_kind` `project`, ADR 0230), or None. A member's space
+    is never one, and a work item's discussion has none."""
+    if record.scope_kind != "project" or not record.scope_ref:
+        return None
+    project = await session.get(Project, record.scope_ref)
+    if project is None or project.org_id != record.org_id:
+        return None
+    return project if spaces.capabilities(project).project_grants else None
+
+
+async def granting_project(session: AsyncSession, record: AgentSessionRecord) -> str | None:
+    """The slug of the project whose grants the discussion may use, or None (S106-45): its subject, when its
+    person may start a run there, as for asking for a model (ADR 0384 §6). Their rights are read now, and
+    narrowed by the door that opened the discussion (`person_of`)."""
+    from .conversation_launches import person_of
+
+    subject = await subject_project(session, record)
+    organisation = await session.get(Organization, record.org_id)
+    if subject is None or organisation is None:
+        return None
+    person = await person_of(session, record)
+    if person is None or not person.can(Permission.ITEM_CONTROL, organisation.slug, subject.slug):
+        return None
+    return str(subject.slug)
+
+
+async def grants_context(session: AsyncSession, record: AgentSessionRecord, project: Project) -> str:
+    """The slug the catalogue is read with for this discussion: the project whose grants it may use, else
+    the one it is held in (a space, granted nothing)."""
+    return await granting_project(session, record) or str(project.slug)
+
+
+async def _candidates(
+    session: AsyncSession, organisation: Organization, granted_to: str | None
+) -> list[_Candidate]:
+    """What a discussion may name: the enabled entries, and those granted to the project `granted_to`
+    (ADR 0384), None outside any."""
     from tranibor_core.models import TIERS
 
     from .agent_sessions import session_gateway
     from .model_catalogue import facts_of
 
     settings = org_settings(organisation)
-    policy = await load_policy(session, organisation.id)
+    policy = await load_policy(session, organisation.id, project=granted_to)
     rows = {
         r.model_name: r
         for r in (
@@ -291,7 +333,15 @@ async def choosable(
     """What a discussion of the organisation may be given; with `record`, what that discussion may be given
     (its levels' rules too) and which one its assistant version calls when nothing is chosen. Without it,
     `default` is what a discussion `principal` opens would call, when it is among the models listed."""
-    candidates = await _candidates(session, organisation)
+    project: Project | None = None
+    spec: Any = None
+    levels: list[Any] = []
+    granted_to: str | None = None
+    if record is not None:
+        project, spec, levels = await _levels(session, record)
+        if project is not None:
+            granted_to = await grants_context(session, record, project)
+    candidates = await _candidates(session, organisation, granted_to)
     policy = data_policy.load_policy(organisation)
     default: str | None = None
     reach: Reach | None = None
@@ -300,10 +350,9 @@ async def choosable(
         if default not in {c.name for c in candidates}:
             default = None
     if record is not None:
-        project, spec, levels = await _levels(session, record)
         candidates = [c for c in candidates if model_refusal(levels, c.name) is None]
         if project is not None and spec is not None:
-            default = await _version_model(session, record.org_id, project, spec)
+            default = await _version_model(session, record.org_id, project, spec, granted_to=granted_to)
         # `off` changes nothing a member sees: the reach is not even computed (S106-26).
         if project is not None and spec is not None and policy["mode"] != "off":
             reach = await conversation_reach(
@@ -314,6 +363,7 @@ async def choosable(
                 version=record.agent_version,
                 spec=spec,
                 installation_id=record.installation_id,
+                subject=await subject_project(session, record),
             )
     candidates = [c for c in candidates if c.name == default or not _side_job_only(c)]
     rules = policy["rules"]
@@ -344,8 +394,11 @@ async def choosable(
     return ConversationModelList(items=items, default=default)
 
 
-async def _version_model(session: AsyncSession, org_id: str, project: Project, spec: Any) -> str | None:
-    """The model the assistant version calls in this discussion when its person chose none."""
+async def _version_model(
+    session: AsyncSession, org_id: str, project: Project, spec: Any, *, granted_to: str | None = None
+) -> str | None:
+    """The model the assistant version calls in this discussion when its person chose none; `granted_to` is
+    the project whose grants it may use, else `project`'s own."""
     from .agent_sessions import resolve_model, session_gateway
 
     try:
@@ -355,6 +408,7 @@ async def _version_model(session: AsyncSession, org_id: str, project: Project, s
             await session_gateway(session, org_id),
             spec,
             ProjectConfig.model_validate(project.config or {}),
+            project=granted_to or project.slug,
         )
     except ApiError:
         return None
@@ -367,6 +421,9 @@ async def still_choosable(
     """Before a turn: a chosen model the organisation disabled or a rule forbade since is refused, before any
     key is minted, rather than called; the person chooses another (or the default).
 
+    In a discussion about a project the version's own model is checked too when the organisation does not
+    enable it: only a grant admits it, and the grant, the subject or the right may be gone (S106-45).
+
     Only what positively refuses the model is judged, from the database: the catalogue's policy for the usage
     `agent` (with what its row knows of the model) and the permission rules of the discussion's levels. The
     gateway is not asked: a turn of a house assistant waits on its installation's lock right after this, and
@@ -374,8 +431,8 @@ async def still_choosable(
     version the turn already resolved."""
     from .permission_rules import levels_for
 
-    name = record.model_choice
-    if name is None:
+    name = record.model_choice or record.model
+    if record.model_choice is None and record.scope_kind != "project":
         return
     row = (
         await session.execute(
@@ -384,8 +441,11 @@ async def still_choosable(
             )
         )
     ).scalar_one_or_none()
+    if record.model_choice is None and (row is None or row.enabled):
+        return
     upstream = (row.gateway_facts or {}).get("upstream_model") if row is not None else None
-    policy = await load_policy(session, record.org_id)
+    granted_to = await grants_context(session, record, project)
+    policy = await load_policy(session, record.org_id, project=granted_to)
     if policy.check(name, upstream, usage="agent") is not None:
         raise not_choosable(name, "the organisation no longer allows it: choose another model")
     usages = (row.usages or ()) if row is not None else ()
@@ -425,6 +485,7 @@ async def data_class_refusal_of(
             version=record.agent_version,
             spec=spec,
             installation_id=record.installation_id,
+            subject=await subject_project(session, record),
         )
 
     return await data_class_refusal(
@@ -472,7 +533,8 @@ async def _admitted(
     site: str,
 ) -> str:
     """The model `name` (None: the assistant version's) resolves to in this discussion, when the catalogue
-    lists it, the rules of its levels allow it and it answers to the data the assistant can reach."""
+    lists it, the rules of its levels allow it and it answers to the data the assistant can reach. The
+    catalogue is read with the discussion's grants (ADR 0384), for a choice and a reduction alike."""
     from .agent_sessions import resolve_model, session_gateway
 
     if name is not None:
@@ -480,6 +542,7 @@ async def _admitted(
             raise not_choosable(name, "the organisation does not allow it for an assistant")
         if (refused := model_refusal(levels, name)) is not None:
             raise not_choosable(name, refused)
+    granted_to = await grants_context(session, record, project)
     try:
         resolved = await resolve_model(
             session,
@@ -487,6 +550,7 @@ async def _admitted(
             await session_gateway(session, record.org_id),
             spec,
             ProjectConfig.model_validate(project.config or {}),
+            project=granted_to,
             chosen=name,
         )
     except ApiError as refusal:
@@ -519,7 +583,8 @@ async def cheaper_model(
     organisation = await session.get(Organization, record.org_id)
     if organisation is None:
         return None
-    candidates = {c.name: c for c in await _candidates(session, organisation)}
+    granted_to = await grants_context(session, record, project)
+    candidates = {c.name: c for c in await _candidates(session, organisation, granted_to)}
     name = _tier_model("cheap", org_settings(organisation)["tiers"])
     cheap, current = candidates.get(name), candidates.get(record.model)
     if name == record.model or cheap is None or current is None or not _costs_less(cheap, current):
@@ -546,7 +611,10 @@ async def choose(
     project, spec, levels = await _levels(session, record)
     if organisation is None or project is None or spec is None:
         raise not_choosable(name or "default", "the discussion has no project")
-    listed = set() if name is None else {c.name for c in await _candidates(session, organisation)}
+    listed: set[str] = set()
+    if name is not None:
+        granted_to = await grants_context(session, record, project)
+        listed = {c.name for c in await _candidates(session, organisation, granted_to)}
     model = await _admitted(session, record, project, spec, levels, listed, name, site="conversation.choose")
     before = record.model
     record.model_choice = name

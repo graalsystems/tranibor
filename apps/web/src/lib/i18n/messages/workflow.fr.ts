@@ -97,6 +97,7 @@ export const workflow: Record<keyof typeof english, string> = {
   "workflow.board.restricted": "Restreint", // lang: fr-ok
   "workflow.board.attempt": "{role} · tentative {attempt}", // lang: fr-ok
   "workflow.board.blockedBy": "Bloqué par {keys}", // lang: fr-ok
+  "workflow.board.blockerElsewhere": "Un ticket du projet {project}", // lang: fr-ok
   "workflow.board.startsWhenUnblocked": "Il démarre quand ils seront clos.", // lang: fr-ok
   "workflow.board.resumesWhenUnblocked": "Il reprend quand ils seront clos.", // lang: fr-ok
   "workflow.board.readyToStart": "Prêt à démarrer", // lang: fr-ok
@@ -548,6 +549,15 @@ export const workflow: Record<keyof typeof english, string> = {
     "Certaines demandes de fusion sont fusionnées, d'autres pas encore. Ce qui est fusionné le reste ; le reste doit encore être fusionné ou fermé.", // lang: fr-ok
   "workflow.action.refused": "refusé", // lang: fr-ok
   "workflow.action.approve": "Approuver", // lang: fr-ok
+  "workflow.action.approveForLater": "Approuver, envoyer à cette date", // lang: fr-ok
+  "workflow.action.sendAt": "Envoyer le (facultatif)", // lang: fr-ok
+  "workflow.action.sendAtHelp": "À votre heure ({zone}). Sans date, l'envoi part dès l'approbation.", // lang: fr-ok
+  "workflow.action.askedFor": "à envoyer le {date}", // lang: fr-ok
+  "workflow.action.leavesOn": "Approuvée. L'envoi part le {date}.", // lang: fr-ok
+  "workflow.action.leavesNote": "Rien n'est encore envoyé. D'ici là, un approbateur peut l'arrêter, et arrêter le ticket l'arrête aussi.", // lang: fr-ok
+  "workflow.action.leavesSoon": "La date est venue : l'envoi part dans la minute, ou à la reprise du ticket en pause.", // lang: fr-ok
+  "workflow.action.reasonToStop": "Raison de ne pas l'envoyer", // lang: fr-ok
+  "workflow.action.doNotSend": "Ne pas envoyer", // lang: fr-ok
   "workflow.action.reasonToReject": "Motif du refus", // lang: fr-ok
   "workflow.action.reject": "Refuser", // lang: fr-ok
   "workflow.action.stepUp":

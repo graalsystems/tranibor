@@ -69,6 +69,11 @@ export function sayTitle(
   return own ?? sayPhrase(t, preview.title_phrase, preview.title);
 }
 
+/** A text its source wrote in several languages (S63-186), in the person's; a region falls back to its language. */
+export function sayOwn(locale: string, english: string, translated: Record<string, string> | null | undefined): string {
+  return translated?.[locale] ?? translated?.[locale.split("-")[0] ?? ""] ?? english;
+}
+
 /**
  * The English mark the server appends to the summary of a proposal drafted after a restricted read, kept
  * there for the journal and an approver (`conversation_web.MARKED_SUMMARY`); a summary phrase carries

@@ -54,6 +54,7 @@ set it.
 - One person's gesture, one confirmation: the card shows what the server says it would do, the click applies
   it, and the card says `executed` only when it ran.
 - ada's preview keys (`next`, `preview`) show as card lines "Would change: ...". Accepted; they are text.
+  Amended below: a source may make its own card.
 - Nothing changes for a connector without the declaration: no dry-run, the call is as before.
 - **Outside Ask.** Runs' governed writes (`effects._platform_arguments`) hit the same silent no-op, but forcing
   `true` there would claim a person approved an `allowed`, autonomous call. Out of scope; filed as finding
@@ -61,3 +62,19 @@ set it.
 - Two optional follow-ups, each a contract change: a `confirm_argument` in `plugin-server.schema.json`, and a
   badge on the Ask administration page.
 - Not proven live against the real ada server.
+
+## Amended 2026-12-29 (S63-186): the source may make the card
+
+Shown field by field, a preview read as a dump: the arguments, then the same values again under the server's own
+names, in English, each prefixed "Would change:", even for a creation. The platform cannot word a trade it does
+not know, and the server can. The preview's structured answer may therefore hold a `card`
+(`services/source_card.py`): a `title`, `lines` (`label`, `value`) and `groups` (`title`, `items`), where a text is a
+string or an object of language to text and `en` is needed. The console then shows that card in the person's
+language, and the operation and its arguments folded under *Details*.
+
+- **What stays the platform's**: where the write goes, that it cannot be undone or reaches outside, and the
+  arguments as they are sent. A card consents to nothing, and the confirmation still never reads it.
+- **Whole or not at all.** A card past the bounds, or of another shape, is not shown cut: the preview is shown
+  field by field, as for a server that makes no card.
+- **What it rests on.** The words are the server's, as its preview's already were (decision 3): the administrator
+  who declares `confirm_argument` takes its word for both. The arguments one click away let the person check.

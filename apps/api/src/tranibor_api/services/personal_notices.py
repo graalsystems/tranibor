@@ -61,6 +61,7 @@ from ..db.models import (
     User,
     WorkItem,
 )
+from ..db.models.gateway import ModelRequestRow
 from ..db.models.notices import MOOT, QUEUED, SENT, UNDELIVERED
 from ..db.session import in_platform_scope, release_connection, session_scope
 from ..extensions import declared_notice_kind
@@ -82,6 +83,9 @@ HUMAN_STEP_REMINDER: Final = "human_step_reminder"
 #: An artifact shared with the person (S95-06, ADR 0295 §11): its reference is the artifact's id, so the
 #: same artifact shared with them again tells them once.
 ARTIFACT_SHARED: Final = "artifact_shared"
+#: What someone shared has a new owner, this person, because the former one left the organisation (ADR 0295
+#: §7, amended). Its reference is the artifact's id and who left.
+ARTIFACT_HANDED_OVER: Final = "artifact_handed_over"
 #: A start asked while a work item was blocked will not happen by itself: one of its blockers ended without
 #: being done (S96-03, ADR 0308 §2). Its reference is the waiting work item's id and the blocker's.
 DEPENDENCY_ABANDONED: Final = "dependency_abandoned"
@@ -127,11 +131,24 @@ AGENT_PROMOTION_ASKED: Final = "agent_promotion_asked"
 AGENT_PROMOTION_ACCEPTED: Final = "agent_promotion_accepted"
 AGENT_PROMOTION_REFUSED: Final = "agent_promotion_refused"
 PROMOTION_KINDS: Final = (AGENT_PROMOTION_ASKED, AGENT_PROMOTION_ACCEPTED, AGENT_PROMOTION_REFUSED)
+#: The person's account at a source that renews no token ends soon (S100-23, ADR 0388). Its reference is the
+#: account's id and the instant it ends, so each connection tells once.
+ACCOUNT_ENDING: Final = "account_ending"
+#: Two notices to whoever administers the platform (ADR 0100, amended). A directory withdrew an organisation's
+#: last administrator: its reference is the membership that ended. A sign-in no longer gives them the role,
+#: which was kept: its reference is the membership and the month, so a lasting doubt is told again.
+NO_ADMINISTRATOR_LEFT: Final = "no_administrator_left"
+LAST_ADMINISTRATOR_KEPT: Final = "last_administrator_kept"
+#: A member asked for a model in a project, told to the organisation's administrators; and their request was
+#: approved or refused, told to them (S106-42, ADR 0384). The reference of both is the request's id.
+MODEL_REQUESTED: Final = "model_requested"
+MODEL_REQUEST_DECIDED: Final = "model_request_decided"
 SEVERAL: Final = "several"
 KINDS: Final = (
     HUMAN_STEP,
     HUMAN_STEP_REMINDER,
     ARTIFACT_SHARED,
+    ARTIFACT_HANDED_OVER,
     DEPENDENCY_ABANDONED,
     ARTIFACT_VERSION_READY,
     *AUTOMATION_KINDS,
@@ -139,12 +156,18 @@ KINDS: Final = (
     RUN_STALE,
     WORK_STOPPED,
     *PROMOTION_KINDS,
+    ACCOUNT_ENDING,
+    NO_ADMINISTRATOR_LEFT,
+    LAST_ADMINISTRATOR_KEPT,
+    MODEL_REQUESTED,
+    MODEL_REQUEST_DECIDED,
 )
 
 TITLES: Final = {
     HUMAN_STEP: "A step is waiting for you",
     HUMAN_STEP_REMINDER: "A step is still waiting for you",
     ARTIFACT_SHARED: "An artifact was shared with you",
+    ARTIFACT_HANDED_OVER: "An artifact is now yours",
     DEPENDENCY_ABANDONED: "A work item will not start by itself",
     ARTIFACT_VERSION_READY: "A new version is ready to publish",
     AUTOMATION_FAILED: "A run of your automation failed",
@@ -160,6 +183,11 @@ TITLES: Final = {
     AGENT_PROMOTION_ASKED: "An agent's promotion waits for your decision",
     AGENT_PROMOTION_ACCEPTED: "Your agent's promotion was accepted",
     AGENT_PROMOTION_REFUSED: "Your agent's promotion was refused",
+    ACCOUNT_ENDING: "One of your connected accounts ends soon",
+    NO_ADMINISTRATOR_LEFT: "An organisation has no administrator left",
+    LAST_ADMINISTRATOR_KEPT: "The last administrator of an organisation is in doubt",
+    MODEL_REQUESTED: "A model was asked for",
+    MODEL_REQUEST_DECIDED: "Your request for a model was decided",
     SEVERAL: "Several things are waiting for you",
 }
 #: The line of an `artifact_shared` notice: the same for every artifact, since nothing of it is said.
@@ -217,6 +245,32 @@ def payload_of(
     }
 
 
+def no_administrator_left_of(*, slug: str, url: str) -> dict[str, Any]:
+    """The words of a `no_administrator_left` notice: the organisation, and what to do. Nobody is named."""
+    return {
+        "kind": NO_ADMINISTRATOR_LEFT,
+        "title": TITLES[NO_ADMINISTRATOR_LEFT],
+        "line": f"{slug}: name another one.",
+        "url": url,
+        "refs": {},
+        "words": {"key": "no_administrator_left", "params": {"organisation": slug}},
+    }
+
+
+def last_administrator_kept_of(*, slug: str, url: str, membership_id: str) -> dict[str, Any]:
+    """The words of a `last_administrator_kept` notice: the organisation, what happened, what to do. Nobody is
+    named."""
+    return {
+        "kind": LAST_ADMINISTRATOR_KEPT,
+        "title": TITLES[LAST_ADMINISTRATOR_KEPT],
+        "line": f"{slug}: the identity provider no longer gives them the role, which was kept. "
+        "Have their group restored, or name another administrator.",
+        "url": url,
+        "refs": {"membership_id": membership_id},
+        "words": {"key": "last_administrator_kept", "params": {"organisation": slug}},
+    }
+
+
 def shared_artifact_of(*, artifact_id: str, url: str) -> dict[str, Any]:
     """The words of an `artifact_shared` notice (ADR 0295 §11): the closed title, a fixed line and a link.
 
@@ -229,6 +283,22 @@ def shared_artifact_of(*, artifact_id: str, url: str) -> dict[str, Any]:
         "line": ARTIFACT_SHARED_LINE,
         "url": url,
         "refs": {"artifact_id": artifact_id},
+    }
+
+
+def handed_over_of(*, artifact_id: str, url: str, title: str, restricted: bool) -> dict[str, Any]:
+    """The words of an `artifact_handed_over` notice: the closed title, a line that names the artifact by
+    the title its readers are shown and says why it is theirs, and a link. It takes no content and nobody's
+    name; for a restricted version the line is withheld, as a marked work item's is (ADR 0114 §6)."""
+    line = f"{title}: the person who shared it left the organisation, so you hold it now."
+    words = {"words": {"key": "handed_over", "params": {"title": title}}}
+    return {
+        "kind": ARTIFACT_HANDED_OVER,
+        "title": TITLES[ARTIFACT_HANDED_OVER],
+        "line": WITHHELD if restricted else line,
+        "url": url,
+        "refs": {"artifact_id": artifact_id},
+        **({} if restricted else words),
     }
 
 
@@ -336,6 +406,52 @@ def stopped_work_of(*, url: str, tracker_key: str, work_item_id: str, marked: bo
     words = {} if marked else {"words": {"key": "work_stopped", "params": {"item": tracker_key}}}
     title = TITLES[WORK_STOPPED]
     return {"kind": WORK_STOPPED, "title": title, "line": line, "url": url, "refs": refs, **words}
+
+
+def model_requested_of(*, url: str, project_slug: str, request_id: str) -> dict[str, Any]:
+    """The words of a `model_requested` notice (S106-42): the closed title, the project and a link. It takes
+    no content: not the reason, not who asks. `refs` holds the request, which the delivery reads to ask
+    whether it still waits."""
+    return {
+        "kind": MODEL_REQUESTED,
+        "title": TITLES[MODEL_REQUESTED],
+        "line": f"{project_slug}: a request for a model waits for your decision.",
+        "url": url,
+        "refs": {"model_request_id": request_id},
+        "words": {"key": "model_requested", "params": {"project": project_slug}},
+    }
+
+
+def model_request_decided_of(
+    *, url: str, project_slug: str, model_name: str, approved: bool
+) -> dict[str, Any]:
+    """The words of a `model_request_decided` notice (S106-42): the closed title, the project, the model and
+    what was decided. The administrator's reason has no parameter: it is read in the console."""
+    said = "approved" if approved else "refused"
+    return {
+        "kind": MODEL_REQUEST_DECIDED,
+        "title": TITLES[MODEL_REQUEST_DECIDED],
+        "line": f"{project_slug} · {model_name}: {said}.",
+        "url": url,
+        "refs": {},
+        "words": {"key": f"model_request_{said}", "params": {"project": project_slug, "model": model_name}},
+    }
+
+
+def account_ending_of(*, url: str, connector: str, account_id: str, ends: datetime) -> dict[str, Any]:
+    """The words of an `account_ending` notice (S100-23): the closed title, the connector's name, the day the
+    connection ends (UTC) and a link to the page that connects it again. The person's name at the source has
+    no parameter here. `refs` holds what the delivery reads to ask whether that connection is still the one
+    they have."""
+    day = f"{ends:%Y-%m-%d}"
+    return {
+        "kind": ACCOUNT_ENDING,
+        "title": TITLES[ACCOUNT_ENDING],
+        "line": f"{connector}: connect it again before {day} to keep using it.",
+        "words": {"key": "account_ending", "params": {"connector": connector, "day": day}},
+        "url": url,
+        "refs": {"account_id": account_id, "ends": int(ends.timestamp())},
+    }
 
 
 def several_of(count: int, url: str) -> dict[str, Any]:
@@ -742,11 +858,9 @@ async def carried_by_a_connector(session: AsyncSession, org_id: str, user: User)
 async def _still_waits(session: AsyncSession, notice: PersonalNotice, user: User) -> bool:
     """Whether the thing the notice tells of still waits for the person, by the rule of the route that
     decides it (`own_requests`): the request is undecided and they may still answer it, as the person it
-    names or as a member of its group. When it does and the
-    work item has been marked since the notice was queued (ADR 0114 §6), the line is withheld now: the mark is
-    read at delivery, not only at queue time."""
+    names or as a member of its group (`_request_waits`)."""
     refs = notice.payload.get("refs") or {}
-    if notice.kind == ARTIFACT_SHARED:
+    if notice.kind in (ARTIFACT_SHARED, ARTIFACT_HANDED_OVER):
         return await _still_reads(session, notice, user, str(refs.get("artifact_id") or ""))
     if notice.kind == ARTIFACT_VERSION_READY:
         return await _still_behind(session, notice, user, refs)
@@ -755,15 +869,36 @@ async def _still_waits(session: AsyncSession, notice: PersonalNotice, user: User
         return stopped is not None and died(stopped.failure)  # restarted meanwhile: nothing to say
     if notice.kind in (BATCH_PROPOSED, BATCH_EXPIRING):
         return await _batch_waits(session, str(refs.get("batch_id") or ""), user)
+    if notice.kind == NO_ADMINISTRATOR_LEFT:
+        from .memberships import people_who_administer
+
+        return not await people_who_administer(session, notice.org_id)  # one was named meanwhile
+    if notice.kind == LAST_ADMINISTRATOR_KEPT:
+        from .memberships import people_who_administer
+
+        kept = await session.get(Membership, str(refs.get("membership_id") or ""))
+        return kept is not None and await people_who_administer(session, notice.org_id) == {kept.user_id}
     if notice.kind == AUTOMATION_AGREEMENT_ENDING:
         return await _agreement_still_ends(session, str(refs.get("delegation_id") or ""), user)
     if notice.kind in PROMOTION_KINDS:
         from .agent_promotions import still_told
 
         return await still_told(session, notice.kind, str(refs.get("promotion_id") or ""), user)
+    if notice.kind == MODEL_REQUESTED:
+        asked = await session.get(ModelRequestRow, str(refs.get("model_request_id") or ""))
+        return asked is not None and asked.status == "pending"
+    if notice.kind == ACCOUNT_ENDING:
+        from .account_reminders import still_ends
+
+        return await still_ends(session, str(refs.get("account_id") or ""), refs.get("ends"))
     request_id = refs.get("request_id")
-    if not request_id:
-        return True
+    return await _request_waits(session, notice, user, str(request_id)) if request_id else True
+
+
+async def _request_waits(session: AsyncSession, notice: PersonalNotice, user: User, request_id: str) -> bool:
+    """Whether the person may still answer this undecided request. When they may and the work item has been
+    marked since the notice was queued (ADR 0114 §6), the line is withheld now: the mark is read at delivery,
+    not only at queue time."""
     row = await session.get(HumanRequest, request_id)
     if row is None or row.decided_at is not None:
         return False

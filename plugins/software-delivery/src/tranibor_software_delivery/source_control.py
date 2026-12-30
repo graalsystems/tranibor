@@ -23,7 +23,13 @@ from tranibor_adapters import build, fakes_enabled, resolved_configuration
 from tranibor_adapters.errors import HeadMovedError, MergeConflictError, UpstreamError
 from tranibor_api.db.models import ChangeRequest, Run
 from tranibor_api.db.session import limit_to_organisations
-from tranibor_api.services.change_requests import change_set, pushed_branches, record_ended, record_opened
+from tranibor_api.services.change_requests import (
+    change_set,
+    pushed_branches,
+    record_ended,
+    record_merged,
+    record_opened,
+)
 from tranibor_api.services.github_app import pin_for_runtime
 from tranibor_contracts import StageResult
 from tranibor_core import matches_any
@@ -381,7 +387,29 @@ async def enqueue_merge(payload: dict[str, Any]) -> dict[str, Any]:
                 non_retryable=True,
             ) from moved
         await _conflict_settled(session, item)
+        await _record_landed(session, bundle, item, found, scm, ref, sha)
         return {"enqueued": True, "pr_url": item.pr_url, "sha": sha}
+
+
+async def _record_landed(
+    session: AsyncSession, bundle: Any, item: Any, found: Target, scm: Any, ref: PrRef, sha: str
+) -> None:
+    """Keep that the one pull request of the work item merged, when the forge says it landed (ADR 0390 §3):
+    the work items beside it read it. One a merge queue still holds is recorded by its webhook. The merge is
+    made: failing to read it back never fails the step."""
+    row = next((row for row in await change_set(session, item.id) if row.repository == found.name), None)
+    if row is None or (row.state == "merged" and row.merged_sha == sha):
+        return
+    try:
+        landed = (await scm.get_pr(ref)).merged
+    except Exception as error:
+        log.warning(
+            "merge_not_read_back", project=bundle.slug, work_item=item.tracker_key, error=str(error)[:300]
+        )
+        return
+    if landed:
+        await record_merged(session, row, merged_sha=sha)
+        await session.commit()
 
 
 def _conflict_text(item: Any, conflict: MergeConflictError, sha: str) -> str:
@@ -522,7 +550,7 @@ async def _merge_change_set(
                 "detail": f"{waiting}. Merged: {_listed([done for done, _ in merged])}. Not merged yet: "
                 f"{_listed(rows[index:])}",
             }
-        row.state, row.merged_sha = "merged", sha
+        await record_merged(session, row, merged_sha=sha)
         # Committed as soon as it landed (ADR 0008): a retry skips it, whatever fails after.
         await session.commit()
         await limit_to_organisations(session, "*")  # the commit ended the transaction's scope

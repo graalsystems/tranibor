@@ -1015,6 +1015,7 @@ export const fr: Messages = {
   "ask.phrase.title.create_project": "Créer le projet {name}", // lang: fr-ok
   "ask.phrase.title.copy_workflow": "Copier le workflow {workflow} dans {project}", // lang: fr-ok
   "ask.phrase.label.would_change": "Changerait : {field}", // lang: fr-ok
+  "ask.phrase.label.operation": "Action", // lang: fr-ok
   "ask.phrase.title.item_action.pause": "Mettre {ticket} en pause", // lang: fr-ok
   "ask.phrase.title.item_action.resume": "Reprendre {ticket}", // lang: fr-ok
   "ask.phrase.title.item_action.rerun_stage": "Relancer une étape sur {ticket}", // lang: fr-ok

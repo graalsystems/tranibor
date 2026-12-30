@@ -1018,7 +1018,17 @@ export type ConnectorDiscovery = {
   unchanged?: number;
 };
 
+/** a profile a remote MCP connector is said to implement (ADR 0387) */
+export type ConnectorProfile = {
+  /** `<plugin>/<name>@<version>` */
+  profile: string;
+  /** why it is not implemented; empty when it is */
+  problems: Array<string>;
+};
+
 export type OrgConnector = {
+  /** the profiles this remote `mcp` connector is said to implement, each proven or not (ADR 0387); a plugin's server says its own in `server` */
+  profiles?: Array<ConnectorProfile>;
   name: string;
   kind: string;
   type: string;
@@ -1883,6 +1893,8 @@ export type OrgConnectorCreate = {
 
 /** Absent fields are unchanged; `secret_refs` and `secret_values` merge into the connector's. */
 export type OrgConnectorUpdate = {
+  /** the profiles this remote `mcp` server implements, replacing the list (ADR 0387); the organisation's administrator only. A profile newly named is a 422 with every reason unless the tools the last discovery listed keep it */
+  implements?: Array<string> | null;
   config?: {
     [key: string]: unknown;
   } | null;
@@ -2029,6 +2041,8 @@ export type ActionDecision = {
   arguments?: {
     [key: string]: unknown;
   } | null;
+  /** Approve now what leaves at this date (ADR 0398), at most 90 days ahead. Only with `approve`; refused 422 on a run's tool call, whose run waits for the answer. Null: it leaves as soon as it is approved. Under a rule of several approvals the latest date asked is the one kept. 409 `account_not_connected` when an account it calls as the approver ends before that date. */
+  send_at?: string | null;
 };
 
 /** An effect under its key (`<action>:<n>`) — recorded before it is attempted, confirmed after. */
@@ -2075,6 +2089,8 @@ export type Action = {
     decision?: "approve" | "reject";
     reason?: string | null;
     at?: string;
+    /** present only when this approval asked for a date (ADR 0398) */
+    send_at?: string;
     /** how old their authentication was, in seconds, when they decided */
     auth_age_seconds?: number | null;
     /** present, and true, only when a personal installation's one person decided alone what the rule asked of other people (ADR 0242 §3); absent otherwise */
@@ -2095,6 +2111,8 @@ export type Action = {
   project_slug?: string | null;
   created_at?: string | null;
   finished_at?: string | null;
+  /** The date the action leaves at, chosen when it was approved (ADR 0398). While it is `approved` with this date it has not left: it waits for the date, or for its work item to resume, and an approver may still reject it. Null: it leaves as soon as it is approved */
+  send_at?: string | null;
   /** Proposed by a demonstration history import (ADR 0216, point 14): deciding it records the decision and plays nothing; its effects, when it is `succeeded`, were never played. */
   imported?: boolean;
   /** While the action waits for a decision: the connectors it calls as whoever releases it, because their servers answer a person only (ADR 0385). Approving without a connected account there is a 409 `account_not_connected` with `connect_url`. */
@@ -3995,6 +4013,22 @@ export type AgentPromotionRequest = {
 
 export type AgentPromotionRequestList = {
   items: Array<AgentPromotionRequest>;
+};
+
+export type AgentRead = {
+  at: string;
+  /** the reader's address; empty when their account is gone */
+  reader?: string | null;
+  /** what was read: definition, version, source_file, access, export, evaluations, capability_requests, feedback_candidates or permission_trial */
+  read: string;
+  version?: number | null;
+  path?: string | null;
+};
+
+export type AgentReadList = {
+  items: Array<AgentRead>;
+  /** older reads exist; the organisation's audit log holds them */
+  more?: boolean;
 };
 
 export type AgentDraftRequest = {
@@ -7583,7 +7617,7 @@ export type WorkItemCreate = {
   budget_usd?: number | null;
   /** Who holds the work item at birth (ADR 0247 §7): `me`, the creator, `accepted` from their own person session and only `offered` from a token; a member's e-mail, `offered` to them; nothing, nobody (the default in a shared project). An address that names nobody who may hold the item is 422 `cannot_hold`, and nothing is created. */
   responsible?: string | null;
-  /** The work items it waits for (ADR 0308 §1): keys or ids of work items of the same project. A reference that names no work item of the project (an unknown one, another project's) is 422, and nothing is created. */
+  /** The work items it waits for (ADR 0308 §1): keys or ids of work items of the same project, or of another project of the organisation the caller can read (ADR 0390 §2), but for a confidential project's and a personal space's, waited for only within them. Any other reference is 422, a work item the caller may not read answering as an unknown one, and so is a key that several other projects hold (name it by id); nothing is created. */
   blocked_by?: Array<string>;
   /** With `start: true`, start it even though one of `blocked_by` is still open (ADR 0308 §2), audited `workitem.force`. Without it such a work item is filed held (201), its start remembered (`start_when_unblocked`), and it starts once they are done. */
   force?: boolean;
@@ -7595,7 +7629,7 @@ export type WorkItemUpdate = {
   fields?: {
     [key: string]: unknown;
   };
-  /** Replaces the work items it waits for (ADR 0308 §1), by key or id; `[]` clears them. A reference that names no work item of the project, the work item itself, or one that already waits for it (directly or through others: a cycle) is 422, and nothing changes. Audited in `workitem.blocked_by`. */
+  /** Replaces the work items it waits for (ADR 0308 §1), by key or id; `[]` clears them. They are of the same project, or of another one of the organisation the caller can read (ADR 0390 §2), but for a confidential project's and a personal space's, waited for only within them; one it waits for already may be kept by anyone who changes the list. Any other reference, the work item itself, or one that already waits for it (directly or through others, whatever their project: a cycle) is 422, and nothing changes. Audited in `workitem.blocked_by`. */
   blocked_by?: Array<string>;
   /** The size the platform judges the work item by from its next step on: the diff bound of `diff_size_max` and the stage budgets (ADR 0337). The same size writes nothing; a change is audited in `workitem.size` with `before` and `after`. */
   size?: "S" | "M" | "L" | "XL";
@@ -7916,6 +7950,20 @@ export type ActionPreview = {
   recipe?: RecipeView | null;
   /** The make proposal this one replaced, still undecided when this one was proposed (S63-153). */
   replaces?: ReplacedProposal | null;
+  /** What a write does to a list, as its source tells it on its card (S63-186); absent otherwise. */
+  groups?: Array<ActionGroup>;
+  /** Beside a source's own card: the operation and the arguments it is sent with (S63-186); absent otherwise. */
+  details?: Array<ActionLine>;
+};
+
+/** Things a write does the same to, under what it does to them (S63-186). */
+export type ActionGroup = {
+  title: string;
+  /** `title` by language, as the source gave it. */
+  title_i18n?: {
+    [key: string]: string;
+  };
+  items: Array<string>;
 };
 
 /** What a proposed make would do (S63-153): two proposals of the same make may share their title and their question, and differ here. */
@@ -7973,6 +8021,14 @@ export type ActionLine = {
   };
   /** The value as a phrase when the server wrote it; null when it is the person's or the model's own words (S63-95). */
   value_phrase?: Phrase | null;
+  /** `label` by language, on a card its source made (S63-186); the console picks the person's language, else `label`. */
+  label_i18n?: {
+    [key: string]: string;
+  };
+  /** `value` by language, on a card its source made (S63-186); the console picks the person's language, else `value`. */
+  value_i18n?: {
+    [key: string]: string;
+  };
 };
 
 export type ActionForm = {
@@ -9048,7 +9104,7 @@ export type WorkItem = {
   redacted?: boolean;
   created_at?: string;
   closed_at?: string | null;
-  /** The work items it waits for (ADR 0308 §1), in the project's order (by the key's number), each with its key, title and whether it is closed. Empty when it waits for none. */
+  /** The work items it waits for (ADR 0308 §1), in the project's order (by the key's number), then those of other projects, each with its key, its project, its title and whether it is closed. Empty when it waits for none. */
   blocked_by?: Array<WorkItemBlocker>;
   /** True while one of `blocked_by` is still open (not closed). */
   blocked?: boolean;
@@ -9073,7 +9129,9 @@ export type WorkItemPause = {
 export type WorkItemBlocker = {
   id: string;
   tracker_key: string;
-  /** Its title; the neutral title for a marked work item whose title an agent wrote, as a redacted list entry shows it (ADR 0114). */
+  /** The project it is in: the waiting work item's, or another of the organisation (ADR 0390 §2). */
+  project_slug: string;
+  /** Its title; the neutral title for a marked work item whose title an agent wrote, as a redacted list entry shows it (ADR 0114), and for every work item of another project: the readers of the one that waits may not be its readers. */
   title: string;
   /** Closed (`closed_at` is set), however it ended: done, declined or abandoned. */
   closed: boolean;
@@ -13402,6 +13460,7 @@ export interface Operations {
   listAgentMetrics: { method: "GET"; path: "/orgs/{org}/agent-metrics"; body: never; response: AgentMetricsSummaryPage };
   listAgentNotifications: { method: "GET"; path: "/orgs/{org}/agent-notifications"; body: never; response: AgentNotificationList };
   listAgentPromotionRequests: { method: "GET"; path: "/orgs/{org}/agent-promotion-requests"; body: never; response: AgentPromotionRequestList };
+  listAgentReads: { method: "GET"; path: "/orgs/{org}/agents/{slug}/reads"; body: never; response: AgentReadList };
   listAgentReleases: { method: "GET"; path: "/orgs/{org}/agents/{slug}/releases"; body: never; response: AgentReleasePage };
   listAgentRuns: { method: "GET"; path: "/orgs/{org}/agents/{slug}/runs"; body: never; response: AgentRunPage };
   listAgentSessionTools: { method: "GET"; path: "/internal/agent-sessions/{id}/tools"; body: never; response: AgentSessionTools };
