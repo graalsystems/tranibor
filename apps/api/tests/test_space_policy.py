@@ -30,23 +30,10 @@ from tranibor_api.config import get_settings
 from tranibor_api.schemas.spaces import DEFAULT_SPACE_HOSTS
 
 from .agent_scopes_kit import add_member, as_user
+from .kits.spaces import POLICY, space_of_member
 
 ORG = "/api/v1/orgs/northwind"
-POLICY = f"{ORG}/space-policy"
 MEMBER = "member@northwind.dev"
-
-
-async def _space_of(email: str) -> Any:
-    from tranibor_api.db.models import Organization, User
-    from tranibor_api.db.session import session_scope
-    from tranibor_api.services.spaces import space_of
-
-    async with session_scope(orgs="*") as session:
-        organisation = (await session.execute(select(Organization))).scalar_one()
-        user = (await session.execute(select(User).where(User.email == email))).scalar_one()
-        space = await space_of(session, organisation, user)
-        session.expunge(space)
-        return space
 
 
 async def _space_policy(space_id: str) -> Any:
@@ -116,7 +103,7 @@ async def test_only_the_administrator_accepts_query_reuse_in_spaces_and_it_is_au
     from tranibor_api.db.session import session_scope
 
     await add_member(client, MEMBER, "project_owner")
-    space = await _space_of(MEMBER)
+    space = await space_of_member(MEMBER)
     await as_user(client, MEMBER)
     refused = await client.put(POLICY, json={"search_query_reuse_allowed": True})
     assert refused.status_code == 403, refused.text
@@ -157,7 +144,7 @@ async def test_the_policy_is_derived_into_every_space_and_into_a_new_one(
 ) -> None:
     await add_member(client, MEMBER, "viewer")
     await add_member(client, "late@northwind.dev", "viewer")
-    space = await _space_of(MEMBER)
+    space = await space_of_member(MEMBER)
     before = await _space_policy(space.id)
     assert before.sandbox.network.allow_domains == list(DEFAULT_SPACE_HOSTS) and before.memory.enabled is True
 
@@ -177,7 +164,7 @@ async def test_the_policy_is_derived_into_every_space_and_into_a_new_one(
     assert derived.budgets == before.budgets and derived.sandbox.runtime == before.sandbox.runtime
 
     # A space created afterwards is born with it.
-    late = await _space_of("late@northwind.dev")
+    late = await space_of_member("late@northwind.dev")
     assert (await _space_policy(late.id)).sandbox.network.allow_domains == ["example.com"]
 
     # Setting the same policy again writes no new version.
@@ -238,7 +225,7 @@ async def test_a_member_outside_the_audience_may_not_spend_and_the_month_counts_
     from tranibor_core import utcnow
 
     await add_member(client, MEMBER, "viewer")
-    space = await _space_of(MEMBER)
+    space = await space_of_member(MEMBER)
     await as_user(client, admin)
     assert (
         await client.put(POLICY, json={"audience_groups": ["finance"], "month_cap_usd": 5})
@@ -290,7 +277,7 @@ async def test_a_connector_is_made_available_in_spaces_by_the_administrator_only
     assert refused.status_code == 403, refused.text
 
     # Nobody turns it on for one space's hidden project any more: the flag decides.
-    space = await _space_of(MEMBER)
+    space = await space_of_member(MEMBER)
     turned = await client.put(f"/api/v1/projects/{space.id}/org-connectors/feed/enablement")
     assert turned.status_code in {404, 409}, turned.text
 
