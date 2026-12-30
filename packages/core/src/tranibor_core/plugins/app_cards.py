@@ -130,11 +130,11 @@ def phrase(template: str, item: Item, outputs: Outputs) -> str:
 
 
 def day_said(value: str, language: str) -> str:
-    """A day as a person writes it in a message; as it is held in a language this module does not know."""
+    """A day as a person writes it in a message, in one of the two languages an app speaks."""
     day = date.fromisoformat(value)
-    if language == "en":
-        return f"{day.day} {month_name[day.month]} {day.year}"
-    return day.strftime("%d/%m/%Y") if language == "fr" else value
+    if language == "fr":
+        return day.strftime("%d/%m/%Y")
+    return f"{day.day} {month_name[day.month]} {day.year}"
 
 
 def letter(template: str, item: Item, outputs: Outputs, language: str) -> str:
