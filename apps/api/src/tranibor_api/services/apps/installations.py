@@ -72,6 +72,7 @@ from ...theme import contrast_ratio, load_defaults
 from .. import confidential, project_roles
 from ..agent_catalogue import named_agents
 from ..definitions import workflow_model
+from ..installation import bring_template_knowledge
 from ..memberships import after_membership_ended, after_role_changed
 from ..organisations import organisation_by_slug
 from ..plugin_files import AppFiles, app_at
@@ -361,6 +362,8 @@ async def install(
         else:
             project = await _given_project(session, organisation, body.project, template, app=body.slug)
             project.provision_state = {**(project.provision_state or {}), "inputs": values}
+            # The bases a customer removed from it took away, or that its template did not ship at its birth.
+            await bring_template_knowledge(session, project)
 
         installation = AppInstallation(
             org_id=organisation.id,

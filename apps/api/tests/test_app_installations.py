@@ -924,6 +924,11 @@ async def test_each_customer_has_its_own_base_and_it_goes_with_the_customer(desk
     assert removed.status_code == 204, removed.text
     assert list(await _bases()) == ["borealis-price-list"]
 
+    again = await _made(desk, "acme", project="acme")
+
+    assert again["project"]["slug"] == "acme"
+    assert sorted(await _bases()) == ["acme-price-list", "borealis-price-list"]
+
 
 async def test_a_step_is_given_what_the_template_declares_and_no_secret(desk: AsyncClient) -> None:
     from tranibor_api.db.models import Project

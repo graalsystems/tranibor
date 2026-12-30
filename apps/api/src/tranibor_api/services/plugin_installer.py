@@ -82,7 +82,7 @@ from .agents import digest, require_complete, version_errors
 from .apps import versions
 from .confidential import unnamed_to
 from .hosted_images import pin_hosted_runtime
-from .installation import install_skills_and_agents
+from .installation import bring_template_knowledge, install_skills_and_agents
 from .network import check_agent_network
 from .plugin_files import (
     _materialise,
@@ -952,9 +952,6 @@ async def _projects_receive_template_knowledge(
     already born of them: a project is born once, so without this an agent the upgrade brings refuses
     every run on a base its project never received. The same idempotent path as a birth (created,
     completed, reused, served or left alone with the reason, ADR 0008). Returns what was done, by project."""
-    from .template_knowledge import install_template_knowledge
-    from .templates import delivery, template_manifest
-
     projects = (
         await session.execute(
             select(Project)
@@ -968,12 +965,7 @@ async def _projects_receive_template_knowledge(
     ).scalars()
     done: dict[str, dict[str, list[str]]] = {}
     for project in projects:
-        template = str(project.template_ref)
-        delivered = delivery(*await template_manifest(session, template, org_id))
-        if delivered.knowledge:
-            outcome = await install_template_knowledge(
-                session, project, delivered.knowledge, delivered.inputs, f"template:{template}"
-            )
+        if outcome := await bring_template_knowledge(session, project):
             done[project.slug] = {k: v for k, v in outcome.items() if v}
     return done
 
