@@ -142,8 +142,8 @@ instance that holds real data, and never put the token in a file in the reposito
 
 A campaign of tests, not a fuzzer's pass. `apps/api/tests/test_app_customers_apart.py` (its data in
 `apps/api/tests/kits/app_customers.py`) runs with the suite. `tests/e2e/test_an_app_from_invitation_to_sent.py`
-is run by hand, as the suite does not collect `tests/e2e`: `uv run pytest` on that file with
-`TRANIBOR_TEST_DATABASE_URL` set.
+is a step of its own in the `python-postgres` job, as the suite does not collect `tests/e2e`; by hand, `uv run
+pytest` on that file with `TRANIBOR_TEST_DATABASE_URL` set.
 One organisation has two customers of one app; a second organisation has a third customer under the same
 name as the first. Each holds the same data, under its own marker, in every table that has a project.
 

@@ -601,6 +601,14 @@ jobs:
         run: uv run pytest apps/orchestrator/tests -n ${{ needs.changes.outputs.python-workers }} -q
         env:
           TRANIBOR_TEST_ORCH_ON_POSTGRES: "1"
+      - name: an app, from the invitation to the mail that left (S112-71)
+        # `tests/e2e` is out of the suites above (`norecursedirs`), so this file is named. It needs PostgreSQL
+        # and nothing else: the Temporal test server and the mail provider's stand-in run in process. None of
+        # its tests may skip. `shell: bash` is `-eo pipefail`: the pipe hides no red pytest.
+        shell: bash
+        run: |
+          uv run pytest tests/e2e/test_an_app_from_invitation_to_sent.py -m e2e -q -rs | tee pytest-app.out
+          ! grep -qi skipped pytest-app.out
 
   core-without-plugins:
     # ADR 0181 round D: the core runs with the first-party plugins' extensions uninstalled. The environment

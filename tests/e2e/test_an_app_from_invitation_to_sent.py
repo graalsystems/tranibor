@@ -11,22 +11,28 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import os
 import re
 import shutil
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
 import pytest
 import yaml
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select
-from tranibor_testkit.api import PG_URL, _app_url, _migrate, _prepare_postgres, without_postgres
 
 from .conftest import BridgedTemporal, login
 
-pytestmark = [pytest.mark.e2e, pytest.mark.asyncio, without_postgres]
+PG_URL = os.environ.get("TRANIBOR_TEST_DATABASE_URL", "")
+pytestmark = [
+    pytest.mark.e2e,
+    pytest.mark.asyncio,
+    pytest.mark.skipif(not PG_URL.startswith("postgresql"), reason="TRANIBOR_TEST_DATABASE_URL absent"),
+]
 
 ORG = "/api/v1/orgs/northwind"
 ADMIN, SECOND = "admin@northwind.dev", "second-admin@northwind.dev"
@@ -88,7 +94,17 @@ def _plugin(root: Path) -> None:
 
 
 @pytest.fixture
-async def bench(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[Bench]:
+def testkit() -> Iterator[Any]:
+    """The PostgreSQL helpers of the API's suite. Their module sets that suite's environment when it is
+    imported: not at collection, and not beyond this test."""
+    with mock.patch.dict(os.environ):
+        from tranibor_testkit import api
+
+        yield api
+
+
+@pytest.fixture
+async def bench(tmp_path: Path, testkit: Any, monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[Bench]:
     import tranibor_adapters
     from tranibor_adapters import AdapterSet
     from tranibor_adapters.fakes.mcp import FakeMcpServer
@@ -106,10 +122,10 @@ async def bench(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncIterato
 
     monkeypatch.setenv("TRANIBOR_PLUGIN_FILES_DIR", str(tmp_path / "plugin-files"))
     await db_session.dispose_engine()
-    await _prepare_postgres()
-    monkeypatch.setenv("TRANIBOR_DATABASE_URL", _app_url(PG_URL))
+    await testkit._prepare_postgres()
+    monkeypatch.setenv("TRANIBOR_DATABASE_URL", testkit._app_url(PG_URL))
     reset_settings_cache()
-    await _migrate()
+    await testkit._migrate()
     set_temporal(FakeTemporal())
     # One agent runtime and one gateway for every activity; the tracker stays the project's own.
     fakes, load_project = AdapterSet.fakes(), activities.load_project
@@ -148,7 +164,7 @@ async def bench(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncIterato
             use_plugin_supply(None)
             set_temporal(None)
             await db_session.dispose_engine()
-            await _prepare_postgres()  # an empty schema for whatever follows
+            await testkit._prepare_postgres()  # an empty schema for whatever follows
             reset_settings_cache()
 
 
