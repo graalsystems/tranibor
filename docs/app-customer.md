@@ -110,10 +110,12 @@ customer's to settle.*
 **Who reads what**
 
 - **The people of the app** read what their screens show for their role. Their **account** screen names who
-  of your organisation can read their data, and who else has, or had, access to the app.
+  of your organisation can read their data, who else has, or had, access to the app, and who asked for a copy
+  of their data, with the day.
 - **Your people with a role on the customer's project** read everything in it, in the console.
 - **Your organisation's administrators** can reach a customer's data without such a role, by three roads:
-  - **exporting it**. This is written in your organisation's journal, which the customer does not read;
+  - **exporting it**. The customer reads who asked, and when, on the account screen. Who then downloaded the
+    file is in your organisation's journal, which the customer does not read;
   - **giving themselves a role** on the project. Their name is on the account screen while they hold a role
     (administrators are named there in any case); the role given and taken back is in your journal;
   - **inviting an address** as a person of the app. The customer sees that name on the account screen, also

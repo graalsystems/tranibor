@@ -339,9 +339,9 @@ platform acts. Their press is the approval, once, for what they saw. For it to w
 3. show on the card what the message will hold.
 
 By any other way into that state (a retry, a timeout, an agent, a workflow somebody changed), the message
-waits for your approval in the console. `validate` refuses or warns of several drawings that would not work, but **says nothing when you forget the
-first rule**: the message then waits in the console and the customer believes it left. Do
-[the check before the first real message](app-customer.md#before-the-first-real-message).
+waits for your approval in the console, and the customer believes it left. `validate` refuses or warns of the
+drawings it can tell; **read its warnings**, then do
+[the check before the first real message](app-customer.md#before-the-first-real-message) for each customer.
 The `mailbox` connector of the example comes from the `mailbox` plugin, which must be installed first; a text
 message from the person's own phone is the effect `phone.message`
 ([how it behaves](plugins.md#apps)).
