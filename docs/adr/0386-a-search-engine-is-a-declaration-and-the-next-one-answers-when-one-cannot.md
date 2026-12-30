@@ -161,6 +161,13 @@ the readiness has no space to read, so it would have rebuilt the rule beside the
 diverge. **A setting per member**: a person would accept, for the organisation, what a third party does with
 questions that may quote the organisation's work.
 
-Not covered: a member is not told in their own space's summary (`MySpace.policy`) that the organisation
-accepted such an engine there; the step of a discussion still names the engine that answered. A storage
+6. **The person is told.** Their own space's summary carries `MySpace.policy.search_may_reuse_queries`, true
+   when the setting is on and the ceiling opens web search and accepts reuse too, so false while the setting
+   has no effect. The overview of their space then says, in one sentence, that web searches made from it may
+   go to a search engine that may reuse them, and that their organisation's administrator decided it. Nothing
+   is shown otherwise. The step of a discussion still names the engine that answered.
+
+Not covered: the sentence says that such an engine may be asked, not that one is declared, and a person is
+not notified when the setting changes: they read it the next time they open their space. On a personal
+installation, an owner who accepted reuse in their own space's policy is not told by this sentence. A storage
 column was needed (`org_space_policies.search_query_reuse_allowed`, false for every row).

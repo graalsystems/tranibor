@@ -436,7 +436,9 @@ reuses queries, or does not say whether it does: a space runs the default policy
 and which nobody edits, so this is where the organisation accepts it for its members' spaces, discussions with
 an assistant included. It is read when a search is judged, never copied into a space's policy, and it is
 never wider than the ceiling: without the ceiling's `allow_query_reuse` it changes nothing. A team project is
-not read through it: its own policy decides.
+not read through it: its own policy decides. The member is told: `GET /orgs/{org}/me/space` answers
+`policy.search_may_reuse_queries`, true when the setting is on and the ceiling accepts reuse too, and the
+overview of their space then says so in one sentence.
 
 What the administrator sees of the spaces is counts and totals, never content, and no one else's spend by name
 (ADR 0348 point 7, ADR 0344 §9). `GET /orgs/{org}/spaces` (administrator only, `403` otherwise) lists one row

@@ -140,6 +140,10 @@ class MySpacePolicy(Dto):
     memory_enabled: bool
     personal_runner_allowed: bool
     lent_subscription_allowed: bool
+    #: Whether a web search made from the space may go to an engine that may reuse it: the organisation's
+    #: space policy accepts it and its ceiling does too (ADR 0386). What the person is told, never the
+    #: setting itself.
+    search_may_reuse_queries: bool
     run_retention_days: int = Field(ge=1)
     discussion_retention_days: int | None = Field(default=None, ge=1)
 

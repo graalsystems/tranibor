@@ -22104,7 +22104,7 @@ components:
     MySpacePolicy:
       type: object
       description: "What the organisation's space policy (`SpacePolicy`) means for the caller's own space (ADR 0348 §6)."
-      required: [may_spend, month_cap_usd, run_cap_usd, network, memory_enabled, personal_runner_allowed, lent_subscription_allowed, run_retention_days, discussion_retention_days]
+      required: [may_spend, month_cap_usd, run_cap_usd, network, memory_enabled, personal_runner_allowed, lent_subscription_allowed, search_may_reuse_queries, run_retention_days, discussion_retention_days]
       properties:
         may_spend: { type: boolean, description: "whether the caller is in the policy's `audience_groups`: false, nothing that costs starts in their space" }
         month_cap_usd: { type: [number, "null"], minimum: 0, description: "the monthly cap per person; null for none" }
@@ -22113,6 +22113,7 @@ components:
         memory_enabled: { type: boolean }
         personal_runner_allowed: { type: boolean }
         lent_subscription_allowed: { type: boolean }
+        search_may_reuse_queries: { type: boolean, description: "whether a web search made from the space, a discussion with an assistant included, may go to a search engine that reuses queries or does not say whether it does (ADR 0386): true when the organisation's `SpacePolicy.search_query_reuse_allowed` is on and its policy ceiling accepts query reuse too, so that the person is told; false when the setting is off or has no effect. It does not say that such an engine is declared." }
         run_retention_days: { type: integer, minimum: 1, description: "how long an ended run of the space is kept" }
         discussion_retention_days: { type: [integer, "null"], minimum: 1, description: "how long a discussion is kept; null: the installation's" }
     MySpace:

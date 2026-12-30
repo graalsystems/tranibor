@@ -7,8 +7,12 @@ A space runs the default policy, which refuses query reuse and which nobody edit
 - a ceiling that does not accept reuse keeps the engine out whatever the setting says;
 - a team project is not read through the setting: its own policy decides, on or off.
 
+- the member reads it in their own space's summary (`MySpace.policy.search_may_reuse_queries`) when the
+  setting is on and the ceiling accepts reuse too, and only then; another organisation's setting says nothing
+  of theirs.
+
 That only an administrator sets it and that it is audited is in `test_space_policy`; what the readiness
-tells the administrator is in `test_discussion_tools`; a discussion's turn is in `test_web_in_conversation`.
+tells the administrator is in `test_discussion_tools`.
 """
 
 from __future__ import annotations
@@ -17,6 +21,7 @@ from typing import Any
 
 from httpx import AsyncClient
 
+from .agent_scopes_kit import add_member, as_user
 from .test_network_policy_api import CEILING_URL
 from .test_space_policy import POLICY, _space_of
 
@@ -120,3 +125,69 @@ async def test_a_team_project_is_not_read_through_the_space_policy(
     assert (await client.put(POLICY, json={"search_query_reuse_allowed": False})).status_code == 200
     assert (await _served(team))[0] == ["staan", "brave"]
     assert (await _served(await _space_of(admin)))[0] == ["brave"]
+
+
+MEMBER = "member@northwind.dev"
+SPACE = f"{ORG}/me/space"
+
+
+async def _told(client: AsyncClient, email: str) -> Any:
+    """What the member reads in their own space's summary, read as them."""
+    from jsonschema import Draft202012Validator
+    from tranibor_contracts import load_openapi
+
+    await as_user(client, email)
+    summary = await client.get(SPACE)
+    assert summary.status_code == 200, summary.text
+    schema = {"$ref": "#/components/schemas/MySpace", "components": load_openapi()["components"]}
+    assert list(Draft202012Validator(schema).iter_errors(summary.json())) == [], summary.json()
+    return summary.json()["policy"]["search_may_reuse_queries"]
+
+
+async def _decide(client: AsyncClient, admin: str, *, ceiling_accepts_reuse: bool, setting: bool) -> None:
+    await as_user(client, admin)
+    bound = {"mode": "allow", "allow_query_reuse": ceiling_accepts_reuse}
+    stored = await client.put(CEILING_URL, json={"ceiling": {"web_search": bound}})
+    assert stored.status_code == 200, stored.text
+    put = await client.put(POLICY, json={"search_query_reuse_allowed": setting})
+    assert put.status_code == 200, put.text
+
+
+async def test_the_member_reads_in_their_space_that_a_search_may_be_reused_only_when_it_may(
+    client: AsyncClient, admin: str
+) -> None:
+    await add_member(client, MEMBER, "viewer")
+    assert await _told(client, MEMBER) is False, "nothing is said under a policy nobody set"
+
+    await _decide(client, admin, ceiling_accepts_reuse=True, setting=True)
+    assert await _told(client, MEMBER) is True
+
+    await _decide(client, admin, ceiling_accepts_reuse=True, setting=False)
+    assert await _told(client, MEMBER) is False, "the setting is off"
+
+    # On, under a ceiling that does not accept reuse: it has no effect, so nothing is said.
+    await _decide(client, admin, ceiling_accepts_reuse=False, setting=True)
+    assert await _told(client, MEMBER) is False
+
+    # On, and the ceiling never opened web search: no search leaves a space at all.
+    await as_user(client, admin)
+    assert (await client.put(CEILING_URL, json={"ceiling": {}})).status_code == 200
+    assert await _told(client, MEMBER) is False
+
+
+async def test_another_organisation_s_setting_says_nothing_of_my_space(
+    client: AsyncClient, admin: str
+) -> None:
+    from tranibor_api.db.models import Organization, OrgSpacePolicy
+    from tranibor_api.db.session import session_scope
+
+    await add_member(client, MEMBER, "viewer")
+    # This organisation's ceiling accepts reuse; its space policy does not.
+    await _decide(client, admin, ceiling_accepts_reuse=True, setting=False)
+    accepting = {"ceiling": {"web_search": {"mode": "allow", "allow_query_reuse": True}}}
+    async with session_scope(orgs="*") as session:
+        other = Organization(slug="elsewhere", name="Elsewhere", settings={"policy_ceiling": accepting})
+        session.add(other)
+        await session.flush()
+        session.add(OrgSpacePolicy(org_id=other.id, search_query_reuse_allowed=True))
+    assert await _told(client, MEMBER) is False, "another organisation's setting was read"

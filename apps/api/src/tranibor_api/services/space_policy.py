@@ -315,3 +315,18 @@ async def web_search_policy(session: AsyncSession, org_id: str, own: WebSearchPo
     if own.allow_query_reuse or not (await policy_of(session, org_id)).search_query_reuse_allowed:
         return own
     return own.model_copy(update={"allow_query_reuse": True})
+
+
+async def search_reuse_in_effect(session: AsyncSession, org_id: str) -> bool:
+    """Whether a web search made from a space of the organisation may go to an engine that may reuse it: its
+    space policy accepts it (`search_query_reuse_allowed`) and its ceiling opens web search and accepts reuse
+    too. What a member reads in their own space's summary (`MySpace.policy`): false while the setting has no
+    effect. It does not say that such an engine is declared, only that one would be asked."""
+    from ..db.models import Organization
+    from .definitions import ceiling_of
+
+    if not (await policy_of(session, org_id)).search_query_reuse_allowed:
+        return False
+    ceiling = ceiling_of(await session.get(Organization, org_id))
+    bound = ceiling.web_search if ceiling is not None else None
+    return bound is not None and bound.mode == "allow" and bound.allow_query_reuse

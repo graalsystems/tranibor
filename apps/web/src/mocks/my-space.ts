@@ -104,6 +104,8 @@ function mySpace(org: string): MySpace {
       memory_enabled: policy.memory_enabled ?? true,
       personal_runner_allowed: policy.personal_runner_allowed ?? true,
       lent_subscription_allowed: policy.lent_subscription_allowed ?? true,
+      // The mock has no ceiling: the setting alone decides what the person is told.
+      search_may_reuse_queries: policy.search_query_reuse_allowed ?? false,
       run_retention_days: policy.run_retention_days ?? 90,
       discussion_retention_days: policy.discussion_retention_days ?? null,
     },

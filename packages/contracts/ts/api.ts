@@ -10419,6 +10419,8 @@ export type MySpacePolicy = {
   memory_enabled: boolean;
   personal_runner_allowed: boolean;
   lent_subscription_allowed: boolean;
+  /** whether a web search made from the space, a discussion with an assistant included, may go to a search engine that reuses queries or does not say whether it does (ADR 0386): true when the organisation's `SpacePolicy.search_query_reuse_allowed` is on and its policy ceiling accepts query reuse too, so that the person is told; false when the setting is off or has no effect. It does not say that such an engine is declared. */
+  search_may_reuse_queries: boolean;
   /** how long an ended run of the space is kept */
   run_retention_days: number;
   /** how long a discussion is kept; null: the installation's */
