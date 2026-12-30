@@ -34,6 +34,7 @@ from ..tenant_host import org_base_url
 from . import actions as governed
 from . import event_proposals
 from .action_preview import summary_phrase_of
+from .approver_facts import approver_facts
 from .conversation_actions import awaits_the_person, confirm_url
 from .decision_drafts import own_requests
 from .ended_actions import ended_ids
@@ -139,6 +140,7 @@ async def governed_actions(
     for org_id in sorted({project.org_id for _, project, _ in rows}):
         of_org = [items[a.work_item_id] for a, p, _ in rows if p.org_id == org_id and a.work_item_id in items]
         seen |= await readable_ids(session, principal, of_org, org_id)
+    facts = await approver_facts(session, principal, [(action, project) for action, project, _ in rows])
     for action, project, org in rows:
         item = items.get(action.work_item_id) if action.work_item_id else None
         if item is not None and item.id not in seen:
@@ -147,7 +149,7 @@ async def governed_actions(
             continue  # already decided: the decision route says so
         try:
             await governed._one_of_its_approvers(
-                session, project, org, action, principal, "deciding", "decide"
+                session, project, org, action, principal, "deciding", "decide", facts
             )
         except ApiError:
             continue  # rank, group or separation of duties: not theirs to decide

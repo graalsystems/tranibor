@@ -516,6 +516,133 @@ async def test_a_streamed_refusal_and_legacy_function_call_are_masked_across_chu
     assert json.loads(legacy) == {"path": "k.txt", "content": REDACTED}
 
 
+def _cut_stream(newline: bytes = b"\n", first: str = _GH, second: str = _AWS) -> bytes:
+    """One Anthropic answer as the network carries it: text beyond ASCII, a ping, a tool call, secrets."""
+    text = f"≥7 days → 🔑 {first}\nsecond line, nothing in it\n"
+    call = json.dumps({"path": "k.txt", "content": f"≥ {second}\n| a | b |\n"}, ensure_ascii=False)
+
+    def event(data: dict[str, Any]) -> bytes:
+        return f"event: {data['type']}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n".encode()
+
+    def delta(index: int, kind: str, field: str, piece: str) -> bytes:
+        return event({"type": "content_block_delta", "index": index, "delta": {"type": kind, field: piece}})
+
+    events = [delta(0, "text_delta", "text", piece) for piece in _pieces(text, 9)]
+    events += [event({"type": "content_block_stop", "index": 0}), b": ping\n\n"]
+    events += [delta(1, "input_json_delta", "partial_json", piece) for piece in _pieces(call, 9)]
+    events += [event({"type": "content_block_stop", "index": 1}), event({"type": "message_stop"})]
+    return b"".join(events).replace(b"\n", newline)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("newline", [b"\n", b"\r\n"])
+async def test_what_goes_out_does_not_depend_on_where_the_network_cut_the_bytes(newline: bytes) -> None:
+    """An event cut between two chunks used to go out beside the channel that held its neighbours, so
+    the text came out in another order and a tool call's arguments were no longer JSON."""
+    raw = _cut_stream(newline)
+    whole = b"".join(await _streamed([raw], _MARKED))
+    text, arguments = _anthropic_text([whole.replace(b"\r", b"")])
+    assert text == f"≥7 days → 🔑 {REDACTED}\nsecond line, nothing in it\n"
+    assert json.loads(arguments) == {"path": "k.txt", "content": f"≥ {REDACTED}\n| a | b |\n"}
+    for at in range(1, len(raw)):
+        assert b"".join(await _streamed([raw[:at], raw[at:]], _MARKED)) == whole, f"cut at byte {at}"
+    for size in (1, 2, 3, 7, 64, 1000):
+        cut = [raw[at : at + size] for at in range(0, len(raw), size)]
+        assert b"".join(await _streamed(cut, _MARKED)) == whole, f"chunks of {size} bytes"
+
+
+def test_a_large_event_is_searched_once_not_again_at_each_chunk(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The guard runs on the gateway's event loop: searching again what already arrived made an event
+    of a few megabytes hold every other request for minutes."""
+
+    class Counted:
+        searched = 0
+
+        def finditer(self, raw: bytes) -> Any:
+            Counted.searched += len(raw)
+            return pattern.finditer(raw)
+
+        def split(self, raw: bytes) -> Any:
+            return pattern.split(raw)
+
+    pattern = llm_guardrail._SSE_END
+    monkeypatch.setattr(llm_guardrail, "_SSE_END", Counted())
+    raw = _sse({"type": "content_block_start", "index": 0, "content_block": {"data": "A" * 200_000}})
+    guard = llm_guardrail.StreamGuard()
+    chunks = [raw[at : at + 100] for at in range(0, len(raw), 100)]
+    for chunk in chunks:
+        guard.feed(chunk)
+    assert guard.ready() == [raw]
+    assert Counted.searched <= len(raw) + 3 * len(chunks)
+
+
+@pytest.mark.asyncio
+async def test_a_stream_with_nothing_to_mask_says_the_same_wherever_it_is_cut() -> None:
+    clean = _cut_stream(first="no secret", second="none")
+    said = _anthropic_text([clean])
+    for at in range(1, len(clean)):
+        cut = [clean[:at], clean[at:]]
+        assert _anthropic_text([b"".join(await _streamed(cut, _MARKED))]) == said, f"cut at byte {at}"
+        assert await _streamed(cut, None) == cut, "a key that asks for no mask gets its bytes untouched"
+
+
+@pytest.mark.asyncio
+async def test_a_secret_in_one_event_cut_between_two_chunks_is_masked_at_every_cut() -> None:
+    delta = {"type": "text_delta", "text": f"key {_GH} end\n"}
+    raw = _sse({"type": "content_block_delta", "index": 0, "delta": delta})
+    for at in range(1, len(raw)):
+        out = b"".join(await _streamed([raw[:at], raw[at:]], _MARKED))
+        assert _GH.encode() not in out, f"cut at byte {at}"
+        assert _anthropic_text([out])[0] == f"key {REDACTED} end\n"
+
+
+@pytest.mark.asyncio
+async def test_a_stream_that_stops_anywhere_lets_no_secret_out() -> None:
+    raw = _cut_stream()
+    whole = "".join(_anthropic_text([raw]))
+    for at in range(1, len(raw)):
+        out = b"".join(await _streamed([raw[:at]], _MARKED))
+        assert _GH.encode() not in out and _AWS.encode() not in out, f"stopped at byte {at}"
+        for block in out.split(b"\n\n"):  # a half event is discarded, never sent as it is
+            for line in block.split(b"\n"):
+                assert not line.startswith(b"data: {") or json.loads(line[5:]), f"stopped at byte {at}"
+        said = "".join(_anthropic_text([out]))
+        assert REDACTED in said or whole.startswith(said), f"stopped at byte {at}"
+
+
+@pytest.mark.asyncio
+async def test_a_last_event_without_its_blank_line_still_goes_out() -> None:
+    last = _sse({"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": "end"}})
+    for ending in (b"", b"\n"):
+        out = await _streamed([last.rstrip(b"\n") + ending], _MARKED)
+        assert _anthropic_text(out)[0] == "end"
+    assert b"".join(await _streamed([b"data: [DONE]"], _MARKED)) == b"data: [DONE]"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "body",
+    [f": note {_GH}\n\n", f'[{{"text": "{_GH}"}}]', f"data: not json {_GH}\n\n", f"data: {_GH}"],
+    ids=["comment", "no event stream", "data that is no JSON", "no end"],
+)
+async def test_bytes_that_are_no_json_event_are_read_too(body: str) -> None:
+    raw = body.encode()
+    for at in range(1, len(raw)):
+        out = b"".join(await _streamed([raw[:at], raw[at:]], _MARKED))
+        assert out == body.replace(_GH, REDACTED).encode(), f"cut at byte {at}"
+    assert b"".join(await _streamed([b"\xff\xfe caf\xc3"], _MARKED)) == b"\xff\xfe caf\xc3"
+
+
+@pytest.mark.asyncio
+async def test_an_event_whose_data_spreads_over_two_lines_is_one_value() -> None:
+    raw = (
+        b'event: content_block_delta\ndata: {"type": "content_block_delta", "index": 0,\n'
+        b'data: "delta": {"type": "text_delta", "text": "' + _GH.encode() + b'"}}\n\n'
+    )
+    out = b"".join(await _streamed([raw], _MARKED))
+    assert out.count(b"data:") == 1 and _anthropic_text([out])[0] == REDACTED
+
+
 def _responses_stream() -> list[SimpleNamespace]:
     """LiteLLM's Responses events: deltas cut every 5 characters, then `.done` events repeating the
     text whole, then the final response."""

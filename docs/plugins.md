@@ -1523,6 +1523,12 @@ DELETE /orgs/{org}/plugins/{plugin}/servers/{server}/instances/{name} → 204
   connector, an instance included.
 - **State**, for the console: `unconfigured`, `starting` (deployed, not yet checked), `ready` (a check reached
   the server), `failing` (the last check did not).
+  A server asked for its tools before it can answer is not `failing` (S100-21): while its configuration is
+  incomplete the connector says what is missing, and while its first pod is not ready it says that the server is
+  starting. *Discover* then answers 409 with those words, and the schedule asks a starting server again at its
+  next round. A pod that never becomes ready (`ProgressDeadlineExceeded`), or that was ready and fell, is a
+  failure and keeps the words of the call. The connector's page names each field to give, the client id of an
+  object of settings and the secret a setting refers to included.
 - The tracker profile (below) is served by the default instance only. The servers run in the API's process
   (ADR 0218) and the fakes keep working: an instance is one more in-process application.
 

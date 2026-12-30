@@ -62,7 +62,9 @@ and what has just landed.
 
 - The plan is where a neighbour helps most: the scope is not written yet. Later steps read it to leave the
   other's part alone.
-- About ten short lines more in a prompt, at most, and one query more when a step starts.
+- About twenty short lines more in a prompt, at most (ten neighbours, ten merges), and two queries more when a step
+  starts.
+- The date of a merge and the files it changed are kept on its pull request's row. Those merged before are not told.
 - An agent may take a neighbour for a reason to stop or to ask. The entry says what to do ("leave its part to it"); the
   evals of the roles do not measure it yet.
 - A neighbour read at the start of a step may have ended before the step does.

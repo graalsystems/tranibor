@@ -43,6 +43,7 @@ from tranibor_core.plugins import app_cards
 from ..db.models import HumanRequest, Membership, Project, User, WorkItem
 from ..personal_installation import decides_alone
 from ..rbac import Principal
+from .approver_facts import SoleMember
 from .definitions import work_item_workflows, workflow_model
 from .human_groups import groups_for_org
 from .human_requests import DEFAULT_SLA_HOURS
@@ -211,18 +212,20 @@ async def step_verdict(
     assignee: StepAssignee | None,
     *,
     after_sla: bool,
+    alone: SoleMember | None = None,
 ) -> tuple[Verdict, list[str]]:
     """`decider_verdict`, and what the step asked of other people that a personal installation's one person
     met alone (ADR 0242 §3): `["group:<name>"]` when the step is addressed to a group they are outside of,
     which no identity provider gives them; empty otherwise. When it is not empty the verdict is `ok`, and
     the caller records it (`personal_installation.decided_alone`). The fresh authentication does not hang on
-    it: the caller asks it of the sole member for every step they answer (ADR 0242 §3)."""
+    it: the caller asks it of the sole member for every step they answer (ADR 0242 §3). `alone`: a list's
+    reading of who decides alone, once per organisation rather than once per step."""
     verdict = decider_verdict(principal, org_slug, assignee, after_sla=after_sla)
     if verdict == "ok" or assignee is None:
         return verdict, []
     if decider_verdict(principal, org_slug, assignee, after_sla=after_sla, sole_member=True) != "ok":
         return verdict, []
-    if not await decides_alone(session, org_id, principal):
+    if not await (alone.decides(org_id) if alone else decides_alone(session, org_id, principal)):
         return verdict, []
     return "ok", [f"group:{assignee.group}"]
 

@@ -226,7 +226,7 @@ async def test_enforce_refuses_such_a_model_for_secret_data_before_any_key(
     await policy(client, "enforce")
     refused = await client.post(RESPONSES, json={"project": project["slug"], "input": "Who is on leave?"})
     assert refused.status_code == 422, refused.text
-    assert f"the model `{NAME}` may not see secret data" in refused.json()["detail"]
+    assert f"The model `{NAME}` may not be used with secret data" in refused.json()["detail"]
     assert sides.deployment.minted == [] and sides.other.minted == [], "no key was minted"
     (event,) = await checks()
     assert event["refused"] is True and event["model"] == NAME

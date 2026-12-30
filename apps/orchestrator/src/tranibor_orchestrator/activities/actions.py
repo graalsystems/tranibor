@@ -93,7 +93,9 @@ async def _done_effects(session: Any, action_id: str, before: int) -> list[dict[
 @activity.defn(name="load_action")
 async def load_action(action_id: str) -> dict[str, Any]:
     async with db() as session:
-        if await session.get(Action, action_id) is None:
+        # Locked: an approver's rejection of an action whose date has just come (ADR 0398) either is read
+        # here, or finds it `running`; the two never cross.
+        if await session.get(Action, action_id, with_for_update=True) is None:
             # Started after the commit since ADR 0085; a replica of an older version still starts
             # it before. A passing error, which Temporal retries.
             raise ApplicationError(f"action {action_id} not visible yet", type=ACTION_NOT_VISIBLE_YET)

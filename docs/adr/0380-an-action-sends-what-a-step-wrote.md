@@ -26,7 +26,8 @@ write out of the approved action, or a person who copies the text.
    an output no step declares (`action.output_unknown`), a read that names none (`action.output_unnamed`) and one in
    an effect (`action.output_in_effect`). Only the named outputs are loaded.
 5. **Refused, with the reason, rather than sent wrong**: no value; written before the work item came back
-   (`recurred_at`); a file that is not a text; more than 200,000 characters; a file that no longer matches its
+   (`recurred_at`); a file that is not a text (since [ADR 0397](0397-an-action-carries-a-file-by-its-digest.md), it
+   is carried by its digest); more than 200,000 characters; a file that no longer matches its
    digest. The transition fails and its `on_fail` applies.
 6. **A work item marked by restricted knowledge sends none** (ADR 0114): its outputs may carry the base's content,
    and an action's parameters are shown to approvers and leave the platform.

@@ -10196,6 +10196,18 @@ stories:
       - "describe_project gives the repositories, the tracker, the default workflow, the routing, the active workflows and what the caller may do, with console links"
       - "The route's audit rows carry canal: mcp"
     notes: "ADR 0311 points 1-4."
+  - id: S100-25
+    title: "feat(render-check): a step draws a carousel or a reel from what an agent wrote"
+    stream: S100
+    sprint: 2
+    priority: 1
+    size: M
+    depends_on: [S100-09]
+    acceptance:
+      - "A job step turns a JSON content into a PDF and a JPEG per page, or into an H.264 video, with no model and no network"
+      - "A text that does not fit is named with its page, and the reason reaches the agent that wrote it"
+      - "Colours and logo come from the workflow; a content brings no markup, no address and no picture"
+    notes: "ADR 0399. A carousel on Instagram also needs a public address for each picture, which is another story."
   - id: S100-03
     title: "feat(api): the MCP door validates, saves and routes a project's workflows"
     stream: S100
@@ -10257,6 +10269,17 @@ stories:
       - "The account's page shows the end of a connection whose source does not renew its token, and none for a source that renews"
       - "Connecting again does not ask the source to revoke the former token, and ADR 0388 says why"
     notes: "Found on 2026-12-28 while trying 0.34.9: ADR 0388 announced both and the code did neither."
+  - id: S100-20
+    title: "fix(api): what waits for a person is read in as many statements whatever its length"
+    stream: S100
+    sprint: 2
+    priority: 1
+    size: S
+    depends_on: [S100-17]
+    acceptance:
+      - "`/me/waiting`, `/me/suggestions` and `/me/pending` issue as many statements for 168 waiting actions as for 8"
+      - "The list still offers exactly what the decision accepts"
+    notes: "Finding #3976, origin S100-19."
   - id: S100-12
     title: "feat(api, web): a member asks an administrator for a plugin"
     stream: S100
@@ -10291,6 +10314,17 @@ stories:
       - "A value an earlier effect has not returned yet is named, with the step it comes from"
       - "An undone action shows a step that declares no compensation as left as it is, not as a failure"
     notes: "Found on 2026-12-26 while playing 0.34.8 in a browser: the approver of a LinkedIn post read `{{ params.linkedin }}`."
+  - id: S100-23
+    title: "feat(api): a person is told before a connected account ends"
+    stream: S100
+    sprint: 2
+    priority: 1
+    size: S
+    depends_on: [S100-19]
+    acceptance:
+      - "Five days before the end of an account whose source renews no token, its person receives one personal notice that links to the page that connects it again"
+      - "Connecting again or disconnecting drops a notice not sent yet; a source that renews its token tells nothing"
+    notes: "Closes what S100-19 left open: nothing warned the person before the date."
   - id: S100-15
     title: "fix(api): a source that renews no token can still be connected"
     stream: S100
@@ -10314,6 +10348,17 @@ stories:
       - "After the consent, the person is back on the action they were approving, which says the account is connected"
       - "A refused approval names every account to connect, each with its link"
     notes: "Finding #3919, origin S100-14."
+  - id: S100-26
+    title: "fix(api): a live page hears its events through the console's own server"
+    stream: S100
+    sprint: 2
+    priority: 2
+    size: S
+    depends_on: [S59-08]
+    acceptance:
+      - "A stream read through the console's server delivers each message when it is sent, compression accepted by the browser or not"
+      - "A stream with nothing to say yet is open at once"
+    notes: "Finding #4016, found on 2026-12-29 while filming the local install."
   - id: S100-07
     title: "fix(runner): five edits of one file are not one call made five times"
     stream: S100
@@ -10324,6 +10369,18 @@ stories:
     acceptance:
       - "Edits announced with their path alone never trip the loop limit; the same edit repeated still does"
     notes: "Found on 2026-12-24: a writer's first run stopped with reason `loop` while it wrote its only document."
+  - id: S100-22
+    title: "feat(api, web): an action carries a file, and its approver sees it"
+    stream: S100
+    sprint: 2
+    priority: 1
+    size: M
+    depends_on: [S100-09, S100-14]
+    acceptance:
+      - "An output that is a file is sent by the action, to an argument that asks for one, as it was approved"
+      - "The action's page shows the image, the PDF or the video that leaves"
+      - "A file that could not leave refuses the proposal, with the reason"
+    notes: "ADR 0397. Asked on 2026-12-28 to publish carousels and videos."
   - id: S100-06
     title: "fix(api): a person sets up a workflow through the door and learns what is wrong before it runs"
     stream: S100
@@ -10371,6 +10428,19 @@ stories:
       - "An owner turns a connector on, writes the project's agent, renames the project and retires a workflow; a member asks for an MCP server"
       - "A workflow's YAML is read back through the door"
     notes: "ADR 0311: each tool calls the REST route's own function."
+  - id: S100-24
+    title: "contract(api), feat(api, orchestrator, web): an action approved now leaves at the date its approver chose"
+    stream: S100
+    sprint: 2
+    priority: 1
+    size: M
+    depends_on: [S100-13, S100-17]
+    acceptance:
+      - "`ActionDecision.send_at` with an approval: nothing leaves before the date, and the relay sends it once it has come"
+      - "Before the date an approver may reject it, the end of its work item ends it, and a pause holds it"
+      - "An account that ends before the date is asked again at the approval"
+      - "The action's page offers the date, says when it leaves and stops it"
+    notes: "ADR 0398. Two weeks of publications are read and approved in one sitting."
   - id: S100-09
     title: "feat(api): an action sends what a step wrote"
     stream: S100
@@ -10395,6 +10465,18 @@ stories:
       - "No inbox offers it: the person's, the organisation's, the door's"
       - "A work item that ends rejects the actions that waited for it, with an audit line; a delivered one keeps what its agent proposed through a tool"
     notes: "Issue #3956, found on 2026-12-27: two publications stopped four days earlier, in an archived project, could still be approved."
+  - id: S100-21
+    title: "fix(api, web): a plugin's connector says what its server waits for"
+    stream: S100
+    sprint: 2
+    priority: 2
+    size: S
+    depends_on: [S100-18]
+    acceptance:
+      - "A server asked for its tools without its required settings or secrets is `unconfigured`, and names them"
+      - "A server whose first pod is not ready is said to be starting, and is asked again at the schedule's next round"
+      - "Any other failure keeps the words of the call, after what gave no answer"
+    notes: "Finding #3977, origin S100-19."
   - id: S97-01
     title: "docs(adr): 0309 an artifact is made at four levels, dressed by the design system, and checked before it is delivered"
     stream: S97

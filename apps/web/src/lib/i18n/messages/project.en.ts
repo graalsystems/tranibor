@@ -30,6 +30,9 @@ export const project = {
   "project.action.notKnownYet": "This text is not known yet",
   "project.action.notKnownYetText":
     "It is computed when the step runs, so what will be sent cannot be shown. Its template:",
+  "project.action.fileNotShown": "The file {name} cannot be shown",
+  "project.action.fileNotShownText":
+    "The work item holds no such file with the content this action was proposed with. The call would be refused.",
   "project.action.sendsNothing": "It sends no value.",
   "project.action.sendsLater": "A value between ‹ › is known once the step it names has run.",
   "project.action.whyAPerson": "Why a person decides",

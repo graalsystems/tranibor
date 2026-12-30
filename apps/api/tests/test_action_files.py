@@ -829,3 +829,34 @@ async def test_a_file_replaced_after_the_release_is_not_sent(
     await _refused(action["id"], "changed since it was approved")
     assert post.calls == []
     assert MARKER not in (await every_row()).encode()
+
+
+#: A server that takes a file as a `data:` URI (ADR 0397) rather than by its name.
+BY_REFERENCE = {
+    "type": "object",
+    "properties": {
+        "to": {"type": "string"},
+        "media": {"type": "string", "pattern": "^data:application/pdf;base64,"},
+    },
+}
+
+
+@pytest.mark.parametrize(("publish", "status"), [(True, "approved"), (False, "pending_approval")])
+async def test_a_decision_releases_a_file_sent_by_reference_only_when_it_names_it(
+    client: AsyncClient, project: dict[str, Any], post: FakeMcpServer, publish: bool, status: str
+) -> None:
+    """The two ways to send a file (ADR 0395, ADR 0397) are held to the same decision."""
+    from sqlalchemy import update
+    from tranibor_api.db.models import ConnectorOperation
+    from tranibor_api.db.session import session_scope
+
+    pid = project["id"]
+    item, request = await _decided(client, pid, publish=publish)
+    async with session_scope() as session:
+        await session.execute(update(ConnectorOperation).values(input_schema=BY_REFERENCE))
+    send = action_spec(
+        {"to": "lea@acme.test", "media": "{{ params.quote }}"}, params={"quote": "{{ outputs.quote }}"}
+    )
+    action = await _propose(pid, item, send, decided_by_request=request)
+    assert "artifact:quote@1#sha256:" in await every_row()
+    assert action["status"] == status, action["justification"]

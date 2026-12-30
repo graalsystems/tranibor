@@ -70,9 +70,12 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
         self.end_headers()
-        for event in events:
-            self.wfile.write(event.encode())
+        # As a network does: the bytes are cut anywhere, most often inside an event.
+        body = "".join(events).encode()
+        for at in range(0, len(body), 61):
+            self.wfile.write(body[at : at + 61])
             self.wfile.flush()
+            time.sleep(0.002)
 
     def do_GET(self) -> None:
         if self.path == "/_seen":

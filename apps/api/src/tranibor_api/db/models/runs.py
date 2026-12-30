@@ -206,6 +206,7 @@ class Action(Base, PkMixin, TimestampMixin):
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
     temporal_wf_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    send_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  #: its approver's (ADR 0398)
     #: Proposed by a demonstration history import (ADR 0216, point 14): deciding it records the decision and
     #: plays nothing, and the relay never starts it.
     imported: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
@@ -281,9 +282,12 @@ class ArtifactHead(Base, PkMixin, TimestampMixin):
 
     `source_work_item_id` is set on a copy of a work item's output (S95-11, §14): the work item it was shared
     from, whose output carries the head's `name`; null for what an assistant wrote. One head per owner, work
-    item and name. It goes with the work item. `owner_left_at` is when the owner of a copy lost their role in
-    the organisation, null while nobody saw them without one: the retention erases the copy once that is old
-    enough (`person_artifacts.purge_left_copies`). It says nothing while the owner holds a role.
+    item and name. It goes with the work item.
+
+    `owner_left_at` is when the owner lost their role in the organisation, null while nobody saw them without
+    one; it says nothing while they hold a role. A shared artifact is held as it was for a time from there
+    (`person_artifacts.owner_stands`, then `artifact_grants.settle_departures`), and the retention erases a
+    copy of a work item's output once it is old enough (`person_artifacts.purge_left_copies`).
 
     `source_subscription_id` is set on the head a task subscription writes (S103-01, ADR 0335): each run of
     the task that ends in success copies its output there as the next revision. One head per owner,

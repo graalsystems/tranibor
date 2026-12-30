@@ -27,7 +27,7 @@ from tranibor_adapters.fakes import FakeObjectStore
 
 from .conftest import login
 from .kits.conversations import _open
-from .kits.person_artifacts import DECK, _digest, _ids, _revisions, _rows, _write
+from .kits.person_artifacts import DECK, _digest, _ids, _revisions, _rows, _the_week_passes, _write
 from .test_agent_sessions import _agent
 from .test_knowledge_rights import _checkout, _shape
 
@@ -342,7 +342,7 @@ async def test_a_machine_account_named_like_a_reader_reads_nothing() -> None:
     from tranibor_contracts import Role
 
     # What a door tells the function of a head whose owner is still a member of its organisation.
-    Shared = partial(artifact_access.Shared, owner_is_member=True)  # noqa: N806 - stands for the class
+    Shared = partial(artifact_access.Shared, owner_stands=True)  # noqa: N806 - stands for the class
 
     head = ArtifactHead(
         id="h", org_id="o1", owner_user_id="ann", origin="c", name="plan", published_version=2
@@ -404,7 +404,7 @@ async def test_a_machine_account_named_like_a_reader_reads_nothing() -> None:
     assert readable(bob, head) is None, "without what the door read, only the owner reads"
     # an owner who no longer holds a role in the organisation could unshare nothing: nobody reads, and that
     # is what the function assumes of a door that did not read it
-    gone = artifact_access.Shared("northwind", "all", grants, published, owner_is_member=False)
+    gone = artifact_access.Shared("northwind", "all", grants, published, owner_stands=False)
     assert readable(bob, head, gone) is None
     assert readable(bob, head, artifact_access.Shared("northwind", "all", grants, published)) is None
 
@@ -1559,54 +1559,84 @@ async def _head_row(head: str) -> Any:
     return row
 
 
-async def test_an_owner_removed_from_the_organisation_shares_nothing_any_more(
+async def test_what_an_owner_shared_goes_to_one_of_its_readers_when_they_leave(
     client: AsyncClient, admin: str, enter: Enter, store: FakeObjectStore
 ) -> None:
-    """An owner who holds no role in the organisation is answered 404 on their own artifact, and so is its
-    administrator: nobody could unshare it. So the removal unshares it: the grants go, nothing is published,
-    each grant leaves its audit row. The artifact itself stays, until its owner's data is erased."""
-    from tranibor_api.db.models import ArtifactGrant
-
+    """An owner who holds no role any more is answered 404 on their own artifact, so somebody else must be
+    able to unshare it: a reader of it becomes its owner, and it stays shared as it was. What is shared with
+    nobody stays its owner's alone."""
     owner = await enter(OWNER, org_role="contributor")
     reader = await enter(READER)
+    other = await enter("third@northwind.dev")
     head = await _plan(store)
-    other_head, _ = await _write(store, OWNER, ORIGIN, "notes", content=V2)
+    private, _ = await _write(store, OWNER, ORIGIN, "notes", content=V2)
     await _shared_with(owner, head, READER)
     assert (await _share(owner, head, "org")).status_code == 201
-    await _shared_with(owner, other_head, READER)
-    assert (await reader.get(f"{API}/artifacts/{head}")).status_code == 200
-    owner_id, admin_id = await _user_id(OWNER), await _user_id(admin)
+    owner_id = await _user_id(OWNER)
+    reader_id = await _user_id(READER)
 
     removed = await client.delete(f"{API}/orgs/northwind/members/{owner_id}")
     assert removed.status_code == 204, removed.text
-    for artifact in (head, other_head):
-        for path in _reads(artifact):
-            assert (await reader.get(f"{API}{path}")).status_code == 404, path
-        for person in (owner, client):
-            assert (await person.get(f"{API}/artifacts/{artifact}")).status_code == 404
-        row = await _head_row(artifact)
-        assert (row.published_version, row.published_at, row.published_title) == (None, None, None)
-        assert row.kept_at is not None, "the artifact stays: erasing it is the erasure of its owner's data"
-    assert (await reader.get(f"{API}/me/artifacts/shared")).json()["items"] == []
-    assert await _rows(ArtifactGrant) == []
-    unshared = await _audited("artifact.unshare")
-    assert sorted((row.target_id, row.payload["subject_type"]) for row in unshared) == sorted(
-        [(head, "user"), (head, "org"), (other_head, "user")]
-    )
-    for row in unshared:
-        assert (row.actor_id, row.payload["reason"], row.payload["remaining"]) == (
-            admin_id,
-            "owner_removed",
-            0,
-        )
-        assert row.payload["name"] in ("plan", "notes") and "MARMOTFALCON" not in json.dumps(row.payload)
+    await _the_week_passes()
+    for person in (reader, other):
+        for path in _reads(head):
+            assert (await person.get(f"{API}{path}")).status_code == 200, path
+    row = await _head_row(head)
+    assert (row.owner_user_id, row.published_version) == (reader_id, 1)
+    held = await reader.get(f"{API}/artifacts/{head}/grants")
+    assert [g["subject_type"] for g in held.json()["grants"]] == ["org"], held.text
+    assert (await _head_row(private)).owner_user_id == owner_id
+    assert (await reader.get(f"{API}/artifacts/{private}")).status_code == 404
+    (handed,) = await _audited("artifact.hand_over")
+    assert (handed.target_id, handed.actor_id) == (head, None)
+    assert (handed.payload["before"], handed.payload["after"]) == (owner_id, reader_id)
+    (unshared,) = await _audited("artifact.unshare")
+    assert (unshared.payload["reason"], unshared.payload["subject"]) == ("became_the_owner", reader_id)
 
-    # Back in the organisation, they find their artifact, shared with nobody; it is theirs to share again.
+    # Back in the organisation, what was handed over stays with its holder.
     back = await client.post(f"{API}/orgs/northwind/members", json={"email": OWNER, "role": "contributor"})
     assert back.status_code in (200, 201), back.text
-    mine = (await owner.get(f"{API}/artifacts/{head}")).json()
-    assert (mine["shared"], mine["published_version"], mine["kept"]) == (False, None, True)
-    assert (await reader.get(f"{API}/artifacts/{head}")).status_code == 404
+    assert (await _head_row(head)).owner_user_id == reader_id
+
+
+async def test_what_nobody_can_be_named_to_hold_stops_being_shared(
+    client: AsyncClient, admin: str, enter: Enter, store: FakeObjectStore
+) -> None:
+    """A restricted version shared with a group whose members the platform does not list: no reader can be
+    named, and nobody is given what they may not have read. It stops being shared, as before."""
+    from tranibor_api.db.models import ArtifactGrant
+
+    owner = await enter(OWNER, org_role="contributor")
+    head = await _plan(store, provenance=MADE_FROM, restricted=True)
+    owner_id = await _user_id(OWNER)
+    await _shared_with_a_group(owner, head, owner_id)
+
+    removed = await client.delete(f"{API}/orgs/northwind/members/{owner_id}")
+    assert removed.status_code == 204, removed.text
+    await _the_week_passes()
+    row = await _head_row(head)
+    assert (row.owner_user_id, row.published_version) == (owner_id, None)
+    assert await _rows(ArtifactGrant) == [] and await _audited("artifact.hand_over") == []
+    (unshared,) = await _audited("artifact.unshare")
+    assert unshared.payload["reason"] == "owner_removed"
+
+
+async def _shared_with_a_group(owner: AsyncClient, head: str, owner_id: str) -> None:
+    """A grant to a group no table lists the members of (an identity provider's claim), written as the share
+    would."""
+    from tranibor_api.db.models import ArtifactGrant, ArtifactHead
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope(orgs="*") as session:
+        found = await session.get(ArtifactHead, head)
+        assert found is not None
+        session.add(
+            ArtifactGrant(
+                org_id=found.org_id, head_id=head, owner_user_id=owner_id, subject_type="group",
+                subject="sales", role="viewer",
+            )
+        )  # fmt: skip
+        found.published_version = 1
 
 
 async def test_a_member_who_is_removed_is_named_by_no_grant_when_they_come_back(
@@ -1660,11 +1690,11 @@ async def test_a_member_who_is_removed_is_named_by_no_grant_when_they_come_back(
     assert [grant["display"] for grant in listed] == ["other"]
 
 
-async def test_a_sign_in_that_drops_the_role_unshares_what_the_person_shared(
+async def test_a_sign_in_that_drops_the_role_hands_over_what_the_person_shared(
     client: AsyncClient, admin: str, enter: Enter, store: FakeObjectStore
 ) -> None:
     """The other path that ends a membership: an identity provider that no longer maps the organisation."""
-    from tranibor_api.db.models import ArtifactGrant, Membership, Organization, User
+    from tranibor_api.db.models import Membership, Organization, User
     from tranibor_api.db.session import session_scope
     from tranibor_api.routers.auth import _revoke_unmapped_memberships
 
@@ -1681,10 +1711,14 @@ async def test_a_sign_in_that_drops_the_role_unshares_what_the_person_shared(
             row.source = "idp"
         await session.flush()
         await _revoke_unmapped_memberships(session, user, set(), only_org=organisation)
-    assert await _rows(ArtifactGrant) == [] and (await _head_row(head)).published_version is None
-    assert (await reader.get(f"{API}/artifacts/{head}")).status_code == 404
-    (unshared,) = await _audited("artifact.unshare")
-    assert (unshared.actor_id, unshared.payload["reason"]) == (None, "owner_removed")
+    # Nothing has moved yet: an identity provider that is wrong for an hour takes nothing from a reader.
+    assert (await _head_row(head)).owner_user_id == await _user_id(OWNER)
+    assert (await reader.get(f"{API}/artifacts/{head}")).status_code == 200
+    await _the_week_passes()
+    assert (await _head_row(head)).owner_user_id == await _user_id(READER)
+    assert (await reader.get(f"{API}/artifacts/{head}")).status_code == 200
+    (handed,) = await _audited("artifact.hand_over")
+    assert handed.actor_id is None
 
 
 async def test_an_artifact_whose_owner_holds_no_role_is_read_by_nobody(

@@ -14,6 +14,7 @@ action, never under another identity:
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -22,7 +23,7 @@ from ..db.models import Action, Organization, OrgConnector, Project, User
 from ..errors import conflict
 from .catalogue_rights import chosen_instance, instance_meant
 from .changed_arguments import since_the_last_change
-from .connected_accounts import CONNECTED, NOT_CONNECTED, account_state, connect_url
+from .connected_accounts import CONNECTED, NOT_CONNECTED, account_ends_at, account_state, connect_url
 from .identity_exchange import (
     SERVICE,
     USER_CONSENT,
@@ -90,11 +91,16 @@ async def refuse_without_an_account(
     action: Action,
     effects: list[dict[str, Any]],
     params: dict[str, Any],
+    *,
+    until: datetime | None = None,
 ) -> None:
     """409 `account_not_connected` when the person about to release the action has no usable account at a
     connector it calls as them. Every missing account is named at once (`accounts`), each link coming back to
-    the action. An exchanged identity is drawn at the call: nothing to check before it."""
+    the action. An exchanged identity is drawn at the call: nothing to check before it.
+
+    `until`: the date the action leaves at (ADR 0398). An account that ends before it is asked again now."""
     missing: list[str] = []
+    ending: dict[str, datetime] = {}
     called = await called_as_the_approver(
         session, project, effects, params, origin=action.origin, proposed_by=action.proposed_by
     )
@@ -102,7 +108,10 @@ async def refuse_without_an_account(
         if not supports_identity(connector, USER_CONSENT):
             continue
         if await account_state(session, project.org_id, user_id, connector) == CONNECTED:
-            continue
+            ends = await account_ends_at(session, project.org_id, user_id, connector.name) if until else None
+            if until is None or ends is None or ends > until:
+                continue
+            ending[connector.name] = ends
         missing.append(connector.name)
     if not missing:
         return
@@ -110,6 +119,15 @@ async def refuse_without_an_account(
     slug = org.slug if org is not None else ""
     back = f"/p/{project.slug}/actions/{action.id}"
     accounts = [{"connector": name, "connect_url": connect_url(slug, name, back=back)} for name in missing]
+    if len(ending) == len(missing):
+        raise conflict(
+            "this action would leave after your account ends: "
+            + ", ".join(f"`{name}` on {ends:%Y-%m-%d}" for name, ends in ending.items())
+            + ". Connect it again at "
+            + " and ".join(account["connect_url"] for account in accounts)
+            + ", then approve, or choose an earlier date. Nothing was decided.",
+            extra={"code": NOT_CONNECTED, **accounts[0], "accounts": accounts},
+        )
     raise conflict(
         "approving this action calls "
         + ", ".join(f"`{name}`" for name in missing)

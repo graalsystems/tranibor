@@ -167,7 +167,9 @@ async def resolve_model(session: AsyncSession, project: Project, spec: Any) -> R
     gateway asked or named (ADR 0264 §3)."""
     from .model_catalogue import load_policy
 
-    resolver = SubscriptionResolver(PROVIDER, catalogue=await load_policy(session, project.org_id))
+    resolver = SubscriptionResolver(
+        PROVIDER, catalogue=await load_policy(session, project.org_id, project=project.slug)
+    )
     config = ProjectConfig.model_validate(project.config or {})
     try:
         return resolver.resolve(spec.model or "profile:by_size", project=config, effort=spec.effort)

@@ -43,8 +43,9 @@ application that sends a `code_verifier` with its secret.
 
 ## Consequences
 
-- With such a source a person connects again every two months. The account's page shows the date (`ends_at`, S100-19);
-  nothing warns them before it yet.
+- With such a source a person connects again every two months. The account's page shows the date (`ends_at`, S100-19),
+  and they receive one personal notice five days before it (`account_ending`, S100-23): less than the seven days of
+  the shortest token kept, so nobody is told on the day they connect.
 - An access token at rest is worth what it allows until its end, without the client secret a refresh token needs. The
   sealing, the owner-only policy and the deletion are the same; the exposure of a leaked store is larger for these
   sources, and bounded by the token's life.

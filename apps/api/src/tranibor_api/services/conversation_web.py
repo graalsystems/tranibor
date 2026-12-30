@@ -285,13 +285,14 @@ async def call_web(
     record: AgentSessionRecord,
     project: Project,
     arguments: dict[str, Any],
-) -> tuple[str, int, dict[str, Any] | None, float, str | None, dict[str, Any]]:
-    """One search: (text for the model, status, body, price, provider, audit). The provider is `None` when
-    nothing was booked (withdrawn, refused by the schema)."""
+) -> tuple[str, int, dict[str, Any] | None, float, str | None, dict[str, Any], web_search.Backend | None]:
+    """One search: (text for the model, status, body, price, provider, audit, backend). The provider is
+    `None` when nothing was booked (withdrawn, refused by the schema); the backend is the engine the search
+    is booked to, which knows whether the question left and for which others (ADR 0386 §4)."""
     import jsonschema
 
     if is_tainted(record):
-        return WITHDRAWN, 403, None, 0.0, None, {}
+        return WITHDRAWN, 403, None, 0.0, None, {}, None
     try:
         jsonschema.validate(arguments, web_search.INPUT_SCHEMA)
     except jsonschema.ValidationError as exc:
@@ -303,11 +304,12 @@ async def call_web(
             0.0,
             None,
             {},
+            None,
         )
     code, body, backend = await web_search.search(session, WebCaller.for_turn(record, project), arguments)
     about = web_search.audit_of(str(arguments["query"]), backend)
     if backend is None:
-        return str(body.get("error") or "web_search is not offered"), 404, body, 0.0, None, about
+        return str(body.get("error") or "web_search is not offered"), 404, body, 0.0, None, about, None
     price = web_search.price_usd(backend) if code == 200 else 0.0
     if code == 200:
         from .conversation_steps import note_engine
@@ -318,7 +320,7 @@ async def call_web(
         text = str(content[0].get("text", "")) if content and isinstance(content[0], dict) else ""
     else:
         text = str(body.get("error") or "the search failed")
-    return text, code, body, price, backend.provider, about
+    return text, code, body, price, backend.provider, about, backend
 
 
 async def call_fetch(

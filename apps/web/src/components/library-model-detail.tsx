@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
 import {
   ArrowRight,
   BadgeCheck,
@@ -20,15 +19,16 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import type { ReactNode } from "react";
 import { CopyButton } from "@/components/ask/message-actions";
 import { contextWindow, servedBy } from "@/components/model-catalogue";
 import { modelLabelParts } from "@/components/model-label";
+import { ProjectPicker, StateBand, useLibraryModels } from "@/components/library-model-requests";
 import { factValue } from "@/components/models/data-handling-facts";
 import { OrgPageHeader } from "@/components/org-page-header";
 import { ProviderLogo } from "@/components/provider-logo";
 import { Badge, Card, Empty, ErrorNote } from "@/components/ui";
-import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { useDataPolicyMode } from "@/lib/data-policy";
 import { usd } from "@/lib/format";
@@ -37,6 +37,7 @@ import { CLASS_LABEL, modalityWord } from "@/lib/library-model-words";
 import {
   DATA_CLASSES,
   modalitiesOf,
+  modelHref,
   modelNameOf,
   modelsListHref,
   perMillion,
@@ -48,22 +49,21 @@ import { useSession } from "@/lib/session";
 import type { DataClass, UsableModel } from "@/lib/types";
 
 const key = (name: string) => `partsB.libraryModels.detail.${name}` as MessageKey;
-const BACK = "/library/models";
-
 /**
  * One model of the Library (S106-17, redrawn by S106-30; ADR 0350, ADR 0351): the model it really is, the data it
  * may see, its figures, what is known of how it handles data and who says so, then what it can do. An unknown never
- * reads as a no, and a figure the API does not give has no tile.
+ * reads as a no, and a figure the API does not give has no tile. Above it, its state for the project chosen and
+ * what the person may do about it (S106-44, ADR 0384).
  */
 export function ModelDetail({ segments }: { segments: readonly string[] }) {
   const { t } = useMessages();
   const { org } = useSession();
   const name = modelNameOf(segments);
+  const router = useRouter();
+  const project = useSearchParams().get("project") ?? "";
+  const BACK = modelsListHref({ project });
   // The same read as the list: there is no route for one model, and an unknown one is simply not in it.
-  const models = useQuery({
-    queryKey: ["usable-models", org, "library", "any"],
-    queryFn: () => api.usableModels(org, { usage: "any" }),
-  });
+  const models = useLibraryModels(org, project);
   const restricted = useDataPolicyMode(org) !== "off";
   const model = (models.data ?? []).find((m) => m.model_name === name);
   const back = (
@@ -133,6 +133,11 @@ export function ModelDetail({ segments }: { segments: readonly string[] }) {
           </ul>
         )}
       </div>
+      <ProjectPicker
+        value={project}
+        onChange={(next) => router.replace(modelHref(model.model_name, next), { scroll: false })}
+      />
+      <StateBand model={model} project={project} />
       {restricted ? (
         <Verdict classes={model.allowed_classes} />
       ) : (
@@ -145,7 +150,7 @@ export function ModelDetail({ segments }: { segments: readonly string[] }) {
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="min-w-0 space-y-6">
           <DataCard model={model} />
-          {restricted && <UseCard classes={model.allowed_classes} />}
+          {restricted && <UseCard classes={model.allowed_classes} project={project} />}
           <Abilities model={model} />
         </div>
         <div className="min-w-0 space-y-6">
@@ -312,7 +317,7 @@ function DataCard({ model }: { model: UsableModel }) {
   );
 }
 
-function UseCard({ classes }: { classes: readonly DataClass[] | undefined }) {
+function UseCard({ classes, project }: { classes: readonly DataClass[] | undefined; project: string }) {
   const { t } = useMessages();
   return (
     <Card title={t(key("section.use"))} data-testid="section-use">
@@ -330,7 +335,7 @@ function UseCard({ classes }: { classes: readonly DataClass[] | undefined }) {
                   <Badge tone={!classes ? "neutral" : yes ? "ok" : "warn"}>
                     {!classes ? t("partsB.libraryModels.notAssessed") : t(key(yes ? "yes" : "no"))}
                   </Badge>
-                  <Link href={modelsListHref({ dataClass: c })} className="text-xs">
+                  <Link href={modelsListHref({ dataClass: c, project })} className="text-xs">
                     {t(key("use.others"), { class: noun })}
                   </Link>
                 </span>

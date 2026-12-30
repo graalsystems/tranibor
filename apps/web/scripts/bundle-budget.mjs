@@ -240,12 +240,10 @@ const ROUTES = join(NEXT, "server", "app");
 // 2026-12-24 (S106-30, the owner's decision): 4825 -> 4850 kB. The library's model page (the real model and its alias,
 // the verdict by data class, the figures, the four data facts, where it comes from, their messages in both languages)
 // adds about 6 kB: 4829 kB measured on a normal build of 7b46ca8b1. No new dependency.
-// 2026-12-28 (S112-30): 4850 -> 4865 kB. The console's providers and frame are loaded behind `next/dynamic`
-// (`app/console-root-lazy.tsx`), so that a page under `/a/` does not download them: the framework's chunk for it
-// adds about 12 kB (4838 -> 4850 kB): 4850.3 kB measured with the blocks of S112-31 and S112-32, just over the
-// old limit. No new dependency. Since `main` was merged into the branch of the stories, this raise is no longer
-// enough: 4894 kB without this story (c1cd70bba), 4905 kB with it. The next raise is the owner's decision.
-const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 4865);
+// 2026-12-28 (S106-43 and S106-44, the owner's decision): 4850 -> 4875 kB. A model enabled for some projects and asked
+// for (ADR 0384): the administrator's grants and Requests tab, the Library's states, the request dialog and "My
+// requests", their messages in both languages. 4856 kB measured on a normal build of 71ea314555. No new dependency.
+const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 4875);
 // 2026-12-28 (S112-12): what only the pages of an app (`/a/`, ADR 0391) load is measured
 // apart, with a budget of its own, and the console's total does not count it. A chunk the console loads too
 // (React, the message catalogue) stays in the console's total.

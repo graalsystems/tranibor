@@ -19,7 +19,6 @@ from typing import Final
 from uuid import uuid4
 
 import httpx
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.datastructures import UploadFile
 from starlette.formparsers import MultiPartException, MultiPartParser
@@ -40,8 +39,7 @@ from tranibor_core.policy import PolicyEngine
 from ... import audit
 from ...app_sessions import AppContext
 from ...config import get_settings
-from ...db.models import GatewayKeyRow, ModelCatalogueRow, Organization, Project
-from ...db.models.gateway import ModelCatalogueGrantRow
+from ...db.models import GatewayKeyRow, Organization, Project
 from ...db.session import release_connection
 from ...errors import ApiError, unprocessable
 from ...logging import get_logger
@@ -177,23 +175,10 @@ async def _catalogue_refusal(
 ) -> str | None:
     """The organisation's catalogue on `model` in this project: enabled, or granted to it (ADR 0384), and
     priced. The catalogue has no usage for a transcription: naming the model in the setting says it."""
-    policy = await load_policy(session, organisation.id)
+    policy = await load_policy(session, organisation.id, project=project.slug)
     entry = policy.entries.get(model)
     if entry is not None:
-        granted = (
-            await session.execute(
-                select(ModelCatalogueGrantRow.id)
-                .join(ModelCatalogueRow, ModelCatalogueRow.id == ModelCatalogueGrantRow.entry_id)
-                .where(
-                    ModelCatalogueRow.org_id == organisation.id,
-                    ModelCatalogueRow.model_name == model,
-                    ModelCatalogueGrantRow.project_id == project.id,
-                )
-            )
-        ).first() is not None
-        policy.entries[model] = replace(
-            entry, enabled=entry.enabled or granted, usages=(*entry.usages, _USAGE)
-        )
+        policy.entries[model] = replace(entry, usages=(*entry.usages, _USAGE))
     return policy.check(model, None, usage=_USAGE)
 
 

@@ -1106,7 +1106,9 @@ async def _image_blind_models(
                 steps[workflow.metadata.name, str(transition.by)] = actor
     if not steps:
         return ()
-    resolver = ModelResolver(gateway_url="", catalogue=await load_policy(session, project.org_id))
+    resolver = ModelResolver(
+        gateway_url="", catalogue=await load_policy(session, project.org_id, project=project.slug)
+    )
     named: set[tuple[str, str]] = set()
     for (workflow_name, _), actor in steps.items():
         asked = await _asked_model(session, project, actor)

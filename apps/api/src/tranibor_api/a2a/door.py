@@ -32,7 +32,6 @@ from fastapi.responses import JSONResponse, Response
 from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sse_starlette import EventSourceResponse
 from tranibor_adapters.storage import ObjectStoreError
 from tranibor_contracts import (
     A2A_MAX_FILE_BYTES_CEILING,
@@ -89,6 +88,7 @@ from ..services.pending_requests import pending_request
 from ..services.spaces import listed
 from ..services.tickets import start_work_item
 from ..services.work_failure import died
+from ..sse import EventStream
 from ..temporal import InterpreterNotRunningError, deliver_control
 from ..tenant_host import org_base_url, request_base_url
 from . import v1
@@ -986,7 +986,7 @@ async def _open_stream(
         item, project = await _task(door, params.get("id"))
         first = await task_of(door, item, project)
     events = _follow(door, settings, ident, first, project.slug, item.tracker_key)
-    return EventSourceResponse(events, ping=STREAM_PING)
+    return EventStream(events, ping=STREAM_PING)
 
 
 def _frame(door: Door, ident: Any, result: dict[str, Any]) -> dict[str, str]:

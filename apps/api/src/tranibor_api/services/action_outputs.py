@@ -2,16 +2,17 @@
 """The step outputs a workflow's action sends (ADR 0380): the values `{{ outputs.<name> }}` renders.
 
 The value is the one the next step would be given: the work item's document, else its latest revision, a
-text file's content included. Only the outputs the action names are read, each of the work item's present
-pass, and nothing from a work item that read a restricted knowledge base: an action leaves the platform, and
-that content stays with the base's readers (ADR 0114).
+text file's content included. A file that is no text is a reference (`action_files`, ADR 0397). Only the
+outputs the action names are read, each of the work item's present pass, and nothing from a work item that
+read a restricted knowledge base: an action leaves the platform, and that content stays with the base's
+readers (ADR 0114).
 
-A file of the work item (ADR 0395 point 5): an argument the operation's schema types `{ type: object,
-format: artifact }`, or a list of such. Whoever writes an action gives `{ artifact: <name> }`; the platform
-resolves it when the action is proposed (`resolve_files`) into `{ artifact, version, digest, name,
-media_type, bytes }`, which is what the approver reads and what the action stores, and names the argument
-under `effects.FILES` on the effect. The bytes are read at the delivery alone (`with_content`), held to that
-reference, and are written nowhere.
+A second way to send a file, for a server that takes one by its name (ADR 0395 point 5): an argument the
+operation's schema types `{ type: object, format: artifact }`, or a list of such. Whoever writes an action
+gives `{ artifact: <name> }`; the platform resolves it when the action is proposed (`resolve_files`) into
+`{ artifact, version, digest, name, media_type, bytes }`, which is what the approver reads and what the action
+stores, and names the argument under `effects.FILES` on the effect. The bytes are read at the delivery alone
+(`with_content`), held to that reference, and are written nowhere.
 
 `{ artifact: <name> }` means a revision a STEP produced, and never a file a caller sent, whatever it is
 named: a person, an application, the attachment of a mail may hand a file under the name the workflow gives an
@@ -37,7 +38,8 @@ from tranibor_core.dsl.action_outputs import UnnamedOutput, outputs_read
 
 from ..db.models import Action, ArtifactRecord, ConnectorOperation, OrgConnector, WorkItem
 from ..object_store import object_store
-from .artifacts import ArtifactCorruptedError, filename_of, latest, read_content, revision
+from .action_files import is_file, reference
+from .artifacts import ArtifactCorruptedError, filename_of, handed, latest, read_content, revision
 
 #: The most characters one output brings into an action: its parameters are stored and shown to the approver.
 MAX_CHARS = 200_000
@@ -84,16 +86,31 @@ def _structured(value: Any) -> Any:
 
 
 async def _file_text(row: ArtifactRecord) -> str:
+    if is_file(row):
+        return reference(row)
     if row.size > MAX_CHARS * 4:
         raise _refused(f"output `{row.name}` is {row.size} bytes: too large for an action")
     try:
         return (await read_content(object_store(), row)).decode("utf-8")
-    except UnicodeDecodeError as binary:
-        raise _refused(
-            f"output `{row.name}` is not a text ({row.media_type}): an action sends texts and values"
-        ) from binary
+    except UnicodeDecodeError:
+        return reference(row)
     except ArtifactCorruptedError as corrupted:
         raise _refused(str(corrupted)) from corrupted
+
+
+async def _a_step_wrote(session: AsyncSession, item: WorkItem, name: str) -> bool:
+    """Whether a run wrote output `name` in this pass: a file handed in since replaces what a step wrote, and
+    one handed in under the name of an output nobody wrote yet is no output."""
+    if name in (item.documents or {}):
+        return True
+    written = select(ArtifactRecord.id).where(
+        ArtifactRecord.work_item_id == item.id,
+        ArtifactRecord.name == name,
+        ArtifactRecord.attempt.is_not(None),
+    )
+    if item.recurred_at is not None:
+        written = written.where(ArtifactRecord.created_at >= item.recurred_at)
+    return (await session.execute(written.limit(1))).first() is not None
 
 
 async def _value(session: AsyncSession, item: WorkItem, name: str) -> Any:
@@ -102,6 +119,11 @@ async def _value(session: AsyncSession, item: WorkItem, name: str) -> Any:
     if row is not None and item.recurred_at is not None and _utc(row.created_at) < _utc(item.recurred_at):
         raise _refused(
             f"output `{name}` was written before the work item came back: no step has written it since"
+        )
+    if row is not None and handed(row) and not await _a_step_wrote(session, item, name):
+        raise _refused(
+            f"output `{name}` is a file somebody handed in, and no step of this work item has written it: "
+            "a name alone does not make it one"
         )
     if row is not None and row.storage_key is not None:
         value: Any = await _file_text(row)
@@ -284,8 +306,8 @@ def versions_attached(effects: Sequence[Mapping[str, Any]]) -> dict[str, int]:
     for spec in effects:
         arguments = (spec.get("with") or {}).get("arguments") or {}
         for value in of_a_call(arguments, spec.get(FILES) or []).values():
-            for reference in value if isinstance(value, list) else [value]:
-                versions[str(reference["artifact"])] = int(reference["version"])
+            for file in value if isinstance(value, list) else [value]:
+                versions[str(file["artifact"])] = int(file["version"])
     return versions
 
 

@@ -1351,7 +1351,9 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.connectors.changeSettingsGesture": "Modifier les réglages de {name}", // lang: fr-ok
   "admin.connectors.needed.title": "Configuration requise", // lang: fr-ok
   "admin.connectors.needed.intro":
-    "Ce connecteur reste non configuré tant que les éléments suivants ne sont pas fournis.", // lang: fr-ok
+    "Ce connecteur ne fonctionne pas tant que les éléments suivants ne sont pas fournis.", // lang: fr-ok
+  "admin.connectors.needed.give":
+    "Le serveur ne peut pas encore répondre. À renseigner dans ses réglages : {fields}.", // lang: fr-ok
   "admin.connectors.needed.secret": "secret, scellé", // lang: fr-ok
   "admin.connectors.needed.configure": "Configurer", // lang: fr-ok
   "admin.connectors.secretsTitle": "Secrets et réglages", // lang: fr-ok
@@ -1617,6 +1619,11 @@ export const admin: Record<keyof typeof english, string> = {
     "Demande la connexion d'une personne", // lang: fr-ok
   "admin.connectors.detail.status.viaOutpost":
     "Non testé d'ici : joint par un avant-poste", // lang: fr-ok
+  "admin.connectors.detail.status.starting": "Démarrage", // lang: fr-ok
+  "admin.connectors.detail.starting":
+    "Le serveur démarre. Relancez la découverte dans une minute.", // lang: fr-ok
+  "admin.connectors.detail.serverFailed":
+    "La plateforme n'a pas obtenu de réponse utilisable du serveur {server}. Détails : {detail}", // lang: fr-ok
   "admin.connectors.detail.description": "Description", // lang: fr-ok
   "admin.connectors.detail.descriptionPlaceholder":
     "À quoi il sert, en une phrase", // lang: fr-ok

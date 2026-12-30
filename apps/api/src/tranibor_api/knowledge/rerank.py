@@ -130,7 +130,8 @@ async def refusal(session: AsyncSession, bases: Iterable[KnowledgeBase], model: 
         ).scalar_one_or_none()
         if row is None:
             return f"the model `{model}` is not in the organisation's catalogue (/admin/models)"
-        why = (await load_policy(session, org_id)).check(model, usage=USAGE)
+        # A base is the organisation's, not one project's: only an enabled model reads it (ADR 0384).
+        why = (await load_policy(session, org_id, project=None)).check(model, usage=USAGE)
         if why:
             return why
         organisation = await session.get(Organization, org_id)

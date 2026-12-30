@@ -2041,6 +2041,8 @@ export type ActionDecision = {
   arguments?: {
     [key: string]: unknown;
   } | null;
+  /** Approve now what leaves at this date (ADR 0398), at most 90 days ahead. Only with `approve`; refused 422 on a run's tool call, whose run waits for the answer. Null: it leaves as soon as it is approved. Under a rule of several approvals the latest date asked is the one kept. 409 `account_not_connected` when an account it calls as the approver ends before that date. */
+  send_at?: string | null;
 };
 
 /** An effect under its key (`<action>:<n>`) — recorded before it is attempted, confirmed after. */
@@ -2087,6 +2089,8 @@ export type Action = {
     decision?: "approve" | "reject";
     reason?: string | null;
     at?: string;
+    /** present only when this approval asked for a date (ADR 0398) */
+    send_at?: string;
     /** how old their authentication was, in seconds, when they decided */
     auth_age_seconds?: number | null;
     /** present, and true, only when a personal installation's one person decided alone what the rule asked of other people (ADR 0242 §3); absent otherwise */
@@ -2107,6 +2111,8 @@ export type Action = {
   project_slug?: string | null;
   created_at?: string | null;
   finished_at?: string | null;
+  /** The date the action leaves at, chosen when it was approved (ADR 0398). While it is `approved` with this date it has not left: it waits for the date, or for its work item to resume, and an approver may still reject it. Null: it leaves as soon as it is approved */
+  send_at?: string | null;
   /** Proposed by a demonstration history import (ADR 0216, point 14): deciding it records the decision and plays nothing; its effects, when it is `succeeded`, were never played. */
   imported?: boolean;
   /** While the action waits for a decision: the connectors it calls as whoever releases it, because their servers answer a person only (ADR 0385). Approving without a connected account there is a 409 `account_not_connected` with `connect_url`. */
@@ -7944,6 +7950,20 @@ export type ActionPreview = {
   recipe?: RecipeView | null;
   /** The make proposal this one replaced, still undecided when this one was proposed (S63-153). */
   replaces?: ReplacedProposal | null;
+  /** What a write does to a list, as its source tells it on its card (S63-186); absent otherwise. */
+  groups?: Array<ActionGroup>;
+  /** Beside a source's own card: the operation and the arguments it is sent with (S63-186); absent otherwise. */
+  details?: Array<ActionLine>;
+};
+
+/** Things a write does the same to, under what it does to them (S63-186). */
+export type ActionGroup = {
+  title: string;
+  /** `title` by language, as the source gave it. */
+  title_i18n?: {
+    [key: string]: string;
+  };
+  items: Array<string>;
 };
 
 /** What a proposed make would do (S63-153): two proposals of the same make may share their title and their question, and differ here. */
@@ -8001,6 +8021,14 @@ export type ActionLine = {
   };
   /** The value as a phrase when the server wrote it; null when it is the person's or the model's own words (S63-95). */
   value_phrase?: Phrase | null;
+  /** `label` by language, on a card its source made (S63-186); the console picks the person's language, else `label`. */
+  label_i18n?: {
+    [key: string]: string;
+  };
+  /** `value` by language, on a card its source made (S63-186); the console picks the person's language, else `value`. */
+  value_i18n?: {
+    [key: string]: string;
+  };
 };
 
 export type ActionForm = {

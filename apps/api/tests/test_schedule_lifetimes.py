@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 """A live schedule holds its discussion, and an agreement says when it really ends (S108-06, ADR 0356 §7-8).
 
-Each guard has its test. The retention pass leaves a discussion whose artifact has a schedule that is on,
-suspended or not, without letting held ones fill its batch; a stopped or removed schedule gives it back, and
-an erasure somebody asks for takes it anyway; a scheduled run moves the discussion's clock, once per window.
+Each guard has its test. The retention pass leaves a discussion whose artifact has a schedule that is on or
+paused, suspended or not, without letting held ones fill its batch; a stopped or removed schedule gives it
+back, as does its owner's departure, and an erasure somebody asks for takes it anyway; a scheduled run moves
+the discussion's clock, once per window, and so does a resume.
 An agreement that holds an offline token ends at the sooner of the days agreed and of the identity provider's
 bound, for a row granted before the bound too; its owner is told once, in person, before it ends, and renews
 it while it holds, which leaves the schedule as it is. The connector and the data are invented.
@@ -117,10 +118,12 @@ async def test_the_retention_holds_a_discussion_while_its_schedule_is_on_and_giv
     assert await _record(conversation) is None
 
 
-async def test_a_suspended_one_whose_owner_left_no_longer_holds_their_discussion(
-    client: AsyncClient, org: str, plugins: Any, upstream: Upstream, checker: Any
+@pytest.mark.parametrize("before", ["suspended", "paused", "on"])
+async def test_one_whose_owner_left_no_longer_holds_their_discussion(
+    client: AsyncClient, org: str, plugins: Any, upstream: Upstream, checker: Any, before: str
 ) -> None:
-    """It meets no window, so nothing but the departure turns it off (`spaces.freeze`, ADR 0348 §10); the
+    """Suspended or paused, it meets no window, so nothing but the departure ends it; a departure turns a
+    schedule off as a pause does (`spaces.freeze`, ADR 0348 §10), and what they leave is not kept for it. The
     suspension stays, and holds whoever comes back."""
     from sqlalchemy import delete
     from tranibor_api.db.models import Membership, Organization, User
@@ -128,8 +131,9 @@ async def test_a_suspended_one_whose_owner_left_no_longer_holds_their_discussion
     from tranibor_api.services import spaces
 
     conversation, _, artifact = await _made_once(client)
-    await _put(client, artifact)
-    await _set_schedule(artifact, suspended_at=datetime.now(UTC), suspended_reason="too often")
+    await _put(client, artifact, enabled=before != "paused")
+    if before == "suspended":
+        await _set_schedule(artifact, suspended_at=datetime.now(UTC), suspended_reason="too often")
     await _due(conversation)
     assert await _purge() == 0
 
@@ -141,19 +145,50 @@ async def test_a_suspended_one_whose_owner_left_no_longer_holds_their_discussion
         await spaces.freeze(session, northwind, owner)
 
     left = await _schedule(artifact)
-    assert left.enabled is False and left.suspended_at is not None
+    assert left.enabled is False and left.stopped is None
+    assert (left.suspended_at is not None) is (before == "suspended")
     await _purge()
     assert await _record(conversation) is None
 
 
-async def test_a_schedule_that_is_off_holds_nothing(
+async def test_a_paused_one_holds_its_discussion_and_one_that_stopped_by_itself_gives_it_back(
     client: AsyncClient, org: str, plugins: Any, upstream: Upstream, checker: Any
 ) -> None:
     conversation, _, artifact = await _made_once(client)
-    await _put(client, artifact, enabled=False)
-    await _due(conversation)
+    await _put(client, artifact)
+    paused = await client.post(f"{ORG}/me/space/automations/recipe:{artifact}/pause")
+    assert paused.status_code == 200 and paused.json()["state"] == "paused", paused.text
+    await _due(conversation, days_ago=400)
 
+    assert await _purge() == 0, "whoever paused it may resume it, however late"
+    assert await _record(conversation) is not None
+
+    await _set_schedule(artifact, stopped="an input is gone")
     assert await _purge() == 1
+    assert await _record(conversation) is None
+
+
+@pytest.mark.parametrize("where", ["My space", "the artifact's page"])
+async def test_turning_it_on_again_moves_the_discussion_s_clock(
+    client: AsyncClient, org: str, plugins: Any, upstream: Upstream, checker: Any, where: str
+) -> None:
+    """The clock passed during the pause: one that stops at its first window would lose its discussion at
+    once, before its owner could settle why."""
+    from tranibor_core.domain import aware
+
+    conversation, _, artifact = await _made_once(client)
+    await _put(client, artifact, enabled=False)
+    await _due(conversation, days_ago=400)
+
+    if where == "My space":
+        resumed = await client.post(f"{ORG}/me/space/automations/recipe:{artifact}/resume")
+        assert resumed.status_code == 200 and resumed.json()["state"] == "active", resumed.text
+    else:
+        await _put(client, artifact)
+    await _set_schedule(artifact, enabled=False, stopped="agree to the reads on its page")
+
+    assert await _purge() == 0
+    assert aware((await _record(conversation)).retention_until) > datetime.now(UTC) + timedelta(days=1)
 
 
 async def test_held_discussions_do_not_fill_the_batch_and_starve_the_others(

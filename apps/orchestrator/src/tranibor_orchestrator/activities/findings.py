@@ -8,9 +8,9 @@ import re
 from dataclasses import dataclass
 from typing import Any, cast
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from temporalio import activity
-from tranibor_api.db.models import Finding, Project, WorkItem
+from tranibor_api.db.models import ChangeRequest, Finding, Project, Run, WorkItem
 from tranibor_api.services import WorkItemBirth, new_work_item, persist_event, work_item_dependencies
 from tranibor_api.services.initiator import initiator
 from tranibor_contracts import EventType, FindingType
@@ -358,6 +358,25 @@ async def open_rows_of(session: Any, item: Any, *, limit: int, started: bool = F
         query = query.where(WorkItem.temporal_wf_id.is_not(None))
     newest = query.order_by(WorkItem.created_at.desc(), WorkItem.id.desc()).limit(limit)
     return list((await session.execute(newest)).scalars())
+
+
+async def merged_rows_of(session: Any, item: Any, *, limit: int) -> list[tuple[Any, Any]]:
+    """The project's pull requests merged after `item`'s first run, the latest first, each with its work item
+    (ADR 0390 §3). None before that run: `item` starts from a base branch that holds them."""
+    first = select(func.min(Run.started_at)).where(Run.work_item_id == item.id).scalar_subquery()
+    query = (
+        select(ChangeRequest, WorkItem)
+        .join(WorkItem, WorkItem.id == ChangeRequest.work_item_id)
+        .where(
+            ChangeRequest.project_id == item.project_id,
+            ChangeRequest.work_item_id != item.id,
+            ChangeRequest.state == "merged",
+            ChangeRequest.merged_at > first,
+        )
+        .order_by(ChangeRequest.merged_at.desc(), ChangeRequest.id.desc())
+        .limit(limit)
+    )
+    return [(row, owner) for row, owner in (await session.execute(query)).tuples()]
 
 
 async def open_items_of(session: Any, item: Any) -> list[RelatedItem]:

@@ -264,7 +264,7 @@ async def open_session(
     else:
         config = ProjectConfig.model_validate(project.config or {})
         gateway = await session_gateway(session, organisation.id)
-        model = await resolve_model(session, organisation.id, gateway, spec, config)
+        model = await resolve_model(session, organisation.id, gateway, spec, config, project=project.slug)
         gateway = await session_gateway(session, organisation.id, model.litellm_model)
     # The model gateway answers to the permission rules too (ADR 0257).
     if (
@@ -505,9 +505,11 @@ async def resolve_model(
     spec: AgentSpec,
     config: ProjectConfig,
     *,
+    project: str,
     chosen: str | None = None,
 ) -> Any:
-    """The model a response of `spec` calls, in the project `config`; `chosen` is the model a person chose
+    """The model a response of `spec` calls, in the project `config`; `project` is that project row's slug,
+    for its grants (ADR 0384), never read from the configuration. `chosen` is the model a person chose
     for a conversation (S63-92, ADR 0327), over the version's, checked by the same catalogue."""
     from .gateway import org_brings_its_gateway, org_gateway_url
     from .model_catalogue import load_policy
@@ -516,7 +518,7 @@ async def resolve_model(
         # The session's key comes from the organisation's gateway: its models are called there (ADR 0109).
         gateway_url=await org_gateway_url(session, org_id) or get_settings().gateway_url,
         gateway_models=await gateway.list_models(),
-        catalogue=await load_policy(session, org_id),
+        catalogue=await load_policy(session, org_id, project=project),
         # The routes of the providers served through the gateway live in the deployment's (ADR 0350).
         gateway_carries_routes=not await org_brings_its_gateway(session, org_id),
     )
@@ -660,6 +662,8 @@ async def _effort_writer(
         return lambda body: None
     from tranibor_core.effort import apply_to_body
 
+    from .conversation_models import grants_context
+
     ref = (
         await resolve_model(
             session,
@@ -667,7 +671,8 @@ async def _effort_writer(
             await session_gateway(session, record.org_id),
             spec,
             ProjectConfig.model_validate(project.config or {}),
-            # ADR 0389: the parameter is shaped for the model called.
+            # ADR 0389: the parameter is shaped for the model called, which a grant may admit (ADR 0384).
+            project=await grants_context(session, record, project),
             chosen=record.model if record.reduced_from else record.model_choice,
         )
     ).to_ref()
