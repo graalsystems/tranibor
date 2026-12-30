@@ -938,6 +938,8 @@ them. A service the deployment does not offer is not started: the step runs with
 how many tests it could not run ("◐ 43 run, 66 not runnable here" on the map, `tests_not_run` in the evidence).
 The project's CI stays the gate for what the sandbox cannot run. A step run once the change request is open
 waits for that CI before its verdict counts, when the workflow holds `ci_green` ([concepts](concepts.md)).
+A step that ran no test command, because it changed no file and none of its guarantees reads one (ADR 0400),
+has no test left for the CI to complete and does not wait.
 
 ### A deployment check that signs in to the application
 

@@ -65,6 +65,11 @@ reported". This decision is about the measuring itself.
 - **What a step says it checked (ADR 0316) no longer lists the platform's tests on such a step.** A
   review's card showed "Tests 1960" for a suite the review did not ask for. The card of the step that ran
   them keeps them.
+- **Such a step no longer waits for the CI on account of tests it could not run.** A step that ends `done`
+  with `tests_not_run`, in a workflow that holds `ci_green` elsewhere, waits for the CI of its pull request
+  before its verdict counts (ADR 0312, S99-05). A step that ran no command claims no test, so it has none
+  left for the CI to complete: its own guarantees decide at once. The transition that declares `ci_green`
+  still waits for it and still refuses a red one.
 - **A plugin's gate that reads those facts must say so.** One that does not, on a step that changes no file,
   is refused for a fact that is absent: loud, and fixed by `code_checks=True` at registration. The three
   gates of this repository that read them are named by a test each.
