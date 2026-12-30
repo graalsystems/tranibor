@@ -1,6 +1,7 @@
 # 0386 — A search engine is a declaration, and the next one answers when one cannot
 
-- **Status**: accepted, 2026-12-27
+- **Status**: accepted, 2026-12-27; amended 2026-12-29 (§4, every engine the question was sent to has a
+  ledger line)
 - **Concerns**: `packages/adapters` (`web_search/`, the `web_search` connector types), `packages/core`
   (`web_search.py`, `policy_ceiling.py`), `apps/api` (`services/web_search.py`), the setup procedures; amends
   [ADR 0083](0083-web-search-is-a-governed-tool-whose-backend-declares-what-it-keeps.md) §2, keeps
@@ -48,7 +49,8 @@ as of code.
    - One question reaches **two engines at most**.
    - An engine that failed is asked last for a minute (or for the wait it gave), in each process.
    - One search is one ledger line and one call of the run's cap, booked to the engine that answered. The event
-     names the others and why (`search_tried`).
+     names the others and why (`search_tried`). *Amended on 2026-12-29, below: one search stays one call of
+     the run's cap, and each engine the question was sent to has a ledger line.*
 5. **What an engine cannot do is said.** One that has no date filter answers with a note that `recency` was not
    applied, instead of letting an agent take an old page for this week's.
 6. **An answer the declaration does not describe is an error**, never an empty list: a wrong `results_path`
@@ -77,3 +79,42 @@ as of code.
   a single engine lists it alone in `backends`.
 - `staan` declares its fields unknown: what it publishes does not settle retention, reuse and region for its API.
 - An organisation's web search connector still has no test button: a bad declaration shows at the first search.
+
+## Amendment, 2026-12-29 (finding #3952): every engine the question was sent to has a ledger line
+
+§4 booked one line for a search, to the engine that answered. An engine that received the question and failed
+was named in the event and nowhere else. A connector's `requests_per_minute` is counted on the ledger, so that
+question did not count in its rate, and the spending did not show that it had left, although its provider may
+bill it. When every engine failed, the second one asked was not counted at all, and when the refusal returned
+was an engine's own 429, none was: it read as a refusal made before asking.
+
+1. **One line for each engine the question was sent to**, whether it answered or not. The engine that answered,
+   or the first one asked when none did, has the call's own line, as before: it names the run or the discussion.
+   Each other engine asked has a line of its own, which says where the question was spent (the project, the
+   work item, the agent or the assistant) and names **no run, no discussion and no person**.
+2. **The rate counts them all.** `requests_per_minute` is the questions sent to that connector in the last
+   minute, answered or not. An engine's own 429 answers a question that was sent: it is counted.
+3. **A failed question costs nothing in the ledger.** `price_usd_per_query` is booked for the engine that
+   answered. No declaration says that an engine bills a question it failed; the line is there for the day one
+   has to be checked against an invoice.
+4. **One search is still one call of the run's cap**, one call in the run's access record, one in the
+   discussion's count and one in what a person did that day: those read the lines that name the run, the
+   discussion or the person.
+5. **An engine refused before it was asked has no line**: the network bound, its rate, a query that holds a
+   secret, a key that cannot be read, a declaration the adapter refuses to build, an outbound proxy that cannot
+   be used. Nothing was sent. Such an engine still rests for a minute and the event still names it, with
+   `asked: false`; it is **not one of the two engines asked**, so the question may go on to two others, and a
+   refusal is never booked to it while another engine was really asked.
+   Not covered: a refusal an adapter raises from its own search before its request (no key in the
+   configuration, a `site` that is no host name) reads like a failed answer, and is counted as a question that
+   left. The count errs towards one question more, never one fewer.
+6. **The outcome is in the event, not in the ledger.** The ledger has no column for it: a line says that a
+   question left and what it cost. The call's event says why each other engine could not answer and whether the
+   question reached it (`search_tried`: `provider`, `refusal`, `asked`); an entry with `asked: true` is an
+   engine that has a line.
+
+Rejected: **a line that names the run for each engine asked.** The run's cap, its access record and the parity
+the live evaluations check (one line, one `tool.called` event) all read a run's tool line as one call the agent
+made; a search that fell back would have counted twice. So the run's access record still names one engine, and
+the event is where the other is found. **An outcome column on the ledger**: a migration, for
+what the event already says; it becomes worth it the day a report must count failed questions per engine.
