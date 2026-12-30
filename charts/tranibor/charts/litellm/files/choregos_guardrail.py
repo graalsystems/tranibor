@@ -34,7 +34,8 @@ For an Anthropic model on `/v1/responses`, LiteLLM writes those blocks as plain 
 A streamed answer is held line by line where a secret can straddle chunks: a choice's content,
 reasoning and refusal, a tool call's arguments (a legacy `function_call`'s too), an Anthropic
 block's text, JSON or thinking, a Responses event's `delta`, a Gemini candidate's text. Each chunk is
-then masked whole on its way out, for the fields no channel holds.
+then masked whole on its way out, for the fields no channel holds. Raw bytes arrive cut anywhere by the
+network, in the middle of an event or of a character: they are put back into whole events first.
 
 Routing is not the caller's (ADR 0350, S106-21). Whatever the key's metadata says, a request whose model sits
 under the aggregator's route prefixes has its `provider` routing object decided here: on `openrouter-zdr/…` it
@@ -681,6 +682,11 @@ HOLD_MAX = 4096
 #: An Anthropic `content_block_delta`'s text field, by delta type; `signature_delta` is opaque.
 _SSE_DELTA_FIELDS = {"text_delta": "text", "input_json_delta": "partial_json", "thinking_delta": "thinking"}
 
+#: The blank line that ends a server-sent event, captured so that it goes out as it came in.
+_SSE_END = re.compile(rb"(\r?\n\r?\n)")
+#: How many bytes of the longest end (CRLF twice) an earlier chunk may hold: all but the last.
+_SSE_END_BEFORE = 3
+
 
 class _Slot:
     """One string field of one held chunk: a delta's `content`, a tool call's `arguments`..."""
@@ -736,8 +742,21 @@ class _Channel:
         return any(slot.owner == owner for slot in self.slots)
 
 
+def _with_data(block: bytes, data: Any) -> bytes:
+    """The event `block` with `data` as its data: one line, where the first data line was."""
+    lines: list[bytes] = []
+    written = False
+    for line in block.split(b"\n"):
+        if not line.startswith(b"data:"):
+            lines.append(line)
+        elif not written:
+            written = True
+            lines.append(b"data: " + json.dumps(data).encode() + (b"\r" if line.endswith(b"\r") else b""))
+    return b"\n".join(lines)
+
+
 class StreamGuard:
-    """Masks a streamed answer chunk by chunk, without changing the chunks' number or order.
+    """Masks a streamed answer chunk by chunk, without changing the order of what it says.
 
     Each chunk is fed in; `ready()` returns, in order, the chunks no open channel still holds. A
     chunk is LiteLLM's `ModelResponseStream` (`/chat/completions`: a choice's `delta.content`, its
@@ -746,6 +765,10 @@ class StreamGuard:
     candidate's text parts) or a Responses
     event (`/v1/responses`: any `response.*.delta`, closed by its `.done`). Once no channel holds
     it, a chunk is masked whole: the `.done` events and the final response repeat the text whole.
+
+    Bytes are not events: a chunk of them ends wherever the network cut it. The end of a chunk that
+    does not finish its event waits for the rest, so every event is read whole, and what goes out
+    does not depend on where the bytes were cut. Objects keep their number; bytes do not.
     """
 
     def __init__(self) -> None:
@@ -756,6 +779,10 @@ class StreamGuard:
         #: when that channel masked anything.
         self._signed: dict[int, list[tuple[tuple[Any, ...], Callable[[], None]]]] = {}
         self._next = 0
+        #: The chunks of an event whose end has not arrived yet, joined once it has, and their last
+        #: bytes, where that end may have begun.
+        self._partial: list[bytes] = []
+        self._edge = b""
         self._whole = 0
         self.unsigned = 0
 
@@ -775,6 +802,31 @@ class StreamGuard:
                 channel.close()
 
     def feed(self, chunk: Any) -> None:
+        if isinstance(chunk, bytes):
+            chunk = self._whole_events(chunk)
+            if not chunk:
+                return
+        self._take(chunk)
+
+    def _whole_events(self, raw: bytes) -> bytes:
+        """The events `raw` completes; what follows the last of them waits for the next chunk.
+
+        Each byte is searched once, whatever the size of the event: this runs on the gateway's event
+        loop, and an image or a whole final response is one event of several megabytes.
+        """
+        read = self._edge + raw
+        end = 0
+        for found in _SSE_END.finditer(read):
+            end = found.end()
+        self._partial.append(raw)
+        if not end:
+            self._edge = read[-_SSE_END_BEFORE:]
+            return b""
+        whole, rest = b"".join(self._partial), read[end:]
+        self._partial, self._edge = [rest] if rest else [], rest[-_SSE_END_BEFORE:]
+        return whole[: len(whole) - len(rest)]
+
+    def _take(self, chunk: Any) -> None:
         owner = self._next
         self._next += 1
         if isinstance(chunk, bytes):
@@ -872,15 +924,21 @@ class StreamGuard:
 
     def _feed_sse(self, owner: int, raw: bytes) -> None:
         events: list[dict[str, Any]] = []
-        for block in raw.split(b"\n\n"):
-            event: dict[str, Any] = {"raw": block}
+        pieces = _SSE_END.split(raw)
+        for block, end in zip(pieces[::2], [*pieces[1::2], b""], strict=True):
+            event: dict[str, Any] = {"raw": block, "end": end}
             events.append(event)
-            data_lines = [line for line in block.split(b"\n") if line.startswith(b"data:")]
-            if len(data_lines) != 1:
+            # An event's data may be spread over several lines: they are one value.
+            text_lines = [line[5:] for line in block.split(b"\n") if line.startswith(b"data:")]
+            if not text_lines:
                 continue
+            payload = b"\n".join(text_lines).strip()
             try:
-                data = json.loads(data_lines[0][5:])
+                data = json.loads(payload)
             except ValueError:
+                # The stream stopped in the middle of an event. A client discards it, and it may hold
+                # the end of a secret whose beginning is in a channel: it does not go out.
+                event["dropped"] = not end and payload.startswith(b"{")
                 continue
             if not isinstance(data, dict):
                 continue
@@ -955,18 +1013,23 @@ class StreamGuard:
                 event["data"], count = _walk(event["data"])
                 self._whole += count
                 event["written"] = event.get("written", False) or bool(count)
-        if not any(event.get("written") or event.get("dropped") for event in events):
+            else:
+                # No JSON to read: a comment, `[DONE]`, a body that is no event stream. Its text is read.
+                text, count = mask(event["raw"].decode("utf-8", "surrogateescape"))
+                if count:
+                    self._whole += count
+                    event["raw"], event["read"] = text.encode("utf-8", "surrogateescape"), True
+        if not any(event.get("written") or event.get("read") or event.get("dropped") for event in events):
             return chunk
         blocks = []
         for event in events:
             if event.get("dropped"):
-                continue  # the signature of a thinking block the guard masked
-            lines = event["raw"].split(b"\n")
+                continue  # a masked thinking block's signature, or an event the stream cut short
+            raw = event["raw"]
             if event.get("written"):
-                payload = b"data: " + json.dumps(event["data"]).encode()
-                lines = [payload if line.startswith(b"data:") else line for line in lines]
-            blocks.append(b"\n".join(lines))
-        return b"\n\n".join(blocks)
+                raw = _with_data(raw, event["data"])
+            blocks.append(raw + event["end"])
+        return b"".join(blocks)
 
     def ready(self) -> list[Any]:
         """The chunks at the head of the stream that no channel holds any more."""
@@ -981,6 +1044,9 @@ class StreamGuard:
 
     def finish(self) -> list[Any]:
         """The end of the stream: every channel is released and every chunk left goes out."""
+        if self._partial:
+            tail, self._partial, self._edge = b"".join(self._partial), [], b""
+            self._take(tail)
         for channel in self._channels.values():
             channel.close()
         return self.ready()
