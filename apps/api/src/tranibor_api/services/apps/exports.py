@@ -60,6 +60,7 @@ from ...db.models import (
 from ...db.session import session_scope
 from ...errors import conflict, not_found
 from ...knowledge import originals
+from ...knowledge.access import PERSONAL as PERSONAL_BASE
 from ...logging import get_logger
 from ...object_store import object_store
 from ...rbac import Principal
@@ -968,7 +969,7 @@ def own_bases(org_id: str, project_slug: str) -> Any:
         KnowledgeBase.org_id == org_id,
         KnowledgeBase.owner_project == project_slug,
         KnowledgeBase.scope == "projects",
-        KnowledgeBase.kind != "personal",
+        KnowledgeBase.kind != PERSONAL_BASE,
     )
 
 
