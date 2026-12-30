@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
+import { fileReference, SentFile } from "@/components/actions/sent-file";
 import { Alert } from "@/components/ui";
 import { useMessages } from "@/lib/i18n";
 import type { Action } from "@/lib/types";
@@ -15,8 +16,10 @@ const at = (template: unknown, key: string | number): unknown =>
 const isKept = (value: string, template: unknown): boolean => value === template && /\{\{|\{%/.test(value);
 
 /** A value as it leaves: a text with its line breaks, a list one entry a line, an object name by name. */
-function Value({ value, template }: { value: unknown; template: unknown }) {
+function Value({ value, template, itemId }: { value: unknown; template: unknown; itemId?: string | null }) {
   const { t } = useMessages();
+  const file = itemId && typeof value === "string" ? fileReference(value) : null;
+  if (itemId && file) return <SentFile itemId={itemId} file={file} />;
   if (typeof value === "string" && isKept(value, template))
     return (
       <Alert tone="waiting" title={t("project.action.notKnownYet")}>
@@ -29,7 +32,7 @@ function Value({ value, template }: { value: unknown; template: unknown }) {
       <ul className="list-disc space-y-1 pl-5">
         {value.map((entry, index) => (
           <li key={index}>
-            <Value value={entry} template={at(template, index)} />
+            <Value value={entry} template={at(template, index)} itemId={itemId} />
           </li>
         ))}
       </ul>
@@ -37,7 +40,7 @@ function Value({ value, template }: { value: unknown; template: unknown }) {
   if (value !== null && typeof value === "object" && Object.keys(value).length > 0)
     return (
       <div className="border-l border-line pl-3">
-        <Named values={value as Values} template={template} />
+        <Named values={value as Values} template={template} itemId={itemId} />
       </div>
     );
   return (
@@ -47,7 +50,7 @@ function Value({ value, template }: { value: unknown; template: unknown }) {
   );
 }
 
-function Named({ values, template }: { values: Values; template: unknown }) {
+function Named({ values, template, itemId }: { values: Values; template: unknown; itemId?: string | null }) {
   return (
     <dl className="space-y-2">
       {Object.entries(values).map(([name, value]) => (
@@ -56,7 +59,7 @@ function Named({ values, template }: { values: Values; template: unknown }) {
             {name}
           </dt>
           <dd data-verbatim>
-            <Value value={value} template={at(template, name)} />
+            <Value value={value} template={at(template, name)} itemId={itemId} />
           </dd>
         </div>
       ))}
@@ -88,7 +91,11 @@ export function Sent({ action, position }: { action: Action; position: number })
       {Object.keys(values).length === 0 ? (
         <p className="text-xs text-ink-muted">{t("project.action.sendsNothing")}</p>
       ) : (
-        <Named values={values} template={written ? undefined : isCall ? template.arguments : template} />
+        <Named
+          values={values}
+          template={written ? undefined : isCall ? template.arguments : template}
+          itemId={action.work_item_id}
+        />
       )}
       {waits && <p className="text-xs text-ink-muted">{t("project.action.sendsLater")}</p>}
     </div>
