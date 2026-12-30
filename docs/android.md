@@ -119,7 +119,8 @@ a kind it does not ask for is not offered.
 | `READ_CALL_LOG` | the missed calls | the same |
 | `READ_CONTACTS` | the sender's name, optional | the same |
 | `RECEIVE_BOOT_COMPLETED` | to start again after a restart | granted at install |
-| `SEND_SMS` | declared for sending what a person approved (S112-56) | not by this screen |
+| `SEND_SMS` | sending what a person approved | on *Send from this phone*, after a screen that says the price |
+| `READ_PHONE_STATE` | choosing the SIM, optional | on the same screen, on a phone with two SIM slots |
 
 **Restricted settings.** Android 13 and later holds these permissions back from an application installed from a
 file until the person allows it: *Settings > Apps > Tranibor Phone > ⋮ > Allow restricted settings*. The screen
@@ -149,12 +150,30 @@ triggered by its address, and looked at every 15 minutes. Events leave in batche
 network. A manufacturer's battery saver may stop this work: the screen says when the last check was more than an
 hour ago.
 
+**Sending.** *What leaves this phone* leads to *Send from this phone*, offered when the app's manifest asks
+`sends` and the phone has a SIM: *Messages you approve leave with your number, at your operator's price*. The
+phone claims what the person approved, writes it in a sealed ledger, gives it to Android, and reports. It asks
+when the app's page says so, at a push of kind `phone_outbox` (with UnifiedPush) and every 15 minutes.
+
+- A message is given to Android once at most, whatever stops the application: the ledger says `sending` before
+  the call, and such a message is never sent again.
+- `sent` means the operator took every part, not that it was read. `failed` means no part left. When some parts
+  left and others did not, nothing is told: the server's lease makes it a doubt for the person.
+- A claimed message not given to Android within 150 seconds is a failure (the server's lease is three minutes).
+- Thirty parts in thirty minutes at most: Android asks on the screen beyond it, and counts each part of a long
+  message. No message is claimed without room for ten parts.
+- Only a telephone number of 7 to 15 digits is sent to: no short code, no code that dials.
+- With two SIMs, the one chosen on that screen, else the phone's SIM for messages. When the phone asks each
+  time, or the chosen SIM is gone, nothing is claimed.
+- The list *Sent by the app* keeps the number, the time and what became of it, 30 days and 100 messages at most.
+  The text is dropped once given to Android. Signing in again forgets them.
+
 **Google Play** refuses these permissions for this use: the `direct` build is not published there.
 
 ### Not verified
 
 The rules of the web view, the bridge, the sessions and the calls are unit tests on a JVM (Robolectric). No
-emulator or phone ran the application: see the row of S112-54 in `docs/plan/status/S112.md` for the gestures
+emulator or phone ran the application: see the rows of S112-54, S112-55 and S112-56 in `docs/plan/status/S112.md` for the gestures
 to make on a real one.
 
 ## Build

@@ -101,6 +101,7 @@ class CaptureTest {
 
     @Test
     fun theSwitchOfTheSendingIsKeptBesideTheTwoOthers() {
+        rig.grant(Manifest.permission.SEND_SMS)
         assertTrue(runBlocking { rig.capture().switchSends(key, true) })
         on()
         assertEquals(listOf("true", "true"), listOf("messages", "sends").map { rig.heard.last().body.text(it) })
@@ -213,6 +214,36 @@ class CaptureTest {
             assertFalse(upload())
             assertEquals(1, queue().size)
         }
+    }
+
+    @Test
+    fun aBatchRefusedWith422IsSentOneByOneAndOnlyTheRefusedEventIsDropped() {
+        on()
+        for (text in listOf("un", "deux", "trois")) {
+            rig.now += 1
+            message(text = text)
+        }
+        rig.refusals.add(rig.problem(422))
+        rig.refuses = { it.text("text") == "deux" }
+        assertTrue(upload())
+        assertEquals(listOf(3, 1, 1, 1), rig.batches().map { it.size })
+        assertEquals(emptyList<Queued>(), queue())
+        assertEquals(1, rig.capture().state().refused)
+    }
+
+    @Test
+    fun aRetryAfterOf429IsObeyed() {
+        on()
+        message()
+        rig.refusals.add(rig.problem(429, retryAfter = 600))
+        assertFalse(upload())
+        rig.heard.clear()
+        rig.now += 599_000
+        assertFalse(upload())
+        assertEquals(emptyList<Asked>(), rig.heard.toList())
+        rig.now += 1000
+        assertTrue(upload())
+        assertEquals(emptyList<Queued>(), queue())
     }
 
     @Test

@@ -14,6 +14,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import java.util.concurrent.TimeUnit
+import systems.graal.tranibor.phone.sending.SendingWork
 
 /**
  * The background work, all of it WorkManager's, which a restart of the phone keeps. A `ContentObserver` dies
@@ -48,6 +49,7 @@ object CaptureWork {
             work.cancelUniqueWork(CHECK)
         }
         if (state.queue.isNotEmpty() || state.consents.values.any { it.unsaid }) send(context)
+        SendingWork.schedule(context)
     }
 
     fun send(context: Context) {

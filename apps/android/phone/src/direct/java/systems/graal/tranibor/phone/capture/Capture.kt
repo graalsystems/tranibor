@@ -19,6 +19,7 @@ import systems.graal.tranibor.phone.BuildConfig
 import systems.graal.tranibor.phone.PhoneGraph
 import systems.graal.tranibor.phone.filter.Filter
 import systems.graal.tranibor.phone.filter.Stays
+import systems.graal.tranibor.phone.sending.SendingGraph
 
 /** A line of the screen "What leaves this phone". */
 data class Line(
@@ -66,6 +67,11 @@ class Capture(context: Context) {
         }
         if (!granted(Manifest.permission.READ_CALL_LOG)) {
             next = next.consents.keys.fold(next) { s, key -> withdrawn(s, key, Kind.MISSED_CALL) }
+        }
+        if (!granted(Manifest.permission.SEND_SMS) || !SendingGraph.sms(context).offered()) {
+            next = next.copy(
+                consents = next.consents.mapValues { (_, c) -> if (c.sends) c.copy(sends = false, unsaid = true) else c },
+            )
         }
         val oldest = CaptureGraph.now() - KEPT_MS
         val queue = next.queue.filter { it.key in next.consents }
@@ -277,6 +283,7 @@ class Capture(context: Context) {
             val held = state.consents[key] ?: Consent(Consent.of(session))
             state.copy(consents = state.consents + (key to held.copy(sends = true)))
         }
+        CaptureWork.schedule(context)
         return true
     }
 
@@ -284,7 +291,7 @@ class Capture(context: Context) {
         DeviceUpdate(Build.MODEL.orEmpty().take(80).ifBlank { "Android" }, messages, calls, sends, BuildConfig.VERSION_NAME.take(32))
 
     /** The session ended (signed out, or ended in the console): nothing of it is kept to be sent. */
-    private fun ended(key: String) {
+    fun ended(key: String) {
         store.change { state ->
             state.copy(consents = state.consents - key, queue = state.queue.filterNot { it.key == key })
         }
@@ -302,6 +309,9 @@ class Capture(context: Context) {
     /**
      * Sends what waits, oldest first, [BATCH] at a time, and drops each event once the app answered for it.
      * False when something is kept for a later try.
+     *
+     * A batch the server cannot read (422) is sent again one event at a time, and the event refused alone is
+     * dropped: one bad event holds nothing back. A 429 is not tried again before its `Retry-After`.
      */
     suspend fun upload(): Boolean {
         var all = true
@@ -321,8 +331,14 @@ class Capture(context: Context) {
 
     private suspend fun uploadTo(key: String): Boolean {
         var registered = false
+        // How many of the next events go one by one, after a batch was refused whole.
+        var alone = 0
         while (true) {
-            val batch = settle().queue.filter { it.key == key }.sortedBy { it.at }.take(BATCH)
+            val state = settle()
+            val wait = (state.holds[key] ?: 0) - CaptureGraph.now()
+            // A wait longer than any the server asks for is a clock that was set back.
+            if (wait in 1..LONGEST_HOLD_MS && state.queue.any { it.key == key }) return false
+            val batch = state.queue.filter { it.key == key }.sortedBy { it.at }.take(if (alone > 0) 1 else BATCH)
             val session = session(key)
             if (batch.isEmpty() || session == null) return true
             val events = batch.map {
@@ -331,6 +347,20 @@ class Capture(context: Context) {
             val receipts = try {
                 ending(key) { CaptureGraph.api(session).report(session.org, session.app, events) }
             } catch (e: ApiException) {
+                if (e.status == 422) {
+                    if (batch.size > 1) {
+                        alone = batch.size
+                    } else {
+                        alone--
+                        store.change { it.copy(queue = it.queue - batch.single(), refused = it.refused + 1) }
+                    }
+                    continue
+                }
+                val seconds = e.retryAfter
+                if (e.status == 429 && seconds != null) {
+                    val until = CaptureGraph.now() + seconds.coerceAtMost(LONGEST_HOLD_MS / 1000) * 1000
+                    store.change { it.copy(holds = it.holds + (key to until)) }
+                }
                 if (registered || "no_device" !in e.codes) throw e
                 registered = true
                 register(key)
@@ -344,6 +374,7 @@ class Capture(context: Context) {
                 )
             }
             if (batch.any { it.id !in answered }) return false
+            alone--
         }
     }
 
@@ -353,6 +384,7 @@ class Capture(context: Context) {
     companion object {
         val KEPT_MS = TimeUnit.DAYS.toMillis(7)
         const val BATCH = 50
+        private val LONGEST_HOLD_MS = TimeUnit.DAYS.toMillis(1)
         const val LAST = 10
         private const val MOST = 1000
         private const val EXCERPT = 80

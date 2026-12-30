@@ -8,8 +8,10 @@
     <!-- Optional: the names. -->
     <uses-permission android:name="android.permission.READ_CONTACTS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-    <!-- Declared for the sending of what was approved (S112-56), which asks for it itself. -->
+    <!-- The sending of what was approved (S112-56), which asks for it itself. -->
     <uses-permission android:name="android.permission.SEND_SMS" />
+    <!-- Optional, asked for on a phone with two SIMs, to choose the one that sends. -->
+    <uses-permission android:name="android.permission.READ_PHONE_STATE" />
 
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
 
@@ -25,6 +27,25 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
+
+        <activity
+            android:name=".sending.SendingActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|uiMode"
+            android:exported="false"
+            android:label="@string/sending_title" />
+
+        <!-- Neither is exported: no other application can say that a message left, nor wake the sending. -->
+        <receiver
+            android:name=".sending.SmsResultReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".sending.OutboxReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="systems.graal.tranibor.phone.OUTBOX_NOW" />
+            </intent-filter>
+        </receiver>
 
         <!-- Only the system holds BROADCAST_SMS: no other application can make up a message. -->
         <receiver

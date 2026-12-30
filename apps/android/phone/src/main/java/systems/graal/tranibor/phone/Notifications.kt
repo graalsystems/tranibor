@@ -251,6 +251,10 @@ class AppPushService : PushService() {
         val session = session(instance) ?: return
         if (!message.decrypted) return
         val notice = Notice.read(message.content)
+        // Heard by the sending of the `direct` build (S112-56); nobody else receives it.
+        if (notice.tag.startsWith("phone_outbox:")) {
+            sendBroadcast(Intent(MainActivity.ACTION_OUTBOX_NOW).setPackage(packageName))
+        }
         PhoneNotifications.post(
             this, session, notice.tag, notice.title, notice.line, Notice.pathFor(session, notice.url),
         )

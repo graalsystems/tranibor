@@ -14,6 +14,14 @@ import android.telephony.TelephonyManager
 import androidx.work.testing.SynchronousExecutor
 import androidx.work.testing.WorkManagerTestInitHelper
 import androidx.work.Configuration
+import androidx.work.ListenableWorker
+import androidx.work.Worker
+import androidx.work.WorkerFactory
+import androidx.work.WorkerParameters
+import systems.graal.tranibor.phone.sending.FakeSms
+import systems.graal.tranibor.phone.sending.FileBlobs
+import systems.graal.tranibor.phone.sending.SendingGraph
+import systems.graal.tranibor.phone.sending.SendingWork
 import java.util.concurrent.CopyOnWriteArrayList
 import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
@@ -72,6 +80,16 @@ class FakeContacts : ContentProvider() {
     override fun update(uri: Uri, values: ContentValues?, selection: String?, args: Array<String>?) = 0
 }
 
+/** The pass of the sending is enqueued and runs when the test says so, never beside it. */
+object NoPassOnItsOwn : WorkerFactory() {
+    class Idle(context: android.content.Context, parameters: WorkerParameters) : Worker(context, parameters) {
+        override fun doWork(): Result = Result.success()
+    }
+
+    override fun createWorker(context: android.content.Context, name: String, parameters: WorkerParameters): ListenableWorker? =
+        if (name == SendingWork.PassWorker::class.java.name) Idle(context, parameters) else null
+}
+
 data class Asked(val method: String, val path: String, val body: JsonObject)
 
 /** A phone with a signed-in app, and the instance that answers it. */
@@ -87,6 +105,15 @@ class Rig(permissions: Boolean = true) {
     /** Answers the events instead of the usual receipts, once each. */
     val refusals = ArrayDeque<MockResponse>()
     var receipts: (List<String>) -> List<String> = { it }
+
+    /** The events the instance cannot read: any batch that holds one is a 422. */
+    var refuses: (JsonObject) -> Boolean = { false }
+    /** Answers a request in the stead of this instance, when it does not give null. */
+    var other: (RecordedRequest, JsonObject) -> MockResponse? = { _, _ -> null }
+    val sms = FakeSms()
+
+    /** Since the phone started. */
+    var up = 1_000_000L
     val sessions: AppSessions
     val app: AppSession
 
@@ -95,7 +122,12 @@ class Rig(permissions: Boolean = true) {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 val body = ApiJson.parseToJsonElement(request.body?.utf8().orEmpty().ifEmpty { "{}" }).jsonObject
                 heard.add(Asked(request.method, request.url.encodedPath, body))
-                return if (request.method == "PUT") device(body) else events(body)
+                other(request, body)?.let { return it }
+                return when {
+                    request.method == "PUT" -> device(body)
+                    request.url.encodedPath.endsWith("/claims") -> MockResponse.Builder().body("""{"items":[]}""").build()
+                    else -> events(body)
+                }
             }
         }
         server.start()
@@ -103,10 +135,14 @@ class Rig(permissions: Boolean = true) {
         sessions = memorySessions(app)
         CaptureGraph.box = { AesGcmBox.inMemory() }
         CaptureGraph.now = { now }
+        SendingGraph.sms = { sms }
+        SendingGraph.blobs = ::FileBlobs
+        SendingGraph.elapsed = { up }
         shadowOf(context.getSystemService(TelephonyManager::class.java)).setSimCountryIso("fr")
         if (permissions) grant(Manifest.permission.RECEIVE_SMS, Manifest.permission.READ_CALL_LOG)
         WorkManagerTestInitHelper.initializeTestWorkManager(
-            context, Configuration.Builder().setExecutor(SynchronousExecutor()).build(),
+            context,
+            Configuration.Builder().setExecutor(SynchronousExecutor()).setWorkerFactory(NoPassOnItsOwn).build(),
         )
     }
 
@@ -129,13 +165,15 @@ class Rig(permissions: Boolean = true) {
 
     private fun events(body: JsonObject): MockResponse {
         refusals.removeFirstOrNull()?.let { return it }
+        if (body["events"]!!.jsonArray.any { refuses(it.jsonObject) }) return problem(422)
         val ids = body["events"]!!.jsonArray.map { it.jsonObject["id"]!!.jsonPrimitive.content }
         val items = receipts(ids).joinToString(",") { """{"id":"$it","outcome":"opened"}""" }
         return MockResponse.Builder().body("""{"items":[$items]}""").build()
     }
 
-    fun problem(status: Int, code: String = "x") =
-        MockResponse.Builder().code(status).body("""{"title":"No","code":"$code"}""").build()
+    fun problem(status: Int, code: String = "x", retryAfter: Int? = null) =
+        MockResponse.Builder().code(status).body("""{"title":"No","code":"$code"}""")
+            .apply { if (retryAfter != null) addHeader("Retry-After", retryAfter.toString()) }.build()
 
     /** The batches of events the instance received. */
     fun batches(): List<List<JsonObject>> =

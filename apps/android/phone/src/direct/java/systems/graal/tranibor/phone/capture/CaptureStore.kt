@@ -74,6 +74,8 @@ data class CaptureState(
     /** The last missed call read, so that each is read once. */
     val lastCallId: Long = 0,
     val lastCallAt: Long = 0,
+    /** By app, until when the server asked not to be sent to (`Retry-After` of a 429). */
+    val holds: Map<String, Long> = emptyMap(),
     /** The last look at the call log. */
     val checkedAt: Long? = null,
 )

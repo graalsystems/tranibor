@@ -35,6 +35,8 @@ import systems.graal.tranibor.phone.PhoneGraph
 import systems.graal.tranibor.phone.PhoneNotifications
 import systems.graal.tranibor.phone.R
 import systems.graal.tranibor.phone.filter.Stays
+import systems.graal.tranibor.phone.sending.SendingActivity
+import systems.graal.tranibor.phone.sending.SendingGraph
 
 /**
  * "What leaves this phone", for one app (S112-55): what the rule would do with the last messages and calls, a
@@ -245,7 +247,15 @@ class MessagesAndCallsActivity : ComponentActivity() {
             Triple(Kind.MESSAGE, "messages", Want.MESSAGES),
             Triple(Kind.MISSED_CALL, "missed_calls", Want.CALLS),
         ).filter { (kind, name, _) -> known?.contains(name) == true || consent?.since(kind) != null }
-        if (known != null && kinds.isEmpty()) words(R.string.capture_nothing_asked)
+        val sends = SendingGraph.sms(context).offered() && (known?.contains("sends") == true || consent?.sends == true)
+        if (known != null && kinds.isEmpty() && !sends) words(R.string.capture_nothing_asked)
+        if (sends) {
+            button(R.string.sending_open, "sending") {
+                startActivity(
+                    Intent(context, SendingActivity::class.java).putExtra(PhoneNotifications.EXTRA_KEY, session.key),
+                )
+            }
+        }
 
         for ((kind, name, want) in kinds) {
             val label = if (kind == Kind.MESSAGE) R.string.kind_messages else R.string.kind_calls
