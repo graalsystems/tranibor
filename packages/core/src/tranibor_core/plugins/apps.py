@@ -383,7 +383,7 @@ def template_workflows(plugin: Plugin, root: Path, template: str) -> dict[str, W
         problems: list[str] = []
         for ref in refs:
             try:
-                workflow = _workflow(root, folder, str(ref))
+                workflow = workflow_of(root, folder, str(ref))
             except AppFileError as exc:
                 problems.extend(exc.problems)
                 continue
@@ -394,7 +394,8 @@ def template_workflows(plugin: Plugin, root: Path, template: str) -> dict[str, W
     return None
 
 
-def _workflow(root: Path, folder: str, ref: str) -> Workflow:
+def workflow_of(root: Path, folder: str, ref: str) -> Workflow:
+    """The workflow `ref` of the template in `folder`, as a project made from it gets it; `AppFileError`."""
     where = f"{folder}/{ref.removeprefix('./')}"
     try:
         if ref.startswith("template:"):
@@ -1070,4 +1071,5 @@ __all__ = [
     "read_icon",
     "read_page",
     "template_workflows",
+    "workflow_of",
 ]

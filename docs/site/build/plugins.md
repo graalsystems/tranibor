@@ -101,6 +101,51 @@ description: How the billing team writes release notes. Use it whenever you writ
 - Breaking changes first, under a "Breaking" heading.
 ```
 
+### Schedules and triggers a template brings
+
+A template may also ship what opens work items by itself. A project born of it has them without anyone
+writing its configuration; this is how an app with many customers gets its weekly pass and reads each
+customer's mailbox. In the template's `manifest.yaml`:
+
+```yaml
+defaults:
+  workflows: [./workflows/request.yaml, ./workflows/invoice-check.yaml]
+  schedules:
+    - name: invoices
+      cron: "0 8 * * mon"          # written in the customer's time zone when an app is installed
+      title: "Unpaid invoices, {window}"
+      workflow: invoice-check
+      skip_while_open: true
+  triggers:
+    - name: mail
+      connector: mailbox           # the name the workflows call it
+      title: "Mail · {/from/name}"
+      fields: { name: /from/name, email: /from/email, subject: /subject, text: /text }
+      workflow: request
+      when_open: append            # an answer joins the work item still open
+```
+
+Each entry has the fields the project's configuration gives it. The differences:
+
+- a trigger names a `connector`. One with a URL has a token made for one project, so a template cannot
+  ship it, and `auth` and `responsible` are not said;
+- a `workflow` is one the template ships;
+- a mailbox is read only when its connector is **reserved to the project**: each customer reads its own.
+  In the project of an app's customer, a chat connector's events are taken only from a connector reserved
+  to that project;
+- a request that creates a project with its own `schedules` or `triggers` keeps its own.
+
+An update of an app moves them with the version, by name: added, changed and removed as the new version
+says, and put back when you go back. One you changed or removed by hand in a customer's project stops that
+customer's update, named `schedule:<name>` or `trigger:<name>`, before anything is written. One you added
+under another name is left. This holds too for one you added by hand under the same name before the
+template shipped it: remove yours, or make it say the same, then update.
+
+`validate` refuses a workflow the template does not ship, a cron the scheduler cannot read (a step is
+written `*/n`, only days have names, Sunday is `0`), two entries of one name, and warns of a trigger that
+says no `when_open`. It also refuses, in a workflow, an app or a template, a key with nothing after it:
+`{ title: When, and why }` is two keys for YAML.
+
 ## 2. Validate and pack it
 
 ```bash

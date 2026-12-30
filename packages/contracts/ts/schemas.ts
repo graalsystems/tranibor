@@ -3353,6 +3353,41 @@ export type Template = {
       item_type?: string;
       states?: Array<string>;
     }>;
+    /** the schedules of a project born of the template (S112-74, ADR 0393), as the project configuration's `schedules`. A creation request that sets its own `schedules` keeps them. An installation of an app writes the customer's time zone in those that name none, and an update of the app adds, changes and removes them by name */
+    schedules?: Array<{
+      name: string;
+      /** five fields, minute resolution */
+      cron: string;
+      time_zone?: string;
+      title: string;
+      body?: string;
+      fields?: {
+        [key: string]: unknown;
+      };
+      labels?: Array<string>;
+      /** one of the workflows the template ships; the project's routing otherwise */
+      workflow?: string;
+      skip_while_open?: boolean;
+    }>;
+    /** the triggers of a project born of the template (S112-74, ADR 0393), as the project configuration's `triggers`, each fed by a connector: one with a URL has a token made for one project, which a template cannot ship, so `auth` and `responsible` are not said here. Written, updated and removed as `schedules` are */
+    triggers?: Array<{
+      name: string;
+      title: string;
+      body?: string;
+      key?: string;
+      labels?: Array<string>;
+      fields?: {
+        [key: string]: string;
+      };
+      /** one of the workflows the template ships; the project's routing otherwise */
+      workflow?: string;
+      when?: {
+        [key: string]: string | Array<string>;
+      };
+      /** the connector that feeds it, under the name the workflows call it: a mailbox reserved to the project */
+      connector: string;
+      when_open?: "ignore" | "append";
+    }>;
     policy?: string;
     models?: string;
     agent?: string;

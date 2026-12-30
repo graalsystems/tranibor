@@ -12970,7 +12970,7 @@ export type AppRolloutStep = {
   from_version: string;
   status: "planned" | "running" | "done" | "unchanged" | "failed" | "skipped";
   changes?: Array<string>;
-  /** workflows edited in this project: never overwritten */
+  /** what was edited in this project and is never overwritten: a workflow by its name, a schedule or a trigger of the app as `schedule:<name>` or `trigger:<name>` */
   blocked_by?: Array<string>;
   /** what the customer would lack, or lacks, at the new version */
   missing?: Array<AppMissing>;

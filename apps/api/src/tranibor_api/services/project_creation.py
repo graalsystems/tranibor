@@ -26,7 +26,7 @@ from .organisations import organisation_by_slug
 from .project_connectors import connect_repositories
 from .projects import project_dto
 from .spaces import is_reserved_slug
-from .templates import apply_template_start_rules
+from .templates import apply_template_openings, apply_template_start_rules
 
 
 def with_deployment_defaults(config: ProjectConfig) -> dict[str, Any]:
@@ -114,6 +114,8 @@ async def create_project_as(
     if "start_rules" not in body.config.model_fields_set:
         # The template's start rules (`defaults.start_rules`), unless the request states its own.
         await apply_template_start_rules(session, project)
+    # Its schedules and triggers too (S112-74), each section unless the request states it.
+    await apply_template_openings(session, project, stated=set(body.config.model_fields_set))
     if body.default_workflow is not None:
         # The routing endpoint's own rule, once the template's workflows exist (S80-21).
         await require_active_workflows(session, project.id, [body.default_workflow])

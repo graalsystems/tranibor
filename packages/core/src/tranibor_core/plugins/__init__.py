@@ -78,6 +78,7 @@ from ..errors import TraniborError
 from ..paths import PathOutsideError, files_under, inside, symlinks_under
 from . import apps as _app_rules
 from . import assistants as _assistant_rules
+from . import openings as _openings
 from . import profiles as _profiles
 
 MANIFEST = "plugin.yaml"
@@ -673,12 +674,50 @@ def _template_knowledge(manifest: dict[str, Any], where: str, problems: list[str
     return shipped
 
 
+def _template_openings(
+    root: Path, folder: str, manifest: dict[str, Any], where: str, problems: list[str]
+) -> list[str]:
+    """The template's schedules and triggers (S112-74), against the workflows it ships; the warnings."""
+    defaults = manifest.get("defaults") or {}
+    if not (defaults.get("schedules") or defaults.get("triggers")):
+        return []
+    refs = defaults.get("workflows") or ([defaults["workflow"]] if defaults.get("workflow") else [])
+    shipped: set[str] = set()
+    for ref in refs:
+        try:
+            shipped.add(_app_rules.workflow_of(root, folder, str(ref)).metadata.name)
+        except _app_rules.AppFileError as exc:
+            problems.extend(exc.problems)
+    problems.extend(f"{where}:{problem}" for problem in _openings.read(defaults, shipped).problems)
+    return [f"{where}: {warning}" for warning in _openings.warnings(defaults)]
+
+
+def authoring_problems(plugin: Plugin) -> list[str]:
+    """What an author is told of and an installation is not: a workflow, an app or a template that holds a
+    key with nothing after it (S112-74). Not part of loading: a version already published stays one that
+    installs."""
+    found: list[str] = []
+    for ref in plugin.files:
+        if not ref.endswith((".yaml", ".yml")):
+            continue
+        text = (plugin.root / ref).read_text(encoding="utf-8")
+        empty = _openings.empty_keys(text)
+        if empty and re.search(r"(?m)^kind:\s*[\"']?(Workflow|App|Template)\b", text):
+            found.extend(
+                f"{ref}: the key {key} holds nothing: a comma inside `{{ }}` starts a new key, so quote the "
+                "text, or write `null` if it is meant"
+                for key in empty
+            )
+    return found
+
+
 def _skills_and_templates(
     root: Path,
     contents: dict[str, list[str]],
     plugin: str,
     servers: dict[str, dict[str, Any]],
     problems: list[str],
+    warnings: list[str],
 ) -> set[str]:
     """Checks the skills and templates; returns the knowledge bases the templates ship, by slug."""
     knowledge: set[str] = set()
@@ -699,6 +738,9 @@ def _skills_and_templates(
         problems.extend(found)
         if not found:
             knowledge |= _template_knowledge(manifest, where, problems)
+        if isinstance(manifest, dict) and isinstance(manifest.get("defaults"), dict):
+            # Beside the schema's own words: it says why a trigger without a connector is refused.
+            warnings.extend(_template_openings(root, ref, manifest, where, problems))
         for tracker in [] if found else template_trackers(manifest):
             if not tracker.startswith(PLUGIN_TRACKER):
                 continue
@@ -923,7 +965,8 @@ def load_directory(root: Path) -> Plugin:
 
     agents = _agents(root, contents.get("agents", []), problems)
     servers = _servers(root, contents.get("servers", []), problems)
-    shipped = _skills_and_templates(root, contents, name, servers, problems)
+    opening_warnings: list[str] = []
+    shipped = _skills_and_templates(root, contents, name, servers, problems, opening_warnings)
     for ref in contents.get("evals", []):
         path = _target(root, ref, problems)
         if path is not None:
@@ -954,7 +997,7 @@ def load_directory(root: Path) -> Plugin:
         for ref in files
         if ref.startswith("examples/apps/")
     ]
-    warnings = (*_knowledge_warnings(agents, shipped), *app_warnings, *packed)
+    warnings = (*_knowledge_warnings(agents, shipped), *app_warnings, *opening_warnings, *packed)
     plugin = replace(plugin, apps=apps, warnings=warnings)
     if conformance := conformance_problems(plugin):
         raise PluginError(conformance)

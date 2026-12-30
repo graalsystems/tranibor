@@ -8,8 +8,9 @@ move to an earlier version.
 
 **Edited by somebody** means: what the project holds is neither what the template of its version wrote nor
 what the target's writes, both read by the same parser (never text against a model). An edited workflow fails
-the customer. An edited routing, default or policy fails them only when the target writes something else
-there: otherwise theirs stays.
+the customer, and so does an edited schedule or trigger of the template (S112-74), each moved by its name,
+schedules in the customer's time zone; one the project added itself is left. An edited routing, default or
+policy fails them only when the target writes something else there: otherwise theirs stays.
 
 **The pass is rows.** `app_rollouts` and its steps say everything; the Temporal workflow `AppRollout` asks
 `next_wave` what to do and `move_customer` to do it, and may be started or woken at any time.
@@ -28,7 +29,14 @@ import yaml
 from sqlalchemy import func, select
 from sqlalchemy.exc import DBAPIError, InterfaceError, OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession
-from tranibor_contracts import EventType, TraniborEvent, Workflow
+from tranibor_contracts import (
+    EventType,
+    ProjectConfig,
+    ScheduleConfig,
+    TraniborEvent,
+    TriggerConfig,
+    Workflow,
+)
 from tranibor_contracts.recorded import fold_policy_text
 from tranibor_core import parse_policy, parse_workflow, utcnow
 from tranibor_core.agent_catalogue import entry_of
@@ -62,10 +70,17 @@ from ...schemas import AgentCreate, AgentSpec, PageMeta, RoutingRule
 from .. import confidential
 from ..agent_catalogue import named_agents
 from ..agents import digest as spec_digest
-from ..definitions import active_policy, publish_workflow, workflow_model
+from ..definitions import (
+    active_policy,
+    project_config,
+    publish_workflow,
+    require_active_workflows,
+    workflow_model,
+)
 from ..hosted_images import pin_hosted_runtime
 from ..organisations import organisation_by_slug
 from ..plugin_files import AppFiles, app_at, root_of
+from ..schedule_windows import with_time_zone
 from ..templates import Delivery, delivery
 from . import installations, versions
 
@@ -230,7 +245,7 @@ async def _digest_of(session: AsyncSession, org_id: str, plugin: str, app: str, 
 class Plan:
     #: what would change, each an English phrase
     changes: list[str] = field(default_factory=list)
-    #: the workflows somebody edited
+    #: the workflows somebody edited, and as `schedule:<name>` or `trigger:<name>` what else opens work
     blocked: list[str] = field(default_factory=list)
     #: what else somebody edited, that the target would write over
     edited: list[str] = field(default_factory=list)
@@ -242,6 +257,8 @@ class Plan:
     policy: bool = False
     routing: bool = False
     default: bool = False
+    #: the sections of the configuration to write, `schedules` or `triggers`
+    openings: dict[str, list[ScheduleConfig] | list[TriggerConfig]] = field(default_factory=dict)
 
     @property
     def refusal(self) -> tuple[str, str] | None:
@@ -254,6 +271,35 @@ class Plan:
         if self.invalid:
             return "setting_invalid", self.invalid
         return None
+
+
+def _move_openings[Entry: ScheduleConfig | TriggerConfig](
+    plan: Plan, kind: str, held: Sequence[Entry], was: Sequence[Entry], will: Sequence[Entry]
+) -> None:
+    """The template's schedules or triggers, moved by name from what `was` to what `will` in what the
+    project has (`held`)."""
+
+    def said(entries: Sequence[Entry]) -> list[dict[str, Any]]:
+        return [entry.model_dump(mode="json", exclude_none=True) for entry in entries]
+
+    result, changed = list(held), False
+    for name in sorted({entry.name for entry in (*was, *will)}):
+        have, before, after = ([e for e in entries if e.name == name] for entries in (held, was, will))
+        if said(have) == said(after):
+            continue
+        if said(have) != said(before):
+            plan.blocked.append(f"{kind}:{name}")
+            continue
+        changed = True
+        if not after:
+            result = [e for e in result if e.name != name]
+        elif have:
+            result = [after[0] if e.name == name else e for e in result]
+        else:
+            result.append(after[0])
+        plan.changes.append(f"{kind} `{name}` {'removed' if not after else 'updated' if have else 'added'}")
+    if changed:
+        plan.openings[f"{kind}s"] = result  # type: ignore[assignment]
 
 
 async def _plan(
@@ -293,6 +339,17 @@ async def _plan(
         else:
             plan.publish[name] = (new.workflows[name][1], row.version if row is not None else None)
             plan.changes.append(f"workflow `{name}` {'updated' if row is not None else 'added'}")
+
+    config = project_config(project)
+    zone = installation.time_zone
+    _move_openings(
+        plan,
+        "schedule",
+        config.schedules,
+        with_time_zone(old.delivered.schedules, zone),
+        with_time_zone(new.delivered.schedules, zone),
+    )
+    _move_openings(plan, "trigger", config.triggers, old.delivered.triggers, new.delivered.triggers)
 
     def compare(what: str, held: Any, was: Any, will: Any) -> bool:
         """Whether to write. What the version does not change is left as the project has it."""
@@ -512,6 +569,11 @@ async def _write(
             expected_name=name,
             base_version=read,
         )
+    # A schedule and a trigger name a workflow of the project, one published just above included.
+    shipped: list[ScheduleConfig | TriggerConfig] = [*delivered.schedules, *delivered.triggers]
+    await require_active_workflows(session, project.id, [e.workflow for e in shipped if e.workflow])
+    if plan.openings:
+        await _write_openings(session, principal, project, plan)
     if plan.routing:
         project.workflow_routing = new.routing
     if plan.default:
@@ -521,6 +583,27 @@ async def _write(
     installation.settings = plan.settings
     project.provision_state = {**(project.provision_state or {}), "inputs": plan.settings}
     await session.flush()
+
+
+async def _write_openings(session: AsyncSession, principal: Principal, project: Project, plan: Plan) -> None:
+    """The sections that move, checked with the whole configuration as a person's `PATCH` is, and audited
+    as one."""
+    before = dict(project.config or {})
+    sections = {
+        name: [entry.model_dump(mode="json", exclude_none=True) for entry in entries]
+        for name, entries in plan.openings.items()
+    }
+    ProjectConfig.model_validate({**before, **sections})
+    project.config = {**before, **sections}
+    await audit.record(
+        session,
+        principal,
+        "project.update",
+        org_id=project.org_id,
+        target_type="project",
+        target_id=project.id,
+        changes={name: {"before": before.get(name), "after": after} for name, after in sections.items()},
+    )
 
 
 async def _project_of(session: AsyncSession, project_id: str, *, hold: bool = False) -> Project:

@@ -105,6 +105,50 @@
             }
           }
         },
+        "schedules": {
+          "type": "array",
+          "description": "the schedules of a project born of the template (S112-74, ADR 0393), as the project configuration's `schedules`. A creation request that sets its own `schedules` keeps them. An installation of an app writes the customer's time zone in those that name none, and an update of the app adds, changes and removes them by name",
+          "items": {
+            "type": "object",
+            "required": ["name", "cron", "title"],
+            "additionalProperties": false,
+            "properties": {
+              "name": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,62}$" },
+              "cron": { "type": "string", "description": "five fields, minute resolution" },
+              "time_zone": { "type": "string" },
+              "title": { "type": "string", "minLength": 1, "maxLength": 500 },
+              "body": { "type": "string", "maxLength": 20000 },
+              "fields": { "type": "object", "additionalProperties": true },
+              "labels": { "type": "array", "maxItems": 20, "items": { "type": "string", "minLength": 1, "maxLength": 255 } },
+              "workflow": { "type": "string", "description": "one of the workflows the template ships; the project's routing otherwise" },
+              "skip_while_open": { "type": "boolean" }
+            }
+          }
+        },
+        "triggers": {
+          "type": "array",
+          "description": "the triggers of a project born of the template (S112-74, ADR 0393), as the project configuration's `triggers`, each fed by a connector: one with a URL has a token made for one project, which a template cannot ship, so `auth` and `responsible` are not said here. Written, updated and removed as `schedules` are",
+          "items": {
+            "type": "object",
+            "required": ["name", "title", "connector"],
+            "additionalProperties": false,
+            "properties": {
+              "name": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,62}$" },
+              "title": { "type": "string", "minLength": 1, "maxLength": 500 },
+              "body": { "type": "string", "maxLength": 2000 },
+              "key": { "type": "string" },
+              "labels": { "type": "array", "maxItems": 20, "items": { "type": "string" } },
+              "fields": { "type": "object", "additionalProperties": { "type": "string" } },
+              "workflow": { "type": "string", "description": "one of the workflows the template ships; the project's routing otherwise" },
+              "when": {
+                "type": "object",
+                "additionalProperties": { "anyOf": [{ "type": "string" }, { "type": "array", "items": { "type": "string" } }] }
+              },
+              "connector": { "type": "string", "description": "the connector that feeds it, under the name the workflows call it: a mailbox reserved to the project" },
+              "when_open": { "enum": ["ignore", "append"] }
+            }
+          }
+        },
         "policy": { "type": "string" },
         "models": { "type": "string" },
         "agent": { "type": "string" },
