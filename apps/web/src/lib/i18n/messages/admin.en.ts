@@ -1965,8 +1965,6 @@ export const admin = {
   "admin.capacity.quota.volumes": "Volumes",
   "admin.capacity.quota.pods": "Pods",
   "admin.capacity.quota.loadBalancers": "Load balancers",
-  "admin.capacity.quota.classStorage": "Storage on {storageClass}",
-  "admin.capacity.quota.classVolumes": "Volumes on {storageClass}",
   "admin.capacity.dashboard": "Capacity dashboard",
   "admin.capacity.gaps": "What the executor could not read",
   "admin.home.todo": "To handle",

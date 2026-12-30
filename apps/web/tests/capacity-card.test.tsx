@@ -142,10 +142,10 @@ describe("the capacity card", () => {
     vi.mocked(api.platformCapacity).mockResolvedValue(platform);
     show();
     const storage = within(await screen.findByTestId("capacity-resource-storage"));
-    const runs = storage.getByRole("meter", { name: "Volumes on csi-rbd-sc" });
+    const runs = storage.getByRole("meter", { name: "csi-rbd-sc: Volumes" });
     expect(runs).toHaveAttribute("aria-valuenow", "100");
     expect(runs.firstElementChild).toHaveClass("bg-failed");
-    const others = storage.getByRole("meter", { name: "Volumes on local-path" });
+    const others = storage.getByRole("meter", { name: "local-path: Volumes" });
     expect(others).toHaveAttribute("aria-valuenow", "100");
     expect(others.firstElementChild).not.toHaveClass("bg-failed");
     expect(storage.getAllByText(/No run writes here/)).toHaveLength(1);
@@ -158,7 +158,7 @@ describe("the capacity card", () => {
     show();
     const storage = within(await screen.findByTestId("capacity-resource-storage"));
     expect(storage.queryByText(/No run writes here/)).toBeNull();
-    expect(storage.getByRole("meter", { name: "Volumes on local-path" }).firstElementChild).toHaveClass("bg-failed");
+    expect(storage.getByRole("meter", { name: "local-path: Volumes" }).firstElementChild).toHaveClass("bg-failed");
     expect(runStorageClasses([{ ...report, shape: null }], report.namespace)).toBeNull();
     // Another executor of the same namespace claims none: the first one's class stays the runs'.
     const jobs = { ...report, executor: "k8s_job", shape: { ...report.shape!, volumes: [] } };

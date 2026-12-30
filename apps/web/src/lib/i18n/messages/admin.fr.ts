@@ -2006,8 +2006,6 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.capacity.quota.volumes": "Volumes persistants", // lang: fr-ok
   "admin.capacity.quota.pods": "Nombre de pods", // lang: fr-ok
   "admin.capacity.quota.loadBalancers": "Équilibreurs de charge", // lang: fr-ok
-  "admin.capacity.quota.classStorage": "Stockage sur {storageClass}", // lang: fr-ok
-  "admin.capacity.quota.classVolumes": "Volumes sur {storageClass}", // lang: fr-ok
   "admin.capacity.dashboard": "Tableau de bord", // lang: fr-ok
   "admin.capacity.gaps": "Ce que l'exécuteur n'a pas pu lire", // lang: fr-ok
   "admin.home.todo": "À traiter", // lang: fr-ok

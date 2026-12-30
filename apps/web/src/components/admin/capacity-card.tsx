@@ -349,16 +349,16 @@ export function runStorageClasses(
 
 type Family = "cpu" | "memory" | "storage" | "other";
 
-/** What a quota's resource bounds, in reading order: its family, then its message in its group and out of it. */
+/** What a quota's resource bounds, in reading order: its family, then its message in its group and, when it differs, out of it. */
 const QUOTAS = {
   "requests.cpu": ["cpu", "reserved", "requestsCpu"],
   "limits.cpu": ["cpu", "ceiling", "limitsCpu"],
   "requests.memory": ["memory", "reserved", "requestsMemory"],
   "limits.memory": ["memory", "ceiling", "limitsMemory"],
   "requests.storage": ["storage", "size", "storage"],
-  persistentvolumeclaims: ["storage", "volumes", "volumes"],
-  pods: ["other", "pods", "pods"],
-  "services.loadbalancers": ["other", "loadBalancers", "loadBalancers"],
+  persistentvolumeclaims: ["storage", "volumes", ""],
+  pods: ["other", "pods", ""],
+  "services.loadbalancers": ["other", "loadBalancers", ""],
 } as const;
 const quotaNames = (resource: string) => (QUOTAS as Partial<Record<string, (typeof QUOTAS)[keyof typeof QUOTAS]>>)[resource];
 const ORDER = Object.keys(QUOTAS);
@@ -468,13 +468,8 @@ function QuotaMeter({ row, calm = false }: { row: QuotaRow; calm?: boolean }) {
   const share = row.hard > 0 ? Math.min(100, Math.round((row.used / row.hard) * 100)) : 100;
   const known = quotaNames(row.resource);
   const short = known ? t(`admin.capacity.quota.${known[1]}`) : row.resource;
-  const full = row.storageClass
-    ? t(row.resource === "requests.storage" ? "admin.capacity.quota.classStorage" : "admin.capacity.quota.classVolumes", {
-        storageClass: row.storageClass,
-      })
-    : known
-      ? t(`admin.capacity.quota.${known[2]}`)
-      : row.resource;
+  // Out of its group (a screen reader's list of meters), the name says its class or its resource.
+  const full = row.storageClass ? `${row.storageClass}: ${short}` : known?.[2] ? t(`admin.capacity.quota.${known[2]}`) : short;
   const said = t("admin.capacity.quota.value", formatQuotaUse(row.resource, row.used, row.hard));
   return (
     <li className="space-y-1" title={t("admin.capacity.quota.source", { quota: row.quota })}>
