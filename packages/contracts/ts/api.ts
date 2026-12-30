@@ -7927,6 +7927,37 @@ export type ActionPreview = {
   groups?: Array<ActionGroup>;
   /** Beside a source's own card: the operation and the arguments it is sent with (S63-186); absent otherwise. */
   details?: Array<ActionLine>;
+  table?: ActionTable;
+  /** What a source's card does to all it shows (S63-187); absent when it does not say. */
+  effect?: "create" | "change" | "delete";
+};
+
+/** Several records of one write, a row each, as its source tells them on its card (S63-187). Every row has a cell for every column. */
+export type ActionTable = {
+  columns: Array<ActionColumn>;
+  rows: Array<Array<ActionCell>>;
+};
+
+export type ActionColumn = {
+  label: string;
+  /** `label` by language, as the source gave it. */
+  label_i18n?: {
+    [key: string]: string;
+  };
+};
+
+export type ActionCell = {
+  value: string;
+  /** `value` by language, as the source gave it. */
+  value_i18n?: {
+    [key: string]: string;
+  };
+  /** What `value` replaces; absent when it does not change. */
+  before?: string;
+  /** `before` by language, as the source gave it. */
+  before_i18n?: {
+    [key: string]: string;
+  };
 };
 
 /** Things a write does the same to, under what it does to them (S63-186). */
@@ -8000,6 +8031,12 @@ export type ActionLine = {
   };
   /** `value` by language, on a card its source made (S63-186); the console picks the person's language, else `value`. */
   value_i18n?: {
+    [key: string]: string;
+  };
+  /** What `value` replaces, on a card its source made (S63-187); absent when the line changes nothing. */
+  before?: string;
+  /** `before` by language, as the source gave it. */
+  before_i18n?: {
     [key: string]: string;
   };
 };

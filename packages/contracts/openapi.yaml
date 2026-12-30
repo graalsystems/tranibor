@@ -19493,6 +19493,29 @@ components:
         replaces: { anyOf: [{ $ref: "#/components/schemas/ReplacedProposal" }, { type: "null" }], description: "The make proposal this one replaced, still undecided when this one was proposed (S63-153)." }
         groups: { type: array, items: { $ref: "#/components/schemas/ActionGroup" }, description: "What a write does to a list, as its source tells it on its card (S63-186); absent otherwise." }
         details: { type: array, items: { $ref: "#/components/schemas/ActionLine" }, description: "Beside a source's own card: the operation and the arguments it is sent with (S63-186); absent otherwise." }
+        table: { $ref: "#/components/schemas/ActionTable" }
+        effect: { type: string, enum: [create, change, delete], description: "What a source's card does to all it shows (S63-187); absent when it does not say." }
+    ActionTable:
+      type: object
+      required: [columns, rows]
+      description: "Several records of one write, a row each, as its source tells them on its card (S63-187). Every row has a cell for every column."
+      properties:
+        columns: { type: array, items: { $ref: "#/components/schemas/ActionColumn" } }
+        rows: { type: array, items: { type: array, items: { $ref: "#/components/schemas/ActionCell" } } }
+    ActionColumn:
+      type: object
+      required: [label]
+      properties:
+        label: { type: string }
+        label_i18n: { type: object, additionalProperties: { type: string }, description: "`label` by language, as the source gave it." }
+    ActionCell:
+      type: object
+      required: [value]
+      properties:
+        value: { type: string }
+        value_i18n: { type: object, additionalProperties: { type: string }, description: "`value` by language, as the source gave it." }
+        before: { type: string, description: "What `value` replaces; absent when it does not change." }
+        before_i18n: { type: object, additionalProperties: { type: string }, description: "`before` by language, as the source gave it." }
     ActionGroup:
       type: object
       required: [title, items]
@@ -19548,6 +19571,8 @@ components:
         value_phrase: { anyOf: [{ $ref: "#/components/schemas/Phrase" }, { type: "null" }], description: "The value as a phrase when the server wrote it; null when it is the person's or the model's own words (S63-95)." }
         label_i18n: { type: object, additionalProperties: { type: string }, description: "`label` by language, on a card its source made (S63-186); the console picks the person's language, else `label`." }
         value_i18n: { type: object, additionalProperties: { type: string }, description: "`value` by language, on a card its source made (S63-186); the console picks the person's language, else `value`." }
+        before: { type: string, description: "What `value` replaces, on a card its source made (S63-187); absent when the line changes nothing." }
+        before_i18n: { type: object, additionalProperties: { type: string }, description: "`before` by language, as the source gave it." }
     ActionForm:
       type: object
       required: [title, title_max, fields]
