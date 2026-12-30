@@ -131,6 +131,9 @@ AGENT_PROMOTION_ASKED: Final = "agent_promotion_asked"
 AGENT_PROMOTION_ACCEPTED: Final = "agent_promotion_accepted"
 AGENT_PROMOTION_REFUSED: Final = "agent_promotion_refused"
 PROMOTION_KINDS: Final = (AGENT_PROMOTION_ASKED, AGENT_PROMOTION_ACCEPTED, AGENT_PROMOTION_REFUSED)
+#: The person's account at a source that renews no token ends soon (S100-23, ADR 0388). Its reference is the
+#: account's id and the instant it ends, so each connection tells once.
+ACCOUNT_ENDING: Final = "account_ending"
 #: Two notices to whoever administers the platform (ADR 0100, amended). A directory withdrew an organisation's
 #: last administrator: its reference is the membership that ended. A sign-in no longer gives them the role,
 #: which was kept: its reference is the membership and the month, so a lasting doubt is told again.
@@ -153,6 +156,7 @@ KINDS: Final = (
     RUN_STALE,
     WORK_STOPPED,
     *PROMOTION_KINDS,
+    ACCOUNT_ENDING,
     NO_ADMINISTRATOR_LEFT,
     LAST_ADMINISTRATOR_KEPT,
     MODEL_REQUESTED,
@@ -179,6 +183,7 @@ TITLES: Final = {
     AGENT_PROMOTION_ASKED: "An agent's promotion waits for your decision",
     AGENT_PROMOTION_ACCEPTED: "Your agent's promotion was accepted",
     AGENT_PROMOTION_REFUSED: "Your agent's promotion was refused",
+    ACCOUNT_ENDING: "One of your connected accounts ends soon",
     NO_ADMINISTRATOR_LEFT: "An organisation has no administrator left",
     LAST_ADMINISTRATOR_KEPT: "The last administrator of an organisation is in doubt",
     MODEL_REQUESTED: "A model was asked for",
@@ -430,6 +435,22 @@ def model_request_decided_of(
         "url": url,
         "refs": {},
         "words": {"key": f"model_request_{said}", "params": {"project": project_slug, "model": model_name}},
+    }
+
+
+def account_ending_of(*, url: str, connector: str, account_id: str, ends: datetime) -> dict[str, Any]:
+    """The words of an `account_ending` notice (S100-23): the closed title, the connector's name, the day the
+    connection ends (UTC) and a link to the page that connects it again. The person's name at the source has
+    no parameter here. `refs` holds what the delivery reads to ask whether that connection is still the one
+    they have."""
+    day = f"{ends:%Y-%m-%d}"
+    return {
+        "kind": ACCOUNT_ENDING,
+        "title": TITLES[ACCOUNT_ENDING],
+        "line": f"{connector}: connect it again before {day} to keep using it.",
+        "words": {"key": "account_ending", "params": {"connector": connector, "day": day}},
+        "url": url,
+        "refs": {"account_id": account_id, "ends": int(ends.timestamp())},
     }
 
 
@@ -837,9 +858,7 @@ async def carried_by_a_connector(session: AsyncSession, org_id: str, user: User)
 async def _still_waits(session: AsyncSession, notice: PersonalNotice, user: User) -> bool:
     """Whether the thing the notice tells of still waits for the person, by the rule of the route that
     decides it (`own_requests`): the request is undecided and they may still answer it, as the person it
-    names or as a member of its group. When it does and the
-    work item has been marked since the notice was queued (ADR 0114 §6), the line is withheld now: the mark is
-    read at delivery, not only at queue time."""
+    names or as a member of its group (`_request_waits`)."""
     refs = notice.payload.get("refs") or {}
     if notice.kind in (ARTIFACT_SHARED, ARTIFACT_HANDED_OVER):
         return await _still_reads(session, notice, user, str(refs.get("artifact_id") or ""))
@@ -868,9 +887,18 @@ async def _still_waits(session: AsyncSession, notice: PersonalNotice, user: User
     if notice.kind == MODEL_REQUESTED:
         asked = await session.get(ModelRequestRow, str(refs.get("model_request_id") or ""))
         return asked is not None and asked.status == "pending"
+    if notice.kind == ACCOUNT_ENDING:
+        from .account_reminders import still_ends
+
+        return await still_ends(session, str(refs.get("account_id") or ""), refs.get("ends"))
     request_id = refs.get("request_id")
-    if not request_id:
-        return True
+    return await _request_waits(session, notice, user, str(request_id)) if request_id else True
+
+
+async def _request_waits(session: AsyncSession, notice: PersonalNotice, user: User, request_id: str) -> bool:
+    """Whether the person may still answer this undecided request. When they may and the work item has been
+    marked since the notice was queued (ADR 0114 §6), the line is withheld now: the mark is read at delivery,
+    not only at queue time."""
     row = await session.get(HumanRequest, request_id)
     if row is None or row.decided_at is not None:
         return False

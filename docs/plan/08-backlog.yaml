@@ -10301,6 +10301,17 @@ stories:
       - "A value an earlier effect has not returned yet is named, with the step it comes from"
       - "An undone action shows a step that declares no compensation as left as it is, not as a failure"
     notes: "Found on 2026-12-26 while playing 0.34.8 in a browser: the approver of a LinkedIn post read `{{ params.linkedin }}`."
+  - id: S100-23
+    title: "feat(api): a person is told before a connected account ends"
+    stream: S100
+    sprint: 2
+    priority: 1
+    size: S
+    depends_on: [S100-19]
+    acceptance:
+      - "Five days before the end of an account whose source renews no token, its person receives one personal notice that links to the page that connects it again"
+      - "Connecting again or disconnecting drops a notice not sent yet; a source that renews its token tells nothing"
+    notes: "Closes what S100-19 left open: nothing warned the person before the date."
   - id: S100-15
     title: "fix(api): a source that renews no token can still be connected"
     stream: S100

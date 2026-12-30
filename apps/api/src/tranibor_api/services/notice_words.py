@@ -44,6 +44,7 @@ TITLES_FR: Final = {
     "agent_promotion_refused": "La promotion de votre agent a été refusée",  # lang: fr-ok
     "model_requested": "Un modèle a été demandé",  # lang: fr-ok
     "model_request_decided": "Votre demande de modèle a reçu une réponse",  # lang: fr-ok
+    "account_ending": "Un de vos comptes connectés prend bientôt fin",  # lang: fr-ok
     "several": "Plusieurs choses vous attendent",  # lang: fr-ok
     "test": "Avis d'essai",  # lang: fr-ok
 }
@@ -136,6 +137,9 @@ TEMPLATES_FR: Final = {
     "model_requested": "{project} : une demande de modèle attend votre décision.",  # lang: fr-ok
     "model_request_approved": "{project} · {model} : approuvée.",  # lang: fr-ok
     "model_request_refused": "{project} · {model} : refusée.",  # lang: fr-ok
+    "account_ending": (
+        "{connector} : reconnectez-le avant le {day} pour continuer à vous en servir."  # lang: fr-ok
+    ),
     "several": "{count} choses vous attendent.",  # lang: fr-ok
     "push_several": "{count} éléments vous attendent",  # lang: fr-ok
     "push_one": "1 élément vous attend",  # lang: fr-ok

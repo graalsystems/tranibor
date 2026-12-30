@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
@@ -54,6 +55,12 @@ def test_lines_with_values_are_said_with_them() -> None:
                 artifact_id="a", url="u", name="report", version=3, published=2
             ),
             "La version 3 de report est prête ; ses lecteurs lisent encore la version 2.",  # lang: fr-ok
+        ),
+        (
+            personal_notices.account_ending_of(
+                url="u", connector="social", account_id="a", ends=datetime(2027, 2, 26, tzinfo=UTC)
+            ),
+            "social : reconnectez-le avant le 2027-02-26 pour continuer à vous en servir.",  # lang: fr-ok
         ),
     ]:
         assert translated(payload, "fr")["line"] == french
