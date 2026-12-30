@@ -3189,12 +3189,12 @@ async def _project_of(session: AsyncSession, head: ArtifactHead) -> _WrittenIn |
     what a task writes."""
     found = (
         await session.execute(
-            select(Project.slug, Project.confidential, Project.kind, Project.owner_user_id)
+            select(Project)
             .join(AgentSessionRecord, AgentSessionRecord.project_id == Project.id)
             .where(AgentSessionRecord.id == head.origin, Project.org_id == head.org_id)
             .execution_options(**ALL_PROJECTS)
         )
-    ).one_or_none()
+    ).scalar_one_or_none()
     if found is None:
         return None
     return _WrittenIn(found.slug, bool(found.confidential), owner_of(found))
