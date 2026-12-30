@@ -1975,22 +1975,28 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.capacity.executor.agent_sandbox": "Sandboxes d'agents", // lang: fr-ok
   "admin.capacity.executor.k8s_job": "Jobs Kubernetes", // lang: fr-ok
   "admin.capacity.namespace": "Dans le namespace {namespace}", // lang: fr-ok
-  "admin.capacity.slots": "Places", // lang: fr-ok
-  "admin.capacity.pod": "Le pod d'une exécution", // lang: fr-ok
   "admin.capacity.isolation": "Isolation de l'agent", // lang: fr-ok
-  "admin.capacity.podRequests": "Réserve", // lang: fr-ok
-  "admin.capacity.podLimits": "Peut utiliser jusqu'à", // lang: fr-ok
-  "admin.capacity.workspace": "Espace de travail", // lang: fr-ok
+  "admin.capacity.podRequests": "Une exécution réserve", // lang: fr-ok
+  "admin.capacity.podLimits": "Une exécution peut utiliser", // lang: fr-ok
+  "admin.capacity.workspace": "Espace de travail d'une exécution", // lang: fr-ok
   "admin.capacity.workspaceValue": "{size} sur {storageClass}", // lang: fr-ok
-  "admin.capacity.scratch": "Espace temporaire", // lang: fr-ok
+  "admin.capacity.scratch": "Espace temporaire d'une exécution", // lang: fr-ok
   "admin.capacity.scratchLine": "Espace temporaire {name} : {size}", // lang: fr-ok
   "admin.capacity.containers": "Détail par conteneur", // lang: fr-ok
-  "admin.capacity.containerLine": "réserve {requests}, peut utiliser jusqu'à {limits}", // lang: fr-ok
-  "admin.capacity.usage": "Utilisé maintenant", // lang: fr-ok
+  "admin.capacity.usage": "Utilisé par toutes maintenant", // lang: fr-ok
   "admin.capacity.usagePods": "Pods d'exécution", // lang: fr-ok
-  "admin.capacity.usageCpu": "Processeur", // lang: fr-ok
-  "admin.capacity.usageMemory": "Mémoire", // lang: fr-ok
-  "admin.capacity.quotas": "Quota du namespace", // lang: fr-ok
+  "admin.capacity.container": "Conteneur", // lang: fr-ok
+  "admin.capacity.quotaScope": "Chaque barre montre ce que tout le namespace prend de son quota : tout ce qui y tourne compte, pas seulement les exécutions.", // lang: fr-ok
+  "admin.capacity.resource.cpu": "Processeur", // lang: fr-ok
+  "admin.capacity.resource.memory": "Mémoire", // lang: fr-ok
+  "admin.capacity.resource.storage": "Stockage", // lang: fr-ok
+  "admin.capacity.resource.other": "Autres limites", // lang: fr-ok
+  "admin.capacity.classRuns": "Les espaces de travail des exécutions sont ici.", // lang: fr-ok
+  "admin.capacity.classOthers": "Aucune exécution n'écrit ici : ces volumes sont ceux des autres services du namespace.", // lang: fr-ok
+  "admin.capacity.quota.reserved": "Réservé", // lang: fr-ok
+  "admin.capacity.quota.ceiling": "Maximum", // lang: fr-ok
+  "admin.capacity.quota.allClasses": "Toutes classes confondues", // lang: fr-ok
+  "admin.capacity.quota.size": "Taille", // lang: fr-ok
   "admin.capacity.quota.value": "{used} sur {hard}", // lang: fr-ok
   "admin.capacity.quota.source": "Selon le ResourceQuota {quota}", // lang: fr-ok
   "admin.capacity.quota.requestsCpu": "Processeur réservé", // lang: fr-ok

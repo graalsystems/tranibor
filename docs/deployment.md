@@ -1040,7 +1040,9 @@ projects' occupation and wait, and nothing of the instance's settings.
 The report also carries the namespace's ResourceQuotas (allowed and taken: the real ceiling below
 `maxActive`) and what the runs' pods use now, from the cluster's metrics API; the worker's Role reads
 `resourcequotas` and `pods` of `metrics.k8s.io` in its namespace (a platform that lays this Role itself
-adds both rules). The same figures are series on `/metrics` (`tranibor_runs_holding_slot`,
+adds both rules). The card groups them by resource, CPU, memory then storage: the whole namespace against its
+quota, what one run takes and what all the runs use now. A storage class no run claims a volume on is named as
+such, and its full quota is not shown as an alarm. The same figures are series on `/metrics` (`tranibor_runs_holding_slot`,
 `tranibor_runs_waiting_for_slot`, `tranibor_run_oldest_wait_seconds`, `tranibor_run_admission_wait_seconds`,
 `tranibor_runner_slots`, `tranibor_runner_namespace_quota`, `tranibor_runner_usage`), plotted by the chart's
 `Tranibor — Capacity` dashboard (uid `tranibor-capacity`). `TraniborRunWaitingForSlot` fires when a
