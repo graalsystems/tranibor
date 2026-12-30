@@ -186,23 +186,21 @@ async def join(
             .execution_options(populate_existing=True, **ALL_PROJECTS)
         )
     ).scalar_one()
-    held = await _holder(session, installation.id, invitation.email)
-    if held is not None:
-        user, grant = held
-        grant.role = invitation.role
-    else:
-        user = await _account(session, invitation.email, invitation.display_name)
-        if user.is_service:
-            raise _invitation_refused()
-        session.add(
-            AppGrant(
-                org_id=installation.org_id,
-                installation_id=installation.id,
-                user_id=user.id,
-                role=invitation.role,
-                granted_by=invitation.invited_by,
-            )
+    # The partner sees every link: one never opens the session of a person who is already in the app.
+    if await _holder(session, installation.id, invitation.email) is not None:
+        raise _invitation_refused()
+    user = await _account(session, invitation.email, invitation.display_name)
+    if user.is_service:
+        raise _invitation_refused()
+    session.add(
+        AppGrant(
+            org_id=installation.org_id,
+            installation_id=installation.id,
+            user_id=user.id,
+            role=invitation.role,
+            granted_by=invitation.invited_by,
         )
+    )
     invitation.accepted_by = user.id
     signed = await _open(
         session, found, user, client=client, device_name=device_name, request=request, settings=settings

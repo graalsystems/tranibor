@@ -313,24 +313,65 @@ async def test_two_spellings_of_an_address_are_one_person(app: Any, partner: Asy
     first = await _invite(partner, "mine", "  ANN@client.TEST ")
     assert first["invitation"]["email"] == ANN
     assert (await _join(app, "mine", _token(first))).status_code == 200
-    again = await _invite(partner, "mine", ANN, role="office")  # a live grant: the role changes
+    refused = await partner.post(
+        f"{ORG}/apps/mine/invitations", json={"email": "ann@CLIENT.test", "role": "office"}
+    )
+    assert (refused.status_code, refused.json()["code"]) == (409, "already_in_app")
+    (held,) = (await partner.get(f"{ORG}/apps/mine/people")).json()["people"]
+    assert (await partner.delete(f"{ORG}/apps/mine/people/{held['id']}")).status_code == 204
+    again = await _invite(partner, "mine", ANN, role="office")  # this is how a role changes
     assert (await _join(app, "mine", _token(again))).status_code == 200
     users = [u for u in await _rows(User) if u.email.strip().lower() == ANN]
-    (grant,) = await _rows(AppGrant)
+    (grant,) = await _rows(AppGrant, AppGrant.ended_at.is_(None))
     assert len(users) == 1 and (grant.user_id, grant.role) == (users[0].id, "office")
     assert (await _ask(app, "mine", " aNN@client.test ")).status_code == 202
     assert mail.sent[-1][0] == "Ann@Client.test"  # to what the account holds, not to what was typed
     assert (await _sign_in(app, "mine", mail.code(), "ANN@CLIENT.TEST")).status_code == 200
 
 
-async def test_joining_with_a_member_s_address_opens_no_console_session(
+async def _left_over(customer: Customer, role: str = "office") -> str:
+    """The token of an invitation of Ann that waits although she is in the app, as no route makes one."""
+    from tranibor_api.db.models import AppInstallation
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services.apps import people
+
+    async with session_scope(orgs="*") as session:
+        installation = await session.get(AppInstallation, customer.installation_id)
+        assert installation is not None
+        _, token = await people.invite(
+            session, installation, address=ANN, display_name=None, role=role, invited_by=None
+        )
+    return token
+
+
+async def test_an_invitation_never_opens_the_session_of_a_person_who_is_in_the_app(
     app: Any, partner: AsyncClient
+) -> None:
+    """The partner sees every link: one for Ann, once she is in, would make them Ann."""
+    from tranibor_api.db.models import AppGrant, UserSession
+
+    mine = await _customer_with_roles("mine")
+    await _joined(app, partner, "mine")
+    refused = await partner.post(f"{ORG}/apps/mine/invitations", json={"email": ANN, "role": "office"})
+    assert (refused.status_code, refused.json()["code"]) == (409, "already_in_app")
+    assert "link" not in refused.json()
+
+    stolen = await _join(app, "mine", await _left_over(mine))
+    assert (stolen.status_code, stolen.json()["code"]) == (422, "invitation_not_usable")
+    assert not stolen.cookies
+    (grant,) = await _rows(AppGrant)
+    assert grant.role == "owner"
+    assert len(await _rows(UserSession, UserSession.kind == "app")) == 1
+
+
+async def test_joining_with_a_member_s_address_opens_no_console_session(
+    app: Any, partner: AsyncClient, mail: Mail
 ) -> None:
     await _customer_with_roles("mine")
     token = _token(await _invite(partner, "mine", "admin@northwind.dev"))
     joined = await _join(app, "mine", token, client="phone")
-    cookie = _token(await _invite(partner, "mine", "admin@northwind.dev"))
-    browsed = await _join(app, "mine", cookie)
+    assert (await _ask(app, "mine", "admin@northwind.dev")).status_code == 202
+    browsed = await _sign_in(app, "mine", mail.code(), "admin@northwind.dev")
     assert list(browsed.cookies) == ["tranibor_app"]
     value = browsed.cookies["tranibor_app"]
     bearer = {"Authorization": f"Bearer {joined.json()['credential']}"}
@@ -655,7 +696,7 @@ async def _removal(app: Any, partner: AsyncClient, mail: Mail) -> None:
     theirs = await _customer_with_roles("other")
     lived = await _lived_in(app, partner, mine, theirs)
     user = lived["user"]
-    waiting = await _invite(partner, "mine", role="office")
+    waiting = await _left_over(mine)
     await _ask(app, "mine")
     code = mail.code()
     people = (await partner.get(f"{ORG}/apps/mine/people")).json()["people"]
@@ -666,7 +707,7 @@ async def _removal(app: Any, partner: AsyncClient, mail: Mail) -> None:
 
     assert (await _who(app, "mine", lived["sessions"]["mine"][1])).status_code == 401
     assert (await _who(app, "other", lived["sessions"]["other"][1])).status_code == 200
-    assert (await _join(app, "mine", _token(waiting))).status_code == 422
+    assert (await _join(app, "mine", waiting)).status_code == 422
     assert (await _sign_in(app, "mine", code)).status_code == 422
     sessions = await _rows(UserSession, UserSession.user_id == user)
     assert {s.revoked_at is None for s in sessions if s.app_installation_id == mine.installation_id} == {

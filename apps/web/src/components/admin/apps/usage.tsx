@@ -101,7 +101,7 @@ export function UsageCard({ installation }: { installation: AppInstallation }) {
                   </th>
                   <td aria-hidden className="w-full">
                     <div
-                      className="h-2 rounded-sm bg-accent"
+                      className="h-2 rounded-sm bg-primary"
                       style={{ width: `${most ? (100 * Number(m.cost)) / most : 0}%` }}
                     />
                   </td>

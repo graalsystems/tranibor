@@ -159,6 +159,12 @@ async def invite_to_app(
         if files is None:
             raise conflict("this version of the app cannot be read", extra={"code": "plugin_version_gone"})
         people.role_of_the_app(list(files.document["roles"]), body.role)
+        if await people.is_in(session, installation.id, address):
+            raise conflict(
+                "this person already has access: they sign in again with a code sent to their address. To "
+                "change their role, end their access and invite them again",
+                extra={"code": "already_in_app"},
+            )
         row, token = await people.invite(
             session,
             installation,

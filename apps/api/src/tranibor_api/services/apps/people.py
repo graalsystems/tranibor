@@ -67,6 +67,22 @@ def token_digest(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
+async def is_in(session: AsyncSession, installation_id: str, address: str) -> bool:
+    """Whether a person of this address holds a live grant. The inviter is given the link of an invitation:
+    one for such a person would let them act as that person (ADR 0392, point 8)."""
+    found = await session.execute(
+        select(AppGrant.id)
+        .join(User, User.id == AppGrant.user_id)
+        .where(
+            AppGrant.installation_id == installation_id,
+            AppGrant.ended_at.is_(None),
+            holds_address(address),
+        )
+        .limit(1)
+    )
+    return found.first() is not None
+
+
 async def invite(
     session: AsyncSession,
     installation: AppInstallation,

@@ -48,7 +48,9 @@ consumer provider and will not be created in the partner's directory.
    the work item changed since, a message received on it included, the answer is 409 with the card as it is now. A retry carries the same
    `Idempotency-Key` and gets the first answer.
 8. **Sign-in by invitation, then by code.** The partner invites an e-mail address and gets a link, to send as they like.
-   The link works once, for seven days, and opens a session. Later, a six-digit code sent by e-mail opens another. An
+   The link works once, for seven days, and opens a session. It is neither made nor taken for an address that already
+   has access: the partner sees it, and would act as that person. To change a role, or where no mail can leave, the
+   partner ends the access and invites again, which signs the person out and is in the journal. Later, a six-digit code sent by e-mail opens another. An
    app session lasts 30 days without use and 180 days at most, because asking a person on a roof to sign in every
    morning is how a tool is dropped; it is listed, ended by its person or by the partner, and ended with the grant.
    No identity provider vouches for these people: the recheck of ADR 0321 does not apply to an app session, and an app

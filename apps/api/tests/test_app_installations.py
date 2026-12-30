@@ -743,6 +743,19 @@ async def test_removing_an_app_keeps_the_pins_the_project_already_held(desk: Asy
     assert await _count(ProjectAgent, held) == 1
 
 
+async def test_a_removed_customer_s_project_is_given_to_nobody_else(desk: AsyncClient) -> None:
+    """Its work stays in it, and is the first customer's."""
+    made = await _made(desk, "acme")
+    project = made["project"]["slug"]
+    assert (await desk.delete(f"{APPS}/acme")).status_code == 204
+    other = await _make(desk, "bolt", project=project)
+    assert (other.status_code, other.json()["code"]) == (409, "project_of_another_customer")
+    back = await _make(desk, "acme", key="a-second-time", project=project)
+    assert back.status_code == 201, back.text
+    assert (await desk.delete(f"{APPS}/acme")).status_code == 204
+    assert (await _make(desk, "bolt", key="bolt-again", project=project)).status_code == 409
+
+
 async def test_a_name_from_another_organisation_is_not_shown(desk: AsyncClient) -> None:
     from tranibor_api.db.models import AppGrant, AppInstallation, User
     from tranibor_api.db.session import session_scope

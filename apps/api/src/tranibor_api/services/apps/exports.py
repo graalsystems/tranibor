@@ -509,15 +509,15 @@ class _Customer:
     customer: str
     #: `settings.json`.
     settings: dict[str, Any]
-    #: The work items whose content stays: marked by a restricted base.
-    marked: frozenset[str]
+    #: The work items whose content stays, by id, with their key: marked by a restricted base. It grows while
+    #: the archive is made (`_mark`), as work goes on.
+    marked: dict[str, str]
 
 
 @dataclass
 class _Notes:
     """What the README says was left out."""
 
-    marked: list[str] = field(default_factory=list)
     unreadable: list[str] = field(default_factory=list)
     restricted_bases: list[str] = field(default_factory=list)
     settings_left_out: list[str] = field(default_factory=list)
@@ -559,7 +559,6 @@ async def _customer(job: _Job, notes: _Notes) -> _Customer:
             )
         )
         marked = {item: key for item, key, mark in found.tuples() if mark}
-        notes.marked = sorted(marked.values())
         return _Customer(
             org_id=organisation.id,
             org_slug=organisation.slug,
@@ -578,7 +577,7 @@ async def _customer(job: _Job, notes: _Notes) -> _Customer:
                 "look": installation.look,
                 "settings": settings,
             },
-            marked=frozenset(marked),
+            marked=marked,
         )
 
 
@@ -750,13 +749,20 @@ def _who(value: str | None, names: Mapping[str, str]) -> str | None:
 
 
 async def _keys_of(customer: _Customer, items: Collection[str | None]) -> dict[str, str]:
+    """The keys of these work items. Their marks are read again with them, so it is called after the rows it
+    names are read: what a run wrote since the export began is judged by the mark it left."""
     async with session_scope(orgs=[customer.org_slug]) as session:
         found = await session.execute(
-            select(WorkItem.id, WorkItem.tracker_key).where(
+            select(WorkItem.id, WorkItem.tracker_key, WorkItem.restricted_knowledge).where(
                 WorkItem.id.in_([i for i in items if i]), WorkItem.project_id == customer.project_id
             )
         )
-        return dict(found.tuples().all())
+        keys = {}
+        for item, key, mark in found.tuples():
+            keys[item] = key
+            if mark:
+                customer.marked[item] = key
+        return keys
 
 
 async def _work_items(customer: _Customer) -> AsyncIterator[list[dict[str, Any]]]:
@@ -775,6 +781,7 @@ async def _work_items(customer: _Customer) -> AsyncIterator[list[dict[str, Any]]
                     )
                 ).scalars()
             )
+        await _keys_of(customer, [item.id for item in items])
         names = await _names_of(customer, [r.decided_by for r in asked])
         decisions: dict[str, list[dict[str, Any]]] = {}
         for request in asked:
@@ -1114,7 +1121,7 @@ def _readme(customer: _Customer, notes: _Notes) -> str:
         (
             "These pieces of work used restricted knowledge of the partner: their content stays, their "
             "dates, decisions, the messages received and the files handed in are here",
-            notes.marked,
+            sorted(customer.marked.values()),
         ),
         ("These knowledge bases are restricted and are not copied", notes.restricted_bases),
         ("These files could not be read and are missing", notes.unreadable),

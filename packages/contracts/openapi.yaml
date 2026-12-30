@@ -12377,7 +12377,7 @@ paths:
     post:
       tags: [apps]
       operationId: inviteToApp
-      description: "Invites a person by e-mail address. `link` is given once, for the partner to send the way they like; it is mailed too when `send_mail` is true and the organisation can send mail."
+      description: "Invites a person by e-mail address. `link` is given once, for the partner to send the way they like; it is mailed too when `send_mail` is true and the organisation can send mail. 409 `already_in_app` when this address already has access."
       requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/AppInvitationCreate" } } } }
       responses:
         "201": { description: Created, content: { application/json: { schema: { $ref: "#/components/schemas/AppInvitationCreated" } } } }

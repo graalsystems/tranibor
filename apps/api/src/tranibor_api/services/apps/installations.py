@@ -350,7 +350,7 @@ async def install(
             project.confidential = True
             await _refuse_external(session, project)
         else:
-            project = await _given_project(session, organisation, body.project, template)
+            project = await _given_project(session, organisation, body.project, template, app=body.slug)
             project.provision_state = {**(project.provision_state or {}), "inputs": values}
 
         installation = AppInstallation(
@@ -484,9 +484,9 @@ async def _refuse_external(session: AsyncSession, project: Project) -> None:
 
 
 async def _given_project(
-    session: AsyncSession, organisation: Organization, slug: str, template: str
+    session: AsyncSession, organisation: Organization, slug: str, template: str, *, app: str
 ) -> Project:
-    """An existing project that may hold the app."""
+    """An existing project that may hold the app: never one that held another customer."""
     project = (
         await session.execute(
             select(Project).where(Project.org_id == organisation.id, Project.slug == slug).with_for_update()
@@ -510,6 +510,21 @@ async def _given_project(
     bound = await session.execute(select(AppInstallation.id).where(AppInstallation.project_id == project.id))
     if bound.first() is not None:
         raise conflict(f"`{slug}` already holds a customer", extra={"code": "project_bound"})
+    # A removed customer leaves its work in its project, for the day it comes back under the same name.
+    removed = await session.execute(
+        select(AuditLog.payload).where(AuditLog.org_id == organisation.id, AuditLog.action == "app.remove")
+    )
+    former = {
+        payload.get("customer_slug")
+        for payload in removed.scalars()
+        if payload and payload.get("project_id") == project.id
+    }
+    if former - {app}:
+        raise conflict(
+            f"`{slug}` holds the work of a customer who was removed: another customer needs a project of "
+            "their own",
+            extra={"code": "project_of_another_customer"},
+        )
     await _refuse_external(session, project)
     return project
 
@@ -1158,6 +1173,7 @@ async def remove(session: AsyncSession, principal: Principal, org_id: str, app: 
             installation,
             app=f"{installation.plugin}/{installation.app_name}",
             customer_slug=installation.slug,
+            project_id=installation.project_id,
         )
         keys = await stored_files(session, installation.id)
         await session.delete(installation)

@@ -389,6 +389,31 @@ async def test_what_a_restricted_base_marked_stays(
     assert "restricted knowledge" in archive.read("README.txt").decode()
 
 
+async def test_work_marked_while_the_export_is_made_keeps_its_content(
+    client: AsyncClient, admin: str, store: FakeObjectStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The archive of a large customer takes minutes, and runs go on."""
+    from tranibor_api.db.models import WorkItem
+    from tranibor_api.services.apps import exports
+
+    scene = await _scene("acme")
+    item = await _item(scene, fields={"note": "KEPT-FIELD"})
+    await _output(scene, item, "letter", "KEPT-OUTPUT")
+    begun = exports._customer
+
+    async def marked_just_after(*args: Any) -> Any:
+        customer = await begun(*args)
+        assert not customer.marked
+        await _set(WorkItem, item, restricted_knowledge=True)
+        return customer
+
+    monkeypatch.setattr(exports, "_customer", marked_just_after)
+    archive = await _taken_away(client)
+    whole = _text(archive)
+    assert "KEPT-FIELD" not in whole and "KEPT-OUTPUT" not in whole and "Title acme-" not in whole
+    assert "restricted knowledge" in archive.read("README.txt").decode()
+
+
 async def test_one_export_at_a_time_kept_seven_days(
     client: AsyncClient, admin: str, store: FakeObjectStore
 ) -> None:
