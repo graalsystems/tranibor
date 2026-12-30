@@ -113,12 +113,23 @@ export interface EntryFilters {
   price: PriceFilter | "";
   dataClass: DataClass | "";
   tag: string;
+  /** who may use it (ADR 0384): every project, the ones it is granted to, none */
+  grant: Reach | "";
+}
+
+const REACHES = ["everyone", "some", "nobody"] as const;
+export type Reach = (typeof REACHES)[number];
+
+/** Who may use an entry: `enabled` is the whole organisation, else the projects it is granted to. */
+export function reachOf(entry: Pick<ModelCatalogueEntry, "enabled" | "granted_projects">): Reach {
+  if (entry.enabled) return "everyone";
+  return entry.granted_projects?.length ? "some" : "nobody";
 }
 
 /** The value of the provider filter that selects the entries no declared provider serves. */
 export const GATEWAY_FILTER = "-";
 
-export const NO_ENTRY_FILTERS: EntryFilters = { provider: "", price: "", dataClass: "", tag: "" };
+export const NO_ENTRY_FILTERS: EntryFilters = { provider: "", price: "", dataClass: "", tag: "", grant: "" };
 
 const CLASSES: readonly DataClass[] = ["public", "internal", "secret"];
 
@@ -130,6 +141,7 @@ export function entryFiltersOf(query: { get(name: string): string | null }): Ent
     price: price === "free" || price === "paid" ? price : "",
     dataClass: CLASSES.find((c) => c === dataClass) ?? "",
     tag: query.get("tag") ?? "",
+    grant: REACHES.find((r) => r === query.get("grant")) ?? "",
   };
 }
 
@@ -139,6 +151,7 @@ export function entriesHref(filters: Partial<EntryFilters>): string {
   if (filters.price) params.set("price", filters.price);
   if (filters.dataClass) params.set("class", filters.dataClass);
   if (filters.tag) params.set("tag", filters.tag);
+  if (filters.grant) params.set("grant", filters.grant);
   const text = params.toString();
   return text ? `/admin/models?${text}` : "/admin/models";
 }
@@ -154,5 +167,6 @@ export function entryMatches(entry: ModelCatalogueEntry, filters: EntryFilters):
   if (filters.price === "paid" && entryIsFree(entry)) return false;
   if (filters.dataClass && !(entry.allowed_classes ?? []).includes(filters.dataClass)) return false;
   if (filters.tag && !(entry.tags ?? []).includes(filters.tag)) return false;
+  if (filters.grant && reachOf(entry) !== filters.grant) return false;
   return true;
 }

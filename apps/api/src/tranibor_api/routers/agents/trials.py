@@ -79,12 +79,12 @@ async def start_agent_trial(org: str, body: AgentTrialCreate, session: Db, princ
         _, _, subject = await load_visible_agent(session, principal, org, body.agent)
     enforce_decision(decide(principal, org, subject, Action.TRIAL, project_slug=body.project))
     version_errors(body.spec)
-    await _model_allowed(session, organisation, body.spec)
     await _grants_bound(session, organisation, body.spec)
     await check_bindings_at_publish(session, principal, organisation, body.spec)
     await check_agent_network(session, organisation.id, body.spec)
     body.spec = await pin_hosted_runtime(session, organisation.id, body.spec)
     project_row = await project_in_org(session, organisation, body.project)
+    await _model_allowed(session, organisation, body.spec, project=project_row.slug)
     publiee = None
     if body.agent:
         agent = await agent_in_org(session, organisation, body.agent)

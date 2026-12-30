@@ -54,7 +54,8 @@ refuses the rows to any session that names neither the owner nor a reader, and e
 function (`artifact_access.readable`). A person holds at most 50 artifacts per discussion and a revision at
 most 10 MiB. Deleting the discussion, by hand, by retention or by an erasure, erases the artifacts
 nobody kept and their bytes; when the object store refuses, nothing is erased and the discussion
-stays. The retention leaves a discussion whose artifact has a schedule that is on (ADR 0356 §7).
+stays. The retention leaves a discussion whose artifact has a schedule that is on, or that its
+owner, still a member, paused (ADR 0356 §7).
 
 A person **keeps** an artifact (ADR 0295 §6): `PUT /artifacts/{id}/keep` sets `kept_at`, once, and
 `DELETE /artifacts/{id}/keep` clears it; each real change leaves one audit row (`artifact.keep`,
@@ -563,7 +564,9 @@ the step's ([ADR 0127](adr/0127-an-agent-is-a-closed-set.md), amended 2026-12-17
 the **project's** profiles, the **organisation's tier** (`/admin/models`), the **platform** aliases
 (`platform/<tier>`); then it checks the result against the gateway's list, the backend, the eval
 matrix and, last, the **organisation's model catalogue** for the stage's role (a disabled model, or a
-model without an entry in `curated` mode, is refused, and `allow_unvalidated` does not bypass it). See
+model without an entry in `curated` mode, is refused, and `allow_unvalidated` does not bypass it; a model
+that is not enabled serves the projects it is granted to and no other, and never behind a tier,
+[ADR 0384](adr/0384-a-model-may-be-enabled-for-some-projects-and-asked-for.md)). See
 [ADR 0060](adr/0060-a-gateway-agnostic-model-catalogue.md). `/admin/models` shows, for each name, the
 provider's model behind it ("Claude Opus 5.5", with the name as its alias), who makes that model (the
 Provider column: Anthropic, OpenAI), and what serves it (the organisation's gateway or a declared

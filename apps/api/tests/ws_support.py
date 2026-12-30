@@ -7,6 +7,7 @@ database engine and fakes do not live. This one speaks the ASGI WebSocket messag
 from __future__ import annotations
 
 import asyncio
+import io
 import json
 from types import TracebackType
 from typing import Any
@@ -14,7 +15,16 @@ from urllib.parse import urlsplit
 
 from httpx import AsyncClient
 
-TIMEOUT_S = 5.0
+#: Bounds a wait for an event that must come, so it only stops a test that hangs: a busy runner answered
+#: past 5 seconds more than once, with no server and no network between the test and the application.
+TIMEOUT_S = 30.0
+
+
+def _where(task: asyncio.Task[None]) -> str:
+    """Where the application's handler stands, to tell a slow runner from a handler that waits."""
+    out = io.StringIO()
+    task.print_stack(file=out)
+    return out.getvalue()
 
 
 class Closed(Exception):  # noqa: N818 - the server closed the socket, as a test expects it to
@@ -75,11 +85,17 @@ class AsgiWebSocket:
         if self._task in done:
             self._task.result()  # raises what the application raised
             return {"type": "websocket.close", "code": 1006, "reason": "the application ended"}
-        raise TimeoutError("the server sent nothing")
+        raise TimeoutError(f"the server sent nothing in {TIMEOUT_S:.0f} s\n{_where(self._task)}")
 
     async def _finish(self) -> None:
-        if self._task is not None:
-            await asyncio.wait_for(self._task, TIMEOUT_S)
+        if self._task is None:
+            return
+        done, _ = await asyncio.wait({self._task}, timeout=TIMEOUT_S)
+        if not done:
+            where = _where(self._task)  # read before the cancellation, which unwinds it
+            self._task.cancel()
+            raise TimeoutError(f"the server's handler had not ended after {TIMEOUT_S:.0f} s\n{where}")
+        self._task.result()  # raises what the application raised
 
     async def send_text(self, text: str) -> None:
         await self._to_app.put({"type": "websocket.receive", "text": text})

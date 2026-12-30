@@ -155,8 +155,9 @@ async def mint_run_key(session: Any, bundle: Any, run: Run, stage_input: StageIn
         )
     ) is not None:
         raise ConfigurationError(refusal)
-    # And to the data the run can reach (ADR 0351): the same check as the API's sessions, `off` unless the
-    # organisation turned it on, and before any key exists.
+    # And to the catalogue, read again (a grant may be gone since the step was prepared, ADR 0384), then to
+    # the data the run can reach (ADR 0351, the same check as the API's sessions, `off` unless the
+    # organisation turned it on): both before any key exists.
     if (
         refused := await run_refusal(
             session,

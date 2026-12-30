@@ -169,6 +169,7 @@ async def check_model_usage(session: Any, org_id: str, model: str, usage: str) -
     """Refuse a model the organisation did not enable for `usage`, naming where to change it."""
     from ..services.model_catalogue import load_policy
 
-    refusal = (await load_policy(session, org_id)).check(model, None, usage=usage)
+    # A base is the organisation's, not one project's: only an enabled model reads it (ADR 0384).
+    refusal = (await load_policy(session, org_id, project=None)).check(model, None, usage=usage)
     if refusal is not None:
         raise ModelNotAllowedError(f"{refusal} — change it in /admin/models")

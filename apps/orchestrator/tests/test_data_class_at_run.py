@@ -120,13 +120,14 @@ async def test_enforce_fails_the_stage_with_the_sentence_and_mints_nothing(setup
     assert raised.value.non_retryable is True and raised.value.type == START_REFUSED
     sentence = str(raised.value)
     assert (
-        f"the model `{MODEL}` may not see secret data, which the connector `hr-suite` brings in" in sentence
+        f"The model `{MODEL}` may not be used with secret data (required by the connector `hr-suite`)"
+        in sentence
     )
     assert setup.adapters.gateway.keys == {}, "no key was minted"
     async with session_scope() as session:
         run = await session.get(Run, str(plan["run_id"]))
         assert run is not None and run.status == "failed"
-        assert run.result is not None and "may not see secret data" in run.result["summary"]
+        assert run.result is not None and "may not be used with secret data" in run.result["summary"]
     (event,) = await _events()
     assert event["refused"] is True and event["would_refuse"] is False
     assert (event["site"], event["raised_by_kind"], event["model"]) == ("mint_run_key", "connector", MODEL)
@@ -186,6 +187,6 @@ async def test_a_class_the_model_cannot_serve_is_refused_when_it_only_declares_i
 ) -> None:
     await _attest(setup, {"retention_days": 0, "assurance": "declared", "hosting": "vendor"})
     plan = await _plan(setup, "enforce")
-    with pytest.raises(ApplicationError, match=r"only declared by the provider"):
+    with pytest.raises(ApplicationError, match=r"a contract covering its data handling"):
         await _start(setup, plan)
     assert setup.adapters.gateway.keys == {}
