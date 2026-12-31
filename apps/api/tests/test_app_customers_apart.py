@@ -71,6 +71,21 @@ def bench(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, admin: str, upstream:
     reset_settings_cache()
 
 
+async def _tell_at_noon() -> None:
+    """One pass of the notifications, at noon where every customer is: the app sums up its day at an hour of
+    its own, and before it nothing is said, whatever waits."""
+    from tranibor_api.db.models import AppInstallation
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services import web_push
+    from tranibor_core import utcnow
+
+    zone = f"Etc/GMT{utcnow().hour - 12:+d}"  # the sign of these names is the other way round
+    async with session_scope(orgs="*") as session:
+        for installation in (await session.execute(select(AppInstallation))).scalars():
+            installation.time_zone = zone
+    await web_push.run_pass()
+
+
 async def _world(client: AsyncClient) -> customers.World:
     from tranibor_api.db.models import Organization
     from tranibor_api.db.session import session_scope
@@ -463,7 +478,6 @@ async def test_an_open_screen_hears_its_own_customer_only(
 async def test_a_push_tells_a_customer_nothing_of_another(bench: None, client: AsyncClient) -> None:
     from tranibor_adapters.notify.web_push import FakeWebPushSender
     from tranibor_api.db.models import HumanRequest, PushSubscription
-    from tranibor_api.db.session import session_scope
     from tranibor_api.services import web_push
     from tranibor_core import utcnow
 
@@ -479,9 +493,7 @@ async def test_a_push_tells_a_customer_nothing_of_another(bench: None, client: A
     for row in await customers._rows(HumanRequest, HumanRequest.project_id == a.scene.project_id):
         await app_scenes._set(HumanRequest, row.id, decided_at=utcnow(), decided_by="x", decision="approve")
 
-    async with session_scope(orgs="*") as session:
-        await web_push.enqueue_pending(session, utcnow())
-    await web_push.run_pass()
+    await _tell_at_noon()
 
     by_endpoint: dict[str, list[str]] = {}
     for sent in sender.sent:
@@ -884,9 +896,7 @@ async def test_a_stranger_s_words_run_nothing_send_nothing_and_ask_for_no_tool(
             confirmed_at=utcnow(),
         )
     )
-    async with session_scope(orgs="*") as session:
-        await web_push.enqueue_pending(session, utcnow())
-    await web_push.run_pass()
+    await _tell_at_noon()
     assert sender.sent, "the control: something waits"
     for sent in sender.sent:
         told = customers.decoded(sent.payload.decode())
