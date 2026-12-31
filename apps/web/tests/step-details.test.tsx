@@ -107,6 +107,15 @@ describe("the step card (S39-13)", () => {
     expect(screen.getByTestId("missing-ghost")).toHaveTextContent("nothing produces it — the step reads it empty");
   });
 
+  it("frames a command that carries a script, reachable by keyboard", () => {
+    const script = "import json\nprint(json.dumps({}))";
+    const job = { ...step("t-test"), actor_type: "job", agent: null, command: ["python3", "-c", script] } as unknown as ProcessStep;
+    render(withClient(<StepDetails step={job} flow={[]} stepsById={parId} />));
+    const frame = screen.getByText(/print\(json/).closest("pre");
+    expect(frame).toHaveAttribute("tabindex", "0");
+    expect(frame?.textContent).toBe(`python3 -c ${script}`);
+  });
+
   it("says that a step reading no allowed paths may change any file", () => {
     const dev = { ...step("t-implement"), inputs: ["allowed_paths"] } as ProcessStep;
     const missing = { name: "allowed_paths", produced_by: [], read_by: ["t-implement"], origin: "missing" } as ArtifactFlow;
