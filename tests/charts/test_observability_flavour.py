@@ -72,7 +72,8 @@ def test_both_flavours_carry_exactly_the_same_alerts() -> None:
     assert prometheus == victoria, "the rules diverged between the two flavours"
     names = [rule["alert"] for group in prometheus for rule in group["rules"]]
     # Four, then the runs' capacity's two (ADR 0340): a run waiting for a slot, a silent executor.
-    assert len(names) == 6, f"6 alerts expected, {len(names)} rendered: {names}"
+    # Then the slow API (S40-29).
+    assert len(names) == 7, f"7 alerts expected, {len(names)} rendered: {names}"
 
 
 def test_an_unknown_flavour_stops_the_render_and_names_itself() -> None:
