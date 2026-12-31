@@ -25,12 +25,11 @@ from tranibor_api.services import (
     unclaimed_owners,
     work_item_messages,
 )
-from tranibor_api.services.artifacts import handed_artifacts, producing_runs
+from tranibor_api.services.artifacts import producing_runs
 from tranibor_api.services.hosted_builds import builds_for
 from tranibor_api.services.model_catalogue import load_policy
 from tranibor_api.services.receipts import READ, read_by_the_prompt, record
 from tranibor_contracts import (
-    ATTACHMENTS_INPUT,
     AgentRef,
     ApiFormat,
     Budget,
@@ -118,6 +117,7 @@ from .stage_backend import (
     _backend_row,
     _code_runtime,
     _fixed_backend,
+    _handed,
     _hosted_call,
     _hosted_image,
     _prompt_call,
@@ -669,11 +669,6 @@ async def _resolve_on_enabled_backend(
     _require_backend_allowed(agent, bundle, backend)
     await _require_backend_enabled(session, agent, backend)
     return _resolve_model(resolver, plan, bundle, item, backend)
-
-
-async def _handed(session: Any, item: Any, plan: StagePlan) -> list[Any]:
-    """The files handed to the work item, for a step that reads them (`attachments`)."""
-    return await handed_artifacts(session, item.id) if ATTACHMENTS_INPUT in (plan.inputs or []) else []
 
 
 async def _ref_and_shown_prompt(
