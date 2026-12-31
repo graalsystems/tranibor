@@ -57,7 +57,9 @@ then the product owner decides with the last review in front of them, whatever i
 finds something, and a specification that goes round again only grows. The second reader is another actor on
 the same agent, because an actor that comes back is handed its former answer. The open pull requests are
 read without a credential, so on a public GitHub repository only; anywhere else the job says that it did
-not read them, and the numbers come from the default branch. Measured on real work items: about 0.33 USD per
+not read them, and the numbers come from the default branch. A free number is
+not reserved: two work items may take the same one, so the job proposes the work item's key instead where
+the folder already holds a file named that way. Measured on real work items: about 0.33 USD per
 reading and 0.51 USD per correction with a mid-range model.
 
 **dev-complex** — the same chain as `dev-simple`, plus a plan, a security review and release notes

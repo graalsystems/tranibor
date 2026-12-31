@@ -64,9 +64,11 @@ actors:
                 if folder in series and name not in main:
                     series[folder].setdefault(number, "#%d" % pr["number"])
         free = {f: str(max(map(int, s)) + 1).zfill(len(max(s))) for f, s in series.items()}
-        lines = ["Measured by the platform before this step. File names and numbers only.", *notes, ""]
+        lines = ["Measured by the platform before this step. File names and numbers only.", *notes, "A free number is not reserved: another work item may take it too.", ""]
         for folder in sorted(series)[:12]:
             taken = ["`%s` by %s" % (n, by) for n, by in sorted(series[folder].items()) if by != "main"]
+            if any(re.match(re.escape(folder) + r"[A-Z][A-Z0-9]*-\d+[-_.]", n) for n in main):
+                lines.append("- `%s` also holds files named by their work item's key: prefer that form, no other work item can take it." % folder)
             lines.append("- Next free number in `%s`: `%s`%s" % (folder, free[folder], " (taken by an open pull request: %s)" % ", ".join(taken) if taken else ""))
         if prs:
             lines += ["", "Open pull requests and what they change:"]

@@ -18,7 +18,7 @@ from tranibor_contracts import AgentActor, HumanActor, JobActor, Workflow
 from tranibor_core.dsl import load_template
 from tranibor_testkit.templates import workflows
 
-ROOT = Path(__file__).resolve().parents[3]
+ROOT = Path(__file__).resolve().parents[4]
 LOOP = (
     "t-survey",
     "t-specify",
@@ -113,6 +113,19 @@ def test_the_survey_gives_the_next_free_numbers_and_says_what_it_did_not_read(re
     seen = json.loads(outputs["open_pull_requests"])
     assert seen["free"] == {"docs/adr/": "0003", "migrations/": "003"}, "a model number is not a series"
     assert "were not read" in outputs["work_in_progress"], "no forge: said, never a silent empty list"
+
+
+def test_the_survey_prefers_the_work_items_key_where_the_repository_already_uses_it(
+    repository: Path,
+) -> None:
+    """Two specifications written the same day took the same free number: a key cannot collide."""
+    keyed = "also holds files named by their work item's key"
+    first = _play("surveyor", repository)["work_in_progress"]
+    assert keyed not in first and "is not reserved" in first
+    (repository / "docs/adr/BILL-9-credit-notes.md").write_text("x\n", encoding="utf-8")
+    subprocess.run(["git", "add", "-A"], cwd=repository, check=True)
+    said = _play("surveyor", repository)["work_in_progress"]
+    assert f"`docs/adr/` {keyed}" in said and f"`migrations/` {keyed}" not in said
 
 
 def test_the_check_names_what_would_stop_the_agents(repository: Path) -> None:
