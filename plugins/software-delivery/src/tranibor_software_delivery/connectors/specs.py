@@ -8,6 +8,7 @@ from __future__ import annotations
 from typing import Any
 
 from tranibor_adapters.azure_devops import azure_egress, check_azure_pipelines, check_azure_repos
+from tranibor_adapters.errors import ConfigurationError
 from tranibor_adapters.registry import ConnectorTypeSpec
 from tranibor_adapters.specs import _AZURE_CONNECTION, _DEMO_CONFIGURATION
 
@@ -25,6 +26,36 @@ def _object_schema(properties: dict[str, Any], required: tuple[str, ...] = ()) -
     if required:
         schema["required"] = list(required)
     return schema
+
+
+def _check_github_scm(cfg: dict[str, Any]) -> None:
+    """The merge commit signed off by the approver (ADR 0402) is made for a merge or a squash,
+    never queued."""
+    if not cfg.get("sign_off_merge"):
+        return
+    if cfg.get("merge_method", "SQUASH") == "REBASE":
+        raise ConfigurationError(
+            "`sign_off_merge` needs a merge commit message: a rebase has none, use `SQUASH` or `MERGE`"
+        )
+    if cfg.get("merge_queue", True):
+        raise ConfigurationError(
+            "`sign_off_merge` is refused with `merge_queue`: that GitHub's merge queue honours the commit "
+            "message it is given is not established (ADR 0402). Set `merge_queue` to false"
+        )
+
+
+def _refuse_sign_off(name: str, then: Any = None) -> Any:
+    """The check of a connector type with no `merge_sign_off` (ADR 0402): it refuses the option."""
+
+    def check(cfg: dict[str, Any]) -> None:
+        if cfg.get("sign_off_merge"):
+            raise ConfigurationError(
+                f"`sign_off_merge` is not available on {name}: only the GitHub connector signs the merge off"
+            )
+        if then is not None:
+            then(cfg)
+
+    return check
 
 
 _TEXT: dict[str, Any] = {"type": "string"}
@@ -50,10 +81,18 @@ SPECS: dict[tuple[str, str], ConnectorTypeSpec] = {
                     "enum": ["MERGE", "SQUASH", "REBASE"],
                     "default": "SQUASH",
                 },
+                "sign_off_merge": {
+                    "type": "boolean",
+                    "default": False,
+                    "description": "the merge commit ends with `Signed-off-by:` for each person who approved "
+                    "the pull request at the commit merged, with the Git identity they declared (DCO). "
+                    "Needs `merge_queue` off and a merge method other than REBASE",
+                },
             },
         ),
         github_repository="repo",
         from_the_start=True,
+        check_config=_check_github_scm,
     ),
     ("scm", "gitlab"): ConnectorTypeSpec(
         "GitLab",
@@ -77,6 +116,7 @@ SPECS: dict[tuple[str, str], ConnectorTypeSpec] = {
             ("project",),
         ),
         ("token",),
+        check_config=_refuse_sign_off("GitLab"),
     ),
     ("scm", "azure-repos"): ConnectorTypeSpec(
         "Azure DevOps Repos",
@@ -102,7 +142,7 @@ SPECS: dict[tuple[str, str], ConnectorTypeSpec] = {
         ),
         ("pat", "client_secret", "run_token"),
         egress=azure_egress,
-        check_config=check_azure_repos,
+        check_config=_refuse_sign_off("Azure DevOps Repos", check_azure_repos),
     ),
     ("ci", "azure-pipelines"): ConnectorTypeSpec(
         "Azure Pipelines",

@@ -126,6 +126,9 @@ async def get_me(session: Db, principal: Me) -> MeDto:
         job_title=user.job_title,
         department=user.department,
         avatar_url=await avatar_url(session, user.id),
+        git_name=user.git_name,
+        git_email=user.git_email,
+        git_identity_declared_at=user.git_identity_declared_at,
         memberships=memberships,
     )
 

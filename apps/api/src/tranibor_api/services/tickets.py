@@ -59,6 +59,7 @@ from ..schemas import (
     WorkItemDto,
 )
 from ..schemas.tickets import (
+    CertifiesMerge,
     ChangeSetMemberDto,
     LinkDto,
     PendingMigrationDto,
@@ -77,6 +78,7 @@ from .events import persist_event
 from .handed_files import refuse_start_without_files
 from .human_assignee import StepAssignee, actor_of_the_step, assignee_from_actor, assignee_of_row
 from .initiator import of_principal
+from .merge_sign_off import guards_the_merge, option_on, pull_requests_of
 from .pending_requests import by_default
 from .responsibility import Birth, birth_holder, record_birth
 from .routing import WorkItemBirth, new_work_item, verify_birth
@@ -329,9 +331,11 @@ async def work_item_dtos(
     pauses = await _pauses(session, items)
     holds = await held_by_items(session, ids)
     dtos = []
+    signs_off = await option_on(session, project) if any(waiting.get(i.id) for i in items) else False
     for item in items:
         row = definitions[item.id]
         workflow = models[row.id if row is not None else None]
+        pending = by_default(workflow, waiting.get(item.id, []))
         dtos.append(
             _work_item_dto(
                 item,
@@ -339,7 +343,8 @@ async def work_item_dtos(
                 row,
                 workflow,
                 current=current.get(item.id),
-                pending=by_default(workflow, waiting.get(item.id, [])),
+                pending=pending,
+                certifies=_certifies(signs_off, workflow, item, pending, proposed.get(item.id, [])),
                 booked=booked.get(item.id, (None, None)),
                 repository=repositories[item.id],
                 estimate=estimates[item.id],
@@ -351,6 +356,25 @@ async def work_item_dtos(
             )
         )
     return dtos
+
+
+def _certifies(
+    signs_off: bool,
+    workflow: Workflow,
+    item: WorkItem,
+    pending: HumanRequest | None,
+    rows: Sequence[ChangeRequest],
+) -> CertifiesMerge | None:
+    """Whether approving the pending request certifies a merge under the DCO (ADR 0402): the option is on and
+    the request, or a choice it offers, leads into the state the merge leaves."""
+    if not signs_off or pending is None:
+        return None
+    offered = [pending.transition_id] + [
+        c.get("transition_id") for c in (pending.payload or {}).get("choices") or [] if isinstance(c, dict)
+    ]
+    if not any(guards_the_merge(workflow, t) for t in offered):
+        return None
+    return CertifiesMerge(workspaces=sorted(pull_requests_of(item, rows)))
 
 
 async def _pauses(session: AsyncSession, items: Sequence[WorkItem]) -> dict[str, WorkItemPause]:
@@ -496,6 +520,7 @@ def _work_item_dto(  # noqa: PLR0913 - the facts of one work item, read for its 
     blocked_by: Sequence[WorkItemBlocker] = (),
     pause: WorkItemPause | None = None,
     held_by: HandoffHeldBy | None = None,
+    certifies: CertifiesMerge | None = None,
 ) -> WorkItemDto:
     state = workflow.states.get(item.state)
     display, outcome = state_read(item, state)
@@ -534,7 +559,7 @@ def _work_item_dto(  # noqa: PLR0913 - the facts of one work item, read for its 
                     holder=responsible.email if responsible and responsible.state == "accepted" else None,
                 ),
                 fields=item.fields,
-            )
+            ).model_copy(update={"certifies_merge": certifies})
             if pending
             else None
         ),

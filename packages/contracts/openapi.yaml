@@ -6561,6 +6561,26 @@ paths:
       responses:
         "204": { description: Removed }
         "401": { $ref: "#/components/responses/Unauthorized" }
+  /me/git-identity:
+    put:
+      tags: [session]
+      operationId: putMyGitIdentity
+      description: >-
+        Declares the caller's own Git identity (ADR 0402): the name and e-mail address a `Signed-off-by` line
+        carries when they approve a merge of a repository whose source control signs its merges off. Only the
+        person, in their own session, sets it: no administrator sets another's. Both `null` clears it. The
+        account's e-mail address is never published in its place. 400 for a value that contains a newline, `<`,
+        `>` or a control character, is too long, or is not an e-mail address. Audited with author and date.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/GitIdentityPut" }
+      responses:
+        "200": { description: Stored, content: { application/json: { schema: { $ref: "#/components/schemas/GitIdentity" } } } }
+        "400": { description: The identity cannot be signed off }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
   /users/{user_id}/avatar:
     parameters:
       - { name: user_id, in: path, required: true, schema: { type: string } }
@@ -12357,6 +12377,9 @@ components:
         job_title: { type: [string, "null"], description: "from the identity provider's job title claim, when it sends one" }
         department: { type: [string, "null"], description: "from the identity provider's department claim, when it sends one" }
         avatar_url: { type: [string, "null"], description: "the person's photo, same-origin (`getUserAvatar`); null without one" }
+        git_name: { type: [string, "null"], description: "the Git identity the person declared (`putMyGitIdentity`, ADR 0402); never the account's name" }
+        git_email: { type: [string, "null"], description: "the e-mail address of the declared Git identity; never the account's address" }
+        git_identity_declared_at: { type: [string, "null"], format: date-time }
         memberships: { type: array, items: { $ref: "#/components/schemas/Membership" } }
     Membership:
       type: object
@@ -12422,6 +12445,26 @@ components:
       required: [authorization_url]
       properties:
         authorization_url: { type: string }
+    GitIdentity:
+      type: object
+      properties:
+        git_name: { type: [string, "null"] }
+        git_email: { type: [string, "null"] }
+        git_identity_declared_at: { type: [string, "null"], format: date-time }
+    GitIdentityPut:
+      type: object
+      properties:
+        git_name: { type: [string, "null"], maxLength: 200 }
+        git_email: { type: [string, "null"], maxLength: 254 }
+    CertifiesMerge:
+      type: object
+      description: >-
+        Approving this request certifies the merge under the DCO (ADR 0402): the merge commit of each of these
+        workspaces ends with a `Signed-off-by` line for the person who approves, under the Git identity they
+        declared (`getMe`: `git_name`, `git_email`).
+      required: [workspaces]
+      properties:
+        workspaces: { type: array, items: { type: string } }
     Avatar:
       type: object
       required: [avatar_url]
@@ -21186,6 +21229,11 @@ components:
         decided_by: { type: [string, "null"] }
         decided_at: { type: [string, "null"], format: date-time }
         decision: { type: [object, "null"], additionalProperties: true }
+        certifies_merge:
+          oneOf:
+            - $ref: "#/components/schemas/CertifiesMerge"
+            - type: "null"
+          description: Present only on a request that guards a merge, on a repository whose source control signs its merges off.
         assignee:
           oneOf:
             - $ref: "#/components/schemas/HumanRequestAssignee"

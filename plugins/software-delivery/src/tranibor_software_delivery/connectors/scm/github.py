@@ -28,7 +28,7 @@ from tranibor_core.domain import (
     ReviewState,
 )
 
-from ..base import readable
+from ..base import MergeMessageRefusedError, readable
 
 MARK_READY = """
 mutation($id: ID!) { markPullRequestReadyForReview(input: {pullRequestId: $id}) { clientMutationId } }
@@ -53,7 +53,9 @@ class GitHubScm(GitHubChanges):
     """The GitHub source control, through its GitHub App."""
 
     #: A merge names its commit: `expectedHeadOid` on the merge queue, `sha` on a direct merge.
-    capabilities: frozenset[str] = frozenset({"merge_at_commit", "read_code", "search_code"})
+    capabilities: frozenset[str] = frozenset(
+        {"merge_at_commit", "merge_sign_off", "read_code", "search_code"}
+    )
 
     def __init__(
         self,
@@ -62,10 +64,51 @@ class GitHubScm(GitHubChanges):
         default_repo: str = "",
         merge_method: str = "SQUASH",
         use_merge_queue: bool = True,
+        sign_off_merge: bool = False,
     ) -> None:
         super().__init__(client, default_repo=default_repo)
         self.merge_method = merge_method
         self.use_merge_queue = use_merge_queue
+        #: The merge commit carries the approvers' sign-off (ADR 0402): a merge without a message is refused.
+        self.sign_off_merge = sign_off_merge
+
+    def _refuse_message(self, message: str | None) -> None:
+        """What a merge with a message, or without one while `sign_off_merge` is on, may not do (ADR 0402)."""
+        if message is None:
+            if self.sign_off_merge:
+                raise MergeMessageRefusedError(
+                    "`sign_off_merge` is on and the merge carries no message: it would merge unsigned"
+                )
+            return
+        if self.merge_method == "REBASE":
+            raise MergeMessageRefusedError(
+                "a rebase merge has no commit message of its own to carry the sign-off"
+            )
+        if self.use_merge_queue:
+            raise MergeMessageRefusedError(
+                "the merge queue is not known to honour the commit message it is given (ADR 0402): "
+                "turn `merge_queue` off to sign the merge"
+            )
+
+    async def merge_message_base(self, ref: PrRef) -> tuple[str, str]:
+        """The headline and the body GitHub would write for this pull request's merge commit: the title (and
+        ` (#n)` for a squash, `Merge pull request #n from …` for a merge commit), then the `Co-authored-by`
+        lines of its commits, once each."""
+        pr = await self.client.request("GET", f"/repos/{ref.repo}/pulls/{ref.number}", repo=ref.repo)
+        title = str(pr.get("title") or "")
+        if self.merge_method == "MERGE":
+            owner, branch = ref.repo.split("/")[0], (pr.get("head") or {}).get("ref", "")
+            headline = f"Merge pull request #{ref.number} from {owner}/{branch}"
+            body = title
+        else:
+            headline, body = f"{title} (#{ref.number})", ""
+        commits = await self.client.paginate(f"/repos/{ref.repo}/pulls/{ref.number}/commits", repo=ref.repo)
+        trailers: list[str] = []
+        for commit in commits:
+            for line in str((commit.get("commit") or {}).get("message") or "").splitlines():
+                if line.lower().startswith("co-authored-by:") and line not in trailers:
+                    trailers.append(line)
+        return headline, "\n\n".join(part for part in (body, "\n".join(trailers)) if part)
 
     async def mint_token(self, repo: str, ttl_s: int, scopes: list[str]) -> str:
         """A repository token, short TTL, minimal permissions: what the runner receives (§2.4)."""
@@ -285,19 +328,23 @@ class GitHubScm(GitHubChanges):
             },
         )
 
-    async def enqueue_merge(self, ref: PrRef, sha: str) -> None:
+    async def enqueue_merge(self, ref: PrRef, sha: str, *, message: str | None = None) -> None:
         """Merge the pull request at `sha`, the commit the gates judged (ADR 0171).
 
         Merge queue: `enablePullRequestAutoMerge` with `expectedHeadOid`, otherwise a direct merge
         with `sha` if the policy allows it. A head that is elsewhere is a `HeadMovedError` and
         nothing is merged; a pull request already merged at `sha` is left as it is, so a replayed
         merge is not a second one. The merge never goes out without the commit.
+
+        With `message` (ADR 0402) the merge commit has it: `commit_title` and `commit_message` of the direct
+        merge. The merge queue is refused: that it honours a message is not established.
         """
         head = await self._pull_request_head(ref)
         if head["sha"] != sha:
             raise HeadMovedError("github", expected=sha, actual=head["sha"] or None)
         if head["merged"]:
             return
+        self._refuse_message(message)
         if head["conflicting"]:
             raise MergeConflictError("github", base=head["base"] or None)
         if self.use_merge_queue:
@@ -318,12 +365,16 @@ class GitHubScm(GitHubChanges):
                     if moved != sha:
                         raise HeadMovedError("github", expected=sha, actual=moved or None) from exc
                     raise
+        payload: dict[str, Any] = {"merge_method": self.merge_method.lower(), "sha": sha}
+        if message is not None:
+            headline, _, body = message.partition("\n\n")
+            payload |= {"commit_title": headline, "commit_message": body}
         try:
             await self.client.request(
                 "PUT",
                 f"/repos/{ref.repo}/pulls/{ref.number}/merge",
                 repo=ref.repo,
-                json={"merge_method": self.merge_method.lower(), "sha": sha},
+                json=payload,
             )
         except UpstreamError as exc:
             # 409: "sha was provided and pull request head did not match" (GitHub's REST reference).

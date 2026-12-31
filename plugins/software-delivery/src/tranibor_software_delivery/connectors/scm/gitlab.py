@@ -35,7 +35,7 @@ from tranibor_core.domain import (
     PrState,
 )
 
-from ..base import readable
+from ..base import MergeMessageRefusedError, readable
 from ..builds import GITLAB_JOB_RUN as _JOB_RUN
 
 log = structlog.get_logger(__name__)
@@ -321,13 +321,18 @@ class GitLabScm:
         if ids:
             await self.client.request("PUT", self._mr(ref), json={"reviewer_ids": ids})
 
-    async def enqueue_merge(self, ref: PrRef, sha: str) -> None:
+    async def enqueue_merge(self, ref: PrRef, sha: str, *, message: str | None = None) -> None:
         """Merge the merge request at `sha`, the commit the gates judged (ADR 0171), when the
         pipeline succeeds. Recent GitLab reads `auto_merge`, older reads
         `merge_when_pipeline_succeeds`: both are sent, with the `sha` its head must be at.
 
         A head that is elsewhere is a `HeadMovedError` and nothing is merged; a merge request
         already merged at `sha` is left as it is, so a replayed merge is not a second one."""
+        if message is not None:
+            raise MergeMessageRefusedError(
+                f"the {self.__class__.__name__} connector declares no `merge_sign_off`: "
+                "it does not merge with a message"
+            )
         mr = await self.client.request("GET", self._mr(ref))
         head = str((mr or {}).get("sha") or "")
         if head != sha:

@@ -83,6 +83,7 @@ from ..services.human_assignee import (
     step_verdict,
     users_known_in,
 )
+from ..services.merge_sign_off import decision_on_the_merge
 from ..services.pending_requests import (
     ParkedStage,
     already_answered_here,
@@ -597,6 +598,10 @@ async def post_decision(
         raise unprocessable("only a task is completed (`complete`); here: approve, reject or answer")
     if is_task and body.kind not in {"complete", "reject"}:
         raise unprocessable("a task is completed (`complete`, with its values) or sent back (`reject`)")
+    # The approval of a merge (ADR 0402) is settled before a task pours its values: a refusal applies nothing.
+    certifies = await decision_on_the_merge(
+        session, workflow, project, item, principal, taken, body.kind, met_alone
+    )
     values, attested_sentence = (
         await _complete_the_task(session, project, item, offered, body)
         if body.kind == "complete"
@@ -635,7 +640,7 @@ async def post_decision(
     request_row.decided_at = utcnow()
     request_row.decided_by = principal.email
     # The interpreter receives the decision as the contract writes it; the row keeps the mark beside it.
-    request_row.decision = {**decision.model_dump(mode="json"), **decided_alone(met_alone)}
+    request_row.decision = {**decision.model_dump(mode="json"), **decided_alone(met_alone), **certifies}
 
     # A work item a demonstration history imported has no workflow (ADR 0216): its decision is recorded
     # and audited, and passed to nothing — no interpreter is signalled, so no agent runs and nothing is

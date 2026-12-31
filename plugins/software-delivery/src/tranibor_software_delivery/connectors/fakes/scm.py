@@ -23,6 +23,7 @@ from tranibor_core.domain import (
 )
 
 from ...names import DeliveryEvent
+from ..base import MergeMessageRefusedError
 
 
 class FakeScm:
@@ -33,7 +34,7 @@ class FakeScm:
     commit it merges (ADR 0171)."""
 
     capabilities: frozenset[str] = frozenset(
-        {"merge_at_commit", "read_code", "search_code", "revoke_run_token"}
+        {"merge_at_commit", "merge_sign_off", "read_code", "search_code", "revoke_run_token"}
     )
 
     def __init__(self) -> None:
@@ -51,6 +52,12 @@ class FakeScm:
         #: A forge whose merges go through a merge queue (S58-14): a merge asked is queued, and the pull
         #: request reads merged only once `merge` lands it. By default a merge asked is merged at once.
         self.queues_merges = False
+        #: The merge commit carries the approvers' sign-off (ADR 0402), as the GitHub connector's option does.
+        self.sign_off_merge = False
+        self.merge_method = "SQUASH"
+        #: Every merge the forge received, in order: the pull request, the commit named and the message given
+        #: (`None` for a merge that gave none, today's).
+        self.merge_requests: list[dict[str, Any]] = []
         self.tokens_minted: list[tuple[str, int]] = []
         #: run id → the token minted for it and not revoked yet; the runs whose tokens were revoked, in order.
         self.run_tokens: dict[str, str] = {}
@@ -252,7 +259,21 @@ class FakeScm:
     async def request_review(self, ref: PrRef, reviewers: list[str]) -> None:
         self.prs[(ref.repo, ref.number)].labels.append("review-requested")
 
-    async def enqueue_merge(self, ref: PrRef, sha: str) -> None:
+    async def merge_message_base(self, ref: PrRef) -> tuple[str, str]:
+        """What the forge writes for the merge commit: the title, ` (#n)` for a squash, then the
+        `Co-authored-by` lines of the commits of the pull request's branch."""
+        pr = self.prs[(ref.repo, ref.number)]
+        headline = f"{pr.title} (#{ref.number})" if self.merge_method == "SQUASH" else pr.title
+        branch = pr.ref.head or ""
+        trailers: list[str] = []
+        for repo, name, message, _files in self.commits:
+            if (repo, name) == (ref.repo, branch):
+                for line in message.splitlines():
+                    if line.lower().startswith("co-authored-by:") and line not in trailers:
+                        trailers.append(line)
+        return headline, "\n".join(trailers)
+
+    async def enqueue_merge(self, ref: PrRef, sha: str, *, message: str | None = None) -> None:
         """Like the forges: the merge names a commit and is refused when the pull request's head is
         elsewhere. Merged at that commit already, the pull request is left as it is (a replay)."""
         for hook in self.before_merge:
@@ -263,9 +284,14 @@ class FakeScm:
             raise HeadMovedError("fake", expected=sha, actual=head)
         if key in self.merged_at:
             return
+        if message is None and self.sign_off_merge:
+            raise MergeMessageRefusedError("`sign_off_merge` is on and the merge carries no message")
+        if message is not None and self.merge_method == "REBASE":
+            raise MergeMessageRefusedError("a rebase merge has no commit message of its own")
         pr = self.prs[key]
         if pr.mergeable is False:
             raise MergeConflictError("fake", base=pr.ref.base or None)
+        self.merge_requests.append({"ref": ref, "sha": sha, "message": message})
         self.merged_at[key] = sha
         self.merge_queue.append(ref)
 
