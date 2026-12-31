@@ -788,6 +788,23 @@ def _ecphoria_knowledge_index(cfg: dict[str, Any]) -> Any:
     return EcphoriaKnowledgeIndex(str(cfg["base_url"]), token=cfg.get("token", ""), tenant=cfg.get("tenant"))
 
 
+def _address_and_credential(
+    cfg: dict[str, Any], credential_field: str, url_env: str, default_url: str, credential_env: str
+) -> tuple[str, Any]:
+    """The address and the credential a memory or gateway connector is built with.
+
+    The deployment's credential goes to the deployment's address only: a connector with its own address
+    brings its own secret, and without one is built with none. An empty value sets nothing."""
+    deployment_url = _env(url_env, default_url)
+    own_url = str(cfg.get("base_url") or "")
+    url = own_url or deployment_url
+    if credential_field in cfg:
+        return url, cfg[credential_field]
+    if own_url.rstrip("/") not in ("", deployment_url.rstrip("/")):
+        return url, ""
+    return url, _env(credential_env, "")
+
+
 def _register_memory_and_gateways() -> None:
     """The memory and the model gateways."""
     from .gateway.litellm import LiteLlmGateway
@@ -795,12 +812,17 @@ def _register_memory_and_gateways() -> None:
     from .memory.ecphoria import DEFAULT_READ_TIMEOUT_MS, EcphoriaMemory
     from .memory.lexical import LexicalMemory
 
-    register("memory", "ecphoria", _SHIPPED_SPECS[("memory", "ecphoria")])(
-        lambda cfg: EcphoriaMemory(
-            # Like the gateway: the deployment's URL and token, unless overridden per project.
-            # `TRANIBOR_MEMORY_URL` was set by the chart and ignored here.
-            cfg.get("base_url", _env("TRANIBOR_MEMORY_URL", "http://ecphoria.choregos-memory:8432")),
-            token=cfg.get("token", _env("TRANIBOR_MEMORY_TOKEN", "")),
+    def _ecphoria_memory(cfg: dict[str, Any]) -> Any:
+        url, token = _address_and_credential(
+            cfg,
+            "token",
+            "TRANIBOR_MEMORY_URL",
+            "http://ecphoria.choregos-memory:8432",
+            "TRANIBOR_MEMORY_TOKEN",
+        )
+        return EcphoriaMemory(
+            url,
+            token=token,
             tenant=cfg.get("tenant"),
             read_timeout_ms=int(
                 cfg.get(
@@ -811,7 +833,8 @@ def _register_memory_and_gateways() -> None:
             # chart sets it for its embedded memory (#2388).
             scoped_by_id=_truthy(cfg.get("scoped_by_id", _env("TRANIBOR_MEMORY_SCOPED_BY_ID", ""))),
         )
-    )
+
+    register("memory", "ecphoria", _SHIPPED_SPECS[("memory", "ecphoria")])(_ecphoria_memory)
     register("knowledge-index", "ecphoria", _SHIPPED_SPECS[("knowledge-index", "ecphoria")])(
         _ecphoria_knowledge_index
     )
@@ -820,23 +843,39 @@ def _register_memory_and_gateways() -> None:
     register("memory", "lexical", _SHIPPED_SPECS[("memory", "lexical")])(lambda cfg: LexicalMemory())
     register("memory", "pgvector", _SHIPPED_SPECS[("memory", "pgvector")])(lambda cfg: LexicalMemory())
     register("gateway", "direct", _SHIPPED_SPECS[("gateway", "direct")])(_direct_gateway)
-    register("gateway", "litellm", _SHIPPED_SPECS[("gateway", "litellm")])(
-        lambda cfg: LiteLlmGateway(
-            cfg.get("base_url", _env("TRANIBOR_GATEWAY_URL", "http://litellm.choregos-gateway:4000")),
-            cfg.get("master_key", _env("TRANIBOR_GATEWAY_MASTER_KEY", "")),
+
+    def _litellm(cfg: dict[str, Any]) -> Any:
+        url, key = _address_and_credential(
+            cfg,
+            "master_key",
+            "TRANIBOR_GATEWAY_URL",
+            "http://litellm.choregos-gateway:4000",
+            "TRANIBOR_GATEWAY_MASTER_KEY",
+        )
+        return LiteLlmGateway(
+            url,
+            key,
             team_id=cfg.get("team_id"),
             internal_prices=cfg.get("internal_prices", {}),
             enterprise_tags=cfg.get("enterprise_tags", False),
         )
-    )
-    register("gateway", "openai-compatible", _SHIPPED_SPECS[("gateway", "openai-compatible")])(
-        lambda cfg: OpenAiCompatibleGateway(
-            cfg.get("base_url", _env("TRANIBOR_GATEWAY_URL", "")),
-            api_key=cfg.get("api_key", _env("TRANIBOR_GATEWAY_MASTER_KEY", "")),
+
+    register("gateway", "litellm", _SHIPPED_SPECS[("gateway", "litellm")])(_litellm)
+
+    def _openai_compatible(cfg: dict[str, Any]) -> Any:
+        url, key = _address_and_credential(
+            cfg, "api_key", "TRANIBOR_GATEWAY_URL", "", "TRANIBOR_GATEWAY_MASTER_KEY"
+        )
+        return OpenAiCompatibleGateway(
+            url,
+            api_key=key,
             run_key=cfg.get("run_key", ""),
             headers=cfg.get("headers", {}),
             timeout=float(cfg.get("timeout_s", 20)),
         )
+
+    register("gateway", "openai-compatible", _SHIPPED_SPECS[("gateway", "openai-compatible")])(
+        _openai_compatible
     )
 
 

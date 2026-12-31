@@ -4315,6 +4315,27 @@ value>` on the first model call. Nothing said the key had never resolved.
 If the API refuses to start with `réglages non résolus`, fix the source of the secret — the key
 is missing where it is stored, not where it is read.
 
+## Upgrading past 0.34.10: a project's memory and gateway connectors no longer set the tenant or the credential
+
+A project's `memory` connector no longer sets `tenant`: the memory works in the project's own tenant, and
+`PUT /projects/{id}/connectors/memory` refuses (422) a configuration that sets it
+([TRANIBOR-9](adr/TRANIBOR-9-a-project-connector-does-not-set-the-deployments-tenant-or-credential.md)). A row stored
+before is not refused: its `tenant` is no longer read. An organisation's `memory` connector may still name its tenant.
+
+The deployment's credential (`TRANIBOR_MEMORY_TOKEN`, `TRANIBOR_GATEWAY_MASTER_KEY`) is sent to the deployment's address
+(`TRANIBOR_MEMORY_URL`, `TRANIBOR_GATEWAY_URL`) only. A `memory` (`ecphoria`) or `gateway` (`litellm`,
+`openai-compatible`) connector that declares another `base_url` brings its own secret (`token`, `master_key`,
+`api_key`); without one it is built with no credential. Before upgrading, list the stored rows that change —
+
+```sql
+select project_id, kind, type, config from connectors
+where kind in ('memory', 'gateway')
+  and (config::jsonb ->> 'base_url' <> '' or config::jsonb ->> 'tenant' <> '');
+```
+
+and give each connector with its own address a secret of its own (`secret_values`). A blank value sets nothing. A
+project with no `memory` or `gateway` connector changes nothing.
+
 ## Upgrading past 0.34.10: the SIEM export and the egress proxy say Tranibor
 
 Only a deployment with `global.auditExport.enabled: true` has something to do. A receiver that filters on the

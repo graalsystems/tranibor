@@ -316,7 +316,7 @@ async def declare_org_connector(
     name, kind, type_name = body.name, body.kind, body.type
     config, secret_refs = body.config, body.secret_refs
     spec = spec_to_declare(kind, type_name)
-    check_type_config(kind, type_name, config)
+    check_type_config(kind, type_name, config, organisation=True)
     await check_declaration(session, organisation, kind, type_name)  # ADR 0105: mode `required`, no gateway
     prefix = f"connector/{name}"
     verify_secrets(
@@ -492,7 +492,7 @@ async def update_org_connector(
     prefix = f"connector/{name}"
     config = body.config if body.config is not None else dict(instance.config or {})
     if body.config is not None and server is None:
-        check_type_config(instance.kind, instance.type, config)
+        check_type_config(instance.kind, instance.type, config, organisation=True)
     elif body.config is not None:
         # A plugin's server (ADR 0096): its own schema, and the hosts it would reach within the bounds;
         # never bound to its eval instance by an edit (#1372).
