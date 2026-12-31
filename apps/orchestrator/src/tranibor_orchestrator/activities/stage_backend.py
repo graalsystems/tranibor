@@ -13,7 +13,9 @@ from typing import Any
 import structlog
 from sqlalchemy import select
 from tranibor_api.db.models import BackendRegistryRow, ModelCatalogueRow, Run
+from tranibor_api.services.artifacts import handed_artifacts
 from tranibor_contracts import (
+    ATTACHMENTS_INPUT,
     HostedCall,
     ModelRef,
     PromptCall,
@@ -398,6 +400,11 @@ def pulled_from_mirror(container: AgentContainer | None, mirrors: Mapping[str, s
     if container is None or not mirrors:
         return container
     return container.model_copy(update={"image": mirrored(container.image, dict(mirrors))})
+
+
+async def _handed(session: Any, item: Any, plan: StagePlan) -> list[Any]:
+    """The files handed to the work item, for a step that reads them (`attachments`)."""
+    return await handed_artifacts(session, item.id) if ATTACHMENTS_INPUT in (plan.inputs or []) else []
 
 
 async def model_ref(
