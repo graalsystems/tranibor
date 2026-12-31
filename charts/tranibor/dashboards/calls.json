@@ -1,0 +1,234 @@
+{
+  "title": "Tranibor — Calls",
+  "uid": "tranibor-calls",
+  "tags": [
+    "tranibor",
+    "calls"
+  ],
+  "timezone": "browser",
+  "refresh": "1m",
+  "time": {
+    "from": "now-6h",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "type": "timeseries",
+      "title": "API response time",
+      "description": "Every route but the probes and `/metrics`. A stream counts up to its first byte.",
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.5, sum(rate(tranibor_http_request_seconds_bucket{job=\"tranibor-api\",route!~\"/healthz|/readyz|/metrics\"}[$__rate_interval])) by (le))",
+          "legendFormat": "median"
+        },
+        {
+          "expr": "histogram_quantile(0.95, sum(rate(tranibor_http_request_seconds_bucket{job=\"tranibor-api\",route!~\"/healthz|/readyz|/metrics\"}[$__rate_interval])) by (le))",
+          "legendFormat": "p95"
+        },
+        {
+          "expr": "histogram_quantile(0.99, sum(rate(tranibor_http_request_seconds_bucket{job=\"tranibor-api\",route!~\"/healthz|/readyz|/metrics\"}[$__rate_interval])) by (le))",
+          "legendFormat": "p99"
+        }
+      ],
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 0
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "type": "bargauge",
+      "title": "Slowest routes (p95 over the range)",
+      "description": "A route called a few times has no reliable p95: read it with its share of the time.",
+      "targets": [
+        {
+          "expr": "topk(10, histogram_quantile(0.95, sum(increase(tranibor_http_request_seconds_bucket{job=\"tranibor-api\",route!~\"/healthz|/readyz|/metrics\"}[$__range])) by (le, method, route)))",
+          "legendFormat": "{{method}} {{route}}",
+          "instant": true,
+          "format": "time_series"
+        }
+      ],
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 0
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Where the API's time goes",
+      "description": "Seconds spent per second, by route: the ten largest. A quick route called often may cost more than a slow one.",
+      "targets": [
+        {
+          "expr": "topk(10, sum(rate(tranibor_http_request_seconds_sum{job=\"tranibor-api\",route!~\"/healthz|/readyz|/metrics\"}[$__rate_interval])) by (method, route))",
+          "legendFormat": "{{method}} {{route}}"
+        }
+      ],
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Connector calls (p95)",
+      "description": "Calls that reached a connector, from runs, Ask and approved actions.",
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.95, sum(rate(tranibor_connector_call_seconds_bucket{outcome!=\"refused\"}[$__rate_interval])) by (le, connector))",
+          "legendFormat": "{{connector}}"
+        }
+      ],
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 16
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "type": "bargauge",
+      "title": "Slowest connector tools (p95 over the range)",
+      "description": "Past 400 tools a process counts the next ones as `other`.",
+      "targets": [
+        {
+          "expr": "topk(10, histogram_quantile(0.95, sum(increase(tranibor_connector_call_seconds_bucket{outcome!=\"refused\"}[$__range])) by (le, connector, tool)))",
+          "legendFormat": "{{connector}} / {{tool}}",
+          "instant": true,
+          "format": "time_series"
+        }
+      ],
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 16
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Connector calls per minute, by origin",
+      "description": "`run`: an agent's run; `ask`: a discussion or its tasks; `action`: an approved action.",
+      "targets": [
+        {
+          "expr": "sum(rate(tranibor_connector_call_seconds_count[$__rate_interval])) by (origin) * 60",
+          "legendFormat": "{{origin}}"
+        }
+      ],
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 24
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Connector calls that did not succeed, per minute",
+      "description": "`refused` reached no server: a network rule, a rate, or an account the person has not connected.",
+      "targets": [
+        {
+          "expr": "sum(rate(tranibor_connector_call_seconds_count{outcome!=\"ok\"}[$__rate_interval])) by (connector, outcome) * 60",
+          "legendFormat": "{{connector}} {{outcome}}"
+        }
+      ],
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 24
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Tranibor's own MCP server (p95)",
+      "description": "The tools of `/mcp`, by name. `ask_assistant` waits for a model.",
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.95, sum(rate(tranibor_mcp_tool_seconds_bucket{job=\"tranibor-api\"}[$__rate_interval])) by (le, tool))",
+          "legendFormat": "{{tool}}"
+        }
+      ],
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 32
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      }
+    }
+  ]
+}

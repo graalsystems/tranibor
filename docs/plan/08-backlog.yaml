@@ -6981,6 +6981,18 @@ stories:
     size: M
     depends_on: []
     notes: "A core port InjectionClassifier, an HTTP adapter in LLM Guard's API shape and a scriptable fake; TRANIBOR_INJECTION_CLASSIFIER=off|http|fake is the deployment's, off by default, never a policy (no contract change). Findings are security events with detector model; block stops before any run; a service down is fail-closed under block (retryable) and logged under warn. The secret-masking guardrail (ADR 0084) is not an injection detector and is unchanged. Probabilistic, not a guarantee; not proven against a real LLM Guard server; the chart deploys no classifier."
+  - id: S40-29
+    title: "feat(api,charts): how long the API's requests and the tool calls take is a metric"
+    stream: S40
+    sprint: 1
+    priority: 2
+    size: S
+    depends_on: []
+    acceptance:
+      - "`/metrics` serves the duration of a request by route, of a call to a connector by connector, tool, origin and outcome, and of a tool of the platform's own MCP server"
+      - "No address, argument, result, person, organisation or identifier is a label, and the number of series is bounded"
+      - "The chart ships a dashboard that names the slowest routes and tools, and an alert when requests are slow"
+    notes: "Product owner's request of 2026-12-31: the durations were in the log only, and Ask's tool calls were measured nowhere."
   - id: S81-01
     title: "docs(adr,plan): the scope freeze is lifted (ADR 0192); the phone is a surface of the platform (ADR 0193); stream S81"
     stream: S81

@@ -3970,9 +3970,23 @@ kubectl -n tranibor logs deploy/tranibor-api      # structured JSON logs
 curl -s https://<api-host>/healthz                # {"status":"ok"}
 ```
 
-A scrape object, alerting rules and six Grafana dashboards ship with the chart. The API
+A scrape object, alerting rules and eight Grafana dashboards ship with the chart. The API
 exposes `/metrics` (Prometheus text format, computed from the database), and a test keeps
 the dashboards and rules honest: they may only name metrics the API actually exports.
+
+How long calls take is counted in each API process, and starts again from zero with it:
+
+- `tranibor_http_request_seconds{method,route}`: a request the API received, by its route's template (`unmatched`
+  when none matched). A stream counts up to its first byte.
+- `tranibor_connector_call_seconds{connector,tool,origin,outcome}`: a tool call to a connector. `origin` is `run`,
+  `ask` (a discussion or its tasks) or `action` (a call an action or a rule plays); `outcome` is `ok`, `error`,
+  `cancelled` or `refused` (it reached no server: a network rule, a rate, an account not connected). Past 400 tools
+  a process counts the next ones as `other`. Two organisations' connectors of one name are counted together.
+- `tranibor_mcp_tool_seconds{tool,outcome}`: a tool called through the platform's own MCP server (`/mcp`).
+
+No label holds an address, an argument, a result, a person or an organisation. The `Tranibor — Calls` dashboard (uid
+`tranibor-calls`) names the slowest routes and tools and what takes the API's time; `TraniborApiSlow` fires when more
+than one request in ten has taken over 2.5 seconds for a quarter of an hour, probes and the MCP server apart.
 
 Each replica recomputes its series every `TRANIBOR_METRICS_REFRESH_SECONDS` (15). The ones that add up
 the whole history, whose cost grows with it (runs by state, spend and prompt tokens since the start,
