@@ -324,7 +324,9 @@ def real_memory(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch)
         adapters = built(cls, connectors)
         # What `from_connectors` gives a project without a memory connector.
         spec = connectors.get("memory") or {"config": {"org": registry.EVERY_ORG}}
-        adapters.memory = registry.build("memory", spec.get("type", kind), spec.get("config") or {})
+        # As the real one does: what the platform sets for a project is not read from its row (TRANIBOR-9).
+        config = registry.without_project_deployment_fields("memory", spec.get("config"))
+        adapters.memory = registry.build("memory", spec.get("type", kind), config)
         return adapters
 
     monkeypatch.setattr(registry.AdapterSet, "from_connectors", classmethod(from_connectors))
@@ -364,10 +366,10 @@ async def test_two_projects_of_one_slug_have_two_memories(
     assert "down-south" in theirs and "down-north" not in theirs, theirs
 
 
-async def test_a_configured_tenant_on_a_project_is_the_agents_alone_and_the_organisation_s_is_read(
+async def test_a_tenant_stored_on_a_project_is_read_by_nobody_and_the_organisation_s_is_read(
     client: AsyncClient, two_devis: tuple[Side, Side], real_memory: str
 ) -> None:
-    from tranibor_api.db.models import Organization
+    from tranibor_api.db.models import Connector, Organization
     from tranibor_api.db.session import session_scope
     from tranibor_api.services.memory_access import global_adapter, project_adapter
     from tranibor_orchestrator.activities.base import load_project
@@ -375,11 +377,6 @@ async def test_a_configured_tenant_on_a_project_is_the_agents_alone_and_the_orga
     if real_memory != "ecphoria":
         pytest.skip("only Ecphoria has tenants")
     a, _ = two_devis
-    put = await client.put(
-        f"/api/v1/projects/{a.pid}/connectors/memory",
-        json={"type": "ecphoria", "config": {"tenant": "shared-by-choice"}},
-    )
-    assert put.status_code in {200, 201}, put.text
     declared = await client.post(
         "/api/v1/orgs/northwind/connectors",
         json={
@@ -392,14 +389,19 @@ async def test_a_configured_tenant_on_a_project_is_the_agents_alone_and_the_orga
 
     assert declared.status_code == 201, declared.text
     async with session_scope(orgs="*") as session:
+        # A row stored before the declaration refused it (TRANIBOR-9): the API no longer writes one.
+        session.add(
+            Connector(project_id=a.pid, kind="memory", type="ecphoria", config={"tenant": "shared-by-choice"})
+        )
+        await session.flush()
         bundle = await load_project(session, a.pid)
         api = await project_adapter(session, bundle.project, a.org)
         organisation = await session.get(Organization, a.org_id)
         assert organisation is not None
         everyone = await global_adapter(session, organisation)
 
-    assert bundle.adapters.memory.tenant == "shared-by-choice"
-    assert api.tenant is None and api.project_tenant == f"{a.org_id}.devis"
+    for memory in (bundle.adapters.memory, api):
+        assert memory.tenant is None and memory.project_tenant == f"{a.org_id}.devis"
     assert everyone.tenant == "the-organisation-s"
 
 

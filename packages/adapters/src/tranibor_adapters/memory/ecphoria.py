@@ -75,7 +75,7 @@ class EcphoriaMemory:
         self.token = token
         self.tenant = tenant
         #: The project's own tenant (`projects.memory_tenant`, S112-03), which stands for its slug where
-        #: the slug alone would name the tenant. `tenant`, which an administrator configured, wins.
+        #: the slug alone would name the tenant. `tenant`, which only an organisation's connector sets, wins.
         self.project_tenant = project_tenant
         self.read_timeout = read_timeout_ms / 1000
         self.write_timeout = write_timeout_s

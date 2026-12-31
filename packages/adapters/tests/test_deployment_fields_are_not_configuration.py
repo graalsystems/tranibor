@@ -111,3 +111,31 @@ def test_the_tekton_executor_runs_as_the_runner_s_account(monkeypatch: pytest.Mo
     monkeypatch.delenv("TRANIBOR_FAKES", raising=False)
     executor = build("runtime", "tekton", {**KUBE, "service_account": "z"})
     assert executor.service_account == "tranibor-runner"
+
+
+# TRANIBOR-9: a project's memory is its own tenant's; the tenant is the platform's to set.
+def test_a_project_memory_that_sets_a_tenant_is_refused_when_saved() -> None:
+    from tranibor_adapters.registry import refuse_project_deployment_fields
+
+    with pytest.raises(ConfigurationError, match="the platform's to set") as refused:
+        refuse_project_deployment_fields("memory", {"tenant": "another"})
+    assert "`tenant`" in str(refused.value)
+
+
+@pytest.mark.parametrize("blank", [None, "", [], {}])
+def test_a_blank_tenant_sets_nothing_and_is_let_through(blank: Any) -> None:
+    from tranibor_adapters.registry import refuse_project_deployment_fields
+
+    refuse_project_deployment_fields("memory", {"tenant": blank, "base_url": "http://x.test"})
+
+
+def test_an_organisation_connector_still_names_its_tenant() -> None:
+    validate_config("memory", "ecphoria", {"tenant": "shared"}, organisation=True)
+
+
+def test_a_stored_project_memory_never_reads_another_tenant(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("TRANIBOR_ENV", "test")
+    monkeypatch.delenv("TRANIBOR_FAKES", raising=False)
+    stored = {"memory": {"type": "ecphoria", "config": {"tenant": "another"}}}
+    memory = AdapterSet.from_connectors(stored).memory
+    assert memory.tenant is None
