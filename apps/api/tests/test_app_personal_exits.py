@@ -218,8 +218,17 @@ async def _noop(ctx: Any, params: dict[str, Any]) -> dict[str, Any]:
     return {}
 
 
+@pytest.fixture
+def own_effects(exits: day.World, monkeypatch: pytest.MonkeyPatch) -> None:
+    """What a test declares goes with it: other files declare the same names, in the same process."""
+    from tranibor_api import effects, planned_effects
+
+    for module, registry in ((effects, "_EFFECTS"), (effects, "_POLICIES"), (planned_effects, "_PLANNERS")):
+        monkeypatch.setattr(module, registry, dict(getattr(module, registry)))
+
+
 @pytest.mark.parametrize("name", ["work_item.file", "tracker.update", "check", "test.noop"])
-async def test_no_other_effect_is_proposed_or_played(exits: day.World, name: str) -> None:
+async def test_no_other_effect_is_proposed_or_played(own_effects: None, name: str) -> None:
     from tranibor_api import effects
 
     effects.declare_effect("test.noop", _noop, policy="allowed")
@@ -232,7 +241,7 @@ async def test_no_other_effect_is_proposed_or_played(exits: day.World, name: str
         await effects.effect(name)(context, {})  # type: ignore[arg-type]
 
 
-async def test_a_planned_effect_is_not_planned(exits: day.World) -> None:
+async def test_a_planned_effect_is_not_planned(own_effects: None) -> None:
     from tranibor_api import planned_effects
     from tranibor_api.effects import EffectRefused
 
