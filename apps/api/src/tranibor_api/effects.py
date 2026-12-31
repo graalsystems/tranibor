@@ -316,7 +316,14 @@ async def _deliver(
     except EffectRefused as refused:
         await _unless_a_delivery_is_out(ctx, instance, row, refused)
         raise
-    return await _reach_the_server(ctx, instance, row, arguments, delivery, of_a_call(arguments, list(files)))
+    from .call_durations import connector_call
+
+    with connector_call(instance.name, row.name, "action") as outcome:
+        result = await _reach_the_server(
+            ctx, instance, row, arguments, delivery, of_a_call(arguments, list(files))
+        )
+        outcome.said = "ok"
+    return result
 
 
 async def _decided(

@@ -13,7 +13,7 @@
       "title": "API requests per second",
       "targets": [
         {
-          "expr": "sum(rate(http_requests_total{job=\"choregos-api\"}[5m])) by (status)"
+          "expr": "sum(rate(http_requests_total{job=\"tranibor-api\"}[5m])) by (status)"
         }
       ],
       "gridPos": {
