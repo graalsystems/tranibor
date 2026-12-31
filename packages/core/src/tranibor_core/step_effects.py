@@ -58,6 +58,18 @@ PARTIALLY_MERGED = "PartiallyMerged"
 #: a failing `mergeable` guarantee, so the work item follows its merge transition's `on_fail`. A wire value.
 MERGE_CONFLICT = "MergeConflict"
 
+#: The error type `enqueue_merge` raises when the pull request's head is not the commit the merge names
+#: (ADR 0171): nothing was merged. Non-retryable, the same merge would be refused the same way; the
+#: interpreter escalates the work item on it (ADR 0402) and a person replays the stage, so the gates judge
+#: the new head. A wire value.
+HEAD_MOVED = "HeadMoved"
+
+#: The error type `enqueue_merge` raises when the merge cannot name a commit (ADR 0171): the SCM connector
+#: declares no `merge_at_commit`, or the forge gives the pull request no head. The platform does not merge
+#: a head it cannot name. Non-retryable; the interpreter escalates the work item on it (ADR 0402).
+#: A wire value.
+MERGE_UNPINNED = "MergeUnpinned"
+
 #: The effects a plugin serves once its extension is installed, by name: what the core can say of an
 #: effect it does not know, so that a workflow naming one is refused at publication naming the plugin
 #: to install (ADR 0181, round C2), as `gates.PLUGIN_GATES` does for gates.

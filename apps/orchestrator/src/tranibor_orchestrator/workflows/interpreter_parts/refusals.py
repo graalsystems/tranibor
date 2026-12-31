@@ -12,7 +12,7 @@ from temporalio.exceptions import ActivityError, ApplicationError
 
 with workflow.unsafe.imports_passed_through():
     from tranibor_core import WorkflowEngine
-    from tranibor_core.step_effects import NO_BRANCH, PARTIALLY_MERGED
+    from tranibor_core.step_effects import HEAD_MOVED, MERGE_UNPINNED, NO_BRANCH, PARTIALLY_MERGED
 
     from ...activities.execution import START_REFUSED
     from ...activities.interpretation import (
@@ -27,6 +27,37 @@ from ..interpreter import (
 )
 from .base import InterpreterBase
 from .helpers import CONFIGURATION_REFUSALS, InterpreterInput, Refusal
+
+#: `enqueue_merge` refused a work item's merge on a typed, non-retryable `HeadMoved` (the pull request's head
+#: is not the judged commit) or `MergeUnpinned` (no commit can be named), nothing merged (ADR 0171, ADR 0402):
+#: the work item escalates instead of failing the interpreter. Asked only when one of them is raised and the
+#: escalation lands elsewhere than the transition's `from`: no history before it holds such a failure. It
+#: lives here, not in `interpreter.py`, which is at its line cap.
+MERGE_REFUSAL_ESCALATES = "merge-refusal-escalates"
+
+#: The typed refusals of `enqueue_merge` that escalate the work item with nothing merged (ADR 0402), by
+#: wire type, and the `reason` of the request each opens.
+MERGE_REFUSALS: dict[str, str] = {HEAD_MOVED: "head_moved", MERGE_UNPINNED: "merge_unpinned"}
+
+
+def merge_refusal(transition: Any, error: ActivityError) -> Refusal | None:
+    """`enqueue_merge` refused the merge and merged nothing (ADR 0171, ADR 0402): the pull request's
+    head is not the commit the gates judged, or no commit can be named. The work item escalates with the
+    refusal's message; a person replays the stage, whose gates judge the head as it stands. `None` for
+    any other error, which fails the interpreter as before."""
+    cause = error.cause
+    kind = MERGE_REFUSALS.get(cause.type or "") if isinstance(cause, ApplicationError) else None
+    if not isinstance(cause, ApplicationError) or kind is None:
+        return None
+    detail = message_of(error)
+    return Refusal(
+        types=frozenset({str(cause.type)}),
+        marker=MERGE_REFUSAL_ESCALATES,
+        reason=detail,
+        question=f"`{transition.key}` did not merge: {detail}. Replay the stage (or approve this "
+        "request) so the gates judge the head as it stands.",
+        kind=kind,
+    )
 
 
 class RefusalsMixin(InterpreterBase):
