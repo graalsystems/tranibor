@@ -34,6 +34,7 @@ from tranibor_api.services import (
     app_fleet,
     closed_policy,
     default_workflow,
+    definitions,
     internal_work_item_key,
     mail_requests,
     org_base_url,
@@ -42,7 +43,6 @@ from tranibor_api.services import (
     run_input_secrets,
     workflow_model,
 )
-from tranibor_api.services import work_item_workflow as _workflow_du_ticket
 from tranibor_api.services.definitions import ceiling_of
 from tranibor_api.services.github_app import pin_for_runtime
 from tranibor_api.services.memory_access import project_keys
@@ -390,7 +390,7 @@ async def internal_ticket_key(session: AsyncSession, bundle: ProjectBundle) -> s
 
 async def work_item_workflow(session: AsyncSession, item: WorkItem) -> Workflow:
     """The workflow the work item was born in, at its version (ADR 0031); failing that, the project's."""
-    return workflow_model(await _workflow_du_ticket(session, item))
+    return workflow_model(await definitions.work_item_workflow(session, item))
 
 
 async def declared_artifact_displays(
