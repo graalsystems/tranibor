@@ -225,8 +225,18 @@ async def principal_in_org(session: AsyncSession, org_id: str, email: str) -> Pr
     user = (
         await session.execute(select(User).where(func.lower(User.email) == email.lower()))
     ).scalar_one_or_none()
-    if user is None:
-        return None
+    return await _principal_of(session, org_id, user) if user is not None else None
+
+
+async def principal_of_member(session: AsyncSession, org_id: str, user_id: str) -> Principal | None:
+    """`principal_in_org` for a caller that already holds the person's id: the same roles and groups, found
+    by the primary key instead of by `lower(email)`, which no index serves (#4018). None when there is no
+    such account."""
+    user = (await session.execute(select(User).where(User.id == user_id))).scalar_one_or_none()
+    return await _principal_of(session, org_id, user) if user is not None else None
+
+
+async def _principal_of(session: AsyncSession, org_id: str, user: User) -> Principal:
     rows = (
         await session.execute(
             select(Membership.role, Organization.slug, Project.slug)

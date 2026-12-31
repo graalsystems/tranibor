@@ -22,6 +22,7 @@ from tranibor_testkit.interpreter import idle_on_a_timer_after
 from tranibor_testkit.workflows import use_workflow
 
 from .conftest import Fixture, recording_history, refine_result
+from .kits.catalogue import MODEL, catalogue_model, data_policy
 from .kits.escalation import requests_of
 from .kits.waiting_runs import scheduled_on
 from .test_interpreter import _runs, _wait_state, _wait_until, scripted, start
@@ -174,3 +175,90 @@ async def _work_item_totals(setup: Fixture) -> dict[str, Any]:
         item = await session.get(WorkItem, setup.work_item_id)
         assert item is not None
         return dict(item.totals or {})
+
+
+async def _close_the_model(setup: Fixture, how: str) -> None:
+    if how == "data policy":
+        await data_policy(setup, "enforce")
+        return
+    from sqlalchemy import delete, update
+    from tranibor_api.db.models import ModelCatalogueRow
+    from tranibor_api.db.models.gateway import ModelCatalogueGrantRow
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope(orgs="*") as session:
+        if how == "grant removed":
+            await session.execute(delete(ModelCatalogueGrantRow))
+        elif how == "disabled":
+            await session.execute(
+                update(ModelCatalogueRow).where(ModelCatalogueRow.model_name == MODEL).values(enabled=False)
+            )
+
+
+@pytest.mark.parametrize(
+    ("how", "sentence"),
+    [
+        ("grant removed", f"the model `{MODEL}` is disabled"),
+        ("disabled", f"the model `{MODEL}` is disabled"),
+        ("data policy", f"The model `{MODEL}` may not be used with internal data"),
+    ],
+)
+async def test_a_model_closed_during_the_wait_does_not_resume_the_run(
+    setup: Fixture, temporal_env: Any, worker_factory: Any, how: str, sentence: str
+) -> None:
+    """The wait may last days: the answer mints no key for a model closed meanwhile, the sandbox is destroyed
+    and the work item waits for a person, with the reason (ADR 0384)."""
+    await use_workflow(setup)
+    from temporalio.worker import Replayer
+    from tranibor_orchestrator.extension_parts import all_workflows
+
+    granted = ["here"] if how == "grant removed" else []
+    await catalogue_model(setup, *granted, enabled=not granted)
+    executor = _can_suspend(setup)
+    scripted(setup.adapters, QUESTION, refine_result("spec"))
+    async with worker_factory():
+        handle = await start(temporal_env, setup)
+        await _wait_state(handle, "needs_human")
+        await _wait_until(handle, "the question is asked", lambda s: s["pending_request"])
+        (first,) = [spec.run_id for spec in executor.started]
+        assert (await _run_row(setup)).model == MODEL
+        minted = set(setup.adapters.gateway.keys)
+
+        await _close_the_model(setup, how)
+        await _answer(handle, setup)
+        told: list[Any] = []
+        for _ in range(600):
+            told = [d for d in await requests_of(setup) if sentence in str(d.payload.get("question"))]
+            if told:
+                break
+            await asyncio.sleep(0.1)
+        assert len(told) == 1, "the person reads why"
+        await _wait_state(handle, "needs_human")
+        await handle.signal("control", {"action": "stop"})
+        await handle.result()
+        history = await handle.fetch_history()
+
+    assert executor.resumed == [] and len(executor.started) == 1, "nothing ran on the closed model"
+    assert first in executor.cancelled, "the sandbox does not wait for its bound"
+    assert set(setup.adapters.gateway.keys) == minted, "no key was minted for it"
+    await Replayer(workflows=all_workflows()).replay_workflow(history)
+
+
+@pytest.mark.parametrize("how", ["granted", "enabled"])
+async def test_a_model_still_open_resumes_the_run(
+    setup: Fixture, temporal_env: Any, worker_factory: Any, how: str
+) -> None:
+    await use_workflow(setup)
+    await catalogue_model(setup, *(["here"] if how == "granted" else []), enabled=how == "enabled")
+    executor = _can_suspend(setup)
+    scripted(setup.adapters, QUESTION, refine_result("spec"))
+    async with worker_factory():
+        handle = await start(temporal_env, setup)
+        await _wait_state(handle, "needs_human")
+        await _wait_until(handle, "the question is asked", lambda s: s["pending_request"])
+        (first,) = [spec.run_id for spec in executor.started]
+        await _answer(handle, setup)
+        await _wait_state(handle, "awaiting_spec_approval")
+        await handle.signal("control", {"action": "stop"})
+        await handle.result()
+    assert executor.resumed == [first] and len(executor.started) == 1

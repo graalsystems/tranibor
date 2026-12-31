@@ -20,7 +20,8 @@ const OVERVIEW_ROWS = 5;
 
 /**
  * My space's overview (ADR 0348, "What the person sees"): what waits for the person, this month's spend against the
- * cap, what runs in their name, the latest runs, and what becomes of it all if they leave. `?proposal=<id>` is where the waiting list sends a proposal one
+ * cap, what runs in their name, the latest runs, and what becomes of it all if they leave. When the organisation
+ * accepted it, the person reads that their web searches may go to an engine that may reuse them (ADR 0386). `?proposal=<id>` is where the waiting list sends a proposal one
  * of their event rules filed: it is answered in the band.
  */
 function Overview() {
@@ -33,6 +34,11 @@ function Overview() {
   return (
     <div className="space-y-6">
       <SpaceWaiting org={org} proposal={proposal} />
+      {space?.policy.search_may_reuse_queries && (
+        <p className="text-sm text-ink-muted" data-testid="space-search-reuse">
+          {t("shell.space.searchReuse")}
+        </p>
+      )}
       {counts && month && (
         <div className="grid grid-cols-2 border border-line md:grid-cols-4" data-testid="space-counts">
           <div className="p-5">

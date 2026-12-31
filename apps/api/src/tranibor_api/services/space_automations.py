@@ -153,6 +153,7 @@ async def space_policy(session: AsyncSession, space: Space) -> MySpacePolicy:
     the organisation has a policy of its own, the space's own policy row says the network and memory, and the
     rest is the contract's defaults (today's behaviour)."""
     from .definitions import effective_policy
+    from .space_policy import search_reuse_in_effect
 
     policy = await effective_policy(session, space.project.id)
     return MySpacePolicy(
@@ -166,6 +167,7 @@ async def space_policy(session: AsyncSession, space: Space) -> MySpacePolicy:
         memory_enabled=policy.memory.enabled,
         personal_runner_allowed=True,
         lent_subscription_allowed=True,
+        search_may_reuse_queries=await search_reuse_in_effect(session, space.project.org_id),
         run_retention_days=90,
         discussion_retention_days=None,
     )

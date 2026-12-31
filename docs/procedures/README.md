@@ -70,7 +70,7 @@ One procedure per connector type, knowledge source kind, MCP-door client and ext
 | [Search the web through Brave Search API](connector.web_search.brave.md) | an organisation administrator | `web_search/brave` | 2026-10-20 |
 | [Search the web through a self-hosted Firecrawl](connector.web_search.firecrawl.md) | an organisation administrator | `web_search/firecrawl` | 2026-10-23 |
 | [Add another search engine](connector.web_search.http.md) | an organisation administrator | `web_search/http` | 2026-12-27 |
-| [Search the web through Staan](connector.web_search.staan.md) | an organisation administrator | `web_search/staan` | 2026-12-27 |
+| [Search the web through Staan](connector.web_search.staan.md) | an organisation administrator | `web_search/staan` | 2026-12-30 |
 | [Search the web through Tavily](connector.web_search.tavily.md) | an organisation administrator | `web_search/tavily` | 2026-10-20 |
 | [Read nginx configuration from the GitOps repository](connector.web_server.nginx.md) | an organisation administrator | `web_server/nginx` | 2026-10-16 |
 

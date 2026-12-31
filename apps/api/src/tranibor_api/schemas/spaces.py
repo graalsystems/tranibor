@@ -50,6 +50,9 @@ class SpacePolicy(Dto):
     memory_enabled: bool = True
     personal_runner_allowed: bool = True
     lent_subscription_allowed: bool = True
+    #: Whether a space's web search may go through an engine that reuses queries, or does not say whether it
+    #: does (ADR 0386). Off unless the administrator says so; never wider than the organisation's ceiling.
+    search_query_reuse_allowed: bool = False
     run_retention_days: int = Field(default=90, ge=1, le=3650)
     discussion_retention_days: int | None = Field(default=None, ge=1, le=3650)
     frozen_retention_days: int = Field(default=30, ge=0, le=3650)
@@ -137,6 +140,10 @@ class MySpacePolicy(Dto):
     memory_enabled: bool
     personal_runner_allowed: bool
     lent_subscription_allowed: bool
+    #: Whether a web search made from the space may go to an engine that may reuse it: the organisation's
+    #: space policy accepts it and its ceiling does too (ADR 0386). What the person is told, never the
+    #: setting itself.
+    search_may_reuse_queries: bool
     run_retention_days: int = Field(ge=1)
     discussion_retention_days: int | None = Field(default=None, ge=1)
 

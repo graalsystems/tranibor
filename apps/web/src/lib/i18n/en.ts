@@ -935,6 +935,8 @@ export const en = {
   "proposal.safe": "Nothing changes until you confirm.",
   "proposal.notSentConnect": "Not sent: your {name} account is not connected. Connect it, then confirm again.",
   "proposal.details": "Details",
+  "proposal.before": "Before:",
+  "proposal.after": "After:",
   "proposal.needsOk": "Needs your OK",
   "proposal.confirm": "Confirm",
   "proposal.cancel": "Cancel",

@@ -9,9 +9,15 @@ one able to see why. Each is a readiness warning (`AssistantReadiness.warnings`)
 
 - **the web** (`web_not_offered`). `web_search` is offered when the governed search serves the person's
   personal space (`web_search.offered`): the organisation's ceiling, the space's policy and the backend's
-  declared data handling. A personal space has no policy of its own (it gets the defaults: no query reuse,
-  no retention cap), so a backend that does not declare it reuses no query is refused there, ceiling open or
-  not. The warning gives `web_search`'s own reasons, read for such a space.
+  declared data handling. A personal space has no policy anyone edits (it gets the defaults: no retention
+  cap, and query reuse only when the organisation's space policy accepts it), so a backend that does not
+  declare it reuses no query is refused there unless both the ceiling and the space policy accept reuse.
+  The warning gives `web_search`'s own reasons, read for such a space.
+- **a search engine a discussion never asks** (`web_engine_not_used`, #4028). The web is offered, through
+  another engine: each declared engine that reaches a personal space and is out of its bounds is named with
+  its reasons, so that an administrator who ranked it first learns it is never asked. When the
+  organisation's ceiling accepts query reuse and its space policy alone keeps an engine out, either
+  warning says which setting decides it.
 - **the knowledge of the house assistant** (`knowledge_not_offered`). Ask reads the bases its person reads
   only when its manifest declares `knowledge: [{reach: person}]` (0.3.3 and later). The reconcile never
   upgrades an installed plugin, so an organisation that had an older Ask is told which version to take.
@@ -65,23 +71,54 @@ async def _web_warnings(
     if spec is None or not names_web_search(spec):
         return []
 
-    async def default_policy() -> WebSearchPolicy:
-        return WebSearchPolicy()
-
     async def reaches_a_personal_space(connector: OrgConnector) -> bool:
         return connector.availability != SELECTED_PROJECTS or bool(connector.available_in_spaces)
 
-    backends, reasons = await web_search.backends_under(
-        session, row.org_id, default_policy, reaches_a_personal_space
+    # Judged as a search made in a person's space is (`web_search.judged_under`, `in_a_space`): the default
+    # policy read through the organisation's space policy.
+    backends, reasons = await web_search.judged_under(
+        session, row.org_id, web_search.default_space_policy, reaches_a_personal_space, in_a_space=True
     )
-    if backends:
+    if not reasons and backends:
         return []
+
+    async def accepting_reuse() -> WebSearchPolicy:
+        return (await web_search.default_space_policy()).model_copy(update={"allow_query_reuse": True})
+
+    # What the same space would be served if its policy accepted query reuse: an engine found there and not
+    # above is kept out by the organisation's space policy alone, the ceiling accepting it.
+    wider, _ = await web_search.judged_under(
+        session, row.org_id, accepting_reuse, reaches_a_personal_space, in_a_space=False
+    )
+    served = {backend.connector.id for backend in backends}
+    held = [backend.connector.name for backend in wider if backend.connector.id not in served]
+    setting = (
+        ". The organisation's ceiling accepts an engine that may reuse queries and its space policy does "
+        "not: an administrator decides it for "
+        + ", ".join(f"`{name}`" for name in held)
+        + " under Administration, Spaces"
+        if held
+        else ""
+    )
+    if not backends:
+        reasons = reasons or ["the organisation has no web_search connector for this project"]
+        return [
+            AssistantReadinessItem(
+                kind="web_not_offered",
+                message="the assistant searches the web, but the organisation's governed web search is not "
+                "available in a person's own space, where a discussion runs, so its discussions do not "
+                "search the web: " + "; ".join(reasons) + setting,
+                fix_by="org_admin",
+                groups=[],
+            )
+        ]
     return [
         AssistantReadinessItem(
-            kind="web_not_offered",
-            message="the assistant searches the web, but the organisation's governed web search is not "
-            "available in a person's own space, where a discussion runs, so its discussions do not search "
-            "the web: " + "; ".join(reasons),
+            kind="web_engine_not_used",
+            message="the assistant searches the web, and its discussions search through "
+            + ", ".join(f"`{backend.connector.name}`" for backend in backends)
+            + ", but some search engines the organisation declared are never asked in a person's own "
+            "space, where a discussion runs: " + "; ".join(reasons) + setting,
             fix_by="org_admin",
             groups=[],
         )
@@ -122,6 +159,6 @@ async def _knowledge_warnings(
 async def discussion_warnings(
     session: AsyncSession, row: AssistantInstallation, document: dict[str, Any]
 ) -> list[AssistantReadinessItem]:
-    """The web the agent of `row` names but its discussions are not offered, and the knowledge the house
-    assistant does not reach."""
+    """The web the agent of `row` names but its discussions are not offered, the search engines they never
+    ask, and the knowledge the house assistant does not reach."""
     return await _web_warnings(session, row, document) + await _knowledge_warnings(row, document)

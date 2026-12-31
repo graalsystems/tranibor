@@ -3,8 +3,8 @@ id: connector.web_search.staan
 title: Search the web through Staan
 applies_to: {connector: web_search/staan}
 audience: org_admin
-version: 1
-reviewed: 2026-12-27
+version: 2
+reviewed: 2026-12-30
 vendor_docs:
   - {title: "Staan: web search", url: "https://docs.staan.ai/docs/web-search"}
   - {title: "Staan: privacy policy", url: "https://staan.ai/privacy-policy"}
@@ -44,17 +44,29 @@ The key only searches. It stays in the API: no runner ever sees it.
    Under a ceiling that caps retention, forbids reuse or lists regions, the tool stays off until you fill the
    **Data handling** fields from your own contract, with its reference.
 3. The organisation's ceiling opens the tool: Administration, **Policy ceiling**, for example
-   `web_search: {mode: allow, backends: [staan]}`; `allow_query_reuse: true` accepts the second point.
+   `web_search: {mode: allow, backends: [staan]}`. Its `allow_query_reuse: true` accepts the second point
+   for the organisation, and each place that searches must accept it too:
+   - a project, in its own policy: `web_search: {allow_query_reuse: true}`;
+   - a member's space, where a discussion with an assistant runs: Administration, **Spaces**, "Web search
+     may go through an engine that may reuse what people search for". It is off by default, an
+     administrator's decision, audited, and has no effect without the ceiling's `allow_query_reuse`.
+
+   Without your own contract, leave `query_reuse` unknown in **Data handling**: stating "no reuse" there to
+   get the tool offered would say something Staan's pages do not.
 
 ## Test it
 
 Start a run or a discussion that may search: the tool list shows `web_search`. Each query writes a ledger row
-`search:staan` and an event with the query's fingerprint, never its text.
+`search:staan` and an event with the query's fingerprint, never its text. For an assistant, its readiness
+(Assistants, the installation) names a declared engine its discussions never ask, and why.
 
 ## When it fails
 
 - The tool is not offered: the ceiling is closed, the backend is not in its `backends`, or the declared
   data handling does not meet its bounds (an unknown value fails every bound that reads it).
+- A discussion searches through another engine, never Staan: the ceiling accepts query reuse and the
+  members' spaces do not (step 3). The ledger shows the other engine's row, and the assistant's readiness
+  says so.
 - "cannot narrow by date": Staan has no date filter, and the answer says so to the agent.
 - `rate_limited`: `requests_per_minute`, or Staan's own quota, is reached; the answer says when to retry.
 - `network_policy`: the organisation's network ceiling refuses `api.staan.ai`.

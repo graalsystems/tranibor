@@ -14,7 +14,7 @@ from typing import Any
 
 import pytest
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, event, select, update
 from tranibor_adapters.fakes import FakeObjectStore
 from tranibor_adapters.storage import ObjectStoreError
 from tranibor_core import utcnow
@@ -329,18 +329,71 @@ async def _in_a_group_of_the_table(email: str, slug: str = "sales") -> None:
 
 @pytest.fixture
 def resolved(monkeypatch: pytest.MonkeyPatch) -> list[str]:
-    """The address of each member whose rights were resolved, once per resolution."""
+    """The address of each member whose rights were resolved, once per resolution, by their address or by
+    their id."""
     from tranibor_api.knowledge import on_behalf
 
     asked: list[str] = []
-    resolve = on_behalf.principal_in_org
+    by_address = on_behalf.principal_in_org
+    by_id = on_behalf.principal_of_member
 
     async def counted(session: Any, org_id: str, email: str) -> Any:
         asked.append(email)
-        return await resolve(session, org_id, email)
+        return await by_address(session, org_id, email)
+
+    async def counted_by_id(session: Any, org_id: str, user_id: str) -> Any:
+        principal = await by_id(session, org_id, user_id)
+        asked.append(principal.email if principal is not None else user_id)
+        return principal
 
     monkeypatch.setattr(on_behalf, "principal_in_org", counted)
+    monkeypatch.setattr(on_behalf, "principal_of_member", counted_by_id)
     return asked
+
+
+@pytest.fixture
+def statements(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Every statement sent to the database while what a leaver shared is handed over."""
+    from tranibor_api.db.session import get_engine
+    from tranibor_api.services import person_artifacts
+
+    seen: list[str] = []
+    hand_over = person_artifacts.hand_over_shared
+
+    def count(conn: Any, cursor: Any, statement: str, *rest: Any) -> None:
+        seen.append(statement)
+
+    async def counted(*args: Any, **kwargs: Any) -> Any:
+        engine = get_engine().sync_engine
+        event.listen(engine, "before_cursor_execute", count)
+        try:
+            return await hand_over(*args, **kwargs)
+        finally:
+            event.remove(engine, "before_cursor_execute", count)
+
+    monkeypatch.setattr(person_artifacts, "hand_over_shared", counted)
+    return seen
+
+
+#: How many members the organisation has besides the people a test names: more than the statements a
+#: hand-over that asks nobody sends.
+MANY = 40
+#: The statements a hand-over of one artifact sends when it asks nobody, however many members there are:
+#: the heads, the members, the grants, the published version, and what holding it takes.
+ASKING_NOBODY = 8
+
+
+async def _many_members(count: int = MANY) -> None:
+    """Members of the organisation, older than anyone who enters after them, on no project."""
+    from tranibor_api.db.models import Membership, User
+    from tranibor_api.db.session import session_scope
+
+    org_id, _ = await _ids(ADMIN)
+    async with session_scope(orgs="*") as session:
+        people = [User(email=f"member{number}@northwind.dev") for number in range(count)]
+        session.add_all(people)
+        await session.flush()
+        session.add_all(Membership(user_id=one.id, org_id=org_id, role="viewer") for one in people)
 
 
 async def test_when_nobody_can_hold_it_only_those_a_grant_reaches_have_their_rights_resolved(
@@ -350,10 +403,17 @@ async def test_when_nobody_can_hold_it_only_those_a_grant_reaches_have_their_rig
     store: Store,
     project: dict[str, Any],
     resolved: list[str],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Two artifacts nobody can hold, in an organisation that stopped sharing: the rights of the four people
-    their grants reach are resolved, once each for both, and those of the members no grant reaches are not
-    (each resolution is several queries, with the heads held)."""
+    """Two artifacts nobody can hold, each of their readers losing their role at that very moment, which only
+    asking them tells: the rights of the four people their grants reach are resolved, once each for both, and
+    those of the members no grant reaches are not (each resolution is several queries, with the heads
+    held)."""
+    from tranibor_api.services import person_artifacts
+
+    async def being_removed(*_: Any) -> bool:
+        return False
+
     slug = project["slug"]
     reached = [f"{how}@northwind.dev" for how in ("named", "claimed", "tabled", "project")]
     owner = await enter(OWNER, org_role="contributor", projects={slug: "contributor"}, groups=["sales"])
@@ -372,7 +432,7 @@ async def test_when_nobody_can_hold_it_only_those_a_grant_reaches_have_their_rig
     await _share(owner, head, "project", subject=slug)
     other, _ = await _write(store, OWNER, ORIGIN, name="notes", content=V2, title="Notes")
     await _share(owner, other, "group", subject="sales")
-    await _sharing("off")
+    monkeypatch.setattr(person_artifacts, "_stays_a_member", being_removed)
     await _leaves_for_good(client)
     assert sorted(resolved) == sorted(reached)
     for one in (head, other):
@@ -483,6 +543,122 @@ async def test_a_confidential_projects_artifact_goes_to_a_member_of_that_project
         await _owner_is(head, READER)
     else:
         await _not_handed_over(head)
+
+
+@pytest.mark.parametrize("why", ["sharing turned off", "restricted, and restricted sharing turned off"])
+async def test_what_the_organisation_lets_nobody_read_is_answered_once_and_no_member_is_asked(
+    client: AsyncClient,
+    admin: str,
+    enter: Enter,
+    store: Store,
+    resolved: list[str],
+    statements: list[str],
+    why: str,
+) -> None:
+    """Shared with the whole organisation, which no longer lets that version be shared: what
+    `artifact_access.readable` would answer each member is known before anyone is asked (#4018). Nobody's
+    rights are resolved, and the statements do not grow with the members."""
+    from tranibor_api.db.models import ArtifactRecord
+    from tranibor_api.db.session import session_scope
+
+    await _many_members()
+    owner = await enter(OWNER, org_role="contributor")
+    reader = await enter(READER)
+    head = await _plan(store)
+    await _share(owner, head)
+    assert await _reads_it(reader, head)
+    if why == "sharing turned off":
+        await _sharing("off")
+    else:
+        async with session_scope(orgs="*") as session:
+            await session.execute(
+                update(ArtifactRecord).where(ArtifactRecord.head_id == head).values(restricted=True)
+            )
+        await _sharing("not_restricted")
+    assert not await _reads_it(reader, head)
+    await _leaves_for_good(client)
+    await _not_handed_over(head)
+    assert resolved == []
+    assert 0 < len(statements) <= ASKING_NOBODY < MANY, len(statements)
+
+
+@pytest.mark.parametrize("a_member_is_left", [False, True])
+async def test_a_confidential_projects_artifact_asks_the_members_of_that_project_and_nobody_else(
+    client: AsyncClient,
+    admin: str,
+    enter: Enter,
+    store: Store,
+    project: dict[str, Any],
+    resolved: list[str],
+    statements: list[str],
+    a_member_is_left: bool,
+) -> None:
+    """Written in a confidential project and shared with the whole organisation: only a member of that project
+    can hold it (ADR 0372), so only they are asked, the youngest of the organisation though they are. With
+    none of them left, nobody is asked (#4018)."""
+    slug = project["slug"]
+    await _many_members()
+    owner = await enter(OWNER, org_role="contributor", projects={slug: "contributor"})
+    await enter(OTHER)
+    if a_member_is_left:
+        await enter(READER, projects={slug: "viewer"})
+    await _in_a_confidential_project(project)
+    head = await _plan(store)
+    await _share(owner, head)
+    await _shape(ADMIN, "org_admin", {}, [])
+    await _leaves_for_good(client)
+    if a_member_is_left:
+        await _owner_is(head, READER)
+        assert resolved == [READER]
+    else:
+        await _not_handed_over(head)
+        assert resolved == []
+        assert 0 < len(statements) <= ASKING_NOBODY < MANY, len(statements)
+
+
+async def test_whose_own_space_a_confidential_artifact_was_written_in_still_holds_it(
+    client: AsyncClient, admin: str, enter: Enter, store: Store, resolved: list[str]
+) -> None:
+    """A space is its owner's by no membership row (ADR 0348 §4): kept to its members, its owner is still
+    one of those asked."""
+    from tranibor_api.db.models import AgentSessionRecord, Project
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services.spaces import PERSONAL, personal_slug
+
+    owner = await enter(OWNER, org_role="contributor")
+    await enter(OTHER)
+    await enter(READER)
+    org_id, owner_id = await _ids(OWNER)
+    reader_id = await _user_id(READER)
+    async with session_scope(orgs="*") as session:
+        await session.execute(delete(Project).where(Project.owner_user_id == reader_id))
+        space = Project(
+            org_id=org_id,
+            slug=personal_slug(reader_id),
+            name="A space",
+            kind=PERSONAL,
+            owner_user_id=reader_id,
+            confidential=True,
+        )
+        session.add(space)
+        await session.flush()
+        session.add(
+            AgentSessionRecord(
+                id=ORIGIN,
+                org_id=org_id,
+                project_id=space.id,
+                agent_slug="helper",
+                agent_version=1,
+                user_id=owner_id,
+                kind="conversation",
+                expires_at=utcnow() + timedelta(days=1),
+            )
+        )
+    head = await _plan(store)
+    await _share(owner, head)
+    await _leaves_for_good(client)
+    await _owner_is(head, READER)
+    assert resolved == [READER]
 
 
 async def test_nobody_without_a_role_on_the_organisation_nor_a_machine_is_chosen(

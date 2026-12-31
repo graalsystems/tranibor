@@ -77,7 +77,8 @@ NAMES_THE_COLUMN: dict[str, frozenset[str] | None] = {
     "db/project_wall.py": None,
     "services/person_artifacts.py": None,
     # the rule itself: a grant and a published revision count only for the head they belong to
-    "services/artifact_access.py": frozenset({"readable", "edits"}),
+    # (`read_by_its_readers` is the part of `readable` that is the same whoever asks, #4018)
+    "services/artifact_access.py": frozenset({"readable", "read_by_its_readers", "edits"}),
     # the grants of the head it was handed, read and written by a share; and what a group, a membership or a
     # person's data that ends takes with it, found from the grants
     "services/artifact_grants.py": frozenset(

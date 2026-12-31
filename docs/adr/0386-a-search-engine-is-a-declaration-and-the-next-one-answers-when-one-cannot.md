@@ -1,9 +1,12 @@
 # 0386 — A search engine is a declaration, and the next one answers when one cannot
 
 - **Status**: accepted, 2026-12-27; amended 2026-12-29 (§4, every engine the question was sent to has a
-  ledger line)
+  ledger line) and 2026-12-30 (the organisation says whether a member's space accepts an engine that may
+  reuse queries)
 - **Concerns**: `packages/adapters` (`web_search/`, the `web_search` connector types), `packages/core`
-  (`web_search.py`, `policy_ceiling.py`), `apps/api` (`services/web_search.py`), the setup procedures; amends
+  (`web_search.py`, `policy_ceiling.py`), `apps/api` (`services/web_search.py`, `services/space_policy.py`,
+  `services/assistant_discussion_warnings.py`), `packages/contracts` (`SpacePolicy`,
+  `AssistantReadinessItem`), the setup procedures; amends
   [ADR 0083](0083-web-search-is-a-governed-tool-whose-backend-declares-what-it-keeps.md) §2, keeps
   [ADR 0086](0086-firecrawl-is-self-hosted-only.md), builds on
   [ADR 0066](0066-the-organisation-egress-allowlist.md), [ADR 0087](0087-an-organisation-has-one-outbound-proxy.md)
@@ -118,3 +121,53 @@ the live evaluations check (one line, one `tool.called` event) all read a run's 
 made; a search that fell back would have counted twice. So the run's access record still names one engine, and
 the event is where the other is found. **An outcome column on the ledger**: a migration, for
 what the event already says; it becomes worth it the day a report must count failed questions per engine.
+
+## Amendment, 2026-12-30 (finding #4028): the organisation says whether a member's space accepts an engine that may reuse queries
+
+An engine is asked for a place only when its declared reuse of queries is accepted twice: by the ceiling
+(`allow_query_reuse`) and by the policy of the place that searches. A project owner writes the second in the
+project's policy. A member's space ([ADR 0348](0348-a-member-s-space-is-a-place-of-its-own-shown-to-its-owner-governed-by-the-organisation-never-a-project.md))
+runs the default policy, which refuses reuse and which nobody edits. So an engine that declares its reuse
+unknown, as `staan` does and as any engine an organisation declares without a contract does (§3), could serve
+no discussion with an assistant, whatever the ceiling accepted. The only way through was to state "no reuse"
+in the connector's data handling, which an administrator without such a contract should not write. And the
+assistant's readiness said nothing as long as another engine served the space: the engine ranked first was
+never asked, and nobody was told.
+
+1. **The second acceptance of a member's space is the organisation's space policy's.**
+   `SpacePolicy.search_query_reuse_allowed` (ADR 0348 §6), **false by default**: every existing organisation
+   keeps what it had. It is the organisation administrator's alone to set, in the same request and under the
+   same audit entry as the rest of the space policy (`space_policy.update`, which records the value).
+2. **Never wider than the ceiling.** With a ceiling that does not accept reuse the setting changes nothing: it
+   is not refused when saved, it is read under the ceiling each time a search is judged, so a ceiling tightened
+   later closes it at once.
+3. **Members' spaces only.** A team project's policy is taken as it is, setting on or off. The setting
+   concerns reuse alone: a space's `mode` and retention cap, the engine's region and the ceiling's list of
+   backends are judged as before.
+4. **One place decides, for the search and for the readiness.** `web_search.judged_under(..., in_a_space)`
+   reads a space's policy through `space_policy.web_search_policy`; a search (`backends_for`) and the
+   assistant's readiness both go through it, so they cannot judge a space under two policies. The setting is
+   read there and is not derived into each space's policy document: a change takes effect at the next search
+   and writes no policy version in any space.
+5. **The readiness names the engine a discussion never asks.** When the assistant names web search and a
+   declared engine that reaches a personal space is out of its bounds while another one serves it, a warning
+   (`web_engine_not_used`, never a blocker) names it with its reasons. When the ceiling accepts reuse and the
+   space policy alone keeps the engine out, the warning says where an administrator decides it.
+
+Rejected: **let the ceiling alone decide for a space.** It would have opened reuse in every member's space of
+every organisation whose ceiling accepts it for one project's sake, without anybody deciding it for the
+discussions of every member. **Derive the setting into each space's policy**, as the network and memory are:
+the readiness has no space to read, so it would have rebuilt the rule beside the search, and the two could
+diverge. **A setting per member**: a person would accept, for the organisation, what a third party does with
+questions that may quote the organisation's work.
+
+6. **The person is told.** Their own space's summary carries `MySpace.policy.search_may_reuse_queries`, true
+   when the setting is on and the ceiling opens web search and accepts reuse too, so false while the setting
+   has no effect. The overview of their space then says, in one sentence, that web searches made from it may
+   go to a search engine that may reuse them, and that their organisation's administrator decided it. Nothing
+   is shown otherwise. The step of a discussion still names the engine that answered.
+
+Not covered: the sentence says that such an engine may be asked, not that one is declared, and a person is
+not notified when the setting changes: they read it the next time they open their space. On a personal
+installation, an owner who accepted reuse in their own space's policy is not told by this sentence. A storage
+column was needed (`org_space_policies.search_query_reuse_allowed`, false for every row).
