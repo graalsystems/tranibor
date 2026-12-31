@@ -669,7 +669,9 @@ connector of the organisation that serves every operation of the need (as discov
 discussion (`need_closed`: `forbidden`, under `approval` for a `read` need, or restricted to `groups`, which a
 personal space never carries). The readiness also carries `warnings`, which never make it incomplete: an
 optional need's closed operations (`need_closed`), the web the agent names when the governed search does not
-serve a personal space (`web_not_offered`, with its reasons), and a house assistant whose manifest does not
+serve a personal space (`web_not_offered`, with its reasons), each search engine the organisation declared
+that a personal space does not accept while another one serves it (`web_engine_not_used`, with its reasons
+and, when the organisation's space policy alone keeps it out, where to decide it), and a house assistant whose manifest does not
 declare `knowledge: [{reach: person}]` (`knowledge_not_offered`). A need the
 administrator binds while its connector is `selected_projects` reaches the connector from the installation's
 discussions and task steps, which run in a personal space that is not among its projects (ADR 0133

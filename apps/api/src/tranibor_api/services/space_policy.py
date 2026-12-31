@@ -16,7 +16,10 @@ One row per organisation (`org_space_policies`); an organisation without one rea
   run reads its project's policy. On a personal installation (ADR 0242) the space's owner edits their own
   policy, and nothing is derived;
 - **a lent subscription** answers a turn in one's own space only while `lent_subscription_allowed`
-  (`lent_turns.account_for`).
+  (`lent_turns.account_for`);
+- **a search engine that may reuse queries** serves a space only while `search_query_reuse_allowed`
+  (`web_search_policy`, which `web_search.backends_under` reads for a space and for nothing else): off by
+  default, and never wider than the organisation's ceiling (ADR 0386).
 
 A space is any project of kind `personal` (`spaces`); every other project gets no rung here.
 """
@@ -31,6 +34,7 @@ import yaml
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_contracts import wire
+from tranibor_contracts.policy import WebSearchPolicy
 from tranibor_core.network import covered, outside, validate_pattern
 from tranibor_core.policy import parse_policy, preset_yaml
 from tranibor_core.policy_ceiling import PolicyCeiling
@@ -69,6 +73,7 @@ def as_dto(row: OrgSpacePolicy | None) -> SpacePolicy:
         memory_enabled=row.memory_enabled,
         personal_runner_allowed=row.personal_runner_allowed,
         lent_subscription_allowed=row.lent_subscription_allowed,
+        search_query_reuse_allowed=row.search_query_reuse_allowed,
         run_retention_days=row.run_retention_days,
         discussion_retention_days=row.discussion_retention_days,
         frozen_retention_days=row.frozen_retention_days,
@@ -108,6 +113,7 @@ async def put(session: AsyncSession, org_id: str, policy: SpacePolicy, actor: st
     row.memory_enabled = policy.memory_enabled
     row.personal_runner_allowed = policy.personal_runner_allowed
     row.lent_subscription_allowed = policy.lent_subscription_allowed
+    row.search_query_reuse_allowed = policy.search_query_reuse_allowed
     row.run_retention_days = policy.run_retention_days
     row.discussion_retention_days = policy.discussion_retention_days
     row.frozen_retention_days = policy.frozen_retention_days
@@ -296,3 +302,31 @@ async def over_budget(session: AsyncSession, space: Project) -> str | None:
 
 async def lent_subscription_allowed(session: AsyncSession, org_id: str) -> bool:
     return (await policy_of(session, org_id)).lent_subscription_allowed
+
+
+async def web_search_policy(session: AsyncSession, org_id: str, own: WebSearchPolicy) -> WebSearchPolicy:
+    """The web search policy a space of the organisation is judged under: its own, with query reuse accepted
+    when the organisation's space policy accepts it (`search_query_reuse_allowed`, ADR 0386).
+
+    A space's own policy is the default one, which nobody edits, so without this an engine that reuses
+    queries, or does not say whether it does, could serve no space whatever the organisation's ceiling
+    accepts. Nothing else of `own` moves, and the result is never wider than the ceiling:
+    `tranibor_core.web_search.shortfalls` accepts reuse only when the ceiling accepts it too."""
+    if own.allow_query_reuse or not (await policy_of(session, org_id)).search_query_reuse_allowed:
+        return own
+    return own.model_copy(update={"allow_query_reuse": True})
+
+
+async def search_reuse_in_effect(session: AsyncSession, org_id: str) -> bool:
+    """Whether a web search made from a space of the organisation may go to an engine that may reuse it: its
+    space policy accepts it (`search_query_reuse_allowed`) and its ceiling opens web search and accepts reuse
+    too. What a member reads in their own space's summary (`MySpace.policy`): false while the setting has no
+    effect. It does not say that such an engine is declared, only that one would be asked."""
+    from ..db.models import Organization
+    from .definitions import ceiling_of
+
+    if not (await policy_of(session, org_id)).search_query_reuse_allowed:
+        return False
+    ceiling = ceiling_of(await session.get(Organization, org_id))
+    bound = ceiling.web_search if ceiling is not None else None
+    return bound is not None and bound.mode == "allow" and bound.allow_query_reuse

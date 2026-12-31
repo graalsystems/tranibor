@@ -94,3 +94,17 @@ sandbox fake, no metrics API, a refused quota read, a namespace per project), `a
 `tests/charts/test_capacity_chart.py` (the link, the dashboard, the alerts), `tests/charts/test_agent_sandbox.py`
 (the Role's two rules), `apps/web/tests/capacity-card.test.tsx` (quotas, usage, the link). Not proved here: a
 real cluster's quota and metrics, a Grafana.
+
+## Amendment, 2026-12-30: the card is read by resource
+
+10. **One block per resource.** The executor's section grouped the figures by where they came from (the caps, the
+    pod, the use, the quota), so CPU was in three places and the quota's ten bars followed each other in one
+    grid. It now shows the slots on one line, then CPU, memory and storage, each with the namespace's quota, what
+    one run takes and what all the runs use now; any other limit has its own block. Storage has a column per
+    class.
+11. **Colour means a limit is near.** A bar is neutral under 80 %, amber from there, red when full. A class no run
+    of the namespace claims a volume on stays neutral even when full, and the card says that no run writes there:
+    an operator may freeze such a class at what its own databases hold. When a run's volume takes the cluster's
+    default class, or a pod could not be read, the class is not known: nothing is said and the colours stay.
+
+Proof: `apps/web/tests/capacity-card.test.tsx`. Not proved here: the card on a real instance.

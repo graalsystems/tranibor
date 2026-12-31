@@ -1,6 +1,6 @@
 {{- $name := printf "%s-ecphoria" .Release.Name }}
 {{- $deploy := .Values.deploymentName | default $name }}
-{{- $sel := include "tranibor.selectorLabels" (dict "override" .Values.selectorLabels "default" (dict "app.kubernetes.io/name" "choregos-ecphoria" "app.kubernetes.io/instance" .Release.Name)) }}
+{{- $sel := include "tranibor.memorySelector" (dict "root" . "override" .Values.selectorLabels) }}
 {{- $secret := include "tranibor.memoryTokenSecret" . }}
 apiVersion: apps/v1
 kind: Deployment

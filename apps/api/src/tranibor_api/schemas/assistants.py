@@ -201,6 +201,7 @@ class AssistantReadinessItem(Dto):
         "need_closed",
         "need_unreachable",
         "web_not_offered",
+        "web_engine_not_used",
         "knowledge_not_offered",
         "launch_unbound",
         "launch_workflow_missing",
