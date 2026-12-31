@@ -247,7 +247,10 @@ const ROUTES = join(NEXT, "server", "app");
 // 5d0f079d1, 2 kB under the budget. The administrator's tick box for a search engine that may reuse queries and the
 // sentence a member reads in their space, their messages in both languages, add about 2 kB: a little over 4875 kB
 // measured by CI on fd808128f5. No new dependency.
-// 2026-12-30 (S112, batch 2, PROPOSED: the owner decides, by merging this line or not): 4885 -> 4990 kB. The partner's pages of
+// 2026-12-31 (S112, batch 1, PROPOSED: the owner decides, by merging this line or not): 4885 -> 4890 kB. The console's
+// words for apps and decisions given by a person's own step, in both languages. 4885 kB measured on a normal build with
+// main at b23c0c87a7: nothing left under the budget. No new dependency.
+// 2026-12-30 (S112, batch 2, PROPOSED: the owner decides, by merging this line or not): 4890 -> 4990 kB. The partner's pages of
 // customers, updates, use and cost (S112-34, 44, 47), their messages in both languages, and the console's frame loaded
 // apart from the apps' (S112-30). 4973 kB measured on a normal build of 42a35c5faf. No new dependency in the console.
 // 2026-12-31 (S112-76, PROPOSED: the owner decides, by merging this line or not): 4990 -> 5005 kB. My apps, the screen
