@@ -6,7 +6,9 @@ memories. What matters is what the search provider does with it. So this built-i
 
 - is offered only when the organisation's ceiling opens it, the project's policy does not close it, the
   organisation has a `web_search` connector turned on for the project, and that backend's declared data
-  handling (retention, reuse, region; ADR 0083 §3) meets both — `tranibor_core.web_search.shortfalls`;
+  handling (retention, reuse, region; ADR 0083 §3) meets both — `tranibor_core.web_search.shortfalls`.
+  A member's space has no policy anyone edits: whether an engine that may reuse queries serves it is the
+  organisation's space policy's to say (`judged_under`, ADR 0386), under the same ceiling;
 - refuses a query that redaction would change (422 `query_redacted`): nothing is rewritten, nothing is
   sent;
 - calls the backend from the API, its key resolved here, under the organisation's network ceiling and
@@ -61,10 +63,12 @@ from tranibor_core.web_search import DataHandling, declared_engine, shortfalls, 
 from ..db.models import CostLedger, Organization, OrgConnector, Project
 from ..db.session import outside_the_transaction
 from ..logging import get_logger
+from . import space_policy
 from .catalogue_rights import connector_enabled_for
-from .definitions import ceiling_of, effective_policy
+from .definitions import ceiling_of, effective_policy, policy_model
 from .outbound_proxy import proxy_scope
 from .platform_network import ceiling_network, decide, journal
+from .spaces import is_space
 from .web_caller import WebCaller
 
 if TYPE_CHECKING:
@@ -188,7 +192,13 @@ async def backends_for(session: AsyncSession, project: Project) -> tuple[list[Ba
     async def enabled(connector: OrgConnector) -> bool:
         return await connector_enabled_for(session, connector, project)
 
-    return await backends_under(session, project.org_id, policy, enabled)
+    return await backends_under(session, project.org_id, policy, enabled, in_a_space=is_space(project))
+
+
+async def default_space_policy() -> WebSearchPolicy:
+    """The web search policy of a space before the organisation's space policy is read: the default
+    project policy's, which a space runs and nobody edits."""
+    return policy_model(None).web_search
 
 
 async def backends_under(
@@ -196,16 +206,41 @@ async def backends_under(
     org_id: str,
     policy_of: Callable[[], Awaitable[WebSearchPolicy]],
     enabled: Callable[[OrgConnector], Awaitable[bool]],
+    *,
+    in_a_space: bool,
 ) -> tuple[list[Backend], list[str]]:
     """The backends a search under this policy may go through, among the connectors `enabled` keeps, in the
     order they are asked, or why there is none: `backends_for` for a project, and an assistant's readiness
-    for a personal space that has no policy of its own (S63-89)."""
+    for a personal space (S63-89)."""
+    found, reasons = await judged_under(session, org_id, policy_of, enabled, in_a_space=in_a_space)
+    if found:
+        return found, []
+    return [], reasons or ["the organisation has no web_search connector for this project"]
+
+
+async def judged_under(
+    session: AsyncSession,
+    org_id: str,
+    policy_of: Callable[[], Awaitable[WebSearchPolicy]],
+    enabled: Callable[[OrgConnector], Awaitable[bool]],
+    *,
+    in_a_space: bool,
+) -> tuple[list[Backend], list[str]]:
+    """`backends_under`, with why each connector `enabled` keeps is not one of them even when another one
+    is: what an assistant's readiness tells the administrator (#4028).
+
+    `in_a_space` is the one place where a member's space differs from a team project: its policy is read
+    through the organisation's space policy (`space_policy.web_search_policy`), which may accept an engine
+    that reuses queries. A search and the readiness both come here, so they cannot judge a space under two
+    policies; a team project's policy is taken as it is."""
     organisation = await session.get(Organization, org_id)
     ceiling = ceiling_of(organisation)
     bound = ceiling.web_search if ceiling else None
     if bound is None or bound.mode != "allow":
         return [], ["the organisation's ceiling does not open web search"]
     policy = await policy_of()
+    if in_a_space:
+        policy = await space_policy.web_search_policy(session, org_id, policy)
     connectors = (
         (
             await session.execute(
@@ -238,9 +273,7 @@ async def backends_under(
             if binds_web_scene(connector.config):
                 break
         reasons.extend(f"`{connector.name}`: {reason}" for reason in said)
-    if found:
-        return found, []
-    return [], reasons or ["the organisation has no web_search connector for this project"]
+    return found, reasons
 
 
 async def offered(session: AsyncSession, project: Project) -> bool:
@@ -510,8 +543,10 @@ __all__ = [
     "backend_for",
     "backends_for",
     "backends_under",
+    "default_space_policy",
     "eval_web_scene",
     "fingerprint",
+    "judged_under",
     "lines_of_the_others_asked",
     "offered",
     "price_usd",

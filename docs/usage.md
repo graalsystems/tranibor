@@ -431,6 +431,14 @@ task, discussion or automation spends it: a turn is refused (`409`, `budget_exha
 task run is refused (`409`), and a stage reserves no more than what is left. `run_cap_usd` bounds one run of a
 work item in the space, `audience_groups` (`@members` by default) says who may spend in their space at all
 (`409`, `space_spend_refused`, otherwise), and `lent_subscription_allowed` false lends no subscription there.
+`search_query_reuse_allowed` (false by default) says whether a space's web search may go through an engine that
+reuses queries, or does not say whether it does: a space runs the default policy, which refuses such an engine
+and which nobody edits, so this is where the organisation accepts it for its members' spaces, discussions with
+an assistant included. It is read when a search is judged, never copied into a space's policy, and it is
+never wider than the ceiling: without the ceiling's `allow_query_reuse` it changes nothing. A team project is
+not read through it: its own policy decides. The member is told: `GET /orgs/{org}/me/space` answers
+`policy.search_may_reuse_queries`, true when the setting is on and the ceiling accepts reuse too, and the
+overview of their space then says so in one sentence.
 
 What the administrator sees of the spaces is counts and totals, never content, and no one else's spend by name
 (ADR 0348 point 7, ADR 0344 §9). `GET /orgs/{org}/spaces` (administrator only, `403` otherwise) lists one row
@@ -938,6 +946,8 @@ them. A service the deployment does not offer is not started: the step runs with
 how many tests it could not run ("◐ 43 run, 66 not runnable here" on the map, `tests_not_run` in the evidence).
 The project's CI stays the gate for what the sandbox cannot run. A step run once the change request is open
 waits for that CI before its verdict counts, when the workflow holds `ci_green` ([concepts](concepts.md)).
+A step that ran no test command, because it changed no file and none of its guarantees reads one (ADR 0400),
+has no test left for the CI to complete and does not wait.
 
 ### A deployment check that signs in to the application
 
@@ -987,6 +997,13 @@ one URL under two names. The console edits them in *General*, *Other repositorie
 not sent to a target the repository lacks (S59-04). The runner image carries `uv` and a Python 3.13 it
 manages beside its own 3.12, so a project that develops with uv is checked as its CI checks it
 (`uv run pytest -q test/unit`, `uv run ruff check .`); no interpreter is downloaded during a run.
+
+**A step that changed no file runs them only when one of its guarantees reads them** (ADR 0400). A review,
+a triage or a plan that writes nothing leaves the three commands out, unless its transition carries
+`evidence_present`, `already_fixed_proven`, `coverage_delta_min`, or a fact gate that names `tests_passed`,
+`tests_run`, `tests_failed`, `lint` or `typecheck`. The journal then says `dod.commands_skipped`, `lint` and
+`typecheck` read `skipped`, and no test fact is measured. The project's `dod.facts` commands always run. A
+step that must measure the suite without writing (a tester) is held to `evidence_present`.
 
 **Git LFS files** stay pointers by default (#3254). A repository that keeps large files in Git LFS gets, in a
 run's workspace, the small text file git checks out in place of each one; the runner never runs git's
@@ -2777,12 +2794,17 @@ a spend back leaves the line `unmeasured`).
   organisation. Resolution is project profile, then organisation tier, then the platform alias.
 - **For some projects only** ([ADR 0384](adr/0384-a-model-may-be-enabled-for-some-projects-and-asked-for.md)):
   an entry that is not enabled may be granted to projects (`granted_projects` of
-  `PATCH /orgs/{org}/models/{id}`, the project slugs, which replaces the list; API only until the console's page
-  carries it). It is then usable in those projects and nowhere else: by their runs, agent and code sessions, project
+  `PATCH /orgs/{org}/models/{id}`, the project slugs, which replaces the list; in the console, *Enabled for* on the
+  model's page, below). It is then usable in those projects and nowhere else: by their runs, agent and code sessions, project
   profiles, decision steps and the versions of an agent scoped to them. Outside any project, in a member's space,
   for a knowledge base's `embed`, `distill` or `ocr`, and behind a tier, only an enabled entry serves: a grant never makes a model a default, and a tier naming a model that is not enabled is
   refused. A grant passes no other bound: price, provider, usage, role and the data policy apply as before. A grant
-  removed refuses the next run before any key.
+  removed refuses the next run before any key. It does not stop a run that already has its key: one in the queue
+  or running goes on with the model to its end. To cut the model off at once, stop those runs (*Stop a run*, or stop
+  their work item): the key is revoked when the run ends. A run that waits for a person's answer is judged again when
+  the answer comes: if its model was closed meanwhile (grant removed, model disabled, or refused by the data
+  policy), the run does not go on, and the work item waits for a person with the reason; the answer is kept for the
+  replayed stage.
   In discussions: a discussion **about a project** also offers the models granted to that project, to a person who
   may start a run there; a discussion about everything or about a work item, and a person who only reads the
   project, get the enabled entries only. It is read again at every turn, the project's minimum data class counts
@@ -4329,6 +4351,15 @@ only be made stricter, and the terms reference is required. A project's policy c
 {mode: deny}`, a shorter `max_query_retention_days`) but never widen the ceiling; the `regulated` preset
 sets `max_query_retention_days: 0` and `allow_query_reuse: false`.
 
+**Query reuse is accepted twice, or not at all.** An engine that reuses queries, or does not say whether it does
+(`staan`, and any engine you declare without a contract), is asked only where the ceiling's
+`allow_query_reuse` is true **and** the place that searches accepts it too: a project in its own policy
+(`web_search: {allow_query_reuse: true}`), a member's space through the organisation's space policy
+(`search_query_reuse_allowed`, Administration › Spaces, off by default), since nobody edits a space's own
+policy. A discussion with an assistant runs in the person's space, so it follows the second. When another
+engine serves the space, the assistant's readiness names the engine its discussions never ask
+(`web_engine_not_used`), with the reason and, when the space policy alone keeps it out, where to decide it.
+
 **Adding an engine** takes no release ([ADR 0386](adr/0386-a-search-engine-is-a-declaration-and-the-next-one-answers-when-one-cannot.md)):
 the type **Another search engine** (`http`) asks for its address, the name of its parameters and where its
 results are, for any engine that answers JSON. It is called `http/<engine>` in the ceiling, the costs and the
@@ -4347,7 +4378,8 @@ who read their question.
 The agent sends `query` (up to 400 characters), `max_results` (up to 10), optional `site` (a host name)
 and `recency` (`day`, `week`, `month`, `year`). It gets links and snippets, never pages, each with
 `fetchable`: whether the run's network lets `web_fetch` read it. A query that holds what looks like a
-secret is refused (`query_redacted`) and nothing is sent. The backend's host stays under the
+secret is refused (`query_redacted`): nothing is sent and nothing is booked to any engine, in a run as in
+a discussion (the refusal stays in the events). The backend's host stays under the
 organisation's network ceiling; `requests_per_minute` on the connector (30 by default) bounds the
 organisation's queries per backend (`429`, `retry_after_s`). Each search counts in
 `tool_calls_per_run`, writes a ledger row `search:<type>` at the connector's `price_usd_per_query`, and

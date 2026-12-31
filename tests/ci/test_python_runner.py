@@ -100,3 +100,30 @@ def test_the_first_and_last_jobs_run_on_ours_only_for_trusted_code() -> None:
         assert "github.event.pull_request.head.repo.full_name == github.repository" in runs_on
         assert "github.event.pull_request.user.login != 'dependabot[bot]'" in runs_on
         assert runs_on.endswith("&& vars.LIGHT_RUNNER || 'ubuntu-latest' }}")
+
+
+def test_a_release_branch_and_the_scheduled_run_stay_at_github_whatever_the_variables_say() -> None:
+    """A tag waits for the first (ADR 0375), and the second tells main's health: neither queues behind the
+    day's work on our own machine."""
+    away = "!startsWith(github.ref, 'refs/heads/release/') && github.event_name != 'schedule' && "
+    env = _step()["env"]
+    assert env["OURS"] == "${{ " + away + "vars.PYTHON_RUNNER || '' }}"
+    assert env["LIGHT"] == "${{ " + away + "vars.LIGHT_RUNNER || '' }}"
+    for name in ENDS:
+        assert away in str(_jobs()[name]["runs-on"])
+
+
+def test_a_push_to_main_leaves_the_long_suites_to_the_full_run() -> None:
+    """About two hours of a runner for each merge, after the pull request already ran them: main's runs filled
+    the queue. A pull request and the full run play them; what a push skips, the schedule must still start."""
+    workflow = yaml.safe_load(WORKFLOW.read_text("utf-8"))
+    for name in LONG:
+        condition = str(workflow["jobs"][name]["if"])
+        guard, _, paths = condition.partition(" && ")
+        assert guard == "github.event_name != 'push'", name
+        assert paths.startswith("(") and paths.endswith(")"), f"{name}: the guard must hold for every path"
+        assert "needs.changes.outputs.python == 'true'" in paths, name
+        assert "needs.changes.outputs.full == 'true'" in paths, name
+    # YAML reads the key `on` as true.
+    assert workflow[True]["schedule"], "without the schedule nothing plays the long suites on main"
+    assert '"schedule"' in str(workflow["jobs"]["changes"]["outputs"]["full"])

@@ -78,3 +78,11 @@ language, and the operation and its arguments folded under *Details*.
   field by field, as for a server that makes no card.
 - **What it rests on.** The words are the server's, as its preview's already were (decision 3): the administrator
   who declares `confirm_argument` takes its word for both. The arguments one click away let the person check.
+
+## Amended 2026-12-30 (S63-187): the card shows a difference
+
+A change told as a sentence ("Client → Archived"), and a long list as bullets, are slow to check. A card may now also
+hold `before` on a line, the value it replaces; a `table`, a row for each record, whose cells may hold `before` too; and
+an `effect` (`create`, `change`, `delete`) that marks what comes, what changes and what goes. The console strikes the old
+value and marks the new one, in colour and in words for who does not see it. The rule stands: whole or not at all. The
+difference is the source's word, as the rest of the card is: the platform compares nothing itself.

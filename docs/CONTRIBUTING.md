@@ -54,6 +54,11 @@ you have the right to submit it under Apache-2.0. **CI refuses a PR whose commit
 and it names them — a certificate nobody verifies is decoration, and this repository does not ship
 decoration.
 
+Tranibor's own agents sign nothing: a program cannot certify where a change comes from. **The person who
+approves their pull request does**, and reads it as such. The check (`tools/check_sign_off.py`) lets an
+unsigned commit through only when the platform's GitHub App opened the pull request and the commit is the
+platform's; a commit a person adds there is signed like any other.
+
 Why the DCO and not a CLA: it asks contributors to certify something they can actually know, in one
 line, without a lawyer and without assigning anything to anyone. Two entities publish from this
 codebase ([ADR 0024](adr/0024-two-editions.md)); the DCO is what makes the provenance of each line
@@ -87,7 +92,11 @@ work builds on it, and ask before naming a **product** as if it were ours.
 
 A pull request and a push to `main` run the jobs their paths call for (`ci.yml`, the `changes` job). The
 full run starts every job those paths would skip: every three hours on `main`, by hand (`workflow_dispatch`)
-and in the merge queue. A push to `main` is never cancelled: each commit gets its own verdict.
+and in the merge queue. A push to `main` is never cancelled: each commit gets its own verdict, less the two
+long suites (`python`, `python-postgres`), which a push to `main` never runs: the pull request ran them, and the
+full run plays them on `main`. It is scheduled every three hours, but its verdict comes when it ends, which a full
+queue can delay by many hours. A break that two merges make together shows only there, and a pull request merged
+without waiting for its CI gets no Python run before it: wait for the CI, or start a full run by hand.
 
 The nightly adds: e2e on kind, conformance of every ACP backend, playbook evals, replay of
 archived Temporal histories, a blocking dependency scan.

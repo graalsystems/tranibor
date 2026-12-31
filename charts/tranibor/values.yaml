@@ -1192,8 +1192,9 @@ singleNode:
 # (Ecphoria's `/api/v1/admin/backup`, taken while it runs: S80-41),
 # optionally a copy of the object store, a `MANIFEST` and a `COMPLETE` marker; then keeps the `keep`
 # newest complete backups. Restore: `docs/runbooks/single-node-restore.md`. Every embedded volume is
-# mounted by the backup pod: this works on ONE node (a ReadWriteOnce volume is per node), which is
-# the only place it is supported.
+# mounted by the backup pod, and a ReadWriteOnce volume is per node: the pod runs on the memory's node,
+# so the memory is backed up on a multi-node cluster too. A `dev` mode Temporal or a backup volume of its
+# own beside it is supported on ONE node only.
 backup:
   enabled: false
   schedule: "0 2 * * *"

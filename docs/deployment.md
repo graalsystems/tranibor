@@ -370,9 +370,9 @@ dependency, as they admit the embedded Temporal in `server` mode:
 - **The memory** needs `tranibor-ecphoria.persistence.enabled=true` (the default): its DuckDB and SQLite
   files live on the chart's claim `<release>-ecphoria` or on the adopted `persistence.existingClaim`. Without
   it the pod writes to an emptyDir that a restart wipes, and the render is refused. The chart's scheduled
-  backup (`backup.enabled`) mounts the claim Ecphoria mounts, the adopted one included (S80-27), beside its
-  owner, which only a single node guarantees: on a multi-node cluster, the operator's volume snapshots back
-  the memory up.
+  backup (`backup.enabled`) mounts the claim Ecphoria mounts, the adopted one included (S80-27), and its pod
+  runs on Ecphoria's node, as the restore's does: a `ReadWriteOnce` volume is mounted by one node at a time.
+  The backup therefore serves a multi-node cluster too, on a volume tied to a node as on a network volume.
 - Every other refusal stands: the embedded PostgreSQL, the Temporal in `dev` mode, `global.devSecrets`,
   `global.devLogin.enabled`, `demoFakes.enabled` and the fakes.
 
@@ -1040,7 +1040,9 @@ projects' occupation and wait, and nothing of the instance's settings.
 The report also carries the namespace's ResourceQuotas (allowed and taken: the real ceiling below
 `maxActive`) and what the runs' pods use now, from the cluster's metrics API; the worker's Role reads
 `resourcequotas` and `pods` of `metrics.k8s.io` in its namespace (a platform that lays this Role itself
-adds both rules). The same figures are series on `/metrics` (`tranibor_runs_holding_slot`,
+adds both rules). The card groups them by resource, CPU, memory then storage: the whole namespace against its
+quota, what one run takes and what all the runs use now. A storage class no run claims a volume on is named as
+such, and its full quota is not shown as an alarm. The same figures are series on `/metrics` (`tranibor_runs_holding_slot`,
 `tranibor_runs_waiting_for_slot`, `tranibor_run_oldest_wait_seconds`, `tranibor_run_admission_wait_seconds`,
 `tranibor_runner_slots`, `tranibor_runner_namespace_quota`, `tranibor_runner_usage`), plotted by the chart's
 `Tranibor — Capacity` dashboard (uid `tranibor-capacity`). `TraniborRunWaitingForSlot` fires when a
@@ -3636,7 +3638,8 @@ is 50 GiB, the backup volume 50 GiB. The volumes use the default StorageClass.
 **What is not production-grade.** Single replicas everywhere, no high availability, no rolling upgrade of the
 volumes' owners (`Recreate`). The recovery point is the backup interval (24 h), and the backup lands on a volume
 of the same cluster until `backup.target` points off it (`kind: s3`). The backup pod mounts the embedded volumes
-beside their owners, which a one-node cluster allows and a multi-node one may not. The realm is imported **once**,
+beside their owners: it runs on the memory's node, and nothing ties it to the node of a `dev` mode Temporal, so
+on a multi-node cluster the two may not be reachable together. The realm is imported **once**,
 at Keycloak's first start: later changes to `tranibor-keycloak.realm` do not alter a realm that exists. The
 NetworkPolicies need a CNI that enforces them (the egress gate holds every agent pod until a direct connection out
 is refused, and holds forever where nothing refuses it). `RustFS` and `Keycloak`'s images are pinned by tag and digest
@@ -3967,9 +3970,23 @@ kubectl -n tranibor logs deploy/tranibor-api      # structured JSON logs
 curl -s https://<api-host>/healthz                # {"status":"ok"}
 ```
 
-A scrape object, alerting rules and six Grafana dashboards ship with the chart. The API
+A scrape object, alerting rules and eight Grafana dashboards ship with the chart. The API
 exposes `/metrics` (Prometheus text format, computed from the database), and a test keeps
 the dashboards and rules honest: they may only name metrics the API actually exports.
+
+How long calls take is counted in each API process, and starts again from zero with it:
+
+- `tranibor_http_request_seconds{method,route}`: a request the API received, by its route's template (`unmatched`
+  when none matched). A stream counts up to its first byte.
+- `tranibor_connector_call_seconds{connector,tool,origin,outcome}`: a tool call to a connector. `origin` is `run`,
+  `ask` (a discussion or its tasks) or `action` (a call an action or a rule plays); `outcome` is `ok`, `error`,
+  `cancelled` or `refused` (it reached no server: a network rule, a rate, an account not connected). Past 400 tools
+  a process counts the next ones as `other`. Two organisations' connectors of one name are counted together.
+- `tranibor_mcp_tool_seconds{tool,outcome}`: a tool called through the platform's own MCP server (`/mcp`).
+
+No label holds an address, an argument, a result, a person or an organisation. The `Tranibor — Calls` dashboard (uid
+`tranibor-calls`) names the slowest routes and tools and what takes the API's time; `TraniborApiSlow` fires when more
+than one request in ten has taken over 2.5 seconds for a quarter of an hour, probes and the MCP server apart.
 
 Each replica recomputes its series every `TRANIBOR_METRICS_REFRESH_SECONDS` (15). The ones that add up
 the whole history, whose cost grows with it (runs by state, spend and prompt tokens since the start,

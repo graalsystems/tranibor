@@ -6,7 +6,7 @@ import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { ChangeList } from "@/components/ask/change-list";
 import { sayLabel, sayOwn, sayPhrase, sayTitle, unmarked } from "@/components/ask/phrase";
-import { Alert, Badge, Button, Card, ErrorNote, Field, Input, Select, Textarea, buttonClasses } from "@/components/ui";
+import { Alert, Badge, Button, Card, ErrorNote, Field, Input, Select, TBody, TD, TH, THead, TR, Table, Textarea, buttonClasses } from "@/components/ui";
 import { useSourceTitle } from "@/components/source-name";
 import { unsentForAccount } from "@/lib/assistants";
 import { assistantsApi } from "@/lib/assistants-api";
@@ -14,7 +14,7 @@ import { connectHref } from "@/lib/connect-return";
 import { ApiError } from "@/lib/api";
 import { clockOrDate, dayAndTime, fullDate, shortDate } from "@/lib/format";
 import { CATALOGUES, useMessages, type MessageKey } from "@/lib/i18n";
-import type { ActionFormField, ActionGroup, ActionLine, RecipeView, ReplacedProposal, ScriptChange } from "@tranibor/contracts/api";
+import type { ActionCell, ActionFormField, ActionGroup, ActionLine, ActionPreview, ActionTable, RecipeView, ReplacedProposal, ScriptChange } from "@tranibor/contracts/api";
 import type { ConversationAction } from "@/lib/assistants-api";
 
 /** What the person changed on the form, as the confirm route takes it (`ConversationActionConfirmation`). */
@@ -153,6 +153,71 @@ function RecipeViewBlock({ recipe }: { recipe: RecipeView }) {
 
 const WOULD_CHANGE = "label.would_change";
 
+type Effect = NonNullable<ActionPreview["effect"]>;
+
+/** Past this, the two values of a change are read one under the other. */
+const SIDE_BY_SIDE = 60;
+
+/** A value, and before it the one it replaces: struck, then marked, and said to who does not see the colours (S63-187). */
+function ChangedValue({ line }: { line: ActionLine | ActionCell }) {
+  const { t, locale } = useMessages();
+  const value = sayOwn(locale, sayPhrase(t, (line as ActionLine).value_phrase, line.value), line.value_i18n);
+  if (line.before == null) return value;
+  const before = sayOwn(locale, line.before, line.before_i18n);
+  const box = `rounded-sm px-1 ${before.length + value.length > SIDE_BY_SIDE ? "block w-fit" : ""}`;
+  return (
+    <>
+      <span className="sr-only">{t("proposal.before")} </span>
+      <del className={`${box} bg-failed-soft text-failed-ink`}>{before}</del>
+      <span aria-hidden className="text-ink-muted"> → </span>
+      <span className="sr-only">{t("proposal.after")} </span>
+      <ins className={`${box} bg-succeeded-soft text-succeeded-ink no-underline`}>{value}</ins>
+    </>
+  );
+}
+
+/** What marks a row for the eye; the card's title says it to everyone. */
+const MARK: Record<Effect, [string, string]> = {
+  create: ["+", "bg-succeeded-soft"],
+  change: ["~", ""],
+  delete: ["−", "bg-failed-soft"],
+};
+
+/** Several records of one write, a row each, as a difference is read: what comes, what goes, what changes (S63-187). */
+function PreviewTable({ table, effect }: { table: ActionTable; effect: Effect | undefined }) {
+  const { locale } = useMessages();
+  const [sign, tint] = effect ? MARK[effect] : [];
+  return (
+    <div className="mt-2 max-h-96 overflow-y-auto rounded border border-line" data-testid="proposal-table">
+      <Table>
+        <THead>
+          <TR>
+            {table.columns.map((column, index) => (
+              <TH key={index}>{sayOwn(locale, column.label, column.label_i18n)}</TH>
+            ))}
+          </TR>
+        </THead>
+        <TBody>
+          {table.rows.map((row, at) => (
+            <TR key={at} className={tint}>
+              {row.map((cell, index) => (
+                <TD key={index} className="break-words whitespace-pre-wrap">
+                  {sign && index === 0 && (
+                    <span aria-hidden className="mr-3 font-mono">
+                      {sign}
+                    </span>
+                  )}
+                  <ChangedValue line={cell} />
+                </TD>
+              ))}
+            </TR>
+          ))}
+        </TBody>
+      </Table>
+    </div>
+  );
+}
+
 /** The lines of a card, the labels in one column. What a source would change, said field by field, is told once
  * by its heading, not on each line. */
 function PreviewLines({ lines }: { lines: readonly ActionLine[] }) {
@@ -169,7 +234,7 @@ function PreviewLines({ lines }: { lines: readonly ActionLine[] }) {
               : sayOwn(locale, sayLabel(t, line.label_key, line.label, line.label_params), line.label_i18n)}
           </dt>
           <dd className="max-h-80 min-w-0 overflow-auto break-words whitespace-pre-wrap">
-            {sayOwn(locale, sayPhrase(t, line.value_phrase, line.value), line.value_i18n)}
+            <ChangedValue line={line} />
           </dd>
         </div>
       ))}
@@ -441,6 +506,7 @@ export function ProposalCard({
       </p>
       {preview?.replaces && <ReplacesNote replaced={preview.replaces} />}
       {preview && preview.lines.length > 0 && <PreviewLines lines={preview.lines} />}
+      {preview?.table && <PreviewTable table={preview.table} effect={preview.effect} />}
       {preview?.groups && preview.groups.length > 0 && <PreviewGroups groups={preview.groups} />}
       {preview?.details && preview.details.length > 0 && (
         <details className="mt-2 text-xs" data-testid="proposal-details">

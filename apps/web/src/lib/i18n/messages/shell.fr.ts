@@ -1428,6 +1428,8 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.space.filesBody": "Un fichier que vous donnez à une discussion est listé, lu et retiré dans cette discussion, et conservé aussi longtemps qu'elle.", // lang: fr-ok
   "shell.space.filesOpen": "Ouvrir mes discussions", // lang: fr-ok
   "shell.space.memoryOff": "Votre organisation a désactivé la mémoire dans les espaces des membres : les assistants ne retiennent rien de nouveau.", // lang: fr-ok
+  "shell.space.searchReuse":
+    "Les recherches web faites depuis votre espace, y compris dans une discussion avec un assistant, peuvent passer par un moteur de recherche qui peut réutiliser ce que vous cherchez. L'administrateur de votre organisation l'a décidé.", // lang: fr-ok
   "shell.space.memoryReading": "vos assistants", // lang: fr-ok
   "shell.space.memoryNone": "Aucun assistant de cette organisation ne retient quoi que ce soit de vous.", // lang: fr-ok
   "shell.space.memoryTitle": "Ce dont vos assistants se souviennent", // lang: fr-ok

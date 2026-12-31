@@ -307,7 +307,6 @@
 1	charts/tranibor/charts/api/templates/externalsecret.yaml
 3	charts/tranibor/charts/api/templates/migrations-job.yaml
 2	charts/tranibor/charts/api/values.yaml
-1	charts/tranibor/charts/ecphoria/templates/deployment.yaml
 1	charts/tranibor/charts/ecphoria/values.yaml
 4	charts/tranibor/charts/keycloak/templates/keycloak.yaml
 1	charts/tranibor/charts/keycloak/values.yaml
@@ -331,7 +330,7 @@
 2	charts/tranibor/dashboards/costs.json
 2	charts/tranibor/dashboards/gateway.json
 2	charts/tranibor/dashboards/memory.json
-3	charts/tranibor/dashboards/platform.json
+2	charts/tranibor/dashboards/platform.json
 2	charts/tranibor/dashboards/runners.json
 8	charts/tranibor/dashboards/traces.json
 25	charts/tranibor/templates/_helpers.tpl

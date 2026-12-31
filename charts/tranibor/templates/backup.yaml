@@ -13,8 +13,11 @@ order as init containers, each writing into `/backup/<stamp>/`:
   ship      (the main container) writes `MANIFEST` and `COMPLETE`, copies the directory to the S3
             target when there is one, and keeps the `keep` newest complete backups.
 
-The embedded volumes are ReadWriteOnce: the backup pod mounts them beside their owner, which a
-single node allows and a multi-node cluster does not guarantee. That is the profile it serves.
+The embedded volumes are ReadWriteOnce: one node mounts them at a time, so the backup and the restore
+mount them beside their owner. A volume that lives on one node (`local-path`) brings the pod there by
+itself; a network volume (Ceph RBD, a cloud disk) lets it start anywhere, where it would wait for the
+volume until its deadline. Both pods therefore require the memory's node (`tranibor.besideTheMemory`):
+their step calls Ecphoria, which has to run anyway. Temporal's volume (`dev` mode) has no such rule.
 
 The embedded Temporal in `server` mode (ADR 0195) has no volume: its state is two databases
 (`tranibor-temporal.database.name`, `.visibilityName`) on `global.database` (#2156). The backup
@@ -392,6 +395,9 @@ spec:
           restartPolicy: Never
           {{- include "tranibor.imagePullSecrets" $ | nindent 10 }}
           securityContext: {{- toYaml $g.podSecurityContext | nindent 12 }}
+          {{- if $memoryVolume }}
+          affinity: {{- include "tranibor.besideTheMemory" $ | nindent 12 }}
+          {{- end }}
           initContainers:
             - name: prepare
               image: {{ $b.images.rclone }}
@@ -538,6 +544,9 @@ spec:
           restartPolicy: Never
           {{- include "tranibor.imagePullSecrets" $ | nindent 10 }}
           securityContext: {{- toYaml $g.podSecurityContext | nindent 12 }}
+          {{- if $memoryVolume }}
+          affinity: {{- include "tranibor.besideTheMemory" $ | nindent 12 }}
+          {{- end }}
           initContainers:
             - name: fetch
               image: {{ $b.images.rclone }}

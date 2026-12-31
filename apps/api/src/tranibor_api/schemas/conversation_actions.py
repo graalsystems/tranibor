@@ -47,6 +47,34 @@ class ActionLine(Dto):
     #: on its card (S63-186); the console picks the person's language, else `label` and `value`.
     label_i18n: dict[str, str] = Field(default_factory=dict, exclude_if=lambda value: not value)
     value_i18n: dict[str, str] = Field(default_factory=dict, exclude_if=lambda value: not value)
+    #: What `value` replaces, on a source's card (S63-187); absent when the line changes nothing.
+    before: str | None = Field(default=None, exclude_if=absent)
+    before_i18n: dict[str, str] = Field(default_factory=dict, exclude_if=lambda value: not value)
+
+
+#: What a source's card does to the things it shows (S63-187): the console marks them so.
+ActionEffect = Literal["create", "change", "delete"]
+
+
+class ActionCell(Dto):
+    """A value of a table, and the one it replaces when it changes (S63-187)."""
+
+    value: str
+    value_i18n: dict[str, str] = Field(default_factory=dict, exclude_if=lambda value: not value)
+    before: str | None = Field(default=None, exclude_if=absent)
+    before_i18n: dict[str, str] = Field(default_factory=dict, exclude_if=lambda value: not value)
+
+
+class ActionColumn(Dto):
+    label: str
+    label_i18n: dict[str, str] = Field(default_factory=dict, exclude_if=lambda value: not value)
+
+
+class ActionTable(Dto):
+    """Several records of one write, a row each (S63-187); every row has a cell for every column."""
+
+    columns: list[ActionColumn]
+    rows: list[list[ActionCell]]
 
 
 class ActionGroup(Dto):
@@ -157,6 +185,9 @@ class ActionPreview(Dto):
     #: write does to a list, and `details` the operation and the arguments it is sent with.
     groups: list[ActionGroup] = Field(default_factory=list, exclude_if=lambda value: not value)
     details: list[ActionLine] = Field(default_factory=list, exclude_if=lambda value: not value)
+    #: Beside them, its records as a table, and what it does to all it shows (S63-187).
+    table: ActionTable | None = Field(default=None, exclude_if=absent)
+    effect: ActionEffect | None = Field(default=None, exclude_if=absent)
 
 
 class ActionReceipt(Dto):

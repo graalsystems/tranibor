@@ -19,6 +19,10 @@ PREFIX = "tranibor_"
 CURRENT_NAMES = frozenset(
     {
         "http_requests_total",
+        # How long calls take (`call_durations`).
+        "tranibor_http_request_seconds",
+        "tranibor_connector_call_seconds",
+        "tranibor_mcp_tool_seconds",
         "tranibor_runs_active",
         "tranibor_runs_total",
         "tranibor_run_start_seconds",
