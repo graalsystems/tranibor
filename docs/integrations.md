@@ -1200,6 +1200,13 @@ with the deployment.
   `base_url`, an empty one, or the deployment's own gets it. A connector with another `base_url` brings its own
   secret (`token`, `master_key`, `api_key`); without one it is built with none, and the remote end answers
   with its own authentication error. An empty secret sets nothing.
+  The API resolves a `memory` connector's own references (`secret_refs`, the legacy `secret_ref`: `store:` or
+  `env:`) the way a run does, for a project's memory and for an organisation's global memories, so the review
+  queue, the overview, the global memory routes and a run's memory search carry the connector's own secret.
+  A reference that cannot be read (a cleared or never-set `store:` value, an unset `env:` variable, a store
+  without a key) answers 502 (`upstream/memory`) naming the reference, never a value, and never falls back to
+  the deployment's credential. In the overview that project alone is `failing`; a run's memory search skips
+  that memory.
 
 ## Limits
 

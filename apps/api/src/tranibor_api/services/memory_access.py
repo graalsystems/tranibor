@@ -23,14 +23,16 @@ from tranibor_adapters.memory import InvalidCursorError
 from tranibor_core.domain import Memory
 from tranibor_core.memory_bindings import RESERVED_SLUGS
 from tranibor_core.memory_scope import memory_key
+from tranibor_core.secrets import SecretNotFound
 
-from ..db.models import Connector, MemoryStore, Organization, OrgConnector
+from ..db.models import Connector, MemoryStore, Organization, OrgConnector, Project
 from ..db.org_aliases import organisation_by_slug_or_alias
-from ..errors import unprocessable
+from ..errors import unprocessable, upstream
 from ..keyset import position_page
 from ..rbac import Permission, Principal
 from ..schemas import PageMeta
 from ..schemas.agents import AgentSpec
+from ..secret_store import SecretStoreUnavailable, resolved_configuration
 from .confidential import hidden_slugs
 
 if TYPE_CHECKING:  # `deps` imports the services
@@ -77,24 +79,54 @@ def adapter_config(row: Any | None, *, tenant: str, org: str) -> tuple[str, dict
     return type_name, {**config, "tenant": tenant, "org": org}
 
 
-async def project_adapter(session: AsyncSession, project_id: str, project_slug: str, org: str) -> Any:
-    """The memory adapter of a project: its `memory` connector, as the project configured it."""
+def _has_reference(row: Any | None) -> bool:
+    return row is not None and bool(row.secret_refs or getattr(row, "secret_ref", None))
+
+
+async def _build(
+    session: AsyncSession, org_id: str | None, row: Any | None, type_name: str, config: dict[str, Any]
+) -> Any:
+    """The adapter, with the connector's own secret resolved as a run's `load_project` does.
+
+    An unreadable secret is a 502 naming the reference, never an adapter holding the deployment's
+    credential or none. A connector with no reference reads nothing from the secret store."""
     from tranibor_adapters import build
 
+    if org_id is not None and row is not None:
+        try:
+            resolved = await resolved_configuration(
+                session,
+                org_id,
+                "memory",
+                type_name,
+                config,
+                row.secret_refs,
+                getattr(row, "secret_ref", None),
+            )
+        except (SecretNotFound, SecretStoreUnavailable) as error:
+            raise upstream("memory", str(error)) from error
+        # What the platform sets (tenant, org) wins over anything stored.
+        config = {**resolved, "tenant": config["tenant"], "org": config["org"]}
+    return build("memory", type_name, config)
+
+
+async def project_adapter(session: AsyncSession, project_id: str, project_slug: str, org: str) -> Any:
+    """The memory adapter of a project: its `memory` connector, as the project configured it."""
     row = (
         await session.execute(
             select(Connector).where(Connector.project_id == project_id, Connector.kind == "memory")
         )
     ).scalar_one_or_none()
     type_name, config = adapter_config(row, tenant=project_slug, org=org)
-    return build("memory", type_name, config)
+    org_id = None
+    if _has_reference(row):  # the id comes from the project's own row, never from the request
+        org_id = (await session.execute(select(Project.org_id).where(Project.id == project_id))).scalar_one()
+    return await _build(session, org_id, row, type_name, config)
 
 
 async def global_adapter(session: AsyncSession, organisation: Organization) -> Any:
     """The adapter of the organisation's global memories: its `memory` connector when it declared one,
     else the deployment default (what a project without a memory connector gets)."""
-    from tranibor_adapters import build
-
     row = (
         (
             await session.execute(
@@ -107,7 +139,7 @@ async def global_adapter(session: AsyncSession, organisation: Organization) -> A
         .first()
     )
     type_name, config = adapter_config(row, tenant=f"org:{memory_key(organisation)}", org=organisation.slug)
-    return build("memory", type_name, config)
+    return await _build(session, organisation.id, row, type_name, config)
 
 
 async def stores_of(session: AsyncSession, organisation: Organization) -> list[MemoryStore]:
@@ -170,8 +202,6 @@ async def check_bindings_at_publish(
 
 
 async def _projects(session: AsyncSession, organisation: Organization, slug: str) -> list[Any]:
-    from ..db.models import Project
-
     return list(
         (
             await session.execute(
@@ -263,19 +293,34 @@ async def search_run_memories(
             raise not_found("Memory of the run", only)
     organisation = await organisation_by_slug_or_alias(session, org_slug)
 
-    async def one(memory: dict[str, str]) -> list[Any]:
+    async def build_for(memory: dict[str, str]) -> Any | None:
         try:
             if memory["scope"] == "global":
                 if organisation is None:
-                    return []
-                adapter = await global_adapter(session, organisation)
-            else:
-                adapter = await project_adapter(session, project.id, project.slug, org_slug)
+                    return None
+                return await global_adapter(session, organisation)
+            return await project_adapter(session, project.id, project.slug, org_slug)
+        except Exception:  # a memory that cannot be built contributes nothing (ADR 0007)
+            return None
+
+    async def one(memory: dict[str, str], adapter: Any | None) -> list[Any]:
+        if adapter is None:
+            return []
+        try:
             return list(await asyncio.wait_for(adapter.search(memory["namespace"], query, k), timeout_s))
         except Exception:  # a memory that fails or is slow contributes nothing (ADR 0007)
             return []
 
-    results = await asyncio.gather(*(one(memory) for memory in readable))
+    # Built one after the other: a build queries, and a session is not shared between tasks.
+    adapters = [await build_for(memory) for memory in readable]
+    results = await asyncio.gather(
+        *(one(memory, adapter) for memory, adapter in zip(readable, adapters, strict=True))
+    )
+    return _interleave(readable, list(results), k)
+
+
+def _interleave(readable: list[dict[str, str]], results: list[list[Any]], k: int) -> list[dict[str, Any]]:
+    """Deduplicate by subject (the earlier memory wins), then interleave by precedence, at most `k`."""
     seen: set[str] = set()
     queues: list[list[dict[str, Any]]] = []
     for memory, found in zip(readable, results, strict=True):
