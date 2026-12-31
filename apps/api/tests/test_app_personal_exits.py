@@ -355,6 +355,7 @@ async def test_an_output_is_not_shared_beyond_the_project(exits: day.World) -> N
 async def test_no_channel_of_the_project_and_nobody_else_is_told(exits: day.World) -> None:
     from tranibor_api.services import personal_notices, place_notices
     from tranibor_api.services.human_assignee import StepAssignee
+    from tranibor_core.notice_events import DECISION_NEEDED
 
     item_id = await day.start(exits.mine)
     request = await day.ask(item_id)
@@ -364,7 +365,10 @@ async def test_no_channel_of_the_project_and_nobody_else_is_told(exits: day.Worl
         item = await session.get(WorkItem, item_id)
         assert row is not None and item is not None
         row.config = {**row.config, "notify": {"slack_channel": "#all"}}
-        queued = await place_notices.tell_project(session, row, "human.request", "r-1", title="t", item=item)
+        # A channel that would queue the notice in any other project.
+        session.add(Connector(project_id=row.id, kind="notify", type="fake", config={}))
+        await session.flush()
+        queued = await place_notices.tell_project(session, row, DECISION_NEEDED, "r-1", title="t", item=item)
         from tranibor_api.db.models import HumanRequest
 
         step = await session.get(HumanRequest, request)
