@@ -267,9 +267,18 @@ async def _suspend(w: day.World) -> None:
 
 
 async def _uninstall(w: day.World) -> None:
-    await as_user(w.admin, ADMIN)
-    removed = await w.admin.delete(f"{day.ORG}/apps/mine")
-    assert removed.status_code in {200, 204}, removed.text
+    await _forget_the_installation()
+
+
+async def _forget_the_installation() -> None:
+    """A project left without its installation. Removing the app erases the project, so only the row itself
+    is taken away here: the guards on such a project stay."""
+    from sqlalchemy import delete
+    from tranibor_api.db.models import AppInstallation
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope(orgs="*") as session:
+        await session.execute(delete(AppInstallation))
 
 
 async def _service_identity(w: day.World) -> None:
@@ -690,9 +699,7 @@ async def test_no_door_gives_a_second_reader(world: day.World) -> None:
 
 async def test_the_project_is_never_given_to_a_customer(world: day.World) -> None:
     await day.installed(world.mine)
-    await as_user(world.admin, ADMIN)
-    removed = await world.admin.delete(f"{day.ORG}/apps/mine")
-    assert removed.status_code == 204, removed.text
+    await _forget_the_installation()
 
     assert (await day.project_of()).app_person_id == await day.user_id(day.ME)
 
@@ -771,10 +778,10 @@ async def test_an_app_for_customers_is_not_installed_for_oneself(world: day.Worl
 
 
 async def test_a_person_s_project_is_not_given_to_a_customer(world: day.World) -> None:
-    """Even once their app is removed: what they did with their own account stays theirs."""
+    """What they did with their own account stays theirs, installation or not."""
     await day.installed(world.mine)
+    await _forget_the_installation()
     await as_user(world.admin, ADMIN)
-    assert (await world.admin.delete(f"{day.ORG}/apps/mine")).status_code == 204
 
     refused = await world.admin.post(
         f"{day.ORG}/apps",

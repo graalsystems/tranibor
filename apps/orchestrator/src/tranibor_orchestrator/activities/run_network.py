@@ -47,7 +47,7 @@ def _implied_hosts(
     """The repositories' hosts — every member's for a scope of several (`repo_urls`, ADR 0275 §8), else the
     work item's target's when given (ADR 0124), else the primary's — what the organisation opened for its
     runners, and a subscription run's provider's hosts."""
-    if bundle.project.app_person_id is not None:
+    if getattr(getattr(bundle, "project", None), "app_person_id", None) is not None:
         return []  # a person's own app opens no host (ADR 0401)
     primary = bundle.config.delivery_section.repo.url if bundle.config.delivery_section.repo else None
     urls: list[str | None] = [url for url in repo_urls if url] or [repo_url or primary]
