@@ -276,3 +276,20 @@ async def test_a_tunnel_ending_just_as_the_bound_fires_costs_no_error_and_one_jo
             await r.reporter.flush()
             rows = [d for _, batch in r.sink.posts for d in batch if d["host"] == "allowed.test"]
             assert len(rows) == 1 and rows[0]["count"] == 1 and rows[0]["bytes_up"] == 1
+
+
+async def test_a_mute_connection_opened_in_the_drain_does_not_hold_the_stop_past_the_last_tunnel() -> None:
+    async with rig() as r:
+        r.source.put(TOKEN, run_id="run-1", allow=["allowed.test"])
+        reader, writer = await _open_tunnel(r)
+        stop = await _stop(r, 10)
+        _, mute = await asyncio.open_connection("127.0.0.1", r.port)
+        await asyncio.sleep(0.1)
+
+        closed_at = time.monotonic()
+        writer.write_eof()
+        await _read_to_end(reader, 1)
+        writer.close()
+        await asyncio.wait_for(stop, 2)
+        mute.close()
+        assert time.monotonic() - closed_at < 2, "the stop ended with the last tunnel, not at the 10 s bound"

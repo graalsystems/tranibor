@@ -201,12 +201,14 @@ class EgressProxy:
         at_signal = set(self._connections)
         loop = asyncio.get_running_loop()
         deadline = loop.time() + drain_seconds
-        while self._connections:
+        # Only what was open at the signal is waited for: a straggler is refused within milliseconds (or
+        # cancelled by `close()`) and must not hold the pod for the whole bound.
+        while open_now := at_signal & self._connections:
             remaining = deadline - loop.time()
             if remaining <= 0:
                 break
-            await asyncio.wait(list(self._connections), timeout=remaining)
-        left = set(self._connections)
+            await asyncio.wait(open_now, timeout=remaining)
+        left = at_signal & self._connections
         await self.close()
         log.info(
             "egress drained",
@@ -229,12 +231,14 @@ class EgressProxy:
         except Exception:  # a bug here must cost one connection, never the proxy
             log.exception("egress proxy error")
         finally:
-            if task is not None:
-                self._connections.discard(task)
-            with contextlib.suppress(Exception):
-                writer.close()
-                # The client must see the end before the process can exit under it.
-                await asyncio.wait_for(writer.wait_closed(), 1)
+            try:
+                with contextlib.suppress(Exception):
+                    writer.close()
+                    # The client must see the end before the process can exit under it.
+                    await asyncio.wait_for(writer.wait_closed(), 1)
+            finally:
+                if task is not None:
+                    self._connections.discard(task)
 
     async def _refuse(
         self,

@@ -3370,7 +3370,8 @@ runs it on another pod. These settings and `terminationGracePeriodSeconds` (360)
 A rolling update starts the new pods first and does not wait for the old ones to end, so it takes no longer;
 a node drain waits for them. A pod killed without being told (out of memory, a lost node) still leaves its
 discussions locked until the turn's lease ends, 30 minutes at most. A server started with `uvicorn` instead of
-`python -m tranibor_api.serve` closes its listeners before it waits.
+`python -m tranibor_api.serve` closes its listeners before it waits. The egress proxy's and the gateway's pods
+have the same treatment, described [below](#replacing-the-egress-proxys-and-the-embedded-gateways-pods-adr-0402).
 
 ### Replacing the egress proxy's and the embedded gateway's pods ([ADR 0402](adr/0402-a-replaced-egress-proxy-or-gateway-pod-lets-its-calls-in-progress-finish.md))
 

@@ -7,8 +7,9 @@ gateway's stream is cut at the kubelet's 30 s and the provider logs a second req
 
 A step holds a slow download open through the egress proxy and another holds a model answer open through
 the embedded gateway (one chunk per second for a minute), while every Deployment of the release is
-restarted. Both must end complete, with one attempt each: the provider saw one request, the proxy reported
-one connection.
+restarted (the release's own, not the test's `drain-stub`, which plays the provider). Both must end
+complete, with one attempt each: the provider saw one request, and the download, made by a client that does
+not retry, arrived whole.
 
     TRANIBOR_CLUSTER_CONTEXT=kind-tranibor uv run pytest -m cluster \
         tests/cluster/test_update_keeps_agents_at_work.py
@@ -205,20 +206,16 @@ def test_a_stream_through_the_proxy_and_a_model_answer_survive_the_restart_of_ev
     with ThreadPoolExecutor(max_workers=2) as pool:
         held_download = pool.submit(run_probe, namespace, "hold-download", download, timeout_s=1000)
         held_answer = pool.submit(run_probe, namespace, "hold-answer", answer, timeout_s=1000)
-        kubectl("-n", namespace, "rollout", "restart", "deploy", timeout_s=60)
-        for deployment in kubectl("-n", namespace, "get", "deploy", "-o", "name").split():
+        # Only the release's Deployments: `drain-stub` is the provider and its counters live in memory.
+        selector = f"app.kubernetes.io/instance={RELEASE}"
+        kubectl("-n", namespace, "rollout", "restart", "deploy", "-l", selector, timeout_s=60)
+        for deployment in kubectl("-n", namespace, "get", "deploy", "-l", selector, "-o", "name").split():
             kubectl("-n", namespace, "rollout", "status", deployment, "--timeout=600s", timeout_s=660)
         download_result, answer_result = held_download.result(), held_answer.result()
 
     assert download_result == f"200 {size}", "the download through the proxy ended complete"
     assert "LAST-CHUNK" in answer_result and "[DONE]" in answer_result, "the model answer ended complete"
     assert _stub(namespace, "/stub/requests") == {"model_requests": 1}, "the provider saw one attempt"
-    reports = _stub(namespace, "/stub/decisions")
-    assert isinstance(reports, list)
-    rows = [
-        row
-        for report in reports
-        for row in report.get("decisions", [])
-        if row["host"] == PUBLIC_HOST and row["decision"] == "allowed"
-    ]
-    assert rows and max(row["count"] for row in rows) == 1, "the proxy reported one connection"
+    # The proxy's journal is not asserted on for "one connection": its counters restart with each pod, so a
+    # second attempt on the new pod would read as one too. `curl` does not retry, so a full download is one
+    # attempt that was not cut.
