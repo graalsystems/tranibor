@@ -1128,6 +1128,20 @@ and the prompt the orchestrator renders holds them only then (#909); a work item
 step still runs with the platform's identity; acting on behalf of the initiator (token exchange,
 ADR 0077 §3) is not implemented (#756).
 
+## The merge commit's sign-off: personal data in a public history (TRANIBOR-3, [ADR 0402](adr/0402-the-merge-commit-carries-the-sign-off-of-the-approver.md))
+
+With `sign_off_merge` on, a person's name and e-mail cross from Tranibor into a commit message on a forge, and a
+repository may be public and its history irrevocable.
+
+- **Only the declared Git identity is published.** The account's e-mail address and display name are never a
+  fallback; with no declared identity the approval is refused, and the merge refuses rather than go unsigned.
+- **No forged trailer.** A name or e-mail with a newline, `<`, `>` or a control character, or past its bound, is
+  refused when declared (400), and again at merge time if one is stored.
+- **A certificate is personal.** Only the person sets their own identity, with their own session: no administrator
+  override. Service accounts and rules never sign. The approver is read by user id, never by name or e-mail.
+- **Residual risk, accepted.** A person can declare someone else's identity. The declaration is their own
+  certification, audited with author and date; verifying it (GPG, single sign-on) is out of scope.
+
 ## Tracker writes: who they act as
 
 Two kinds of writes reach a tracker, under two different accounts ([ADR

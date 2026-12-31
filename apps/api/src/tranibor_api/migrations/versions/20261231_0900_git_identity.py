@@ -25,14 +25,13 @@ depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
-    with op.batch_alter_table("users") as batch:
-        batch.add_column(sa.Column("git_name", sa.String(length=200), nullable=True))
-        batch.add_column(sa.Column("git_email", sa.String(length=320), nullable=True))
-        batch.add_column(sa.Column("git_identity_declared_at", sa.DateTime(timezone=True), nullable=True))
+    # Plain ADD COLUMN, not a batch: SQLite would rebuild `users`, and triggers on other tables refer to it.
+    op.add_column("users", sa.Column("git_name", sa.String(length=200), nullable=True))
+    op.add_column("users", sa.Column("git_email", sa.String(length=320), nullable=True))
+    op.add_column("users", sa.Column("git_identity_declared_at", sa.DateTime(timezone=True), nullable=True))
 
 
 def downgrade() -> None:
-    with op.batch_alter_table("users") as batch:
-        batch.drop_column("git_identity_declared_at")
-        batch.drop_column("git_email")
-        batch.drop_column("git_name")
+    op.drop_column("users", "git_identity_declared_at")
+    op.drop_column("users", "git_email")
+    op.drop_column("users", "git_name")

@@ -1438,4 +1438,14 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.space.connectionsAiAccount": "Mon compte IA", // lang: fr-ok
   "shell.costs.discussionsAboutOne": "Discussions à propos de ce projet : {amount}, {count} discussion, payée par l'espace de sa personne et hors du total.", // lang: fr-ok
   "shell.costs.discussionsAboutMany": "Discussions à propos de ce projet : {amount}, {count} discussions, payées par les espaces de leurs personnes et hors du total.", // lang: fr-ok
+  "shell.dco.certifies": "Approuver certifie ce changement selon le Developer Certificate of Origin (DCO), sous l'identité {identity}. Le commit de fusion se terminera par une ligne Signed-off-by avec cette identité.", // lang: fr-ok
+  "shell.dco.missing": "Approuver certifie ce changement selon le DCO, et vous n'avez pas déclaré d'identité Git pour le signer. Déclarez-la sur votre profil avant d'approuver.", // lang: fr-ok
+  "shell.dco.declare": "Déclarer mon identité Git", // lang: fr-ok
+  "shell.gitIdentity.title": "Mon identité Git", // lang: fr-ok
+  "shell.gitIdentity.help": "Le nom et l'adresse e-mail qui signent les fusions que vous approuvez (Signed-off-by). Ils sont publiés dans l'historique du dépôt, et peuvent donc différer de ceux de votre compte. L'adresse e-mail de votre compte n'est jamais utilisée à leur place.", // lang: fr-ok
+  "shell.gitIdentity.name": "Nom", // lang: fr-ok
+  "shell.gitIdentity.email": "Adresse e-mail", // lang: fr-ok
+  "shell.gitIdentity.save": "Enregistrer", // lang: fr-ok
+  "shell.gitIdentity.clear": "Effacer", // lang: fr-ok
+  "shell.gitIdentity.saved": "Enregistré.", // lang: fr-ok
 };
