@@ -5,7 +5,10 @@ from __future__ import annotations
 
 from typing import Any
 
-from sqlalchemy import update
+from sqlalchemy import select, update
+
+POLICY = "/api/v1/orgs/northwind/space-policy"
+"""Where the organisation of the tests reads and sets its space policy."""
 
 
 async def make_space(session: Any, project: Any, owner_id: str) -> None:
@@ -38,3 +41,18 @@ async def become_space(project_id: str, owner_id: str) -> None:
         project = await session.get(Project, project_id)
         assert project is not None, project_id
         await make_space(session, project, owner_id)
+
+
+async def space_of_member(email: str) -> Any:
+    """The space of the member `email` of the only organisation of the test, opened if they have none yet,
+    detached from its session."""
+    from tranibor_api.db.models import Organization, User
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services.spaces import space_of
+
+    async with session_scope(orgs="*") as session:
+        organisation = (await session.execute(select(Organization))).scalar_one()
+        user = (await session.execute(select(User).where(User.email == email))).scalar_one()
+        space = await space_of(session, organisation, user)
+        session.expunge(space)
+        return space

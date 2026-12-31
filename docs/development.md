@@ -1265,6 +1265,9 @@ That choice lives in the workflow, which a fork's pull request may rewrite: the 
 approval for every outside contributor's run (Settings, Actions, General), and each job has a container of its
 own, destroyed after it, with nothing of the host mounted (no home, no key, no Docker socket).
 
+A run on a branch named `release/…` and the scheduled full run stay at GitHub whatever these variables say: a tag
+waits for the first, and the second tells the health of `main`.
+
 [`tools/ci_runner/`](../tools/ci_runner/) holds the image and the service. On the machine, with `docker` and a
 `gh` signed in as an administrator of the repository:
 

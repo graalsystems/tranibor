@@ -127,6 +127,31 @@ async def mint_key(
     )
 
 
+async def model_closed(
+    session: Any,
+    bundle: Any,
+    run: Run,
+    *,
+    model_name: str,
+    provider_model: str | None,
+    work_item: str,
+    role: str,
+) -> str | None:
+    """Why this run may not use its model now, or `None`. The catalogue first, read again (a grant may be gone
+    since the step was prepared, ADR 0384), then the data the run can reach (ADR 0351, the same check as the
+    API's sessions, `off` unless the organisation turned it on). Asked before a run's first key, and before
+    the key of a run resumed after a person's answer."""
+    return await run_refusal(
+        session,
+        bundle.project,
+        run,
+        model_name=model_name,
+        provider_model=provider_model,
+        work_item=work_item,
+        role=role,
+    )
+
+
 async def mint_run_key(session: Any, bundle: Any, run: Run, stage_input: StageInput) -> str:
     """Mints the run's key, for the run's Secret only; the reservation row becomes its row.
 
@@ -155,13 +180,11 @@ async def mint_run_key(session: Any, bundle: Any, run: Run, stage_input: StageIn
         )
     ) is not None:
         raise ConfigurationError(refusal)
-    # And to the catalogue, read again (a grant may be gone since the step was prepared, ADR 0384), then to
-    # the data the run can reach (ADR 0351, the same check as the API's sessions, `off` unless the
-    # organisation turned it on): both before any key exists.
+    # And to the catalogue and the data policy, before any key exists.
     if (
-        refused := await run_refusal(
+        refused := await model_closed(
             session,
-            bundle.project,
+            bundle,
             run,
             model_name=stage_input.model.litellm_model,
             provider_model=stage_input.model.provider_model,

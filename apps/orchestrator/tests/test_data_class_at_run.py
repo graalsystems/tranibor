@@ -15,6 +15,7 @@ from sqlalchemy import select
 from temporalio.exceptions import ApplicationError
 
 from .conftest import Fixture
+from .kits.catalogue import data_policy
 from .kits.stage_start import _prepare, _start
 
 pytestmark = pytest.mark.asyncio
@@ -45,26 +46,6 @@ async def _reaching_a_connector(setup: Fixture, run_id: str, data_class: str = "
         run = await session.get(Run, run_id)
         assert run is not None
         run.trial_spec = {"mcp_servers": [{"connector": "hr-suite", "tools": ["*"]}]}
-
-
-async def _policy(setup: Fixture, mode: str) -> None:
-    from tranibor_api.db.models import Organization, Project
-    from tranibor_api.db.session import session_scope
-    from tranibor_core.data_classes import DEFAULT_RULES
-
-    async with session_scope(orgs="*") as session:
-        project = await session.get(Project, setup.project_id)
-        assert project is not None
-        organisation = await session.get(Organization, project.org_id)
-        assert organisation is not None
-        organisation.settings = {
-            **(organisation.settings or {}),
-            "data_policy": {
-                "mode": mode,
-                "default_class": "internal",
-                "rules": {k: [dict(a) for a in v] for k, v in DEFAULT_RULES.items()},
-            },
-        }
 
 
 async def _attest(setup: Fixture, handling: dict[str, Any]) -> None:
@@ -103,7 +84,7 @@ async def _events() -> list[dict[str, Any]]:
 
 async def _plan(setup: Fixture, mode: str | None) -> dict[str, Any]:
     if mode is not None:
-        await _policy(setup, mode)
+        await data_policy(setup, mode)
     plan = await _prepare(setup)
     await _reaching_a_connector(setup, str(plan["run_id"]))
     return plan
@@ -157,7 +138,7 @@ async def test_off_is_todays_behaviour_and_reads_nothing(
     await _start(setup, plan)
     assert len(setup.adapters.gateway.keys) == 1
     assert await _events() == []
-    await _policy(setup, "off")
+    await data_policy(setup, "off")
     again = await _prepare(setup)
     await _reaching_a_connector_again(setup, str(again["run_id"]))
     await _start(setup, again)

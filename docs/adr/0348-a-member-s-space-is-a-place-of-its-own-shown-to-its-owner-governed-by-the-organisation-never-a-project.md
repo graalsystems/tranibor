@@ -90,7 +90,8 @@ most; it must be a feature of its own, not a side effect of the features that st
 6. **The organisation governs spaces with a policy of its own.** **Administration › Spaces** holds: the audience that
    may spend in a space (`@members` by default), a monthly cap per person (50 USD by default, `null` for none, applied
    across every installation and automation of the person), the cap of one run, the network allowance, memory on or
-   off, whether a personal runner and a lent subscription may serve, the retention of runs (90 days by default) and
+   off, whether a personal runner and a lent subscription may serve, whether a search engine that may reuse
+   queries may (off by default, never beyond the ceiling; ADR 0386, amendment of 2026-12-30), the retention of runs (90 days by default) and
    of discussions (the installation's, 30 days by default), and the connectors reachable from spaces (a flag on the
    organisation's connector replaces selecting the hidden project in `org_connector_projects`). Each space's policy
    row is derived from it; only a personal installation's owner (ADR 0242) edits their own.

@@ -2007,22 +2007,27 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.capacity.executor.agent_sandbox": "Sandboxes d'agents", // lang: fr-ok
   "admin.capacity.executor.k8s_job": "Jobs Kubernetes", // lang: fr-ok
   "admin.capacity.namespace": "Dans le namespace {namespace}", // lang: fr-ok
-  "admin.capacity.slots": "Places", // lang: fr-ok
-  "admin.capacity.pod": "Le pod d'une exécution", // lang: fr-ok
   "admin.capacity.isolation": "Isolation de l'agent", // lang: fr-ok
-  "admin.capacity.podRequests": "Réserve", // lang: fr-ok
-  "admin.capacity.podLimits": "Peut utiliser jusqu'à", // lang: fr-ok
-  "admin.capacity.workspace": "Espace de travail", // lang: fr-ok
+  "admin.capacity.podRequests": "Une exécution réserve", // lang: fr-ok
+  "admin.capacity.podLimits": "Une exécution peut utiliser", // lang: fr-ok
+  "admin.capacity.workspace": "Espace de travail d'une exécution", // lang: fr-ok
   "admin.capacity.workspaceValue": "{size} sur {storageClass}", // lang: fr-ok
-  "admin.capacity.scratch": "Espace temporaire", // lang: fr-ok
+  "admin.capacity.scratch": "Espace temporaire d'une exécution", // lang: fr-ok
   "admin.capacity.scratchLine": "Espace temporaire {name} : {size}", // lang: fr-ok
   "admin.capacity.containers": "Détail par conteneur", // lang: fr-ok
-  "admin.capacity.containerLine": "réserve {requests}, peut utiliser jusqu'à {limits}", // lang: fr-ok
-  "admin.capacity.usage": "Utilisé maintenant", // lang: fr-ok
+  "admin.capacity.usage": "Utilisé par toutes maintenant", // lang: fr-ok
   "admin.capacity.usagePods": "Pods d'exécution", // lang: fr-ok
-  "admin.capacity.usageCpu": "Processeur", // lang: fr-ok
-  "admin.capacity.usageMemory": "Mémoire", // lang: fr-ok
-  "admin.capacity.quotas": "Quota du namespace", // lang: fr-ok
+  "admin.capacity.container": "Conteneur", // lang: fr-ok
+  "admin.capacity.quotaScope": "Chaque barre compte tout le namespace, pas seulement les exécutions.", // lang: fr-ok
+  "admin.capacity.resource.cpu": "Processeur", // lang: fr-ok
+  "admin.capacity.resource.memory": "Mémoire", // lang: fr-ok
+  "admin.capacity.resource.storage": "Stockage", // lang: fr-ok
+  "admin.capacity.resource.other": "Autres limites", // lang: fr-ok
+  "admin.capacity.classOthers": "Aucune exécution n'écrit ici, seulement les autres services du namespace.", // lang: fr-ok
+  "admin.capacity.quota.reserved": "Réservé", // lang: fr-ok
+  "admin.capacity.quota.ceiling": "Maximum", // lang: fr-ok
+  "admin.capacity.quota.allClasses": "Toutes classes confondues", // lang: fr-ok
+  "admin.capacity.quota.size": "Taille", // lang: fr-ok
   "admin.capacity.quota.value": "{used} sur {hard}", // lang: fr-ok
   "admin.capacity.quota.source": "Selon le ResourceQuota {quota}", // lang: fr-ok
   "admin.capacity.quota.requestsCpu": "Processeur réservé", // lang: fr-ok
@@ -2033,8 +2038,6 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.capacity.quota.volumes": "Volumes persistants", // lang: fr-ok
   "admin.capacity.quota.pods": "Nombre de pods", // lang: fr-ok
   "admin.capacity.quota.loadBalancers": "Équilibreurs de charge", // lang: fr-ok
-  "admin.capacity.quota.classStorage": "Stockage sur {storageClass}", // lang: fr-ok
-  "admin.capacity.quota.classVolumes": "Volumes sur {storageClass}", // lang: fr-ok
   "admin.capacity.dashboard": "Tableau de bord", // lang: fr-ok
   "admin.capacity.gaps": "Ce que l'exécuteur n'a pas pu lire", // lang: fr-ok
   "admin.home.todo": "À traiter", // lang: fr-ok
@@ -2199,6 +2202,9 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.spaces.memory": "Les assistants gardent une mémoire", // lang: fr-ok
   "admin.spaces.runner": "Le poste d'un membre peut servir ses exécutions", // lang: fr-ok
   "admin.spaces.lent": "L'abonnement IA prêté par un membre peut servir son espace", // lang: fr-ok
+  "admin.spaces.searchReuse": "La recherche web peut passer par un moteur qui peut réutiliser ce que les personnes cherchent", // lang: fr-ok
+  "admin.spaces.searchReuseHint":
+    "Pour l'espace de chaque membre, discussions avec un assistant comprises. Un tel moteur utilise les requêtes pour entraîner, classer ou indexer, ou ne dit pas s'il le fait. Il n'est interrogé que si le plafond de politique de l'organisation accepte lui aussi la réutilisation des requêtes. Décoché : un tel moteur n'est jamais interrogé depuis un espace.", // lang: fr-ok
   "admin.spaces.runRetention": "Conserver les exécutions terminées (jours)", // lang: fr-ok
   "admin.spaces.discussionRetention": "Conserver les discussions (jours)", // lang: fr-ok
   "admin.spaces.discussionRetentionHint": "Vide : le réglage de l'installation.", // lang: fr-ok

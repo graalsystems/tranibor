@@ -63,6 +63,7 @@ const space = (changes: Partial<MySpace> = {}): MySpace => ({
     memory_enabled: true,
     personal_runner_allowed: true,
     lent_subscription_allowed: true,
+    search_may_reuse_queries: false,
     run_retention_days: 90,
     discussion_retention_days: null,
   },
@@ -255,6 +256,25 @@ describe("the overview", () => {
     const counts = await screen.findByTestId("space-counts");
     expect(counts.textContent).toContain("91");
     expect(counts.textContent).toContain("$18.40");
+  });
+});
+
+describe("a search engine that may reuse what the person searches for", () => {
+  const SENTENCE =
+    "Web searches made from your space, in a discussion with an assistant too, may go to a search engine that may reuse what you search for. Your organisation's administrator decided it.";
+
+  it("is said on the overview when the organisation accepted it", async () => {
+    const told = space();
+    vi.mocked(api.mySpace).mockResolvedValue({ ...told, policy: { ...told.policy, search_may_reuse_queries: true } });
+    show(<SpaceOverviewPage />);
+    expect((await screen.findByTestId("space-search-reuse")).textContent).toBe(SENTENCE);
+  });
+
+  it("is not said otherwise", async () => {
+    show(<SpaceOverviewPage />);
+    await screen.findByTestId("space-counts");
+    expect(screen.queryByTestId("space-search-reuse")).toBeNull();
+    expect(screen.queryByText(/may reuse what you search for/)).toBeNull();
   });
 });
 

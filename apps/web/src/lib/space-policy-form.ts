@@ -18,6 +18,8 @@ export const SPACE_POLICY_DEFAULTS: Required<SpacePolicy> = {
   memory_enabled: true,
   personal_runner_allowed: true,
   lent_subscription_allowed: true,
+  // Off unless the administrator says so: a space's search refuses an engine that may reuse queries.
+  search_query_reuse_allowed: false,
   run_retention_days: 90,
   discussion_retention_days: null,
   frozen_retention_days: 30,
@@ -32,6 +34,7 @@ export type SpacePolicyForm = {
   memory: boolean;
   runner: boolean;
   lent: boolean;
+  searchReuse: boolean;
   runRetention: string;
   discussionRetention: string;
   frozenRetention: string;
@@ -59,6 +62,7 @@ export function formOf(policy: SpacePolicy): SpacePolicyForm {
     memory: full.memory_enabled,
     runner: full.personal_runner_allowed,
     lent: full.lent_subscription_allowed,
+    searchReuse: full.search_query_reuse_allowed,
     runRetention: String(full.run_retention_days),
     discussionRetention: amountText(full.discussion_retention_days),
     frozenRetention: String(full.frozen_retention_days),
@@ -100,6 +104,7 @@ export function policyOf(form: SpacePolicyForm): SpacePolicy | SpacePolicyFormEr
     memory_enabled: form.memory,
     personal_runner_allowed: form.runner,
     lent_subscription_allowed: form.lent,
+    search_query_reuse_allowed: form.searchReuse,
     run_retention_days: runRetention,
     discussion_retention_days: discussionRetention,
     frozen_retention_days: frozenRetention,

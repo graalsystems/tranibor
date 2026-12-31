@@ -642,6 +642,8 @@ def _write(action: ConversationAction) -> ActionPreview:
             title_phrase=_source_title(card),
             lines=[where, *card.lines],
             groups=card.groups,
+            table=card.table,
+            effect=card.effect,
             details=[
                 _line("operation", "Action", action.operation),
                 *_lines(dict(action.arguments or {}), limit=LINES_MAX),

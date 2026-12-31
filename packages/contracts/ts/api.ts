@@ -7958,6 +7958,37 @@ export type ActionPreview = {
   groups?: Array<ActionGroup>;
   /** Beside a source's own card: the operation and the arguments it is sent with (S63-186); absent otherwise. */
   details?: Array<ActionLine>;
+  table?: ActionTable;
+  /** What a source's card does to all it shows (S63-187); absent when it does not say. */
+  effect?: "create" | "change" | "delete";
+};
+
+/** Several records of one write, a row each, as its source tells them on its card (S63-187). Every row has a cell for every column. */
+export type ActionTable = {
+  columns: Array<ActionColumn>;
+  rows: Array<Array<ActionCell>>;
+};
+
+export type ActionColumn = {
+  label: string;
+  /** `label` by language, as the source gave it. */
+  label_i18n?: {
+    [key: string]: string;
+  };
+};
+
+export type ActionCell = {
+  value: string;
+  /** `value` by language, as the source gave it. */
+  value_i18n?: {
+    [key: string]: string;
+  };
+  /** What `value` replaces; absent when it does not change. */
+  before?: string;
+  /** `before` by language, as the source gave it. */
+  before_i18n?: {
+    [key: string]: string;
+  };
 };
 
 /** Things a write does the same to, under what it does to them (S63-186). */
@@ -8031,6 +8062,12 @@ export type ActionLine = {
   };
   /** `value` by language, on a card its source made (S63-186); the console picks the person's language, else `value`. */
   value_i18n?: {
+    [key: string]: string;
+  };
+  /** What `value` replaces, on a card its source made (S63-187); absent when the line changes nothing. */
+  before?: string;
+  /** `before` by language, as the source gave it. */
+  before_i18n?: {
     [key: string]: string;
   };
 };
@@ -8776,7 +8813,7 @@ export type ConversationScope = {
 };
 
 export type AssistantReadinessItem = {
-  kind: "assistant_missing" | "config_missing" | "need_unbound" | "need_not_served" | "identity_unsupported" | "need_closed" | "need_unreachable" | "web_not_offered" | "knowledge_not_offered" | "launch_unbound" | "launch_workflow_missing" | "launch_inputs_mismatch" | "knowledge_unbound";
+  kind: "assistant_missing" | "config_missing" | "need_unbound" | "need_not_served" | "identity_unsupported" | "need_closed" | "need_unreachable" | "web_not_offered" | "web_engine_not_used" | "knowledge_not_offered" | "launch_unbound" | "launch_workflow_missing" | "launch_inputs_mismatch" | "knowledge_unbound";
   /** The tool need, or for `knowledge_unbound` the knowledge need's name. */
   need?: string | null;
   /** The launch, for the `launch_*` kinds (ADR 0158). */
@@ -8822,7 +8859,7 @@ export type KnowledgeUpdateDecision = {
 export type AssistantReadiness = {
   status: "incomplete" | "ready" | "suspended";
   items: Array<AssistantReadinessItem>;
-  /** What leaves some discussions without a tool the assistant declares but never changes `status` (S63-89): an optional need's closed operations (`need_closed`: forbidden, under approval for a read need, or restricted to groups, which a discussion's personal space never carries), the web the organisation's governed search does not serve to a personal space (`web_not_offered`), the knowledge a house assistant older than `ask` 0.3.3 does not reach (`knowledge_not_offered`), and the audience members whose discussions and tasks do not reach a need's `selected_projects` connector because it is not turned on for their personal space (`need_unreachable`): every tool of the need when no administrator bound it while it was restricted (it was restricted after an owner's binding), or a write approved in the console under the connector's own identity, which a binding never lifts. An administrator's binding to a `selected_projects` connector reaches it from the installation's discussions and tasks for the need's reads and inline writes. */
+  /** What leaves some discussions without a tool the assistant declares but never changes `status` (S63-89): an optional need's closed operations (`need_closed`: forbidden, under approval for a read need, or restricted to groups, which a discussion's personal space never carries), the web the organisation's governed search does not serve to a personal space (`web_not_offered`), the search engines the organisation declared that are outside what a personal space accepts while another one serves it, each with its reasons (`web_engine_not_used`), the knowledge a house assistant older than `ask` 0.3.3 does not reach (`knowledge_not_offered`), and the audience members whose discussions and tasks do not reach a need's `selected_projects` connector because it is not turned on for their personal space (`need_unreachable`): every tool of the need when no administrator bound it while it was restricted (it was restricted after an owner's binding), or a write approved in the console under the connector's own identity, which a binding never lifts. An administrator's binding to a `selected_projects` connector reaches it from the installation's discussions and tasks for the need's reads and inline writes. */
   warnings?: Array<AssistantReadinessItem>;
 };
 
@@ -10452,6 +10489,8 @@ export type MySpacePolicy = {
   memory_enabled: boolean;
   personal_runner_allowed: boolean;
   lent_subscription_allowed: boolean;
+  /** whether a web search made from the space, a discussion with an assistant included, may go to a search engine that reuses queries or does not say whether it does (ADR 0386): true when the organisation's `SpacePolicy.search_query_reuse_allowed` is on and its policy ceiling accepts query reuse too, so that the person is told; false when the setting is off or has no effect. It does not say that such an engine is declared. */
+  search_may_reuse_queries: boolean;
   /** how long an ended run of the space is kept */
   run_retention_days: number;
   /** how long a discussion is kept; null: the installation's */
@@ -10536,6 +10575,8 @@ export type SpacePolicy = {
   personal_runner_allowed?: boolean;
   /** whether a person's lent AI subscription may serve their space (ADR 0297) */
   lent_subscription_allowed?: boolean;
+  /** whether a space's web search may go through a search engine that reuses queries, or does not say whether it does (ADR 0386). A space's own policy is the default one, which refuses such an engine, and nobody edits it: this is where the organisation says otherwise for its members' spaces, discussions with an assistant included. Never wider than the organisation's ceiling: without `allow_query_reuse` there it changes nothing. A team project's policy is not read through it. */
+  search_query_reuse_allowed?: boolean;
   /** how long an ended run of a space is kept */
   run_retention_days?: number;
   /** how long a discussion is kept; null: the installation's (30 days by default) */

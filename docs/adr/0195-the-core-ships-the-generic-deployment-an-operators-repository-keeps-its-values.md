@@ -89,3 +89,5 @@ prod runs exactly that shape from its own manifests. Decided by the coordinator 
    and so is the single-node exception (ADR 0184). On a multi-node cluster the memory's volume is backed
    up by the operator (volume snapshots): the chart's scheduled backup mounts it beside its owner, which
    only a single node guarantees, and does not follow an adopted claim yet (#2153).
+   *Amended 2026-12-30*: it follows the adopted claim since S80-27, and runs on the memory's node: the
+   chart's backup serves the memory of a multi-node cluster.

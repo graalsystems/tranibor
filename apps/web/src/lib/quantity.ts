@@ -90,3 +90,10 @@ export function formatQuota(resource: string, value: number | null): string {
   if (kind === "bytes") return formatBytes(value);
   return value === null ? "—" : decimal(value, 0);
 }
+
+/** What is used of what is allowed, the unit said once for cores: "7.7" of "40 cores", "17 Gi" of "56 Gi". */
+export function formatQuotaUse(resource: string, used: number, hard: number): { used: string; hard: string } {
+  const said = formatQuota(resource, hard);
+  if (quotaKind(resource) === "cpu") return { used: decimal(used, used < 1 ? 2 : 1), hard: said };
+  return { used: formatQuota(resource, used), hard: said };
+}

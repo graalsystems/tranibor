@@ -43,6 +43,15 @@ describe("the profiles of a remote MCP server", () => {
     expect(api.updateOrgConnector).toHaveBeenCalledWith("acme", "shelf", { implements: ["notes/notes@1"] });
   });
 
+  it("does not show an offered profile as one the server implements", async () => {
+    show([]);
+    expect(await screen.findByText("No profile declared")).toBeTruthy();
+    const offered = screen.getByTestId("connector-profiles-offered-shelf");
+    expect(offered).not.toHaveAttribute("open");
+    expect(offered).toHaveTextContent("Declare a profile (1 available)");
+    expect(screen.queryByText("Implemented")).toBeNull();
+  });
+
   it("shows a claim that stopped holding, and withdraws it", async () => {
     show([{ profile: "notes/notes@1", problems: ["`list_notes` changed"] }]);
     expect(await screen.findByText("No longer implemented")).toBeTruthy();
@@ -58,5 +67,6 @@ describe("the profiles of a remote MCP server", () => {
     show([{ profile: "notes/notes@1", problems: [] }]);
     expect(await screen.findByText("Implemented")).toBeTruthy();
     expect(screen.queryByRole("button")).toBeNull();
+    expect(screen.queryByTestId("connector-profiles-offered-shelf")).toBeNull();
   });
 });

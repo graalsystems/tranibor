@@ -178,6 +178,17 @@ def test_an_address_holding_a_placeholder_becomes_code() -> None:
     )
 
 
+def test_an_address_between_angle_brackets_becomes_a_link() -> None:
+    """Escaped, its `>` ended up in the address: a wrong link, or a page the site refused to build."""
+    text = (
+        "Open <https://console.example.com>, then <https://example.com/keys>. Keep `<https://example.com>`."
+    )
+    assert export_docs.mdx_safe(text) == (
+        "Open [https://console.example.com](https://console.example.com), then "
+        "[https://example.com/keys](https://example.com/keys). Keep `<https://example.com>`."
+    )
+
+
 def _plugin(tmp_path: pathlib.Path, body: str, fields: str = "") -> pathlib.Path:
     root = tmp_path / "plugins" / "acme-desk"
     (root / "procedures").mkdir(parents=True)
