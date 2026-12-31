@@ -8,7 +8,7 @@ series that no process emitted (inventory of 2026-09-24). The classic way, in-me
 every process, would have given per-replica numbers to stitch together, and would have required an
 HTTP server in the orchestrator. Here, everything that counts (runs, costs, tickets, refusals) is
 ALREADY in the database: one truth, the same on every API replica, refreshed every few seconds and
-served on `/metrics`. Only `http_requests_total` is a real process counter.
+served on `/metrics`. Only `http_requests_total` and the durations of `call_durations` count in the process.
 
 A scrape reads the last snapshot and no database. The series that add up the whole history (`HISTORY`:
 they cost more as the history grows) are recomputed far less often than the others, and carried over in

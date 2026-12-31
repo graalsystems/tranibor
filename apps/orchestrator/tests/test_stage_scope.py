@@ -111,6 +111,8 @@ def _golden() -> str:
         (scene.get("delivery") or {}).pop("diff_bound", None)
         # The step's gates are the plugin's: without it, none says anything of itself (#3252).
         scene["transition"].pop("gates", None)
+        # Nor does the core know them: a guarantee it cannot name may read the code checks (ADR 0400).
+        scene["transition"].pop("checks_unread", None)
     return json.dumps(scenes, indent=2) + "\n"
 
 

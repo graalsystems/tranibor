@@ -2943,6 +2943,8 @@ export type StageInput = {
       /** What it holds the step to, with its thresholds. */
       detail?: string;
     }>;
+    /** No guarantee of the step reads what the repository's commands measure (the tests, the lint, the type check): a step that changed no file does not run them (ADR 0400). Absent when false. A runner built before the field refuses a stage input that carries it. */
+    checks_unread?: boolean;
   };
   agent: {
     backend: string;
