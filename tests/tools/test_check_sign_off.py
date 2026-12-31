@@ -8,13 +8,13 @@ commits is no proof by itself, since anyone can write it.
 
 from __future__ import annotations
 
-import json
 import pathlib
 import subprocess
 import sys
 
 import pytest
 import yaml
+from tranibor_core.publishing import PUBLISHING
 
 from tools import check_sign_off as cso
 
@@ -52,8 +52,7 @@ def test_any_other_unsigned_commit_is_refused(author: str, committer: str, opene
 
 
 def test_the_address_is_the_one_the_platform_commits_under() -> None:
-    publishing = ROOT / "packages" / "core" / "src" / "tranibor_core" / "publishing.json"
-    assert json.loads(publishing.read_text(encoding="utf-8"))["commit_email"] == cso.PLATFORM_EMAIL
+    assert PUBLISHING.commit_email == cso.PLATFORM_EMAIL
 
 
 def test_the_command_reads_a_range_of_commits(tmp_path: pathlib.Path) -> None:

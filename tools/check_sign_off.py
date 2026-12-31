@@ -18,6 +18,8 @@ The address alone proves nothing: anyone can write it in a commit of their own.
 
 from __future__ import annotations
 
+import json
+import pathlib
 import re
 import shutil
 import subprocess
@@ -25,8 +27,10 @@ import sys
 
 #: The login GitHub gives the App the platform opens its pull requests with.
 PLATFORM_APP = "tranibor-app[bot]"
-#: The address the platform's runner commits under (`commit_email` of the core's `publishing.json`).
-PLATFORM_EMAIL = "tranibor-bot@graal.systems"
+#: The core's definition of who publishes the platform, read as a file: this runs without the packages.
+PUBLISHING = pathlib.Path(__file__).resolve().parents[1] / "packages/core/src/tranibor_core/publishing.json"
+#: The address the platform's runner commits under.
+PLATFORM_EMAIL: str = json.loads(PUBLISHING.read_text(encoding="utf-8"))["commit_email"]
 _SIGNED = re.compile(r"^Signed-off-by: .+ <.+@.+>", re.IGNORECASE | re.MULTILINE)
 
 GIT = shutil.which("git") or "git"
