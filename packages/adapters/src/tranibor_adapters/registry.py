@@ -656,12 +656,12 @@ class AdapterSet:
             refuse_deployment_fields(kind, spec.get("config"))
         # A stored project connector that names what the platform sets is not read for it: the project's
         # runs keep their own tenant (TRANIBOR-9). Organisation connectors do not come through here.
-        connectors = {
-            kind: {**spec, "config": without_project_deployment_fields(kind, spec.get("config"))}
-            if "config" in spec
-            else spec
-            for kind, spec in connectors.items()
-        }
+        if "config" in connectors.get("memory", {}):
+            memory = connectors["memory"]
+            connectors = {
+                **connectors,
+                "memory": {**memory, "config": without_project_deployment_fields("memory", memory["config"])},
+            }
 
         def get(kind: str, default_type: str) -> Any:
             spec = connectors.get(kind, {})

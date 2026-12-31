@@ -44,6 +44,7 @@ async def test_a_stored_tenant_is_not_the_projects_memory_tenant(
     setup: Fixture, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     memory = await _load(setup, {"tenant": "another"}, monkeypatch)
+    # The project's own tenant is applied by the platform where a run's memory is used, not by the row.
     assert memory.tenant is None, "the project's own tenant is set by the platform, not by the row"
 
 

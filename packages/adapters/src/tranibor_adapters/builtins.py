@@ -798,8 +798,10 @@ def _address_and_credential(
     deployment_url = _env(url_env, default_url)
     own_url = str(cfg.get("base_url") or "")
     url = own_url or deployment_url
-    if credential_field in cfg:
-        return url, cfg[credential_field]
+    own_secret = cfg.get(credential_field)
+    if own_secret:
+        return url, own_secret
+    # A plain string comparison: another case or a default port counts as another address (fails closed).
     if own_url.rstrip("/") not in ("", deployment_url.rstrip("/")):
         return url, ""
     return url, _env(credential_env, "")

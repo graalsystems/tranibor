@@ -18,7 +18,7 @@ ORG = "/api/v1/orgs/northwind/connectors"
 
 @pytest.fixture(autouse=True)
 def _a_test_deployment(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The suite's own environment, whatever the process was started with ."""
+    """The suite's own environment, whatever the process was started with."""
     from tranibor_api.config import reset_settings_cache
 
     monkeypatch.setenv("TRANIBOR_ENV", "test")

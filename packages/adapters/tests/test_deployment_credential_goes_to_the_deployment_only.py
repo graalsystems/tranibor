@@ -68,3 +68,20 @@ def test_a_stored_connector_is_built_the_same_way(kind: str, type_name: str, fie
     adapters = AdapterSet.from_connectors({kind: {"type": type_name, "config": {"base_url": OWN_URL}}})
     adapter = adapters.memory if kind == "memory" else adapters.gateway
     assert _credential(adapter, field) == ""
+
+
+@pytest.mark.parametrize(("kind", "type_name", "field", "_env"), CASES)
+def test_a_blank_secret_sets_nothing(kind: str, type_name: str, field: str, _env: str) -> None:
+    for blank in ("", None):
+        own = build(kind, type_name, {"base_url": OWN_URL, field: blank})
+        assert _credential(own, field) == ""
+        deployment = build(kind, type_name, {field: blank})
+        assert _credential(deployment, field).startswith("deployment-")
+
+
+@pytest.mark.parametrize(("kind", "type_name", "field", "_env"), CASES)
+def test_a_secret_with_the_deployments_own_address_is_used(
+    kind: str, type_name: str, field: str, _env: str
+) -> None:
+    adapter = build(kind, type_name, {"base_url": DEPLOYMENT_URL, field: "its-own-secret"})
+    assert _credential(adapter, field) == "its-own-secret"
