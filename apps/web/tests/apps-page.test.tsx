@@ -310,7 +310,7 @@ describe("a partner's page in the shell", () => {
     const sheet = await screen.findByRole("dialog", { name: "Check before it leaves" });
     expect(item).toHaveBeenCalledWith("acme", "field-desk", "w1", { screen: "reminders", block: "to-send" });
     expect(frame.hasAttribute("inert")).toBe(true);
-    expect(sheet.contains(document.activeElement)).toBe(true);
+    await waitFor(() => expect(sheet.contains(document.activeElement)).toBe(true)); // given once it is drawn
     expect(screen.getByTestId("sheet-sent")).toHaveTextContent("Pay U+202E999 EUR");
     expect(screen.getByTestId("sheet-sent").textContent).not.toContain("\u202E");
     expect(sheet).toHaveTextContent("Not what the card says");
