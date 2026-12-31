@@ -122,6 +122,9 @@ _SUMMARY: dict[str, Describe] = {}
 _DETAIL: dict[str, Describe] = {}
 #: gate -> (the parameter it cannot do without, how the validator says it is missing).
 _REQUIRES: dict[str, tuple[str, str]] = {}
+#: The gates that read what the repository's commands measured (the tests, the lint, the type check): a
+#: step held to one always runs them, another runs them only when it changed a file (ADR 0400).
+_CODE_CHECKS: set[str] = set()
 
 #: The gates a plugin serves once its extension is installed, by name: what the core can say of a gate
 #: it does not know, so that a workflow naming one is refused naming the plugin to install (ADR 0181).
@@ -166,6 +169,7 @@ def gate(  # noqa: PLR0913 - the seam's declaration, keyword-only
     summary: str | Describe | None = None,
     detail: Describe | None = None,
     requires: tuple[str, str] | None = None,
+    code_checks: bool = False,
 ) -> Callable[[GateFn], GateFn]:
     """Register a gate; the core's own, or an extension's from its `tranibor.plugins` entry point.
 
@@ -177,7 +181,9 @@ def gate(  # noqa: PLR0913 - the seam's declaration, keyword-only
     `run_scoped`: the gate is judged on what the last run wrote, unless a declaration says `over:
     work_item`. `summary` and `detail`: what a declaration holds, for the process view. `requires`: the
     parameter without which the gate has nothing to check, and how to say it (`("paths", "`paths:` as a
-    parameter of the guarantee")`): the validator refuses a declaration that lacks it."""
+    parameter of the guarantee")`): the validator refuses a declaration that lacks it. `code_checks`: the
+    gate reads what the repository's commands measured (`tests_passed`, `tests_run`, `lint`, `typecheck`),
+    so a step held to it runs them even when it changed no file (ADR 0400)."""
 
     def decorator(fn: GateFn) -> GateFn:
         _REGISTRY[name] = fn
@@ -187,7 +193,7 @@ def gate(  # noqa: PLR0913 - the seam's declaration, keyword-only
         _READS[name] = frozenset(reads)
         if plugin is not None:
             _PLUGIN_OF[name] = plugin
-        for registry, on in ((_WORKSPACE, workspace), (_RUN_SCOPED, run_scoped)):
+        for registry, on in ((_WORKSPACE, workspace), (_RUN_SCOPED, run_scoped), (_CODE_CHECKS, code_checks)):
             if on:
                 registry.add(name)
             else:
@@ -225,6 +231,36 @@ def gate_plugin(name: str) -> str | None:
 def reads_the_workspace(name: str) -> bool:
     """Whether a gate reads what a step wrote to the work item's workspace (a diff)."""
     return name in _WORKSPACE
+
+
+def reads_code_checks(name: str) -> bool:
+    """Whether a gate reads what the repository's commands measured (ADR 0400). A gate nobody registered
+    is taken to read them: what cannot be known costs a run of the commands, never a guarantee its facts."""
+    return name in _CODE_CHECKS or name not in _REGISTRY
+
+
+#: The facts the repository's commands measure (`DodReport.evidence`), as a guarantee's parameters name them.
+CODE_CHECK_FACTS: frozenset[str] = frozenset(
+    {"tests_passed", "tests_run", "tests_failed", "tests_skipped", "tests_not_run", "lint", "typecheck"}
+)
+
+
+def _names_in(value: Any) -> set[str]:
+    """Every string a declaration's parameters hold, keys included."""
+    if isinstance(value, str):
+        return {value}
+    if isinstance(value, Mapping):
+        return {str(key) for key in value} | {name for item in value.values() for name in _names_in(item)}
+    if isinstance(value, list | tuple | set | frozenset):
+        return {name for item in value for name in _names_in(item)}
+    return set()
+
+
+def declaration_reads_code_checks(name: str, params: Mapping[str, Any] | None = None) -> bool:
+    """Whether this declaration of a guarantee reads what the repository's commands measured (ADR 0400):
+    the gate says so (`code_checks`), or its parameters name one of those facts (`evidence_facts` with
+    `must_be_true: [tests_passed]`)."""
+    return reads_code_checks(name) or bool(_names_in(params or {}) & CODE_CHECK_FACTS)
 
 
 def workspace_gates() -> frozenset[str]:
@@ -398,6 +434,7 @@ def forget(plugin: str) -> None:
         _ASYNC_GATES.discard(name)
         _WORKSPACE.discard(name)
         _RUN_SCOPED.discard(name)
+        _CODE_CHECKS.discard(name)
     for name in [name for name, owner in _PROVIDER_PLUGIN.items() if owner == plugin]:
         for providers in (_PROVIDERS, _PROVIDER_PLUGIN, _JUDGED):
             providers.pop(name, None)
@@ -466,7 +503,7 @@ def matches_any(path: str, patterns: list[str]) -> bool:
 # ───────────────────────────── synchronous gates ─────────────────────────────
 
 
-@gate("evidence_present")
+@gate("evidence_present", code_checks=True)
 def _evidence_present(ctx: GateContext, params: dict[str, Any]) -> GateOutcome:
     if ctx.result is None:
         return GateOutcome("evidence_present", False, detail="no stage result")
@@ -1130,6 +1167,7 @@ def unchanged_run(result: StageResult | None) -> bool:
 __all__ = [
     "ALREADY_FIXED_GATE",
     "ALREADY_FIXED_UNPROVEN",
+    "CODE_CHECK_FACTS",
     "INSTANCE_TOOL_SEPARATOR",
     "OVER_WORK_ITEM",
     "PROFILE_TOOL_PREFIX",
@@ -1139,6 +1177,7 @@ __all__ = [
     "ProviderRequest",
     "after_judgment",
     "context_provider",
+    "declaration_reads_code_checks",
     "evaluate",
     "gate",
     "gate_detail_of",
@@ -1154,6 +1193,7 @@ __all__ = [
     "profile_tool_names",
     "profile_tool_problems",
     "profile_tools_of",
+    "reads_code_checks",
     "reads_the_workspace",
     "scan_secrets",
     "unchanged_run",
