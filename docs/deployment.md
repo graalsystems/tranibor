@@ -3372,6 +3372,43 @@ a node drain waits for them. A pod killed without being told (out of memory, a l
 discussions locked until the turn's lease ends, 30 minutes at most. A server started with `uvicorn` instead of
 `python -m tranibor_api.serve` closes its listeners before it waits.
 
+### Replacing the egress proxy's and the embedded gateway's pods ([ADR 0402](adr/0402-a-replaced-egress-proxy-or-gateway-pod-lets-its-calls-in-progress-finish.md))
+
+The egress proxy (`global.egress`) carries every agent's calls to the outside, and the embedded LiteLLM
+(`global.gateway.embedded`) carries every model answer. Before ADR 0402 a replaced pod of either cut the calls in
+progress: the proxy closed every tunnel on the signal, the gateway was killed 30 seconds after it, and the
+step that held the call failed or began again.
+
+A proxy pod that is told to stop waits `preStopSeconds` (5), then answers every new connection 503 with
+`Retry-After: 1` (and `/readyz` answers 503; `/healthz` stays 200), lets the open tunnels end for
+`drainSeconds` (300), then closes those left, so the client sees the end rather than a silence, logs how many
+it closed (`egress drained`, with `closed`, `finished` and `refused`) and posts its journal. The gateway pod
+waits `preStopSeconds` and then keeps its open streams until it ends or the grace period does: LiteLLM has
+no drain setting the chart can pass, so for it the grace period is the bound.
+
+| Setting | Default |
+|:--|:--|
+| `global.egress.shutdown.preStopSeconds` / `drainSeconds` / `terminationGracePeriodSeconds` | 5 / 300 / 360 |
+| `tranibor-litellm.shutdown.preStopSeconds` / `drainSeconds` / `terminationGracePeriodSeconds` | 5 / 300 / 360 |
+
+The render fails when a grace period is below `preStopSeconds + drainSeconds + 45`. `drainSeconds: 0` gives
+the old behaviour for the proxy. A call that lasts longer than `drainSeconds` is still cut: raise both numbers
+for a deployment whose model answers or downloads run longer.
+
+What it costs:
+
+- A rolling update does not wait for the old pod, but the old pod keeps its `resources.requests` and `limits`
+  until it is gone: a namespace quota needs room for two proxy pods and two gateway pods for up to six minutes.
+  A node drain waits for the pod, up to the grace period.
+- Upgrading from an older chart restarts the API's pods once more than before: their `checksum/config`
+  annotation changes, even with the egress off.
+- The proxy checks a run's rights when a tunnel is opened, not again while it is open: a run whose rights are
+  withdrawn keeps a tunnel already open until it ends or the bound closes it.
+- A proxy image older than this chart ignores `/readyz` and answers 200: the pod is then taken out of the
+  Service by the signal only, and the old image closes its tunnels on it. A new image under an older chart
+  keeps `/healthz` and drains with its default bound of 0 (the environment variable is
+  `TRANIBOR_EGRESS_DRAIN_SECONDS`; the chart always passes it). The compose bundles pass none and keep 0.
+
 ## The files of a discussion
 
 A file given to a discussion is at most `TRANIBOR_DISCUSSION_FILE_MAX_MIB` (25 by default, 50 at most), 20 per

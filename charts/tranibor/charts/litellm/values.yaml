@@ -91,6 +91,17 @@ guardrail:
 # ADR 0018: each call made with a run's key is a span of its trace; inert without an OTLP endpoint.
 spans:
   enabled: true
+# What the pod does when it is told to stop (ADR 0402). `preStopSeconds` passes before the signal, so the
+# Service stops sending first. LiteLLM has no drain setting the chart can pass: it waits for its open streams
+# and the kubelet kills it when the grace period ends, so the grace period IS the bound. `drainSeconds` is the
+# longest model answer you declare the pod must be allowed to finish; the render fails unless the grace period
+# is at least preStopSeconds + drainSeconds + 45. A rolling update does not wait for the old pod, which keeps
+# its requests and limits (`resources`) until it is gone: a namespace quota needs room for it. A node drain
+# does wait, up to the grace period.
+shutdown:
+  preStopSeconds: 5
+  drainSeconds: 300
+  terminationGracePeriodSeconds: 360
 # The Kyverno `non-root` rule is strict: the pod context is required. The image runs as uid 1000. An
 # operator whose namespace admits it may relax these fields (`runAsNonRoot: false`, `runAsUser: 0`).
 podSecurityContext:
