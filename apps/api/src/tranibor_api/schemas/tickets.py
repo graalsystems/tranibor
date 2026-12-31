@@ -218,7 +218,7 @@ class ResponsibleDto(Dto):
     state: Literal["offered", "accepted"]
     since: datetime
     #: The door or the gesture that named them (`RESPONSIBLE_SOURCES` of the model).
-    source: Literal["door", "claim", "handover", "assign", "tracker", "trigger", "launch", "event"]
+    source: Literal["door", "claim", "handover", "assign", "tracker", "trigger", "launch", "event", "default"]
     #: False when the holder no longer meets ADR 0247 §3's conditions. Left out of the answer until it is
     #: read (an addition to the contract, ADR 0168): no route reads it yet (S89-76, S89-80).
     can_hold: bool | None = Field(default=None, exclude_if=absent)

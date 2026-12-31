@@ -36,6 +36,9 @@
   ([ADR 0248](0248-a-responsible-person-s-step-runs-at-their-runner.md)), which is the only record
   that lets the responsible person change a run
 
+> **Amended by [ADR 0403](0403-an-open-work-item-always-has-a-responsible-person.md)** (2026-12-31): §4, §6, §7, §8 and §11. Where nobody would hold an open work item of a
+> shared project, the project's rule now offers it to its tech lead or to a maintainer.
+
 ## Context
 
 The product owner's third situation (2026-11-26) is "an organisation, an association or a team with projects,

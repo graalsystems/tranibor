@@ -62,7 +62,7 @@ export default function BoardPage({
   const queryClient = useQueryClient();
   const pathname = usePathname();
   const search = useSearchParams();
-  // Whose work items (ADR 0247 §11): all of them, the caller's own, or the ones nobody holds. The API filters:
+  // Whose work items (ADR 0247 §11): all of them, the caller's own, or the ones free to take. The API filters:
   // the board never answers "Mine" from the rows it happens to have read.
   const holder = holderOf(search.get("holder"));
   const items = useQuery({

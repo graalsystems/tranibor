@@ -24,7 +24,7 @@ from .decide import clean, explain
 _DONE = {
     "claim": "taken in charge: you are the responsible person",
     "accept": "accepted: you are the responsible person",
-    "release": "released: nobody holds it now",
+    "release": "released: the project's tech lead is offered it",
 }
 
 
@@ -78,7 +78,7 @@ def _gesture(gesture: str, item_id: str, body: dict[str, Any] | None = None) -> 
 
 
 def claim(item_id: str) -> None:
-    """Take charge of a work item nobody holds."""
+    """Take charge of a work item nobody took yet."""
     _gesture("claim", item_id)
 
 

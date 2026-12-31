@@ -197,6 +197,20 @@ instance. The provider then decides: at each sign-in its role replaces the one c
 and somebody removed there becomes a member again. The page shows that role under the one in force. Change the
 group at the provider instead.
 
+## Who answers for a work item
+
+An open work item always has a responsible person. When nobody is named, the project offers it to someone, who
+accepts it or not. Choose who in the project's settings, under **People**, in **Who answers for a work item**:
+
+| Setting | What it does |
+|:--|:--|
+| **Tech lead** | The project owner or the administrator who answers in the end. Left on automatic, it is the longest-standing project owner, and the next one the day they leave |
+| **When nobody is named, offer it to** | The tech lead, or the maintainers in turn: the project owners and the approvers, whoever holds the fewest open work items first |
+| **Hours to accept** | 24 by default. After that, the work item is offered to the tech lead |
+
+Being offered a work item gives you nothing to run and lends nothing of yours until you accept it. Anyone who may
+hold it can still take charge of it. The tech lead cannot refuse: they assign it to someone, or hand it over.
+
 ## Linked accounts
 
 A linked account tells Tranibor which account on a code forge belongs to a person. It does two things, once it

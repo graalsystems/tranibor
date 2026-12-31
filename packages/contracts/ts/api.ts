@@ -9166,8 +9166,8 @@ export type Responsible = {
   state: "offered" | "accepted";
   /** Since when they hold it in that state. */
   since: string;
-  /** The door or the gesture that named them: `door` at birth through the console, REST, MCP or a personal space; `launch` and `event` for a confirmed launch or event proposal; `trigger` for an HTTP trigger's pointer; `tracker` for a forge assignee with a proven link; `claim`, `handover` and `assign` for the gestures. */
-  source: "door" | "claim" | "handover" | "assign" | "tracker" | "trigger" | "launch" | "event";
+  /** The door or the gesture that named them: `door` at birth through the console, REST, MCP or a personal space; `launch` and `event` for a confirmed launch or event proposal; `trigger` for an HTTP trigger's pointer; `tracker` for a forge assignee with a proven link; `claim`, `handover` and `assign` for the gestures; `default` for the project's own rule when nobody was named (ADR 0403): while it is not accepted, anyone who may hold the item can still take charge of it. */
+  source: "door" | "claim" | "handover" | "assign" | "tracker" | "trigger" | "launch" | "event" | "default";
   /** False when the holder no longer meets the conditions of ADR 0247 §3 (a person who is a member, holds `item:control` in the project and reads the item; in a personal space, its owner): they count as nobody until the item is released or reassigned, and the item page says "held by <person>, who can no longer hold it". Absent where it is not read. */
   can_hold?: boolean;
 };
@@ -9188,14 +9188,14 @@ export type WorkItemResponsibilityChange = {
   work_item_id: string;
   /** The holder before the change; null when nobody held it. */
   from: ResponsibilityPerson | null;
-  /** The holder after the change; null when nobody holds it (a refusal, a release). */
+  /** The holder after the change; null when nobody holds it. In a shared project a refusal and a release give the item to the project's tech lead (ADR 0403). */
   to: ResponsibilityPerson | null;
   /** The state the change gave; null exactly when nobody holds the item after it. `accepted` is always the holder's own gesture, from their own session (§2). */
   state: "offered" | "accepted" | null;
-  /** A gesture of §4, or `birth` when a door named the holder as the work item was created (§7, §8). */
-  gesture: "birth" | "claim" | "handover" | "assign" | "accept" | "refuse" | "release";
+  /** A gesture of §4, or `birth` when a door named the holder as the work item was created (§7, §8); `default` when the project's rule gave an open item nobody held, `expire` when an offer was not accepted in time and went to the tech lead (ADR 0403). */
+  gesture: "birth" | "claim" | "handover" | "assign" | "accept" | "refuse" | "release" | "default" | "expire";
   /** The source the change gave the holder (`Responsible.source`); null when nobody holds the item after it. */
-  source: "door" | "claim" | "handover" | "assign" | "tracker" | "trigger" | "launch" | "event" | null;
+  source: "door" | "claim" | "handover" | "assign" | "tracker" | "trigger" | "launch" | "event" | "default" | null;
   /** Why, in the words of whoever made the change; never in the event. */
   reason: string | null;
   /** Who made the change; null for the system (a door, a tracker, a membership change). */
@@ -9258,7 +9258,7 @@ export type ReceivedEvent = {
   source: string;
   event_type: string;
   delivery_id?: string | null;
-  /** `reopened`: an ended work item's ticket came back (reopened, its start label applied again, a trigger delivery for its key) and this event started its new pass (C1). `responsible_not_applied`: the tracker changed the work item's assignee after someone accepted it, or while an offer from elsewhere held it; the change is journaled, not applied, beside the event's own row (ADR 0247 §8). `responsible_not_offered`: a trigger opened the work item and its `responsible` address names nobody who may hold it, so nobody does (ADR 0247 §7). */
+  /** `reopened`: an ended work item's ticket came back (reopened, its start label applied again, a trigger delivery for its key) and this event started its new pass (C1). `responsible_not_applied`: the tracker changed the work item's assignee after someone accepted it, or while an offer from elsewhere held it; the change is journaled, not applied, beside the event's own row (ADR 0247 §8). `responsible_not_offered`: a trigger opened the work item and its `responsible` address names nobody who may hold it, so the project's rule names its holder (ADR 0247 §7, ADR 0403). */
   outcome: "created_work_item" | "started" | "signalled" | "boarded" | "labels_updated" | "ignored_no_item_key" | "ignored_not_agent_ready" | "already_open" | "refused" | "ignored" | "reopened" | "responsible_not_applied" | "responsible_not_offered" | "missed";
   work_item_key?: string | null;
   work_item_id?: string | null;
@@ -9300,7 +9300,7 @@ export type TriggerToken = {
 export type TriggerAck = {
   accepted: boolean;
   duplicate?: boolean;
-  /** `responsible_not_offered`: the work item was opened, and the trigger's `responsible` address names nobody who may hold it, so nobody does (ADR 0247 §7). */
+  /** `responsible_not_offered`: the work item was opened, and the trigger's `responsible` address names nobody who may hold it, so the project's rule names its holder (ADR 0247 §7, ADR 0403). */
   outcome?: "created_work_item" | "already_open" | "ignored" | "reopened" | "responsible_not_offered" | null;
   work_item_id?: string | null;
   work_item_key?: string | null;
