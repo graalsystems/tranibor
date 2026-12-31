@@ -29,7 +29,8 @@ from ..config import get_settings
 from .answer_recap import answer_of, with_the_answer
 from .base import db, followed_on_its_queue, load_work_item, project_bundle, without_secrets
 from .injection_guard import guard_sources
-from .run_key import key_ttl_seconds, mint_key, revoke
+from .placement import on_a_lent_subscription
+from .run_key import key_ttl_seconds, mint_key, model_closed, revoke
 
 
 def _ref(run: Run, namespace: str) -> ExecRef:
@@ -84,13 +85,42 @@ async def release_suspended_run(payload: dict[str, Any]) -> dict[str, Any]:
         return {"released": True}
 
 
+async def _model_refused(session: Any, bundle: Any, run: Run, work_item: str) -> bool:
+    """Whether the run's model closed while its sandbox slept: disabled, its grant removed (ADR 0384), or
+    refused by the data policy (ADR 0351). The sandbox is then destroyed and the stage replays: preparing or
+    starting it meets the same refusal, and the work item waits for a person with the reason. A model the
+    project has moved to since is what the replayed stage runs with. A lent subscription has no key of ours
+    and its model is not the catalogue's to judge, here as at `start_run`."""
+    model = (run.stage_input or {}).get("model") or {}
+    if not model.get("litellm_model") or on_a_lent_subscription(run):
+        return False
+    refused = await model_closed(
+        session,
+        bundle,
+        run,
+        model_name=model["litellm_model"],
+        provider_model=model.get("provider_model"),
+        work_item=work_item,
+        role=run.stage_role,
+    )
+    if refused is None:
+        return False
+    activity.logger.warning("suspended run %s not resumed: %s", run.id, refused)
+    try:
+        await bundle.adapters.executor.cancel(_ref(run, _namespace(bundle.slug)))
+    except Exception as exc:  # its bound destroys it anyway: never a reason to resume it
+        activity.logger.warning("suspended sandbox not released: %s", exc)
+    return True
+
+
 @activity.defn(name="resume_run")
 async def resume_run(payload: dict[str, Any]) -> dict[str, Any]:
     """Resumes the suspended run with the answer; `resumed: False` → replay the stage.
 
     The run is reopened: its result is cleared (the runner reads its input again), the answer is
     put at the head of its prompt, a fresh run token and a fresh gateway key replace the ones
-    that expired or were revoked during the wait. Its spend so far stays on the run; the next
+    that expired or were revoked during the wait. The wait may last days, so the model is judged again first,
+    as before a run's first key (`_model_refused`). Its spend so far stays on the run; the next
     `collect_spend` adds the continuation to it instead of counting a second run.
     """
     answer_id = str(payload.get("answer_id") or "")
@@ -107,6 +137,8 @@ async def resume_run(payload: dict[str, Any]) -> dict[str, Any]:
         if not _can_suspend(executor):
             return {"resumed": False}
         item = await load_work_item(session, run.work_item_id)
+        if await _model_refused(session, bundle, run, item.tracker_key):
+            return {"resumed": False}
         # The answer is third-party text like any other the agent reads (ADR 0223): the guard looks
         # at it BEFORE anything is resumed, as it did when the stage started (`block` stops here).
         if answer_of(item.documents or {}):

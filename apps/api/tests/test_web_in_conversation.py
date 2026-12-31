@@ -226,6 +226,33 @@ async def test_a_query_that_holds_a_secret_is_refused_and_the_model_reads_why(
     assert "AKIAIOSFODNN7EXAMPLE" not in json.dumps(await _lines(conversation))
 
 
+async def test_a_discussion_s_query_that_holds_a_secret_is_not_booked(
+    client: AsyncClient, admin: str, project: dict[str, Any], upstream: Upstream, backend: Any
+) -> None:
+    """Finding #4020 (ADR 0386 §5): the question left for no engine, so no engine has a line for it, in a
+    discussion as in a run. The engine's `requests_per_minute` is counted on those lines."""
+    from tranibor_api.db.models import CostLedger
+    from tranibor_api.db.session import session_scope
+
+    conversation = await _conversation(client, admin)
+    upstream.model.call("web_search", {"query": SECRET_QUERY}).say("I could not search that.")
+    await _turn(client, conversation)
+    assert "FAILED (status 422)" in _tool_results(upstream)[-1] and backend.calls == [], "nothing was sent"
+    record = await _record(conversation)
+    async with session_scope(orgs="*") as session:
+        searches = (
+            await session.execute(select(CostLedger.provider).where(CostLedger.model == "web_search"))
+        ).scalars()
+        assert list(searches) == [], "no engine was asked: no line, in any project"
+    assert record.tool_calls == 0, "not a call on the conversation's running total"
+    seen = await _lines(conversation)
+    assert seen["reads"] == [], "nothing was read: no line in the reads journal"
+    (event,) = [p for _, p in seen["events"]]
+    assert (event["tool"], event["provider"], event["status_code"]) == ("web_search", "search:brave", 422), (
+        "the refusal is still in the events"
+    )
+
+
 async def test_a_search_is_one_ledger_line_with_the_session_and_a_fingerprint_never_the_query(
     client: AsyncClient, admin: str, project: dict[str, Any], upstream: Upstream, backend: Any
 ) -> None:

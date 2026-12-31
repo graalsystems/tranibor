@@ -107,21 +107,34 @@ def readable(principal: Principal, head: ArtifactHead, shared: Shared | None = N
     reads."""
     if owns(principal, head):
         return Access.OWNER
-    if shared is None or head.published_version is None or shared.published is None:
-        return None
-    if shared.published.head_id != head.id or shared.published.version != head.published_version:
-        return None
-    if not artifact_policy.may_share(shared.sharing, shared.published):
-        return None
-    if not shared.owner_stands:
-        return None
-    if head.source_work_item_id is not None and not _as_the_work_item_is_now(shared):
+    if shared is None or not read_by_its_readers(head, shared):
         return None
     held = subjects(principal, shared.org, head.org_id)
     named = any(
         grant.head_id == head.id and (grant.subject_type, grant.subject) in held for grant in shared.grants
     )
     return Access.READER if named else None
+
+
+def read_by_its_readers(head: ArtifactHead, shared: Shared) -> bool:
+    """Whether `head` is read by the people its grants name at all: everything `readable` asks of a reader
+    that does not depend on who they are. It has a published version, which `shared` holds; the
+    organisation's setting lets that version be shared; its owner stands; and a copy of a work item's output
+    says what its work item says now.
+
+    `readable` asks it for each caller, so the two cannot disagree. A caller that would ask `readable` of
+    many people about one head (the hand-over of what a leaver shared, `person_artifacts`) asks it once
+    first: when it says no, `readable` answers a reader to nobody (#4018). It says nothing of the owner, who
+    reads their own whatever it answers, and yes names no reader: `readable` still decides for each."""
+    if head.published_version is None or shared.published is None:
+        return False
+    if shared.published.head_id != head.id or shared.published.version != head.published_version:
+        return False
+    if not artifact_policy.may_share(shared.sharing, shared.published):
+        return False
+    if not shared.owner_stands:
+        return False
+    return head.source_work_item_id is None or _as_the_work_item_is_now(shared)
 
 
 def _as_the_work_item_is_now(shared: Shared) -> bool:

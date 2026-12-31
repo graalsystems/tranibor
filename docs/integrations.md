@@ -679,6 +679,10 @@ A server may word the card itself (S63-186): beside its fields, its preview answ
 language to text, `en` needed. At most 40 lines, 20 groups and 500 items in all; a title takes 200 characters, a
 label 100, an item 500, a value or a group's title 10,000. Past that, or with another key, the card is not shown and
 the fields are, as without it: the person never confirms a card that was cut.
+A card may show a difference (S63-187): a line takes `"before"`, the value it replaces; `"effect"` is `create`, `change`
+or `delete`; and `"table": {"columns": ["Company", "State"], "rows": [["Northwind", {"value": "Archived", "before":
+"Client"}]]}` gives several records a row each. At most 12 columns, 200 rows and 500 characters a cell, and every row has
+a cell for every column. A core older than S63-187 does not know these keys and shows the fields.
 
 `lists_per_person` (optional, a direct `mcp` connector; S63-130, [ADR 0285](adr/0285-ask-offers-what-the-server-lists-for-the-person.md)):
 `true` when the server's `tools/list` differs by person, because it hides the tools a person may not use

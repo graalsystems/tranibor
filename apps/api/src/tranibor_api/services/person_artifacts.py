@@ -149,6 +149,7 @@ from .human_groups import groups_for_org
 from .org_groups import groups_carried_in
 from .output_publications import ByWorkflow
 from .row_transfer import Tally, transfer
+from .spaces import owner_of
 
 if TYPE_CHECKING:  # `deps` imports the services
     from ..deps import Page
@@ -3077,7 +3078,6 @@ class _Member:
     """A person of the organisation who may be asked to hold an artifact."""
 
     user_id: str
-    email: str
     role: str
     #: The identity provider's groups, as sent (`User.groups`).
     claimed: tuple[str, ...] = ()
@@ -3087,7 +3087,7 @@ async def _members_but(session: AsyncSession, org_id: str, leaving: str) -> list
     """The people who hold a role on the organisation itself, the oldest first: neither `leaving` nor a
     machine account. A role on a project alone does not open one's own artifacts (`_still_a_member`)."""
     rows = await session.execute(
-        select(User.id, User.email, Membership.role, User.groups)
+        select(User.id, Membership.role, User.groups)
         .join(Membership, Membership.user_id == User.id)
         .where(
             Membership.org_id == org_id,
@@ -3098,8 +3098,8 @@ async def _members_but(session: AsyncSession, org_id: str, leaving: str) -> list
         .order_by(Membership.created_at, Membership.id)
     )
     return [
-        _Member(user_id, email, role, tuple(str(group) for group in groups or ()))
-        for user_id, email, role, groups in rows.tuples()
+        _Member(user_id, role, tuple(str(group) for group in groups or ()))
+        for user_id, role, groups in rows.tuples()
     ]
 
 
@@ -3173,17 +3173,50 @@ async def _in_order(
     return [member for _, member in sorted(reached, key=lambda one: one[0])]  # stable: the oldest first
 
 
-async def _project_of(session: AsyncSession, head: ArtifactHead) -> str | None:
-    """The slug of the project of the discussion that wrote the artifact; `None` once that discussion is
-    gone, and for what a task writes."""
-    return (
+@dataclass(frozen=True, slots=True)
+class _WrittenIn:
+    """The project of the discussion that wrote an artifact."""
+
+    slug: str
+    #: Kept to its members (ADR 0372).
+    confidential: bool
+    #: The owner of a space, whose role on it no membership row gives (ADR 0348 §4); `None` for a team's.
+    owner: str | None
+
+
+async def _project_of(session: AsyncSession, head: ArtifactHead) -> _WrittenIn | None:
+    """The project of the discussion that wrote the artifact; `None` once that discussion is gone, and for
+    what a task writes."""
+    found = (
         await session.execute(
-            select(Project.slug)
+            select(Project)
             .join(AgentSessionRecord, AgentSessionRecord.project_id == Project.id)
             .where(AgentSessionRecord.id == head.origin, Project.org_id == head.org_id)
             .execution_options(**ALL_PROJECTS)
         )
     ).scalar_one_or_none()
+    if found is None:
+        return None
+    return _WrittenIn(found.slug, bool(found.confidential), owner_of(found))
+
+
+async def _kept_to(session: AsyncSession, org_id: str, project: _WrittenIn | None) -> set[str] | None:
+    """Those who hold a role on the confidential project an artifact was written in, as
+    `Principal.role_for` gives one there: a membership of the project, or the space being theirs. `None`
+    when the project is not confidential, or there is none: anyone may hold it then.
+
+    One query for an artifact, in place of the rights of every member a grant reaches (#4018). It only
+    leaves out people `_holder_of` would refuse once their rights were resolved, and it decides nothing:
+    whoever is in it is still asked."""
+    if project is None or not project.confidential:
+        return None
+    rows = await session.execute(
+        select(Membership.user_id)
+        .join(Project, Project.id == Membership.project_id)
+        .where(Membership.org_id == org_id, Project.slug == project.slug)
+        .execution_options(**ALL_PROJECTS)
+    )
+    return set(rows.scalars()) | ({project.owner} if project.owner else set())
 
 
 async def _stays_a_member(session: AsyncSession, org_id: str, user_id: str) -> bool:
@@ -3212,9 +3245,22 @@ async def _holder_of(
     function every door asks (`artifact_access.readable`), so the organisation's sharing setting, groups and
     confidential projects count as they do for a read. Never someone who does not read it already. For an
     artifact written in a confidential project, only a member of that project (ADR 0372). Someone who
-    already holds an artifact of this name from this discussion cannot hold a second."""
-    from ..knowledge.on_behalf import principal_in_org  # it reaches the knowledge bases, which reach this
+    already holds an artifact of this name from this discussion cannot hold a second.
 
+    What that function answers whoever asks is asked once, before anyone's rights are resolved
+    (`artifact_access.read_by_its_readers`): an artifact the organisation lets nobody read has no holder,
+    however many members its grants reach (#4018)."""
+    from ..knowledge.on_behalf import principal_of_member  # it reaches the knowledge bases, which reach this
+
+    shared = Shared(
+        org=organisation.slug,
+        sharing=artifact_sharing_of(organisation.settings),
+        grants=grants,
+        published=published,
+        owner_stands=True,  # it is being handed over because they no longer are
+    )
+    if not artifact_access.read_by_its_readers(head, shared):
+        return None
     taken = set(
         (
             await session.execute(
@@ -3225,25 +3271,20 @@ async def _holder_of(
         ).scalars()
     )
     project = await _project_of(session, head)
-    shared = Shared(
-        org=organisation.slug,
-        sharing=artifact_sharing_of(organisation.settings),
-        grants=grants,
-        published=published,
-        owner_stands=True,  # it is being handed over because they no longer are
-    )
+    slug = project.slug if project is not None else None
+    kept_to = await _kept_to(session, head.org_id, project)
     for member in await _in_order(session, organisation, grants, members, groups):
-        if member.user_id in taken:
+        if member.user_id in taken or (kept_to is not None and member.user_id not in kept_to):
             continue
         if member.user_id not in principals:
-            principals[member.user_id] = await principal_in_org(session, head.org_id, member.email)
+            principals[member.user_id] = await principal_of_member(session, head.org_id, member.user_id)
         principal = principals[member.user_id]
         if principal is None or principal.user_id != member.user_id:
             continue
         if artifact_access.readable(principal, head, shared) is not Access.READER:
             continue
-        key = f"{organisation.slug}/{project}"
-        if key in principal.confidential and principal.role_for(organisation.slug, project) is None:
+        key = f"{organisation.slug}/{slug}"
+        if key in principal.confidential and principal.role_for(organisation.slug, slug) is None:
             continue
         if await _stays_a_member(session, head.org_id, member.user_id):
             return member.user_id

@@ -726,8 +726,82 @@ async def test_the_web_a_discussion_is_not_offered_is_named_by_the_readiness(
     assert (warning["kind"], warning["fix_by"]) == ("web_not_offered", "org_admin")
     assert reason in warning["message"], warning["message"]
     assert warning["message"].startswith("the assistant searches the web, but"), warning["message"]
+    assert "space policy" not in warning["message"], "the ceiling decides here, not the space policy"
     _plain(warning["message"])
     assert "web_search" not in await _ask_turn(app, upstream), "the readiness and the turn agree"
+
+
+async def _staan_first(client: AsyncClient) -> None:
+    """A second engine, asked first, that does not say whether it reuses queries."""
+    made = await client.post(
+        f"{ORG}/connectors",
+        json={
+            "name": "search-staan",
+            "kind": "web_search",
+            "type": "staan",
+            "config": {"market": "en-us", "priority": 1},
+            "secret_refs": {"api_key": "env:CONNECTOR_TEST_SEARCH_KEY"},
+        },
+    )
+    assert made.status_code == 201, made.text
+
+
+@pytest.mark.parametrize("ceiling_accepts_reuse", [True, False], ids=["ceiling-accepts", "ceiling-refuses"])
+async def test_the_engine_a_discussion_never_asks_is_named_though_another_one_answers(
+    client: AsyncClient,
+    org: str,
+    app: Any,
+    plugins: Path,
+    upstream: Upstream,
+    search: Any,
+    ceiling_accepts_reuse: bool,
+) -> None:
+    """#4028: the administrator ranked first an engine no discussion asks, and the readiness said nothing
+    because another engine served the space."""
+    await _house(client)
+    await _search_connector(client, ZERO)
+    await _staan_first(client)
+    bound = {"mode": "allow", "allow_query_reuse": ceiling_accepts_reuse}
+    assert (await client.put(CEILING_URL, json={"ceiling": {"web_search": bound}})).status_code == 200
+
+    readiness = await _readiness(client, "ask")
+    assert (readiness["status"], readiness["items"]) == ("ready", []), "a warning, never a blocker"
+    (warning,) = readiness["warnings"]
+    assert (warning["kind"], warning["fix_by"]) == ("web_engine_not_used", "org_admin")
+    message = warning["message"]
+    assert "search through `web-search`" in message, message
+    assert "`search-staan`: the backend does not say whether it reuses queries" in message, message
+    # Which setting decides it is said only when that setting alone keeps the engine out.
+    assert ("space policy" in message) is ceiling_accepts_reuse, message
+    _plain(message)
+    assert "web_search" in await _ask_turn(app, upstream), "the web is still offered, through the other"
+
+    # The readiness judges a space as a search does: once the organisation accepts reuse in its spaces, the
+    # engine is asked where the ceiling accepts it too, and the warning goes there only.
+    put = await client.put(f"{ORG}/space-policy", json={"search_query_reuse_allowed": True})
+    assert put.status_code == 200, put.text
+    kinds = [w["kind"] for w in (await _readiness(client, "ask"))["warnings"]]
+    assert kinds == ([] if ceiling_accepts_reuse else ["web_engine_not_used"]), kinds
+
+
+async def test_the_web_is_offered_once_the_space_policy_accepts_the_only_engine(
+    client: AsyncClient, org: str, app: Any, plugins: Path, upstream: Upstream, search: Any
+) -> None:
+    """The only engine does not say whether it reuses queries: the readiness and the turn change together
+    when the organisation accepts it in its spaces, under a ceiling that accepts it."""
+    await _house(client)
+    await _search_connector(client, None)
+    bound = {"mode": "allow", "allow_query_reuse": True}
+    assert (await client.put(CEILING_URL, json={"ceiling": {"web_search": bound}})).status_code == 200
+    (warning,) = (await _readiness(client, "ask"))["warnings"]
+    assert warning["kind"] == "web_not_offered"
+    assert "decides it for `web-search` under Administration, Spaces" in warning["message"], warning
+    assert "web_search" not in await _ask_turn(app, upstream)
+
+    put = await client.put(f"{ORG}/space-policy", json={"search_query_reuse_allowed": True})
+    assert put.status_code == 200, put.text
+    assert (await _readiness(client, "ask"))["warnings"] == []
+    assert "web_search" in await _ask_turn(app, upstream), "the readiness and the turn agree"
 
 
 def test_the_shipped_ask_declares_the_persons_reach() -> None:

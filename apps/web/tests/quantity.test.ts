@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { describe, expect, it } from "vitest";
-import { bytes, cpuCores, formatBytes, formatCores, formatQuota, quotaKind, quotaNumber } from "@/lib/quantity";
+import { bytes, cpuCores, formatBytes, formatCores, formatQuota, formatQuotaUse, quotaKind, quotaNumber } from "@/lib/quantity";
 
 describe("Kubernetes quantities said as a person reads them", () => {
   it("reads CPU in cores, whatever the suffix", () => {
@@ -44,5 +44,10 @@ describe("Kubernetes quantities said as a person reads them", () => {
     expect(quotaNumber("persistentvolumeclaims", "6")).toBe(6);
     expect(formatQuota("requests.memory", quotaNumber("requests.memory", "12352Mi"))).toBe("12 Gi");
     expect(formatQuota("persistentvolumeclaims", 6)).toBe("6");
+  });
+
+  it("says the unit of cores once, and both units of bytes", () => {
+    expect(formatQuotaUse("requests.cpu", 7.7, 40)).toEqual({ used: "7.7", hard: "40 cores" });
+    expect(formatQuotaUse("requests.memory", 512 * 2 ** 20, 56 * 2 ** 30)).toEqual({ used: "512 Mi", hard: "56 Gi" });
   });
 });

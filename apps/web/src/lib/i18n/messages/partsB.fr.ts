@@ -1102,7 +1102,9 @@ export const partsB: Record<keyof typeof english, string> = {
   "partsB.dataClasses.report.filter.classAll": "Toutes les classes", // lang: fr-ok
   "partsB.dataClasses.report.empty": "Rien à signaler : aucun projet n'utilise encore de modèle", // lang: fr-ok
   "partsB.dataClasses.report.search": "Chercher dans le rapport", // lang: fr-ok
-  "partsB.connectorProfiles.label": "Implémente", // lang: fr-ok
+  "partsB.connectorProfiles.label": "Profils", // lang: fr-ok
+  "partsB.connectorProfiles.noneDeclared": "Aucun profil déclaré", // lang: fr-ok
+  "partsB.connectorProfiles.offer": "Déclarer un profil ({count} disponibles)", // lang: fr-ok
   "partsB.connectorProfiles.none": "Aucun plugin installé ne déclare de profil", // lang: fr-ok
   "partsB.connectorProfiles.kept": "Implémenté", // lang: fr-ok
   "partsB.connectorProfiles.broken": "N'est plus implémenté", // lang: fr-ok

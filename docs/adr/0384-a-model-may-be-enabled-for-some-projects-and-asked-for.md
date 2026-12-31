@@ -93,3 +93,8 @@ Limits, stated:
   only the enabled entries, which refuses rather than admits.
 - Limits, stated: no spending cap per grant (the project's budget and the entry's `max_usd_per_minute` remain the
   bounds), no grant to a person, no expiry date on a grant, no "recommended" mark.
+- Limit, stated: removing a grant does not stop a run that already has its key. `mint_run_key` reads the grants
+  before a run's first key; the key of a run still in the queue (`renew_queued_run_key`) is minted without reading
+  them again, as when an entry is disabled. The run keeps its model to its end; stopping it is what cuts the model
+  off at once. A run resumed after a person's answer is judged again (`resume_run`: the wait may last days): refused,
+  its sandbox is destroyed, the stage replays, and that refusal sends the work item to a person.

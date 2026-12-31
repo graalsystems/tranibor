@@ -934,6 +934,25 @@ persistence values>)`. */ -}}
 {{- (.persistence | default dict).existingClaim | default (printf "%s-ecphoria" .root.Release.Name) -}}
 {{- end -}}
 
+{{- /* The labels Ecphoria's Deployment selects its pods by: `selectorLabels` when the operator adopts a
+Deployment that runs (#2150), the chart's own otherwise. One definition for the Deployment, its Service
+and the pods that must run beside it. Called with `(dict "root" <a context with .Release> "override"
+<the tranibor-ecphoria selectorLabels>)`. */ -}}
+{{- define "tranibor.memoryPodName" -}}choregos-ecphoria{{- end -}}
+{{- define "tranibor.memorySelector" -}}
+{{- include "tranibor.selectorLabels" (dict "override" .override "default" (dict "app.kubernetes.io/name" (include "tranibor.memoryPodName" .root) "app.kubernetes.io/instance" .root.Release.Name)) -}}
+{{- end -}}
+
+{{- /* The node Ecphoria runs on, required: its volume is ReadWriteOnce, and a pod placed elsewhere
+would wait for it. For the umbrella's backup and restore. */ -}}
+{{- define "tranibor.besideTheMemory" -}}
+podAffinity:
+  requiredDuringSchedulingIgnoredDuringExecution:
+    - topologyKey: kubernetes.io/hostname
+      labelSelector:
+        matchLabels: {{- include "tranibor.memorySelector" (dict "root" . "override" (index .Values "ecphoria" | default dict).selectorLabels) | nindent 10 }}
+{{- end -}}
+
 {{- define "tranibor.gatewayUrl" -}}
 {{- if .Values.global.gateway.embedded -}}
 http://{{ include "tranibor.gatewayServiceName" . }}:4000
@@ -1201,7 +1220,7 @@ its own namespace on a cluster, or, embedded (ADR 0184), as the chart's pods in 
 - { name: database, port: 5432, namespace: choregos-data, pod: choregos-postgresql, embedded: {{ $g.database.embedded | default false }} }
 - { name: temporal, port: 7233, namespace: choregos-temporal, pod: choregos-temporal, embedded: {{ $g.temporal.embedded | default false }} }
 - { name: gateway, port: 4000, namespace: choregos-gateway, pod: choregos-litellm, embedded: {{ $g.gateway.embedded | default false }} }
-- { name: memory, port: 8432, namespace: choregos-memory, pod: {{ ((index .Values "ecphoria" | default dict).selectorLabels | default dict) | dig "app.kubernetes.io/name" "choregos-ecphoria" }}, embedded: {{ $g.memory.embedded | default false }} }
+- { name: memory, port: 8432, namespace: choregos-memory, pod: {{ ((index .Values "ecphoria" | default dict).selectorLabels | default dict) | dig "app.kubernetes.io/name" (include "tranibor.memoryPodName" .) }}, embedded: {{ $g.memory.embedded | default false }} }
 {{- /* ADR 0208: listed only when embedded, so an install that does not embed them renders what it always did. */}}
 {{- if ($g.objectStore).embedded }}
 - { name: objectstore, port: 9000, namespace: choregos-objectstore, pod: choregos-objectstore, embedded: true }

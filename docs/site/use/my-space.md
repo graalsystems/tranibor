@@ -88,6 +88,12 @@ An organisation administrator sets one policy for every member's space, in **Adm
   hosts of the default project policy).
 - Whether **assistants keep a memory**, whether a member's **own runner** and **lent AI subscription** may serve
   their space.
+- Whether **web search** in a space may go through a search engine that reuses what people search for, or does
+  not say whether it does. It is off unless an administrator turns it on, and it never goes beyond what the
+  organisation's policy ceiling accepts. **When it applies to you, your space's overview says so**: "Web
+  searches made from your space, in a discussion with an assistant too, may go to a search engine that may
+  reuse what you search for. Your organisation's administrator decided it." Nothing is shown otherwise. In a
+  discussion, the search step names the engine that answered.
 - How long ended runs and discussions are kept, and how long a departed member's space is kept.
 
 A connector reaches members' spaces only when an administrator makes it **available in spaces**.
