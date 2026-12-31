@@ -99,7 +99,7 @@ A project only needs what its workflows read ([ADR 0034](adr/0034-connectors-by-
 diff; `ci_green` and `scans_ok` the pull request's checks, read through the `scm`, so a CI that reports
 its results to the pull request (GitHub Actions, Jenkins with a GitHub plugin) needs no `ci`
 connector for the gate; the `ci` connectors `jenkins` and `github-actions` add what the `scm` cannot
-do: dispatch a run, follow it to its result and console, rerun failed jobs and receive its events), an agent whose role works in a repository needs an `scm`, a transition that opens or merges a
+do: dispatch a run, follow it to its result and console, rerun failed jobs and receive its events; every check and every status of the commit is read, whatever their number, and a read that falls short of the count GitHub announces stays pending, [ADR 0402](adr/0402-a-pull-request-s-ci-is-judged-on-every-check-or-not-at-all.md)), an agent whose role works in a repository needs an `scm`, a transition that opens or merges a
 pull request (`does`) needs an `scm` — and says why for each. An HR project shows
 neither `scm`, nor `ci`, nor `cd`; the settings page lists what is required, what is configured,
 and *add a connector* for the rest. `GET /connectors/types` reads the adapter registry, extensions
