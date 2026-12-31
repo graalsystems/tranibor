@@ -140,7 +140,7 @@ function Mine({ org, item, enabled, onChanged }: { org: string; item: AppPersona
 
   const accounts = item.agreed.filter((need) => need.as === "person");
   return (
-    <Card title={item.slug} data-testid={`mine-${item.slug}`}>
+    <Card title={item.display} data-testid={`mine-${item.slug}`}>
       <div className="space-y-3 text-sm">
         <p>
           {t(`myApps.status.${item.status}`)} · {t("myApps.version", { version: item.version })}

@@ -24893,11 +24893,12 @@ components:
         settings: { type: object }
     AppPersonal:
       type: object
-      required: [slug, plugin, app, version, status, project, address, language, time_zone, settings, missing, settings_schema, agreed]
+      required: [slug, plugin, app, display, version, status, project, address, language, time_zone, settings, missing, settings_schema, agreed]
       properties:
         slug: { type: string }
         plugin: { type: string }
         app: { type: string }
+        display: { type: string, description: "the app's own name, as its version writes it" }
         version: { type: string }
         status: { $ref: "#/components/schemas/AppInstallationStatus" }
         project: { type: object, required: [id, slug, name], properties: { id: { type: string }, slug: { type: string }, name: { type: string } } }

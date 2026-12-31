@@ -199,7 +199,7 @@ class Principal:
     creates_projects_in: frozenset[str] = frozenset()
     #: The confidential projects of its organisations, `org/slug → project id` (ADR 0372): there, only a
     #: role on the project counts. Every builder of a principal that carries a role fills it
-    #: (`services.confidential.marked`).
+    #: (`services.confidential.of_projects`).
     confidential: dict[str, str] = field(default_factory=dict)
     #: The projects of its organisations that are one person's own app, `org/slug` (ADR 0401): at most
     #: `PERSONAL_APP_PERMISSIONS` there.

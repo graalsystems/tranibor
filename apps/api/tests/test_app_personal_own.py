@@ -81,8 +81,9 @@ async def test_a_member_is_offered_the_personal_apps_and_sees_their_own(mine: da
         ["message_id"],
     )
     (item,) = listed["items"]
-    assert (item["slug"], item["update"], [n["connector"] for n in item["agreed"]]) == (
+    assert (item["slug"], item["display"], item["update"], [n["connector"] for n in item["agreed"]]) == (
         "mine",
+        "My day",
         None,
         ["diary", "mailbox"],
     )
@@ -313,3 +314,24 @@ async def test_an_organisation_turns_personal_apps_off(mine: day.World, app: Any
 
     await _off(mine, None)
     assert (await day.install(mine.mine, "again")).status_code == 201
+
+
+# ───────────────────────────── what their role is worth, by any door ─────────────────────────────
+
+
+async def test_a_discussion_of_the_person_changes_nothing_of_their_app(mine: day.World) -> None:
+    """Ask acts with rights it builds itself, not with a request's: they stop at the same line."""
+    from tranibor_api.db.models import AgentSessionRecord, Organization
+    from tranibor_api.rbac import PERSONAL_APP_PERMISSIONS
+    from tranibor_api.services.conversation_launches import person_of
+
+    (project,) = await _rows(Project, Project.app_person_id.is_not(None))
+    async with session_scope(orgs="*") as session:
+        organisation = await session.get(Organization, project.org_id)
+        assert organisation is not None
+        record = AgentSessionRecord(org_id=organisation.id, user_id=project.app_person_id)
+        person = await person_of(session, record)
+    assert person is not None
+    assert person.project_roles.get(f"{organisation.slug}/{project.slug}"), "the control: they hold a role"
+    held = person.permissions(organisation.slug, project.slug)
+    assert held and held <= PERSONAL_APP_PERMISSIONS

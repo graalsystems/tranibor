@@ -45,6 +45,7 @@ const mine: AppPersonal = {
   slug: "my-day-1",
   plugin: "my-day",
   app: "my-day",
+  display: "My day",
   version: "1.0.0",
   status: "ready",
   project: { id: "p1", slug: "my-day-1", name: "Me" },
@@ -94,6 +95,8 @@ describe("my apps", () => {
     vi.mocked(orgAppApi.updatePersonalVersion).mockResolvedValue(mine);
     show({ items: [mine] });
 
+    const card = await screen.findByTestId("mine-my-day-1");
+    expect(within(card).getByRole("heading", { name: "My day" })).toBeTruthy();
     const update = await screen.findByTestId("update");
     expect(within(update).getByText("`mailbox/search_messages`")).toBeTruthy();
     fireEvent.click(within(update).getByRole("button", { name: english["myApps.update.accept"] }));

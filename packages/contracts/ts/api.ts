@@ -12777,6 +12777,8 @@ export type AppPersonal = {
   slug: string;
   plugin: string;
   app: string;
+  /** the app's own name, as its version writes it */
+  display: string;
   version: string;
   status: AppInstallationStatus;
   project: {

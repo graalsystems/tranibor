@@ -856,7 +856,7 @@ async def gate(session: AsyncSession, sub: Subscription, now: datetime) -> Gate 
             user_id=user.id,
             email=user.email,
             org_roles={organisation.slug: role},
-            confidential=await confidential.marked(session, {organisation.id: organisation.slug}),
+            **await confidential.of_projects(session, {organisation.id: organisation.slug}),
             groups=await groups_of(session, user),
         ),
         Permission.ASSISTANT_USE,

@@ -88,6 +88,7 @@ class AppPersonal(BaseModel):
     slug: str
     plugin: str
     app: str
+    display: str
     version: str
     status: Status
     project: AppProject
@@ -112,6 +113,10 @@ def _needs(agreed: dict[str, Any], document: dict[str, Any] | None) -> list[AppP
     return [AppPersonalNeed.model_validate(one) for one in app_personal.described(agreed, document)]
 
 
+def _display(document: dict[str, Any], app: str) -> str:
+    return (document.get("metadata") or {}).get("display") or app
+
+
 async def _dto(session: Db, org: str, row: AppInstallation, settings: Config) -> AppPersonal:
     async with confidential.unfiltered(session):
         project = (await session.execute(select(Project).where(Project.id == row.project_id))).scalar_one()
@@ -123,6 +128,7 @@ async def _dto(session: Db, org: str, row: AppInstallation, settings: Config) ->
         slug=row.slug,
         plugin=row.plugin,
         app=row.app_name,
+        display=_display(document, row.app_name),
         version=row.plugin_version,
         status="suspended" if row.suspended_at is not None else row.status,
         project=AppProject(id=project.id, slug=project.slug, name=project.name),
@@ -154,7 +160,7 @@ async def list_personal_apps(org: str, session: Db, principal: Me, settings: Con
             AppPersonalOffer(
                 plugin=one.plugin,
                 app=one.app,
-                display=(one.document.get("metadata") or {}).get("display") or one.app,
+                display=_display(one.document, one.app),
                 description=(one.document.get("metadata") or {}).get("description"),
                 version=one.version,
                 settings=one.document.get("settings") or {},

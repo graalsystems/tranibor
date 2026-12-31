@@ -252,7 +252,7 @@ async def principal_in_org(session: AsyncSession, org_id: str, email: str) -> Pr
         org_roles=org_roles,
         project_roles=project_roles,
         spaces=await held_by(session, user, member_of),
-        confidential=await confidential.marked(session, member_of),
+        **await confidential.of_projects(session, member_of),
         groups=await groups_of(session, user),
     )
 
