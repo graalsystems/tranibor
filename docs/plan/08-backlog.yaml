@@ -61,6 +61,7 @@ streams:
   S87: "Every executor isolates the agent, and the managed clouds the platform claims are proved (ADR 0227)"
   S88: "A knowledge base is audited: its health by mechanisms, its conflicts by a model and a person (ADR 0346)"
   S89: "Tranibor for oneself, on one's own subscription: personal runner, personal installation, relay, phone, events, responsible person (ADRs 0194, 0242-0244, 0246-0248, 0262, 0264, 0273)"
+  S112: "Apps: the screens a partner ships to its customers, on their phone, and the fleet of customers behind them (ADRs 0391 to 0395, plan 2026-12-28)"
 
 stories:
 
@@ -12361,3 +12362,553 @@ stories:
       - "A step reads which work item merged after its own work item's first run, and the files of its scope that it changed, from the forge's diff"
       - "Nothing is sent to a work item in progress and no workflow changes"
     notes: "ADR 0390 §3. Product owner's request of 2026-12-28."
+  # S112 begins: made from docs/plan/s112/
+  - id: S112-01
+    title: "docs: the decisions, the plan and the briefs of apps"
+    stream: S112
+    sprint: 1
+    priority: 1
+    size: M
+    depends_on: []
+    acceptance:
+      - "`uv run pytest -q tests/docs` is green, and the owner has read ADR 0391 to 0395"
+    notes: "Brief: docs/plan/s112/S112-01.md. ADR 0391, ADR 0392, ADR 0393, ADR 0394, ADR 0395."
+  - id: S112-02
+    title: "fix(api): one proposal from a chat event no longer stops every phone notification"
+    stream: S112
+    sprint: 1
+    priority: 1
+    size: S
+    depends_on: []
+    acceptance:
+      - "the three tests fail on `main` and pass here"
+      - "a pass with one broken row delivers every other row and records which one failed"
+    notes: "Brief: docs/plan/s112/S112-02.md. ADR 0194."
+  - id: S112-03
+    title: "fix(api,orchestrator): the same project slug in two organisations has two workflows and two memories"
+    stream: S112
+    sprint: 1
+    priority: 1
+    size: L
+    depends_on: []
+    acceptance:
+      - "the reproduction gives two workflows, and a decision goes to its own"
+      - "no identifier stored before this change is renamed"
+      - "the row of the status says that a deployment that already has two such projects shares one memory, and how to see it"
+    notes: "Brief: docs/plan/s112/S112-03.md. ADR 0393."
+  - id: S112-04
+    title: "fix(api): a connector instance is born closed, and may be reserved to one project under the name its workflows use"
+    stream: S112
+    sprint: 1
+    priority: 1
+    size: L
+    depends_on: []
+    acceptance:
+      - "with two instances reserved to two projects, no path lets one project call the other's, and both workflows are the same file"
+      - "an organisation that sets nothing sees no change"
+    notes: "Brief: docs/plan/s112/S112-04.md. ADR 0393."
+  - id: S112-05
+    title: "refactor(api): one service takes a person's decision on a step"
+    stream: S112
+    sprint: 1
+    priority: 1
+    size: M
+    depends_on: []
+    acceptance:
+      - "`routers/workitems.py` holds no rule of a decision but the three checks"
+      - "`git diff --stat` shows a move: no behaviour of `postDecision` changes, no contract change"
+    notes: "Brief: docs/plan/s112/S112-05.md. ADR 0392."
+  - id: S112-06
+    title: "fix(api,orchestrator): a work item's description that came from outside is given to the agent as data"
+    stream: S112
+    sprint: 1
+    priority: 2
+    size: M
+    depends_on: []
+    acceptance:
+      - "no path puts text a stranger wrote in front of a model outside a fence"
+      - "the injection guard still reads the raw text: `grep` shows that it reads `body_snapshot`, not what was sent"
+    notes: "Brief: docs/plan/s112/S112-06.md. ADR 0394, ADR 0395."
+  - id: S112-65
+    title: "feat(api,orchestrator): what was sent and never confirmed ends in doubt, and a late proof settles it"
+    stream: S112
+    sprint: 1
+    priority: 1
+    size: L
+    depends_on: []
+    acceptance:
+      - "an action whose outcome is unknown is shown as such, blocks nothing else, and is never attempted again"
+    notes: "Brief: docs/plan/s112/S112-65.md. ADR 0394, ADR 0395."
+  - id: S112-66
+    title: "feat(api,orchestrator): a person's decision on a step lets the one action that follows it leave, once"
+    stream: S112
+    sprint: 4
+    priority: 1
+    size: L
+    depends_on: [S112-11, S112-65]
+    acceptance:
+      - "with this policy, no order of events lets a write leave without a person's decision right before it; the pull request gives the table of the ways into a state, each with its test"
+      - "a workflow edited by hand in a project, or written by a careless partner, changes nothing to that"
+    notes: "Brief: docs/plan/s112/S112-66.md. ADR 0391."
+  - id: S112-10
+    title: "contract: apps, in the schemas and in the API's contract"
+    stream: S112
+    sprint: 2
+    priority: 1
+    size: L
+    depends_on: [S112-01, S112-02]
+    acceptance:
+      - "`make contracts-check` is green and every operation has a story in `CONTRACT_ONLY`"
+      - "a client that knows nothing of apps sees no change"
+    notes: "Brief: docs/plan/s112/S112-10.md. ADR 0391, ADR 0392, ADR 0393, ADR 0394."
+  - id: S112-11
+    title: "feat(api): the tables of apps, and a wall by project in the database"
+    stream: S112
+    sprint: 3
+    priority: 1
+    size: L
+    depends_on: [S112-10, S112-03, S112-04]
+    acceptance:
+      - "no other story of S112 needs a migration"
+      - "the wall is proven on PostgreSQL, table by table, and the row of the status gives the number of tables of each verdict"
+    notes: "Brief: docs/plan/s112/S112-11.md. ADR 0392, ADR 0393, ADR 0394, ADR 0395."
+  - id: S112-12
+    title: "feat(api,web): the empty rooms every story of apps moves into"
+    stream: S112
+    sprint: 3
+    priority: 1
+    size: M
+    depends_on: [S112-10]
+    acceptance:
+      - "each later story names files no other story of its wave owns, and none edits `main.py`, `en.ts`, `fr.ts` or `registry.tsx`"
+    notes: "Brief: docs/plan/s112/S112-12.md. ADR 0391."
+  - id: S112-20
+    title: "feat(core): a plugin declares apps, and the validator reads them with their workflows"
+    stream: S112
+    sprint: 3
+    priority: 1
+    size: M
+    depends_on: [S112-10]
+    acceptance:
+      - "the fixture validates with `uv run tranibor plugin validate tests/fixtures/plugins/field-desk`"
+      - "every refusal can be understood without opening the core's code"
+    notes: "Brief: docs/plan/s112/S112-20.md. ADR 0391, ADR 0392."
+  - id: S112-21
+    title: "feat(api): an installed plugin keeps its apps, and the files of the versions still in use"
+    stream: S112
+    sprint: 4
+    priority: 1
+    size: M
+    depends_on: [S112-11, S112-12, S112-20]
+    acceptance:
+      - "`app_at` answers for the pinned digest after two upgrades of the plugin"
+    notes: "Brief: docs/plan/s112/S112-21.md. ADR 0393."
+  - id: S112-22
+    title: "feat(api): an app session, and the only routes it opens"
+    stream: S112
+    sprint: 4
+    priority: 1
+    size: L
+    depends_on: [S112-11, S112-12]
+    acceptance:
+      - "an app session that types any other address of the API gets a refusal, and the test proves it for all of them"
+      - "the refusal of an app one has no grant on tells nothing about whether it exists"
+    notes: "Brief: docs/plan/s112/S112-22.md. ADR 0392."
+  - id: S112-23
+    title: "feat(api): a person is invited to an app, and signs in again with a code"
+    stream: S112
+    sprint: 5
+    priority: 1
+    size: L
+    depends_on: [S112-21, S112-22]
+    acceptance:
+      - "a person with only a mailbox and a phone goes from the link to their first screen without a password"
+      - "nothing in any answer tells whether an address or an app exists"
+    notes: "Brief: docs/plan/s112/S112-23.md. ADR 0392."
+  - id: S112-24
+    title: "feat(api): a customer is made in one request"
+    stream: S112
+    sprint: 6
+    priority: 1
+    size: L
+    depends_on: [S112-04, S112-21, S112-23, S112-28, S112-66]
+    acceptance:
+      - "one request makes a customer that opens on a phone, and the answer says what is left"
+      - "two customers of one app share nothing: project, connector, agents' pins, people"
+    notes: "Brief: docs/plan/s112/S112-24.md. ADR 0393."
+  - id: S112-25
+    title: "feat(api): a screen is read from what the installed app declares"
+    stream: S112
+    sprint: 5
+    priority: 1
+    size: L
+    depends_on: [S112-21, S112-22]
+    acceptance:
+      - "the fixture's three screens are read with real work items, on both databases"
+      - "no parameter of a request can name a workflow, a state, a field or a project"
+    notes: "Brief: docs/plan/s112/S112-25.md. ADR 0391, ADR 0392."
+  - id: S112-26
+    title: "feat(api): a person decides and starts work from an app"
+    stream: S112
+    sprint: 6
+    priority: 1
+    size: L
+    depends_on: [S112-05, S112-25]
+    acceptance:
+      - "the six reminders of the fixture are sent from the API, each once, with the text the card showed"
+    notes: "Brief: docs/plan/s112/S112-26.md. ADR 0391, ADR 0392."
+  - id: S112-27
+    title: "feat(api): an app is told when something changes, and its people when something waits"
+    stream: S112
+    sprint: 6
+    priority: 1
+    size: M
+    depends_on: [S112-25, S112-02]
+    acceptance:
+      - "a decision taken on one phone refreshes the other within two seconds, on PostgreSQL"
+    notes: "Brief: docs/plan/s112/S112-27.md. ADR 0391, ADR 0394."
+  - id: S112-28
+    title: "feat(contracts,orchestrator): a schedule has a time zone"
+    stream: S112
+    sprint: 3
+    priority: 1
+    size: S
+    depends_on: [S112-10]
+    acceptance:
+      - "no existing schedule fires at another instant"
+    notes: "Brief: docs/plan/s112/S112-28.md. ADR 0393."
+  - id: S112-30
+    title: "feat(web): the shell of an app, on a phone's home screen"
+    stream: S112
+    sprint: 4
+    priority: 1
+    size: L
+    depends_on: [S112-12]
+    acceptance:
+      - "from the invitation to the first screen on a phone: one press, no word of the console on the way"
+      - "the installed icon opens the app, not the console"
+    notes: "Brief: docs/plan/s112/S112-30.md. ADR 0391, ADR 0392."
+  - id: S112-31
+    title: "feat(web): the blocks of a screen, drawn for a thumb"
+    stream: S112
+    sprint: 4
+    priority: 1
+    size: L
+    depends_on: [S112-12]
+    acceptance:
+      - "six reminders are read, one edited, all sent, without a zoom or a sideways scroll at 360 pixels"
+      - "contrast is 4.5 at least with the darkest and the lightest colour the installation accepts"
+    notes: "Brief: docs/plan/s112/S112-31.md. ADR 0391."
+  - id: S112-32
+    title: "feat(web): start a piece of work by voice and with photos"
+    stream: S112
+    sprint: 4
+    priority: 1
+    size: M
+    depends_on: [S112-12]
+    acceptance:
+      - "from \"New quote\" to \"being prepared\", with a voice note and three photos, in the component's test; S112-35 does it in a browser"
+    notes: "Brief: docs/plan/s112/S112-32.md. ADR 0391."
+  - id: S112-33
+    title: "feat(api): a dictated note becomes text, through the gateway"
+    stream: S112
+    sprint: 5
+    priority: 2
+    size: M
+    depends_on: [S112-22]
+    acceptance:
+      - "a voice note becomes text in the app with the fake, and the row says with which real model it was tried, or that it was not"
+    notes: "Brief: docs/plan/s112/S112-33.md. ADR 0391."
+  - id: S112-34
+    title: "feat(web): the partner's page of customers"
+    stream: S112
+    sprint: 4
+    priority: 1
+    size: L
+    depends_on: [S112-12]
+    acceptance:
+      - "a partner adds a customer without opening another page, except for a connector's secrets"
+    notes: "Brief: docs/plan/s112/S112-34.md. ADR 0393."
+  - id: S112-36
+    title: "feat(runner): a step sees the photos handed to its work item"
+    stream: S112
+    sprint: 3
+    priority: 2
+    size: M
+    depends_on: [S112-06, S112-10]
+    acceptance:
+      - "the status row says, backend by backend, whether a photo is seen, with the test that proves it, and which one was tried with a real model"
+    notes: "Brief: docs/plan/s112/S112-36.md. ADR 0391."
+  - id: S112-35
+    title: "test(web): from the invitation to Send, in a browser"
+    stream: S112
+    sprint: 5
+    priority: 1
+    size: S
+    depends_on: [S112-30, S112-31, S112-32]
+    acceptance:
+      - "a person who never saw the console goes through the path without a word of it"
+    notes: "Brief: docs/plan/s112/S112-35.md. ADR 0391."
+  - id: S112-40
+    title: "feat(api): a partner's page is served as strictly as a stranger's"
+    stream: S112
+    sprint: 6
+    priority: 2
+    size: M
+    depends_on: [S112-20, S112-21, S112-25]
+    acceptance:
+      - "the fixture's page is served at the pinned version, and a page of another customer cannot be named"
+    notes: "Brief: docs/plan/s112/S112-40.md. ADR 0391, ADR 0392."
+  - id: S112-41
+    title: "feat(web): a page asks for its blocks, and the platform confirms its gestures"
+    stream: S112
+    sprint: 7
+    priority: 2
+    size: L
+    depends_on: [S112-26, S112-31, S112-40]
+    acceptance:
+      - "the fixture's page sends one edited reminder, by one press in the page and one on the sheet"
+      - "every hostile case is refused in the three browsers, and the suite runs in the job `web-pages`"
+    notes: "Brief: docs/plan/s112/S112-41.md. ADR 0391, ADR 0392."
+  - id: S112-42
+    title: "feat(cli): a partner sees the screens while writing them"
+    stream: S112
+    sprint: 6
+    priority: 2
+    size: L
+    depends_on: [S112-20, S112-25, S112-31, S112-32]
+    acceptance:
+      - "from an empty folder to a screen in the browser in two commands"
+    notes: "Brief: docs/plan/s112/S112-42.md. ADR 0391."
+  - id: S112-43
+    title: "feat(api,orchestrator): customers move from one version to the next, a few first"
+    stream: S112
+    sprint: 7
+    priority: 2
+    size: L
+    depends_on: [S112-21, S112-24]
+    acceptance:
+      - "twenty customers of the fixture move from one version to the next and back, one of them edited, which stays"
+    notes: "Brief: docs/plan/s112/S112-43.md. ADR 0393."
+  - id: S112-44
+    title: "feat(web): the partner updates customers and sees each one"
+    stream: S112
+    sprint: 5
+    priority: 2
+    size: M
+    depends_on: [S112-34, S112-10]
+    acceptance:
+      - "a partner who never read this plan can say, from the page, which customers are on which version and why one is not"
+    notes: "Brief: docs/plan/s112/S112-44.md. ADR 0393."
+  - id: S112-45
+    title: "feat(api): a customer sees who reads their data, and can leave with it"
+    stream: S112
+    sprint: 7
+    priority: 2
+    size: M
+    depends_on: [S112-23, S112-24]
+    acceptance:
+      - "one customer leaves with a ZIP they can read without Tranibor, and nothing of theirs stays"
+    notes: "Brief: docs/plan/s112/S112-45.md. ADR 0392, ADR 0393."
+  - id: S112-46
+    title: "feat(api,web): talk to the partner's assistant from an app"
+    stream: S112
+    sprint: 7
+    priority: 2
+    size: L
+    depends_on: [S112-25, S112-27, S112-31]
+    acceptance:
+      - "\"Who has not paid me?\" is answered from this customer's work items, with the cards"
+    notes: "Brief: docs/plan/s112/S112-46.md. ADR 0391, ADR 0392."
+  - id: S112-47
+    title: "feat(api,web): what each customer uses and costs"
+    stream: S112
+    sprint: 7
+    priority: 2
+    size: M
+    depends_on: [S112-24, S112-34]
+    acceptance:
+      - "the CSV of a month is enough to write the invoices of twenty customers"
+    notes: "Brief: docs/plan/s112/S112-47.md. ADR 0393."
+  - id: S112-67
+    title: "feat(api,web): what an edition can add around apps"
+    stream: S112
+    sprint: 8
+    priority: 2
+    size: L
+    depends_on: [S112-23, S112-24, S112-30, S112-43, S112-45, S112-47]
+    acceptance:
+      - "an extension of thirty lines in the tests asks for access, is answered from an app session, and is refused the role without the answer"
+    notes: "Brief: docs/plan/s112/S112-67.md. ADR 0396, ADR 0024, ADR 0175."
+  - id: S112-48
+    title: "feat(cli): the preview shows a partner's own page"
+    stream: S112
+    sprint: 8
+    priority: 2
+    size: S
+    depends_on: [S112-41, S112-42]
+    acceptance:
+      - "the fixture's page works in the preview, and a page that fetches another site shows why it fails"
+    notes: "Brief: docs/plan/s112/S112-48.md. ADR 0391."
+  - id: S112-64
+    title: "feat(api,orchestrator): a second message joins the open work item instead of being lost"
+    stream: S112
+    sprint: 4
+    priority: 2
+    size: M
+    depends_on: [S112-03, S112-05, S112-06, S112-11]
+    acceptance:
+      - "two messages from one number while the first is being handled make one work item with both texts"
+    notes: "Brief: docs/plan/s112/S112-64.md. ADR 0394, ADR 0395."
+  - id: S112-51
+    title: "feat(api): a phone is registered and reports what arrived on it"
+    stream: S112
+    sprint: 7
+    priority: 2
+    size: M
+    depends_on: [S112-22, S112-24, S112-64]
+    acceptance:
+      - "ten events sent twice in two orders make the same work items"
+    notes: "Brief: docs/plan/s112/S112-51.md. ADR 0394."
+  - id: S112-52
+    title: "feat(api,orchestrator): a message a person sent leaves by their phone, once"
+    stream: S112
+    sprint: 8
+    priority: 2
+    size: L
+    depends_on: [S112-26, S112-27, S112-51, S112-66]
+    acceptance:
+      - "no path sends a message twice, and each end (sent, failed, expired, in doubt) is visible in the console and in the app"
+    notes: "Brief: docs/plan/s112/S112-52.md. ADR 0391, ADR 0394."
+  - id: S112-53
+    title: "refactor(android): three modules, so that a second application shares what is proven"
+    stream: S112
+    sprint: 1
+    priority: 2
+    size: M
+    depends_on: []
+    acceptance:
+      - "the APK of `:app` has the same permissions, id and signature scheme as before: compare `aapt2 dump badging`, and paste the difference in the pull request"
+    notes: "Brief: docs/plan/s112/S112-53.md. ADR 0394."
+  - id: S112-54
+    title: "feat(android): the phone application opens an app from its invitation"
+    stream: S112
+    sprint: 6
+    priority: 2
+    size: L
+    depends_on: [S112-23, S112-30, S112-53]
+    acceptance:
+      - "on a real phone: link, open, take a decision, a photo in a new quote, close, reopen, still signed in"
+    notes: "Brief: docs/plan/s112/S112-54.md. ADR 0391, ADR 0394."
+  - id: S112-55
+    title: "feat(android): messages and missed calls leave the phone only when its owner chose to"
+    stream: S112
+    sprint: 8
+    priority: 2
+    size: L
+    depends_on: [S112-51, S112-54]
+    acceptance:
+      - "on a real phone: a text and a missed call appear in the app within a minute; a bank's code does not leave, seen in the server's journal"
+    notes: "Brief: docs/plan/s112/S112-55.md. ADR 0394."
+  - id: S112-56
+    title: "feat(android): the phone sends what was approved, and says what became of it"
+    stream: S112
+    sprint: 9
+    priority: 2
+    size: M
+    depends_on: [S112-52, S112-55]
+    acceptance:
+      - "on a real phone: an approved reminder arrives on another phone, and the console shows \"sent\"; the airplane mode in the middle gives a doubt or a failure, never two messages"
+    notes: "Brief: docs/plan/s112/S112-56.md. ADR 0394."
+  - id: S112-57
+    title: "ci(android): the phone application is released, signed, in its two builds"
+    stream: S112
+    sprint: 7
+    priority: 2
+    size: M
+    depends_on: [S112-54]
+    acceptance:
+      - "the job of CI gives the two files with their digests and permissions; the row says that no store was touched and no release was made"
+    notes: "Brief: docs/plan/s112/S112-57.md. ADR 0394."
+  - id: S112-60
+    title: "feat(core,api,adapters): a server's network rule may name a mail port"
+    stream: S112
+    sprint: 4
+    priority: 2
+    size: M
+    depends_on: [S112-04, S112-10, S112-20]
+    acceptance:
+      - "with Cilium, the manifest of a mailbox server opens its hosts on their mail ports, and DNS; with plain Kubernetes, the mail ports and nothing else"
+    notes: "Brief: docs/plan/s112/S112-60.md. ADR 0395."
+  - id: S112-61
+    title: "feat(api,orchestrator): an approved call can carry a file of its work item"
+    stream: S112
+    sprint: 5
+    priority: 2
+    size: L
+    depends_on: [S112-04, S112-10, S112-66]
+    acceptance:
+      - "the fake of a server receives the exact bytes of the output the approver opened"
+    notes: "Brief: docs/plan/s112/S112-61.md. ADR 0395."
+  - id: S112-62
+    title: "feat(mailbox): a mailbox as a connector, by IMAP and SMTP"
+    stream: S112
+    sprint: 6
+    priority: 2
+    size: L
+    depends_on: [S112-10, S112-60, S112-61, S112-65]
+    acceptance:
+      - "the contract tests of the catalogue pass at the core version that has S112-60 and 61"
+      - "the row says with which real provider it was tried, or that it was not"
+    notes: "Brief: docs/plan/s112/S112-62.md. ADR 0395. In the repository tranibor-agents."
+  - id: S112-63
+    title: "feat(api,orchestrator): a mailbox opens and completes work items"
+    stream: S112
+    sprint: 5
+    priority: 2
+    size: M
+    depends_on: [S112-11, S112-60, S112-64]
+    acceptance:
+      - "with the fake mailbox, thirty messages make the expected work items, twice in a row"
+    notes: "Brief: docs/plan/s112/S112-63.md. ADR 0395."
+  - id: S112-70
+    title: "feat(field-desk): a reference app a partner can copy"
+    stream: S112
+    sprint: 9
+    priority: 2
+    size: L
+    depends_on: [S112-24, S112-26, S112-31, S112-32, S112-41, S112-48, S112-52, S112-62]
+    acceptance:
+      - "a partner copies the folder, renames it, changes the words, and has a valid app of their own"
+    notes: "Brief: docs/plan/s112/S112-70.md. ADR 0391. In the repository tranibor-agents."
+  - id: S112-71
+    title: "test: one customer tries everything against another"
+    stream: S112
+    sprint: 7
+    priority: 2
+    size: L
+    depends_on: [S112-23, S112-24, S112-26, S112-27, S112-31]
+    acceptance:
+      - "green on PostgreSQL, twice, with the two proofs of the kit in the status row"
+      - "each finding has its fix or its issue before the row is done"
+    notes: "Brief: docs/plan/s112/S112-71.md. ADR 0391, ADR 0392, ADR 0393."
+  - id: S112-72
+    title: "docs: a partner reads three pages and ships an app"
+    stream: S112
+    sprint: 10
+    priority: 2
+    size: M
+    depends_on: [S112-34, S112-42, S112-44, S112-57, S112-70]
+    acceptance:
+      - "an agent that has read only `docs/apps.md` writes a valid app of two screens; its transcript is linked in the pull request"
+    notes: "Brief: docs/plan/s112/S112-72.md. ADR 0391, ADR 0392, ADR 0393, ADR 0394, ADR 0395."
+  - id: S112-73
+    title: "test: the same campaign by the page, the phone, the mail and the assistant"
+    stream: S112
+    sprint: 9
+    priority: 2
+    size: M
+    depends_on: [S112-33, S112-41, S112-43, S112-45, S112-46, S112-47, S112-52, S112-63, S112-67, S112-71]
+    acceptance:
+      - "green on PostgreSQL, twice; each finding has its fix or its issue"
+    notes: "Brief: docs/plan/s112/S112-73.md. ADR 0392, ADR 0393, ADR 0394, ADR 0395."

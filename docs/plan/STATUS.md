@@ -138,5 +138,6 @@ that follows from it. Rule since that day: nothing is ✅ without a test that fa
 | [S109](status/S109.md) | `@` names every object, `/` every skill, and a skill may belong to a project or a person (ADR 0362) |
 | [S110](status/S110.md) | Organisations of many people: their usage month by month, and what waits at their limit (ADRs 0379, 0383) |
 | [S111](status/S111.md) | What a work item's agents know of the work beside it: neighbours, dependencies across projects, merges (ADR 0390) |
+| [S112](status/S112.md) | Apps: the screens a partner ships to its customers, on their phone (ADRs 0391 to 0395) |
 | [owner review](status/owner-review.md) | The owner review of 2026-11-03 |
 | [—](status/outside-backlog.md) | Rows that are not backlog stories, named by their pull request |
