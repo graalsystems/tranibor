@@ -12234,6 +12234,18 @@ stories:
       - "The Ask suite holds cases where a skill fits, does not fit, and tries to give itself a right"
       - "The demo's browser suite names an object and uses a skill of each owner"
     notes: "ADR 0362. Product owner's request of 2026-12-24."
+  - id: S109-15
+    title: "fix(api): `@` loads what it shows, and finds a request whatever the backlog"
+    stream: S109
+    sprint: 9
+    priority: 1
+    size: S
+    depends_on: [S109-06]
+    acceptance:
+      - "Five choices of runs, work items or waiting requests load six of each, not fifty nor the whole backlog"
+      - "The newest and the oldest of a long list of waiting requests are both found"
+      - "What the person may not read or answer is still neither offered, counted nor hinted at"
+    notes: "ADR 0362 §9. Found on a deployment 2026-12-31, with some six hundred requests waiting."
   - id: S110-10
     title: "contract(api), feat(core, orchestrator, api, web): a run beyond its organisation's limit of agents waits for a place"
     stream: S110
