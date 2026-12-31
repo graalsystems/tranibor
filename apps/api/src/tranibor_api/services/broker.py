@@ -1174,10 +1174,16 @@ async def call(
     often this minute (429) never receives the call; then every request runs under the
     organisation's egress allowlist (S39-22, ADR 0066), so a host it has not opened is a tool error
     that says so, not a timeout."""
+    from ..call_durations import connector_call
     from .egress import egress_scope_for_org
 
-    async with egress_scope_for_org(session, tool.connector.org_id, "api", f"mcp:{tool.connector.name}"):
-        return await _call(session, tool, arguments, run=run, project=project, acting=acting)
+    connector = tool.connector
+    origin = "run" if run is not None else "ask"
+    with connector_call(connector.name, tool.operation.name, origin) as outcome:
+        async with egress_scope_for_org(session, connector.org_id, "api", f"mcp:{connector.name}"):
+            code, body = await _call(session, tool, arguments, run=run, project=project, acting=acting)
+        outcome.answered(code, body)
+    return code, body
 
 
 #: The names of the member secrets the last call of this task sent (ADR 0278): never a value. The booking of

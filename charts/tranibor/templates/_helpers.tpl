@@ -1061,6 +1061,16 @@ routes that match either name (`alertname=~"(Tranibor|Tranibor)…"`).
   annotations:
     summary: "More than 1 % of 5xx on the Tranibor API"
     runbook_url: "https://github.com/graalsystems/tranibor/blob/main/docs/runbooks/api-5xx.md"
+- alert: TraniborApiSlow
+  expr: |
+    (sum(rate(tranibor_http_request_seconds_count{job="tranibor-api",route!~"/mcp.*|/healthz|/readyz|/metrics"}[10m]))
+    - sum(rate(tranibor_http_request_seconds_bucket{job="tranibor-api",route!~"/mcp.*|/healthz|/readyz|/metrics",le="2.5"}[10m])))
+    / clamp_min(sum(rate(tranibor_http_request_seconds_count{job="tranibor-api",route!~"/mcp.*|/healthz|/readyz|/metrics"}[10m])), 0.1) > 0.1
+  for: 15m
+  labels: { severity: warning }
+  annotations:
+    summary: "More than one request in ten to the Tranibor API takes over 2.5 s"
+    description: "The dashboard `Tranibor — Calls` names the slowest routes and what they cost. One API process serves its requests in turn: a heavy route slows the others."
 - alert: ChoregosBacklogTemporal
   expr: sum(max by (project) (tranibor_runs_waiting_for_slot)) > 100
   for: 10m

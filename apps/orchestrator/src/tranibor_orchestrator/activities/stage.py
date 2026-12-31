@@ -124,7 +124,7 @@ from .stage_backend import (
 )
 from .stage_context import MemoryReads, _context_pack, held_inputs
 from .stage_findings import offered_finding_types
-from .stage_gates import gate_rules
+from .stage_gates import checks_unread, gate_rules
 from .stage_placement import _callback_url, place_stage
 from .stage_playbook import _body_with_its_reporter, _render_playbook_text  # noqa: F401 - re-exported
 from .stage_refusals import (
@@ -437,6 +437,7 @@ async def _prepared(plan: StagePlan) -> dict[str, Any]:
                     session, item, [*(plan.outputs or []), *(plan.optional_outputs or [])]
                 ),
                 gates=await gate_rules(session, item, plan),
+                checks_unread=await checks_unread(session, item, plan),
             ),
             # The repositories of the work item's scope and the DoD commands of its lead (ADR 0124, ADR
             # 0275): the software-delivery plugin's section (ADR 0181 C2).
