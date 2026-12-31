@@ -2123,6 +2123,9 @@ export const admin = {
   "admin.spaces.memory": "Assistants keep a memory",
   "admin.spaces.runner": "A member's own runner may serve their runs",
   "admin.spaces.lent": "A member's lent AI subscription may serve their space",
+  "admin.spaces.searchReuse": "Web search may go through an engine that may reuse what people search for",
+  "admin.spaces.searchReuseHint":
+    "For every member's space, discussions with an assistant included. Such an engine uses queries to train, rank or index, or does not say whether it does. It is asked only if the organisation's policy ceiling accepts query reuse too. Unticked: such an engine is never asked from a space.",
   "admin.spaces.runRetention": "Keep ended runs (days)",
   "admin.spaces.discussionRetention": "Keep discussions (days)",
   "admin.spaces.discussionRetentionHint": "Empty: the installation's setting.",

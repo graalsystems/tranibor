@@ -113,6 +113,28 @@ describe("the policy of spaces", () => {
     );
   });
 
+  it("leaves an engine that may reuse queries out of spaces until the administrator ticks it, and says what it means", async () => {
+    vi.mocked(api.putSpacePolicy).mockImplementation(async (_org, body) => body);
+    show();
+    const card = await screen.findByTestId("space-policy");
+    const box = await within(card).findByLabelText(
+      "Web search may go through an engine that may reuse what people search for",
+    );
+    expect(box).not.toBeChecked();
+    expect(box).toHaveAccessibleDescription(/or does not say whether it does.*policy ceiling accepts query reuse too/);
+    fireEvent.click(within(card).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(api.putSpacePolicy).toHaveBeenCalledWith("acme", SPACE_POLICY_DEFAULTS));
+    expect(SPACE_POLICY_DEFAULTS.search_query_reuse_allowed).toBe(false);
+    fireEvent.click(box);
+    fireEvent.click(within(card).getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(api.putSpacePolicy).toHaveBeenLastCalledWith("acme", {
+        ...SPACE_POLICY_DEFAULTS,
+        search_query_reuse_allowed: true,
+      }),
+    );
+  });
+
   it("refuses an amount that is not one, before anything is sent", async () => {
     show();
     const card = await screen.findByTestId("space-policy");

@@ -1403,6 +1403,8 @@ export const shell = {
   "shell.space.filesBody": "A file you give a discussion is listed, read and removed in that discussion, and kept as long as it is.",
   "shell.space.filesOpen": "Open my discussions",
   "shell.space.memoryOff": "Your organisation turned memory off in members' spaces: assistants remember nothing new.",
+  "shell.space.searchReuse":
+    "Web searches made from your space, in a discussion with an assistant too, may go to a search engine that may reuse what you search for. Your organisation's administrator decided it.",
   "shell.space.memoryReading": "your assistants",
   "shell.space.memoryNone": "No assistant in this organisation remembers anything of you.",
   "shell.space.memoryTitle": "What your assistants remember",

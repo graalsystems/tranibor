@@ -431,6 +431,14 @@ task, discussion or automation spends it: a turn is refused (`409`, `budget_exha
 task run is refused (`409`), and a stage reserves no more than what is left. `run_cap_usd` bounds one run of a
 work item in the space, `audience_groups` (`@members` by default) says who may spend in their space at all
 (`409`, `space_spend_refused`, otherwise), and `lent_subscription_allowed` false lends no subscription there.
+`search_query_reuse_allowed` (false by default) says whether a space's web search may go through an engine that
+reuses queries, or does not say whether it does: a space runs the default policy, which refuses such an engine
+and which nobody edits, so this is where the organisation accepts it for its members' spaces, discussions with
+an assistant included. It is read when a search is judged, never copied into a space's policy, and it is
+never wider than the ceiling: without the ceiling's `allow_query_reuse` it changes nothing. A team project is
+not read through it: its own policy decides. The member is told: `GET /orgs/{org}/me/space` answers
+`policy.search_may_reuse_queries`, true when the setting is on and the ceiling accepts reuse too, and the
+overview of their space then says so in one sentence.
 
 What the administrator sees of the spaces is counts and totals, never content, and no one else's spend by name
 (ADR 0348 point 7, ADR 0344 §9). `GET /orgs/{org}/spaces` (administrator only, `403` otherwise) lists one row
@@ -4333,6 +4341,15 @@ Tranibor declares for the backend and refuses a widening or a missing terms refe
 only be made stricter, and the terms reference is required. A project's policy can narrow (`web_search:
 {mode: deny}`, a shorter `max_query_retention_days`) but never widen the ceiling; the `regulated` preset
 sets `max_query_retention_days: 0` and `allow_query_reuse: false`.
+
+**Query reuse is accepted twice, or not at all.** An engine that reuses queries, or does not say whether it does
+(`staan`, and any engine you declare without a contract), is asked only where the ceiling's
+`allow_query_reuse` is true **and** the place that searches accepts it too: a project in its own policy
+(`web_search: {allow_query_reuse: true}`), a member's space through the organisation's space policy
+(`search_query_reuse_allowed`, Administration › Spaces, off by default), since nobody edits a space's own
+policy. A discussion with an assistant runs in the person's space, so it follows the second. When another
+engine serves the space, the assistant's readiness names the engine its discussions never ask
+(`web_engine_not_used`), with the reason and, when the space policy alone keeps it out, where to decide it.
 
 **Adding an engine** takes no release ([ADR 0386](adr/0386-a-search-engine-is-a-declaration-and-the-next-one-answers-when-one-cannot.md)):
 the type **Another search engine** (`http`) asks for its address, the name of its parameters and where its

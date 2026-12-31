@@ -239,7 +239,11 @@ const CHUNKS = join(process.cwd(), ".next", "static", "chunks");
 // 2026-12-28 (S106-43 and S106-44, the owner's decision): 4850 -> 4875 kB. A model enabled for some projects and asked
 // for (ADR 0384): the administrator's grants and Requests tab, the Library's states, the request dialog and "My
 // requests", their messages in both languages. 4856 kB measured on a normal build of 71ea314555. No new dependency.
-const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 4875);
+// 2026-12-30 (#4028, the owner's decision): 4875 -> 4885 kB. Main measures 4873 kB at
+// 5d0f079d1, 2 kB under the budget. The administrator's tick box for a search engine that may reuse queries and the
+// sentence a member reads in their space, their messages in both languages, add about 2 kB: a little over 4875 kB
+// measured by CI on fd808128f5. No new dependency.
+const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 4885);
 const CHUNK_MAX_KB = Number(process.env.BUNDLE_CHUNK_MAX_KB ?? 600);
 
 function* files(dir) {
