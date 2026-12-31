@@ -654,6 +654,14 @@ class AdapterSet:
         # Before anything is built: a row stored before the declaration refused it is refused too (S65-03).
         for kind, spec in connectors.items():
             refuse_deployment_fields(kind, spec.get("config"))
+        # A stored project connector that names what the platform sets is not read for it: the project's
+        # runs keep their own tenant (TRANIBOR-9). Organisation connectors do not come through here.
+        if "config" in connectors.get("memory", {}):
+            memory = connectors["memory"]
+            connectors = {
+                **connectors,
+                "memory": {**memory, "config": without_project_deployment_fields("memory", memory["config"])},
+            }
 
         def get(kind: str, default_type: str) -> Any:
             spec = connectors.get(kind, {})
@@ -741,7 +749,34 @@ def refuse_deployment_fields(kind: str, config: Mapping[str, Any] | None) -> Non
         )
 
 
-def validate_config(kind: str, type_name: str, config: dict[str, Any]) -> None:
+#: What a PROJECT's connector of a kind never says (TRANIBOR-9): the platform sets it. A `memory`
+#: connector's `tenant` is the project's own, derived from the project; the connector of an ORGANISATION
+#: (`organisation=True`) may name the tenant that holds its global memories.
+PROJECT_DEPLOYMENT_FIELDS: Mapping[str, frozenset[str]] = {"memory": frozenset({"tenant"})}
+
+
+def refuse_project_deployment_fields(kind: str, config: Mapping[str, Any] | None) -> None:
+    """Raise when a project's connector sets what the platform sets for it. An empty value sets nothing."""
+    named = sorted(
+        name
+        for name in PROJECT_DEPLOYMENT_FIELDS.get(kind, frozenset())
+        if (config or {}).get(name) not in (None, "", [], {})
+    )
+    if named:
+        fields = ", ".join(f"`{name}`" for name in named)
+        raise ConfigurationError(
+            f"{fields}: a project's `{kind}` connector works in the project's own tenant, which is the "
+            "platform's to set, never a connector's configuration"
+        )
+
+
+def without_project_deployment_fields(kind: str, config: Mapping[str, Any] | None) -> dict[str, Any]:
+    """A project connector's configuration without what the platform sets for it."""
+    hidden = PROJECT_DEPLOYMENT_FIELDS.get(kind, frozenset())
+    return {name: value for name, value in (config or {}).items() if name not in hidden}
+
+
+def validate_config(kind: str, type_name: str, config: dict[str, Any], *, organisation: bool = False) -> None:
     """Run the type's own configuration check, if it declares one; raises an `AdapterError`.
 
     `fake_scene` is refused for every type (S57-11a): a person, a project or an organisation never binds a
@@ -753,6 +788,8 @@ def validate_config(kind: str, type_name: str, config: dict[str, Any]) -> None:
             "only the matrix's seeding writes it, never a declaration or an edit"
         )
     refuse_deployment_fields(kind, config)
+    if not organisation:
+        refuse_project_deployment_fields(kind, config)
     spec = _SPECS.get((kind, type_name))
     rotation = config.get("key_rotation")
     if rotation is not None and (spec is None or not spec.pooled_fields):

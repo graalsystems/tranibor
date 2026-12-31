@@ -1186,6 +1186,21 @@ and refuses an instance older than **15.0** (project access tokens on every tier
 `link_type`), and reports an untrusted certificate or an unreachable host as a verdict. Webhook
 verification is unchanged: the shared `X-Gitlab-Token`.
 
+## The memory and the gateways, as a project's connectors (TRANIBOR-9)
+
+A project's `memory` and `gateway` connectors set what is the project's; what belongs to the deployment stays
+with the deployment.
+
+- **Tenant.** A project's `memory` connector does not set `tenant`: saving one that does is refused (422), and
+  a row stored before is not read for it. The project's runs use the tenant the platform gives the project.
+  An organisation's `memory` connector may still name the tenant that holds its global memories. An empty
+  value sets nothing and is let through.
+- **Credential.** The deployment's credential (`TRANIBOR_MEMORY_TOKEN`, `TRANIBOR_GATEWAY_MASTER_KEY`) goes to
+  the deployment's address only (`TRANIBOR_MEMORY_URL`, `TRANIBOR_GATEWAY_URL`). A connector with no
+  `base_url`, an empty one, or the deployment's own gets it. A connector with another `base_url` brings its own
+  secret (`token`, `master_key`, `api_key`); without one it is built with none, and the remote end answers
+  with its own authentication error. An empty secret sets nothing.
+
 ## Limits
 
 - 120 calls a minute per token, per API replica (HTTP 429 with `Retry-After` beyond).
