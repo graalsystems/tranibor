@@ -16,7 +16,7 @@ import { Button, Card, ErrorNote, Select } from "@/components/ui";
 import { ApiError } from "@/lib/api";
 import { orgAppApi } from "@/lib/apps/api";
 import { countdown, secondsLeft } from "@/lib/device-pairing";
-import { useMessages } from "@/lib/i18n";
+import { LANGUAGE_NAMES, useMessages } from "@/lib/i18n";
 import { encodeQr, qrPath, QUIET_ZONE } from "@/lib/qr";
 
 const refused = (cause: unknown) => (cause instanceof ApiError || cause instanceof Error ? cause.message : String(cause));
@@ -251,8 +251,8 @@ function Settings({ org, item, onChanged }: { org: string; item: AppPersonal; on
         <label className="block space-y-1">
           <span className="text-xs text-ink-muted">{t("appsAdmin.add.language")}</span>
           <Select value={language} onChange={(event) => setLanguage(event.target.value === "fr" ? "fr" : "en")}>
-            <option value="en">English</option>
-            <option value="fr">Français</option>
+            <option value="en">{LANGUAGE_NAMES.en}</option>
+            <option value="fr">{LANGUAGE_NAMES.fr}</option>
           </Select>
         </label>
         <label className="block space-y-1">
