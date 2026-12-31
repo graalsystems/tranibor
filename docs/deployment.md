@@ -3395,6 +3395,22 @@ The render fails when a grace period is below `preStopSeconds + drainSeconds + 4
 the old behaviour for the proxy. A call that lasts longer than `drainSeconds` is still cut: raise both numbers
 for a deployment whose model answers or downloads run longer.
 
+What an update does to the agents at work:
+
+- **What goes on.** The calls open when the pod is told to stop finish inside the bound: a download, a clone,
+  a package install, an external MCP stream through the proxy; a model answer through the gateway. New
+  connections go to the new pod: the 5 second `preStop` runs before the signal, which is what lets the
+  Service's endpoints follow, so a clone, `pip` or `npm` does not meet the old pod at its edge; `/readyz` is a
+  second guard. Git, `pip` and `npm` do not retry a `CONNECT` answered 503, so the `Retry-After` is not what
+  protects them. The API's pods and the workers are unchanged ([above](#replacing-the-apis-pods)).
+- **What is made again.** A call still open when the bound ends is closed, and the harness makes it again
+  from the start: the tokens of the first attempt are paid for nothing. A 503 at the drain's edge is retried
+  by the clients that retry. The runner's own retries of a push, a clone and a result are not part of this
+  change.
+- **What is still lost.** A pod killed without being told (out of memory, a lost node); a call longer than
+  the grace period; a harness on a person's own subscription whose model calls go out through the proxy: it
+  has the same drain on the chart, but this was **not measured**.
+
 What it costs:
 
 - A rolling update does not wait for the old pod, but the old pod keeps its `resources.requests` and `limits`
@@ -3408,6 +3424,12 @@ What it costs:
   Service by the signal only, and the old image closes its tunnels on it. A new image under an older chart
   keeps `/healthz` and drains with its default bound of 0 (the environment variable is
   `TRANIBOR_EGRESS_DRAIN_SECONDS`; the chart always passes it). The compose bundles pass none and keep 0.
+
+The personal installation (the CLI's local bundle and `deploy/personal/compose.yaml`) is unchanged on purpose:
+it sets no `TRANIBOR_EGRESS_DRAIN_SECONDS`, so the proxy's drain is 0 and it closes its tunnels at once and
+posts its journal, as before. The code default is not 300 because Compose stops a service after 10 seconds by
+default and would kill the proxy before its last post. To give it a drain, set `TRANIBOR_EGRESS_DRAIN_SECONDS`
+on the proxy service and a `stop_grace_period` of at least that many seconds plus 45.
 
 ## The files of a discussion
 

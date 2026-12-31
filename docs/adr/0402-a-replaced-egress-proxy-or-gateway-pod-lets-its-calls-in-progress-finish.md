@@ -32,6 +32,25 @@ or began again (a second model call is a second bill).
 5. **The gateway's bound is the grace period.** LiteLLM has no drain setting the chart can pass; the pod waits
    `preStopSeconds` and keeps its open streams until the process ends or the kubelet kills it.
 
+## Threat model
+
+- **Assets**: a run's network rights (which hosts it may reach), the decision journal (`network_decisions`),
+  the run tokens presented as proxy credentials. **Actors**: an agent whose run ended, or whose agent or
+  organisation lost a right, during the drain; a process in a runner pod trying to use the drain to open new
+  tunnels or to keep one open for ever. **Boundaries**: runner to proxy (Basic run credentials), proxy to API
+  (`GET /internal/runs/{id}/network`), proxy to the internet. The only new entry is `/readyz` on the health
+  port, which answers a status code and no data.
+- **Draining never admits.** After the signal no connection whose head is read is admitted, whether or not
+  its run's network is still in the 60 second cache; the drain does not extend, refresh or read the cache. A
+  connection already past that gate (in DNS, in the API call, in the upstream connect) was admitted under
+  today's rules and finishes: a window of the DNS, API and connect times, about 10 seconds.
+- **A tunnel open at the signal keeps only what it had.** The idle timeout (300 seconds) still applies and the
+  bound ends it. A tunnel carrying bytes lives without any bound in a pod that is running normally, so the
+  drain is never a longer exposure than that. A tunnel of a run that ended during the drain finishes inside
+  the bound: no per-tunnel re-check of rights exists today and none is added.
+- **No policy bypass is shipped for testing**: no setting relaxes `is_public` or the allow rules.
+- The journal is flushed after the last connection ends, byte totals included, as before.
+
 ## Consequences
 
 - An old pod keeps its requests and limits until it is gone, up to the grace period: a namespace quota needs
