@@ -197,9 +197,12 @@ PLAIN: dict[str, Any] = {
 
 
 def write_plugin(
-    root: Path, app: dict[str, Any] | None = None, workflow: dict[str, Any] | None = None
+    root: Path,
+    app: dict[str, Any] | None = None,
+    workflow: dict[str, Any] | None = None,
+    version: str = "1.0.0",
 ) -> None:
-    target = root / "my-day" / "1.0.0"
+    target = root / "my-day" / version
     (target / "apps").mkdir(parents=True)
     (target / "templates" / "my-day" / "workflows").mkdir(parents=True)
     shutil.copy(_PLUGINS / "field-desk" / "apps" / "field-desk" / "icon.png", target / "apps" / "icon.png")
@@ -209,7 +212,7 @@ def write_plugin(
             "kind": "Plugin",
             "metadata": {
                 "name": "my-day",
-                "version": "1.0.0",
+                "version": version,
                 "publisher": "GRAAL.SYSTEMS SAS",
                 "license": "Apache-2.0",
                 "description": "A test plugin whose app a member installs for themselves.",
@@ -334,6 +337,14 @@ async def installed(client: AsyncClient, slug: str = "mine") -> dict[str, Any]:
     answer = await install(client, slug)
     assert answer.status_code == 201, answer.text
     return dict(answer.json())
+
+
+async def upgrade(world: World, root: Path, app: dict[str, Any], version: str = "1.1.0") -> None:
+    """The organisation takes another version of the plugin, whose app is `app`."""
+    write_plugin(root / "plugins", app, version=version)
+    await as_user(world.admin, ADMIN)
+    asked = await world.admin.post(f"{ORG}/plugins/my-day/upgrade", json={"version": version})
+    assert asked.status_code in {200, 201}, asked.text
 
 
 def app_url(slug: str, path: str = "") -> str:

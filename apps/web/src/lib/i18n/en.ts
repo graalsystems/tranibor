@@ -15,6 +15,7 @@ import { lib } from "./messages/lib.en";
 import { home } from "./messages/home.en";
 import { statusbar } from "./messages/statusbar.en";
 import { appsAdmin } from "./messages/appsAdmin.en";
+import { myApps } from "./messages/myApps.en";
 import { appsRollouts } from "./messages/appsRollouts.en";
 
 export const en = {
@@ -1100,6 +1101,7 @@ export const en = {
   ...home,
   ...statusbar,
   ...appsAdmin,
+  ...myApps,
   ...appsRollouts,
   "ask.sourcesChip": "Sources {n}, usable by Ask",
   "ask.sourcesChipWarn": "Sources {n}, usable by Ask, {missing} to connect",

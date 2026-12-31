@@ -124,15 +124,16 @@ def effect(name: str) -> Execute:
         raise EffectRefused(f"unknown effect: {name} (known: {', '.join(sorted(_EFFECTS))})") from None
 
     async def played(ctx: EffectContext, params: dict[str, Any]) -> dict[str, Any]:
-        refuse_beyond_a_personal_app(ctx.project, name)
+        # No context, no project to hold back: the effect says what is wrong with that itself.
+        refuse_beyond_a_personal_app(getattr(ctx, "project", None), name)
         return await execute(ctx, params)
 
     return played
 
 
-def refuse_beyond_a_personal_app(project: Project, name: str) -> None:
+def refuse_beyond_a_personal_app(project: Project | None, name: str) -> None:
     """A person's own app plays `connector.call`, to the connectors they agreed to, and nothing else."""
-    if project.app_person_id is not None and name != "connector.call":
+    if project is not None and project.app_person_id is not None and name != "connector.call":
         raise EffectRefused(f"{name}: a person's own app plays `connector.call` and no other effect")
 
 

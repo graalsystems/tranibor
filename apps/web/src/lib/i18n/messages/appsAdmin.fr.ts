@@ -160,6 +160,8 @@ export const appsAdmin: Record<keyof typeof english, string> = {
   "appsAdmin.export.download": "Télécharger", // lang: fr-ok
   "appsAdmin.removeCustomer": "Retirer ce client", // lang: fr-ok
   "appsAdmin.removeAsk": "Retirés : l'application pour ce client, les accès de ses personnes, invitations, sessions, téléphones et notifications. Conservés : le projet « {project} » avec tout son travail et ses documents, et les connecteurs qui lui sont réservés.", // lang: fr-ok
+  "appsAdmin.removePersonalAsk":
+    "Retirés pour de bon : l’application de ce membre, ses sessions et son téléphone, et son projet avec tout ce qu’il contient.", // lang: fr-ok
   "appsAdmin.removeErase": "Pour effacer les données, effacez le projet depuis ses réglages, dans la Zone de danger. Une fois effacé, le nom court « {slug} » ne pourra plus jamais être utilisé.", // lang: fr-ok
   "appsAdmin.removeConfirm": "Retirer le client", // lang: fr-ok
   "appsAdmin.usage.quiet": "Pas ouverte depuis 14 jours", // lang: fr-ok

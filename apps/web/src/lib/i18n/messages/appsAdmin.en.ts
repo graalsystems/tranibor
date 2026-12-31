@@ -156,6 +156,8 @@ export const appsAdmin = {
   "appsAdmin.export.download": "Download",
   "appsAdmin.removeCustomer": "Remove this customer",
   "appsAdmin.removeAsk": "Removed: the app for this customer, its people's access, invitations, sessions, phones and notifications. Kept: the project “{project}” with all its work and documents, and the connectors reserved to it.",
+  "appsAdmin.removePersonalAsk":
+    "Removed for good: this member’s app, their sessions and phone, and its project with everything it holds.",
   "appsAdmin.removeErase": "To erase the data, erase the project from its settings, under Danger zone. Once erased, the short name “{slug}” can never be used again.",
   "appsAdmin.removeConfirm": "Remove the customer",
   "appsAdmin.usage.quiet": "Not opened for 14 days",

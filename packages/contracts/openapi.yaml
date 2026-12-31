@@ -12329,10 +12329,18 @@ paths:
         "422": { $ref: "#/components/responses/ValidationError" }
   /orgs/{org}/personal-apps:
     parameters: [{ $ref: "#/components/parameters/Org" }]
+    get:
+      tags: [apps]
+      operationId: listPersonalApps
+      description: "For a member (ADR 0401): the apps they may install for themselves, each with what it will read and do, and their own installations. `enabled: false`: the organisation turned personal apps off; nothing is offered."
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AppPersonalList" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
     post:
       tags: [apps]
       operationId: installPersonalApp
-      description: "A member installs an app with a need `as: person` for themselves (ADR 0401): a new confidential project whose only reader they are. 403 unless the caller is a person in their own session and a member of the organisation; 409 `not_a_personal_app` for any other app."
+      description: "A member installs an app with a need `as: person` for themselves (ADR 0401): a new confidential project whose only reader they are. 403 unless the caller is a person in their own session and a member of the organisation, and `personal_apps_off` when the organisation turned them off; 409 `not_a_personal_app` for any other app."
       parameters:
         - { name: Idempotency-Key, in: header, required: true, schema: { type: string, minLength: 8, maxLength: 100 } }
       requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/AppPersonalInstall" } } } }
@@ -12354,6 +12362,86 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+    patch:
+      tags: [apps]
+      operationId: updatePersonalApp
+      description: "The person changes the settings, the time zone or the language of their own app."
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/AppPersonalChange" } } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AppPersonal" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+    delete:
+      tags: [apps]
+      operationId: removePersonalApp
+      description: "The person removes their own app, as a customer is removed: the installation, their sessions and phone, the uploads, the exports and the app's knowledge go. The project stays, readable by them alone, and reaches no connector any more."
+      responses:
+        "204": { description: Done }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "502": { description: "The object store kept a file: nothing is removed; ask again" }
+  /orgs/{org}/personal-apps/{app}/version:
+    parameters: [{ $ref: "#/components/parameters/Org" }, { $ref: "#/components/parameters/AppSlug" }]
+    post:
+      tags: [apps]
+      operationId: updatePersonalAppVersion
+      description: "The person moves their own app to the version installed in the organisation, naming the one they were shown (`digest`): what it asks becomes what they agreed to. 409 `version_changed` when another version is installed now; 409 `no_newer_version`. Nobody else moves it: no rollout, no administrator."
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/AppPersonalVersion" } } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AppPersonal" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /orgs/{org}/personal-apps/{app}/phone-link:
+    parameters: [{ $ref: "#/components/parameters/Org" }, { $ref: "#/components/parameters/AppSlug" }]
+    post:
+      tags: [apps]
+      operationId: linkPersonalAppPhone
+      description: "A link that opens a session of the person's own app once, for that person, within 15 minutes: `joinApp` takes its token. The former one ends. Only the person, in their own session, makes it and sees it."
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { $ref: "#/components/schemas/AppPhoneLink" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /orgs/{org}/personal-apps/{app}/exports:
+    parameters: [{ $ref: "#/components/parameters/Org" }, { $ref: "#/components/parameters/AppSlug" }]
+    post:
+      tags: [apps]
+      operationId: exportPersonalApp
+      description: "The person asks for a copy of what their own app holds."
+      responses:
+        "202": { description: Accepted, content: { application/json: { schema: { $ref: "#/components/schemas/AppExport" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /orgs/{org}/personal-apps/{app}/exports/{id}:
+    parameters: [{ $ref: "#/components/parameters/Org" }, { $ref: "#/components/parameters/AppSlug" }, { $ref: "#/components/parameters/Id" }]
+    get:
+      tags: [apps]
+      operationId: getPersonalAppExport
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AppExport" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /orgs/{org}/personal-apps/{app}/exports/{id}/file:
+    parameters: [{ $ref: "#/components/parameters/Org" }, { $ref: "#/components/parameters/AppSlug" }, { $ref: "#/components/parameters/Id" }]
+    get:
+      tags: [apps]
+      operationId: downloadPersonalAppExport
+      responses:
+        "200": { description: The archive, content: { application/zip: { schema: { type: string, format: binary } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
   /orgs/{org}/apps/{app}:
     parameters: [{ $ref: "#/components/parameters/Org" }, { $ref: "#/components/parameters/AppSlug" }]
     get:
@@ -19765,6 +19853,7 @@ components:
         code_session_budget_usd: { type: number, exclusiveMinimum: 0, maximum: 500, default: 20, description: "the cap, in USD, of the model key a code session mints (ADR 0344); the project's and the organisation's own caps still apply" }
         connectors_enabling: { type: string, enum: [owners, administrators], default: owners, description: "who turns an organisation connector on for a project (ADR 0393): `owners` (the default), its owners and the administrators; `administrators`, the administrators only. Its administrator changes it." }
         project_creation: { type: string, enum: [admins, members], default: admins, description: "who creates a project (ADR 0382): `admins` (the default), its administrators; `members`, every person of the organisation, who owns what they create. Its administrator changes it." }
+        personal_apps: { type: string, enum: ["on", "off"], default: "on", description: "whether a member installs an app with their own account (ADR 0401): `on` (the default) or `off`, which also stops the installed ones. Its administrator changes it." }
         code_session_max_hours: { type: integer, minimum: 1, maximum: 12, default: 8, description: "how long a code session lasts at most, in hours, whatever its heartbeats (ADR 0344)" }
         language: { type: [string, "null"], enum: [en, fr, null], default: null, description: "the language the console speaks to a person of the organisation who chose none (ADR 0241); null follows each person's browser. A person's own choice always wins." }
         connector_discovery_interval_s: { type: [integer, "null"], default: null, description: "how often the organisation's MCP connectors are discovered again without a person, in seconds, when it chose longer than the deployment (ADR 0254 §4); null follows the deployment's `TRANIBOR_CONNECTOR_DISCOVERY_INTERVAL_S`." }
@@ -19796,6 +19885,7 @@ components:
         code_session_budget_usd: { type: [number, "null"], exclusiveMinimum: 0, maximum: 500, description: "the cap of a code session's model key, in USD (ADR 0344); org_admin only (403 otherwise). Absent: unchanged; null: back to the default, 20. Audited in `org.update`." }
         connectors_enabling: { type: [string, "null"], enum: [owners, administrators, null], description: "who turns an organisation connector on for a project (ADR 0393); org_admin only (403 otherwise). Absent: unchanged; `owners` or `administrators`: the choice; null: back to the default, `owners`. Audited in `org.update`." }
         project_creation: { type: [string, "null"], enum: [admins, members, null], description: "who creates a project (ADR 0382); org_admin only (403 otherwise). Absent: unchanged; `admins` or `members`: the choice; null: back to the default, `admins`. Audited in `org.update`." }
+        personal_apps: { type: [string, "null"], enum: ["on", "off", null], description: "whether members install apps with their own account (ADR 0401); org_admin only (403 otherwise). Absent: unchanged; `on` or `off`: the choice; null: back to the default, `on`. Audited in `org.update`." }
         code_session_max_hours: { type: [integer, "null"], minimum: 1, maximum: 12, description: "how long a code session lasts at most, in hours (ADR 0344); org_admin only (403 otherwise). Absent: unchanged; null: back to the default, 8. Audited in `org.update`." }
         language: { type: [string, "null"], enum: [en, fr, null], description: "the console's language for a person who chose none (ADR 0241). Absent: unchanged; `en` or `fr`: the organisation's choice; null: back to each person's browser. Audited in `org.update`." }
         connector_discovery_interval_s: { type: [integer, "null"], minimum: 900, description: "how often its MCP connectors are discovered again without a person, in seconds (ADR 0254 §4); org_admin only (403 otherwise). Shorter than the deployment's interval changes nothing: the deployment's holds. Absent: unchanged; null: back to the deployment's. Audited in `org.update`." }
@@ -24803,7 +24893,7 @@ components:
         settings: { type: object }
     AppPersonal:
       type: object
-      required: [slug, plugin, app, version, status, project, address, language, time_zone, settings, missing]
+      required: [slug, plugin, app, version, status, project, address, language, time_zone, settings, missing, settings_schema, agreed]
       properties:
         slug: { type: string }
         plugin: { type: string }
@@ -24816,6 +24906,66 @@ components:
         time_zone: { type: string }
         settings: { type: object }
         missing: { type: array, items: { $ref: "#/components/schemas/AppMissing" } }
+        settings_schema: { type: object, description: "the JSON Schema of the app's settings" }
+        agreed: { type: array, items: { $ref: "#/components/schemas/AppPersonalNeed" }, description: "what the person agreed the app may read and do (ADR 0401)" }
+        update: { anyOf: [{ $ref: "#/components/schemas/AppPersonalUpdate" }, { type: "null" }], description: "another version is installed in the organisation; null: the person has it" }
+        latest_export: { anyOf: [{ $ref: "#/components/schemas/AppExport" }, { type: "null" }] }
+    AppPersonalNeed:
+      type: object
+      required: [connector, as, reads, operations, unshown]
+      description: "one connector of a personal app: whose account, what is read, what is written after the person's press"
+      properties:
+        connector: { type: string }
+        as: { type: string, enum: [customer, person], description: "`person`: the person's own account; `customer`: the organisation's" }
+        why: { type: [string, "null"] }
+        reads: { type: array, items: { type: string } }
+        operations: { type: array, items: { type: string } }
+        unshown: { type: object, additionalProperties: { type: array, items: { type: string } }, description: "by write operation, the references the card does not show" }
+    AppPersonalUpdate:
+      type: object
+      required: [version, digest, adds, needs]
+      properties:
+        version: { type: string }
+        digest: { type: string, description: "what `updatePersonalAppVersion` names" }
+        adds: { type: array, items: { type: string }, description: "what it asks that the person has not agreed to; empty: nothing more" }
+        needs: { type: array, items: { $ref: "#/components/schemas/AppPersonalNeed" } }
+    AppPersonalOffer:
+      type: object
+      required: [plugin, app, display, version, settings, needs]
+      properties:
+        plugin: { type: string }
+        app: { type: string }
+        display: { type: string }
+        description: { type: [string, "null"] }
+        version: { type: string }
+        settings: { type: object, description: "the JSON Schema of the app's settings" }
+        needs: { type: array, items: { $ref: "#/components/schemas/AppPersonalNeed" } }
+    AppPersonalList:
+      type: object
+      required: [enabled, offers, items]
+      properties:
+        enabled: { type: boolean }
+        offers: { type: array, items: { $ref: "#/components/schemas/AppPersonalOffer" } }
+        items: { type: array, items: { $ref: "#/components/schemas/AppPersonal" } }
+    AppPersonalChange:
+      type: object
+      additionalProperties: false
+      properties:
+        settings: { type: object }
+        time_zone: { type: string, maxLength: 64 }
+        language: { type: string, enum: [en, fr] }
+    AppPersonalVersion:
+      type: object
+      additionalProperties: false
+      required: [digest]
+      properties:
+        digest: { type: string, maxLength: 80 }
+    AppPhoneLink:
+      type: object
+      required: [link, expires_at]
+      properties:
+        link: { type: string, description: "the token is after `#`: it reaches no server log" }
+        expires_at: { type: string, format: date-time }
     InstallableApp:
       type: object
       required: [plugin, app, display, version, settings, roles, needs]

@@ -13,6 +13,7 @@ export const SAME_IN_FRENCH: ReadonlySet<string> = new Set<string>([
   "shell.space.state.active",
   "shell.space.spendGroup.assistant",
   "admin.spaces.spentOfCap",
+  "myApps.version",
   "agents.own.active",
   "agents.own.org",
   "agents.own.skill",

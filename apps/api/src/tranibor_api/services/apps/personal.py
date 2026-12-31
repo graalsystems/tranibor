@@ -116,6 +116,10 @@ async def standing(session: AsyncSession, personal: Personal) -> User:
         raise PersonalRefused("personal_app_gone", "the app of this project is not installed any more")
     if installation.suspended_at is not None:
         raise PersonalRefused("app_suspended", "the app is suspended")
+    organisation = await session.get(Organization, project.org_id)
+    settings = organisation.settings if organisation is not None else None
+    if app_personal.personal_apps_of(settings) == app_personal.OFF:
+        raise PersonalRefused("personal_apps_off", "the organisation turned personal apps off")
     if more := app_personal.beyond(project.app_agreed or {}, personal.document):
         raise PersonalRefused(
             "app_asks_more",

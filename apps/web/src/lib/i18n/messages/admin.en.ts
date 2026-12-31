@@ -277,6 +277,12 @@ export const admin = {
   "admin.networkActivity.reason.privateAddress": "A private address",
   "admin.common.onlyOrgAdmin":
     "Only an organisation administrator changes this setting.",
+  "admin.personalApps.label": "Personal apps",
+  "admin.personalApps.intro": "A member may install an app that works with their own account.",
+  "admin.personalApps.option.on": "Allowed",
+  "admin.personalApps.option.off": "Turned off",
+  "admin.personalApps.meaning.on": "Members install them for themselves. Each is read by its person alone.",
+  "admin.personalApps.meaning.off": "Nobody installs one, and those installed no longer read or send anything. Their people may export or remove them.",
   "admin.projectCreation.label": "Who creates projects",
   "admin.projectCreation.intro":
     "Whoever creates a project owns it: they choose its connectors, its workflows and its members, and may archive it. Erasing a project stays an administrator's.",

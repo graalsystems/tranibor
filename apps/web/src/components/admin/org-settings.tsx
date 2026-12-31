@@ -68,6 +68,12 @@ const PROJECT_CREATION: Option[] = [
   },
 ];
 
+/** Whether a member installs apps with their own account (ADR 0401). */
+const PERSONAL_APPS: Option[] = [
+  { value: "on", label: "admin.personalApps.option.on", meaning: "admin.personalApps.meaning.on" },
+  { value: "off", label: "admin.personalApps.option.off", meaning: "admin.personalApps.meaning.off" },
+];
+
 /** Who turns an organisation connector on for a project (ADR 0393). */
 const CONNECTORS_ENABLING: Option[] = [
   {
@@ -127,6 +133,7 @@ interface Draft {
   language: string;
   start_workflows: string;
   project_creation: string;
+  personal_apps: string;
   connectors_enabling: string;
   project_subscriptions: string;
   tool_scripts: string;
@@ -140,6 +147,7 @@ function draftOf(org: Org | undefined): Draft {
     language: org?.language ?? "",
     start_workflows: org?.start_workflows ?? "person",
     project_creation: org?.project_creation ?? "admins",
+    personal_apps: org?.personal_apps ?? "on",
     connectors_enabling: org?.connectors_enabling ?? "owners",
     project_subscriptions: org?.project_subscriptions ?? "",
     tool_scripts: org?.tool_scripts ?? "",
@@ -166,6 +174,7 @@ export function changes(stored: Draft, draft: Draft): Patch {
   for (const key of [
     "start_workflows",
     "project_creation",
+    "personal_apps",
     "connectors_enabling",
   ] as const)
     if (draft[key] !== stored[key]) patch[key] = draft[key];
@@ -326,6 +335,12 @@ export function OrgSettings({
           about={t("admin.projectCreation.intro")}
           testid="org-project-creation-meaning"
           {...choice("project_creation", PROJECT_CREATION)}
+        />
+        <ChoiceRow
+          label={t("admin.personalApps.label")}
+          about={t("admin.personalApps.intro")}
+          testid="org-personal-apps-meaning"
+          {...choice("personal_apps", PERSONAL_APPS)}
         />
         <ChoiceRow
           label={t("admin.connectorsEnabling.label")}

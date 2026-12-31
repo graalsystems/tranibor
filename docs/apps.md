@@ -379,7 +379,7 @@ connectors:
 
 The connector is the organisation's, one that answers a person only. Each member installs the app for themselves
 (`POST /orgs/{org}/personal-apps` with `plugin`, `app` and `slug`), in a confidential project that only they read, and
-connects their own account. No screen of the console installs it yet. The rules are in
+connects their own account. In the console: *My apps*, in the account menu. The rules are in
 [ADR 0401](adr/0401-an-app-a-member-installs-for-themselves-works-with-their-own-account.md):
 
 - the app has one role, no `phone`, and its template has no schedule and no trigger;
@@ -387,7 +387,14 @@ connects their own account. No screen of the console installs it yet. The rules 
 - a press sends only what the person saw. Each argument of the call is a constant, the platform's key, or
   `{{ params.x }}` where `x` is `"{{ fields.y }}"` and the card shows `y` or the choice edits it. Nothing is mixed
   with words or filtered. `unshown` lists arguments ending in `_id` that are one field and are not shown: your
-  connector must check them against what was (`send_reply` takes `to` too, and refuses another sender).
+  connector must check them against what was (`send_reply` takes `to` too, and refuses another sender);
+- the app reaches the connectors and operations of its `needs` and nothing else. Its only effect is
+  `connector.call`, to them; no `publish`. A need without `as: person` lists its `reads` too, and its writes also wait
+  for the person's press.
+
+A newer version of your plugin moves no personal app by itself: each person sees what it asks more and accepts it.
+They manage their app (settings, export, removal, which erases its project) and open it on their phone with a link
+that works once. An organisation can turn personal apps off (`personal_apps: off`).
 
 ### A conversation
 

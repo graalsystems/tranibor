@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Collection, Mapping
-from typing import Any, Final
+from typing import Any, Final, Literal
 
 from .app_cards import one_line
 
@@ -33,6 +33,15 @@ _FIELD = re.compile(r"\{\{\s*fields\.([A-Za-z_][A-Za-z0-9_]*)\s*\}\}")
 _BRACES = re.compile(r"\{([^{}]*)\}")
 #: Marks that reorder the text around them: what is read is then not what leaves.
 _BIDI = re.compile("[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]")
+
+
+#: The key of `Organization.settings`: `off` turns personal apps off; anything else reads as on.
+SETTING: Final = "personal_apps"
+OFF: Final = "off"
+
+
+def personal_apps_of(settings: Mapping[str, Any] | None) -> Literal["on", "off"]:
+    return "off" if (settings or {}).get(SETTING) == OFF else "on"
 
 
 def personal_needs(app: Mapping[str, Any]) -> dict[str, Mapping[str, Any]]:
@@ -61,6 +70,14 @@ def agreement(app: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
         }
         for need in (app.get("needs") or {}).get("connectors") or []
     }
+
+
+def described(agreed: Mapping[str, Any], app: Mapping[str, Any] | None = None) -> list[dict[str, Any]]:
+    """An agreement as a person reads it: one entry per connector, with the app's own words when `app` is
+    given."""
+    needs = ((app or {}).get("needs") or {}).get("connectors") or []
+    why = {str(need["name"]): need.get("why") for need in needs}
+    return [{"connector": name, **held, "why": why.get(name)} for name, held in sorted(agreed.items())]
 
 
 def beyond(agreed: Mapping[str, Any], app: Mapping[str, Any]) -> list[str]:

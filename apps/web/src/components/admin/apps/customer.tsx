@@ -239,6 +239,9 @@ function Access({ org, installation, onChanged }: { org: string; installation: A
         <ConfirmedGesture
           tonDuBouton="danger"
           question={
+            installation.personal ? (
+              t("appsAdmin.removePersonalAsk")
+            ) : (
             <>
               <span className="block">{t("appsAdmin.removeAsk", { project: installation.project.name })}</span>
               <span className="mt-1 block">{t("appsAdmin.removeErase", { slug: installation.project.slug })}</span>
@@ -248,6 +251,7 @@ function Access({ org, installation, onChanged }: { org: string; installation: A
                 </Link>
               )}
             </>
+            )
           }
           confirmer={t("appsAdmin.removeConfirm")}
           action={async () => {

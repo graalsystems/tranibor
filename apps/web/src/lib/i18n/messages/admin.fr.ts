@@ -284,6 +284,12 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.networkActivity.reason.privateAddress": "Une adresse privée", // lang: fr-ok
   "admin.common.onlyOrgAdmin":
     "Seul un administrateur de l'organisation modifie ce réglage.", // lang: fr-ok
+  "admin.personalApps.label": "Applications personnelles", // lang: fr-ok
+  "admin.personalApps.intro": "Un membre peut installer une application qui travaille avec son propre compte.", // lang: fr-ok
+  "admin.personalApps.option.on": "Autorisées", // lang: fr-ok
+  "admin.personalApps.option.off": "Désactivées", // lang: fr-ok
+  "admin.personalApps.meaning.on": "Les membres les installent pour eux-mêmes. Chacune n’est lue que par sa personne.", // lang: fr-ok
+  "admin.personalApps.meaning.off": "Personne n’en installe, et celles installées ne lisent et n’envoient plus rien. Leurs personnes peuvent les exporter ou les retirer.", // lang: fr-ok
   "admin.projectCreation.label": "Qui crée des projets", // lang: fr-ok
   "admin.projectCreation.intro":
     "La personne qui crée un projet en est propriétaire : elle choisit ses connecteurs, ses workflows et ses membres, et peut l'archiver. L'effacement d'un projet reste réservé aux administrateurs.", // lang: fr-ok

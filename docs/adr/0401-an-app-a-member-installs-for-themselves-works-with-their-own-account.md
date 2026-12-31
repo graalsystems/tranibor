@@ -40,15 +40,54 @@ of the data are one and the same.
    wrote (`approval_when`) still waits.
 6. **Asked again as it leaves.** The call is made as the person of the project or not at all.
 
+## The project's exits
+
+A personal project has a closed list: the connectors and operations the person agreed to, kept in
+`projects.app_agreed`. Looked at, one by one:
+
+| Exit | What holds it |
+|---|---|
+| Another connector, shared, reserved or reached by alias | `serves()`: the project finds none it did not agree to |
+| Another operation of a needed connector, reads included | `policy_for_call`, the broker's tool list, the run tool's refusal (`not_a_need_of_the_app`, `not_a_read_of_the_app`) |
+| A write of a needed connector, in its own identity too | waits for the person's press, whatever the organisation allows |
+| A need that is not `as: person` | reads need `reads`, writes wait for the press |
+| Every other effect (tracker, notification, webhook, repository, planned effects, an extension's) | the validator, `effect()`, planned effects, the action policy (`forbidden`) |
+| Publishing an output, the workflow's `publish` | refused at publication of the share and by the validator |
+| Project channels, step notices to others, A2A push | nothing is sent; a step's notice goes to the person alone; no push address is taken |
+| Network hosts, implied hosts, web tools | the policy is read closed, in the API and in the orchestrator, whatever is stored |
+| Organisation memory, findings to a platform project | off in the policy as read |
+| A person's own runner, vendor-hosted and remote agents | refused |
+| Catalogue, extension, fetch and search tools, recipes, verification accounts | none is given |
+| A capability asked of an administrator | refused |
+| Project settings, policy, workflows, agents, members, connectors | the person's permissions there are to read, decide and control |
+
+A run whose pinned version asks more than was agreed is refused (`app_asks_more`). Not closed here: the model gateway
+receives what the agents read, as for any run; an organisation administrator configures the connectors the app
+declares, address included; a connector receives the arguments of the reads it is asked.
+
+## What the person does, and nobody else
+
+- **Versions.** No rollout counts a personal app and no administrator moves it. The person is shown what the new
+  version asks more than they agreed to, and takes it by naming its digest; what they accepted replaces the agreement.
+- **Managing it.** They read and change its settings, export it and remove it. An administrator sees that it exists,
+  who it is for and its state, and may suspend or remove it.
+- **Removal erases the project**, by the person or an administrator: a project only its person reads could otherwise
+  be erased by nobody.
+- **Their phone.** A link made by the person in their own session, valid once and 15 minutes, joins as that person
+  through `joinApp`. A new one ends the former one.
+- **The organisation's switch** `personal_apps` (default `on`). `off` refuses installing, updating and linking, and
+  refuses every call of the installed apps. The person may still export and remove.
+
 ## Consequences
 
 - Leaving the organisation, disconnecting the account or losing the grant refuses the next call.
 - A decision taken in the console releases nothing: that page did not show what the app's card shows. The person
   approves the action it leaves waiting.
-- The person signs in to their app with their console session. There is no invitation, so no phone application.
+- The person signs in to their app with their console session, or on their phone with the link they made.
 - The platform does not know what a reference names. A connector whose argument is listed in `unshown` must check it
   against the arguments the person saw, or it can act on another object than the one on the card.
-- The organisation's administrator still sees that the app exists, its figures and its audit lines, and can remove it.
+- The organisation's administrator still sees that the app exists, its figures and its audit lines, and can suspend or
+  remove it.
 - What the person dictates, and what an agent reads, follows the retention of the organisation like any work.
 
 ## Alternatives rejected

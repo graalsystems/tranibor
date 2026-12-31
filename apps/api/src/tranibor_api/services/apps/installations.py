@@ -443,7 +443,7 @@ class PersonalRequest:
 async def require_member(session: AsyncSession, principal: Principal, organisation: Organization) -> User:
     """The caller, a person in their own session and a member of the organisation itself."""
     if principal.kind != "user" or principal.credential not in PERSON_CREDENTIALS:
-        raise forbidden("an app is installed for oneself in one's own session")
+        raise forbidden("your own apps are yours in your own session: a token does nothing with them")
     member = await session.scalar(
         select(Membership.id).where(
             Membership.user_id == principal.user_id,
@@ -455,6 +455,17 @@ async def require_member(session: AsyncSession, principal: Principal, organisati
     if member is None or user is None:
         raise forbidden(f"installing an app for oneself takes being a member of {organisation.slug}")
     return user
+
+
+def refuse_when_off(organisation: Organization) -> None:
+    """403 `personal_apps_off` when the organisation turned personal apps off (ADR 0401)."""
+    if app_personal.personal_apps_of(organisation.settings) == app_personal.OFF:
+        raise ApiError(
+            403,
+            "Forbidden",
+            f"{organisation.slug} turned personal apps off",
+            extra={"code": "personal_apps_off"},
+        )
 
 
 async def install_for_oneself(
@@ -470,6 +481,7 @@ async def install_for_oneself(
     grant of the app. Nobody else is named, invited or given a role."""
     organisation = await organisation_by_slug(session, org)
     user = await require_member(session, principal, organisation)
+    refuse_when_off(organisation)
     key_digest = hashlib.sha256(f"{principal.user_id}:{key}".encode()).hexdigest()
     await lock(session, f"app-install:{organisation.id}:key:{key_digest}")
     async with confidential.unfiltered(session):
@@ -1088,6 +1100,36 @@ async def provision(principal: Principal, org: str, project_id: str) -> None:
 # ───────────────────────────── reading ─────────────────────────────
 
 
+async def _person_of(session: AsyncSession, installation: AppInstallation) -> str | None:
+    """The person of a personal installation; None for a customer's."""
+    async with confidential.unfiltered(session):
+        return (
+            await session.execute(select(Project.app_person_id).where(Project.id == installation.project_id))
+        ).scalar_one_or_none()
+
+
+async def _erase(session: AsyncSession, principal: Principal, installation: AppInstallation) -> None:
+    """A personal app is removed with its project (ADR 0401): its person alone could read what stayed, and
+    nobody could erase it."""
+    from ..project_erasure import erase_project  # it reads this module
+
+    project = (
+        await session.execute(select(Project).where(Project.id == installation.project_id))
+    ).scalar_one()
+    await _record(
+        session,
+        principal,
+        "app.remove",
+        installation,
+        app=f"{installation.plugin}/{installation.app_name}",
+        customer_slug=installation.slug,
+        project_id=installation.project_id,
+    )
+    project.status = "archived"
+    await session.flush()
+    await erase_project(session, principal, project, confirm=project.slug)
+
+
 async def one(session: AsyncSession, org_id: str, app: str, *, held: bool = False) -> AppInstallation:
     query = select(AppInstallation).where(AppInstallation.org_id == org_id, AppInstallation.slug == app)
     if held:
@@ -1270,8 +1312,10 @@ async def change(
         project = (
             await session.execute(select(Project).where(Project.id == installation.project_id))
         ).scalar_one()
-        if changes.get("settings") is not None:
+        if set(changes) - {"status"}:
+            # A person's own app: somebody else suspends it or removes it, and changes nothing of it.
             await refuse_unless_the_person(session, principal, installation, "its settings")
+        if changes.get("settings") is not None:
             files = await app_at(
                 session, installation.org_id, installation.plugin_digest, installation.app_name
             )
@@ -1320,10 +1364,7 @@ async def refuse_unless_the_person(
     session: AsyncSession, principal: Principal, installation: AppInstallation, what: str
 ) -> None:
     """403 `personal_app` for anybody but the person of a personal installation (ADR 0401)."""
-    async with confidential.unfiltered(session):
-        person = (
-            await session.execute(select(Project.app_person_id).where(Project.id == installation.project_id))
-        ).scalar_one_or_none()
+    person = await _person_of(session, installation)
     if person is not None and person != principal.user_id:
         raise ApiError(
             403,
@@ -1370,6 +1411,9 @@ async def remove(session: AsyncSession, principal: Principal, org_id: str, app: 
     before this customer."""
     async with confidential.unfiltered(session), in_platform_scope(session):
         installation = await one(session, org_id, app)
+        if await _person_of(session, installation) is not None:
+            await _erase(session, principal, installation)
+            return
         # In the order `people.join` takes its locks (the invitation, then the installation).
         await session.execute(
             update(AppInvitation)
