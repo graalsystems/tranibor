@@ -27,6 +27,12 @@ SCRIPT_HEADER = header("Script")
 #: and the run failed, counted as one of its step's attempts, through no fault of the agent.
 RETRY_DELAYS: tuple[float, ...] = (3.0, 6.0, 12.0, 24.0)
 
+#: The pauses before each new try of the two calls that end a step, its result and the journal batch that
+#: carries it: nine tries over about 2.5 minutes, the time a rolling update of the API takes. Posting twice
+#: has no second effect (ADR 0008): the result route answers `already_recorded` and the events route skips
+#: the `seq`s it knows. The runner's client passes it; the tool sidecar's does not.
+DELIVERY_RETRY_DELAYS: tuple[float, ...] = (3.0, 6.0, 12.0, 24.0, 30.0, 30.0, 30.0, 30.0)
+
 
 class InternalApiError(RuntimeError):
     """The internal API refused a call."""
@@ -106,7 +112,11 @@ class InternalClient:
     without a second effect (a read, a token minted again) is tried again after each of them while the API
     answers 5xx or cannot be reached; the others, and every 4xx, fail at once. The journal's events are not:
     a lost batch never holds the agent up (`EventJournal.flush`). Without them (the default, the tool
-    sidecar's), every call is tried once, and the sidecar's bridge answers a 503 its script tries again."""
+    sidecar's), every call is tried once, and the sidecar's bridge answers a 503 its script tries again.
+
+    `delivery_retry_delays` (the runner's client passes `DELIVERY_RETRY_DELAYS`) is the longer schedule of the
+    step's result: the same rule, a 5xx or no answer, never a 4xx. Without it the result is tried once. The
+    step's last journal batch waits in `EventJournal.drain`, which repeats a plain `post_events`."""
 
     def __init__(
         self,
@@ -118,9 +128,11 @@ class InternalClient:
         transport: httpx.AsyncBaseTransport | None = None,
         rewrite: Rewrite | None = None,
         retry_delays: Sequence[float] = (),
+        delivery_retry_delays: Sequence[float] = (),
     ) -> None:
         self.base_url = base_url.rstrip("/")
         self.retry_delays = tuple(retry_delays)
+        self.delivery_retry_delays = tuple(delivery_retry_delays)
         self.run_id = run_id
         headers = {"Authorization": f"Bearer {token}"}
         self._client = (
@@ -155,17 +167,34 @@ class InternalClient:
     def _url(self, suffix: str) -> str:
         return f"{self.base_url}/runs/{self.run_id}{suffix}"
 
-    async def _request(self, method: str, suffix: str, *, again: bool = False, **kwargs: Any) -> Any:
-        response = await self._send(method, suffix, again=again, **kwargs)
+    async def _request(
+        self,
+        method: str,
+        suffix: str,
+        *,
+        again: bool = False,
+        delays: Sequence[float] | None = None,
+        **kwargs: Any,
+    ) -> Any:
+        response = await self._send(method, suffix, again=again, delays=delays, **kwargs)
         if response.status_code >= 400:
             raise InternalApiError(response.status_code, response.text[:400])
         return response.json() if response.content else None
 
-    async def _send(self, method: str, suffix: str, *, again: bool, **kwargs: Any) -> httpx.Response:
-        """One call, tried again after each of `retry_delays` when `again` says it can be repeated and the
-        API answered 5xx or could not be reached. The last answer is returned, the last error raised."""
-        delays: list[float | None] = [*(self.retry_delays if again else ()), None]
-        for delay in delays:
+    async def _send(
+        self,
+        method: str,
+        suffix: str,
+        *,
+        again: bool,
+        delays: Sequence[float] | None = None,
+        **kwargs: Any,
+    ) -> httpx.Response:
+        """One call, tried again after each of `delays` (`retry_delays` when `again` says it can be repeated)
+        while the API answers 5xx or cannot be reached. The last answer is returned, the last error raised."""
+        pauses = delays if delays is not None else (self.retry_delays if again else ())
+        schedule: list[float | None] = [*pauses, None]
+        for delay in schedule:
             try:
                 response = await self._client.request(method, self._url(suffix), **kwargs)
             except httpx.TransportError:
@@ -207,8 +236,15 @@ class InternalClient:
         return int((payload or {}).get("accepted", 0))
 
     async def post_result(self, result: StageResult) -> dict[str, Any]:
+        """The step's result, tried again over the delivery schedule: the API records the first one and
+        answers `already_recorded` to every other (ADR 0142), so a repeat has no second effect."""
         return dict(
-            await self._request("POST", "/result", json=result.model_dump(mode="json", by_alias=True))
+            await self._request(
+                "POST",
+                "/result",
+                delays=self.delivery_retry_delays,
+                json=result.model_dump(mode="json", by_alias=True),
+            )
         )
 
     async def report_finding(self, finding: Finding) -> dict[str, Any]:
