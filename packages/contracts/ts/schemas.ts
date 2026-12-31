@@ -2067,6 +2067,8 @@ export type Project = {
     rule?: "tech_lead" | "maintainers_in_turn";
     /** How long an offer waits before the work item goes to the tech lead. The tech lead's own does not expire. */
     accept_within_hours?: number;
+    /** Whose work items a person may accept in advance in this project (ADR 0404), whatever they agreed to: `none`, their own (`mine`), those a maintainer of the project opened (`maintainers`), or those any member opened (`members`). One that came from outside always waits for the person. */
+    standing_acceptance?: "none" | "mine" | "maintainers" | "members";
   };
   /** The organisation's groups this project belongs to. They decide what the deployment opens to it in the tool catalogue. */
   groups?: Array<string>;

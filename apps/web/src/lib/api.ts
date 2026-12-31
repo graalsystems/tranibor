@@ -227,6 +227,9 @@ import type {
   LentSubscriptionChoice,
   MyLentSubscription,
   MyLentSubscriptionList,
+  StandingAcceptance,
+  StandingAcceptanceList,
+  StandingAcceptanceRequest,
   EventProposal,
   EventRule,
   EventRuleCreate,
@@ -2241,6 +2244,20 @@ export const api = {
     request<MyLentSubscription>(
       `/me/lent-subscriptions/${encodeURIComponent(provider)}/check?org=${encodeURIComponent(org)}`,
       { method: "POST" },
+    ),
+  /** What I agreed to accept in advance in this organisation, and where I may (ADR 0404). Theirs alone. */
+  myStandingAcceptances: (org: string) =>
+    request<StandingAcceptanceList>(`/me/standing-acceptances?org=${encodeURIComponent(org)}`),
+  /** My own gesture: a session signed in less than ten minutes ago, else the provider is asked again. */
+  giveMyStandingAcceptance: (org: string, body: StandingAcceptanceRequest) =>
+    request<StandingAcceptance>(`/me/standing-acceptances?org=${encodeURIComponent(org)}`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  revokeMyStandingAcceptance: (org: string, id: string) =>
+    request<void>(
+      `/me/standing-acceptances/${encodeURIComponent(id)}?org=${encodeURIComponent(org)}`,
+      { method: "DELETE" },
     ),
   withdrawMySubscription: (provider: string, org: string) =>
     request<void>(

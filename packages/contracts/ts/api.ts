@@ -9168,8 +9168,48 @@ export type Responsible = {
   since: string;
   /** The door or the gesture that named them: `door` at birth through the console, REST, MCP or a personal space; `launch` and `event` for a confirmed launch or event proposal; `trigger` for an HTTP trigger's pointer; `tracker` for a forge assignee with a proven link; `claim`, `handover` and `assign` for the gestures; `default` for the project's own rule when nobody was named (ADR 0403): while it is not accepted, anyone who may hold the item can still take charge of it. */
   source: "door" | "claim" | "handover" | "assign" | "tracker" | "trigger" | "launch" | "event" | "default";
+  /** When the holder gave the agreement that accepted the item for them (ADR 0404). Absent when they accepted it themself. Accepted in advance, the item lends neither their rights nor their machine: they lend both by accepting it on its page. */
+  agreed_in_advance_at?: string;
   /** False when the holder no longer meets the conditions of ADR 0247 §3 (a person who is a member, holds `item:control` in the project and reads the item; in a personal space, its owner): they count as nobody until the item is released or reassigned, and the item page says "held by <person>, who can no longer hold it". Absent where it is not read. */
   can_hold?: boolean;
+};
+
+/** What a person agrees to accept in advance (ADR 0404). */
+export type StandingAcceptanceRequest = {
+  /** The slug of a project they are a maintainer of; absent: every one of them. */
+  project?: string | null;
+  /** Whose work items: their own, those a maintainer of the project opened as well, or those any member opened. */
+  openers?: "mine" | "maintainers" | "members";
+  /** How many open work items they hold this way at most, in the organisation; above it, an offer waits for them. */
+  max_open?: number;
+  days?: number;
+};
+
+/** An agreement to accept in advance the work items offered to a person (ADR 0404). */
+export type StandingAcceptance = {
+  id: string;
+  /** The project's slug; null: every project they are a maintainer of. */
+  project: string | null;
+  openers: "mine" | "maintainers" | "members";
+  max_open: number;
+  given_at: string;
+  expires_at: string;
+  /** Why it accepts nothing any more; null while it is in force. */
+  ended: "expired" | "not_a_maintainer" | null;
+};
+
+export type StandingAcceptanceProject = {
+  slug: string;
+  name: string;
+  /** The widest choice the project's settings admit (`responsibility.standing_acceptance`). */
+  admits: "none" | "mine" | "maintainers" | "members";
+};
+
+export type StandingAcceptanceList = {
+  items: Array<StandingAcceptance>;
+  projects: Array<StandingAcceptanceProject>;
+  /** How many open work items they hold through an agreement, in the organisation. */
+  open_items: number;
 };
 
 /** A person a change of holder names (ADR 0247 §5). */
@@ -12725,6 +12765,7 @@ export interface Operations {
 }; response: WebhookAck };
   giveAgentSessionFeedback: { method: "POST"; path: "/orgs/{org}/agent-sessions/{session_id}/feedback"; body: ConversationFeedbackCreate; response: ConversationFeedback };
   giveMyConversationFeedback: { method: "POST"; path: "/me/conversations/{conversation_id}/feedback"; body: ConversationFeedbackCreate; response: ConversationFeedback };
+  giveMyStandingAcceptance: { method: "POST"; path: "/me/standing-acceptances"; body: StandingAcceptanceRequest; response: StandingAcceptance };
   healthz: { method: "GET"; path: "/healthz"; body: never; response: void };
   importDemoHistory: { method: "POST"; path: "/projects/{id}/demo-history"; body: DemoHistory; response: DemoHistoryImport };
   importScopedSkill: { method: "POST"; path: "/orgs/{org}/scoped-skills/import"; body: void; response: ScopedSkill };
@@ -12821,6 +12862,7 @@ export interface Operations {
   listMySessions: { method: "GET"; path: "/me/sessions"; body: never; response: BrowserSessionPage };
   listMySpaceAutomations: { method: "GET"; path: "/orgs/{org}/me/space/automations"; body: never; response: SpaceAutomationPage };
   listMySpaceRuns: { method: "GET"; path: "/orgs/{org}/me/space/runs"; body: never; response: WorkItemPage };
+  listMyStandingAcceptances: { method: "GET"; path: "/me/standing-acceptances"; body: never; response: StandingAcceptanceList };
   listMySuggestions: { method: "GET"; path: "/me/suggestions"; body: never; response: SuggestionList };
   listMyTokens: { method: "GET"; path: "/me/tokens"; body: never; response: ApiTokenPage };
   listMyWaiting: { method: "GET"; path: "/me/waiting"; body: never; response: WaitingList };
@@ -13041,6 +13083,7 @@ export interface Operations {
   revokeMemberSessions: { method: "POST"; path: "/orgs/{org}/members/{email}/sessions/revocation"; body: SessionRevocation; response: SessionsRevoked };
   revokeMyDelegation: { method: "DELETE"; path: "/me/delegations/{delegation_id}"; body: never; response: void };
   revokeMyRunner: { method: "POST"; path: "/me/runners/{org}/revocation"; body: never; response: PersonalRunner };
+  revokeMyStandingAcceptance: { method: "DELETE"; path: "/me/standing-acceptances/{agreement_id}"; body: never; response: void };
   revokeMyToken: { method: "DELETE"; path: "/me/tokens/{id}"; body: never; response: void };
   revokeOrgEgressRule: { method: "DELETE"; path: "/orgs/{org}/egress/rules/{rule_id}"; body: never; response: EgressRule };
   revokeOutpost: { method: "POST"; path: "/orgs/{org}/outposts/{slug}/revoke"; body: never; response: Outpost };
