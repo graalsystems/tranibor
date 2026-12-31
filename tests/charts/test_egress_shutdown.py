@@ -104,3 +104,34 @@ def test_with_the_egress_off_nothing_of_it_renders() -> None:
 
     assert ("Deployment", "tranibor-egress") not in names
     assert ("Service", "tranibor-egress") not in names
+
+
+def _without_checksums(value: Any) -> Any:
+    """The API pod's `checksum/config` hashes all of `.Values`: it moves with any value, nothing else may."""
+    if isinstance(value, dict):
+        return {k: _without_checksums(v) for k, v in value.items() if not str(k).startswith("checksum/")}
+    if isinstance(value, list):
+        return [_without_checksums(v) for v in value]
+    return value
+
+
+@pytest.mark.parametrize("egress", [[], [EGRESS_ON]])
+def test_the_other_deployments_do_not_move_with_the_egress_shutdown_values(egress: list[str]) -> None:
+    moved = [
+        "global.egress.shutdown.drainSeconds=120",
+        "global.egress.shutdown.preStopSeconds=9",
+        "global.egress.shutdown.terminationGracePeriodSeconds=400",
+    ]
+
+    def others(*values: str) -> dict[tuple[str, str], Any]:
+        return {
+            (d["kind"], d["metadata"]["name"]): _without_checksums(d)
+            for d in _documents(*egress, *values)
+            if d["metadata"]["name"] != "tranibor-egress" and d["kind"] != "Secret"  # Secrets are generated
+        }
+
+    before, after = others(), others(*moved)
+
+    assert before.keys() == after.keys()
+    assert any(kind == "Deployment" for kind, _ in before), "the comparison must cover Deployments"
+    assert [key for key in before if before[key] != after[key]] == []
