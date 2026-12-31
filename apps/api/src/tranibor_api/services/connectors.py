@@ -124,14 +124,16 @@ def spec_to_declare(kind: str, type_name: str) -> ConnectorTypeSpec:
     return spec
 
 
-def check_type_config(kind: str, type_name: str, config: dict[str, Any]) -> None:
+def check_type_config(
+    kind: str, type_name: str, config: dict[str, Any], *, organisation: bool = False
+) -> None:
     """The type's own configuration check (S40-01k: a Firecrawl `base_url` is required and never the
     cloud): 422 with the adapter's message, before anything is written."""
     from tranibor_adapters import validate_config
     from tranibor_adapters.errors import AdapterError
 
     try:
-        validate_config(kind, type_name, config)
+        validate_config(kind, type_name, config, organisation=organisation)
     except AdapterError as refused:
         raise unprocessable(str(refused)) from refused
 

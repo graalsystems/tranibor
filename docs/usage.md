@@ -611,6 +611,11 @@ a lexical ranking instead of embeddings, the same governed writes. The connector
 for both the API and the orchestrator; on PostgreSQL the memory is read under the project's
 organization, like everything else under row-level security.
 
+A project's `memory` connector works in the project's own tenant: it does not set `tenant` (refused when saved; an
+organisation's connector may name the tenant of its global memories). The deployment's credential goes to the
+deployment's address only: a `memory` or `gateway` connector with its own `base_url` brings its own secret, or is built
+with none ([TRANIBOR-9](adr/TRANIBOR-9-a-project-connector-does-not-set-the-deployments-tenant-or-credential.md)).
+
 `gateway: direct` lets agents use credentials they bring themselves. It is the honest choice
 for a bench, and it says what it costs: **no spend is measured and no cap applies** — only
 the turn and minute budgets still hold.
