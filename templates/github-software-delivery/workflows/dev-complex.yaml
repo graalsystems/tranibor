@@ -15,12 +15,128 @@ apiVersion: tranibor/v1
 kind: Workflow
 metadata:
   name: dev-complex
-  version: 5
-  description: "A feature or a large change: specification approved by a product owner, plan, implementation, tests, documentation, agent and security reviews, release notes, pull request approved by a maintainer, deployment with Argo CD approved on its plan, production check."
+  version: 6
+  description: "A feature or a large change: specification read by another agent, then approved by a product owner, plan, implementation, tests, documentation, agent and security reviews, release notes, pull request approved by a maintainer, deployment with Argo CD approved on its plan, production check."
 initial: inbox
 actors:
   triager: { type: agent, role: triage, agent: triager, model: "profile:cheap" }
+  # No model: the changes already open, and the next free number of each numbered folder.
+  surveyor:
+    type: job
+    role: survey
+    command:
+      - python3
+      - -c
+      - |
+        import json, pathlib, re, subprocess, tempfile, urllib.request
+        SAFE, NUMBERED = re.compile(r"[\w./@+-]{1,200}"), re.compile(r"(.*/)(\d{3,5})[-_][^/]*\.\w+$")
+        def git(*words, at="."):
+            return subprocess.run(["git", "-C", at, *words], capture_output=True, text=True, timeout=120)
+        def numbers(names):
+            return [(m[1], m[2], n) for n in names for m in [NUMBERED.match(n)] if m]
+        main, series, prs, notes = set(git("ls-files").stdout.splitlines()), {}, [], []
+        for folder, number, name in numbers(main):
+            series.setdefault(folder, {}).setdefault(number, "main")
+        series = {f: s for f, s in series.items() if len(s) > 1 and min(s)[0] == "0"}
+        try:
+            where = re.search(r"github\.com[:/]([\w.-]+/[\w.-]+?)(?:\.git)?/?$", git("remote", "get-url", "origin").stdout.strip())
+            if not where:
+                raise LookupError("not on GitHub")
+            ask = urllib.request.Request("https://api.github.com/repos/%s/pulls?state=open&per_page=60" % where[1], headers={"User-Agent": "tranibor-job"})
+            opened = [int(pr["number"]) for pr in json.load(urllib.request.urlopen(ask, timeout=20))]
+            # The forge keeps each open pull request merged with its base: its first parent gives exactly what it changes.
+            with tempfile.TemporaryDirectory() as bare:
+                git("init", "-q", "--bare", at=bare)
+                def fetch(some):
+                    return git("fetch", "-q", "--depth=2", "--filter=blob:none", "https://github.com/%s.git" % where[1], *["refs/pull/%d/merge:refs/pr/%d" % (n, n) for n in some], at=bare).returncode == 0
+                if opened and not fetch(opened):
+                    [fetch([n]) for n in opened]
+                for n in opened:
+                    diff = git("diff", "--name-only", "--no-renames", "refs/pr/%d^1" % n, "refs/pr/%d" % n, at=bare)
+                    prs.append({"number": n, "files": [f for f in diff.stdout.splitlines() if SAFE.fullmatch(f)]})
+            unread = ["#%d" % p["number"] for p in prs if not p["files"]]
+            if unread:
+                notes.append("Changes not read (in conflict with main, or too old): %s." % ", ".join(unread))
+        except Exception as error:
+            notes.append("The open pull requests were not read (a private repository, or %s): the numbers below come from main alone." % type(error).__name__)
+        for pr in prs:
+            for folder, number, name in numbers(pr["files"]):
+                if folder in series and name not in main:
+                    series[folder].setdefault(number, "#%d" % pr["number"])
+        free = {f: str(max(map(int, s)) + 1).zfill(len(max(s))) for f, s in series.items()}
+        lines = ["Measured by the platform before this step. File names and numbers only.", *notes, ""]
+        for folder in sorted(series)[:12]:
+            taken = ["`%s` by %s" % (n, by) for n, by in sorted(series[folder].items()) if by != "main"]
+            lines.append("- Next free number in `%s`: `%s`%s" % (folder, free[folder], " (taken by an open pull request: %s)" % ", ".join(taken) if taken else ""))
+        if prs:
+            lines += ["", "Open pull requests and what they change:"]
+        for pr in prs:
+            folders = sorted({"/".join(f.split("/")[:5]) for f in pr["files"]})
+            lines.append("- #%d: %s" % (pr["number"], ", ".join("`%s`" % f for f in folders[:12]) or "not read"))
+        out = pathlib.Path(".tranibor"); out.mkdir(exist_ok=True)
+        (out / "job.json").write_text(json.dumps({"summary": " ".join(["%d open pull requests read." % len(prs), *notes]), "outputs": {
+            "work_in_progress": "\n".join(lines), "open_pull_requests": json.dumps({"free": free, "series": series, "prs": prs})}}))
+        print("\n".join(lines))
+    max_minutes: 5
   spec_writer: { type: agent, role: refine, agent: spec-writer, model: "profile:standard" }
+  # No model: numbers taken, files forgotten, questions left open.
+  spec_checker:
+    type: job
+    role: check_spec
+    command:
+      - python3
+      - -c
+      - |
+        import json, pathlib, re, subprocess
+        folder = pathlib.Path(".tranibor/inputs")
+        def read(name):
+            found = sorted(folder.glob(name + ".*")) if folder.is_dir() else []
+            return found[0].read_text(encoding="utf-8") if found else ""
+        spec, raw = read("spec_markdown"), read("allowed_paths")
+        try:
+            allowed = json.loads(raw)
+        except ValueError:
+            allowed = [line.strip("-` ") for line in raw.splitlines() if line.strip("-` ")]
+        try:
+            seen = json.loads(read("open_pull_requests"))
+        except ValueError:
+            seen = {"free": {}, "series": {}, "prs": []}
+        tree = subprocess.run(["git", "ls-files"], capture_output=True, text=True).stdout.splitlines()
+        def pattern(path):
+            return re.compile("".join({"**": ".*", "*": "[^/]*"}.get(p, re.escape(p)) for p in re.split(r"(\*\*|\*)", path)) + "$")
+        rules = [pattern(p) for p in allowed]
+        def open_to(path):
+            return any(r.match(path) for r in rules)
+        found = []
+        for path in allowed:
+            where, _, name = path.rpartition("/")
+            where += "/"
+            # A numbered folder (decisions, migrations): a new file takes a number nobody holds.
+            if where not in seen["series"] or path in tree or not name.endswith((".md", ".py", ".sql")) or name.lower() in ("readme.md", "index.md", "__init__.py"):
+                continue
+            number, next_one = re.match(r"(\d{3,5})[-_]", name), seen["free"][where]
+            if not number:
+                if "*" not in name and not re.match(r"[A-Z][A-Z0-9]*-\d+[-_.]", name):  # named by its work item: takes no number
+                    found.append("`%s`: the files of this folder are numbered; the next free number is `%s`." % (path, next_one))
+            elif number[1] in seen["series"][where]:
+                found.append("Number `%s` of `%s` is already taken by %s; the next free one is `%s`." % (number[1], where, seen["series"][where][number[1]], next_one))
+            if where + "README.md" in tree and not open_to(where + "README.md"):
+                found.append("A numbered file is added and its index `%sREADME.md` is not an allowed path." % where)
+        nobody = [p for p in allowed if tree and "*" not in p and p not in tree and not any(t.startswith(p.rsplit("/", 1)[0] + "/") for t in tree)]
+        if nobody:
+            found.append("In a folder that does not exist yet: %s. New on purpose, or a wrong path?" % ", ".join("`%s`" % p for p in nobody[:5]))
+        for sentence in re.findall(r"[^.\n]*(?:implementer (?:picks|chooses|decides|verifies)|to be verified|verif(?:y|ied) first|must be merged first|not visible in the files|implementer reports|\bTBD\b)[^.\n]*", spec, re.I):
+            found.append("Left open: \"%s\"" % sentence.strip(" -*")[:300])
+        beside = [(pr["number"], [f for f in pr["files"] if open_to(f)]) for pr in seen["prs"]]
+        info = ["Open pull request #%d also changes: %s" % (n, ", ".join("`%s`" % f for f in files[:5])) for n, files in beside if files][:6]
+        text = "\n".join(["Measured by code on the specification and the repository, without a model.", "", *["- " + f for f in found or ["Nothing found."]],
+                          *(["", "For information:", *["- " + i for i in info]] if info else [])])
+        (pathlib.Path(".tranibor") / "job.json").write_text(json.dumps({"summary": "%d remark(s) measured on the specification." % len(found), "outputs": {"spec_findings": text}}))
+        print(text)
+    max_minutes: 5
+  spec_reviewer: { type: agent, role: review, agent: spec-reviewer, model: "profile:standard", fresh_context: true }
+  # The same agent under another name: an actor that comes back is handed its former answer, even by another step.
+  spec_second_reviewer: { type: agent, role: review, agent: spec-reviewer, model: "profile:standard", fresh_context: true }
   planner: { type: agent, role: plan, agent: planner, model: "profile:standard" }
   developer: { type: agent, role: implement, agent: developer, model: "profile:standard", needs: [scm] }
   tester: { type: agent, role: verify, agent: tester, model: "profile:standard" }
@@ -38,6 +154,12 @@ actors:
 states:
   inbox: { display: To triage, kind: wait, tracker: { status: Todo } }
   triaged: { display: Triaged, tracker: { status: Triaged } }
+  surveyed: { display: Work in progress measured, tracker: { status: Triaged } }
+  specified: { display: Specification written, tracker: { status: Triaged } }
+  spec_measured: { display: Specification measured, tracker: { status: Triaged } }
+  spec_to_correct: { display: Specification to correct, tracker: { status: Triaged } }
+  spec_corrected: { display: Specification corrected, tracker: { status: Triaged } }
+  spec_measured_again: { display: Corrected specification measured, tracker: { status: Triaged } }
   awaiting_spec_approval: { display: Specification to approve, kind: wait, tracker: { status: Needs review } }
   spec_approved: { display: Specification approved, tracker: { status: Ready } }
   planned: { display: Planned, tracker: { status: Ready } }
@@ -64,13 +186,58 @@ transitions:
     by: triager
     outputs: [size, risk]
     on_fail: { to: inbox, max_attempts: 2, escalate_to: needs_human }
-  - id: t-specify
+  - id: t-survey
     from: triaged
-    to: awaiting_spec_approval
-    by: spec_writer
-    inputs: [human_feedback]
-    outputs: [spec_markdown, allowed_paths]
+    to: surveyed
+    by: surveyor
+    outputs: [work_in_progress, open_pull_requests]
     on_fail: { to: triaged, max_attempts: 2, escalate_to: needs_human }
+  - id: t-specify
+    from: surveyed
+    to: specified
+    by: spec_writer
+    inputs: [human_feedback, work_in_progress, spec_markdown, spec_findings, spec_review_markdown]
+    outputs: [spec_markdown, allowed_paths]
+    on_fail: { to: surveyed, max_attempts: 2, escalate_to: needs_human }
+  - id: t-check-spec
+    from: specified
+    to: spec_measured
+    by: spec_checker
+    inputs: [spec_markdown, allowed_paths, open_pull_requests]
+    outputs: [spec_findings]
+    on_fail: { to: specified, max_attempts: 2, escalate_to: needs_human }
+  - id: t-review-spec
+    from: spec_measured
+    to: awaiting_spec_approval
+    by: spec_reviewer
+    inputs: [spec_markdown, allowed_paths, spec_findings, work_in_progress]
+    outputs: [spec_review_markdown, spec_verdict]
+    gates: [{ name: outputs_in, params: { values: { spec_verdict: [approve] } } }]
+    on_changes_requested: { to: spec_to_correct, max_attempts: 3, escalate_to: awaiting_spec_approval }
+  # One correction, then a second look by other steps, not the same ones again: a step that runs twice is told to
+  # start from its former conclusion. No guarantee on the second verdict: the person decides, with what is left in
+  # front of them.
+  - id: t-correct-spec
+    from: spec_to_correct
+    to: spec_corrected
+    by: spec_writer
+    inputs: [human_feedback, work_in_progress, spec_markdown, spec_findings, spec_review_markdown]
+    outputs: [spec_markdown, allowed_paths]
+    on_fail: { to: spec_to_correct, max_attempts: 2, escalate_to: needs_human }
+  - id: t-recheck-spec
+    from: spec_corrected
+    to: spec_measured_again
+    by: spec_checker
+    inputs: [spec_markdown, allowed_paths, open_pull_requests]
+    outputs: [spec_findings]
+    on_fail: { to: spec_corrected, max_attempts: 2, escalate_to: needs_human }
+  - id: t-second-review
+    from: spec_measured_again
+    to: awaiting_spec_approval
+    by: spec_second_reviewer
+    inputs: [spec_markdown, allowed_paths, spec_findings, work_in_progress]
+    outputs: [spec_review_markdown, spec_verdict]
+    on_fail: { to: spec_measured_again, max_attempts: 2, escalate_to: needs_human }
   - id: t-approve-spec
     from: awaiting_spec_approval
     to: spec_approved

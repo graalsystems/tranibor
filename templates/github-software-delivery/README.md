@@ -9,7 +9,7 @@ its own versions.
 |:--|:--|:--|
 | `dev-simple` | a bug or a small fix | none, unless something goes wrong |
 | `study` | an in-depth study that ends with one decision record, MADR 4 | the architects decide |
-| `dev-complex` | a feature, or anything that is not small | a product owner on the specification, a maintainer on the pull request, a release captain and an approver on the deployment |
+| `dev-complex` | a feature, or anything that is not small | a product owner on the specification (another agent read it first), a maintainer on the pull request, a release captain and an approver on the deployment |
 
 Routing, first match wins: `study`, `adr`, `spike` → `study`; `feature`, `epic`, `complex` →
 `dev-complex`; `bug`, `fix`, `chore` → `dev-simple`; anything else → `dev-simple`. The provisioning
@@ -47,6 +47,18 @@ sets `status: accepted`, and the pull request is merged — once `adr_number_fre
 record on the default branch already carries its number. Two studies running together pick the
 same "highest plus one": the second to merge is sent back to the architect, who renumbers it.
 **Nothing is deployed.**
+
+**dev-complex: the specification is read before a person approves it** (version 6; the core's `dev-feature` 5
+carries the same loop). A job without a model lists the open pull requests, what they change and the next
+free number of each numbered folder (decisions, migrations); the spec writer writes; a second job measures
+the specification (a number already taken, an index forgotten, a question left open); `spec-reviewer` reads
+it with the code and gives a verdict. A blocking remark sends it back **once**, a second reading follows,
+then the product owner decides with the last review in front of them, whatever it says: a reviewer always
+finds something, and a specification that goes round again only grows. The second reader is another actor on
+the same agent, because an actor that comes back is handed its former answer. The open pull requests are
+read without a credential, so on a public GitHub repository only; anywhere else the job says that it did
+not read them, and the numbers come from the default branch. Measured on real work items: about 0.33 USD per
+reading and 0.51 USD per correction with a mid-range model.
 
 **dev-complex** — the same chain as `dev-simple`, plus a plan, a security review and release notes
 (they are added to the pull request). A **documentation step** follows the tests: the catalogue's

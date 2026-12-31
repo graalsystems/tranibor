@@ -48,8 +48,8 @@ describe("the step card (S39-13)", () => {
     const producesRow = screen.getByText("Produces").nextElementSibling as HTMLElement;
     // The steps that declare the spec read it (#909): the card says which.
     expect(within(producesRow).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
-      expect.stringMatching(/^spec_markdown — read by t-plan, t-implement, /),
-      "allowed_paths",
+      expect.stringMatching(/^spec_markdown — read by t-check-spec, t-review-spec, .*t-plan, t-implement, /),
+      expect.stringMatching(/^allowed_paths — read by t-check-spec, t-review-spec, /),
     ]);
   });
 

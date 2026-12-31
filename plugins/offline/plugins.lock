@@ -69,9 +69,9 @@ plugins:
     file: requests-1.1.4.tar.gz
     signature: keyless, https://github.com/graalsystems/tranibor-agents/.github/workflows/publish.yml@refs/heads/main
   software-delivery:
-    version: 1.3.0
-    digest: sha256:d729dad8c299c607e3b80c069de7b132eb391f7dc78e2d2098184e316c4a89cd
-    source: ghcr.io/graalsystems/tranibor-agents/software-delivery:1.3.0
-    artifact: sha256:3f41690ebf35ef8f7404c343d5fa95c9903c8ba775caffc04f6c6c21a0b42de9
-    file: software-delivery-1.3.0.tar.gz
+    version: 1.5.0
+    digest: sha256:c39330cdc5dddf84ebaaa417697152b75176bc72db27d2a18f7fb0dbe1f30b0e
+    source: ghcr.io/graalsystems/tranibor-agents/software-delivery:1.5.0
+    artifact: sha256:bda894a67a2f7dc898f62b0566b3a0880dde74e31ada252b4adb0494fd336ca5
+    file: software-delivery-1.5.0.tar.gz
     signature: keyless, https://github.com/graalsystems/tranibor-agents/.github/workflows/publish.yml@refs/heads/main
