@@ -1199,10 +1199,18 @@ async def call(
 
     `whole`: the platform reads the answer itself, never a model (a mailbox's messages, S112-63): neither
     masked nor cut, and whoever asks bounds and masks what it keeps."""
+    from ..call_durations import connector_call
     from .egress import egress_scope_for_org
 
-    async with egress_scope_for_org(session, tool.connector.org_id, "api", f"mcp:{tool.connector.name}"):
-        return await _call(session, tool, arguments, run=run, project=project, acting=acting, whole=whole)
+    connector = tool.connector
+    origin = "run" if run is not None else "platform" if whole else "ask"
+    with connector_call(connector.name, tool.operation.name, origin) as outcome:
+        async with egress_scope_for_org(session, connector.org_id, "api", f"mcp:{connector.name}"):
+            code, body = await _call(
+                session, tool, arguments, run=run, project=project, acting=acting, whole=whole
+            )
+        outcome.answered(code, body)
+    return code, body
 
 
 #: The names of the member secrets the last call of this task sent (ADR 0278): never a value. The booking of

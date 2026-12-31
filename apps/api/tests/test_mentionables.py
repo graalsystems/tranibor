@@ -14,6 +14,7 @@ from unittest.mock import AsyncMock
 import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import delete, event, select
+from tranibor_api.services.named_objects import matching
 from tranibor_api.services.named_objects.registry import KINDS
 from tranibor_core import utcnow
 
@@ -522,3 +523,126 @@ async def test_the_general_question_takes_a_few_queries(
         bare, searched = await queries(), await queries(q=WORD)
         print(f"queries: bare {bare}, searched {searched}")
         assert bare <= 20 and searched <= 40
+
+
+async def _waiting(w: World, count: int, **item: Any) -> list[str]:
+    """`count` requests of `billing-api`, the first one the oldest, each on its own work item."""
+    from tranibor_api.db.models import HumanRequest, WorkItem
+
+    items = [
+        WorkItem(project_id=w.billing, tracker_key=f"OLD-{n}", title=f"Backlog {n}", **item)
+        for n in range(count)
+    ]
+    await add(*items)
+    started = utcnow() - timedelta(days=1)
+    requests = [
+        HumanRequest(
+            work_item_id=one.id,
+            project_id=w.billing,
+            kind="approval",
+            payload={"title": f"Request {n}"},
+            requested_at=started + timedelta(seconds=n),
+        )
+        for n, one in enumerate(items)
+    ]
+    await add(*requests)
+    return [one.id for one in requests]
+
+
+async def test_a_long_backlog_hides_neither_its_newest_nor_its_oldest_request(
+    client: AsyncClient, project: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def built(w: World) -> data.Data:
+        return data.Data(set(await _waiting(w, matching.SCAN + 5)), set())
+
+    case = Case(built, projects={"billing-api": "project_owner"})
+    async with _scene(client, project, monkeypatch, case) as (person, _, _built):
+
+        async def asked(**body: Any) -> tuple[list[str], bool]:
+            answer = await person.post(ASK, json={"kind": "decision", "limit": 3, **body})
+            (group,) = answer.json()["groups"]
+            return [one["title"] for one in group["items"]], group["more"]
+
+        last = matching.SCAN + 4
+        assert await asked() == ([f"OLD-{n} Request {n}" for n in (last, last - 1, last - 2)], True)
+        assert await asked(q=f"request {last}") == ([f"OLD-{last} Request {last}"], False)
+        assert await asked(q="old-0") == (["OLD-0 Request 0"], False)
+        # The work item's own title finds its request, accents and case aside.
+        assert await asked(q="B\u00c0CKLOG 7", limit=1) == (["OLD-79 Request 79"], True)
+
+
+async def test_what_the_person_may_not_answer_only_makes_the_search_go_on(
+    client: AsyncClient, project: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The newest work items and requests are marked by a base the person does not read: the page is still
+    full of what they read, and `more` counts nothing else."""
+
+    async def built(w: World) -> data.Data:
+        await data._restricted_base(w)
+        mine = await _waiting(w, 4)
+        from tranibor_api.db.models import HumanRequest, WorkItem
+
+        sealed = [
+            WorkItem(
+                project_id=w.billing,
+                tracker_key=f"HID-{n}",
+                title=f"{SECRET} backlog",
+                restricted_knowledge=["sealed"],
+            )
+            for n in range(matching.STEP + 9)
+        ]
+        await add(*sealed)
+        hidden = [
+            HumanRequest(
+                work_item_id=one.id, project_id=w.billing, kind="approval", payload={}, requested_at=utcnow()
+            )
+            for one in sealed
+        ]
+        await add(*hidden)
+        return data.Data(set(mine), {one.id for one in hidden})
+
+    case = Case(built, projects={"billing-api": "project_owner"})
+    async with _scene(client, project, monkeypatch, case) as (person, _, _built):
+        for kind in ("decision", "work_item"):
+            for limit, more in ((3, True), (4, False)):
+                answer = await person.post(ASK, json={"kind": kind, "q": "backlog", "limit": limit})
+                (group,) = answer.json()["groups"]
+                assert (len(group["items"]), group["more"]) == (limit, more), (kind, answer.text)
+                assert SECRET not in answer.text and "HID-" not in answer.text
+
+
+async def test_a_search_loads_what_it_shows_and_not_the_whole_backlog(
+    client: AsyncClient, project: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A run carries its result and a work item its documents: five choices of a kind load six of each."""
+    from tranibor_api.db.models import HumanRequest, Run, WorkItem
+
+    async def built(w: World) -> data.Data:
+        ids = await _waiting(w, 60, documents={"spec_markdown": "x" * 1000})
+        from tranibor_api.db.session import session_scope
+
+        async with session_scope(orgs="*") as session:
+            for item in (await session.execute(select(WorkItem.id))).scalars().all():
+                session.add(Run(work_item_id=item, project_id=w.billing, stage_role="build"))
+        return data.Data(set(ids), set())
+
+    case = Case(built, projects={"billing-api": "project_owner"})
+    async with _scene(client, project, monkeypatch, case) as (person, _, _built):
+        loaded: list[str] = []
+
+        def count(target: Any, _context: Any) -> None:
+            loaded.append(type(target).__name__)
+
+        for model in (HumanRequest, Run, WorkItem):
+            event.listen(model, "load", count)
+        try:
+            for kind, model in (("run", Run), ("work_item", WorkItem), ("decision", HumanRequest)):
+                loaded.clear()
+                answer = await person.post(ASK, json={"kind": kind, "q": "backlog", "limit": 5})
+                (group,) = answer.json()["groups"]
+                assert len(group["items"]) == 5 and group["more"]
+                assert loaded.count(model.__name__) == 6, (kind, len(loaded))
+                assert loaded.count("WorkItem") <= 6, kind
+        finally:
+            for model in (HumanRequest, Run, WorkItem):
+                event.remove(model, "load", count)

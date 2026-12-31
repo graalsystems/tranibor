@@ -30,7 +30,7 @@ from tranibor_core.production import (
 from tranibor_core.subscription_credentials import refuse_in_environment as refuse_subscription_in_environment
 from tranibor_core.temporal_connection import refuse_clear_payloads
 
-from . import __version__
+from . import __version__, call_durations
 from .a2a.push import push_loop
 from .adapter_wiring import attach_platform
 from .audit_export.destinations import destinations_loop
@@ -39,7 +39,6 @@ from .audit_retention import Pruner
 from .audit_retention import retention_loop as audit_retention_loop
 from .bootstrap import bootstrap_installation
 from .config import DEFAULT_DOCS_URL, Settings, get_settings
-from .content.address import redact as redact_page_addresses
 from .content.host import announce as announce_the_content_origin
 from .content.host import install_content_host, pages_availability
 from .db.session import ALL_ORGS, create_all, dispose_engine, session_scope
@@ -54,7 +53,7 @@ from .knowledge.conversion import conversions
 from .knowledge.originals_move import sweep_loop
 from .logging import bind, clear, configure_logging, get_logger
 from .mcp.product_docs import product_docs_loop
-from .metrics import expose, http_requests, refresh_loop
+from .metrics import expose, refresh_loop
 from .origin_guard import check_cors_origins, install_origin_guard
 from .outposts import rendezvous as outpost_rendezvous
 from .owner_sign_in import check_the_owner_key
@@ -688,8 +687,7 @@ def create_app() -> FastAPI:
         duration_ms = round((time.perf_counter() - start) * 1000, 2)
         response.headers.update({"X-Response-Time-Ms": str(duration_ms), "X-Request-Id": request_id})
         never_framed(response.headers)
-        route = getattr(request.scope.get("route"), "path", redact_page_addresses(request.url.path))
-        http_requests.labels(request.method, route, str(response.status_code)).inc()
+        call_durations.count_request(request, response.status_code, duration_ms / 1000)
         if not request.url.path.startswith(("/healthz", "/readyz")):
             logger.info("request", status=response.status_code, duration_ms=duration_ms)
         return response

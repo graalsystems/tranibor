@@ -135,6 +135,10 @@ class TransitionRef(Strict):
     #: written when the step declares none. A runner built before the field refuses a stage input that
     #: carries it (`extra=forbid`): loud.
     gates: list[GateRule] = Field(default_factory=list, exclude_if=lambda value: not value)
+    #: No guarantee of the step reads what the repository's commands measure (the tests, the lint, the type
+    #: check), so a step that changed no file does not run them (ADR 0400). Written only when true: a
+    #: runner built before the field keeps reading every other stage input and refuses one that carries it.
+    checks_unread: bool = Field(default=False, exclude_if=lambda value: not value)
 
     model_config = Strict.model_config | {"populate_by_name": True}
 

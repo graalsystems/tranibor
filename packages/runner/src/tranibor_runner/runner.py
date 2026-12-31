@@ -37,6 +37,7 @@ from tranibor_contracts import (
     is_inert_binary_path,
 )
 from tranibor_contracts.delivery import (
+    Commands,
     MemberBranch,
     ResultDelivery,
     branch_of,
@@ -372,6 +373,29 @@ def file_system_guard(guards: GuardRails) -> WriteGuard:
     return guard
 
 
+def _without_code_commands(stage_input: StageInput) -> StageInput:
+    """The same stage input with no test, lint or typecheck command, the ones each repository of a scope of
+    several declares for itself included (ADR 0275 §3): `without_commands` blanks the stage's only."""
+    blank: StageInput = without_commands(stage_input)
+    section = blank.delivery
+    if section is None or not section.repositories:
+        return blank
+    none = Commands(test="", lint="", typecheck="")
+    members = [
+        member.model_copy(update={"commands": none}) if member.commands is not None else member
+        for member in section.repositories
+    ]
+    return blank.model_copy(update={"delivery": section.model_copy(update={"repositories": members})})
+
+
+async def _changed(stage_input: StageInput, workspace: Any, start_ref: str) -> list[str]:
+    """The files of the repository the step changed since it started, the run directory's left out; none
+    for a step that cloned nothing."""
+    if not repository_of(stage_input):
+        return []
+    return [f for f in await workspace.changed_files(start_ref) if run_relative(f) is None]
+
+
 async def _repairable(
     stage_input: StageInput, workspace: Any, start_ref: str, report: Any, journal: Any, max_iterations: int
 ) -> bool:
@@ -383,11 +407,7 @@ async def _repairable(
     if any(check.name == CONFLICTS_CHECK for check in report.failures()):
         # The base merge left the conflicts to this step (ADR 0315): it has them to repair, changed or not.
         return True
-    changed = (
-        [f for f in await workspace.changed_files(start_ref) if run_relative(f) is None]
-        if repository_of(stage_input)
-        else []
-    )
+    changed = await _changed(stage_input, workspace, start_ref)
     if not changed and max_iterations:
         await journal.record(
             "dod.not_repaired",
@@ -748,7 +768,9 @@ class Runner:
 
                 # 8. boucle DoD
                 max_iterations = max(0, stage_input.permissions.dod_iterations)
-                report = await self._checks(stage_input, workspace.path)
+                report = await self._checks(
+                    await self._read_or_changed(stage_input, workspace, start_ref, journal), workspace.path
+                )
                 repairable = await _repairable(
                     stage_input, workspace, start_ref, report, journal, max_iterations
                 )
@@ -1402,6 +1424,27 @@ class Runner:
             env.update(backend.subscription_env(agent_home(stage_input)))
             env.update(vendor_environment(self.settings.run_provider))
         return plan, env
+
+    async def _read_or_changed(
+        self, stage_input: StageInput, workspace: Any, start_ref: str, journal: Any
+    ) -> StageInput:
+        """The stage input the step's checks run with (ADR 0400): without the repository's commands when no
+        guarantee of the step reads them (`transition.checks_unread`) and the step changed no file. The same
+        commands on the same tree were run by the step that wrote it, and nothing here would read them
+        again; the project's fact commands still run. Conflicts the base merge left are the step's to
+        repair (ADR 0315): its checks run whole."""
+        if (
+            not stage_input.transition.checks_unread
+            or repository_of(stage_input) is None
+            or (self.base_merge is not None and self.base_merge.conflicts)
+            or await _changed(stage_input, workspace, start_ref)
+        ):
+            return stage_input
+        await journal.record(
+            "dod.commands_skipped",
+            {"reason": "the step changed no file and none of its guarantees reads the repository's commands"},
+        )
+        return _without_code_commands(stage_input)
 
     async def _checks(self, stage_input: StageInput, workspace: Path) -> DodReport:
         """The project's checks: in the agent's container when there is one, since they run the code

@@ -109,6 +109,20 @@ async def test_the_first_pass_reads_nothing_old(client: AsyncClient, admin: str,
     assert [i.title for i in await _items(project)] == ["Quote 3"]
 
 
+async def test_a_mailbox_read_is_timed_as_the_platforms_own(
+    client: AsyncClient, admin: str, box: Mailbox
+) -> None:
+    from tranibor_api.metrics import registry
+
+    def seen(origin: str) -> float:
+        labels = {"connector": "desk-mail", "tool": "list_messages", "origin": origin, "outcome": "ok"}
+        return registry.get_sample_value("tranibor_connector_call_seconds_count", labels) or 0.0
+
+    platform, ask = seen("platform"), seen("ask")
+    await _poll(await _desk(client))
+    assert (seen("platform"), seen("ask")) == (platform + 1, ask)
+
+
 async def test_numbered_again_the_mailbox_is_read_from_its_end_and_it_is_said(
     client: AsyncClient, admin: str, box: Mailbox
 ) -> None:

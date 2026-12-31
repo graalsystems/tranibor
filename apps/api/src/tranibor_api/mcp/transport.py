@@ -32,6 +32,7 @@ from tranibor_core.mcp import error as error_response
 
 from .. import __version__
 from ..audit import record
+from ..call_durations import door_call
 from ..config import Settings
 from ..deps import Config, Db, resolve_project
 from ..errors import ApiError
@@ -268,18 +269,23 @@ async def _call(ctx: Context, request_id: Any, params: dict[str, Any], request: 
     if tool is None or not isinstance(arguments, dict):
         # A tool outside the person's rights does not exist for them: the same answer as an unknown tool.
         return error_response(request_id, INVALID_PARAMS, f"Unknown tool: {name}")
-    issue = "ok"
+    with door_call(tool.name) as outcome:
+        result, issue = await _executed(ctx, tool, arguments)
+        outcome.said = issue
+    await _audit(ctx, tool.name, tool.write and issue == "ok", issue, request)
+    return ok(request_id, result)
+
+
+async def _executed(ctx: Context, tool: Any, arguments: dict[str, Any]) -> tuple[dict[str, Any], str]:
+    """The tool's result, and `ok` or `refused`."""
     try:
         if tool.write and await writes_today(ctx.session, ctx.caller.principal.user_id) >= WRITES_PER_DAY:
             # Every write counts: a work item opened, an action proposed (ADR 0030).
             raise ToolRefused(f"budget_exhausted: {WRITES_PER_DAY} writes a day through MCP")
         text, structure = await tool.execute(ctx, arguments)
-        result = text_result(truncate(text), structured=structure)
+        return text_result(truncate(text), structured=structure), "ok"
     except ToolRefused as refusal:
-        issue = "refused"
-        result = text_result(str(refusal), is_error=True)
-    await _audit(ctx, tool.name, tool.write and issue == "ok", issue, request)
-    return ok(request_id, result)
+        return text_result(str(refusal), is_error=True), "refused"
 
 
 async def _resources(

@@ -54,6 +54,11 @@ you have the right to submit it under Apache-2.0. **CI refuses a PR whose commit
 and it names them — a certificate nobody verifies is decoration, and this repository does not ship
 decoration.
 
+Tranibor's own agents sign nothing: a program cannot certify where a change comes from. **The person who
+approves their pull request does**, and reads it as such. The check (`tools/check_sign_off.py`) lets an
+unsigned commit through only when the platform's GitHub App opened the pull request and the commit is the
+platform's; a commit a person adds there is signed like any other.
+
 Why the DCO and not a CLA: it asks contributors to certify something they can actually know, in one
 line, without a lawyer and without assigning anything to anyone. Two entities publish from this
 codebase ([ADR 0024](adr/0024-two-editions.md)); the DCO is what makes the provenance of each line

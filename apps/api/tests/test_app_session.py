@@ -315,6 +315,8 @@ async def test_an_app_session_opens_the_app_routes_only(unlimited: None, app: An
     tried = sockets = 0
     holes: list[str] = []
     anyway: set[str] = set()
+    # Built once, in one go: seconds of work, which a busy runner stretched past what a route is given below.
+    app.openapi()
     transport = ASGITransport(app=app, raise_app_exceptions=False)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
         for route in routing.iter_route_contexts(app.routes):

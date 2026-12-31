@@ -793,6 +793,8 @@ class _Declared:
     reads: bool = True
     detail: Describe | None = None
     requires: tuple[str, str] | None = None
+    #: The gate reads what the repository's commands measured (ADR 0400).
+    code_checks: bool = False
 
 
 #: name -> the gate, what it says it checks, and how it is registered.
@@ -820,6 +822,7 @@ GATES: dict[str, _Declared] = {
         "test coverage does not drop below the threshold",
         reads=False,
         detail=_coverage_detail,
+        code_checks=True,
     ),
     # `ci_green` and `scans_ok` read the PR's checks THROUGH THE REPOSITORY (`scm.get_pr`, in the
     # provider), GitHub Actions as well as Tekton. They declared a `ci` that nothing read: a project
@@ -831,6 +834,7 @@ GATES: dict[str, _Declared] = {
     ALREADY_FIXED_GATE: _Declared(
         _already_fixed_proven,
         "the step changed nothing, pushed no branch, and the tests pass on the default branch, as measured",
+        code_checks=True,
     ),
 }
 
@@ -849,6 +853,7 @@ def register_gates() -> None:
             summary=declared.summary,
             detail=declared.detail,
             requires=declared.requires,
+            code_checks=declared.code_checks,
         )(declared.fn)
 
 
