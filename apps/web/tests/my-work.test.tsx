@@ -116,6 +116,17 @@ describe("who carries a work item, and what the caller may do (ADR 0247 §11)", 
     expect(buttons()).toEqual([]);
   });
 
+  it("says an item was accepted by an agreement, and lets its person accept it themself (ADR 0404)", async () => {
+    const agreed = { agreed_in_advance_at: "2026-12-31T10:00:00Z" };
+    await show(ada, item({ responsible: holder("accepted", "u1", agreed) }));
+    expect(screen.getByTestId("responsible").textContent).toContain("accepted automatically, by their agreement of");
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Accept it myself" })));
+    expect(api.acceptWorkItem).toHaveBeenCalledWith("w1");
+    document.body.innerHTML = "";
+    await show(boss, item({ responsible: holder("accepted", "u9", agreed) }));
+    expect(buttons()).not.toContain("Accept it myself");
+  });
+
   it("makes an administrator give a reason to release, and sends it; the holder may release without one", async () => {
     await show(boss, item({ responsible: holder("accepted", "u9") }));
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Release" })));

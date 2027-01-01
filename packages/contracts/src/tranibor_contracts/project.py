@@ -368,6 +368,7 @@ class ResponsibilityConfig(Strict):
           tech_lead: ada@example.org   # optional: the longest-standing project_owner otherwise
           rule: maintainers_in_turn    # tech_lead by default
           accept_within_hours: 48      # 24 by default
+          standing_acceptance: mine    # maintainers by default
     """
 
     #: The e-mail of a `project_owner` of the project, or of an `org_admin`. Absent, or naming someone who no
@@ -377,6 +378,9 @@ class ResponsibilityConfig(Strict):
     accept_within_hours: int = Field(
         default=ACCEPT_WITHIN_HOURS_DEFAULT, ge=1, le=ACCEPT_WITHIN_HOURS_CEILING
     )
+    #: Whose work items a person may accept in advance here (ADR 0404), whatever they agreed to: `none`, their
+    #: own (`mine`), those a maintainer opened (`maintainers`) or those any member opened (`members`).
+    standing_acceptance: Literal["none", "mine", "maintainers", "members"] = "maintainers"
 
 
 class ProjectConfig(Strict):

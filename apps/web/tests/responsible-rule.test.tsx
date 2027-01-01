@@ -66,10 +66,11 @@ describe("who answers for a work item nobody is named for (ADR 0403)", () => {
     fireEvent.change(screen.getByTestId("tech-lead"), { target: { value: "ada@acme.dev" } });
     fireEvent.change(screen.getByTestId("responsible-default"), { target: { value: "maintainers_in_turn" } });
     fireEvent.change(screen.getByTestId("accept-within-hours"), { target: { value: "48" } });
+    fireEvent.change(screen.getByTestId("standing-acceptance"), { target: { value: "none" } });
     await save();
     expect(sent()).toMatchObject({
       tools: ["*"],
-      responsibility: { tech_lead: "ada@acme.dev", rule: "maintainers_in_turn", accept_within_hours: 48 },
+      responsibility: { tech_lead: "ada@acme.dev", rule: "maintainers_in_turn", accept_within_hours: 48, standing_acceptance: "none" },
     });
   });
 
