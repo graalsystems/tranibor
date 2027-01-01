@@ -39,20 +39,23 @@ from ..decision_session import holds_a_person_session, refusal
 from ..errors import ApiError, conflict, forbidden, unprocessable
 from ..freshness import authentication_age, require_fresh_authentication
 from ..personal_installation import decided_alone, decides_alone, require_fresh_alone, the_sole_member
-from ..rbac import rank_of
+from ..rbac import Principal, rank_of
 from ..schemas.actions import ActionCreate, ActionDto, ActionEffectDto, ActionSettlementBody, ApprovalSpec
-from .action_files import refuse_in_text, refuse_unsendable
+from . import decision_permits
+from .action_files import refuse_in_text, refuse_unsendable, versions_read
 from .action_gate import target, why_open
 from .action_identity import called_as_the_approver, refuse_without_an_account
-from .action_outputs import outputs_for
+from .action_outputs import outputs_for, resolve_files, versions_attached
 from .action_schedule import date_of, refuse_the_date, scheduled
 from .action_sends import cites_a_result
 from .approver_facts import ApproverFacts, SoleMember, agent_slug, names_the_responsible
+from .catalogue_rights import INSTANCE_KEY, connector_named, instance_meant
 from .ended_actions import ended_reason
 from .events import persist_event
 from .human_groups import groups_for_org
 from .offered_by_default import ONLY_BY_DEFAULT
 from .spaces import UNDECIDABLE_IN_SPACE, capabilities
+from .step_settings import settings_for_steps
 
 
 def _rank_asked(rule: dict[str, Any]) -> int:
@@ -77,6 +80,10 @@ def rank(principal: Any, org: str, project: str) -> int:
     return max(rank_of(role), rank_of(org_role))
 
 
+#: What the justification of an action that would have left after a person's decision starts with, when none
+#: released it (ADR 0391 point 7).
+NO_DECISION_BEFORE = "No person decided right before this step"
+
 #: The most an approval may exclude (`ApprovalSpec.excluded`, the schema's `maxItems`).
 MAX_EXCLUDED = 10
 
@@ -85,23 +92,60 @@ MAX_EXCLUDED = 10
 _TRANSITION_NAMESPACE = uuid.UUID("6f1c9a52-3b0e-4d7a-9e21-5c8b0d4f7a13")
 
 
+def _on_whose_account(
+    call: tuple[str, str] | None,
+    policy: str,
+    why: dict[str, str] | None,
+    *,
+    carries_a_file: bool,
+    as_a_person: set[str],
+    pressed: frozenset[tuple[str, str]],
+    held: frozenset[tuple[str, str]],
+) -> tuple[str, dict[str, str] | None, str]:
+    """What the account a call `(connector id, operation)` is made with changes of its policy: the policy,
+    the condition that says why, and what is added to the call's name."""
+    if call is None or policy == "forbidden":
+        return policy, why, ""
+    if call in held:
+        return "approval", why, ", which no press of the app released"
+    if call in pressed and why is None and not carries_a_file:
+        # The press of the person the call is made as, on what they were shown (ADR 0401).
+        return "after_person", None, ""
+    if policy in ("allowed", "after_person") and call[0] in as_a_person:
+        # Its server answers a person only: the approver is who the call is made as (ADR 0385).
+        return "approval", None, ", called as the person who approves"
+    return policy, why, ""
+
+
 async def action_policy(
-    session: AsyncSession, project: Project, effects: list[dict[str, Any]], params: dict[str, Any]
+    session: AsyncSession,
+    project: Project,
+    effects: list[dict[str, Any]],
+    params: dict[str, Any],
+    *,
+    by_transition: bool = False,
+    pressed: frozenset[tuple[str, str]] = frozenset(),
+    held: frozenset[tuple[str, str]] = frozenset(),
 ) -> tuple[str, list[str]]:
     """The strictest of the policies that its effects, and their compensations, demand for THIS
     project (ADR 0034), and what imposes it. `forbidden` refuses the action; `approval` asks for a
-    person; `allowed`: the organisation's policy is enough."""
-    from ..effects import EffectRefused, effect_policy, is_as_written, render
-    from .connectors import RANK, policy_for_call, why_forbidden
+    person; `allowed`: the organisation's policy is enough. `after_person` is answered for a transition's
+    action alone (`by_transition`, which `propose_for_transition` says and nothing else): elsewhere it is
+    `approval`. `pressed`: the writes `(connector id, operation)` that the press of a personal app releases
+    (ADR 0401): `after_person` unless forbidden or a level's condition matched. `held`: the writes of a
+    personal app that no press releases: they wait for an approval, whatever the policy allows."""
+    from ..effects import FILES, EffectRefused, effect_policy, is_as_written, render, sent_with
+    from .connectors import RANK, outside_a_transition, policy_for_call, why_forbidden
 
     worst, reasons = "allowed", []
     refused: list[str] = []
-    as_a_person = {c.name for c in await called_as_the_approver(session, project.org_id, effects, params)}
+    as_a_person = set(await called_as_the_approver(session, project, effects, params))  # by id
     compensations = [(dict(e["compensate"]), False) for e in effects if e.get("compensate")]
     for spec, written in [*((e, is_as_written(e)) for e in effects), *compensations]:
         name = str(spec.get("effect"))
         why: dict[str, str] | None = None
         cause: str | None = None
+        chosen = str(spec[INSTANCE_KEY]) if spec.get(INSTANCE_KEY) else None
         if name == "connector.call":
             declared = dict(spec.get("with") or {})
             named = target(declared, params, written=written)
@@ -113,15 +157,22 @@ async def action_policy(
                 continue
             connector, operation = named
             try:
-                call = declared if written else render(declared, {"params": params, "effects": []})
+                context = {"params": params, "effects": []}
+                # A resolved file is data: rendered around it, as when the effect is played.
+                call = (
+                    declared if written else sent_with(spec, context) if spec.get(FILES)
+                    else render(declared, context)
+                )  # fmt: skip
             except EffectRefused:
                 call = None
             if call is None or (not written and cites_a_result(declared.get("arguments"))):
                 # An argument waits for what an earlier effect returns: a person decides, unless the project
                 # forbids the operation whatever its arguments.
-                policy, _none = await policy_for_call(session, project, connector, operation, None)
+                policy, _none = await policy_for_call(
+                    session, project, connector, operation, None, chosen=chosen
+                )
                 if policy == "forbidden":
-                    cause = await why_forbidden(session, project, connector, operation)
+                    cause = await why_forbidden(session, project, connector, operation, chosen=chosen)
                 else:
                     policy = "approval"
             else:
@@ -129,17 +180,43 @@ async def action_policy(
                 # person as an agent's call would.
                 arguments = call.get("arguments")
                 policy, why = await policy_for_call(
-                    session, project, connector, operation, arguments if isinstance(arguments, dict) else {}
+                    session,
+                    project,
+                    connector,
+                    operation,
+                    arguments if isinstance(arguments, dict) else {},
+                    chosen=chosen,
+                    by_transition=by_transition,
                 )
                 if policy == "forbidden":
-                    cause = await why_forbidden(session, project, connector, operation)
+                    cause = await why_forbidden(session, project, connector, operation, chosen=chosen)
             subject = f"{connector}/{operation}"
-            if policy == "allowed" and connector in as_a_person:
-                # Its server answers a person only: the approver is who the call is made as (ADR 0385).
+            if spec.get(FILES) and policy == "allowed":
+                # A file leaves the platform only when a person has read its name and its digest.
                 policy, why = "approval", None
-                subject += ", called as the person who approves"
+                subject += ", which carries a file"
+            account = (
+                await instance_meant(session, project, connector, chosen)
+                if as_a_person or pressed or held
+                else None
+            )
+            policy, why, said = _on_whose_account(
+                (account.id, operation) if account is not None else None,
+                policy,
+                why,
+                carries_a_file=bool(spec.get(FILES)),
+                as_a_person=as_a_person,
+                pressed=pressed,
+                held=held,
+            )
+            subject += said
         else:
             policy, subject = effect_policy(name), name
+            if not by_transition:
+                policy = outside_a_transition(policy)
+            if project.app_person_id is not None:
+                # A person's own app plays `connector.call` and nothing else (ADR 0401).
+                policy, cause = "forbidden", "a person's own app plays `connector.call` only"
         if policy != "allowed":
             said = f" ({why['level']}'s approval condition matched at {why['path']})" if why else ""
             reasons.append(f"{subject}: {policy}{said}" + (f" ({cause})" if cause else ""))
@@ -199,6 +276,47 @@ async def refuse_what_nobody_could_decide(
         )
 
 
+async def _naming_the_instance(
+    session: AsyncSession,
+    project: Project,
+    effects: list[dict[str, Any]],
+    params: dict[str, Any],
+    instance: str | None,
+) -> list[dict[str, Any]]:
+    """The effects as they are stored: the key that names an instance is refused where anybody wrote it (422),
+    and set by the platform on every `connector.call` and on the one that undoes it: the instance of a tool's
+    action, else what the project calls by the written name now. What is approved is then one account."""
+    from ..effects import FILES, is_as_written
+
+    named: list[dict[str, Any]] = []
+    for written in effects:
+        spec, undo = dict(written), written.get("compensate")
+        if INSTANCE_KEY in spec or (undo and INSTANCE_KEY in undo):
+            raise unprocessable(f"`{INSTANCE_KEY}` is the platform's: an effect names its connector")
+        if FILES in spec or (undo and FILES in undo):
+            raise unprocessable(f"`{FILES}` is the platform's: an argument names its file, `{{ artifact }}`")
+        if undo:
+            spec["compensate"] = dict(undo)
+        for call, as_data in ((spec, is_as_written(spec)), (spec.get("compensate"), False)):
+            if call is None or call.get("effect") != "connector.call":
+                continue
+            meant = instance or await _meant_now(session, project, call, params, written=as_data)
+            if meant is not None:
+                call[INSTANCE_KEY] = meant
+        named.append(spec)
+    return named
+
+
+async def _meant_now(
+    session: AsyncSession, project: Project, call: dict[str, Any], params: dict[str, Any], *, written: bool
+) -> str | None:
+    """The id of what the project calls by the name this call writes. None when nothing answers to it, or
+    when nobody can tell the name yet: `action_policy` refuses both."""
+    named = target(dict(call.get("with") or {}), params, written=written)
+    found = await connector_named(session, project, named[0]) if named is not None else None
+    return found.id if found is not None else None
+
+
 async def propose(  # noqa: PLR0913 - a proposal is these facts, keyword-only past the body
     session: AsyncSession,
     project: Project,
@@ -210,14 +328,17 @@ async def propose(  # noqa: PLR0913 - a proposal is these facts, keyword-only pa
     run_id: str | None = None,
     action_id: str | None = None,
     decided_by: Decider = "approvers",
+    instance: str | None = None,
     as_written: bool = False,
 ) -> Action:
     """Record an action awaiting a decision; its effects must be declared, and none may call what
     this project forbids itself: a doomed action is not presented. Nor is one a person must decide in a
     space whose rule its owner can never meet (`undecidable_in_space`). `decided_by` says who decides it: the
     rule's approvers; the policy when every operation it calls is allowed, else the approvers; or the caller,
-    who approves it at once (a batch its owner confirmed). `as_written`: the effects are data, the call an
-    agent wrote, and leave as they are judged here (`broker.tool_action` alone says so)."""
+    who approves it at once (a batch its owner confirmed). `instance`: the connector instance the effects'
+    tool was chosen from. Every `connector.call` is stored naming its instance by id (ADR 0393).
+    `as_written`: the effects are data, the call an agent wrote, and leave as they are judged here
+    (`broker.tool_action` alone says so)."""
     from ..effects import AS_WRITTEN, EffectRefused, declared_effects
     from ..planned_effects import expand, is_planned, justified
 
@@ -254,6 +375,16 @@ async def propose(  # noqa: PLR0913 - a proposal is these facts, keyword-only pa
         except EffectRefused as refused:
             raise unprocessable(str(refused)) from refused
         justification = justified(justification, plan)
+    effects = await _naming_the_instance(session, project, effects, body.params, instance)
+    try:
+        proposed = Action(
+            project_id=project.id,
+            work_item_id=body.work_item_id,
+            params=body.params,
+        )
+        effects = await resolve_files(session, proposed, effects)
+    except EffectRefused as refused:
+        raise unprocessable(str(refused)) from refused
     worst, reasons = await action_policy(session, project, effects, body.params)
     if worst == "forbidden":
         raise unprocessable(f"action forbidden in this project: {'; '.join(reasons)}")
@@ -313,6 +444,7 @@ async def propose_for_transition(
     transition: str,
     attempt: int,
     workflow_id: str,
+    decided_by_request: str | None = None,
 ) -> Action:
     """The action a SYSTEM transition proposes (S20-05), once per attempt.
 
@@ -320,6 +452,9 @@ async def propose_for_transition(
     the operations it calls is allowed to this project and the workflow demands no validation, the
     policy decides: it is born approved. Otherwise it waits for a person, like any other: the
     workflow can add a validation, never remove one.
+    When the strictest of them is `after_person` (ADR 0391 point 7) and the transition asks no validation
+    of its own, the person's decision that led to this step releases it, once (`decision_permits.take`);
+    `decided_by_request` is the request of that decision, as the interpreter saw it. Without one, it waits.
     The title, the justification and the parameters may read what the steps wrote, `outputs.<name>` (ADR
     0380). A missing variable, an unknown effect, a forbidden operation: `EffectRefused` or 422.
     """
@@ -327,6 +462,7 @@ async def propose_for_transition(
 
     from ..effects import render
     from ..rbac import SYSTEM
+    from .apps import personal  # here: it refuses as a delegation does, whose module imports this one
 
     # A work item that came back (ADR 0125) counts this transition's attempts from one again: without its pass
     # in the key it was handed the action of the pass before, already played, and did nothing.
@@ -342,7 +478,12 @@ async def propose_for_transition(
     }
     # What the steps wrote, for the title, the justification and the parameters alone (ADR 0380): who approves
     # comes from the fields, and the connector called from the workflow's text or the parameters.
-    written = {**context, "outputs": await outputs_for(session, item, action)}
+    # What is set for the project (S112-75), for the same three alone, as data.
+    written = {
+        **context,
+        "outputs": await outputs_for(session, item, action),
+        "settings": await settings_for_steps(session, project),
+    }
     body = ActionCreate(
         kind=action.kind,
         title=str(render(action.title, written))[:300],
@@ -363,7 +504,7 @@ async def propose_for_transition(
     refuse_in_text(body.title, body.justification)
     await refuse_unsendable(
         session,
-        project.org_id,
+        project,
         item.id,
         [e.model_dump(by_alias=True, exclude_none=True) for e in body.effects],
         body.params,
@@ -384,11 +525,101 @@ async def propose_for_transition(
         action_id=identifier,
         decided_by="policy" if action.approval is None else "approvers",
     )
-    worst, _reasons = await action_policy(session, project, proposed.effects, proposed.params or {})
+    pressed: frozenset[tuple[str, str]] = frozenset()
+    held: frozenset[tuple[str, str]] = frozenset()
+    not_pressed: str | None = None
+    if action.approval is None:
+        pressed, held, not_pressed = await personal.released_calls(
+            session, project, item, spec, decided_by_request
+        )
+    worst, _reasons = await action_policy(
+        session,
+        project,
+        proposed.effects,
+        proposed.params or {},
+        by_transition=True,
+        pressed=pressed,
+        held=held,
+    )
+    if not_pressed and worst == "approval":
+        said = proposed.justification
+        proposed.justification = f"{not_pressed}. {said}" if said else not_pressed
     if action.approval is None and worst == "allowed":
         # Started by the activity that proposed it, once the row is written (orchestrator).
         await approved_by_policy(session, project, proposed)
+    elif action.approval is None and worst == "after_person":
+        permit = None
+        files = {**versions_read([proposed.params, proposed.effects]), **versions_attached(proposed.effects)}
+        if decided_by_request:
+            permit = await decision_permits.take(
+                session, item, decided_by_request, transition, proposed.id, files=files
+            )
+        if permit is not None:
+            await _released_by_decision(session, project, proposed, permit, personal_app=bool(pressed))
+        else:
+            why = (
+                f"{NO_DECISION_BEFORE}, on this version of the file it carries"
+                if files
+                else NO_DECISION_BEFORE
+            )
+            said = proposed.justification
+            proposed.justification = f"{why}. {said}" if said else why
     return proposed
+
+
+async def _released_by_decision(
+    session: AsyncSession,
+    project: Project,
+    action: Action,
+    permit: decision_permits.Permit,
+    *,
+    personal_app: bool = False,
+) -> None:
+    """The person's decision on the step before releases the action: it is born approved in their name, with
+    the event and the audit line of a person's approval. `permit` on the decision is what the call is judged
+    by as it leaves (`action_gate`): they decided on the step, they did not read the action."""
+    from ..temporal import action_id as temporal_workflow_id
+
+    action.status = ActionStatus.APPROVED.value
+    action.temporal_wf_id = temporal_workflow_id(action.id)
+    action.decisions = [
+        {
+            "by": permit.email,
+            "decision": "approve",
+            "reason": f"their decision on the step `{permit.step}`, right before this one",
+            "at": permit.decided_at.isoformat(),
+            "auth_age_seconds": None,
+            "permit": {
+                "request_id": permit.request_id,
+                "step": permit.step,
+                **({"personal": True} if personal_app else {}),
+            },
+        }
+    ]
+    await record(
+        session,
+        Principal(user_id=permit.user_id, email=permit.email),
+        "action.decide",
+        org_id=project.org_id,
+        target_type="action",
+        target_id=action.id,
+        decision="approve",
+        status=action.status,
+        auth_age_seconds=None,
+        request_id=permit.request_id,
+        step=permit.step,
+    )
+    await persist_event(
+        session,
+        EventType.ACTION_DECIDED,
+        project_id=project.id,
+        work_item_id=action.work_item_id,
+        project_slug=project.slug,
+        subject=action.id,
+        decision="approve",
+        by=permit.email,
+        status=action.status,
+    )
 
 
 async def responsible_email(
@@ -514,7 +745,7 @@ async def _notify_work_item(session: AsyncSession, project: Project, action: Act
     """A transition action settled outside its workflow (rejected here) wakes the work item that
     waits for it (`action_settled`); one that succeeds or fails does so from the `ActionWorkflow`. So does
     a tool's action that its run ended waiting for (ADR 0251 §3)."""
-    from ..temporal import get_temporal, interpreter_id
+    from ..temporal import get_temporal, interpreter_of
     from .proposed_actions import awaited_by_its_run
 
     if action.work_item_id is None or (
@@ -527,16 +758,19 @@ async def _notify_work_item(session: AsyncSession, project: Project, action: Act
         item = await session.get(WorkItem, action.work_item_id)
         if item is None:
             return
-        target = interpreter_id(project.slug, item.tracker_key)
+        target = await interpreter_of(item, project)
     await get_temporal().signal(
         str(target), "action_settled", {"action_id": action.id, "status": action.status}
     )
 
 
-async def signal_evidence(action_id: str, position: int, ok: bool, detail: str) -> None:
+async def signal_evidence(
+    action_id: str, position: int, ok: bool, detail: str, *, doubt: bool = False
+) -> None:
     """The seam of an EVIDENCE (S20-08): an effect asked to wait for it; what
     establishes it, a collector report or an outside event, hands it to the action.
-    Favourable, the action resumes; unfavourable, it fails and what it had done is compensated."""
+    Favourable, the action resumes; unfavourable, it fails and what it had done is compensated;
+    `doubt` (with `ok` false), nobody knows: it ends `in_doubt` and nothing is compensated."""
     from ..temporal import action_id as workflow_id_of
     from ..temporal import get_temporal
 
@@ -544,7 +778,7 @@ async def signal_evidence(action_id: str, position: int, ok: bool, detail: str) 
         # `evidence`: the English name of the signal (S34-02); the workflow still accepts `preuve`.
         workflow_id_of(action_id),
         "evidence",
-        {"position": position, "ok": ok, "detail": detail},
+        {"position": position, "ok": ok, "detail": detail, **({"doubt": True} if doubt else {})},
     )
 
 
@@ -809,7 +1043,7 @@ async def decide(  # noqa: PLR0913 - a decision is these facts
             session,
             project,
             principal.user_id,
-            action.id,
+            action,
             values.get("effects", action.effects or []),
             values.get("params", action.params or {}),
             until=values["send_at"],
@@ -887,14 +1121,22 @@ async def dto(session: AsyncSession, action: Action, *, in_list: bool = False) -
     if not in_list:
         result.sends = sent_by(action.effects or [], action.params or {}, journal)
     result.journal = [ActionEffectDto.model_validate(e) for e in journal]
-    result.settlement = next((e.settlement for e in result.journal if e.settlement is not None), None)
+    # The last one: an action can end in doubt again, at a later effect.
+    result.settlement = next(
+        (e.settlement for e in reversed(result.journal) if e.settlement is not None), None
+    )
     project = await session.get(Project, action.project_id)
     result.project_slug = project.slug if project is not None else None
-    if action.status == ActionStatus.PENDING_APPROVAL.value:
+    if action.status == ActionStatus.PENDING_APPROVAL.value and project is not None:
         called = await called_as_the_approver(
-            session, action.org_id, action.effects or [], action.params or {}
+            session,
+            project,
+            action.effects or [],
+            action.params or {},
+            origin=action.origin,
+            proposed_by=action.proposed_by,
         )
-        result.called_as_approver = [connector.name for connector in called]
+        result.called_as_approver = sorted({c.name for c in called.values()})
     return result
 
 
@@ -977,8 +1219,11 @@ async def settle(
             )
         ).scalars()
     )
-    settled = next((e for e in effects if e.settlement is not None), None)
-    if settled is not None:
+    doubted = next((e for e in effects if e.status == ActionStatus.IN_DOUBT.value), None)
+    in_doubt = action.status == ActionStatus.IN_DOUBT.value and doubted is not None
+    # An action sends more than once: an effect settled before says nothing of the one in doubt now.
+    settled = next((e for e in reversed(effects) if e.settlement is not None), None)
+    if settled is not None and not in_doubt:
         # Settled already: the same outcome again changes nothing (a second click, a retried request);
         # the other one is a conflict a person resolves, never a second settlement.
         if (settled.settlement or {}).get("outcome") == outcome.value:
@@ -988,28 +1233,119 @@ async def settle(
             f"{(settled.settlement or {}).get('by')}",
             extra={"code": ALREADY_SETTLED},
         )
-    doubted = next((e for e in effects if e.status == ActionStatus.IN_DOUBT.value), None)
-    if action.status != ActionStatus.IN_DOUBT.value or doubted is None:
+    if doubted is None or not in_doubt:
         raise conflict(f"the action is {action.status}, not in doubt", extra={"code": NOT_IN_DOUBT})
-    now = utcnow()
-    record_of_it = {
-        "position": doubted.position,
+    found = {
         "outcome": outcome.value,
         "by": principal.email,
-        "at": now.isoformat(),
         "note": body.note,
         "result": body.result if outcome is SettlementOutcome.MADE else None,
         "auth_age_seconds": age,
-        "in_doubt": list((doubted.result or {}).get("in_doubt") or []),
         **decided_alone(met_alone),
+    }
+    await _settled(session, project, action, doubted, principal, found)
+    return action
+
+
+class NotClosedYet(Exception):  # noqa: N818 - not a refusal: ask again
+    """The action has not closed yet: a proof recorded now would be lost. The caller asks again."""
+
+
+async def settle_by_evidence(
+    session: AsyncSession, action_id: str, position: int, *, made: bool, by: str, detail: str
+) -> Literal["settled", "already_settled", "not_in_doubt"]:
+    """A proof that comes late settles the doubt of an effect that waited for it (ADR 0394 §6), under
+    the platform's own principal, `by` naming what proves (`phone:<device>`).
+
+    `made`: the effect is `done` with what it had answered, and the action resumes after it; else it is
+    `not_made`, and what came before is compensated. Only the row of `position`, and only an awaited
+    doubt: one the sender itself raised is a person's. A settlement already recorded wins: the late proof
+    is written to the audit and changes nothing. `NotClosedYet` while the action is still running."""
+    from ..rbac import SYSTEM
+
+    action = (
+        await session.execute(select(Action).where(Action.id == action_id).with_for_update())
+    ).scalar_one_or_none()
+    if action is None:
+        raise ApiError(404, "Action not found", action_id)
+    effect = (
+        await session.execute(
+            select(ActionEffect)
+            .where(ActionEffect.action_id == action_id, ActionEffect.position == position)
+            .with_for_update()
+        )
+    ).scalar_one_or_none()
+    if effect is None:
+        return "not_in_doubt"
+    if effect.settlement is not None:
+        await record(
+            session,
+            SYSTEM,
+            "action.evidence_late",
+            org_id=action.org_id,
+            target_type="action",
+            target_id=action.id,
+            position=position,
+            by=by,
+            made=made,
+            detail=detail,
+            settled=(effect.settlement or {}).get("outcome"),
+        )
+        return "already_settled"
+    if effect.status != ActionStatus.IN_DOUBT.value:
+        waiting = (action.result or {}).get("waiting") or {}
+        if action.status == ActionStatus.AWAITING_EVIDENCE.value and waiting.get("position") == position:
+            raise NotClosedYet(f"the action {action_id} still waits for the evidence of effect {position}")
+        return "not_in_doubt"
+    sent = (effect.result or {}).get("in_doubt") or []
+    if not any(entry.get("awaited") for entry in sent):
+        return "not_in_doubt"
+    if action.status != ActionStatus.IN_DOUBT.value:
+        raise NotClosedYet(f"the action {action_id} is {action.status}: it has not closed in doubt yet")
+    project = await session.get(Project, action.project_id)
+    assert project is not None  # an action's project outlives it (foreign key)
+    proven = {
+        "outcome": "made" if made else "not_made",
+        "by": by,
+        "note": detail or "settled by its evidence",
+        "result": None,
+        "auth_age_seconds": None,
+    }
+    await _settled(session, project, action, effect, SYSTEM, proven)
+    return "settled"
+
+
+async def _settled(
+    session: AsyncSession,
+    project: Project,
+    action: Action,
+    doubted: ActionEffect,
+    principal: Any,
+    found: dict[str, Any],
+) -> None:
+    """What a settlement writes, whoever settles: the caller has decided that they may, and holds the
+    action's and the effect's rows locked. `found` is what was found: `outcome`, `by`, `note`, `result`
+    (stated, `made` only), `auth_age_seconds`, and the sole member's marks."""
+    outcome, by, note, result = found["outcome"], found["by"], found["note"], found["result"]
+    auth_age_seconds = found["auth_age_seconds"]
+    alone = {key: found[key] for key in ("sole_member", "rule_asked") if key in found}
+    made = outcome == "made"
+    now = utcnow()
+    answered = dict((doubted.result or {}).get("answered") or {})
+    record_of_it = {
+        "position": doubted.position,
+        "at": now.isoformat(),
+        "in_doubt": list((doubted.result or {}).get("in_doubt") or []),
+        **found,
     }
     doubted.settlement = record_of_it
     doubted.finished_at = now
-    if outcome is SettlementOutcome.MADE:
-        doubted.status, doubted.result, doubted.error = "done", dict(body.result or {}), None
+    if made:
+        # What the effect had answered before the doubt, then what was read where it was sent.
+        doubted.status, doubted.result, doubted.error = "done", {**answered, **(result or {})}, None
     else:
         doubted.status, doubted.result = "not_made", None
-        doubted.error = f"not made, as {principal.email} recorded: {body.note}"[:2000]
+        doubted.error = f"not made, as {by} recorded: {note}"[:2000]
     # Compare-and-set, as a decision: of two settlements at once only one moves the action.
     moved = await session.execute(
         update(Action)
@@ -1030,10 +1366,12 @@ async def settle(
         org_id=project.org_id,
         target_type="action",
         target_id=action.id,
-        outcome=outcome.value,
+        outcome=outcome,
         position=doubted.position,
-        auth_age_seconds=age,
-        **decided_alone(met_alone),
+        auth_age_seconds=auth_age_seconds,
+        # A person is the entry's actor; what proves is nobody's account, so it is named.
+        **({"by": by} if principal.kind == "system" else {}),
+        **alone,
     )
     await persist_event(
         session,
@@ -1042,9 +1380,8 @@ async def settle(
         work_item_id=action.work_item_id,
         project_slug=project.slug,
         subject=action.id,
-        outcome=outcome.value,
+        outcome=outcome,
         position=doubted.position,
-        by=principal.email,
+        by=by,
     )
     start_once_committed(session, action, again=True)
-    return action

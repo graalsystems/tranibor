@@ -12945,3 +12945,33 @@ stories:
     acceptance:
       - "green on PostgreSQL, twice; each finding has its fix or its issue"
     notes: "Brief: docs/plan/s112/S112-73.md. ADR 0392, ADR 0393, ADR 0394, ADR 0395."
+  - id: S112-74
+    title: "feat(contracts,api): an app brings its schedules and its triggers with it"
+    stream: S112
+    sprint: 10
+    priority: 1
+    size: M
+    depends_on: [S112-24, S112-28, S112-43, S112-63, S112-70]
+    acceptance:
+      - "the reference app is installed for a second customer with no hand edit of its project's configuration"
+    notes: "Brief: docs/plan/s112/S112-74.md. ADR 0391, ADR 0393. Found by S112-70."
+  - id: S112-75
+    title: "feat(contracts,api,orchestrator): what is set for a customer reaches its steps, and its knowledge is its own"
+    stream: S112
+    sprint: 10
+    priority: 1
+    size: M
+    depends_on: [S112-24, S112-43, S112-70]
+    acceptance:
+      - "the reference app signs a reminder with the customer's trade name and prices a quote from that customer's list"
+    notes: "Brief: docs/plan/s112/S112-75.md. ADR 0391, ADR 0393. Found by S112-70."
+  - id: S112-76
+    title: "feat(contracts,api): an app a member installs for themselves works with their own account"
+    stream: S112
+    sprint: 11
+    priority: 1
+    size: L
+    depends_on: [S112-24, S112-73]
+    acceptance:
+      - "a personal app reads a calendar and a mailbox, on the fakes, after a press of its person, and puts a reply in the drafts or sends it, as that person, after another"
+    notes: "Brief: docs/plan/s112/S112-76.md. ADR 0401."

@@ -1036,6 +1036,68 @@ jobs:
             dist/cli/*
             dist/outpost/*
 
+  # The phone application of the apps (ADR 0394, S112-57, docs/app-phone.md): its two builds, signed with the key
+  # of the repository's four ANDROID_KEY* secrets. Without them both are built unsigned and attached to nothing
+  # (Android installs no unsigned file), and the job says which secrets are missing. The bundle Google Play takes
+  # stays an artifact of this run: publishing it is a gesture of the owner. No other job waits for these two.
+  phone-app:
+    name: phone application (its two builds)
+    needs: tag-version
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    outputs:
+      signed: ${{ steps.build.outputs.signed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with: { distribution: temurin, java-version: 17 }
+      # No cache: nothing another run wrote takes part in a signed build.
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with: { cache-disabled: true }
+      - name: build, sign and list
+        id: build
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          TRANIBOR_PHONE_HOSTS: ${{ vars.TRANIBOR_PHONE_HOSTS }}
+        run: tools/android/release.sh --version "${GITHUB_REF_NAME#v}" --out dist/phone
+      - name: say that nothing is published without the key
+        if: steps.build.outputs.signed != 'true'
+        run: |
+          said="The phone application is NOT part of this release: the repository has no signing key. Add the secrets ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD (docs/app-phone.md)."
+          echo "::warning::$said"
+          echo "$said" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: phone-dist
+          path: dist/phone/*
+          if-no-files-found: error
+          retention-days: 90
+
+  phone-publish:
+    # Adds the two signed APK, their sums, digests and permissions to the release the `changelog` job wrote.
+    needs: [changelog, phone-app]
+    if: needs.phone-app.outputs.signed == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: phone-dist
+          path: dist
+      - uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
+        with:
+          body_path: dist/phone-release.md
+          append_body: true
+          files: |
+            dist/*.apk
+            dist/tranibor-phone-SHA256SUMS
+
   # The desktop app (S89-50, ADR 0243 section 9): a disk image for macOS (notarized), an installer for Windows
   # (Authenticode), an AppImage and a deb for Linux, each with the release's own `tranibor` and `tranibor-outpost`
   # inside. Built on runners of their own system, after the binaries it ships.

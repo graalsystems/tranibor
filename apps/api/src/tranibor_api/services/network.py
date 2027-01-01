@@ -117,6 +117,8 @@ async def project_effective_network(
     # that clones nothing (`workspace: none`, ADR 0119) gets no repository host.
     repos = _repo_hosts(project, repo_url, repo_urls) if with_repo else []
     implied = [*repos, *await org_runner_hosts(session, project.org_id), *provider_hosts]
+    if project.app_person_id is not None:
+        implied = []  # a person's own app opens no host (ADR 0401)
     effective = effective_network(
         policy.sandbox.network,
         agent_net,
@@ -144,13 +146,15 @@ async def discussion_network(
     ceiling = ceiling_of(await session.get(Organization, project.org_id))
     space = policy.sandbox.network
     cap = ceiling.network.allow_domains if ceiling is not None else None
-    if cap is not None:
+    if cap is not None and project.app_person_id is None:
         space = space.model_copy(update={"allow_domains": list(cap)})
     return effective_network(
         space,
         agent_net,
         ceiling.network if ceiling else None,
-        implied_hosts=await org_runner_hosts(session, project.org_id),
+        implied_hosts=(
+            [] if project.app_person_id is not None else await org_runner_hosts(session, project.org_id)
+        ),
         instance_deny=[*instance_deny(), *await _gateway_deny(session, project.org_id)],
     )
 

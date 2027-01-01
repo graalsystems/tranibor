@@ -51,6 +51,9 @@ function contentOrigin(embed: boolean): string {
   return !embed && CONTENT_ORIGIN.test(declared) ? ` ${declared}` : "";
 }
 
+/** The pages of an app (ADR 0391): a tree of their own, without the console's frame, session or theme. */
+const APP_PATH = /^\/a(\/|$)/;
+
 /** Every page: framed by nobody. The embed page: framed by its installation's origins, resolved first. */
 export function proxy(request: NextRequest): NextResponse | Promise<NextResponse> {
   const embed = EMBED_PATH.exec(request.nextUrl.pathname);
@@ -88,8 +91,12 @@ function respond(request: NextRequest, frameAncestors: string, embed: boolean): 
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set("x-nonce", nonce);
   requestHeaders.set("Content-Security-Policy", csp);
-  // The layout draws no chrome around the embedded component.
+  // What the layout reads is written here only: whatever a browser sent under these names is removed.
+  requestHeaders.delete("x-embed");
+  requestHeaders.delete("x-app");
+  // The layout draws no chrome around the embedded component, and another tree for an app.
   if (embed) requestHeaders.set("x-embed", "1");
+  if (APP_PATH.test(request.nextUrl.pathname)) requestHeaders.set("x-app", "1");
   const response = NextResponse.next({ request: { headers: requestHeaders } });
   response.headers.set("Content-Security-Policy", csp);
   return response;
@@ -105,5 +112,10 @@ export const config = {
         { type: "header", key: "purpose", value: "prefetch" },
       ],
     },
+    // A prefetch skips the entry above. Under `/a/` it must still be marked, or the layout would answer it
+    // with the console's tree; and a request that names a mark itself must have it removed.
+    { source: "/a/:path*" },
+    { source: "/((?!api|mcp|_next).*)", has: [{ type: "header", key: "x-app" }] },
+    { source: "/((?!api|mcp|_next).*)", has: [{ type: "header", key: "x-embed" }] },
   ],
 };

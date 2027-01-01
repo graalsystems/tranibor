@@ -42,6 +42,7 @@ WHOLE: dict[str, str] = {
     "what hangs from an artifact a person keeps and shares themselves": """artifact_grants artifact_reads
         artifact_records artifact_schedules tool_offers""",
     "the organisation's usage by month, counts without a project (ADR 0383)": "usage_activity usage_months",
+    "a pass over an app's customers, the organisation's own (ADR 0396)": "app_rollouts",
 }
 #: The filter reads these by the project's slug, by a criterion of their own.
 BY_SLUG = {"projects", "knowledge_bases", "budget_alerts"}
@@ -62,6 +63,8 @@ OWN_SESSION = {
     "routers/agent_realtime.py:_resume": "`current_principal` arms it",
     "routers/runs.py:run_events": "one run, whose project was checked before the stream",
     "services/activity_turns.py:turn_entries": "arms it",
+    "services/apps/installations.py:provision": "the project an app manager just made; returns nothing",
+    "services/apps/rollouts.py:_move": "the pass over an app's customers, the organisation's: `unfiltered`",
     "services/audit_download.py:stream": "the audit journal, whole for whoever may audit",
     "services/plugin_tracker.py:_auditor": "writes the audit journal",
     "services/suite_checks.py:settle": "plays an agent's suites, for the platform",

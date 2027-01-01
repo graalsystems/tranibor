@@ -30,6 +30,8 @@ from sqlalchemy.orm import aliased, defer, load_only
 from tranibor_adapters.storage import ObjectStoreError
 from tranibor_contracts import ArtifactKind, EventType, wire
 from tranibor_core import utcnow
+from tranibor_core.outside import as_data as fenced
+from tranibor_core.outside import body_for_a_model, item_is_outside, title_for_a_model
 
 from .. import __version__
 from ..audit import record
@@ -730,15 +732,21 @@ async def _get_work_item(ctx: Context, arguments: dict[str, Any]) -> tuple[str, 
     artifacts, artifacts_total = await _artifacts_of(ctx, item, project)
     actions = await actions_of(ctx, item, project)
     to_approve = [a for a in actions if a["waiting_for_approval"]]
+    # What came from outside reaches the client's model as data (S112-06).
+    title = title_for_a_model(item)
+    body = body_for_a_model(item)
+    reporter = item.reporter
+    if reporter and item_is_outside(item):
+        reporter = fenced(reporter)
     structured: dict[str, Any] = {
         "work_item": item.id,
         "key": item.tracker_key,
         "project": _name(org, project),
         # The project as a person knows it (S63-94): what Ask's card says, never the `org:slug` key.
         "project_name": project.name,
-        "title": item.title,
-        "reporter": item.reporter,
-        "body": item.body_snapshot,
+        "title": title,
+        "reporter": reporter,
+        "body": body,
         "state": dto.state,
         "state_display": dto.state_display,
         **ending(item),
@@ -768,7 +776,7 @@ async def _get_work_item(ctx: Context, arguments: dict[str, Any]) -> tuple[str, 
         "console_url": link,
     }
     text = (
-        f"{item.tracker_key} — {item.title}\nstate: {dto.state_display or dto.state}"
+        f"{item.tracker_key} — {title}\nstate: {dto.state_display or dto.state}"
         + (" (closed: the work item has ended)" if item.closed_at is not None else "")
         + (
             f"\nwaiting for a person ({pending_item['kind']}): decide at {pending_item['decision_url']}"
@@ -780,8 +788,8 @@ async def _get_work_item(ctx: Context, arguments: dict[str, Any]) -> tuple[str, 
         + WORK_ITEM_IS_DATA
         + json.dumps(
             {
-                "reporter": item.reporter,
-                "body": item.body_snapshot,
+                "reporter": reporter,
+                "body": body,
                 "timeline": structured["timeline"],
                 "actions": actions,
                 "artifacts": [a["name"] for a in structured["artifacts"]],
@@ -1667,6 +1675,7 @@ async def _get_pending_decision(ctx: Context, arguments: dict[str, Any]) -> tupl
         payload = dict(own.request.payload or {})
         kinds = list(KINDS.get(own.request.kind, ()))
         assignee = await assignee_of_the_request(ctx.session, own.item, own.request)
+        item_title = title_for_a_model(own.item)
         structured = {
             "request_id": own.request.id,
             "work_item": own.item.id,
@@ -1674,7 +1683,7 @@ async def _get_pending_decision(ctx: Context, arguments: dict[str, Any]) -> tupl
             "project": _name(own.org, own.project),
             "kind": own.request.kind,
             "draft_kinds": kinds,
-            "title": payload.get("title") or own.item.title,
+            "title": payload.get("title") or item_title,
             "question": payload.get("question") or payload.get("summary"),
             "instructions": payload.get("instructions"),
             "form": payload.get("form"),
@@ -1684,10 +1693,10 @@ async def _get_pending_decision(ctx: Context, arguments: dict[str, Any]) -> tupl
             "assignee": assignee.as_dict() if assignee else None,
             "requested_at": own.request.requested_at.isoformat(),
             "due_at": own.request.due_at.isoformat() if own.request.due_at else None,
-            "work_item_title": own.item.title,
+            "work_item_title": item_title,
             "state": own.item.state,
             **ending(own.item),
-            "body": own.item.body_snapshot,
+            "body": body_for_a_model(own.item),
             "fields": dict(own.item.fields or {}),
             "draft": own.request.draft,
             "decision_url": _decision_url(ctx, own),

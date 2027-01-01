@@ -271,6 +271,16 @@ class PendingMigrationDto(Dto):
     at: datetime
 
 
+class AppReceivedMessage(Dto):
+    """Something that arrived on a work item after it was opened (S112-64). Its text and its sender were
+    written by a stranger."""
+
+    at: datetime
+    text: str
+    via: Literal["message", "call", "mail", "event"]
+    sender: str | None = None
+
+
 class WorkItemDto(Dto):
     id: str
     fields: dict[str, Any] = Field(default_factory=dict)
@@ -352,6 +362,9 @@ class WorkItemDto(Dto):
     #: A start or a resume was asked while it was blocked (ADR 0308 §2): it is made once the last blocker
     #: closes as done.
     start_when_unblocked: bool = False
+    #: What arrived on it since it was opened (S112-64), the oldest first: on one work item read alone,
+    #: never in a list, and left out while nothing did.
+    received_messages: list[AppReceivedMessage] | None = Field(default=None, exclude_if=absent)
 
 
 class WorkItemPage(Dto):
@@ -865,6 +878,8 @@ class RunTicket(Dto):
     body: str = ""
     #: The ticket's fields (ADR 0031): the arrival date, the position, what the agent must know.
     fields: dict[str, Any] = Field(default_factory=dict)
+    #: What is set for the project, for a script step only; absent otherwise (S112-75).
+    settings: dict[str, Any] | None = Field(default=None, exclude_if=lambda value: not value)
     url: str | None = None
     spec_markdown: str | None = None
     plan_markdown: str | None = None

@@ -303,7 +303,7 @@ def sent_by(
     effects: Sequence[dict[str, Any]], params: dict[str, Any], journal: Sequence[ActionEffect]
 ) -> list[dict[str, Any]]:
     """The `with` of each effect as it leaves, in the order of `effects`."""
-    from ..effects import is_as_written
+    from ..effects import FILES, is_as_written
 
     returned = {e.position: dict(e.result or {}) for e in journal if e.status in RAN}
     results = [returned.get(n) for n in range(len(effects))]
@@ -318,7 +318,14 @@ def sent_by(
             return [filled(v, position) for v in value]
         return value
 
-    return [
-        dict(spec.get("with") or {}) if is_as_written(spec) else filled(dict(spec.get("with") or {}), n)
-        for n, spec in enumerate(effects)
-    ]
+    def one(spec: dict[str, Any], position: int) -> dict[str, Any]:
+        held = dict(spec.get("with") or {})
+        if is_as_written(spec):
+            return held
+        sent = filled(held, position)
+        # A resolved file is data: shown as it is stored (ADR 0395).
+        for name in spec.get(FILES) or []:
+            sent["arguments"][name] = held["arguments"][name]
+        return dict(sent)
+
+    return [one(spec, n) for n, spec in enumerate(effects)]

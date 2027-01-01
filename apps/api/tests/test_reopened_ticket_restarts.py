@@ -110,7 +110,7 @@ async def test_a_reopened_github_issue_restarts_its_ended_work_item_once(
     assert (item.recurrence, item.state, item.closed_at) == (1, "inbox", None)
     assert item.recurred_at is not None and item.pr_url is None
     assert "deployed_release" not in item.documents and item.documents["labels"] == ["agent-ready"]
-    workflow_id = "wi-billing-api-northwind_billing-api-7"
+    workflow_id = "wi-northwind/billing-api/northwind_billing-api-7"
     assert _temporal().restarted[restarted:] == [workflow_id]
     assert _temporal().started[workflow_id] == {
         "project_id": project["id"],
@@ -214,7 +214,7 @@ async def test_a_jira_ticket_moved_back_to_work_restarts_its_ended_work_item_onc
     await _jira(client, "j-2", ("Closed", "Todo"), "new")
     item = await _row(item_id)
     assert (item.recurrence, item.state, item.closed_at) == (1, "inbox", None)
-    assert _temporal().restarted[restarted:] == ["wi-bill-BILL-42"]
+    assert _temporal().restarted[restarted:] == ["wi-northwind/bill/BILL-42"]
 
     # Tranibor mirrors the new pass's start state; a person moves it along: no second pass.
     await _jira(client, "j-3", ("Todo", "In progress"), "indeterminate")
@@ -410,7 +410,7 @@ async def test_a_person_starts_a_stopped_work_item_again_where_it_stopped(
     item = await _row(item_id)
     assert (item.recurrence, item.state, item.closed_at) == (1, "ready", None)
     assert item.pr_url is not None and item.pr_url.endswith("/pull/3")
-    workflow_id = "wi-billing-api-northwind_billing-api-7"
+    workflow_id = "wi-northwind/billing-api/northwind_billing-api-7"
     assert _temporal().restarted[restarted:] == [workflow_id]
     assert _temporal().started[workflow_id]["resume_from"] == "ready"
     (event,) = await _reopenings(item_id)

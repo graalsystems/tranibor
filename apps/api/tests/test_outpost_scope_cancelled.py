@@ -38,6 +38,7 @@ class _InterruptedSession:
     cancellation that reached the driver, every statement raises `PendingRollbackError`."""
 
     def __init__(self) -> None:
+        self.info: dict[str, Any] = {}
         self.interrupted = False
         self.after: list[str] = []
 
@@ -75,6 +76,9 @@ async def test_a_read_that_finds_the_outpost_narrows_the_scope(monkeypatch: pyte
     outpost = SimpleNamespace(id="outpost-1")
 
     class _Session:
+        def __init__(self) -> None:
+            self.info: dict[str, Any] = {}
+
         async def execute(self, statement: Any, params: dict[str, Any] | None = None) -> Any:
             if isinstance(statement, TextClause):
                 said.append(dict(params or {}))

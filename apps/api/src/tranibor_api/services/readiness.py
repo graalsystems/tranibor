@@ -25,10 +25,24 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_adapters.project_repository import with_project_repository
 from tranibor_adapters.storage import ObjectStoreError
-from tranibor_contracts import ARTIFACT_TYPES, ProjectConfig
+from tranibor_contracts import (
+    ARTIFACT_TYPES,
+    ATTACHMENTS_INPUT,
+    AgentActor,
+    ProjectConfig,
+    Workflow,
+)
 from tranibor_core import ModelResolutionError, backend_enabled, checksum, parse_workflow
 from tranibor_core import ValidationError as WorkflowInvalid
-from tranibor_core.models import KNOWN_BACKEND_NAMES, ModelResolver
+from tranibor_core.models import (
+    BY_SIZE,
+    BY_SIZE_MAP,
+    IMAGE_MEDIA_TYPES,
+    KNOWN_BACKEND_NAMES,
+    PROFILE_PREFIX,
+    ModelResolver,
+    reads_images,
+)
 from tranibor_core.production import is_personal
 
 from ..config import get_settings
@@ -37,6 +51,7 @@ from ..db.models import (
     Connector,
     ConnectorOperation,
     Membership,
+    ModelCatalogueRow,
     ModelProfileRow,
     Organization,
     OrgConnector,
@@ -48,10 +63,12 @@ from ..errors import ApiError
 from ..object_store import object_store
 from ..schemas.readiness import ProjectReadiness, ReadinessFix, ReadinessItem, ReadinessSummary
 from . import github_app
-from .catalogue_rights import SELECTED_PROJECTS, enabled_ids
+from .agents import AgentUnavailable, resolve_agent
+from .catalogue_rights import SELECTED_PROJECTS, enabled_ids, name_in, serves
 from .definitions import active_policy, policy_model, workflow_model
 from .human_groups import groups_known_in, unknown_group_warnings
 from .mcp_gateway import stored as stored_gateway
+from .model_catalogue import load_policy
 from .spaces import capabilities
 from .templates import shipped_workflows, template_manifest
 from .workflow_catalogue import parse_origin
@@ -190,6 +207,9 @@ class Facts:
     #: profiles that resolve but have no eval for the default backend
     profiles_unvalidated: tuple[str, ...] = ()
     profiles_used: int = 0
+    #: (workflow, model) of each step that reads the files of a workflow taking images, on a model the
+    #: organisation's catalogue says reads none (S112-36), sorted
+    image_blind_models: tuple[tuple[str, str], ...] = ()
     ticket_budget_set: bool = False
     daily_budget_set: bool = False
     has_owner: bool = False
@@ -541,6 +561,23 @@ def item_models(f: Facts) -> list[ReadinessItem]:
             )
         ]
     return [_item("models", "agents", title, "done", f"{f.profiles_used} profile(s) resolve.", fix)]
+
+
+def item_model_images(f: Facts) -> list[ReadinessItem]:
+    """A warning, never a `todo`: the step still runs, and its agent is given the photo as a file."""
+    if not f.image_blind_models:
+        return []
+    steps = ", ".join(f"`{model}` in `{workflow}`" for workflow, model in f.image_blind_models)
+    return [
+        _item(
+            "model_images",
+            "agents",
+            "Models read the images handed in",
+            "check",
+            f"a work item may hold images, and {steps} reads none: a photo is then only a file to the step.",
+            _fix(f.slug, "agents"),
+        )
+    ]
 
 
 def item_budgets(f: Facts) -> list[ReadinessItem]:
@@ -969,6 +1006,7 @@ ITEMS: tuple[Callable[[Facts], list[ReadinessItem]], ...] = (
     # `software-delivery` plugin's repository.
     item_backend,
     item_models,
+    item_model_images,
     item_budgets,
     item_people,
     item_notifications,
@@ -1098,6 +1136,58 @@ def _model_facts(
         except ModelResolutionError:
             unvalidated.append(model.removeprefix("profile:"))
     return tuple(unknown), tuple(unvalidated), len(requested)
+
+
+async def _image_blind_models(
+    session: AsyncSession, project: Project, workflows: list[Workflow], config: ProjectConfig
+) -> tuple[tuple[str, str], ...]:
+    """Judged only on what the catalogue knows: a model it has no row for is not said to read nothing."""
+    steps: dict[tuple[str, str], AgentActor] = {}
+    for workflow in workflows:
+        attachments = workflow.metadata.attachments
+        if attachments is None or not any(
+            ARTIFACT_TYPES[kind].media_type in IMAGE_MEDIA_TYPES for kind in attachments.accept
+        ):
+            continue
+        for transition in workflow.transitions:
+            actor = workflow.actor_of(transition)
+            if ATTACHMENTS_INPUT in transition.inputs and isinstance(actor, AgentActor):
+                steps[workflow.metadata.name, str(transition.by)] = actor
+    if not steps:
+        return ()
+    resolver = ModelResolver(
+        gateway_url="", catalogue=await load_policy(session, project.org_id, project=project.slug)
+    )
+    named: set[tuple[str, str]] = set()
+    for (workflow_name, _), actor in steps.items():
+        asked = await _asked_model(session, project, actor)
+        profiles = (
+            {profile for profile, _ in BY_SIZE_MAP.values()}
+            if asked == BY_SIZE
+            else {asked.removeprefix(PROFILE_PREFIX)}
+        )
+        named |= {(workflow_name, resolver.model_behind(name, config) or name) for name in profiles}
+    rows = await session.execute(
+        select(ModelCatalogueRow.model_name, ModelCatalogueRow.gateway_facts).where(
+            ModelCatalogueRow.org_id == project.org_id,
+            ModelCatalogueRow.model_name.in_({model for _, model in named}),
+        )
+    )
+    blind = {model for model, facts in rows.all() if not reads_images(facts or {})}
+    return tuple(sorted(pair for pair in named if pair[1] in blind))
+
+
+async def _asked_model(session: AsyncSession, project: Project, actor: AgentActor) -> str:
+    """The model a step asks for, as the orchestrator does it: its registry agent's version wins over the
+    actor's, unless that version leaves it to the size (ADR 0127 §4)."""
+    if actor.agent:
+        try:
+            spec = (await resolve_agent(session, project.org_id, project.id, actor.agent)).spec
+        except AgentUnavailable:
+            return actor.model
+        if spec.model and spec.model != BY_SIZE:
+            return spec.model
+    return actor.model
 
 
 #: How long a probe's answer is reused: a readiness page is read often, a bucket HEAD need not be.
@@ -1384,9 +1474,11 @@ async def _direct_mcp_connectors(session: AsyncSession, project: Project) -> tup
     enabled = await enabled_ids(session, project)
     return tuple(
         sorted(
-            r.name
+            name_in(r, project)
             for r in rows
-            if not r.plugin_server and (r.availability != SELECTED_PROJECTS or r.id in enabled)
+            if serves(r, project)
+            and not r.plugin_server
+            and (r.availability != SELECTED_PROJECTS or r.id in enabled)
         )
     )
 
@@ -1414,9 +1506,9 @@ async def _profile_connectors(session: AsyncSession, project: Project) -> tuple[
     enabled = await enabled_ids(session, project)
     return tuple(
         sorted(
-            (str(profile), row.name)
+            (str(profile), name_in(row, project))
             for row in rows
-            if row.availability != SELECTED_PROJECTS or row.id in enabled
+            if serves(row, project) and (row.availability != SELECTED_PROJECTS or row.id in enabled)
             for profile in row.implemented_profiles
         )
     )
@@ -1437,7 +1529,9 @@ async def _drifted_operations(session: AsyncSession, project: Project) -> tuple[
     enabled = await enabled_ids(session, project)
     return tuple(
         sorted(
-            f"{c.name}/{o.name}" for c, o in pairs if c.availability != SELECTED_PROJECTS or c.id in enabled
+            f"{name_in(c, project)}/{o.name}"
+            for c, o in pairs
+            if serves(c, project) and (c.availability != SELECTED_PROJECTS or c.id in enabled)
         )
     )
 
@@ -1481,6 +1575,9 @@ async def load_facts(session: AsyncSession, project: Project, org_slug: str) -> 
     connectors = await _connector_facts(session, project)
     policy = policy_model(await active_policy(session, project.id))
     known_groups = await groups_known_in(session, project.org_id)
+    from .apps.readiness import answered_groups  # an app's role counts as a member (S112-24)
+
+    known_groups |= await answered_groups(session, project)
     unknown_groups = sorted(
         {
             str(issue["message"]).split("`")[1]
@@ -1543,6 +1640,7 @@ async def load_facts(session: AsyncSession, project: Project, org_slug: str) -> 
         profiles_unknown=unknown_profiles,
         profiles_unvalidated=unvalidated_profiles,
         profiles_used=used,
+        image_blind_models=await _image_blind_models(session, project, workflows, config),
         ticket_budget_set=bool(policy.budgets.ticket_usd),
         daily_budget_set=policy.budgets.daily_project_usd is not None,
         has_owner="project_owner" in memberships,

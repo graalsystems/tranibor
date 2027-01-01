@@ -43,6 +43,10 @@ from .listener_split import install_listener_split
 PREFIXES = ("/api/v1/auth/", "/api/v1/webhooks/")
 #: The CLI downloads: public, and counted apart, so a burst of installs does not spend the sign-in budget.
 DOWNLOAD_PREFIXES = ("/downloads/", "/cli/install.")
+#: The three public `POST`s of an app (S112-23): the sign-in's number, a budget of their own, or a village
+#: behind one address would spend the console's and the webhooks'. What an app reads at each opening is not
+#: in it.
+APP_DOORS = re.compile(r"/api/v1/public/apps/[^/]+/[^/]+/(?:join|sign-in|sign-in-codes)")
 WINDOW_S = 60.0
 #: The most keys one limiter holds; beyond it, the least recently seen key is evicted.
 MAX_KEYS = 10_000
@@ -150,6 +154,7 @@ def client_address(request: HTTPConnection, settings: Settings) -> str:
 def install(app: FastAPI, per_minute: int, downloads_per_minute: int = 0) -> RateLimiter:
     limiter = RateLimiter(per_minute)
     downloads = RateLimiter(downloads_per_minute)
+    app_doors = RateLimiter(per_minute)
 
     @app.middleware("http")
     async def _limiter(request: Request, call_next: Callable[[Request], Awaitable[Response]]) -> Response:
@@ -159,6 +164,8 @@ def install(app: FastAPI, per_minute: int, downloads_per_minute: int = 0) -> Rat
             if path.startswith(PREFIXES)
             else downloads
             if path.startswith(DOWNLOAD_PREFIXES)
+            else app_doors
+            if request.method == "POST" and APP_DOORS.fullmatch(path)
             else None
         )
         if chosen is not None:

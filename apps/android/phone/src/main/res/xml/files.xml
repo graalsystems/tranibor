@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The only two folders another application is ever given an address in: see CacheFiles. -->
+<paths>
+    <cache-path name="photos" path="photos/" />
+    <cache-path name="documents" path="documents/" />
+</paths>

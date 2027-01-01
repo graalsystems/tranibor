@@ -43,15 +43,15 @@ test("the policy, groups and approver set in the console are the ones the API ke
   await page.goto(`/connectors/installed/${NAME}`);
 
   // A tool the server adds is born forbidden; loosening it asks first, then the API keeps it.
-  await expect(policyOf("order_laptop").getByRole("radio", { name: "Forbidden" })).toBeChecked();
-  await policyOf("order_laptop").getByText("Approval", { exact: true }).click();
+  await expect(policyOf("order_laptop").getByRole("radio", { name: "Closed" })).toBeChecked();
+  await policyOf("order_laptop").getByText("Waits for an approval", { exact: true }).click();
   expect((await stored("order_laptop")).policy).toBe("forbidden");
-  await row("order_laptop").getByRole("button", { name: "Set approval" }).click();
+  await row("order_laptop").getByRole("button", { name: "Set “Waits for an approval”" }).click();
   await expect.poll(async () => (await stored("order_laptop")).policy).toBe("approval");
   await page.reload();
-  await expect(policyOf("order_laptop").getByRole("radio", { name: "Approval" })).toBeChecked();
+  await expect(policyOf("order_laptop").getByRole("radio", { name: "Waits for an approval" })).toBeChecked();
   // Tightening applies at once.
-  await policyOf("order_laptop").getByText("Forbidden", { exact: true }).click();
+  await policyOf("order_laptop").getByText("Closed", { exact: true }).click();
   await expect.poll(async () => (await stored("order_laptop")).policy).toBe("forbidden");
 
   // Project groups: the API keeps them sorted and once each.

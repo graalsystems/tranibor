@@ -175,3 +175,29 @@ describe("a comment on a work item's page (S63-83b)", () => {
     expect(screen.queryByRole("button", { name: "Comment" })).toBeNull();
   });
 });
+
+describe("the messages received since a work item was opened (S112-64)", () => {
+  it("lists them under the comments, as written", async () => {
+    page({
+      over: {
+        received_messages: [
+          { at: "2026-11-03T11:00:00Z", via: "message", sender: "+33600000000", text: "It is the <b>kitchen</b> tap" },
+          { at: "2026-11-03T12:00:00Z", via: "call", sender: "+33600000000", text: "" },
+        ],
+      },
+    });
+
+    const list = await screen.findByRole("list", { name: "Messages received since the request" });
+    const rows = within(list).getAllByRole("listitem");
+    expect(rows).toHaveLength(2);
+    expect(rows[0]!.textContent).toContain("It is the <b>kitchen</b> tap");
+    expect(rows[0]!.textContent).toContain("+33600000000");
+    expect(rows[1]!.textContent).toContain("Missed call");
+  });
+
+  it("draws nothing when there is none", async () => {
+    page();
+    await screen.findByRole("button", { name: "Comment" });
+    expect(screen.queryByRole("list", { name: "Messages received since the request" })).toBeNull();
+  });
+});

@@ -181,6 +181,7 @@ async def test_install_brings_agents_skills_templates_evals_procedures_and_recor
         "evals": ["greeter/greeter"],
         "procedures": ["connector.mcp.hello"],
         "servers": ["hello"],
+        "apps": [],
     }
     # The one who asked installed it; the second administrator approved it.
     assert body["installed_by"] == "admin@northwind.dev" and body["latest"] == "1.1.0"

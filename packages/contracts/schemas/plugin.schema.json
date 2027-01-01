@@ -211,6 +211,14 @@
             "$ref": "#/$defs/path"
           }
         },
+        "apps": {
+          "type": "array",
+          "uniqueItems": true,
+          "description": "app files (app.schema.json, ADR 0391): the screens of people who never open the console; the template, workflows and assistants an app names ship with the plugin, as do its icon and pages",
+          "items": {
+            "$ref": "#/$defs/path"
+          }
+        },
         "matrix_cases": {
           "type": "array",
           "uniqueItems": true,

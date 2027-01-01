@@ -17,7 +17,7 @@ import pytest
 from .conftest import Fixture, recording_history
 
 HISTORIES = pathlib.Path(__file__).resolve().parents[3] / "tests" / "replay" / "histories"
-PARENT_ID = "wi-billing-api-northwind_billing-api-123"
+PARENT_ID = "wi-northwind/billing-api/northwind_billing-api-123"
 APPROVE = {"approved": True, "decided_by": "ana", "kind": "approval"}
 REJECT = {"approved": False, "decided_by": "ana", "kind": "approval", "reason": "too volatile"}
 

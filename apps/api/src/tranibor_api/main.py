@@ -32,7 +32,7 @@ from tranibor_core.temporal_connection import refuse_clear_payloads
 
 from . import __version__, call_durations
 from .a2a.push import push_loop
-from .adapter_wiring import attach_lexical_memory, attach_outposts
+from .adapter_wiring import attach_platform
 from .audit_export.destinations import destinations_loop
 from .audit_export.exporter import Exporter, export_loop
 from .audit_retention import Pruner
@@ -41,7 +41,7 @@ from .bootstrap import bootstrap_installation
 from .config import DEFAULT_DOCS_URL, Settings, get_settings
 from .content.host import announce as announce_the_content_origin
 from .content.host import install_content_host, pages_availability
-from .db.session import create_all, dispose_engine
+from .db.session import ALL_ORGS, create_all, dispose_engine, session_scope
 from .doors import install_door_guard
 from .errors import REQUEST_ID_PATTERN, install_error_handlers, internal_error
 from .events import PostgresRelay
@@ -71,6 +71,7 @@ from .routers import (
     agent_sessions,
     agent_social,
     agents,
+    apps,
     artifact_records,
     ask_skills,
     ask_sources,
@@ -181,6 +182,7 @@ from .security import check_session_secret
 from .services import artifact_pages, turn_drain
 from .services import chat_socket as chat_socket_service
 from .services.action_relay import relay_loop
+from .services.apps.passes import apps_loop
 from .services.assistant_retention import retention_loop
 from .services.assistant_tasks import task_loop
 from .services.connector_discovery import discovery_loop
@@ -189,6 +191,7 @@ from .services.data_retention import DataPruner, data_retention_loop
 from .services.egress_calls import write_calls_forever
 from .services.installed_suites import installed_suite_source, wrapped_by_suites
 from .services.mcp_catalogue_feed import feed_loop as mcp_catalogue_feed_loop
+from .services.memory_access import warn_of_shared_tenants
 from .services.plugin_defaults import check_configuration, reconcile_in_background
 from .services.plugin_supply import index_refresh_loop, warm_shipping
 from .services.private_egress import refuse_unbound_ranges
@@ -285,6 +288,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:  # noqa: PLR0915 - the 
     # The posture recorded at the first start, and what it refuses (ADR 0242): before anything starts or
     # writes, the bootstrap's memberships included, which the recorded posture governs.
     await check_the_installation(settings)
+    # Two projects with one memory tenant (S112-03): said at each start, since nothing can separate them.
+    async with session_scope(orgs=ALL_ORGS) as session:
+        await warn_of_shared_tenants(session)
     _warn_without_secrets_key(settings.fakes)
     # What the run's API guard does here, and what to configure when it cannot refuse (ADR 0144).
     announce_the_internal_api_guard(settings)
@@ -366,6 +372,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:  # noqa: PLR0915 - the 
             *_housekeeping(settings),
             usage_loop(settings.usage_interval_s),
             product_docs_loop(settings),
+            # What apps leave to a pass of every minute (S112-12): one replica at a time does it.
+            apps_loop(settings),
         )
     ]
     yield
@@ -605,8 +613,7 @@ def _check_the_settings(settings: Settings) -> None:
 
 def create_app() -> FastAPI:
     settings = get_settings()
-    attach_lexical_memory()
-    attach_outposts()
+    attach_platform()
     # The extensions installed alongside (enterprise edition, house connectors) register
     # themselves. A declared extension that does not load stops the startup, on purpose.
     load_extensions()
@@ -807,6 +814,7 @@ def create_app() -> FastAPI:
         received_events.router,
         machine_accounts.router,
         triggers.router,
+        *apps.routers,
         internal.router,
     )
     for router in core_routers:

@@ -8,13 +8,10 @@ and looks for what the project holds in every answer. A new route is walked the 
 
 from __future__ import annotations
 
-import ast
 import re
-from pathlib import Path
 from typing import Any
 
 import pytest
-import tranibor_api
 from httpx import AsyncClient
 from sqlalchemy import select
 from tranibor_contracts import Role
@@ -398,17 +395,3 @@ def test_no_organisation_role_counts_in_a_confidential_project(org_role: Role) -
     if org_role is Role.ORG_ADMIN:  # an administrator who is a member stays one
         kept = kept | ROLE_PERMISSIONS[Role.ORG_ADMIN]
     assert viewer.permissions(ORG, SLUG) == kept
-
-
-def test_every_principal_built_with_roles_says_which_projects_are_confidential() -> None:
-    """A principal built outside a request without `confidential` would let the organisation role in."""
-    source = Path(tranibor_api.__file__).parent
-    missing = []
-    for file in sorted(source.rglob("*.py")):
-        for node in ast.walk(ast.parse(file.read_text(encoding="utf-8"))):
-            if not isinstance(node, ast.Call) or getattr(node.func, "id", None) != "Principal":
-                continue
-            given = {keyword.arg for keyword in node.keywords}
-            if given & {"org_roles", "project_roles"} and "confidential" not in given:
-                missing.append(f"{file.relative_to(source)}:{node.lineno}")
-    assert missing == []

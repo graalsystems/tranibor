@@ -29,6 +29,9 @@ export default function SpaceConnectionsPage() {
             <Link href="/account#lent-subscription">{t("shell.space.connectionsAiAccount")}</Link>
           </li>
           <li>
+            <Link href="/me/apps">{t("myApps.title")}</Link>
+          </li>
+          <li>
             <Link href="/me/event-rules">{t("shell.eventRules.title")}</Link>
           </li>
         </ul>

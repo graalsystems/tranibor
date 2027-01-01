@@ -119,7 +119,9 @@ def _inbound(kind: str, key: str = KEY) -> list[dict[str, Any]]:
     return [
         payload
         for workflow, name, payload in get_temporal().signals  # type: ignore[attr-defined]
-        if workflow == interpreter_id("platform", key) and name == "inbound" and payload["type"] == kind
+        if workflow == interpreter_id("northwind", "platform", key)
+        and name == "inbound"
+        and payload["type"] == kind
     ]
 
 

@@ -34,6 +34,7 @@ ALLOWED_SOURCES = frozenset(
         # #3530: the render checks' tests reuse the theme title font tests' fixtures.
         # ADR 0347 (#3507): a project's health tests reuse the MCP door readers' contributor and reader run.
         # S104-12: the MCP door's handoff tool reuses the handoff tests' work item and code session.
+        # S112-27: what an app is told reuses the scene of the screens' tests.
         # S106-45: a discussion's granted models reuse the cheaper model tests' and the run grants' scenes.
         # S89-99: the agreements to accept in advance reuse the project rule tests' births and gestures.
         "test_a2a_guide",

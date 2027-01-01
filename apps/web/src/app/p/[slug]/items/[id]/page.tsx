@@ -51,6 +51,7 @@ import { TrackerCard } from "@/components/who-writes";
 import { viaInWords } from "@/lib/who-writes";
 import { ChangeWorkflow } from "@/components/ticket/change-workflow";
 import { ItemComment } from "@/components/ticket/item-comment";
+import { ReceivedMessages } from "@/components/ticket/received-messages";
 import { NextStepBanner } from "@/components/ticket/next-step-banner";
 import { PendingMigrationNote } from "@/components/ticket/pending-migration";
 import { HeldByNote } from "@/components/ticket/held-by";
@@ -695,6 +696,7 @@ export default function WorkItemPage({
               (tracker ? tracker.type !== "internal" : connectors.isError)
             }
           />
+          <ReceivedMessages messages={data.received_messages} />
         </Card>
       </div>
 

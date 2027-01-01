@@ -3,7 +3,8 @@ import { allowedChoices } from "@/components/project-operations";
 
 describe("what a project can choose for an operation (ADR 0034, S19-02)", () => {
   it("the organisation's policy, or stricter, never wider", () => {
-    expect(allowedChoices("allowed")).toEqual(["allowed", "approval", "forbidden"]);
+    expect(allowedChoices("allowed")).toEqual(["allowed", "after_person", "approval", "forbidden"]);
+    expect(allowedChoices("after_person")).toEqual(["after_person", "approval", "forbidden"]);
     expect(allowedChoices("approval")).toEqual(["approval", "forbidden"]);
     expect(allowedChoices("forbidden")).toEqual(["forbidden"]);
   });

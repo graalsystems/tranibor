@@ -774,7 +774,7 @@ async def _reason(session: AsyncSession, delegation: Delegation, now: datetime) 
         user_id=user.id,
         email=user.email,
         org_roles={organisation.slug: Role(membership.role)},
-        confidential=await confidential.marked(session, {organisation.id: organisation.slug}),
+        **await confidential.of_projects(session, {organisation.id: organisation.slug}),
         groups=await groups_of(session, user),
     )
     if not holds(principal, Permission.ASSISTANT_USE, organisation.slug, row):

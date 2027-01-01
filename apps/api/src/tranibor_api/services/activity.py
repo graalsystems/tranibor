@@ -23,6 +23,7 @@ conversation is never listed as a session. Runs and sessions belong to no assist
 from __future__ import annotations
 
 import asyncio
+import json
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass
@@ -646,6 +647,18 @@ def as_message(event: ChoregosEvent, name: str, entry: ActivityEntry) -> dict[st
     return {"id": event.id, "event": name, "data": entry.model_dump_json()}
 
 
+def rollout_message(reader: ActivityReader, event: TraniborEvent) -> dict[str, str] | None:
+    """`tranibor.app.rollout_updated`, under its own name and to whoever manages the organisation's apps:
+    which rollout to read again, and nothing of a customer (S112-43)."""
+    data = event.data
+    if data.get("org_id") != reader.org_id or not reader.principal.can(
+        Permission.APP_MANAGE, reader.org_slug
+    ):
+        return None
+    said = {"rollout_id": data.get("rollout_id"), "status": data.get("status")}
+    return {"id": event.id, "event": str(event.type), "data": json.dumps(said)}
+
+
 async def activity_messages(
     reader: ActivityReader,
     events: asyncio.Queue[ChoregosEvent],
@@ -655,6 +668,10 @@ async def activity_messages(
     in its own short session (`opened()`): a stream lives longer than a request's."""
     while True:
         event = await events.get()
+        if event.type == EventType.APP_ROLLOUT_UPDATED:
+            if (rolled := rollout_message(reader, event)) is not None:
+                yield rolled
+            continue
         async with opened() as session:
             found = await entry_of_event(session, reader, event)
         if found is not None:

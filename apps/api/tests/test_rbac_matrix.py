@@ -58,6 +58,8 @@ def _routes(project_id: str, workflow_yaml: str, policy_yaml: str) -> list[tuple
             {"email": "x@northwind.dev", "role": "viewer"},
         ),
         ("member:read", "GET", "/api/v1/orgs/northwind/members", None),
+        # Apps (S112-23): no app is installed here, so whoever holds the right gets a 404, not a 403.
+        ("app:manage", "GET", "/api/v1/orgs/northwind/apps/no-such-app/people", None),
         ("audit:read", "GET", "/api/v1/audit", None),
         # One entry (ADR 0276): the same right; an unknown id is a 404, not the 403 of a missing right.
         ("audit:read", "GET", "/api/v1/audit/no-such-entry", None),

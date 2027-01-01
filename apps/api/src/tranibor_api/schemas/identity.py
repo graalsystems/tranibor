@@ -10,6 +10,7 @@ from pydantic import Field, model_validator
 from tranibor_contracts import Role
 from tranibor_contracts.outpost import FINGERPRINT_PATTERN
 from tranibor_core.agent_completeness import OrgCompleteAgents
+from tranibor_core.app_settings import AppPages
 from tranibor_core.artifact_pages import ArtifactPages
 from tranibor_core.artifact_records_setting import ArtifactRecords
 from tranibor_core.artifact_sharing import ArtifactSharing
@@ -218,6 +219,11 @@ class OrgDto(Dto):
     #: origin (S95-15, ADR 0301 points 2 and 11): `not_sourced` (the default: those written from no source
     #: outside the discussion), `all` or `off`. Its administrator changes it.
     artifacts_pages: ArtifactPages = "not_sourced"
+    #: Whether the people of its apps may open an app's own page (ADR 0391-0396): `on` (the default) or
+    #: `off`. Its administrator changes it.
+    app_pages: AppPages = "on"
+    #: The model that writes down what a person of an app says; `None`: none. Its administrator changes it.
+    apps_transcription_model: str | None = None
     #: Whether a page reaches the records its manifest declares, through the console (S97-09e, ADR 0314 §6):
     #: `off` (the default) or `on`. A page that runs can still send out what it holds by WebRTC, which no
     #: browser blocks (ADR 0301 finding 5). Its administrator changes it.
@@ -236,6 +242,12 @@ class OrgDto(Dto):
     #: Who creates a project (ADR 0382): `admins` (the default) or `members`, every person of the
     #: organisation, who owns what they create. Its administrator changes it.
     project_creation: ProjectCreation = "admins"
+    #: Whether a member installs an app with their own account (ADR 0401): `on` (the default) or `off`, which
+    #: also stops the installed ones. Its administrator changes it.
+    personal_apps: Literal["on", "off"] = "on"
+    #: Who turns an organisation connector on for a project (ADR 0393): its owners and the administrators
+    #: (`owners`, the default), or the administrators only. Its administrator changes it.
+    connectors_enabling: Literal["owners", "administrators"] = "owners"
 
 
 class OrgPage(Dto):
@@ -281,6 +293,10 @@ class OrgUpdate(Dto):
     #: Absent: unchanged. `all`, `not_sourced` or `off`: which pages run (ADR 0301 point 11). `null`: back
     #: to the default (`not_sourced`), like `tool_scripts`.
     artifacts_pages: ArtifactPages | None = None
+    #: Absent: unchanged. `on` or `off`: whether an app's own page opens. `null`: back to the default (`on`).
+    app_pages: AppPages | None = None
+    #: Absent: unchanged. The model that writes down what a person of an app says. `null`: none.
+    apps_transcription_model: str | None = Field(default=None, min_length=1, max_length=200)
     #: Absent: unchanged. `on` or `off`: whether a page reaches its records (ADR 0314 §6). `null`: back to
     #: the default (`off`), like `tool_scripts`.
     artifacts_records: ArtifactRecords | None = None
@@ -297,6 +313,12 @@ class OrgUpdate(Dto):
     #: Absent: unchanged. `admins` or `members`: who creates a project (ADR 0382). `null`: back to the
     #: default (`admins`).
     project_creation: ProjectCreation | None = None
+    #: Absent: unchanged. `on` or `off`: whether members install apps with their own account (ADR 0401).
+    #: `null`: back to the default (`on`).
+    personal_apps: Literal["on", "off"] | None = None
+    #: Absent: unchanged. `owners` or `administrators`: the organisation's choice (ADR 0393). `null`: back to
+    #: the default (`owners`), like `tool_scripts`.
+    connectors_enabling: Literal["owners", "administrators"] | None = None
 
 
 class OAuthClientDto(Dto):

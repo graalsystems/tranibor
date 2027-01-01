@@ -937,7 +937,8 @@ export type ConnectorType = {
 export type ConnectorOperation = {
   name: string;
   access: "read" | "write";
-  policy: "allowed" | "approval" | "forbidden";
+  /** `allowed`: runs by itself; `after_person`: it runs once a person decided on the step right before it (S112-66); `approval`: waits for an approval; `forbidden`: closed */
+  policy: "allowed" | "after_person" | "approval" | "forbidden";
   /** the project groups entitled to it; none: all of them */
   groups?: Array<string>;
   price_usd?: number | null;
@@ -1050,6 +1051,10 @@ export type OrgConnector = {
   availability?: ConnectorAvailability;
   /** the projects it is on for, among those the caller sees; empty with all_projects (ADR 0074) */
   enabled_projects?: Array<string>;
+  /** the id of the only project this connector serves (ADR 0393); null: not reserved. Once that project is deleted it is null again and the connector stays `selected_projects` with no project: closed until an administrator opens it */
+  exclusive_project?: string | null;
+  /** the name the reserved project's workflows use for it */
+  serves_as?: string | null;
   /** whether its members' spaces reach it: their discussions, tasks and automations (ADR 0348 §6). It replaces turning it on for a space's hidden project; absent from an answer of a release before it is served (S105-05) */
   available_in_spaces?: boolean;
   /** the plugin server this connector runs (ADR 0096): its configuration is the server's `config_schema` and `secret_fields`, not the `mcp` type's; null for any other connector (contract-change S43-08) */
@@ -1474,7 +1479,7 @@ export type PushSubscriptionCreate = {
   keys: PushKeys;
   device_name: string;
   /** What the device wants to be told; empty means all. */
-  kinds?: Array<"human_step" | "governed_action" | "conversation_action" | "launch" | "runner_waiting">;
+  kinds?: Array<"human_step" | "governed_action" | "conversation_action" | "launch" | "event_proposal" | "runner_waiting" | "app_decisions" | "phone_outbox">;
 };
 
 export type PushSubscriptionDevice = {
@@ -1920,7 +1925,8 @@ export type OrgConnectorUpdate = {
 };
 
 export type OperationPatch = {
-  policy?: "allowed" | "approval" | "forbidden" | null;
+  /** `after_person`: it runs once a person decided on the step right before it, and waits for an approval when none did */
+  policy?: "allowed" | "after_person" | "approval" | "forbidden" | null;
   /** the organisation's classification (ADR 0253 §2). Refused (422) to lower what a plugin or a type declares; a write turned into a read asks for a fresh authentication (401 `step_up_required`). Once set, a discovery never overwrites it; absent leaves it */
   access?: "read" | "write" | null;
   /** the operation's effects (ADR 0253). Refused (422) to remove a declared one, and `destructive` or `external` on a read; null or empty clears the ones the organisation added; absent leaves them */
@@ -1976,7 +1982,8 @@ export type ProjectOperation = {
 };
 
 export type ProjectOperationPut = {
-  policy: "allowed" | "approval" | "forbidden";
+  /** `after_person`: it runs once a person decided on the step right before it, and waits for an approval when none did */
+  policy: "allowed" | "after_person" | "approval" | "forbidden";
   /** binds the call's arguments on top of the organisation's rule and the agent's grant (ADR 0128); same refusals as the organisation's; absent or null clears it */
   arguments?: {
     [key: string]: unknown;
@@ -2474,7 +2481,7 @@ export type AgentSpec = {
     /** operation names or `prefix_*` patterns; an object binds the call's arguments (ADR 0128) */
     tools?: Array<string | AgentToolGrant>;
   }>;
-  /** the knowledge bases the agent reads (ADR 0051); each must be served to the run's project */
+  /** the knowledge bases the agent reads (ADR 0051); each must be served to the run's project. `{project}-<slug>` names the run's own project's base (a template's `per_project` one) */
   knowledge?: Array<{
     slug: string;
   }>;
@@ -6709,6 +6716,8 @@ export type JsonWebKeySet = {
 
 /** What an installed plugin brought, by the identifier each item has in the organisation. */
 export type PluginContents = {
+  /** app files (ADR 0391) */
+  apps?: Array<string>;
   /** agent slugs */
   agents: Array<string>;
   skills: Array<string>;
@@ -6761,8 +6770,8 @@ export type PluginRequirement = {
 
 /** One reason a second administrator must approve, structured so a client says it in its own language (S102-20). */
 export type PluginGateReason = {
-  /** `server`: the plugin brings the server `name`, `detail` its image; `skill_risk`: the gate rates the skill `name` high, `detail` the findings; `git_source`: the plugin `name` comes from the git repository `detail`; `other`: `detail` is the sentence */
-  kind: "server" | "skill_risk" | "git_source" | "other";
+  /** `server`: the plugin brings the server `name`, `detail` its image; `app_page`: the app `name` ships a page of its own, `detail` its file; `skill_risk`: the gate rates the skill `name` high, `detail` the findings; `git_source`: the plugin `name` comes from the git repository `detail`; `other`: `detail` is the sentence */
+  kind: "server" | "skill_risk" | "git_source" | "app_page" | "other";
   name: string;
   detail: string;
 };
@@ -6874,6 +6883,12 @@ export type PluginUninstallResult = {
 export type PluginServerInstanceCreate = {
   /** the instance's connector name, unique among the organisation's connectors; its tools are `<name>__<operation>` */
   name: string;
+  /** a project id (not a member's space): the instance is reserved to it, `selected_projects` with no project turned on, and no other project, assistant or person ever reaches it (ADR 0393) */
+  exclusive_project?: string | null;
+  /** the connector name the reserved project's workflows use for it (`mailbox`); only with `exclusive_project` (422 otherwise). Its tools are then `<serves_as>__<operation>`. 409 `connector_exclusive` when the project already has an instance answering to that name */
+  serves_as?: string | null;
+  /** absent: `selected_projects` for a named instance (born closed, ADR 0393). `all_projects` with `exclusive_project` is refused (422) */
+  availability?: ConnectorAvailability | null;
 };
 
 export type PluginServerInstance = {
@@ -7507,6 +7522,10 @@ export type Org = {
   start_workflows?: "person" | "bound";
   /** which revisions of an artifact a person holds may be shared (S95-05, ADR 0295 §10), the organisation setting `artifacts.sharing`: `all` (the default), `not_restricted` (only a revision that is not restricted) or `off` (none). Read on every share, every publish and every read of a shared artifact (S95-06): turning it down stops what was shared before, and the grants stay. */
   artifacts_sharing?: "all" | "not_restricted" | "off";
+  /** whether an app may draw a screen with a page its partner wrote (ADR 0391), where the deployment declares a content origin; `off`: the platform draws the screen's blocks */
+  app_pages?: "on" | "off";
+  /** the model that turns a note dictated in an app into text; null: apps offer no dictation */
+  apps_transcription_model?: string | null;
   /** which pages and diagrams a model wrote run in the console's frame, where the deployment declares a content origin (S95-15, ADR 0301 points 2 and 11), the organisation setting `artifacts.pages`: `not_sourced` (the default: only a version whose recorded provenance names no source outside the discussion; an output of a run counts as made from one; an `html` page refused only for that opens inert, its scripts not run, S102-14, ADR 0338 §5), `all` (those made from such sources as well: a page that runs can send out what it shows) or `off` (none: an `html` artifact is a download and a `mermaid` one is text). A restricted, tainted, handed or unrecorded one runs with none of them. Read when a page's address is asked for and at every request for the page: turning it down stops an address already given. A stored value that is none of the three is `off`. */
   artifacts_pages?: "all" | "not_sourced" | "off";
   /** whether a page a model wrote reaches the records its manifest declares, through the console's relay (S97-09e, ADR 0314 §4 and §6), the organisation setting `artifacts.records`: `off` (the default: the console refuses the page's channel, and the page's library says that records are not available here) or `on`. What `on` leaves open is ADR 0301's finding 5: a page that runs can send what it holds, its readers' records included, out through a WebRTC data channel, which no browser engine blocks yet. A page made after a restricted or file read never runs, and a reader other than its owner gets a channel only once the owner has opened that version. Read each time a page's address is asked for. A stored value that is not `on` is `off`. */
@@ -7517,8 +7536,12 @@ export type Org = {
   code_sessions?: "on" | "off";
   /** the cap, in USD, of the model key a code session mints (ADR 0344); the project's and the organisation's own caps still apply */
   code_session_budget_usd?: number;
+  /** who turns an organisation connector on for a project (ADR 0393): `owners` (the default), its owners and the administrators; `administrators`, the administrators only. Its administrator changes it. */
+  connectors_enabling?: "owners" | "administrators";
   /** who creates a project (ADR 0382): `admins` (the default), its administrators; `members`, every person of the organisation, who owns what they create. Its administrator changes it. */
   project_creation?: "admins" | "members";
+  /** whether a member installs an app with their own account (ADR 0401): `on` (the default) or `off`, which also stops the installed ones. Its administrator changes it. */
+  personal_apps?: "on" | "off";
   /** how long a code session lasts at most, in hours, whatever its heartbeats (ADR 0344) */
   code_session_max_hours?: number;
   /** the language the console speaks to a person of the organisation who chose none (ADR 0241); null follows each person's browser. A person's own choice always wins. */
@@ -7550,6 +7573,10 @@ export type OrgUpdate = {
   start_workflows?: "person" | "bound" | null;
   /** which revisions of a person's artifacts may be shared (S95-05, ADR 0295 §10); org_admin only (403 otherwise). Absent: unchanged; `all`, `not_restricted` or `off`: the choice; null: back to the default, `all`. Audited in `org.update`. */
   artifacts_sharing?: "all" | "not_restricted" | "off" | null;
+  /** whether partner pages run in apps; org_admin only (403 otherwise). Absent: unchanged; null: back to the default, `on` */
+  app_pages?: "on" | "off" | null;
+  /** the model dictated notes are transcribed with, one the organisation allows; org_admin only (403 otherwise). Absent: unchanged; null: no dictation */
+  apps_transcription_model?: string | null;
   /** which pages and diagrams run in the console's frame (S95-15, ADR 0301 point 11); org_admin only (403 otherwise). Absent: unchanged; `all`, `not_sourced` or `off`: the choice; null: back to the default, `not_sourced`. Audited in `org.update`. */
   artifacts_pages?: "all" | "not_sourced" | "off" | null;
   /** whether a page reaches its records (S97-09e, ADR 0314 §6); org_admin only (403 otherwise). Absent: unchanged; `on` or `off`: the choice; null: back to the default, `off`. Audited in `org.update`. */
@@ -7560,8 +7587,12 @@ export type OrgUpdate = {
   code_sessions?: "on" | "off" | null;
   /** the cap of a code session's model key, in USD (ADR 0344); org_admin only (403 otherwise). Absent: unchanged; null: back to the default, 20. Audited in `org.update`. */
   code_session_budget_usd?: number | null;
+  /** who turns an organisation connector on for a project (ADR 0393); org_admin only (403 otherwise). Absent: unchanged; `owners` or `administrators`: the choice; null: back to the default, `owners`. Audited in `org.update`. */
+  connectors_enabling?: "owners" | "administrators" | null;
   /** who creates a project (ADR 0382); org_admin only (403 otherwise). Absent: unchanged; `admins` or `members`: the choice; null: back to the default, `admins`. Audited in `org.update`. */
   project_creation?: "admins" | "members" | null;
+  /** whether members install apps with their own account (ADR 0401); org_admin only (403 otherwise). Absent: unchanged; `on` or `off`: the choice; null: back to the default, `on`. Audited in `org.update`. */
+  personal_apps?: "on" | "off" | null;
   /** how long a code session lasts at most, in hours (ADR 0344); org_admin only (403 otherwise). Absent: unchanged; null: back to the default, 8. Audited in `org.update`. */
   code_session_max_hours?: number | null;
   /** the console's language for a person who chose none (ADR 0241). Absent: unchanged; `en` or `fr`: the organisation's choice; null: back to each person's browser. Audited in `org.update`. */
@@ -9049,6 +9080,8 @@ export type WorkflowFailure = {
 };
 
 export type WorkItem = {
+  /** what arrived on it since it was opened (S112-64), the oldest first; on one work item read alone, never in a list */
+  received_messages?: Array<AppReceivedMessage>;
   /** The ticket's fields (ADR 0031). */
   fields?: {
     [key: string]: unknown;
@@ -9299,7 +9332,7 @@ export type ReceivedEvent = {
   event_type: string;
   delivery_id?: string | null;
   /** `reopened`: an ended work item's ticket came back (reopened, its start label applied again, a trigger delivery for its key) and this event started its new pass (C1). `responsible_not_applied`: the tracker changed the work item's assignee after someone accepted it, or while an offer from elsewhere held it; the change is journaled, not applied, beside the event's own row (ADR 0247 §8). `responsible_not_offered`: a trigger opened the work item and its `responsible` address names nobody who may hold it, so the project's rule names its holder (ADR 0247 §7, ADR 0403). */
-  outcome: "created_work_item" | "started" | "signalled" | "boarded" | "labels_updated" | "ignored_no_item_key" | "ignored_not_agent_ready" | "already_open" | "refused" | "ignored" | "reopened" | "responsible_not_applied" | "responsible_not_offered" | "missed";
+  outcome: "created_work_item" | "started" | "signalled" | "boarded" | "labels_updated" | "ignored_no_item_key" | "ignored_not_agent_ready" | "already_open" | "appended" | "refused" | "ignored" | "reopened" | "responsible_not_applied" | "responsible_not_offered" | "missed";
   work_item_key?: string | null;
   work_item_id?: string | null;
   /** Built from typed fields only: key, label, from → to, PR number, conclusion. */
@@ -9340,8 +9373,8 @@ export type TriggerToken = {
 export type TriggerAck = {
   accepted: boolean;
   duplicate?: boolean;
-  /** `responsible_not_offered`: the work item was opened, and the trigger's `responsible` address names nobody who may hold it, so the project's rule names its holder (ADR 0247 §7, ADR 0403). */
-  outcome?: "created_work_item" | "already_open" | "ignored" | "reopened" | "responsible_not_offered" | null;
+  /** `appended`: the delivery joined the open work item of its key (`when_open: append`). `responsible_not_offered`: the work item was opened, and the trigger's `responsible` address names nobody who may hold it, so the project's rule names its holder (ADR 0247 §7, ADR 0403). */
+  outcome?: "created_work_item" | "already_open" | "appended" | "ignored" | "reopened" | "responsible_not_offered" | null;
   work_item_id?: string | null;
   work_item_key?: string | null;
   workflow?: string | null;
@@ -11134,6 +11167,8 @@ export type UsageDoors = {
   api?: number;
   /** the MCP door, from their own client */
   mcp?: number;
+  /** an app a partner ships (ADR 0391); its people are the partner's customers, counted in `app_people` and not in `active_people` */
+  app?: number;
 };
 
 export type UsageDepartment = {
@@ -11176,6 +11211,10 @@ export type UsageFigures = {
   work?: UsageWork;
   /** what models cost, tool calls left out */
   spend_usd?: number;
+  /** the people of apps who came in the month, apart from `active_people`; absent or null: not counted then */
+  app_people?: number | null;
+  /** the app installations of the organisation in the month; absent or null for a month closed before they were counted (S112-67) */
+  installed_apps?: number | null;
 };
 
 /** One UTC month of an organisation. */
@@ -12235,6 +12274,10 @@ export type RunTicket = {
   fields?: {
     [key: string]: unknown;
   };
+  /** What is set for the project (its template's inputs, secrets left out): a script step's run only, absent otherwise. Typed by people: data. */
+  settings?: {
+    [key: string]: unknown;
+  } | null;
   url?: string | null;
   spec_markdown?: string | null;
   plan_markdown?: string | null;
@@ -12308,6 +12351,8 @@ export type ProjectErasure = {
   knowledge_grants: number;
   artifact_shares: number;
   event_rules_disabled: number;
+  /** The connector instances reserved to the project, removed with it. */
+  connectors: Array<string>;
   /** What provisioning created outside the platform and nothing erased. */
   left_in_place: Array<string>;
 };
@@ -12332,6 +12377,817 @@ export type TraniborEvent = S.Event;
 
 export type HumanDecision = S.HumanDecision;
 
+export type AppInstallationStatus = "incomplete" | "ready" | "suspended";
+
+export type AppFormat = "text" | "number" | "money" | "date" | "datetime" | "phone" | "email";
+
+export type AppTone = "neutral" | "info" | "ok" | "warn" | "danger";
+
+/** The customer's look over the organisation's theme. A colour is checked for contrast where it is saved. */
+export type AppLook = {
+  colour?: string | null;
+  /** a PNG or an SVG as a data address, 64 KiB at most */
+  logo?: string | null;
+};
+
+export type MyAppEntry = {
+  org: string;
+  slug: string;
+  name: string;
+  customer: string;
+  look?: AppLook;
+};
+
+export type MyApp = {
+  org: string;
+  slug: string;
+  name: string;
+  customer: string;
+  /** the name of the organisation that runs this app for the customer */
+  partner: string;
+  look?: AppLook;
+  language: "en" | "fr";
+  currency: string;
+  time_zone: string;
+  version: string;
+  /** changes with what the shell must read again */
+  digest: string;
+  role: string;
+  screens: Array<MyAppScreen>;
+  features: Array<"transcription" | "phone" | "pages" | "push">;
+};
+
+export type MyAppScreen = {
+  id: string;
+  title: string;
+  icon?: string | null;
+  tab: boolean;
+  /** drawn by a custom page where pages run */
+  page: boolean;
+  /** how many cards wait for a decision of the caller, 99 at most */
+  waiting: number;
+};
+
+export type AppScreen = {
+  id: string;
+  title: string;
+  read_at: string;
+  blocks: Array<AppBlock>;
+};
+
+export type AppBlock = {
+  id: string;
+  type: "text" | "total" | "decisions" | "list" | "agenda" | "start" | "conversation";
+  title?: string | null;
+  help?: string | null;
+  empty?: string | null;
+  text?: string | null;
+  opens?: string | null;
+  value?: AppValue;
+  /** the total leaves some out: more than 2,000 work items, or values that are not numbers */
+  partial?: boolean;
+  cards?: Array<AppCard>;
+  next_cursor?: string | null;
+  all_at_once?: boolean;
+  start?: AppStartForm;
+  /** type `conversation` */
+  assistant?: {
+    name: string;
+    welcome?: string | null;
+  };
+  /** why this block shows nothing (`feature_off`, `workflow_missing`, `assistant_missing`), said by the shell in the person's language */
+  unavailable?: string | null;
+};
+
+export type AppValue = {
+  value: string | number | null;
+  format: AppFormat;
+};
+
+export type AppLine = {
+  label: string;
+  value: AppValue;
+};
+
+export type AppFile = {
+  id: string;
+  name: string;
+  media_type: string;
+  bytes: number;
+};
+
+export type AppCard = {
+  /** the work item's id; it opens nothing outside this app */
+  item: string;
+  title: string;
+  subtitle?: string | null;
+  amount?: AppValue;
+  /** the value of the card's `date`, an ISO 8601 date or date-time as the work item holds it */
+  date?: string | null;
+  text?: string | null;
+  phone?: string | null;
+  email?: string | null;
+  badge?: {
+    label?: string;
+    tone?: AppTone;
+  };
+  lines?: Array<AppLine>;
+  documents?: Array<AppFile>;
+  photos?: Array<AppFile>;
+  /** what arrived on it since it began (S112-64), oldest first; `readAppItem` only */
+  messages?: Array<AppReceivedMessage>;
+  /** `waiting`: the caller may decide now; `working`: the platform or somebody else has it */
+  status: "waiting" | "working" | "done" | "stopped";
+  /** true: what the person decided has not left, and waits for the partner's approval in the console (S112-66) */
+  held?: boolean;
+  /** what became of the message a decision on this card let leave by the person's phone (S112-52); null: none */
+  delivery?: AppDelivery | null;
+  request_id?: string | null;
+  choices?: Array<AppChoice>;
+  /** what this card showed, as a digest: sent back with a decision */
+  seen: string;
+};
+
+/** Something that arrived on a work item after it was opened. Its text was written by a stranger. */
+export type AppReceivedMessage = {
+  at: string;
+  text: string;
+  /** `message`, `call`: a phone; `mail`: a mailbox; `event`: any other trigger */
+  via: "message" | "call" | "mail" | "event";
+  /** who sent it, as the channel says: a number, an address, or the trigger's name; it proves nothing */
+  sender?: string | null;
+};
+
+export type AppDelivery = {
+  /** `queued`: waits for the phone; `sending`: a phone claimed it; `sent`: the operator took it; `failed`: it did not leave; `expired`: no phone took it in time, so it did not leave; `in_doubt`: nobody knows, and it is never sent again */
+  state: "queued" | "sending" | "sent" | "failed" | "expired" | "in_doubt";
+  /** the reason the phone gave; never the text */
+  detail?: string | null;
+};
+
+export type AppChoice = {
+  id: string;
+  label: string;
+  tone: "primary" | "quiet" | "danger";
+  confirm?: string | null;
+  done?: string | null;
+  needs_reason: boolean;
+  /** a JSON Schema of what may be changed first; absent: nothing */
+  form?: {
+    [key: string]: unknown;
+  };
+  /** the form's values as they stand */
+  values?: {
+    [key: string]: unknown;
+  };
+  attest?: string | null;
+};
+
+export type AppDecision = {
+  screen: string;
+  block: string;
+  choice: string;
+  request_id: string;
+  seen: string;
+  /** of the choice's form only (422 otherwise) */
+  values?: {
+    [key: string]: unknown;
+  };
+  reason?: string;
+  attested?: boolean;
+  /** who drew the screen the person pressed on; recorded */
+  drawn_by?: "blocks" | "page";
+};
+
+export type AppDecisionReceipt = {
+  card: AppCard;
+};
+
+export type AppDecisionConflict = {
+  type?: string;
+  title: string;
+  status: number;
+  detail?: string;
+  code: "already_decided" | "changed_since" | "key_reused" | "phone_needed" | "app_suspended";
+  card?: AppCard;
+};
+
+export type AppStartForm = {
+  label: string;
+  /** a JSON Schema, in the declared order (`x-order`) */
+  form: {
+    [key: string]: unknown;
+  };
+  dictate?: string | null;
+  photos: number;
+  done?: string | null;
+};
+
+export type AppStart = {
+  screen: string;
+  block: string;
+  values: {
+    [key: string]: unknown;
+  };
+  uploads?: Array<string>;
+};
+
+export type AppStarted = {
+  item: string;
+  done?: string | null;
+  /** a screen of the caller's role where this work item appears; null: none */
+  screen?: string | null;
+};
+
+export type AppUpload = {
+  id: string;
+  name: string;
+  media_type: string;
+  bytes: number;
+  expires_at: string;
+};
+
+/** The data of a `changed` event of `streamAppEvents`. */
+export type AppSignal = {
+  /** the ids of the screens to read again */
+  screens: Array<string>;
+  /** a discussion of the caller that was answered, to read again */
+  conversation?: string | null;
+};
+
+export type AppTranscription = {
+  text: string;
+  language?: string | null;
+};
+
+export type AppPageAddress = {
+  url: string;
+  expires_at: string;
+  /** the version of the page library this page loads */
+  library: string;
+};
+
+export type AppPushSubscriptions = {
+  /** null: notifications are off here */
+  public_key: string | null;
+  items: Array<PushSubscriptionDevice>;
+};
+
+export type MyAppAccount = {
+  email: string;
+  display_name?: string | null;
+  role: string;
+  sessions: Array<{
+    id: string;
+    current: boolean;
+    name?: string | null;
+    opened_at: string;
+    last_seen_at?: string | null;
+  }>;
+  partner: {
+    name: string;
+    /** the names of those who hold a role on this customer's project, or administer the organisation */
+    people: Array<string>;
+  };
+  /** the other people of this app, those removed included, so that the customer sees who came in: names, never addresses (empty: the account has none) */
+  others: Array<{
+    name: string;
+    role: string;
+    since: string;
+    /** when they were removed; null: they are still in */
+    until?: string | null;
+  }>;
+  /** the exports of this customer's data asked for in the console, the last ones first, so that the customer sees who took a copy: a name (empty: the account has none, or is gone), never an address */
+  copies: Array<{
+    name: string;
+    at: string;
+  }>;
+  /** the line shown at the foot of the account screen (who makes the platform); null: none */
+  attribution?: string | null;
+};
+
+export type AppQuestion = {
+  id: string;
+  title: string;
+  /** plain text */
+  text: string;
+  /** the words of the button */
+  yes: string;
+  /** the words of the button */
+  no: string;
+  asked_at: string;
+  expires_at?: string | null;
+};
+
+export type AppQuestionList = {
+  items: Array<AppQuestion>;
+};
+
+export type AppQuestionAnswer = {
+  choice: "yes" | "no";
+};
+
+export type AppDeviceUpdate = {
+  name: string;
+  messages: boolean;
+  missed_calls: boolean;
+  sends: boolean;
+  app_version?: string;
+};
+
+export type AppDevice = {
+  id: string;
+  name: string;
+  messages: boolean;
+  missed_calls: boolean;
+  sends: boolean;
+  /** what the installed version of the app declares, so what the phone may ask the person for */
+  asked: Array<"messages" | "missed_calls" | "sends">;
+};
+
+export type AppPhoneEvents = {
+  events: Array<AppPhoneEvent>;
+};
+
+export type AppPhoneEvent = {
+  /** made by the phone, the same at every try */
+  id: string;
+  kind: "message" | "missed_call";
+  /** E.164 */
+  number: string;
+  name?: string | null;
+  text?: string | null;
+  at: string;
+};
+
+export type AppPhoneEventReceipts = {
+  items: Array<{
+    id: string;
+    outcome: "opened" | "appended" | "duplicate" | "refused";
+    reason?: string | null;
+  }>;
+};
+
+export type AppPhoneMessages = {
+  items: Array<{
+    id: string;
+    to: string;
+    text: string;
+    lease_until: string;
+  }>;
+};
+
+export type AppPhoneMessageReport = {
+  outcome: "sent" | "failed";
+  /** the system's reason; never the text */
+  detail?: string;
+};
+
+export type AppConversationStart = {
+  screen: string;
+  block: string;
+};
+
+export type AppMessage = {
+  text: string;
+};
+
+export type AppConversation = {
+  id: string;
+  answering: boolean;
+  messages: Array<{
+    role: "person" | "assistant";
+    text: string;
+    at: string;
+    /** gestures the assistant proposes, read again at each reading; a decision on one goes to its screen and block */
+    cards?: Array<{
+      screen: string;
+      block: string;
+      card: AppCard;
+    }>;
+  }>;
+};
+
+export type PublicApp = {
+  name: string;
+  customer: string;
+  /** the name of the organisation that runs the app, so that an invited person sees who invites them */
+  partner: string;
+  look?: AppLook;
+  language: "en" | "fr";
+  /** the phone application this deployment offers; absent: none */
+  phone?: {
+    url: string;
+    sha256: string;
+    version: string;
+  };
+};
+
+export type AppClient = "browser" | "phone";
+
+export type AppJoin = {
+  token: string;
+  client?: AppClient;
+  device_name?: string;
+};
+
+export type AppCodeRequest = {
+  email: string;
+};
+
+export type AppSignIn = {
+  email: string;
+  code: string;
+  client?: AppClient;
+  device_name?: string;
+};
+
+export type AppSignedIn = {
+  app: MyAppEntry;
+  /** for `client: phone` only, given once */
+  credential?: string | null;
+};
+
+export type InstallableAppList = {
+  items: Array<InstallableApp>;
+};
+
+/** The `needs` of the app's file (app.schema.json). */
+export type AppNeeds = {
+  connectors?: Array<{
+    name: string;
+    server?: string | null;
+    profile?: string | null;
+    operations?: Array<string>;
+    why?: string | null;
+    optional?: boolean;
+  }>;
+  features?: Array<"transcription" | "phone" | "pages">;
+};
+
+/** One thing an installation lacks before it is `ready`. */
+export type AppMissing = {
+  /** `account_not_connected`: a personal app, whose person has not connected their account (ADR 0401); `setting`: a required one is empty; `connector`: absent or not connected; `connector_shared`: not reserved to this customer's project; `operation_waits`: an operation a person's decision should release waits for an approval; `sends_alone`: it runs with nobody deciding; `workflow`: absent or inactive; `group`: a role answers for nobody; `transcription`: no model chosen; `mail_sender`: no way to send codes; `person`: nobody invited */
+  code: "setting" | "connector" | "connector_shared" | "operation_waits" | "sends_alone" | "workflow" | "group" | "transcription" | "mail_sender" | "person" | "account_not_connected";
+  /** an English sentence; a client has its own words by `code` */
+  says: string;
+  /** what is missing: a setting, a connector instance's exact name, a workflow, a role */
+  name?: string | null;
+  /** for `operation_waits` and `sends_alone`: the operation of the connector `name` */
+  operation?: string | null;
+  /** for `connector`: the `plugin:<plugin>/<server>` to make it from, when the app names a server */
+  server?: string | null;
+  /** for `connector`: the `plugin:<plugin>/<profile>` its server must meet, when the app names a profile */
+  profile?: string | null;
+  /** for `account_not_connected`: the console page that connects the account */
+  connect_url?: string;
+};
+
+export type AppPersonalInstall = {
+  plugin: string;
+  app: string;
+  slug: string;
+  language?: "en" | "fr";
+  time_zone?: string;
+  settings?: {
+    [key: string]: unknown;
+  };
+};
+
+export type AppPersonal = {
+  slug: string;
+  plugin: string;
+  app: string;
+  /** the app's own name, as its version writes it */
+  display: string;
+  version: string;
+  status: AppInstallationStatus;
+  project: {
+    id: string;
+    slug: string;
+    name: string;
+  };
+  address: string;
+  language: string;
+  time_zone: string;
+  settings: {
+    [key: string]: unknown;
+  };
+  missing: Array<AppMissing>;
+  /** the JSON Schema of the app's settings */
+  settings_schema: {
+    [key: string]: unknown;
+  };
+  /** what the person agreed the app may read and do (ADR 0401) */
+  agreed: Array<AppPersonalNeed>;
+  /** another version is installed in the organisation; null: the person has it */
+  update?: AppPersonalUpdate | null;
+  latest_export?: AppExport | null;
+};
+
+/** one connector of a personal app: whose account, what is read, what is written after the person's press */
+export type AppPersonalNeed = {
+  connector: string;
+  /** `person`: the person's own account; `customer`: the organisation's */
+  as: "customer" | "person";
+  why?: string | null;
+  reads: Array<string>;
+  operations: Array<string>;
+  /** by write operation, the references the card does not show */
+  unshown: {
+    [key: string]: Array<string>;
+  };
+};
+
+export type AppPersonalUpdate = {
+  version: string;
+  /** what `updatePersonalAppVersion` names */
+  digest: string;
+  /** what it asks that the person has not agreed to; empty: nothing more */
+  adds: Array<string>;
+  needs: Array<AppPersonalNeed>;
+};
+
+export type AppPersonalOffer = {
+  plugin: string;
+  app: string;
+  display: string;
+  description?: string | null;
+  version: string;
+  /** the JSON Schema of the app's settings */
+  settings: {
+    [key: string]: unknown;
+  };
+  needs: Array<AppPersonalNeed>;
+};
+
+export type AppPersonalList = {
+  enabled: boolean;
+  offers: Array<AppPersonalOffer>;
+  items: Array<AppPersonal>;
+};
+
+export type AppPersonalChange = {
+  settings?: {
+    [key: string]: unknown;
+  };
+  time_zone?: string;
+  language?: "en" | "fr";
+};
+
+export type AppPersonalVersion = {
+  digest: string;
+};
+
+export type AppPhoneLink = {
+  /** the token is after `#`: it reaches no server log */
+  link: string;
+  expires_at: string;
+};
+
+export type InstallableApp = {
+  plugin: string;
+  app: string;
+  display: string;
+  description?: string | null;
+  version: string;
+  language?: "en" | "fr";
+  currency?: string;
+  settings: {
+    [key: string]: unknown;
+  };
+  roles: Array<{
+    name: string;
+    display: string;
+  }>;
+  needs: AppNeeds;
+};
+
+export type AppInstall = {
+  plugin: string;
+  app: string;
+  slug: string;
+  customer: string;
+  /** the partner's own number for this customer */
+  reference?: string;
+  /** an existing project, made from this app's template; absent: a new one, confidential, of the same slug */
+  project?: string;
+  settings?: {
+    [key: string]: unknown;
+  };
+  language?: "en" | "fr";
+  time_zone?: string;
+  look?: AppLook;
+  people?: Array<AppInvitationCreate>;
+  /** who of the organisation may open this customer's project, one `project_owner` at least; absent: the caller, as its owner. A caller it does not name holds no role there */
+  team?: Array<{
+    user: string;
+    role: "project_owner" | "contributor" | "approver" | "viewer";
+  }>;
+};
+
+export type AppInstallation = {
+  slug: string;
+  plugin: string;
+  app: string;
+  version: string;
+  /** the organisation's installed version of the plugin, when it is another */
+  available_version?: string | null;
+  customer: string;
+  reference?: string | null;
+  status: AppInstallationStatus;
+  project: {
+    id: string;
+    slug: string;
+    name: string;
+  };
+  language: string;
+  time_zone: string;
+  currency: string;
+  look?: AppLook;
+  settings: {
+    [key: string]: unknown;
+  };
+  missing: Array<AppMissing>;
+  people: number;
+  last_seen_at?: string | null;
+  /** since when the oldest decision waits */
+  waiting_since?: string | null;
+  /** this customer's actions that wait for an approval in the console: each is a message somebody may believe gone */
+  held: number;
+  /** the caller holds a role on this customer's project */
+  may_open: boolean;
+  /** true: one person's own app (ADR 0401). Nobody else reads it, invites to it or takes a copy, and its `settings` are empty for anybody else */
+  personal?: boolean;
+  usage?: AppUsage;
+  /** the months before this one, the oldest first; in `getAppInstallation` only */
+  usage_history?: Array<AppUsage>;
+  /** the last export asked for this customer; in `getAppInstallation` only */
+  latest_export?: AppExport | null;
+  /** the names of those who own this customer's project: whom to ask for access */
+  owners?: Array<string>;
+  /** the app's address, to give to its people */
+  address?: string;
+  /** in the first answer of `installApp` only: the links are given once, and the same request again answers without them */
+  invitations?: Array<AppInvitationCreated>;
+  created_at: string;
+};
+
+/** one UTC month of one customer; the current one, so far */
+export type AppUsage = {
+  month: string;
+  people: number;
+  decisions: number;
+  work_items: number;
+  /** of `work_items`, how they were opened */
+  work_items_by?: {
+    person?: number;
+    phone?: number;
+    mail?: number;
+    schedule?: number;
+    other?: number;
+  };
+  /** a decimal, as text */
+  cost: string;
+  currency: string;
+  run_minutes: number;
+  phone_messages: number;
+  as_of: string;
+};
+
+export type AppVersionCount = {
+  app: string;
+  version: string;
+  installations: number;
+};
+
+export type AppInstallationPage = {
+  items: Array<AppInstallation>;
+  meta: PageMeta;
+  /** of all the customers, not of this page */
+  versions: Array<AppVersionCount>;
+};
+
+export type AppInstallationUpdate = {
+  customer?: string;
+  reference?: string | null;
+  look?: AppLook;
+  language?: "en" | "fr";
+  time_zone?: string;
+  settings?: {
+    [key: string]: unknown;
+  };
+  status?: "ready" | "suspended";
+};
+
+export type AppPeople = {
+  people: Array<AppPerson>;
+  invitations: Array<AppInvitation>;
+};
+
+export type AppPerson = {
+  /** the grant's id */
+  id: string;
+  email: string;
+  display_name?: string | null;
+  role: string;
+  since: string;
+  last_seen_at?: string | null;
+  /** a phone reports for them */
+  phone?: boolean;
+};
+
+export type AppInvitation = {
+  id: string;
+  email: string;
+  role: string;
+  expires_at: string;
+  invited_by?: string | null;
+};
+
+export type AppInvitationCreate = {
+  email: string;
+  display_name?: string;
+  role: string;
+  send_mail?: boolean;
+};
+
+export type AppInvitationCreated = {
+  invitation: AppInvitation;
+  /** the token is after `#`: it reaches no server log */
+  link: string;
+  mailed: boolean;
+};
+
+export type AppRolloutStart = {
+  /** `<plugin>/<app>` */
+  app: string;
+  version: string;
+  /** slugs; absent: every one on another version */
+  installations?: Array<string>;
+  /** slugs that go before the pass waits for a person; absent: the three with the least open work */
+  first?: Array<string>;
+  /** true: each step says what it would change, what would be missing and what blocks it; nothing moves */
+  dry_run?: boolean;
+};
+
+export type AppRolloutControl = {
+  action: "continue" | "stop";
+};
+
+export type AppRolloutPage = {
+  items: Array<AppRollout>;
+  meta: PageMeta;
+};
+
+export type AppRollout = {
+  /** null for a dry run: nothing is kept */
+  id: string | null;
+  dry_run?: boolean;
+  app: string;
+  to_version: string;
+  status: "planned" | "running" | "waiting" | "stopped" | "done";
+  started_by: string | null;
+  /** null for a dry run */
+  started_at: string | null;
+  ended_at?: string | null;
+  counts: {
+    planned: number;
+    running: number;
+    done: number;
+    unchanged: number;
+    failed: number;
+    skipped: number;
+  };
+  steps: Array<AppRolloutStep>;
+};
+
+export type AppRolloutStep = {
+  installation: string;
+  /** the project's slug */
+  project: string;
+  customer: string;
+  from_version: string;
+  status: "planned" | "running" | "done" | "unchanged" | "failed" | "skipped";
+  changes?: Array<string>;
+  /** what was edited in this project and is never overwritten: a workflow by its name, a schedule or a trigger of the app as `schedule:<name>` or `trigger:<name>` */
+  blocked_by?: Array<string>;
+  /** what the customer would lack, or lacks, at the new version */
+  missing?: Array<AppMissing>;
+  /** why a step is `failed` or `skipped`, to say in the reader's language */
+  code?: "workflow_edited" | "setting_invalid" | "version_changed" | "error" | null;
+  /** the same in an English sentence */
+  detail?: string | null;
+};
+
+export type AppExport = {
+  id: string;
+  status: "preparing" | "ready" | "failed" | "expired";
+  asked_at: string;
+  expires_at?: string | null;
+  bytes?: number | null;
+};
+
 export interface Operations {
   acceptAgentFeedbackCandidate: { method: "POST"; path: "/orgs/{org}/agents/{slug}/feedback-candidates/{candidate_id}/accept"; body: ConversationCandidateAccept; response: ConversationCandidate };
   acceptAgentPromotion: { method: "POST"; path: "/orgs/{org}/agent-promotion-requests/{request_id}/accept"; body: never; response: Agent };
@@ -12345,6 +13201,7 @@ export interface Operations {
   alertmanagerWebhook: { method: "POST"; path: "/webhooks/alertmanager"; body: {
   [key: string]: unknown;
 }; response: WebhookAck };
+  answerMyAppQuestion: { method: "POST"; path: "/me/apps/{org}/{app}/questions/{id}"; body: AppQuestionAnswer; response: void };
   applyAgentImport: { method: "POST"; path: "/orgs/{org}/agent-imports/apply"; body: AgentImportApply; response: Agent };
   applyAgentImportItems: { method: "POST"; path: "/orgs/{org}/agent-imports/apply-items"; body: AgentImportItems; response: AgentImportResult };
   approveMcpRequest: { method: "POST"; path: "/orgs/{org}/mcp-requests/{request_id}/approve"; body: McpRequestDecision; response: McpRequest };
@@ -12356,6 +13213,7 @@ export interface Operations {
   approveSkillVersion: { method: "POST"; path: "/orgs/{org}/skills/{slug}/versions/{version}/approve"; body: SkillApproval; response: SkillVersion };
   approveToolOffer: { method: "POST"; path: "/orgs/{org}/tool-offers/{offer_id}/approve"; body: ToolOfferDecision; response: ToolOffer };
   askAgentPromotion: { method: "POST"; path: "/orgs/{org}/agents/{slug}/promotion-requests"; body: AgentPromotionAsk; response: AgentPromotionRequest };
+  askAppSignInCode: { method: "POST"; path: "/public/apps/{org}/{app}/sign-in-codes"; body: AppCodeRequest; response: void };
   attachAgentCredential: { method: "POST"; path: "/orgs/{org}/agents/{slug}/credentials"; body: AgentCredentialCreate; response: AgentCredential };
   attachWorkItemFiles: { method: "POST"; path: "/work-items/{id}/files"; body: void; response: Array<Artifact> };
   authCallback: { method: "GET"; path: "/auth/callback"; body: never; response: void };
@@ -12394,6 +13252,7 @@ export interface Operations {
   checkPluginUpdates: { method: "POST"; path: "/orgs/{org}/plugins/check-updates"; body: never; response: PluginList };
   checkSkillUpdate: { method: "GET"; path: "/orgs/{org}/skills/{slug}/update"; body: never; response: SkillUpdate };
   chooseMyLentSubscription: { method: "PATCH"; path: "/me/lent-subscriptions/{provider}"; body: LentSubscriptionChoice; response: MyLentSubscription };
+  claimPhoneMessages: { method: "POST"; path: "/me/apps/{org}/{app}/device/outbox/claims"; body: never; response: AppPhoneMessages };
   claimWorkItem: { method: "POST"; path: "/work-items/{id}/responsible/claim"; body: never; response: WorkItem };
   clearConnectorSecret: { method: "DELETE"; path: "/projects/{id}/connectors/{kind}/secrets/{field}"; body: never; response: Connector };
   clearOrgConnectorSecret: { method: "DELETE"; path: "/orgs/{org}/connectors/{name}/secrets/{field}"; body: never; response: OrgConnector };
@@ -12408,6 +13267,7 @@ export interface Operations {
   confirmMyWriteBatch: { method: "POST"; path: "/me/write-batches/{batch_id}/confirm"; body: never; response: WriteBatch };
   connectCatalogueClient: { method: "POST"; path: "/orgs/{org}/agent-catalogue/{slug}/connect"; body: AgentCatalogueConnect; response: AgentCatalogueConnection };
   connectMyAccount: { method: "POST"; path: "/me/connected-accounts/{connector}/connect"; body: never; response: ConnectedAccountConnect };
+  controlAppRollout: { method: "POST"; path: "/orgs/{org}/app-rollouts/{id}/control"; body: AppRolloutControl; response: AppRollout };
   convertKnowledgeDocument: { method: "POST"; path: "/orgs/{org}/knowledge/{slug}/documents/{document_id}/convert"; body: KnowledgeDocumentConvert; response: KnowledgeDocument };
   createAgent: { method: "POST"; path: "/orgs/{org}/agents"; body: AgentCreate; response: Agent };
   createAgentResponse: { method: "POST"; path: "/orgs/{org}/agents/{slug}/responses"; body: AgentResponseCreate; response: AgentResponse };
@@ -12448,6 +13308,7 @@ export interface Operations {
   decideAssistantKnowledgeUpdate: { method: "POST"; path: "/orgs/{org}/assistants/{slug}/knowledge/updates/{update_id}"; body: KnowledgeUpdateDecision; response: KnowledgeUpdate };
   decideDeviceRequest: { method: "POST"; path: "/auth/device/requests/{user_code}/decision"; body: DeviceDecision; response: void };
   decideGlobalPendingMemory: { method: "POST"; path: "/orgs/{org}/memories/{slug}/pending"; body: MemoryDecision; response: void };
+  decideInApp: { method: "POST"; path: "/me/apps/{org}/{app}/items/{item}/decisions"; body: AppDecision; response: AppDecisionReceipt };
   decideKnowledgeConflict: { method: "POST"; path: "/orgs/{org}/knowledge/{slug}/conflicts/{conflict_id}/decision"; body: KnowledgeConflictDecision; response: KnowledgeConflict };
   decidePendingMemory: { method: "POST"; path: "/projects/{id}/memory/pending"; body: MemoryDecision; response: void };
   decideSkillShareRequest: { method: "PATCH"; path: "/orgs/{org}/skill-share-requests/{request_id}"; body: SkillShareDecision; response: SkillShareRequest };
@@ -12463,6 +13324,7 @@ export interface Operations {
   deleteMemberConnectorSecret: { method: "DELETE"; path: "/orgs/{org}/connectors/{name}/member-secrets/{user_id}/{field}"; body: never; response: void };
   deleteMemberLinkedAccount: { method: "DELETE"; path: "/orgs/{org}/members/{user_id}/linked-accounts/{account_id}"; body: never; response: void };
   deleteModelCatalogueEntry: { method: "DELETE"; path: "/orgs/{org}/models/{entry_id}"; body: never; response: void };
+  deleteMyAppPushSubscription: { method: "DELETE"; path: "/me/apps/{org}/{app}/push-subscriptions/{id}"; body: never; response: void };
   deleteMyAssistantMemory: { method: "DELETE"; path: "/me/assistants/{org}/{slug}/memory/{space}"; body: never; response: void };
   deleteMyAssistantSubjectMemory: { method: "DELETE"; path: "/me/assistants/{org}/{slug}/memory/{space}/{subject}"; body: never; response: void };
   deleteMyAvatar: { method: "DELETE"; path: "/me/avatar"; body: never; response: void };
@@ -12496,6 +13358,9 @@ export interface Operations {
   discoverRemoteAgent: { method: "POST"; path: "/orgs/{org}/agents/discover"; body: RemoteAgentDiscover; response: RemoteAgentDiscovery };
   dismissAgentFeedbackCandidate: { method: "POST"; path: "/orgs/{org}/agents/{slug}/feedback-candidates/{candidate_id}/dismiss"; body: never; response: ConversationCandidate };
   distillKnowledgeBase: { method: "POST"; path: "/orgs/{org}/knowledge/{slug}/distill"; body: KnowledgeDistillRequest; response: KnowledgeBase };
+  downloadAppExport: { method: "GET"; path: "/orgs/{org}/apps/{app}/exports/{id}/file"; body: never; response: void };
+  downloadAppUsage: { method: "GET"; path: "/orgs/{org}/app-usage"; body: never; response: void };
+  downloadPersonalAppExport: { method: "GET"; path: "/orgs/{org}/personal-apps/{app}/exports/{id}/file"; body: never; response: void };
   draftAgent: { method: "POST"; path: "/orgs/{org}/agent-drafts"; body: AgentDraftRequest; response: AgentDraft };
   editWorkflow: { method: "POST"; path: "/workflows/edit"; body: WorkflowEditRequest; response: WorkflowEditResult };
   edition: { method: "GET"; path: "/edition"; body: never; response: {
@@ -12527,6 +13392,7 @@ export interface Operations {
   docs_url?: string;
 } };
   enableOrgConnector: { method: "PUT"; path: "/projects/{id}/org-connectors/{connector}/enablement"; body: never; response: ProjectOrgConnector };
+  endMyAppSession: { method: "DELETE"; path: "/me/apps/{org}/{app}/sessions/{id}"; body: never; response: void };
   endMyOtherSessions: { method: "POST"; path: "/me/sessions/end-others"; body: never; response: EndedSessions };
   endMySession: { method: "DELETE"; path: "/me/sessions/{id}"; body: never; response: void };
   eraseAssistantSubject: { method: "POST"; path: "/orgs/{org}/assistants/{slug}/erasure"; body: SubjectErasureRequest; response: SubjectErasure };
@@ -12537,6 +13403,7 @@ export interface Operations {
   estimateKnowledgeOcr: { method: "GET"; path: "/orgs/{org}/knowledge/{slug}/ocr/estimate"; body: never; response: KnowledgeOcrEstimate };
   exchangeDevicePairing: { method: "POST"; path: "/auth/device/session"; body: DevicePairingExchange; response: void };
   exportAgent: { method: "GET"; path: "/orgs/{org}/agents/{slug}/export"; body: never; response: S.AgentExport };
+  exportAppCustomer: { method: "POST"; path: "/orgs/{org}/apps/{app}/exports"; body: never; response: AppExport };
   exportArtifactRecords: { method: "GET"; path: "/artifacts/{id}/record-exports/{collection}"; body: never; response: void };
   exportArtifactVersion: { method: "GET"; path: "/artifacts/{id}/versions/{version}/export"; body: never; response: void };
   exportAudit: { method: "GET"; path: "/audit/export"; body: never; response: void };
@@ -12546,6 +13413,7 @@ export interface Operations {
   exportMyAssistantMemory: { method: "GET"; path: "/me/assistants/{org}/{slug}/memory-export"; body: never; response: MemoryExport };
   exportOrgCostsCsv: { method: "GET"; path: "/orgs/{org}/costs.csv"; body: never; response: void };
   exportOrgUsageCsv: { method: "GET"; path: "/orgs/{org}/usage.csv"; body: never; response: void };
+  exportPersonalApp: { method: "POST"; path: "/orgs/{org}/personal-apps/{app}/exports"; body: never; response: AppExport };
   exportPlatformUsageCsv: { method: "GET"; path: "/platform/usage.csv"; body: never; response: void };
   exportProjectCostsCsv: { method: "GET"; path: "/projects/{id}/costs.csv"; body: never; response: void };
   exportWorkItemArtifact: { method: "GET"; path: "/work-items/{id}/artifacts/{ref}/export"; body: never; response: void };
@@ -12568,6 +13436,9 @@ export interface Operations {
   getAgentSourceFile: { method: "GET"; path: "/orgs/{org}/agents/{slug}/versions/{version}/source"; body: never; response: AgentSourceFile };
   getAgentTrialConversation: { method: "GET"; path: "/orgs/{org}/agent-trials/{conversation}"; body: never; response: AgentTrialConversation };
   getAgentVersion: { method: "GET"; path: "/orgs/{org}/agents/{slug}/versions/{version}"; body: never; response: AgentVersion };
+  getAppExport: { method: "GET"; path: "/orgs/{org}/apps/{app}/exports/{id}"; body: never; response: AppExport };
+  getAppInstallation: { method: "GET"; path: "/orgs/{org}/apps/{app}"; body: never; response: AppInstallation };
+  getAppRollout: { method: "GET"; path: "/orgs/{org}/app-rollouts/{id}"; body: never; response: AppRollout };
   getArtifact: { method: "GET"; path: "/artifacts/{id}"; body: never; response: ArtifactHeadDetail | SharedArtifactDetail };
   getArtifactDelegation: { method: "GET"; path: "/artifacts/{id}/delegation"; body: never; response: AutomationDelegation };
   getArtifactRecipe: { method: "GET"; path: "/artifacts/{id}/recipe"; body: never; response: ArtifactRecipe };
@@ -12607,6 +13478,7 @@ export interface Operations {
   getMemoryIngestionFailures: { method: "GET"; path: "/orgs/{org}/memory/failures"; body: never; response: MemoryOverview };
   getModelCatalogue: { method: "GET"; path: "/orgs/{org}/models"; body: never; response: ModelCatalogue };
   getModelMatrix: { method: "GET"; path: "/projects/{id}/models/matrix"; body: never; response: ModelMatrix };
+  getMyApp: { method: "GET"; path: "/me/apps/{org}/{app}"; body: never; response: MyApp };
   getMyAssistantMemory: { method: "GET"; path: "/me/assistants/{org}/{slug}/memory/{space}"; body: never; response: MemorySpace };
   getMyAssistantSubjectMemory: { method: "GET"; path: "/me/assistants/{org}/{slug}/memory/{space}/{subject}"; body: never; response: MemorySpace };
   getMyCodeSession: { method: "GET"; path: "/me/code-sessions/{session_id}"; body: never; response: CodeSessionDto };
@@ -12635,6 +13507,8 @@ export interface Operations {
   getOrgUsage: { method: "GET"; path: "/orgs/{org}/usage"; body: never; response: UsageReport };
   getOutboundProxy: { method: "GET"; path: "/orgs/{org}/outbound-proxy"; body: never; response: OutboundProxyState };
   getOutpost: { method: "GET"; path: "/orgs/{org}/outposts/{slug}"; body: never; response: Outpost };
+  getPersonalApp: { method: "GET"; path: "/orgs/{org}/personal-apps/{app}"; body: never; response: AppPersonal };
+  getPersonalAppExport: { method: "GET"; path: "/orgs/{org}/personal-apps/{app}/exports/{id}"; body: never; response: AppExport };
   getPlatformCapacity: { method: "GET"; path: "/platform/capacity"; body: never; response: PlatformCapacity };
   getPlatformGitHubApp: { method: "GET"; path: "/platform/github-app"; body: never; response: GitHubAppRegistrationStatus };
   getPlatformIdentity: { method: "GET"; path: "/platform/identity"; body: never; response: PlatformIdentity };
@@ -12771,19 +13645,24 @@ export interface Operations {
   importScopedSkill: { method: "POST"; path: "/orgs/{org}/scoped-skills/import"; body: void; response: ScopedSkill };
   importSkill: { method: "POST"; path: "/orgs/{org}/skills/import"; body: void; response: Skill };
   importSkillsFromGit: { method: "POST"; path: "/orgs/{org}/skills/import-git"; body: SkillGitImport; response: Array<Skill> };
+  installApp: { method: "POST"; path: "/orgs/{org}/apps"; body: AppInstall; response: AppInstallation };
   installAssistant: { method: "POST"; path: "/orgs/{org}/assistants"; body: AssistantInstall; response: Assistant };
   installCatalogueAgent: { method: "POST"; path: "/orgs/{org}/agent-catalogue/{slug}/install"; body: AgentCatalogueInstall; response: Agent };
   installMcpCatalogueEntry: { method: "POST"; path: "/orgs/{org}/mcp-catalogue/{entry_id}/install"; body: McpCatalogueInstall; response: OrgConnector };
+  installPersonalApp: { method: "POST"; path: "/orgs/{org}/personal-apps"; body: AppPersonalInstall; response: AppPersonal };
   installPlugin: { method: "POST"; path: "/orgs/{org}/plugins/install"; body: PluginInstall; response: InstalledPlugin };
   installSkillCatalogueEntry: { method: "POST"; path: "/orgs/{org}/skill-catalogue/{entry_id}/install"; body: SkillCatalogueInstall; response: Skill };
+  inviteToApp: { method: "POST"; path: "/orgs/{org}/apps/{app}/invitations"; body: AppInvitationCreate; response: AppInvitationCreated };
   jenkinsWebhook: { method: "POST"; path: "/webhooks/jenkins"; body: {
   [key: string]: unknown;
 }; response: WebhookAck };
   jiraWebhook: { method: "POST"; path: "/webhooks/jira"; body: {
   [key: string]: unknown;
 }; response: WebhookAck };
+  joinApp: { method: "POST"; path: "/public/apps/{org}/{app}/join"; body: AppJoin; response: AppSignedIn };
   keepArtifact: { method: "PUT"; path: "/artifacts/{id}/keep"; body: never; response: ArtifactHead };
   lendMySubscription: { method: "PUT"; path: "/me/lent-subscriptions/{provider}"; body: LentSubscriptionValue; response: MyLentSubscription };
+  linkPersonalAppPhone: { method: "POST"; path: "/orgs/{org}/personal-apps/{app}/phone-link"; body: never; response: AppPhoneLink };
   listActions: { method: "GET"; path: "/projects/{id}/actions"; body: never; response: ActionPage };
   listAdminSections: { method: "GET"; path: "/ui/admin-sections"; body: never; response: Array<S.UiManifest> };
   listAgentCapabilityRequests: { method: "GET"; path: "/orgs/{org}/agents/{slug}/capability-requests"; body: never; response: CapabilitiesAsked };
@@ -12801,6 +13680,9 @@ export interface Operations {
   listAgentRuns: { method: "GET"; path: "/orgs/{org}/agents/{slug}/runs"; body: never; response: AgentRunPage };
   listAgentSessionTools: { method: "GET"; path: "/internal/agent-sessions/{id}/tools"; body: never; response: AgentSessionTools };
   listAgents: { method: "GET"; path: "/orgs/{org}/agents"; body: never; response: AgentPage };
+  listAppInstallations: { method: "GET"; path: "/orgs/{org}/apps"; body: never; response: AppInstallationPage };
+  listAppPeople: { method: "GET"; path: "/orgs/{org}/apps/{app}/people"; body: never; response: AppPeople };
+  listAppRollouts: { method: "GET"; path: "/orgs/{org}/app-rollouts"; body: never; response: AppRolloutPage };
   listArtifactGrants: { method: "GET"; path: "/artifacts/{id}/grants"; body: never; response: ArtifactGrants };
   listArtifactOffers: { method: "GET"; path: "/artifacts/{id}/offers"; body: never; response: ArtifactOffers };
   listArtifactRecipeOptions: { method: "GET"; path: "/artifacts/{id}/recipe/options"; body: never; response: ArtifactRecipeOptions };
@@ -12827,6 +13709,7 @@ export interface Operations {
   listGlobalPendingMemory: { method: "GET"; path: "/orgs/{org}/memories/{slug}/pending"; body: never; response: MemoryPage };
   listGroupMembers: { method: "GET"; path: "/projects/{id}/groups/{group}/members"; body: never; response: GroupMembers };
   listImplicitAgents: { method: "GET"; path: "/projects/{id}/implicit-agents"; body: never; response: ImplicitAgentPage };
+  listInstallableApps: { method: "GET"; path: "/orgs/{org}/app-catalogue"; body: never; response: InstallableAppList };
   listKnowledgeBases: { method: "GET"; path: "/orgs/{org}/knowledge"; body: never; response: KnowledgeBasePage };
   listKnowledgeConflicts: { method: "GET"; path: "/orgs/{org}/knowledge/{slug}/conflicts"; body: never; response: KnowledgeConflictPage };
   listKnowledgeDocuments: { method: "GET"; path: "/orgs/{org}/knowledge/{slug}/documents"; body: never; response: KnowledgeDocumentPage };
@@ -12839,6 +13722,8 @@ export interface Operations {
   listMemories: { method: "GET"; path: "/orgs/{org}/memories"; body: never; response: MemoryStorePage };
   listMentionables: { method: "POST"; path: "/orgs/{org}/mentionables"; body: MentionQuery; response: MentionChoices };
   listModelRequests: { method: "GET"; path: "/orgs/{org}/models/requests"; body: never; response: ModelRequestPage };
+  listMyAppPushSubscriptions: { method: "GET"; path: "/me/apps/{org}/{app}/push-subscriptions"; body: never; response: AppPushSubscriptions };
+  listMyAppQuestions: { method: "GET"; path: "/me/apps/{org}/{app}/questions"; body: never; response: AppQuestionList };
   listMyArtifacts: { method: "GET"; path: "/me/artifacts"; body: never; response: ArtifactHeadPage };
   listMyAssistants: { method: "GET"; path: "/me/assistants"; body: never; response: MyAssistantList };
   listMyCodeSessions: { method: "GET"; path: "/me/code-sessions"; body: never; response: CodeSessionPage };
@@ -12886,6 +13771,7 @@ export interface Operations {
   listOutpostInstances: { method: "GET"; path: "/orgs/{org}/outposts/{slug}/instances"; body: never; response: OutpostInstanceList };
   listOutposts: { method: "GET"; path: "/orgs/{org}/outposts"; body: never; response: OutpostList };
   listPendingMemory: { method: "GET"; path: "/projects/{id}/memory/pending"; body: never; response: MemoryPage };
+  listPersonalApps: { method: "GET"; path: "/orgs/{org}/personal-apps"; body: never; response: AppPersonalList };
   listPlatformModelProviders: { method: "GET"; path: "/platform/providers"; body: never; response: ModelProviderPage };
   listPlatformModels: { method: "GET"; path: "/platform/models"; body: never; response: GatewayModelPage };
   listPluginApprovals: { method: "GET"; path: "/orgs/{org}/plugin-approvals"; body: never; response: PluginApprovalList };
@@ -12937,6 +13823,7 @@ export interface Operations {
   offerArtifactTool: { method: "POST"; path: "/artifacts/{id}/offers"; body: ToolOfferCreate; response: ToolOffer };
   offerAskConnector: { method: "PUT"; path: "/orgs/{org}/ask/connectors/{name}"; body: AskConnectorOffer; response: AskConnector };
   offerWorkItem: { method: "POST"; path: "/work-items/{id}/responsible/offer"; body: WorkItemOffer; response: WorkItem };
+  openAppPage: { method: "POST"; path: "/me/apps/{org}/{app}/screens/{screen}/page"; body: never; response: AppPageAddress };
   openArtifactPage: { method: "POST"; path: "/artifacts/{id}/versions/{version}/page"; body: never; response: ArtifactPageAddress };
   openMyAssistantConversation: { method: "POST"; path: "/me/assistants/{org}/{slug}/conversations"; body: AssistantConversationOpen; response: Conversation };
   openMyCodeSession: { method: "POST"; path: "/me/code-sessions"; body: CodeSessionOpen; response: CodeSessionOpened };
@@ -13030,6 +13917,15 @@ export interface Operations {
   putWorkflowRouting: { method: "PUT"; path: "/projects/{id}/workflow-routing"; body: WorkflowRouting; response: WorkflowRouting };
   readAgentNotification: { method: "POST"; path: "/orgs/{org}/agent-notifications/{item_id}/read"; body: never; response: AgentNotificationsRead };
   readAllAgentNotifications: { method: "POST"; path: "/orgs/{org}/agent-notifications/read"; body: never; response: AgentNotificationsRead };
+  readAppBlock: { method: "GET"; path: "/me/apps/{org}/{app}/screens/{screen}/blocks/{block}"; body: never; response: AppBlock };
+  readAppConversation: { method: "GET"; path: "/me/apps/{org}/{app}/conversations/{id}"; body: never; response: AppConversation };
+  readAppIcon: { method: "GET"; path: "/public/apps/{org}/{app}/icon"; body: never; response: void };
+  readAppItem: { method: "GET"; path: "/me/apps/{org}/{app}/items/{item}"; body: never; response: AppCard };
+  readAppItemFile: { method: "GET"; path: "/me/apps/{org}/{app}/items/{item}/files/{file}"; body: never; response: void };
+  readAppManifest: { method: "GET"; path: "/public/apps/{org}/{app}/manifest"; body: never; response: void };
+  readAppScreen: { method: "GET"; path: "/me/apps/{org}/{app}/screens/{screen}"; body: never; response: AppScreen };
+  readMyAppAccount: { method: "GET"; path: "/me/apps/{org}/{app}/account"; body: never; response: MyAppAccount };
+  readPublicApp: { method: "GET"; path: "/public/apps/{org}/{app}"; body: never; response: PublicApp };
   readRunKnowledge: { method: "POST"; path: "/internal/runs/{id}/knowledge/read"; body: KnowledgeReadRequest; response: KnowledgeReading };
   readyz: { method: "GET"; path: "/readyz"; body: never; response: void };
   reassignHumanRequest: { method: "POST"; path: "/work-items/{id}/human-requests/{request_id}/assignee"; body: AssigneeChange; response: HumanRequest };
@@ -13047,6 +13943,8 @@ export interface Operations {
   refuseToolOffer: { method: "POST"; path: "/orgs/{org}/tool-offers/{offer_id}/refuse"; body: ToolOfferDecision; response: ToolOffer };
   refuseWorkItem: { method: "POST"; path: "/work-items/{id}/responsible/refuse"; body: WorkItemResponsibilityReason; response: WorkItem };
   registerMcpOAuthClient: { method: "POST"; path: "/orgs/{org}/mcp-servers/oauth-client"; body: McpOAuthClientRequest; response: McpCatalogueUserConsent };
+  registerMyAppDevice: { method: "PUT"; path: "/me/apps/{org}/{app}/device"; body: AppDeviceUpdate; response: AppDevice };
+  registerMyAppPushSubscription: { method: "POST"; path: "/me/apps/{org}/{app}/push-subscriptions"; body: PushSubscriptionCreate; response: PushSubscriptionDevice };
   registerMyPasskey: { method: "POST"; path: "/me/passkeys"; body: PasskeyRegistration; response: Passkey };
   registerMyPushSubscription: { method: "POST"; path: "/me/push-subscriptions"; body: PushSubscriptionCreate; response: PushSubscriptionDevice };
   rehearseArtifactSchedule: { method: "POST"; path: "/artifacts/{id}/schedule/rehearse"; body: never; response: ArtifactMadeAgain };
@@ -13060,10 +13958,15 @@ export interface Operations {
   releaseOrgAlias: { method: "DELETE"; path: "/orgs/{org}/aliases/{alias}"; body: never; response: void };
   releaseWorkItem: { method: "POST"; path: "/work-items/{id}/responsible/release"; body: WorkItemResponsibilityReason; response: WorkItem };
   remoteCredentialCallback: { method: "GET"; path: "/remote-credentials/oauth/callback"; body: never; response: void };
+  removeAppInstallation: { method: "DELETE"; path: "/orgs/{org}/apps/{app}"; body: never; response: void };
+  removeAppPerson: { method: "DELETE"; path: "/orgs/{org}/apps/{app}/people/{id}"; body: never; response: void };
   removeMachineAccount: { method: "DELETE"; path: "/projects/{id}/machine-accounts/{slug}"; body: never; response: void };
   removeMember: { method: "DELETE"; path: "/orgs/{org}/members/{user_id}"; body: never; response: void };
   removeOrgGroupMember: { method: "DELETE"; path: "/orgs/{org}/groups/{slug}/members/{user_id}"; body: never; response: void };
+  removePersonalApp: { method: "DELETE"; path: "/orgs/{org}/personal-apps/{app}"; body: never; response: void };
   replayArtifact: { method: "POST"; path: "/artifacts/{id}/replay"; body: ArtifactReplay; response: ArtifactMadeAgain };
+  reportPhoneEvents: { method: "POST"; path: "/me/apps/{org}/{app}/device/events"; body: AppPhoneEvents; response: AppPhoneEventReceipts };
+  reportPhoneMessage: { method: "POST"; path: "/me/apps/{org}/{app}/device/outbox/{message}/report"; body: AppPhoneMessageReport; response: void };
   requestMcpServer: { method: "POST"; path: "/orgs/{org}/mcp-requests"; body: McpRequestCreate; response: McpRequest };
   requestOrgEgress: { method: "POST"; path: "/orgs/{org}/egress/requests"; body: EgressRequestCreate; response: EgressRule };
   resolveProjectAgents: { method: "GET"; path: "/projects/{id}/agent-resolution"; body: never; response: Array<AgentResolution> };
@@ -13076,6 +13979,7 @@ export interface Operations {
   resumeOutpost: { method: "POST"; path: "/orgs/{org}/outposts/{slug}/resume"; body: never; response: Outpost };
   revealAssistantWebhookSecret: { method: "POST"; path: "/orgs/{org}/assistants/{slug}/webhook-secret"; body: WebhookSecretRequest; response: WebhookSecret };
   revealTaskEventKey: { method: "POST"; path: "/orgs/{org}/assistants/{slug}/tasks/{task}/event-key"; body: never; response: TaskEventKey };
+  revokeAppInvitation: { method: "DELETE"; path: "/orgs/{org}/apps/{app}/invitations/{id}"; body: never; response: void };
   revokeArtifactDelegation: { method: "DELETE"; path: "/artifacts/{id}/delegation"; body: never; response: void };
   revokeAutomationGrant: { method: "DELETE"; path: "/orgs/{org}/automation-grants/{grant_id}"; body: never; response: void };
   revokeCodeSession: { method: "POST"; path: "/orgs/{org}/code-sessions/{session_id}/revoke"; body: CodeSessionRevoke; response: CodeSessionDto };
@@ -13106,6 +14010,7 @@ export interface Operations {
   searchPlatformUsers: { method: "GET"; path: "/platform/users"; body: never; response: PlatformUserSearch };
   searchRunKnowledge: { method: "POST"; path: "/internal/runs/{id}/knowledge/search"; body: KnowledgeSearchRequest; response: KnowledgeSearchResult };
   searchRunMemory: { method: "POST"; path: "/internal/runs/{id}/memory/search"; body: RunMemorySearch; response: Array<RunMemoryHit> };
+  sendAppMessage: { method: "POST"; path: "/me/apps/{org}/{app}/conversations/{id}/messages"; body: AppMessage; response: AppConversation };
   sendMyConversationMessage: { method: "POST"; path: "/me/conversations/{conversation_id}/messages"; body: ConversationMessageCreate; response: AgentResponse };
   servicenowWebhook: { method: "POST"; path: "/webhooks/servicenow"; body: {
   [key: string]: unknown;
@@ -13134,11 +14039,16 @@ export interface Operations {
   shareWorkflow: { method: "POST"; path: "/orgs/{org}/workflow-catalogue"; body: WorkflowShare; response: WorkflowCatalogueEntry };
   shredTemporalKeys: { method: "POST"; path: "/orgs/{org}/temporal-keys/shredding"; body: TemporalKeyShredding; response: TemporalKeysShredded };
   signInAsOwner: { method: "POST"; path: "/auth/owner"; body: OwnerTicketExchange; response: void };
+  signInToApp: { method: "POST"; path: "/public/apps/{org}/{app}/sign-in"; body: AppSignIn; response: AppSignedIn };
   signInWithPasskey: { method: "POST"; path: "/auth/passkey"; body: PasskeyAssertion; response: void };
+  signOutOfApp: { method: "POST"; path: "/me/apps/{org}/{app}/sign-out"; body: never; response: void };
   starAgent: { method: "PUT"; path: "/orgs/{org}/agents/{slug}/star"; body: never; response: AgentSocial };
   startAgentEvaluation: { method: "POST"; path: "/orgs/{org}/agents/{slug}/versions/{version}/evaluations"; body: AgentEvaluationCreate; response: AgentEvaluation };
   startAgentTrial: { method: "POST"; path: "/orgs/{org}/agent-trials"; body: AgentTrialCreate; response: AgentTrial };
+  startAppConversation: { method: "POST"; path: "/me/apps/{org}/{app}/conversations"; body: AppConversationStart; response: AppConversation };
+  startAppRollout: { method: "POST"; path: "/orgs/{org}/app-rollouts"; body: AppRolloutStart; response: AppRollout };
   startDeviceSignIn: { method: "POST"; path: "/auth/device"; body: DeviceAuthorizationRequest; response: DeviceAuthorization };
+  startFromApp: { method: "POST"; path: "/me/apps/{org}/{app}/starts"; body: AppStart; response: AppStarted };
   startGitHubAppManifest: { method: "POST"; path: "/platform/github-app/manifest"; body: GitHubAppManifestRequest; response: GitHubAppManifestStart };
   startKnowledgeAudit: { method: "POST"; path: "/orgs/{org}/knowledge/{slug}/audit"; body: KnowledgeAuditRequest; response: KnowledgeBase };
   startMyConversationJob: { method: "POST"; path: "/me/conversations/{conversation_id}/jobs"; body: ConversationJobCreate; response: ConversationJob };
@@ -13149,6 +14059,7 @@ export interface Operations {
   stopAgent: { method: "POST"; path: "/orgs/{org}/agents/{slug}/stop"; body: StopRequest; response: AgentStopResult };
   stopAssistant: { method: "POST"; path: "/orgs/{org}/assistants/{slug}/stop"; body: StopRequest; response: AssistantStopResult };
   stopKnowledgeDistillation: { method: "POST"; path: "/orgs/{org}/knowledge/{slug}/distill/stop"; body: never; response: KnowledgeBase };
+  streamAppEvents: { method: "GET"; path: "/me/apps/{org}/{app}/events/stream"; body: never; response: void };
   streamOrgActivity: { method: "GET"; path: "/orgs/{org}/activity/stream"; body: never; response: void };
   streamProjectEvents: { method: "GET"; path: "/projects/{id}/events/stream"; body: never; response: void };
   streamWorkItemEvents: { method: "GET"; path: "/work-items/{id}/events/stream"; body: never; response: void };
@@ -13178,6 +14089,7 @@ export interface Operations {
   trackerProfileWebhook: { method: "POST"; path: "/webhooks/trackers/{project_id}"; body: {
   [key: string]: unknown;
 }; response: WebhookAck };
+  transcribeInApp: { method: "POST"; path: "/me/apps/{org}/{app}/transcriptions"; body: void; response: AppTranscription };
   transferAgentOwnership: { method: "POST"; path: "/orgs/{org}/agents/{slug}/owner"; body: AgentOwnerChange; response: Agent };
   triggerWebhook: { method: "POST"; path: "/webhooks/triggers/{org}/{project}/{name}"; body: {
   [key: string]: unknown;
@@ -13191,6 +14103,7 @@ export interface Operations {
   unstarAgent: { method: "DELETE"; path: "/orgs/{org}/agents/{slug}/star"; body: never; response: AgentSocial };
   unwatchAgent: { method: "DELETE"; path: "/orgs/{org}/agents/{slug}/watch"; body: never; response: AgentSocial };
   updateAgent: { method: "PATCH"; path: "/orgs/{org}/agents/{slug}"; body: AgentPatch; response: Agent };
+  updateAppInstallation: { method: "PATCH"; path: "/orgs/{org}/apps/{app}"; body: AppInstallationUpdate; response: AppInstallation };
   updateAssistant: { method: "PATCH"; path: "/orgs/{org}/assistants/{slug}"; body: AssistantUpdate; response: Assistant };
   updateAssistantInstallationMemory: { method: "PATCH"; path: "/orgs/{org}/assistants/{slug}/memory/{space}"; body: MemoryAction; response: MemorySpace };
   updateConnectorOperation: { method: "PATCH"; path: "/orgs/{org}/connectors/{name}/operations/{operation}"; body: OperationPatch; response: ConnectorOperation };
@@ -13206,6 +14119,8 @@ export interface Operations {
   updateOrgEgressRule: { method: "PATCH"; path: "/orgs/{org}/egress/rules/{rule_id}"; body: EgressRuleUpdate; response: EgressRule };
   updateOrgGroup: { method: "PATCH"; path: "/orgs/{org}/groups/{slug}"; body: OrgGroupUpdate; response: OrgGroup };
   updateOrgModelProvider: { method: "PATCH"; path: "/orgs/{org}/providers/{name}"; body: ModelProviderUpdate; response: ModelProvider };
+  updatePersonalApp: { method: "PATCH"; path: "/orgs/{org}/personal-apps/{app}"; body: AppPersonalChange; response: AppPersonal };
+  updatePersonalAppVersion: { method: "POST"; path: "/orgs/{org}/personal-apps/{app}/version"; body: AppPersonalVersion; response: AppPersonal };
   updatePlatformModelProvider: { method: "PATCH"; path: "/platform/providers/{name}"; body: ModelProviderUpdate; response: ModelProvider };
   updateProject: { method: "PATCH"; path: "/projects/{id}"; body: ProjectUpdate; response: Project };
   updateProjectMemory: { method: "PATCH"; path: "/projects/{id}/memories/{slug}"; body: MemoryStorePatch; response: MemoryStore };
@@ -13217,6 +14132,7 @@ export interface Operations {
   uploadHostedSource: { method: "POST"; path: "/orgs/{org}/hosted-sources"; body: void; response: HostedSource };
   uploadKnowledgeDocument: { method: "POST"; path: "/orgs/{org}/knowledge/{slug}/documents"; body: void; response: KnowledgeDocument };
   uploadMyConversationFiles: { method: "POST"; path: "/me/conversations/{conversation_id}/files"; body: void; response: ConversationFileList };
+  uploadToApp: { method: "POST"; path: "/me/apps/{org}/{app}/uploads"; body: void; response: AppUpload };
   validateProjectWorkflow: { method: "POST"; path: "/projects/{id}/workflows/validate"; body: WorkflowValidateRequest; response: WorkflowValidation };
   validateWorkflow: { method: "POST"; path: "/workflows/validate"; body: WorkflowValidateRequest; response: WorkflowValidation };
   watchAgent: { method: "PUT"; path: "/orgs/{org}/agents/{slug}/watch"; body: AgentWatchPut; response: AgentSocial };

@@ -54,7 +54,7 @@ async def run_work_item_to_the_merge(setup: Fixture, temporal_env: Any) -> Any:
             "work_item_id": setup.work_item_id,
             "tracker_key": setup.tracker_key,
         },
-        id=interpreter_id(setup.project_slug, setup.tracker_key),
+        id=interpreter_id("northwind", setup.project_slug, setup.tracker_key),
         task_queue="test",
     )
     await wait_until_state(ticket, "status", lambda s: s["state"] == "awaiting_spec_approval")

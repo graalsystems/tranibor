@@ -73,6 +73,8 @@ INPUT_SCHEMA: dict[str, Any] = {
 async def account_of(session: AsyncSession, run: Run, project: Project) -> Connector | None:
     """The project's verification account when THIS run may use it: its role is one the connector names and
     the secret is set. `None` otherwise, and the tool is neither listed nor callable."""
+    if project.app_person_id is not None:
+        return None  # a person's own app reaches its connectors and nothing else (ADR 0401)
     row = (
         await session.execute(
             select(Connector).where(Connector.project_id == project.id, Connector.kind == KIND)

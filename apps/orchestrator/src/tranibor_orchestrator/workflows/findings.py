@@ -14,6 +14,8 @@ from temporalio.common import RetryPolicy
 from .scheduling import execute_on_its_queue
 
 with workflow.unsafe.imports_passed_through():
+    from tranibor_core.temporal_connection import ORG_MEMO
+
     from ..activities import findings as finding_activities
 
 RETRY = RetryPolicy(maximum_attempts=5, initial_interval=timedelta(seconds=2))
@@ -86,7 +88,10 @@ class FindingsTriage:
                                 "work_item_id": outcome["work_item_id"],
                                 "tracker_key": outcome["work_item_key"],
                             },
-                            id=f"wi-{params.project_slug}-{safe_key}",
+                            # Named by the activity, which stored the name (S112-03). A recorded
+                            # answer from before carries none: the former name replays unchanged.
+                            id=outcome.get("workflow_id") or f"wi-{params.project_slug}-{safe_key}",
+                            memo={ORG_MEMO: outcome["org_id"]} if outcome.get("org_id") else None,
                             parent_close_policy=workflow.ParentClosePolicy.ABANDON,
                         )
                 elif outcome.get("status") == "duplicate":

@@ -285,7 +285,7 @@ async def start_tickets() -> None:
     """
     from tranibor_api.db.models import Project, WorkItem
     from tranibor_api.db.session import session_scope
-    from tranibor_api.temporal import get_temporal, interpreter_id
+    from tranibor_api.temporal import get_temporal, new_interpreter_id
     from sqlalchemy import select
 
     async with session_scope(orgs="*") as session:
@@ -296,7 +296,7 @@ async def start_tickets() -> None:
             if item.temporal_wf_id:
                 print(f"  {item.tracker_key} already started")
                 continue
-            workflow_id = interpreter_id(project.slug, item.tracker_key)
+            workflow_id = await new_interpreter_id(session, project, item.tracker_key)
             payload = {
                 "project_id": project.id,
                 "project_slug": project.slug,

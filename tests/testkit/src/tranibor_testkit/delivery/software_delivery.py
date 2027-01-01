@@ -91,7 +91,7 @@ async def start_interpreter(env: Any, setup: Fixture, project_id: str, item_id: 
     return await env.client.start_workflow(
         "WorkflowInterpreter",
         {"project_id": project_id, "project_slug": "dev", "work_item_id": item_id, "tracker_key": key},
-        id=interpreter_id("dev", key),
+        id=interpreter_id("northwind", "dev", key),
         task_queue="test",
     )
 

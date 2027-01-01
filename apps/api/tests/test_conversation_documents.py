@@ -845,11 +845,12 @@ def test_the_tool_names_the_libraries_a_page_may_load_and_no_other() -> None:
     from tranibor_api.services.conversation_documents import WRITE_TOOL, WRITE_TOOL_WITH_RECORDS
 
     # The report's renderer is the platform's page (S97-06) and the relay is the shell of a server's own
-    # interface (ADR 0353): neither is a script a model's page loads.
+    # interface (ADR 0353), and a page of a discussion has no app to speak with (S112-41): none of the three
+    # is a script a model's page loads.
     scripts = [
         library
         for library in libraries.load().values()
-        if library.is_script and library.name not in {libraries.REPORT, libraries.INTERFACE}
+        if library.is_script and library.name not in {libraries.REPORT, libraries.INTERFACE, libraries.APP}
     ]
     firsts = {library.name: library for library in reversed(scripts)}
     for tool, records in ((WRITE_TOOL, False), (WRITE_TOOL_WITH_RECORDS, True)):

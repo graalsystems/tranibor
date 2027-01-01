@@ -10,6 +10,7 @@ from typing import Any
 from sqlalchemy import or_, select
 
 from ...db.models import ConnectorOperation, OrgConnector
+from ..catalogue_rights import hidden_from
 from ..connector_view import title_of as connector_title
 from ..org_connector_access import may_read
 from .base import Asker, Named, NamedKind, Query
@@ -20,9 +21,10 @@ from .ranking import beginning_first, best, bounded, listed, rank, title_of, wor
 async def _connectors(who: Asker, *where: Any, order: tuple[Any, ...] = (), limit: int) -> list[OrgConnector]:
     if not may_read(who.principal, who.organisation.slug):
         return []
+    hidden = await hidden_from(who.session, who.principal, who.organisation.id, who.organisation.slug)
     rows = await who.session.execute(
         select(OrgConnector)
-        .where(OrgConnector.org_id == who.organisation.id, *where)
+        .where(OrgConnector.org_id == who.organisation.id, OrgConnector.id.not_in(hidden), *where)
         .order_by(*order, OrgConnector.updated_at.desc(), OrgConnector.name)
         .limit(limit)
     )

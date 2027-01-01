@@ -66,7 +66,9 @@ async def open_session(
 async def live_session(session: AsyncSession, user_id: str, sid: str) -> UserSession | None:
     """This browser session of this person, unless it ended or expired. Reading it is not a use of it."""
     row = await session.get(UserSession, sid)
-    if row is None or row.user_id != user_id or row.revoked_at is not None:
+    # An app's session is no browser session of the console: what rebuilds a person's rights from a session's
+    # id (the content host) must never find one (ADR 0392).
+    if row is None or row.user_id != user_id or row.revoked_at is not None or row.kind == APP_KIND:
         return None
     return row if _aware(row.expires_at) > utcnow() else None
 
@@ -104,6 +106,91 @@ SURFACE_PURPOSE = "surface-session"
 RUNNER_KIND = "runner"
 SURFACE_KINDS = ("cli", "editor", RUNNER_KIND)
 RUNNER_SESSION_TTL = timedelta(minutes=10)
+
+
+#: A session of one app of one customer (ADR 0392): the value of the cookie `tranibor_app`, or a phone's
+#: bearer once prefixed with `APP_PREFIX`. Signed for a purpose of its own, so it is no console cookie and no
+#: developer surface's bearer; and not of `SURFACE_KINDS`, so `check_surface_session` refuses it.
+APP_KIND = "app"
+APP_PREFIX = "cha_"
+APP_PURPOSE = "app-session"
+APP_CLIENTS = ("browser", "phone")
+
+
+async def open_app_session(
+    session: AsyncSession,
+    user: User,
+    *,
+    installation_id: str,
+    client: str,
+    request: HTTPConnection,
+    settings: Settings,
+) -> UserSession:
+    """A session bound to one installation, for the app's page or for the phone application.
+
+    Who calls it has made the grant or checked it: the session alone opens nothing (`app_sessions.AppCtx`)."""
+    if not installation_id:
+        raise ValueError("an app's session is of one installation")
+    if client not in APP_CLIENTS:
+        raise ValueError(f"an app's session is held by one of {APP_CLIENTS}, not {client!r}")
+    now = utcnow()
+    row = await open_session(
+        session,
+        user,
+        channel=APP_KIND,
+        expires_at=now + timedelta(days=settings.app_session_max_days),
+        request=request,
+        settings=settings,
+    )
+    row.kind = APP_KIND
+    row.app_installation_id = installation_id
+    row.client = client
+    row.idle_expires_at = now + timedelta(days=settings.app_session_idle_days)
+    await session.flush()
+    return row
+
+
+def app_session_value(row: UserSession, settings: Settings, claims: dict[str, str] | None = None) -> str:
+    """The signed value of an app's session: the cookie's, and after `APP_PREFIX` the phone's bearer.
+
+    `claims` names the door of a personal installation's cookie (`doors.door_claims`)."""
+    from .security import sign_session
+
+    payload = {
+        **(claims or {}),
+        "sub": row.user_id,
+        "sid": row.id,
+        "iat": int(_aware(row.created_at or utcnow()).timestamp()),
+        "exp": int(_aware(row.expires_at).timestamp()),
+    }
+    return sign_session(payload, settings, purpose=APP_PURPOSE)
+
+
+async def check_app_session(
+    session: AsyncSession, user: User, sid: str, request: HTTPConnection, settings: Settings
+) -> UserSession:
+    """Refuse an app's credential ended, expired or idle; a use pushes the idle limit back."""
+    row = await session.get(UserSession, sid)
+    now = utcnow()
+    if (
+        row is None
+        or row.user_id != user.id
+        or row.kind != APP_KIND
+        or row.app_installation_id is None
+        or row.revoked_at is not None
+        or _aware(row.expires_at) <= now
+        or row.idle_expires_at is None
+        or _aware(row.idle_expires_at) <= now
+    ):
+        raise unauthorized(ENDED)
+    agent, address = _client(request, settings)
+    stale = row.last_seen_at is None or now - _aware(row.last_seen_at) >= TOUCH_EVERY
+    if stale or agent != row.user_agent or address != row.ip:
+        row.last_seen_at = now
+        row.user_agent = agent
+        row.ip = address
+        row.idle_expires_at = now + timedelta(days=settings.app_session_idle_days)
+    return row
 
 
 def surface_credential(row: UserSession, settings: Settings) -> str:
@@ -182,9 +269,12 @@ async def check_surface_session(
 
 
 def active_sessions_query(user_id: str) -> Select[UserSession]:
-    """The caller's sessions that still hold: not revoked, not expired, not idle past their limit."""
+    """The caller's sessions of the platform that still hold: not revoked, not expired, not idle past their
+    limit. An app's sessions are listed by the app (`readMyAppAccount`), not here: the console's list names no
+    customer's app. Ending every other session ends them too."""
     return select(UserSession).where(
         UserSession.user_id == user_id,
+        UserSession.kind != APP_KIND,
         UserSession.revoked_at.is_(None),
         UserSession.expires_at > utcnow(),
         or_(UserSession.idle_expires_at.is_(None), UserSession.idle_expires_at > utcnow()),
