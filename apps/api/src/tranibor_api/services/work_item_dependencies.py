@@ -38,6 +38,7 @@ from ..rbac import Permission, Principal
 from ..schemas.tickets import WorkItemBlocker
 from .confidential import unfiltered
 from .events import persist_event
+from .offered_by_default import only_by_default
 from .spaces import listed
 
 #: What the waiting work item's readers see for the title of a blocker of another project (ADR 0390 §2): they
@@ -670,7 +671,9 @@ async def _tell_dropped(
     from ..tenant_host import org_base_url
     from . import personal_notices
 
-    user_id = item.responsible_user_id or asked.get("user_id")
+    held = item.responsible_user_id
+    # Whoever asked for the start comes before someone the project's rule named and who took nothing on.
+    user_id = (asked.get("user_id") or held) if only_by_default(item) else (held or asked.get("user_id"))
     if not user_id:
         return False
     organisation = await session.get(Organization, project.org_id)

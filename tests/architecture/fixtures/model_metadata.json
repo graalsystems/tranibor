@@ -19556,6 +19556,183 @@
    ]
   ]
  },
+ "standing_acceptances": {
+  "checks": [
+   [
+    "ck_standing_acceptances_ends",
+    "expires_at > given_at"
+   ],
+   [
+    "ck_standing_acceptances_given_in_a_session",
+    "via IN ('cookie', 'frame', 'surface')"
+   ],
+   [
+    "ck_standing_acceptances_max_open",
+    "max_open >= 1 AND max_open <= 50"
+   ],
+   [
+    "ck_standing_acceptances_openers",
+    "openers IN ('mine', 'maintainers', 'members')"
+   ]
+  ],
+  "columns": [
+   {
+    "default": null,
+    "name": "org_id",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": null,
+    "name": "user_id",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": null,
+    "name": "project_id",
+    "nullable": true,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": null,
+    "name": "openers",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=16)"
+   },
+   {
+    "default": null,
+    "name": "max_open",
+    "nullable": false,
+    "server_default": null,
+    "type": "Integer()"
+   },
+   {
+    "default": null,
+    "name": "via",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=32)"
+   },
+   {
+    "default": null,
+    "name": "given_at",
+    "nullable": false,
+    "server_default": null,
+    "type": "DateTime(timezone=True)"
+   },
+   {
+    "default": null,
+    "name": "expires_at",
+    "nullable": false,
+    "server_default": null,
+    "type": "DateTime(timezone=True)"
+   },
+   {
+    "default": null,
+    "name": "revoked_at",
+    "nullable": true,
+    "server_default": null,
+    "type": "DateTime(timezone=True)"
+   },
+   {
+    "default": "<function uuid7>",
+    "name": "id",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": "<function utcnow>",
+    "name": "created_at",
+    "nullable": false,
+    "server_default": "<sqlalchemy.sql.functions.now; now>",
+    "type": "DateTime(timezone=True)"
+   },
+   {
+    "default": "<function utcnow>",
+    "name": "updated_at",
+    "nullable": false,
+    "server_default": "<sqlalchemy.sql.functions.now; now>",
+    "type": "DateTime(timezone=True)"
+   }
+  ],
+  "foreign_keys": [
+   [
+    [
+     "org_id"
+    ],
+    [
+     "organizations.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_standing_acceptances_org_id_organizations"
+   ],
+   [
+    [
+     "project_id"
+    ],
+    [
+     "projects.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_standing_acceptances_project_id_projects"
+   ],
+   [
+    [
+     "user_id"
+    ],
+    [
+     "users.id"
+    ],
+    "RESTRICT",
+    null,
+    "fk_standing_acceptances_user_id_users"
+   ]
+  ],
+  "indexes": [
+   [
+    "ix_standing_acceptances_org_id",
+    [
+     "standing_acceptances.org_id"
+    ],
+    false
+   ],
+   [
+    "ix_standing_acceptances_project_id",
+    [
+     "standing_acceptances.project_id"
+    ],
+    false
+   ],
+   [
+    "ix_standing_acceptances_user_id",
+    [
+     "standing_acceptances.user_id"
+    ],
+    false
+   ],
+   [
+    "uq_standing_acceptances_in_force",
+    [
+     "standing_acceptances.org_id",
+     "standing_acceptances.user_id",
+     "coalesce(project_id, '')"
+    ],
+    true
+   ]
+  ],
+  "primary_key": [
+   "id"
+  ],
+  "uniques": []
+ },
  "task_events": {
   "checks": [],
   "columns": [
@@ -20796,7 +20973,11 @@
   "checks": [
    [
     "ck_work_item_responsibility_accepted_by_self",
-    "coalesce(state, '') <> 'accepted' OR (by_user_id IS NOT NULL AND by_user_id = to_user_id AND via IN ('cookie', 'frame', 'surface'))"
+    "(coalesce(state, '') <> 'accepted' OR (by_user_id IS NOT NULL AND by_user_id = to_user_id AND via IN ('cookie', 'frame', 'surface'))) OR (agreement_id IS NOT NULL AND by_user_id IS NULL AND via = 'system')"
+   ],
+   [
+    "ck_work_item_responsibility_agreement",
+    "agreement_id IS NULL OR (state = 'accepted' AND by_user_id IS NULL AND via = 'system')"
    ],
    [
     "ck_work_item_responsibility_named_source",
@@ -20808,7 +20989,7 @@
    ],
    [
     "ck_work_item_responsibility_source",
-    "source IN ('door', 'claim', 'handover', 'assign', 'tracker', 'trigger', 'launch', 'event')"
+    "source IN ('door', 'claim', 'handover', 'assign', 'tracker', 'trigger', 'launch', 'event', 'default')"
    ],
    [
     "ck_work_item_responsibility_state",
@@ -20887,6 +21068,13 @@
     "type": "String(length=32)"
    },
    {
+    "default": null,
+    "name": "agreement_id",
+    "nullable": true,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
     "default": "<function utcnow>",
     "name": "at",
     "nullable": false,
@@ -20902,6 +21090,17 @@
    }
   ],
   "foreign_keys": [
+   [
+    [
+     "agreement_id"
+    ],
+    [
+     "standing_acceptances.id"
+    ],
+    null,
+    null,
+    "fk_work_item_responsibility_agreement_id_standing_acceptances"
+   ],
    [
     [
      "by_user_id"
@@ -20983,12 +21182,16 @@
  "work_items": {
   "checks": [
    [
+    "ck_work_items_responsible_agreement",
+    "responsible_agreement_id IS NULL OR responsible_state = 'accepted'"
+   ],
+   [
     "ck_work_items_responsible_named",
     "(responsible_user_id IS NULL) = (responsible_state IS NULL) AND (responsible_user_id IS NULL) = (responsible_since IS NULL) AND (responsible_user_id IS NULL) = (responsible_source IS NULL)"
    ],
    [
     "ck_work_items_responsible_source",
-    "responsible_source IN ('door', 'claim', 'handover', 'assign', 'tracker', 'trigger', 'launch', 'event')"
+    "responsible_source IN ('door', 'claim', 'handover', 'assign', 'tracker', 'trigger', 'launch', 'event', 'default')"
    ],
    [
     "ck_work_items_responsible_state",
@@ -21236,6 +21439,13 @@
    },
    {
     "default": null,
+    "name": "responsible_agreement_id",
+    "nullable": true,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": null,
     "name": "responsible_source",
     "nullable": true,
     "server_default": null,
@@ -21285,6 +21495,17 @@
     "CASCADE",
     null,
     "fk_work_items_project_id_projects"
+   ],
+   [
+    [
+     "responsible_agreement_id"
+    ],
+    [
+     "standing_acceptances.id"
+    ],
+    null,
+    null,
+    "fk_work_items_responsible_agreement_id_standing_acceptances"
    ],
    [
     [

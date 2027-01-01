@@ -83,7 +83,7 @@ async def test_a_work_item_shows_its_responsible_person(
     client: AsyncClient, admin: str, project: dict[str, Any]
 ) -> None:
     created = await _born(client, project, "Renew the lease")
-    assert created["responsible"] is None, "a work item nobody holds names nobody"
+    assert created["responsible"]["source"] == "default", "nobody was named: the project's rule did"
     ada = await _person("ada@northwind.dev", "Ada Lovelace")
 
     await _hold(created["id"], ada, "offered", "assign")
@@ -357,7 +357,7 @@ async def test_the_contract_names_what_the_api_serves(
     assert tuple(responsible["properties"]["state"]["enum"]) == RESPONSIBLE_STATES == ("offered", "accepted")
     assert tuple(responsible["properties"]["source"]["enum"]) == RESPONSIBLE_SOURCES
     assert set(RESPONSIBLE_SOURCES) == {
-        "door", "claim", "handover", "assign", "tracker", "trigger", "launch", "event"
+        "door", "claim", "handover", "assign", "tracker", "trigger", "launch", "event", "default"
     }  # fmt: skip
     # The DTO serves every value the columns hold: a source it did not list would answer 500.
     served = ResponsibleDto.model_fields
@@ -376,7 +376,9 @@ async def test_the_contract_names_what_the_api_serves(
     assert EVENT_TYPES.check(written) is EventType.WORKITEM_RESPONSIBLE_CHANGED
     event_schema = contracts.load_schema("event.schema.json")["properties"]["type"]
     assert EventType.WORKITEM_RESPONSIBLE_CHANGED.value in event_schema["description"]
-    assert RESPONSIBILITY_GESTURES == ("birth", "claim", "handover", "assign", "accept", "refuse", "release")
+    assert RESPONSIBILITY_GESTURES == (
+        "birth", "claim", "handover", "assign", "accept", "refuse", "release", "default", "expire"
+    )  # fmt: skip
     assert RESPONSIBILITY_AUDIT_ACTIONS == {
         "birth": "workitem.responsible.birth",
         "claim": "workitem.responsible.claim",
@@ -385,6 +387,8 @@ async def test_the_contract_names_what_the_api_serves(
         "accept": "workitem.responsible.accept",
         "refuse": "workitem.responsible.refuse",
         "release": "workitem.responsible.release",
+        "default": "workitem.responsible.default",
+        "expire": "workitem.responsible.expire",
     }, "the audit actions ADR 0247 §5 names, which an audit reader filters on"
 
 

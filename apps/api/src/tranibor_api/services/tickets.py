@@ -72,6 +72,7 @@ from ..temporal import get_temporal, interpreter_id
 from .change_requests import change_set_state, change_sets
 from .code_session_holds import held_by_items
 from .costs import estimate_costs
+from .default_responsible import give_by_default
 from .definitions import work_item_workflow, work_item_workflows, workflow_model
 from .events import persist_event
 from .handed_files import refuse_start_without_files
@@ -81,6 +82,7 @@ from .pending_requests import by_default
 from .responsibility import Birth, birth_holder, record_birth
 from .routing import WorkItemBirth, new_work_item, verify_birth
 from .run_phases import phases_dto
+from .standing_acceptances import given_at
 from .usage_activity import record_started_work
 from .work_failure import died, waiting
 from .work_item_dependencies import (
@@ -324,6 +326,7 @@ async def work_item_dtos(
     repositories = await repository_views(session, project, items)
     estimates = await estimate_costs(session, project.id, items)
     holders = await _responsible_people(session, items)
+    agreed = await given_at(session, items)
     proposed = await change_sets(session, ids)
     waits = await blockers_of(session, items)
     pauses = await _pauses(session, items)
@@ -343,7 +346,7 @@ async def work_item_dtos(
                 booked=booked.get(item.id, (None, None)),
                 repository=repositories[item.id],
                 estimate=estimates[item.id],
-                responsible=_responsible(item, holders),
+                responsible=_responsible(item, holders, agreed),
                 change_set=proposed.get(item.id, []),
                 blocked_by=waits.get(item.id, []),
                 pause=pauses.get(item.id),
@@ -392,7 +395,9 @@ async def _responsible_people(session: AsyncSession, items: Sequence[WorkItem]) 
     return {str(user_id): (email, name) for user_id, email, name in rows}
 
 
-def _responsible(item: WorkItem, people: dict[str, tuple[str, str]]) -> ResponsibleDto | None:
+def _responsible(
+    item: WorkItem, people: dict[str, tuple[str, str]], agreed: dict[str, Any] | None = None
+) -> ResponsibleDto | None:
     """Who holds the work item, or `None`. A holder the caller does not see keeps their id, and nothing
     else: never an address or a name the caller could not read."""
     if not item.responsible_user_id:
@@ -406,6 +411,7 @@ def _responsible(item: WorkItem, people: dict[str, tuple[str, str]]) -> Responsi
             "state": item.responsible_state,
             "since": item.responsible_since,
             "source": item.responsible_source,
+            "agreed_in_advance_at": (agreed or {}).get(item.responsible_agreement_id or ""),
         }
     )
 
@@ -794,7 +800,8 @@ async def create_work_item(  # noqa: PLR0913 - one creation path, the birth fact
     The responsible person is named at birth (ADR 0247 §7): `birth` is the holder a door already decided
     (a confirmed launch or event proposal, a trigger's pointer); otherwise `request.responsible` (`me` or a
     member's e-mail) is resolved here, before anything is filed, and an address that names nobody who may
-    hold the item is 422 with nothing created. In a personal space the owner's own person session holds
+    hold the item is 422 with nothing created. When nobody is named, the project's rule names someone
+    (`give_by_default`, ADR 0403). In a personal space the owner's own person session holds
     what it creates.
     """
     if birth is None:
@@ -868,6 +875,8 @@ async def create_work_item(  # noqa: PLR0913 - one creation path, the birth fact
     mark(item, restricted_knowledge or [])
     if birth is not None:
         await record_birth(session, principal, project, item, birth)
+    else:
+        await give_by_default(session, project, item)
     waits_for = (
         await set_blockers(session, project, item, request.blocked_by, principal=principal)
         if request.blocked_by
