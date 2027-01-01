@@ -436,6 +436,13 @@ class ProjectDelivery(_Section):
     #: listed merges after the listed ones, in the default order (the others in declaration order, the
     #: primary last). Refused with a name the project does not hold, or a name written twice.
     merge_order: list[str] | None = Field(default=None, exclude_if=_is_none)
+    #: What a pull request the platform opens carries when its repository is public, or its visibility
+    #: cannot be read (ADR 0402): `short` (the default) the work item's key, a summary, the release notes
+    #: and the link to the work item; `full` the specification, the plan and the reviews, a choice the
+    #: console words as what it is. A private repository is not concerned.
+    pull_request_body: Literal["short", "full"] = Field(
+        default="short", exclude_if=lambda value: value == "short"
+    )
     gitops: GitopsConfig | None = None
 
     @model_validator(mode="after")

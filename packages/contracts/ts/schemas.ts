@@ -2463,6 +2463,8 @@ export type Project = {
     work_item_scope?: "all" | "primary";
     /** The order a change set of several repositories is merged in, by name (ADR 0275 §7). A member not listed merges after the listed ones, in the default order (the others in declaration order, the primary last). Each name is one of the project's repositories, written once. */
     merge_order?: Array<string> | null;
+    /** What a pull request the platform opens carries when its repository is public, or its visibility cannot be read (ADR 0402): `short` (the default) the work item's key, a summary, the release notes and the link to the work item; `full` the specification, the plan and the reviews, read by anyone as soon as the pull request opens. A private repository is not concerned. */
+    pull_request_body?: "short" | "full";
     gitops?: {
       repo_url?: string;
       path_prefix?: string;

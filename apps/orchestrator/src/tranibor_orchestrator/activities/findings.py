@@ -162,6 +162,8 @@ async def _triage(payload: dict[str, Any]) -> dict[str, Any]:
             ),
         )
         mark(created, restricted)
+        # A finding of a work item not to be explained in public is not either (ADR 0402).
+        created.withhold_in_public = bool(origin is not None and origin.withhold_in_public)
         await default_responsible.give_by_default(session, bundle.project, created)
         # Found in a work item still open, the finding often points at code only that work item's branch
         # holds: it waits for it, and starts once it closes (ADR 0308 §8), on a main that has the code.

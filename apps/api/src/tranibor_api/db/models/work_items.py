@@ -93,6 +93,10 @@ class WorkItem(Base, PkMixin, TimestampMixin):
     #: The restricted knowledge bases its runs were served (ADR 0114): only ever added to; reading the
     #: work item and everything under it needs reading every one of them (`knowledge/marked.py`).
     restricted_knowledge: Mapped[list[str] | None] = mapped_column(Json, nullable=True)
+    #: Marked by a person as not to be explained in public (ADR 0402): its pull request in a public (or
+    #: unreadable) repository is the withheld body, whatever the project chose. Copied to its children
+    #: and findings; only a person's own session takes it off, and a run never does.
+    withhold_in_public: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     paused: Mapped[bool] = mapped_column(Boolean, default=False)
     #: A migration (`migrate`, `reroute`) sent while the work item was paused (ADR 0308 §6): its interpreter
     #: applies it at the resume; until then the item says so (`{workflow, version, workflow_def_id, action,

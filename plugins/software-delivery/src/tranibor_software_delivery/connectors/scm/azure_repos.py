@@ -179,6 +179,21 @@ class AzureReposScm:
     async def branch_exists(self, repo: str, name: str) -> bool:
         return await self.head_of(repo, name) is not None
 
+    async def repo_visibility(self, repo: str) -> str | None:
+        """The team project's `visibility` (a repository has none of its own): `private` is private;
+        `organization`, `enterprise` and `public` are public, as the readers are more than the project's
+        people (ADR 0402). `None` when the forge does not say, a 404 included; any other error is raised."""
+        try:
+            found = await self.client.request("GET", f"/_apis/projects/{segment(self.project)}")
+        except UpstreamError as exc:
+            if exc.status_code == 404:
+                return None
+            raise
+        visibility = str((found or {}).get("visibility") or "").lower()
+        if visibility == "private":
+            return "private"
+        return "public" if visibility in ("organization", "enterprise", "public") else None
+
     async def ensure_branch(self, repo: str, name: str, base: str) -> None:
         if await self.head_of(repo, name) is not None:
             return

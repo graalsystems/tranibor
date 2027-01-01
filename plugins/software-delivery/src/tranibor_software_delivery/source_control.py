@@ -11,9 +11,10 @@ picks the adapter that reaches a work item's target repository.
 
 from __future__ import annotations
 
+import asyncio
 import json
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Literal
 
 import structlog
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -36,7 +37,7 @@ from tranibor_core import matches_any
 from tranibor_core.domain import DiffFile, DiffSummary, PrRef
 from tranibor_core.dsl.flow import MERGE_CONFLICT_DOCUMENT, PULL_REQUEST_SECTIONS
 from tranibor_core.repositories import Target, in_every_member
-from tranibor_core.restricted import WITHHELD, is_marked
+from tranibor_core.restricted import WITHHELD, pull_request_body_kind
 from tranibor_core.step_effects import MERGE_CONFLICT, PARTIALLY_MERGED
 from tranibor_orchestrator.activities.base import (
     ProjectBundle,
@@ -162,12 +163,10 @@ async def open_pull_request(payload: dict[str, Any]) -> dict[str, Any]:
         several = len(members) > 1
         fix(bundle, item, members[0])
         documents = item.documents or {}
-        # A marked work item's documents stay in the console; the code is still delivered (ADR 0114, C).
-        body = (
-            _withheld_pr_body(item, bundle.slug, await console_base(bundle))
-            if is_marked(item)
-            else _pr_body(item, documents)
-        )
+        console = await console_base(bundle)
+        # What the project chose for a public repository (ADR 0402); each member's body is chosen below,
+        # once its repository's visibility is read.
+        setting = str(bundle.config.delivery_section.pull_request_body)
         # `pull_request: {draft: true}` on the transition (S51-11): the pull request is born a draft,
         # and one already open on the branch keeps its state (a person may have marked it ready).
         # Without it, as before: ready for review, and marked so.
@@ -177,24 +176,51 @@ async def open_pull_request(payload: dict[str, Any]) -> dict[str, Any]:
         opened: list[_Opened] = []
         absent: list[tuple[str, str]] = []
         merged_before = 0
-        for member in members:
-            if member.access != "write" or (pushed and member.name not in pushed):
-                continue  # read-only, or a member the stages did not push to: it proposes no change
+        # Read once per member and run, and reused for the open and the update: a forge that answers
+        # differently a moment later cannot make the two bodies disagree (ADR 0402). A member's body is
+        # final before its pull request opens: no body fuller than the member's is ever sent then overwritten.
+        eligible = [
+            member
+            for member in members
+            if member.access == "write" and not (pushed and member.name not in pushed)
+        ]  # the others are read-only, or a member the stages did not push to: they propose no change
+        scms = {member.name: await scm_for(session, bundle, member.repo.url) for member in eligible}
+        seen = {
+            member.name: await _visibility(scms[member.name], repo_slug(member.repo.url))
+            for member in eligible
+        }
+        bodies = {
+            member.name: _body_for(
+                item,
+                documents,
+                visibility=seen[member.name],
+                setting=setting,
+                project_slug=bundle.slug,
+                console=console,
+            )
+            for member in eligible
+        }
+        exposed = frozenset(name for name, visibility in seen.items() if _exposed(visibility))
+        for member in eligible:
             if (row := known.get(member.name)) is not None and row.state == "merged":
                 merged_before += 1
                 continue  # a merged member is never reopened (ADR 0275 §7)
-            if row is not None and await _merged_on_the_forge(session, bundle, member, row):
+            if row is not None and await _merged_on_the_forge(
+                session, bundle, member, row, scms[member.name]
+            ):
                 merged_before += 1
                 continue
             repo, branch = repo_slug(member.repo.url), _branch(bundle, item, member, pushed)
-            scm = await scm_for(session, bundle, member.repo.url)
+            scm = scms[member.name]
             # Without a pushed branch GitHub answers 422 `head invalid`, retried then fatal (#539, on
             # sandbox-dev#21). Refused here instead, with a reason a person can read. Any error reading
             # the branch (403, 5xx) is raised as it is, and retried as before.
             if not await scm.branch_exists(repo, branch):
                 absent.append((repo, branch))
                 continue
-            ref = await scm.open_pr(repo, branch, member.repo.default_branch, item.title, body, draft=draft)
+            ref = await scm.open_pr(
+                repo, branch, member.repo.default_branch, item.title, bodies[member.name], draft=draft
+            )
             await record_opened(
                 session,
                 org_id=bundle.project.org_id,
@@ -217,7 +243,7 @@ async def open_pull_request(payload: dict[str, Any]) -> dict[str, Any]:
         for each in opened:
             await each.scm.update_pr(
                 each.ref,
-                body=body + _cross_links(members, rows, each.member.name),
+                body=bodies[each.member.name] + _cross_links(members, rows, each.member.name, exposed),
                 draft=None if draft else False,
             )
         lead = _lead(bundle, rows, opened)
@@ -238,14 +264,16 @@ async def open_pull_request(payload: dict[str, Any]) -> dict[str, Any]:
         return answer
 
 
-async def _merged_on_the_forge(session: Any, bundle: Any, member: Target, row: ChangeRequest) -> bool:
+async def _merged_on_the_forge(
+    session: Any, bundle: Any, member: Target, row: ChangeRequest, scm: Any | None = None
+) -> bool:
     """Whether a member's recorded pull request was merged on the forge while its webhook never came
     (ADR 0275 §7, review of #2923). The row still says `open`: a re-run would otherwise open a second
     pull request on the merged branch. The forge is asked once, and a merge it reports is recorded, so
     the member is never reopened and the change set's state follows."""
     if row.state != "open" or row.pr_number is None:
         return False
-    scm = await scm_for(session, bundle, member.repo.url)
+    scm = scm or await scm_for(session, bundle, member.repo.url)
     state = await scm.get_pr(PrRef(repo=repo_slug(member.repo.url), number=row.pr_number))
     if not state.merged:
         return False
@@ -288,10 +316,18 @@ def _lead(bundle: Any, rows: list[ChangeRequest], opened: list[_Opened]) -> str 
     return first or opened[0].ref.url
 
 
-def _cross_links(members: list[Target], rows: list[ChangeRequest], this: str) -> str:
+def _cross_links(
+    members: list[Target], rows: list[ChangeRequest], this: str, exposed: frozenset[str] | None = None
+) -> str:
     """The section every pull request of a change set of several ends with: each member's, in the scope's
     order, this one named. Empty for a change set of one: its body is the one it always was. Rewritten
-    whole each time, so a replay writes the same body (ADR 0008)."""
+    whole each time, so a replay writes the same body (ADR 0008).
+
+    `exposed` names the members whose repository is public or unreadable (ADR 0402): the body of one of
+    them lists only those, so a private member's repository name and URL never appear in a public page. A
+    member not named there is not listed in it. The body of a private member lists all, as before."""
+    if exposed is not None and this in exposed:
+        rows = [row for row in rows if row.repository in exposed]
     if len(rows) < 2:
         return ""
     order = {m.name: i for i, m in enumerate(members)}
@@ -304,10 +340,60 @@ def _cross_links(members: list[Target], rows: list[ChangeRequest], this: str) ->
     return "\n".join(lines)
 
 
+#: The document a step may write to be published as the pull request's summary (ADR 0402). No step writes
+#: it yet: the work item's title stands in.
+PUBLIC_SUMMARY = "public_summary"
+FOOTER = ["", "---", "_Opened by Tranibor; the cost and the evidence are on the work item._"]
+
+#: What a repository's visibility reads as: only a positive `private` is private; anything else, a
+#: failure included, is handled as public (fail closed, ADR 0402).
+Visibility = Literal["public", "private"] | None
+#: How long the activity waits for a forge to say whether a repository is public.
+VISIBILITY_TIMEOUT_S = 10.0
+
+
+async def _visibility(scm: Any, repo: str) -> Visibility:
+    """What the forge says of `repo`: `private` only on a positive answer. An adapter without the call, an
+    error, a timeout or any other answer is `None`, handled as public (ADR 0402)."""
+    read = getattr(scm, "repo_visibility", None)
+    if read is None:
+        return None
+    try:
+        found = await asyncio.wait_for(read(repo), VISIBILITY_TIMEOUT_S)
+    except Exception as error:  # an unreadable repository is handled as public, never as private
+        log.warning("repository visibility unreadable", repo=repo, error=str(error))
+        return None
+    return found if found in ("public", "private") else None
+
+
+def _exposed(visibility: Visibility) -> bool:
+    """Whether the pull request's readers may be anyone: public, or not known to be private."""
+    return visibility != "private"
+
+
+def _item_link(item: Any, project_slug: str, console: str) -> str:
+    return f"{console}/p/{project_slug}/items/{item.id}"
+
+
 def _withheld_pr_body(item: Any, project_slug: str, console: str) -> str:
     """The body of a marked work item's pull request: its key and the link, nothing it read."""
-    link = f"{console}/p/{project_slug}/items/{item.id}"
-    return "\n".join([f"Work item: {item.tracker_key}", "", WITHHELD, "", link])
+    return "\n".join(
+        [f"Work item: {item.tracker_key}", "", WITHHELD, "", _item_link(item, project_slug, console)]
+    )
+
+
+def _short_pr_body(item: Any, documents: dict[str, Any], project_slug: str, console: str) -> str:
+    """The body of a pull request anyone may read (ADR 0402): the key, the summary written to be
+    published (the `public_summary` document, else the work item's title), the release notes, and the link
+    for those who may read the work item. Never the specification, the work item's own text, the plan, the
+    review or the documentation report."""
+    parts = [f"Work item: {item.tracker_key}", "", str(documents.get(PUBLIC_SUMMARY) or item.title)]
+    for name, title in PULL_REQUEST_SECTIONS:
+        if name == "release_notes_markdown" and title is not None and documents.get(name):
+            parts += ["", f"## {title}", documents[name]]
+    link = _item_link(item, project_slug, console)
+    parts += ["", f"The work item is readable only by the people of the project: {link}"]
+    return "\n".join(parts + FOOTER)
 
 
 def _pr_body(item: Any, documents: dict[str, Any]) -> str:
@@ -320,8 +406,28 @@ def _pr_body(item: Any, documents: dict[str, Any]) -> str:
             parts += ["", documents.get(name, item.body_snapshot or "")]
         elif documents.get(name):
             parts += ["", f"## {title}", documents[name]]
-    parts += ["", "---", "_Opened by Tranibor; the cost and the evidence are on the work item._"]
-    return "\n".join(parts)
+    return "\n".join(parts + FOOTER)
+
+
+def _body_for(
+    item: Any,
+    documents: dict[str, Any],
+    *,
+    visibility: Visibility,
+    setting: str,
+    project_slug: str,
+    console: str,
+) -> str:
+    """The body of one member's pull request (ADR 0402): a private repository gets the withheld body for a
+    restricted work item and the full one otherwise, as before; a public or unreadable one gets the
+    withheld body for either mark whatever the project chose, else the short one, or the full one when the
+    project chose `full`."""
+    kind = pull_request_body_kind(exposed=_exposed(visibility), setting=setting, item=item)
+    if kind == "withheld":
+        return _withheld_pr_body(item, project_slug, console)
+    if kind == "full":
+        return _pr_body(item, documents)
+    return _short_pr_body(item, documents, project_slug, console)
 
 
 @activity.defn(name="enqueue_merge")

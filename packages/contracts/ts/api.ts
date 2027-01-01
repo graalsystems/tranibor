@@ -7625,9 +7625,11 @@ export type WorkItemCreate = {
   blocked_by?: Array<string>;
   /** With `start: true`, start it even though one of `blocked_by` is still open (ADR 0308 §2), audited `workitem.force`. Without it such a work item is filed held (201), its start remembered (`start_when_unblocked`), and it starts once they are done. */
   force?: boolean;
+  /** Not to be explained in public (ADR 0402): its pull request in a public repository, or one whose visibility cannot be read, is the withheld body (key, notice, link), whatever the project chose. Copied to the work items it fans out. Audited in `workitem.withhold_in_public` with `before` and `after`; only a person's own session takes it off (403 otherwise). */
+  withhold_in_public?: boolean;
 };
 
-/** What changes: `fields`, `blocked_by`, `size` or several; an empty body is 422. */
+/** What changes: `fields`, `blocked_by`, `size`, `withhold_in_public` or several; an empty body is 422. */
 export type WorkItemUpdate = {
   /** The fields that change; `null` removes one. `repository` (ADR 0124) must name a repository of the project (422), and may not change once the work item is fixed to one (409). */
   fields?: {
@@ -7637,6 +7639,8 @@ export type WorkItemUpdate = {
   blocked_by?: Array<string>;
   /** The size the platform judges the work item by from its next step on: the diff bound of `diff_size_max` and the stage budgets (ADR 0337). The same size writes nothing; a change is audited in `workitem.size` with `before` and `after`. */
   size?: "S" | "M" | "L" | "XL";
+  /** Not to be explained in public (ADR 0402): its pull request in a public repository, or one whose visibility cannot be read, is the withheld body (key, notice, link), whatever the project chose. Copied to the work items it fans out. Audited in `workitem.withhold_in_public` with `before` and `after`; only a person's own session takes it off (403 otherwise). */
+  withhold_in_public?: boolean;
 };
 
 export type Integrations = {
@@ -9141,6 +9145,8 @@ export type WorkItem = {
   responsible?: Responsible | null;
   /** The restricted knowledge bases its runs were served (ADR 0114), only ever added to. Reading the work item, its runs, artefacts and receipts needs reading every one of them; otherwise the detail answers 404 and a list shows it `redacted`. */
   restricted_knowledge?: Array<string>;
+  /** Not to be explained in public (ADR 0402): its pull request in a public repository, or one whose visibility cannot be read, is the withheld body (key, notice, link), whatever the project chose. Copied to the work items it fans out. Audited in `workitem.withhold_in_public` with `before` and `after`; only a person's own session takes it off (403 otherwise). */
+  withhold_in_public?: boolean;
   /** True in a list when the caller does not read every base in `restricted_knowledge` (ADR 0114): only `id`, `project_slug`, `tracker_key`, `title`, `state`, `state_display`, `state_outcome`, `workflow_name`, `workflow_version`, `url`, dates, `restricted_knowledge`, `blocked_by` and `blocked` are filled; everything else is empty. */
   redacted?: boolean;
   created_at?: string;

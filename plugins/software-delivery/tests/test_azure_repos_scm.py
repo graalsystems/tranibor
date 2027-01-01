@@ -442,3 +442,41 @@ async def test_code_is_read_and_listed_and_search_is_not_declared(server: FakeAz
     assert [e.path for e in await scm.list_code("r", "api") or []] == ["api/app.py"]
     assert await scm.list_code("r", "nothing") is None
     assert "read_code" in scm.capabilities and "search_code" not in scm.capabilities
+
+
+def _projects(status: int, body: object) -> AzureReposScm:
+    """An adapter whose server answers the project's own page (`/_apis/projects/Billing`)."""
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/_apis/projects/Billing"):
+            return httpx.Response(status, json=body)
+        return httpx.Response(404, json={"message": "unknown"})
+
+    client = azure_client({"base_url": BASE, "pat": "pat"}, service="azure-repos")
+    client._client = httpx.AsyncClient(transport=httpx.MockTransport(handle))
+    return AzureReposScm(client, "Billing", "billing-api")
+
+
+@pytest.mark.parametrize(
+    ("visibility", "expected"),
+    [("private", "private"), ("organization", "public"), ("enterprise", "public"), ("public", "public")],
+)
+async def test_the_visibility_is_the_team_projects_and_organization_counts_as_public(
+    visibility: str, expected: str
+) -> None:
+    scm = _projects(200, {"name": "Billing", "visibility": visibility})
+    assert await scm.repo_visibility("billing-api") == expected
+
+
+@pytest.mark.parametrize("status", [403, 404, 500])
+async def test_a_project_that_cannot_be_read_is_never_private(status: int) -> None:
+    scm = _projects(status, {"message": "no"})
+    try:
+        seen = await scm.repo_visibility("billing-api")
+    except UpstreamError:
+        return
+    assert seen is None
+
+
+async def test_a_project_answer_without_visibility_is_not_private() -> None:
+    assert await _projects(200, {"name": "Billing"}).repo_visibility("billing-api") is None

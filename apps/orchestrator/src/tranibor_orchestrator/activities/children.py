@@ -156,6 +156,8 @@ async def spawn_children(payload: dict[str, Any]) -> dict[str, Any]:
                             workflow=spec.workflow,
                             labels=[f"parent:{parent.tracker_key}"],
                             start=False,
+                            # A child of a work item not to be explained in public is not either (ADR 0402).
+                            withhold_in_public=bool(parent.withhold_in_public),
                         ),
                         canal="fan-out",
                         key=key,

@@ -7,8 +7,10 @@ import json
 from datetime import UTC, datetime, timedelta
 
 import httpx
+import pytest
 import respx
 from tranibor_adapters import connector_types
+from tranibor_adapters.errors import UpstreamError
 from tranibor_adapters.http import RestClient
 from tranibor_core.domain import PrRef
 from tranibor_software_delivery.connectors.scm.gitlab import GitLabScm, run_token_name
@@ -408,3 +410,31 @@ async def test_code_is_read_listed_and_searched_on_the_default_branch() -> None:
     listed = await forge.list_code("r", "api")
     assert listed is not None and listed[0].directory
     assert [m.path for m in await forge.search_code("r", "x", "api")] == ["api/app.py"]
+
+
+@respx.mock
+@pytest.mark.parametrize(
+    ("visibility", "expected"), [("private", "private"), ("internal", "public"), ("public", "public")]
+)
+async def test_the_visibility_of_a_project_is_read_and_internal_counts_as_public(
+    visibility: str, expected: str
+) -> None:
+    respx.get(BASE).mock(return_value=httpx.Response(200, json={"visibility": visibility}))
+    assert await adapter().repo_visibility("northwind/billing-api") == expected
+
+
+@respx.mock
+@pytest.mark.parametrize("status", [403, 404, 500])
+async def test_a_project_that_cannot_be_read_is_never_private(status: int) -> None:
+    respx.get(BASE).mock(return_value=httpx.Response(status, json={"message": "no"}))
+    try:
+        seen = await adapter().repo_visibility("northwind/billing-api")
+    except UpstreamError:
+        return
+    assert seen is None
+
+
+@respx.mock
+async def test_a_project_answer_without_visibility_is_not_private() -> None:
+    respx.get(BASE).mock(return_value=httpx.Response(200, json={"id": 1}))
+    assert await adapter().repo_visibility("northwind/billing-api") is None

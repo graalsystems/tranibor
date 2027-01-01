@@ -79,6 +79,19 @@ class GitHubScm(GitHubChanges):
         )
         return token.token
 
+    async def repo_visibility(self, repo: str) -> str | None:
+        """`private` or `public` from the repository's own `private` flag, `None` when the forge does not
+        say (a 404 on a repository the token cannot see included); any other error is raised (ADR 0402).
+        Nothing but a positive `private: true` reads as private."""
+        try:
+            found = await self.client.request("GET", f"/repos/{repo}", repo=repo)
+        except UpstreamError as exc:
+            if exc.status_code == 404:
+                return None
+            raise
+        flag = (found or {}).get("private")
+        return None if not isinstance(flag, bool) else ("private" if flag else "public")
+
     async def _contents(self, repo: str, path: str) -> Any:
         """The Contents API on the default branch: a list for a directory, an object for a file."""
         try:

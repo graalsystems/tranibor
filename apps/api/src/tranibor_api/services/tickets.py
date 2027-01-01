@@ -571,6 +571,7 @@ def _work_item_dto(  # noqa: PLR0913 - the facts of one work item, read for its 
         reporter=item.reporter,
         responsible=responsible,
         restricted_knowledge=list(item.restricted_knowledge or []),
+        withhold_in_public=bool(item.withhold_in_public),
         created_at=item.created_at,
         closed_at=item.closed_at,
         imported=item.imported,
@@ -766,6 +767,22 @@ def store_outputs(item: WorkItem, outputs: Any, declared: list[str] | None = Non
     return documents
 
 
+async def record_withhold_in_public(
+    session: AsyncSession, principal: Principal, project: Project, item: WorkItem, *, before: bool
+) -> None:
+    """The audit entry of the mark's change (ADR 0402): who, and the value before and after."""
+    await record(
+        session,
+        principal,
+        "workitem.withhold_in_public",
+        org_id=project.org_id,
+        target_type="work_item",
+        target_id=item.id,
+        before=before,
+        after=bool(item.withhold_in_public),
+    )
+
+
 async def create_work_item(  # noqa: PLR0913 - one creation path, the birth facts keyword-only
     session: AsyncSession,
     principal: Principal,
@@ -879,6 +896,9 @@ async def create_work_item(  # noqa: PLR0913 - one creation path, the birth fact
         # An external tracker was checked by `verify_birth`, before its issue was created.
         refuse_start_without_files(workflow_model(await work_item_workflow(session, item)))
     mark(item, restricted_knowledge or [])
+    if request.withhold_in_public:
+        item.withhold_in_public = True
+        await record_withhold_in_public(session, principal, project, item, before=False)
     if birth is not None:
         await record_birth(session, principal, project, item, birth)
     else:

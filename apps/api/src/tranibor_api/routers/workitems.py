@@ -16,7 +16,7 @@ from tranibor_core.temporal_connection import organisation_scope
 
 from ..audit import record
 from ..db.models import ArtifactRecord, HumanRequest, Project, Run, WorkflowDef, WorkItem
-from ..decision_session import POST_DECISION, require_person_session
+from ..decision_session import POST_DECISION, holds_a_person_session, refusal, require_person_session
 from ..deps import Config, Db, Me, Pagination, SpaceCapableProjectCtx, resolve_project
 from ..errors import ApiError, conflict, forbidden, not_found, unprocessable
 from ..keyset import keyset_page
@@ -88,6 +88,7 @@ from ..services.receipts import work_item_handoffs
 from ..services.routing import refuse_reserved_fields, validate_fields
 from ..services.sensitive_reads import output_exported
 from ..services.shared_outputs import shares_of
+from ..services.tickets import record_withhold_in_public
 from ..services.usage_activity import record_activity
 from ..services.work_item_access import load as _load
 from ..services.work_item_access import readable_item as _readable
@@ -268,6 +269,14 @@ async def update_work_item(id: str, body: WorkItemUpdate, session: Db, principal
             after=body.size,
         )
         item.size = body.size
+    if body.withhold_in_public is not None and body.withhold_in_public != item.withhold_in_public:
+        if not body.withhold_in_public and not holds_a_person_session(principal):
+            # A mark that keeps a reason unpublished is taken off by a person's own session, never by a
+            # token, an agent or a run (ADR 0402).
+            raise refusal("Taking a work item's `withhold_in_public` mark off")
+        before = bool(item.withhold_in_public)
+        item.withhold_in_public = body.withhold_in_public
+        await record_withhold_in_public(session, principal, project, item, before=before)
     if body.fields is not None:
         await _change_fields(session, principal, project, item, body.fields)
     return await _read_alone(session, item, project)

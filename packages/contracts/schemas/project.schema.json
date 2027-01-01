@@ -513,6 +513,15 @@
             "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
           }
         },
+        "pull_request_body": {
+          "description": "What a pull request the platform opens carries when its repository is public, or its visibility cannot be read (ADR 0402): `short` (the default) the work item's key, a summary, the release notes and the link to the work item; `full` the specification, the plan and the reviews, read by anyone as soon as the pull request opens. A private repository is not concerned.",
+          "type": "string",
+          "enum": [
+            "short",
+            "full"
+          ],
+          "default": "short"
+        },
         "gitops": {
           "type": [
             "object",

@@ -611,3 +611,31 @@ async def test_an_indexed_repository_without_the_text_is_an_empty_list() -> None
         {("GET", "/search/code"): (200, {"total_count": 0, "incomplete_results": False, "items": []})}
     )
     assert await scm(wire).search_code(REPO, "absent", "") == []
+
+
+# ───────────────────────── visibility (TRANIBOR-21, ADR 0402) ─────────────────────────
+
+
+@pytest.mark.parametrize(("private", "expected"), [(True, "private"), (False, "public")])
+async def test_the_visibility_is_the_repositorys_private_flag(private: bool, expected: str) -> None:
+    wire = Wire({("GET", f"/repos/{REPO}"): (200, {"private": private})})
+    assert await scm(wire).repo_visibility(REPO) == expected
+
+
+async def test_an_answer_without_the_flag_is_not_private() -> None:
+    wire = Wire({("GET", f"/repos/{REPO}"): (200, {"name": "billing"})})
+    assert await scm(wire).repo_visibility(REPO) is None
+
+
+async def test_a_repository_that_cannot_be_read_is_never_private() -> None:
+    assert (
+        await scm(Wire({("GET", f"/repos/{REPO}"): (404, {"message": "Not Found"})})).repo_visibility(REPO)
+        is None
+    )
+    for status in (403, 500):
+        wire = Wire({("GET", f"/repos/{REPO}"): (status, {"message": "nope"})})
+        try:
+            seen = await scm(wire).repo_visibility(REPO)
+        except UpstreamError:
+            continue
+        assert seen is None, f"{status} must not read as private"

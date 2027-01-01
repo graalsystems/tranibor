@@ -19971,11 +19971,19 @@ components:
             With `start: true`, start it even though one of `blocked_by` is still open (ADR 0308 §2), audited
             `workitem.force`. Without it such a work item is filed held (201), its start remembered
             (`start_when_unblocked`), and it starts once they are done.
+        withhold_in_public:
+          type: boolean
+          default: false
+          description: >-
+            Not to be explained in public (ADR 0402): its pull request in a public repository, or one whose
+            visibility cannot be read, is the withheld body (key, notice, link), whatever the project chose.
+            Copied to the work items it fans out. Audited in `workitem.withhold_in_public` with `before` and
+            `after`; only a person's own session takes it off (403 otherwise).
     WorkItemUpdate:
       type: object
       additionalProperties: false
       minProperties: 1
-      description: "What changes: `fields`, `blocked_by`, `size` or several; an empty body is 422."
+      description: "What changes: `fields`, `blocked_by`, `size`, `withhold_in_public` or several; an empty body is 422."
       properties:
         fields:
           type: object
@@ -20002,6 +20010,13 @@ components:
             The size the platform judges the work item by from its next step on: the diff bound of
             `diff_size_max` and the stage budgets (ADR 0337). The same size writes nothing; a change is
             audited in `workitem.size` with `before` and `after`.
+        withhold_in_public:
+          type: boolean
+          description: >-
+            Not to be explained in public (ADR 0402): its pull request in a public repository, or one whose
+            visibility cannot be read, is the withheld body (key, notice, link), whatever the project chose.
+            Copied to the work items it fans out. Audited in `workitem.withhold_in_public` with `before` and
+            `after`; only a person's own session takes it off (403 otherwise).
     Integrations:
       type: object
       required: [mcp_url, protocol_versions, oauth, version]
@@ -21480,6 +21495,14 @@ components:
             The restricted knowledge bases its runs were served (ADR 0114), only ever added to. Reading the
             work item, its runs, artefacts and receipts needs reading every one of them; otherwise the
             detail answers 404 and a list shows it `redacted`.
+        withhold_in_public:
+          type: boolean
+          default: false
+          description: >-
+            Not to be explained in public (ADR 0402): its pull request in a public repository, or one whose
+            visibility cannot be read, is the withheld body (key, notice, link), whatever the project chose.
+            Copied to the work items it fans out. Audited in `workitem.withhold_in_public` with `before` and
+            `after`; only a person's own session takes it off (403 otherwise).
         redacted:
           type: boolean
           default: false

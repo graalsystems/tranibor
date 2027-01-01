@@ -6,7 +6,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import ConfigDict, Field, model_validator
+from pydantic import ConfigDict, Field, StrictBool, model_validator
 from tranibor_contracts import Artifact, Effort, StageResult
 
 from .base import Dto, PageMeta, absent
@@ -43,6 +43,9 @@ class WorkItemCreate(Dto):
     #: Start it now even though one of `blocked_by` is open (ADR 0308 §2), audited `workitem.force`. Without
     #: it, `start: true` on a blocked work item files it held, and it starts once they are done.
     force: bool = False
+    #: Not to be explained in public (ADR 0402): its pull request in a public repository is the withheld
+    #: body, whatever the project chose. A strict boolean.
+    withhold_in_public: StrictBool = False
 
 
 class WorkItemUpdate(Dto):
@@ -55,11 +58,21 @@ class WorkItemUpdate(Dto):
     fields: dict[str, Any] | None = None
     blocked_by: list[str] | None = Field(default=None, max_length=MAX_BLOCKERS)
     size: Literal["S", "M", "L", "XL"] | None = None
+    #: Marks the work item as not to be explained in public (ADR 0402), or takes the mark off: a person's own
+    #: session only. A strict boolean.
+    withhold_in_public: StrictBool | None = None
 
     @model_validator(mode="after")
     def _something_changes(self) -> WorkItemUpdate:
-        if self.fields is None and self.blocked_by is None and self.size is None:
-            raise ValueError("nothing to change: give `fields`, `blocked_by`, `size` or several")
+        if (
+            self.fields is None
+            and self.blocked_by is None
+            and self.size is None
+            and self.withhold_in_public is None
+        ):
+            raise ValueError(
+                "nothing to change: give `fields`, `blocked_by`, `size`, `withhold_in_public` or several"
+            )
         return self
 
 
@@ -346,6 +359,8 @@ class WorkItemDto(Dto):
     responsible: ResponsibleDto | None = None
     #: The restricted knowledge bases its runs were served (ADR 0114).
     restricted_knowledge: list[str] = Field(default_factory=list)
+    #: Marked by a person as not to be explained in public (ADR 0402).
+    withhold_in_public: bool = False
     #: A list entry the caller may not read (ADR 0114, point B): only the listed fields are filled.
     redacted: bool = False
     created_at: datetime

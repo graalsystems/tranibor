@@ -178,6 +178,21 @@ class GitLabScm:
             match.excerpts.append(str(item.get("data") or ""))
         return list(matches.values())
 
+    async def repo_visibility(self, repo: str) -> str | None:
+        """The project's `visibility`: `private` is private; `internal` (every signed-in user of the
+        instance) and `public` are public, as the readers are not the project's people (ADR 0402). `None`
+        when the forge does not say, a 404 included; any other error is raised."""
+        try:
+            found = await self.client.request("GET", self._base)
+        except UpstreamError as exc:
+            if exc.status_code == 404:
+                return None
+            raise
+        visibility = (found or {}).get("visibility")
+        if visibility == "private":
+            return "private"
+        return "public" if visibility in ("internal", "public") else None
+
     async def branch_exists(self, repo: str, name: str) -> bool:
         """Only a 404 means absent: any other error is raised, an outage is not an absence."""
         try:

@@ -46,6 +46,11 @@ class FakeScm:
         self._commits: dict[str, tuple[str, dict[str, DiffSummary]]] = {}
         #: (repository, number) → the commit the pull request was merged at.
         self.merged_at: dict[tuple[str, int], str] = {}
+        #: repository → what `repo_visibility` answers (ADR 0402): `public` by default, `private`, or `None`
+        #: for an unreadable one; `visibility_error` is raised instead when set, and the calls are counted.
+        self.visibility: dict[str, str | None] = {}
+        self.visibility_error: Exception | None = None
+        self.visibility_calls: list[str] = []
         # Scriptable hooks, called when a merge arrives, before the forge looks at it: a push that races it.
         self.before_merge: list[Any] = []
         #: A forge whose merges go through a merge queue (S58-14): a merge asked is queued, and the pull
@@ -68,6 +73,12 @@ class FakeScm:
         self.on_comment: list[Any] = []
 
     # ───────────────────────── scripting ─────────────────────────
+
+    async def repo_visibility(self, repo: str) -> str | None:
+        self.visibility_calls.append(repo)
+        if self.visibility_error is not None:
+            raise self.visibility_error
+        return self.visibility.get(repo, "public")
 
     async def read_code(self, repo: str, path: str) -> CodeFile | None:
         text = self.code.get(repo, {}).get(path)

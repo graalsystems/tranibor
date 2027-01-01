@@ -223,6 +223,8 @@ async def test_the_pull_request_body_is_the_link_and_the_code_still_ships(
     from tranibor_software_delivery.source_control import open_pull_request
 
     await _mark(setup, marked)
+    # A private repository: what a repository that is not private shows is TRANIBOR-21's business.
+    setup.adapters.scm.visibility["northwind/billing-api"] = "private"
     async with session_scope() as session:
         item = await session.get(WorkItem, setup.work_item_id)
         assert item is not None
@@ -301,3 +303,75 @@ async def test_a_duplicate_finding_comments_without_its_evidence(setup: Fixture,
     added = _tracker_text(setup)[len(before) :]
     assert "One more occurrence" in _tracker_text(setup)
     assert (SECRET in added) is not marked
+
+
+async def _withhold(setup: Fixture) -> None:
+    from tranibor_api.db.models import WorkItem
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope() as session:
+        item = await session.get(WorkItem, setup.work_item_id)
+        assert item is not None
+        item.withhold_in_public = True
+
+
+async def test_a_fan_out_child_of_a_work_item_withheld_in_public_is_withheld_too(setup: Fixture) -> None:
+    from temporalio.testing import ActivityEnvironment
+    from tranibor_orchestrator.activities.children import spawn_children
+
+    from .test_fan_out import PARENT_ID, SYMBOLS, _install, _items, _research
+
+    await _install(setup, _research(), {"symbols": SYMBOLS})
+    await _withhold(setup)
+
+    class Client:
+        async def start_workflow(self, *_: Any, **__: Any) -> None:
+            return None
+
+    await ActivityEnvironment(client=Client()).run(  # type: ignore[arg-type]
+        spawn_children,
+        {
+            "project_id": setup.project_id,
+            "work_item_id": setup.work_item_id,
+            "workflow_id": PARENT_ID,
+            "spawn": _research()["transitions"][0]["spawn"],
+        },
+    )
+    children = [i for key, i in (await _items(setup)).items() if key != setup.tracker_key]
+    assert len(children) == 2 and all(child.withhold_in_public for child in children)
+
+
+@pytest.mark.parametrize("withheld", [True, False])
+async def test_a_finding_of_a_work_item_withheld_in_public_is_withheld_too(
+    setup: Fixture, withheld: bool
+) -> None:
+    from sqlalchemy import select
+    from tranibor_api.db.models import Finding, WorkItem
+    from tranibor_api.db.session import session_scope
+    from tranibor_orchestrator.activities import findings as findings_activities
+
+    if withheld:
+        await _withhold(setup)
+    async with session_scope() as session:
+        row = Finding(
+            project_id=setup.project_id,
+            origin_work_item_id=setup.work_item_id,
+            title="A problem found on the way",
+            type="tech-debt",
+            severity="high",
+            evidence="somewhere",
+            estimate="S",
+            status="pending",
+        )
+        session.add(row)
+        await session.flush()
+        finding_id = row.id
+    outcome = await findings_activities.triage_finding(
+        {"project_slug": setup.project_slug, "finding_id": finding_id}
+    )
+    assert outcome["status"] == "created", outcome
+    async with session_scope() as session:
+        created = (
+            await session.execute(select(WorkItem).where(WorkItem.tracker_key == outcome["work_item_key"]))
+        ).scalar_one()
+        assert created.withhold_in_public is withheld

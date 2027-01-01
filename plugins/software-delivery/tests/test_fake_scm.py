@@ -9,6 +9,7 @@ import pytest
 from tranibor_adapters import AdapterSet
 from tranibor_adapters.errors import HeadMovedError
 from tranibor_software_delivery.connectors.base import ScmAdapter
+from tranibor_software_delivery.connectors.fakes.scm import FakeScm
 
 
 async def test_the_fake_set_s_source_control_honours_the_protocol() -> None:
@@ -117,3 +118,16 @@ async def test_scm_commit_files_and_pr_are_idempotent() -> None:
     first = await scm.open_pr("acme/infra", "choregos/p-1", "main", "fix", "body", False)
     second = await scm.open_pr("acme/infra", "choregos/p-1", "main", "fix", "body", False)
     assert second == first
+
+
+async def test_the_fake_reads_public_by_default_and_is_scriptable() -> None:
+    scm = FakeScm()
+    assert await scm.repo_visibility("acme/api") == "public"
+    scm.visibility["acme/api"] = "private"
+    scm.visibility["acme/web"] = None
+    assert await scm.repo_visibility("acme/api") == "private"
+    assert await scm.repo_visibility("acme/web") is None
+    scm.visibility_error = TimeoutError()
+    with pytest.raises(TimeoutError):
+        await scm.repo_visibility("acme/api")
+    assert scm.visibility_calls == ["acme/api", "acme/api", "acme/web", "acme/api"]

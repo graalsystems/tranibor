@@ -100,6 +100,8 @@ async def test_dev_complex_waits_for_three_human_decisions_and_the_approved_plan
     provider.application, provider.settles_after = "dev", 0
     await declare_provider(setup)
     item_id, tracker_key = await create_ticket(setup, project_id, 9, "dev-complex")
+    # A private repository gets the full body (a public one gets the short one, ADR 0402).
+    setup.adapters.scm.visibility[REPOSITORY] = "private"
     setup.adapters.scm.set_diff(
         REPOSITORY,
         "main",
