@@ -4328,6 +4328,17 @@ reads a specification with the code before a person approves it.
 - A work item takes one or two readings more before its approval, about 0.33 USD each with a mid-range
   model, and at most one correction, about 0.51 USD: check the work items' budgets.
 
+## Upgrading past 0.34.12: an API token no longer opens a model
+
+Enabling a model of the catalogue, granting it to a project, adding it enabled, going from `curated` to `open` and
+deleting a disabled entry are refused to an API token, an administrator's included (`403`,
+`decision_requires_session`; [ADR 0384](adr/0384-a-model-may-be-enabled-for-some-projects-and-asked-for.md)). The
+console is unchanged, and a token may still close a model.
+
+If a script of yours opens models, set `tranibor-api.tokensMayOpenModels: true` (`TRANIBOR_TOKENS_MAY_OPEN_MODELS`)
+before upgrading. To know, look in the audit log for `models.catalogue.add`, `models.catalogue.update`,
+`models.catalogue.delete`, `models.catalogue.settings` and `model.grant.added` written by a token.
+
 ## Upgrading past 0.34.12: an image that pins its runner moves with the release
 
 A step whose transition has no guarantee that reads the repository's commands now says so to the runner
