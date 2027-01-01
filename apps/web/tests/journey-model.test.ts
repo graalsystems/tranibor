@@ -10,10 +10,13 @@ const finished = journeyFinished(NOW);
 const model = buildModel(running);
 
 describe("a journey's model (S22-02)", () => {
-  it("the dev-complex path: sixteen steps, each carried by whoever moves it forward", () => {
+  it("the dev-complex path: nineteen steps, each carried by whoever moves it forward", () => {
     expect(model.steps.map((e) => e.id)).toEqual([
       "t-triage",
+      "t-survey",
       "t-specify",
+      "t-check-spec",
+      "t-review-spec",
       "t-approve-spec",
       "t-plan",
       "t-implement",
@@ -51,7 +54,7 @@ describe("a journey's model (S22-02)", () => {
     const specify = model.byId.get("t-specify")!;
     expect(specify.agentRef).toBe("spec-writer");
     expect(specify.outputs).toEqual(["spec_markdown", "allowed_paths"]);
-    expect(specify.inputs).toEqual(["human_feedback"]);
+    expect(specify.inputs).toEqual(["human_feedback", "work_in_progress", "spec_markdown", "spec_findings", "spec_review_markdown"]);
     expect(outputsOf(specify)).toBe("→ spec_markdown, allowed_paths");
     const implement = model.byId.get("t-implement")!;
     expect(implement.writesBranch).toBe(true);
@@ -85,12 +88,18 @@ describe("a journey's model (S22-02)", () => {
       "back t-address-review: addressing_review → implemented",
       "back t-fix-ci: fixing_ci → awaiting_pr_approval",
     ]);
-    expect(model.exceptions.map((e) => e.id)).toEqual(["needs_human", "abandoned"]);
+    expect(model.exceptions.map((e) => e.id)).toEqual([
+      "spec_to_correct",
+      "spec_corrected",
+      "spec_measured_again",
+      "needs_human",
+      "abandoned",
+    ]);
   });
 
   it("the phases follow the tracker's columns", () => {
     expect(model.phases.map((p) => `${p.label} (${p.steps.length})`)).toEqual([
-      "Triaged (1)",
+      "Triaged (4)",
       "Needs review (1)",
       "Ready (2)",
       "In progress (6)",
@@ -122,14 +131,15 @@ describe("a journey's model (S22-02)", () => {
 
   it("replay: at every instant, the box that moves is the one the story says", () => {
     const images = instants(running);
-    expect(images).toHaveLength(34);
+    expect(images).toHaveLength(40);
     expect(images).toEqual([...images].sort((a, b) => a - b));
-    // Just after the specification's refusal: the person sent it back, the writer starts again.
+    // Just after the specification's refusal: the person sent it back, the chain starts again at the survey.
     const refusal = Date.parse(running.moves.find((m) => m.kind === "reject")!.at);
     const afterRefusal = atInstant(running, model, refusal);
     expect(afterRefusal.state).toBe("triaged");
     expect(afterRefusal.steps.get("t-approve-spec")!.status).toBe("sent_back");
-    expect(afterRefusal.steps.get("t-specify")!.status).toBe("running");
+    expect(afterRefusal.steps.get("t-survey")!.status).toBe("running");
+    expect(afterRefusal.steps.get("t-specify")!.status).toBe("done");
     expect(afterRefusal.arcs.get("awaiting_spec_approval->triaged")).toEqual({ times: 1, latest: true });
     expect(narrate(model, afterRefusal.latest)).toBe("Product owners sent it back to Triaged.");
     // During the request for changes: the tests will run again after the detour.

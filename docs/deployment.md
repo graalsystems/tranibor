@@ -4376,6 +4376,18 @@ value>` on the first model call. Nothing said the key had never resolved.
 If the API refuses to start with `réglages non résolus`, fix the source of the secret — the key
 is missing where it is stored, not where it is read.
 
+## Upgrading past 0.34.12: another agent reads a specification, and the offline software-delivery plugin is 1.5.0
+
+**The core ships `software-delivery` 1.5.0 offline, instead of 1.3.0.** It brings `spec-reviewer`, which
+reads a specification with the code before a person approves it.
+
+- **Fifteen of its agents' documents change**: an organisation that installed the plugin is **offered** the
+  upgrade, and nothing changes an installed agent until someone accepts it. A new organisation receives 1.5.0.
+- `dev-feature` 5 and `dev-complex` 6 (template `github-software-delivery` 1.3.0) need `spec-reviewer`: a
+  project that adopts either takes the plugin's upgrade first. A project keeps the workflow it stores.
+- A work item takes one or two readings more before its approval, about 0.33 USD each with a mid-range
+  model, and at most one correction, about 0.51 USD: check the work items' budgets.
+
 ## Upgrading past 0.34.12: an image that pins its runner moves with the release
 
 A step whose transition has no guarantee that reads the repository's commands now says so to the runner

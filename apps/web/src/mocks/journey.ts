@@ -37,7 +37,10 @@ const MAP_SOURCE = (() => {
 
 const ACTORS: Record<string, [string, string]> = {
   "t-triage": ["triager", "triage"],
+  "t-survey": ["surveyor", "survey"],
   "t-specify": ["spec_writer", "refine"],
+  "t-check-spec": ["spec_checker", "check_spec"],
+  "t-review-spec": ["spec_reviewer", "review"],
   "t-plan": ["planner", "plan"],
   "t-implement": ["developer", "implement"],
   "t-test": ["tester", "verify"],
@@ -163,6 +166,18 @@ const PASSING_FACTS = { tests_run: 418, tests_failed: 0, tests_passed: true, lin
 const FAILING_TESTS = { facts: FAILING_FACTS, measured: MEASURED };
 const PASSING_TESTS = { facts: PASSING_FACTS, measured: MEASURED };
 
+/** A specification written, measured and read by another agent, from `from` to `to` (minutes), before a person sees it. */
+function specified(v: ReturnType<typeof life>, from: number, to: number, written: string, cost: number, review: string) {
+  v.agent("t-survey", from, from + 0.5, { summary: "2 open pull requests read.", cost: 0 });
+  v.move(from + 0.5, "triaged", "surveyed", "nominal", "t-survey");
+  v.agent("t-specify", from + 0.5, to - 2, { summary: written, cost });
+  v.move(to - 2, "surveyed", "specified", "nominal", "t-specify");
+  v.agent("t-check-spec", to - 2, to - 1.5, { summary: "0 remark(s) measured on the specification.", cost: 0 });
+  v.move(to - 1.5, "specified", "spec_measured", "nominal", "t-check-spec");
+  v.agent("t-review-spec", to - 1.5, to, { summary: review, verdict: "approve", cost: 0.29 });
+  v.move(to, "spec_measured", "awaiting_spec_approval", "nominal", "t-review-spec");
+}
+
 /** The common part: from triage to the approved review, with a refusal, a failure and a request for changes. */
 function untilReview(v: ReturnType<typeof life>) {
   v.move(0, null, "inbox", "start", null, "started");
@@ -171,22 +186,14 @@ function untilReview(v: ReturnType<typeof life>) {
     cost: 0.04,
   });
   v.move(5, "inbox", "triaged", "nominal", "t-triage");
-  v.agent("t-specify", 6, 12, {
-    summary: "Specification: deduct credit notes before taxes; 6 allowed paths.",
-    cost: 0.41,
-  });
-  v.move(12, "triaged", "awaiting_spec_approval", "nominal", "t-specify");
+  specified(v, 6, 12, "Specification: deduct credit notes before taxes; 6 allowed paths.", 0.41, "It can be approved.");
   v.human("t-approve-spec", "product_owners", 13, 40, {
     status: "rejected",
     by: "augustin@acme.dev",
     summary: "Approve the specification of “Credit notes are not deducted from the total”",
   });
   v.move(40, "awaiting_spec_approval", "triaged", "reject", "t-approve-spec", "Also cover partial credit notes.");
-  v.agent("t-specify", 41, 46, {
-    summary: "Specification v2: partial credit notes covered, rounding rule stated.",
-    cost: 0.38,
-  });
-  v.move(46, "triaged", "awaiting_spec_approval", "nominal", "t-specify");
+  specified(v, 41, 46, "Specification v2: partial credit notes covered, rounding rule stated.", 0.38, "It can be approved: the rounding rule is stated.");
   v.human("t-approve-spec", "product_owners", 47, 70, {
     status: "approved",
     by: "augustin@acme.dev",

@@ -66,7 +66,7 @@ from ..events import get_bus
 from ..knowledge.marked import readable
 from ..logging import get_logger
 from ..mcp.caller import SCOPES_A2A, Caller, Refusal, identify
-from ..mcp.limits import RATE_LIMITER, WRITES_PER_DAY, writes_today
+from ..mcp.limits import RATE_LIMITER, budget_refusal
 from ..mcp.oauth import issuer_of
 from ..mcp.transport import MAX_BODY_SIZE, _allowed_origins, _http_refusal
 from ..object_store import object_store
@@ -698,9 +698,8 @@ async def _send(door: Door, params: dict[str, Any]) -> dict[str, Any]:
     if not principal.can(Permission.ITEM_CONTROL, door.org.slug, project.slug):
         raise Fault(INVALID_PARAMS, f"you cannot open work items in {door.org.slug}:{project.slug}")
     text, fields, files = _read_parts(message.get("parts"), skill, SPELLINGS[door.dialect])
-    budget = door.caller.writes_per_day or WRITES_PER_DAY
-    if await writes_today(door.session, principal.user_id) >= budget:
-        raise Fault(BUDGET_EXHAUSTED, f"budget_exhausted: {budget} writes a day through MCP and A2A")
+    if spent := await budget_refusal(door.session, door.caller, door.org.slug):
+        raise Fault(BUDGET_EXHAUSTED, spent)
     title = metadata.get("title") if isinstance(metadata.get("title"), str) else ""
     title = (title or next((line for line in text.splitlines() if line.strip()), "") or skill.id).strip()[
         :200
