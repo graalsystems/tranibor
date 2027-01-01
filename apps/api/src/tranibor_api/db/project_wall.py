@@ -381,6 +381,23 @@ def _heads() -> Wall:
     )
 
 
+def _standing_acceptances() -> Wall:
+    """Read, so that a work item accepted through one is still written under the wall. Never locked nor
+    written: its ceiling counts the person's work items in every project, which such a session does not see,
+    so nothing opened from an app is accepted in advance (`services/standing_acceptances.py` locks the row
+    first)."""
+    return _walled(
+        "standing_acceptances",
+        "shared",
+        "a person gives one in the console, for one project or for all those they maintain",
+        f"standing_acceptances.project_id IS NULL OR standing_acceptances.project_id = {PROJECT}",
+        write="false",
+        change="false",
+        links=("project_id",),
+        organisations_rows=True,
+    )
+
+
 def _knowledge_base() -> Wall:
     return _walled(
         "knowledge_bases",
@@ -443,8 +460,17 @@ _DECLARED: Final[Mapping[str, Wall]] = {
         "work_item_dependencies", ("work_item_id", "work_items"), ("blocked_by_id", "work_items")
     ),
     "work_item_messages": _own("work_item_messages", ("work_item_id", "work_items")),
-    "work_item_responsibility": _own("work_item_responsibility", ("work_item_id", "work_items")),
-    "work_items": _own("work_items", ("workflow_def_id", "workflow_defs"), ("policy_id", "policies")),
+    "work_item_responsibility": _own(
+        "work_item_responsibility",
+        ("work_item_id", "work_items"),
+        ("agreement_id", "standing_acceptances"),
+    ),
+    "work_items": _own(
+        "work_items",
+        ("workflow_def_id", "workflow_defs"),
+        ("policy_id", "policies"),
+        ("responsible_agreement_id", "standing_acceptances"),
+    ),
     "workflow_defs": _own("workflow_defs"),
     "write_batches": _own("write_batches", ("work_item_id", "work_items")),
     # --- the organisation's, or one project's -------------------------------------------------------------
@@ -453,6 +479,7 @@ _DECLARED: Final[Mapping[str, Wall]] = {
     "model_profiles": _shared("model_profiles", why="a profile of the organisation is every project's"),
     "org_connectors": _shared("org_connectors", column="exclusive_project_id", why=_INSTALLATIONS),
     "scoped_skills": _shared("scoped_skills", why="a person's own skill follows them into any project"),
+    "standing_acceptances": _standing_acceptances(),
     # --- a project, or none -------------------------------------------------------------------------------
     "agent_promotion_requests": _rows("agent_promotion_requests", ("agent_id", "agents")),
     "api_tokens": _rows("api_tokens", why="a token bound to no project opens none inside one"),

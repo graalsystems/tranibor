@@ -220,6 +220,7 @@ NOT_EXPORTED: Final[Mapping[str, str]] = {
     "scoped_skill_versions": _PARTNERS,
     "scoped_skills": _PARTNERS,
     "skill_share_requests": _PARTNERS,
+    "standing_acceptances": "what people of the partner agreed to take on in advance",
     "task_events": _PERSONAL,
     "task_subscriptions": _PERSONAL,
     "tool_offers": _PARTNERS,

@@ -117,8 +117,15 @@ OWN: dict[str, tuple[tuple[str, str], ...]] = {
     "trigger_tokens": (),
     "work_item_dependencies": (("work_item_id", "work_items"), ("blocked_by_id", "work_items")),
     "work_item_messages": (("work_item_id", "work_items"),),
-    "work_item_responsibility": (("work_item_id", "work_items"),),
-    "work_items": (("workflow_def_id", "workflow_defs"), ("policy_id", "policies")),
+    "work_item_responsibility": (
+        ("work_item_id", "work_items"),
+        ("agreement_id", "standing_acceptances"),
+    ),
+    "work_items": (
+        ("workflow_def_id", "workflow_defs"),
+        ("policy_id", "policies"),
+        ("responsible_agreement_id", "standing_acceptances"),
+    ),
     "workflow_defs": (),
     "write_batches": (("work_item_id", "work_items"),),
     "agent_promotion_requests": (("agent_id", "agents"),),
@@ -343,6 +350,14 @@ LITERAL: dict[str, tuple[str, str, str | None]] = {
     "outposts": (
         "EXISTS (SELECT 1 FROM org_connectors c WHERE c.outpost_id = outposts.id)",
         "false",
+        "false",
+    ),
+    "standing_acceptances": (
+        (
+            "standing_acceptances.project_id IS NULL OR "
+            "standing_acceptances.project_id = current_setting('app.current_project', true)"
+        ),
+        "(false)",
         "false",
     ),
     "projects": (
