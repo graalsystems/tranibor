@@ -16,9 +16,9 @@ from tranibor_contracts import Permissions
 from tranibor_contracts.wire import run_relative
 from tranibor_core import matches_any
 from tranibor_core.network import allowed as host_allowed
-from tranibor_core.network import validate_pattern
 from tranibor_core.permissions import Call, Level, decide
 
+from .egress import host_patterns
 from .tool_scripts import is_under
 
 DANGEROUS_PATTERNS: tuple[tuple[str, str], ...] = (
@@ -324,8 +324,8 @@ class GuardRails:
         """
         perms = self.permissions
         host = _host_of(url)
-        allow = _patterns(perms.allow_domains)
-        deny = _patterns(perms.deny_domains)
+        allow = host_patterns(perms.allow_domains)
+        deny = host_patterns(perms.deny_domains)
         where = (
             "change it in the agent's Network section, the project's policy "
             "(sandbox.network) or the organisation's policy ceiling"
@@ -419,17 +419,6 @@ def _command_matches(command: str, denied: str) -> bool:
         if [t.rsplit("/", 1)[-1] for t in tokens[index : index + len(denied_tokens)]] == denied_tokens:
             return True
     return False
-
-
-def _patterns(values: list[str]) -> list[str]:
-    """Host patterns as the core reads them; an entry it cannot parse is kept lower-cased."""
-    out: list[str] = []
-    for value in values:
-        try:
-            out.append(validate_pattern(value))
-        except ValueError:
-            out.append(value.strip().lower())
-    return out
 
 
 def _builtin_web_tool(title: str) -> bool:

@@ -60,7 +60,7 @@ and `2025-03-26`.
 | `whats_changed` | what happened since a moment (a date, a time or `24h`, `7d`; seven days by default), newest first: of one work item (its timeline), of one project, or of every project you read; bounded by `limit` | `mcp:read` |
 | `summarize_run` | one agent run: stage, backend, model, status, cost, summary | `mcp:read` |
 | `list_pending_decisions` | what waits for a person, a governed action to approve included, with the link where it is decided | `mcp:read` |
-| `get_pending_decision` | what waits for **your** decision: the list, or one request's full context (question, form, work item, the draft already made, its link); an action you may approve is listed with its page, and has nothing to draft | `mcp:read` |
+| `get_pending_decision` | what waits for **your** decision: the list, or one request's full context (question and options, what the platform recommends and why, form, work item, the draft already made, its link); an action you may approve is listed with its page, and has nothing to draft | `mcp:read` |
 | `docs_search` | this documentation, in the version the instance runs: ranked pages with their slug, link and a snippet | `mcp:read` |
 | `docs_read` | one page of it as Markdown, by slug, or one of its sections; a long page comes in parts | `mcp:read` |
 | `knowledge_search` | your organisation's knowledge, **with your rights**: numbered passages with their base, title, heading path and link at the source; an index that did not answer is named | `mcp:read` |

@@ -877,6 +877,12 @@ after `open_pr` carries `change_brief` in its payload: the risk, the size, each 
 `## Suggestions`, read from the work item's artifacts, which the console shows above the buttons. It does so for an
 approval and for a task alike: a human step with a form (and an attestation) is asked as a task.
 
+The approval of any other work a step judged carries it too: when a step that leads to the state the person decides in
+declares a verdict (`spec_verdict`), its brief holds that step's answers. **The brief says what the judging steps
+recommend**, `approve` or `send_back`, with the reason of the one that decides (its run's summary); a second look at the
+same thing replaces the first. Nothing is recommended without a reason, without a verdict, or on a verdict that is
+neither a pass (`approve`) nor a refusal (`changes_requested`). It decides nothing and ticks no attestation.
+
 Validation codes are English (ADR 0046). The window in which `workflow.implicit_effect` and
 `gate.nothing_to_check` also carried their former spellings ended in S45-02. The last one, for
 `role.playbook_not_found`, ended with 0.23.0: since 0.24.0 an issue carries no `deprecated_code`;
@@ -1238,6 +1244,9 @@ curl         $API/projects/acme:hr/workflows                                    
   curl -X POST $API/work-items/$ID/actions -d '{"action": "reroute", "workflow": "offboarding",
     "reason": "a departure, not an arrival"}'
   ```
+
+  Add `platform/decide` in **Administration › Models** first, with the usages `route` and `decide`. By API, that takes
+  your session, or a deployment that lets a token open a model (*For some projects only*, below):
 
   ```bash
   curl -X POST $API/orgs/acme/models -d '{"model_name": "platform/decide", "usages": ["route", "decide"]}'
@@ -2821,6 +2830,10 @@ a spend back leaves the line `unmeasured`).
   the answer comes: if its model was closed meanwhile (grant removed, model disabled, or refused by the data
   policy), the run does not go on, and the work item waits for a person with the reason; the answer is kept for the
   replayed stage.
+  Opening a model (enabling it, granting it, adding it enabled, going from `curated` to `open`, deleting a disabled
+  entry) takes a person's session, as approving a request does: an API token is refused with `403` and
+  `decision_requires_session`. A token may still close one. A deployment that sets its catalogue with a script allows
+  it with `TRANIBOR_TOKENS_MAY_OPEN_MODELS=true` (chart: `tranibor-api.tokensMayOpenModels`).
   In discussions: a discussion **about a project** also offers the models granted to that project, to a person who
   may start a run there; a discussion about everything or about a work item, and a person who only reads the
   project, get the enabled entries only. It is read again at every turn, the project's minimum data class counts

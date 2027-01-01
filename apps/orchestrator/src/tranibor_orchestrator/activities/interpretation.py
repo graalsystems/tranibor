@@ -546,3 +546,10 @@ def message_of(exc: BaseException) -> str:
 
 def activity_of(exc: BaseException) -> str | None:
     return exc.activity_type if isinstance(exc, ActivityError) else None
+
+
+async def run_summary(session: Any, run_id: str | None) -> str:
+    """What a step's run said of its own answer; empty when it said nothing."""
+    run = await session.get(Run, run_id) if run_id else None
+    summary = (run.result or {}).get("summary") if run else None
+    return summary.strip() if isinstance(summary, str) else ""

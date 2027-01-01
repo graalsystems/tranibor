@@ -611,3 +611,19 @@ async def test_an_indexed_repository_without_the_text_is_an_empty_list() -> None
         {("GET", "/search/code"): (200, {"total_count": 0, "incomplete_results": False, "items": []})}
     )
     assert await scm(wire).search_code(REPO, "absent", "") == []
+
+
+@pytest.mark.parametrize(
+    ("answer", "expected"),
+    [
+        ((200, {"private": False, "visibility": "public"}), "public"),
+        ((200, {"private": True, "visibility": "private"}), "private"),
+        ((200, {"private": True, "visibility": "internal"}), "private"),
+        ((500, {"message": "boom"}), "unknown"),
+        ((404, {"message": "Not Found"}), "unknown"),
+        ((200, {}), "unknown"),
+    ],
+)
+async def test_repo_visibility_reads_the_repository(answer: tuple[int, object], expected: str) -> None:
+    wire = Wire({("GET", f"/repos/{REPO}"): answer})
+    assert await scm(wire).repo_visibility(REPO) == expected

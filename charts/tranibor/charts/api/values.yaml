@@ -95,6 +95,10 @@ contentRoute:
 # Empty: the console's public URL. List every origin when a second console, or the voice page served
 # elsewhere, calls the API.
 corsOrigins: []
+# Opening a model (enabling it, granting it to a project) takes a person's session, as approving a request
+# for it does (ADR 0384). `true` (`TRANIBOR_TOKENS_MAY_OPEN_MODELS`) lets an administrator's API token do it,
+# for a deployment that sets its catalogue with a script.
+tokensMayOpenModels: false
 resources:
   requests: { cpu: 200m, memory: 512Mi }
   limits: { cpu: "1", memory: 1Gi }
