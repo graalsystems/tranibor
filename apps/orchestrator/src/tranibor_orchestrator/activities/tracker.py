@@ -14,6 +14,7 @@ from tranibor_api.services import (
     ForgeAssignees,
     WorkItemBirth,
     came_back_since,
+    default_responsible,
     ended_actions,
     new_human_request,
     new_work_item,
@@ -987,8 +988,6 @@ async def reconcile_tracker(payload: dict[str, Any]) -> dict[str, Any]:
     moved back to work) starts its new pass (C1), once: the pass is claimed in the database, so the
     next pass finds it running.
     """
-    from tranibor_api.temporal import interpreter_of
-
     from ..train_client import start_workflow_once
 
     created: list[str] = []
@@ -1060,7 +1059,9 @@ async def reconcile_tracker(payload: dict[str, Any]) -> dict[str, Any]:
                     ),
                 )
                 # Its forge assignee with a proven link is offered it, never given it (ADR 0247 §8).
-                await offer_tracker_assignee(session, bundle.project, item, ForgeAssignees.of_item(data))
+                assignees = ForgeAssignees.of_item(data)
+                if await offer_tracker_assignee(session, bundle.project, item, assignees) is None:
+                    await default_responsible.give_by_default(session, bundle.project, item)
                 created.append(key)
             elif item.state == TRIAL_STATE:
                 # Whatever lists a trial's key (the database, a tracker), no interpreter runs on it.
@@ -1073,13 +1074,8 @@ async def reconcile_tracker(payload: dict[str, Any]) -> dict[str, Any]:
             state = (await work_item_workflow(session, item)).states.get(item.state)
             if item.paused or item.closed_at is not None or (state is not None and state.terminal):
                 continue
-            # Held with no workflow: a person's gesture starts it (ADR 0201 §7), whatever lists it.
-            if item.start_held and item.temporal_wf_id is None:
-                skipped.append(key)
-                continue
-            stored = item.temporal_wf_id
-            workflow_id = await interpreter_of(item, bundle.project, bundle.org_slug)
-            if stored and item.temporal_wf_id is None:  # it stored another organisation's name
+            workflow_id = await _interpreter_to_start(bundle, item)
+            if workflow_id is None:
                 skipped.append(key)
                 continue
             with organisation_scope(bundle.project.org_id):
@@ -1120,6 +1116,20 @@ async def reconcile_tracker(payload: dict[str, Any]) -> dict[str, Any]:
         # A space's loop ends after two idle passes in a row (`TrackerReconciliation`, S105-19).
         **({"idle": True} if idle else {}),
     }
+
+
+async def _interpreter_to_start(bundle: Any, item: WorkItem) -> str | None:
+    """The interpreter the catch-up may start for an open work item, None when it may not."""
+    from tranibor_api.temporal import interpreter_of
+
+    # Held with no workflow: a person's gesture starts it (ADR 0201 §7), whatever lists it.
+    if item.start_held and item.temporal_wf_id is None:
+        return None
+    stored = item.temporal_wf_id
+    workflow_id = await interpreter_of(item, bundle.project, bundle.org_slug)
+    if stored and item.temporal_wf_id is None:  # it stored another organisation's name
+        return None
+    return workflow_id
 
 
 async def _space_is_idle(session: Any, bundle: Any) -> bool:

@@ -90,7 +90,7 @@ async def test_my_work_lists_only_what_i_hold_and_what_is_offered_to_me(
     }
     assert {entry["responsible"]["can_hold"] for entry in page["items"]} == {True}
     assert _titles(await _mine(client, GRACE)) == ["Grace's"]
-    assert (await _mine(client, ADMIN))["items"] == [], "the administrator holds nothing"
+    assert _titles(await _mine(client, ADMIN)) == ["Nobody's"], "what nobody took is the tech lead's"
     assert (await _mine(client, VIEW))["items"] == []
 
 

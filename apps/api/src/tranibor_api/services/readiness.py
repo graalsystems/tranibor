@@ -52,6 +52,7 @@ from .catalogue_rights import SELECTED_PROJECTS, enabled_ids, name_in, serves
 from .definitions import active_policy, policy_model, workflow_model
 from .human_groups import groups_known_in, unknown_group_warnings
 from .mcp_gateway import stored as stored_gateway
+from .spaces import capabilities
 from .templates import shipped_workflows, template_manifest
 from .workflow_catalogue import parse_origin
 
@@ -157,6 +158,15 @@ class TemplateWorkflowFact:
 
 
 @dataclass(frozen=True)
+class ResponsibleFact:
+    """Who the project's tech lead is now, who its settings name, and how many open work items have nobody."""
+
+    tech_lead: str | None
+    named: str | None = None
+    unheld: int = 0
+
+
+@dataclass(frozen=True)
 class Facts:
     slug: str
     status: str
@@ -183,6 +193,8 @@ class Facts:
     ticket_budget_set: bool = False
     daily_budget_set: bool = False
     has_owner: bool = False
+    #: Who answers for the work items nobody is named for (ADR 0403); `None` in a space, whose owner does.
+    responsible: ResponsibleFact | None = None
     unknown_groups: tuple[str, ...] = ()
     #: findings or memory reviews announce themselves to the notification channel
     announces: bool = False
@@ -549,6 +561,43 @@ def item_budgets(f: Facts) -> list[ReadinessItem]:
     ]
 
 
+def item_responsible(f: Facts) -> list[ReadinessItem]:
+    """The project's tech lead, and the open work items nobody may hold (ADR 0403)."""
+    fact = f.responsible
+    if fact is None:
+        return []
+    fix, title = _fix(f.slug, "people"), "A tech lead"
+    if fact.tech_lead is None:
+        state, detail = "todo", "nobody may answer for the work items: give someone the project_owner role."
+    elif fact.named and fact.named.lower() != fact.tech_lead.lower():
+        state = "check"
+        detail = (
+            f"{fact.tech_lead}: the person the settings name ({fact.named}) is no longer an owner of the "
+            "project or an administrator of the organisation."
+        )
+    elif fact.named:
+        state, detail = "done", f"{fact.tech_lead}, named in the settings."
+    else:
+        state, detail = (
+            "done",
+            f"{fact.tech_lead}, the longest-standing owner, else administrator: the settings name nobody.",
+        )
+    items = [_item("people-tech-lead", "people", title, state, detail, fix)]
+    if fact.unheld:
+        items.append(
+            _item(
+                "people-unheld",
+                "people",
+                "Every open work item has a responsible person",
+                "check",
+                f"{fact.unheld} open work item(s) have none yet: they are given within ten minutes, unless "
+                "nobody may hold them (a restricted knowledge base none of the owners reads).",
+                ReadinessFix(href=f"/p/{f.slug}/items?holder=unheld", by="project_owner"),
+            )
+        )
+    return items
+
+
 def item_people(f: Facts) -> list[ReadinessItem]:
     members = f"/p/{f.slug}/members"
     items = [
@@ -573,7 +622,7 @@ def item_people(f: Facts) -> list[ReadinessItem]:
                 ReadinessFix(href=members, by="external"),
             )
         )
-    return items
+    return [*items, *item_responsible(f)]
 
 
 def item_notifications(f: Facts) -> list[ReadinessItem]:
@@ -1403,6 +1452,19 @@ async def _webhook_reach() -> WebhookReachFact | None:
     return await probe_webhook_reach(host) if host else None
 
 
+async def _responsible_fact(session: AsyncSession, project: Project) -> ResponsibleFact | None:
+    from .default_responsible import leads, rule_of, unheld
+
+    if not capabilities(project).members:
+        return None
+    first = next(iter(await leads(session, project)), None)
+    return ResponsibleFact(
+        tech_lead=first[1] if first else None,
+        named=rule_of(project).tech_lead,
+        unheld=await unheld(session, project),
+    )
+
+
 async def load_facts(session: AsyncSession, project: Project, org_slug: str) -> Facts:
     from tranibor_core.dsl.requirements import requirements as workflow_requirements
 
@@ -1488,6 +1550,7 @@ async def load_facts(session: AsyncSession, project: Project, org_slug: str) -> 
         ticket_budget_set=bool(policy.budgets.ticket_usd),
         daily_budget_set=policy.budgets.daily_project_usd is not None,
         has_owner="project_owner" in memberships,
+        responsible=await _responsible_fact(session, project),
         unknown_groups=tuple(unknown_groups),
         announces=bool(policy.findings.notify_severities) or policy.memory.enabled,
         work_items=(

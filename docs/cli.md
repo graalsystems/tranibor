@@ -942,7 +942,7 @@ Options:
 ```text
 Usage: tranibor items claim [OPTIONS] {item_id}
 
-  Take charge of a work item nobody holds.
+  Take charge of a work item nobody took yet.
 
 Arguments:
   item_id <str>  [required]

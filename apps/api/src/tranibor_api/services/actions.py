@@ -26,7 +26,7 @@ import uuid
 from datetime import datetime
 from typing import Any, Literal
 
-from sqlalchemy import select, update
+from sqlalchemy import not_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_contracts import RESPONSIBLE_TEMPLATE, ActionOrigin, ActionStatus, EventType, Role
 from tranibor_core import utcnow
@@ -52,6 +52,7 @@ from .catalogue_rights import INSTANCE_KEY, connector_named, instance_meant
 from .ended_actions import ended_reason
 from .events import persist_event
 from .human_groups import groups_for_org
+from .offered_by_default import ONLY_BY_DEFAULT
 from .spaces import UNDECIDABLE_IN_SPACE, capabilities
 
 
@@ -447,7 +448,8 @@ async def responsible_email(
     session: AsyncSession, work_item_id: str | None, *, lock: bool = False
 ) -> str | None:
     """The address of whoever holds the work item, offered or accepted, lowercase (ADR 0247 §10), or
-    `None` when nobody does (or the session does not read them).
+    `None` when nobody does (or the session does not read them). Someone the project's rule offered it to and
+    who has not accepted is not one (ADR 0403): they did nothing on it, and are often its only approver.
 
     `lock` takes a shared row lock on the work item until the transaction ends: a hand-over writes that
     row, so it waits for a decision that read the holder instead of committing between the read and the
@@ -457,7 +459,7 @@ async def responsible_email(
     query = (
         select(User.email)
         .join(WorkItem, WorkItem.responsible_user_id == User.id)
-        .where(WorkItem.id == work_item_id)
+        .where(WorkItem.id == work_item_id, not_(ONLY_BY_DEFAULT))
     )
     if lock:
         query = query.with_for_update(read=True, of=WorkItem)
