@@ -20,13 +20,12 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from tranibor_api.db.models import Run
 from tranibor_contracts import HumanActor, Transition, Workflow
 from tranibor_contracts.workflow import transition_effect
 
 from ..request_wording import gives_up
 from .base import work_item_workflow
-from .interpretation import step_values, step_writings
+from .interpretation import run_summary, step_values, step_writings
 
 #: The payload key of the brief, beside `summary`.
 BRIEF_KEY = "change_brief"
@@ -212,6 +211,4 @@ async def change_brief(session: Any, item: Any, transition_id: str | None) -> di
 
 async def _reason(session: Any, run_id: str | None) -> str:
     """Why a judge answered so: the summary of its run."""
-    run = await session.get(Run, run_id) if run_id else None
-    summary = (run.result or {}).get("summary") if run else None
-    return _cut(summary.strip(), MAX_REASON) if isinstance(summary, str) else ""
+    return _cut(await run_summary(session, run_id), MAX_REASON)
