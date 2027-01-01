@@ -36,7 +36,7 @@ import structlog
 from sqlalchemy import select
 from temporalio.exceptions import ApplicationError
 from tranibor_api.db.models import WorkItem
-from tranibor_api.services import lent_subscriptions, spaces
+from tranibor_api.services import lent_subscriptions, spaces, standing_acceptances
 from tranibor_api.services.run_placement import (
     accepted_holder,
     acting_for,
@@ -146,8 +146,13 @@ async def place_run(  # noqa: PLR0913 - the step's facts, keyword-only after the
     # person (ADR 0248 §1). The runner is the work owner's: never the initiator's, never a teammate's.
     holder = await accepted_holder(session, bundle.project, item)
     owner = await work_owner_of(session, bundle.project, item, holder)
+    # Accepted in advance, the item lends its holder's subscription and nothing else (ADR 0404 §4): the run
+    # keeps its initiator's rights (`holder` is None below) and no runner is read.
+    carrier = await standing_acceptances.who_carries(session, bundle.project, item) if owner is None else None
+    if carrier is not None:
+        owner = str(carrier.id)
     shared = spaces.capabilities(bundle.project).members
-    on_a_runner = owner is not None and policy.placement != NEVER
+    on_a_runner = owner is not None and carrier is None and policy.placement != NEVER
     runner = await runner_of(session, bundle.project.org_id, owner) if on_a_runner and owner else None
     facts = RunFacts(
         backend=backend,
@@ -161,6 +166,7 @@ async def place_run(  # noqa: PLR0913 - the step's facts, keyword-only after the
         reviews_its_own=step.reviews_its_own,
         denied_hosts=tuple(deny),
         job=backend == JOB_BACKEND,
+        accepted_in_advance=carrier is not None,
     )
     try:
         placed = decide(

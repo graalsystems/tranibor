@@ -38,6 +38,9 @@
 
 > **Amended by [ADR 0403](0403-an-open-work-item-always-has-a-responsible-person.md)** (2026-12-31): §4, §6, §7, §8 and §11. Where nobody would hold an open work item of a
 > shared project, the project's rule now offers it to its tech lead or to a maintainer.
+>
+> **Amended by [ADR 0404](0404-a-person-may-agree-in-advance-to-the-work-items-they-are-given.md)** (2026-12-31): §2. A person may agree in advance, from their own session, to
+> accept what they are given; it lends their subscription only.
 
 ## Context
 
