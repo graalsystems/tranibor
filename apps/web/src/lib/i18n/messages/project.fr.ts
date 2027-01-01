@@ -607,6 +607,20 @@ export const project: Record<keyof typeof english, string> = {
   "project.people.countAtLeast":
     "Au moins {count} sur ce projet : {roles} (davantage dans Membres).", // lang: fr-ok
   "project.people.gap": "{title} : {detail}", // lang: fr-ok
+  "project.people.rule.title": "Qui répond d'un travail", // lang: fr-ok
+  "project.people.rule.lead": "Un travail ouvert a toujours un responsable. Quand personne n'est nommé, cette règle le propose à quelqu'un, qui l'accepte ou non.", // lang: fr-ok
+  "project.people.rule.techLead": "Responsable technique", // lang: fr-ok
+  "project.people.rule.techLeadAutomatic": "Automatique : le plus ancien responsable de projet", // lang: fr-ok
+  "project.people.rule.now": "Aujourd'hui : {detail}", // lang: fr-ok
+  "project.people.rule.rule": "Quand personne n'est nommé, le proposer", // lang: fr-ok
+  "project.people.rule.ruleHint": "Les mainteneurs sont les responsables de projet et les approbateurs. Celui qui porte le moins de travaux ouverts passe en premier.", // lang: fr-ok
+  "project.people.rule.toTechLead": "au responsable technique", // lang: fr-ok
+  "project.people.rule.inTurn": "aux mainteneurs, à tour de rôle", // lang: fr-ok
+  "project.people.rule.hours": "Délai pour accepter, en heures", // lang: fr-ok
+  "project.people.rule.hoursHint": "Passé ce délai, le travail revient au responsable technique. Ce qui est proposé au responsable technique n'expire pas.", // lang: fr-ok
+  "project.people.rule.hoursWrong": "Un nombre entier d'heures, de 1 à {ceiling}.", // lang: fr-ok
+  "project.people.rule.save": "Enregistrer la règle", // lang: fr-ok
+  "project.people.rule.saved": "Règle enregistrée.", // lang: fr-ok
   "project.people.openMembers": "Ouvrir Membres", // lang: fr-ok
   "project.people.role.viewerOne": "lecteur", // lang: fr-ok
   "project.people.role.viewerMany": "lecteurs", // lang: fr-ok
@@ -1007,7 +1021,7 @@ export const project: Record<keyof typeof english, string> = {
   "project.triggers.form.authSignature": "Une signature du message (HMAC)", // lang: fr-ok
   "project.triggers.form.authHint": "Ne choisissez la signature que si l'autre outil signe ses webhooks.", // lang: fr-ok
   "project.triggers.form.responsible": "Proposer chaque dossier à", // lang: fr-ok
-  "project.triggers.form.responsibleHint": "La personne l'accepte ou non. Vide : proposé à personne.", // lang: fr-ok
+  "project.triggers.form.responsibleHint": "La personne l'accepte ou non. Vide : la règle du projet désigne quelqu'un.", // lang: fr-ok
   "project.triggers.form.nobody": "Personne", // lang: fr-ok
   "project.triggers.form.save": "Enregistrer le déclencheur", // lang: fr-ok
   "project.triggers.form.cancel": "Annuler", // lang: fr-ok

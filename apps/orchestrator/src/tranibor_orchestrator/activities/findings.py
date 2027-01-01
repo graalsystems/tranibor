@@ -11,7 +11,13 @@ from typing import Any, cast
 from sqlalchemy import func, select
 from temporalio import activity
 from tranibor_api.db.models import ChangeRequest, Finding, Project, Run, WorkItem
-from tranibor_api.services import WorkItemBirth, new_work_item, persist_event, work_item_dependencies
+from tranibor_api.services import (
+    WorkItemBirth,
+    default_responsible,
+    new_work_item,
+    persist_event,
+    work_item_dependencies,
+)
 from tranibor_api.services.initiator import initiator
 from tranibor_contracts import EventType, FindingType
 from tranibor_contracts.stage import RelatedItem
@@ -131,6 +137,7 @@ async def triage_finding(payload: dict[str, Any]) -> dict[str, Any]:
             ),
         )
         mark(created, restricted)
+        await default_responsible.give_by_default(session, bundle.project, created)
         # Found in a work item still open, the finding often points at code only that work item's branch
         # holds: it waits for it, and starts once it closes (ADR 0308 §8), on a main that has the code.
         waits_for = None
@@ -529,6 +536,7 @@ async def _file_digest(session: Any, bundle: Any, held: list[Finding]) -> dict[s
             initiated_by=initiator("finding", held[0].id),
         ),
     )
+    await default_responsible.give_by_default(session, bundle.project, created)
     for finding in held:
         finding.status = "created"
         finding.created_work_item_id = created.id
@@ -647,6 +655,7 @@ async def _file_in_platform_project(session: Any, bundle: Any, home: Any, row: F
             initiated_by=initiator("finding", row.id),
         ),
     )
+    await default_responsible.give_by_default(session, home.project, created)
     row.created_work_item_id = created.id
     row.status = "created"
     filed_in = f"{home.org_slug}:{home.slug}"

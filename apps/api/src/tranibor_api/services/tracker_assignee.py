@@ -48,6 +48,7 @@ from ..db.models import (
 from ..knowledge.marked import readable
 from ..rbac import Permission
 from .events import persist_event
+from .offered_by_default import only_by_default
 from .spaces import capabilities
 
 log = structlog.get_logger(__name__)
@@ -132,14 +133,15 @@ async def offer_tracker_assignee(
 async def follow_tracker_assignees(
     session: AsyncSession, project: Project, item: WorkItem, assignees: ForgeAssignees | None
 ) -> Followed:
-    """A later change of assignee (ADR 0247 §8): followed while the item is held by the tracker's own offer
-    or by nobody; otherwise `NOT_APPLIED`, for the caller to journal. A closed item keeps its holder (§4)."""
+    """A later change of assignee (ADR 0247 §8): followed while the item is held by the tracker's own
+    offer, by the project's rule alone (ADR 0403) or by nobody; otherwise `NOT_APPLIED`, for the caller to
+    journal. A closed item keeps its holder (§4)."""
     if assignees is None or not assignees.changed or item.closed_at is not None:
         return Followed.UNCHANGED
     target = await _first_holder(session, project, item, assignees)
-    if target == item.responsible_user_id:
+    if target == item.responsible_user_id or (target is None and only_by_default(item)):
         return Followed.UNCHANGED
-    if item.responsible_user_id is not None and not _the_tracker_s_offer(item):
+    if item.responsible_user_id is not None and not _the_tracker_s_offer(item) and not only_by_default(item):
         log.info(
             "tracker assignee not applied: the work item is held",
             project=project.slug,
@@ -149,6 +151,10 @@ async def follow_tracker_assignees(
         )
         return Followed.NOT_APPLIED
     applied = await _change(session, project, item, target, "assign" if target is not None else "release")
+    if applied and target is None:
+        from .default_responsible import GIVEN, give_by_default
+
+        await give_by_default(session, project, item, gesture=GIVEN)
     return Followed.APPLIED if applied else Followed.NOT_APPLIED
 
 

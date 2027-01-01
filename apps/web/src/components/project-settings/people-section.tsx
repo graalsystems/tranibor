@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { ConfidentialCard } from "@/components/project-settings/confidential-card";
 import { MachineAccounts } from "@/components/project-settings/machine-accounts";
+import { ResponsibleRuleCard } from "@/components/project-settings/responsible-rule-card";
 import { SettingsSection } from "@/components/project-settings/section";
 import { Card } from "@/components/ui";
 import { api } from "@/lib/api";
@@ -114,6 +115,7 @@ export function PeopleSection({ slug }: { slug: string }) {
           </Link>
         </p>
       </Card>
+      <ResponsibleRuleCard slug={slug} members={members.rows} />
       <MachineAccounts slug={slug} />
     </SettingsSection>
   );
