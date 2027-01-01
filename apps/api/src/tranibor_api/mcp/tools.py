@@ -63,6 +63,7 @@ from ..services import (
     timeline,
     tracker_is_internal,
     work_item_dto,
+    work_item_workflow,
     workflow_model,
 )
 from ..services.artifacts import ArtifactCorruptedError, filename_of, handed, read_content
@@ -70,6 +71,7 @@ from ..services.decision_drafts import KINDS, DraftRefused, OwnRequest, deposit,
 from ..services.definitions import active_policy, active_workflow_named, policy_model
 from ..services.human_assignee import assignee_of_the_request
 from ..services.organisations import organisation_by_slug
+from ..services.pending_requests import by_default
 from ..services.project_health import project_health
 from ..services.project_notes import notes_block
 from ..services.project_sources import sources_of
@@ -1624,18 +1626,26 @@ _NOT_YOURS = "no request waits for you on `{}`: it does not exist, is decided, o
 
 
 async def _own(ctx: Context, reference: object) -> OwnRequest:
-    """The caller's own waiting request on that work item; any other answers the same `not found`."""
+    """The caller's own waiting request on that work item; any other answers the same `not found`.
+
+    Of several, the one the console shows (`by_default`), never simply the oldest: a work item whose budget
+    had been asked for seven weeks earlier was read, and would have been drafted, on that old question while
+    its specification waited."""
     try:
         item, _, _ = await _work_item(ctx, reference)
     except ToolRefused as missing:
         if not isinstance(reference, str) or not reference:
             raise
         raise ToolRefused(_NOT_YOURS.format(reference)) from missing
-    found = await own_requests(ctx.session, ctx.caller.principal, work_item_id=item.id, limit=1)
+    found = await own_requests(ctx.session, ctx.caller.principal, work_item_id=item.id)
     if not found:
         raise ToolRefused(_NOT_YOURS.format(reference))
-    ctx.target_org_id = found[0].project.org_id
-    return found[0]
+    workflow = workflow_model(await work_item_workflow(ctx.session, item))
+    newest_first = sorted((own.request for own in found), key=lambda r: (r.requested_at, r.id), reverse=True)
+    shown = by_default(workflow, newest_first)
+    chosen = next((own for own in found if own.request is shown), found[0])
+    ctx.target_org_id = chosen.project.org_id
+    return chosen
 
 
 def _question(payload: dict[str, Any] | None) -> Any:
