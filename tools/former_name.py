@@ -16,6 +16,7 @@ occurrences of the former name, and holds each count to a ceiling written in
 - a file below its ceiling, or a file the baseline lists that is gone or holds the name no more, fails
   too: the ceiling must come down with it (`--write`), so that what was removed cannot come back.
 
+The agent runner's untracked workspace files (`.mcp.json`, `.tranibor/`, `.claude/`) are not counted.
 History is not counted at all (`HISTORY`): the ADRs, the plan, changelogs, the database migrations and
 `trials/` say what was true when they were written. `--write` writes the counts as they are; a ceiling
 that goes up, or a file that enters, shows in the baseline's diff and is justified in the pull request
@@ -47,6 +48,9 @@ HISTORY = (
     # Recorded load-test results: measurements of a past run, named as the run named them.
     "tools/load/results/",
 )
+#: The agent runner's workspace files: untracked, never committed, so never counted (a tracked one is).
+RUNNER_FILES = (".mcp.json",)
+RUNNER_DIRS = (".tranibor/", ".claude/")
 #: A changelog, or a migration directory of any package, wherever it lives.
 GIT = shutil.which("git") or "git"
 HISTORY_NAMES = re.compile(r"(^|/)CHANGELOG[^/]*$|(^|/)migrations/versions/", re.IGNORECASE)
@@ -62,14 +66,27 @@ def is_history(path: str) -> bool:
 
 
 def tracked(root: pathlib.Path = ROOT) -> list[str]:
-    """The repository's files, tracked or new and not ignored: what a commit would hold."""
-    listed = subprocess.run(  # noqa: S603 - a fixed program and fixed arguments
-        [GIT, "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
-        cwd=root,
-        check=True,
-        capture_output=True,
-    ).stdout.decode("utf-8")
-    return sorted({name for name in listed.split("\0") if name})
+    """The repository's files, tracked or new and not ignored: what a commit would hold.
+
+    The runner's own untracked workspace files (`RUNNER_FILES`, `RUNNER_DIRS`) are left out; a tracked
+    one is counted.
+    """
+
+    def listing(*flags: str) -> set[str]:
+        out = subprocess.run(  # noqa: S603 - a fixed program and fixed arguments
+            [GIT, "ls-files", "-z", *flags],
+            cwd=root,
+            check=True,
+            capture_output=True,
+        ).stdout.decode("utf-8")
+        return {name for name in out.split("\0") if name}
+
+    new = {
+        name
+        for name in listing("--others", "--exclude-standard")
+        if name not in RUNNER_FILES and not name.startswith(RUNNER_DIRS)
+    }
+    return sorted(listing("--cached") | new)
 
 
 def occurrences(text: str) -> int:
