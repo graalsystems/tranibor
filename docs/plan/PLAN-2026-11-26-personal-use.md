@@ -1553,3 +1553,23 @@ Where: `packages/contracts/src/tranibor_contracts/project.py`, `packages/contrac
 The test that fails without it: `apps/api/tests/test_default_responsible.py`, `apps/api/tests/test_responsible_by_default_migration.py`, `apps/web/tests/responsible-rule.test.tsx`.
 
 ADR 0403, the product owner's decision of 2026-12-31. Accepting in advance is another story, S89-99.
+
+### S89-99 · contract(project,api), feat(core,api,orchestrator,web): a person may agree in advance to the work items they are given
+
+Phase C, wave 20, size L. Depends on: S89-98.
+
+Acceptance:
+
+- A maintainer agrees in advance from their own session, signed in less than ten minutes ago; a token is refused (403), an old sign-in asked again (401), anyone else's agreement unreadable
+- An agreement names a project or all those they maintain, whose items (mine, maintainers, members), 1 to 50 open items and 90 days at most; it is ended at once and stops with the role
+- It accepts what is offered to them when a person it names opened it, read from initiated_by; what a tracker, a trigger, a schedule, a finding or an agent opened waits for them
+- Each project sets how far it goes, responsibility.standing_acceptance (none, mine, maintainers by default, members); the narrower wins
+- It lends their subscription for what they or a maintainer opened, never their rights nor their runner; accepting by hand lends the rest
+- The database refuses an acceptance no agreement of that person covers, and two items offered at once never pass its number (PostgreSQL)
+- The history names the agreement, the item page says so, giving and ending are audited
+
+Where: `apps/api/src/tranibor_api/services/standing_acceptances.py`, `apps/api/src/tranibor_api/routers/standing_acceptances.py`, `packages/core/src/tranibor_core/placement.py`, `apps/orchestrator/src/tranibor_orchestrator/activities/placement.py`, `packages/contracts/openapi.yaml`, `apps/web/src/components/account/standing-acceptance.tsx`.
+
+The test that fails without it: `apps/api/tests/test_standing_acceptances.py`, `apps/api/tests/test_standing_acceptance_migration.py`, `apps/orchestrator/tests/test_placement_accepted_in_advance.py`, `apps/web/tests/standing-acceptance.test.tsx`.
+
+ADR 0404, the product owner's decision of 2026-12-31. No reminder before an agreement ends: a story of its own.

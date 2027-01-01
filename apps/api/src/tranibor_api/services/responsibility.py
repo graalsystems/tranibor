@@ -64,6 +64,7 @@ _HOLDER_COLUMNS: Final = (
     "responsible_state",
     "responsible_since",
     "responsible_source",
+    "responsible_agreement_id",
 )
 #: The gestures that take the item from its holder, and the reason their runs are stopped for (ADR 0248 §8).
 #: A refusal is the offered person's: they hold nothing yet that runs.
@@ -104,6 +105,7 @@ def _holder(item: WorkItem) -> dict[str, Any] | None:
         "user_id": item.responsible_user_id,
         "state": item.responsible_state,
         "source": item.responsible_source,
+        **({"agreement_id": item.responsible_agreement_id} if item.responsible_agreement_id else {}),
     }
 
 
@@ -194,9 +196,12 @@ async def write_holder(  # noqa: PLR0913 - one change of holder, fact by fact
     actor: Principal | None,
     by: str | None,
     via: str,
+    agreement: str | None = None,
 ) -> bool:
     """Set the holder as a compare-and-set on the holder and the state the caller read; `False` (nothing
-    written) when someone changed them first. The history row, the audit row and the event follow."""
+    written) when someone changed them first. The history row, the audit row and the event follow. A person
+    who is offered the item may have agreed in advance to accept it: it is then accepted for them, by a change
+    of its own (`agreement`, ADR 0404)."""
     before = _holder(item)
     same_holder = (
         WorkItem.responsible_user_id.is_(None)
@@ -217,6 +222,7 @@ async def write_holder(  # noqa: PLR0913 - one change of holder, fact by fact
             responsible_state=state,
             responsible_since=now if to is not None else None,
             responsible_source=source,
+            responsible_agreement_id=agreement,
         )
         .execution_options(synchronize_session=False)
     )
@@ -235,6 +241,7 @@ async def write_holder(  # noqa: PLR0913 - one change of holder, fact by fact
             reason=reason,
             by_user_id=by,
             via=via,
+            agreement_id=agreement,
             at=now,
         )
     )
@@ -267,6 +274,12 @@ async def write_holder(  # noqa: PLR0913 - one change of holder, fact by fact
     )
     if before is not None and gesture in _CANCELS:
         await cancel_previous_holders_runs(session, actor, item, before["user_id"], reason=_CANCELS[gesture])
+    if state == "offered":
+        from .standing_acceptances import accept_if_agreed  # it writes through this function: read on use
+
+        # What a person has just let go of (a release, a refusal) is not accepted for them again.
+        let_go_by = before["user_id"] if before is not None else None
+        await accept_if_agreed(session, project, item, let_go_by=let_go_by)
     return True
 
 
@@ -403,8 +416,9 @@ async def accept(session: AsyncSession, principal: Principal, project: Project, 
         raise conflict("this work item is not offered to anyone", extra={"code": "not_offered"})
     if item.responsible_user_id != principal.user_id:
         raise forbidden("only the person a work item is offered to accepts it")
-    if item.responsible_state == "accepted":
+    if item.responsible_state == "accepted" and item.responsible_agreement_id is None:
         return  # repeated by its holder: the current state, nothing written
+    # Accepted through an agreement: by hand, they now lend it their rights and their machine too (ADR 0404).
     await require_may_hold(session, project, item, principal.user_id)
     require_fresh_authentication(principal, FRESH_MINUTES, gesture="accepting a work item")
     written = await write_holder(

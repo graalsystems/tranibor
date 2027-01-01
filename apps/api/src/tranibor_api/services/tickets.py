@@ -90,6 +90,7 @@ from .pending_requests import by_default
 from .responsibility import Birth, birth_holder, record_birth
 from .routing import WorkItemBirth, new_work_item, verify_birth
 from .run_phases import phases_dto
+from .standing_acceptances import given_at
 from .usage_activity import record_started_work
 from .work_failure import died, waiting
 from .work_item_dependencies import (
@@ -333,6 +334,7 @@ async def work_item_dtos(
     repositories = await repository_views(session, project, items)
     estimates = await estimate_costs(session, project.id, items)
     holders = await _responsible_people(session, items)
+    agreed = await given_at(session, items)
     proposed = await change_sets(session, ids)
     waits = await blockers_of(session, items)
     pauses = await _pauses(session, items)
@@ -352,7 +354,7 @@ async def work_item_dtos(
                 booked=booked.get(item.id, (None, None)),
                 repository=repositories[item.id],
                 estimate=estimates[item.id],
-                responsible=_responsible(item, holders),
+                responsible=_responsible(item, holders, agreed),
                 change_set=proposed.get(item.id, []),
                 blocked_by=waits.get(item.id, []),
                 pause=pauses.get(item.id),
@@ -401,7 +403,9 @@ async def _responsible_people(session: AsyncSession, items: Sequence[WorkItem]) 
     return {str(user_id): (email, name) for user_id, email, name in rows}
 
 
-def _responsible(item: WorkItem, people: dict[str, tuple[str, str]]) -> ResponsibleDto | None:
+def _responsible(
+    item: WorkItem, people: dict[str, tuple[str, str]], agreed: dict[str, Any] | None = None
+) -> ResponsibleDto | None:
     """Who holds the work item, or `None`. A holder the caller does not see keeps their id, and nothing
     else: never an address or a name the caller could not read."""
     if not item.responsible_user_id:
@@ -415,6 +419,7 @@ def _responsible(item: WorkItem, people: dict[str, tuple[str, str]]) -> Responsi
             "state": item.responsible_state,
             "since": item.responsible_since,
             "source": item.responsible_source,
+            "agreed_in_advance_at": (agreed or {}).get(item.responsible_agreement_id or ""),
         }
     )
 

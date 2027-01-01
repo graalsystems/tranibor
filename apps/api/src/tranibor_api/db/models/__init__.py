@@ -127,6 +127,7 @@ from .saml import OrgSamlIdp, SamlConsumedAssertion
 from .secrets import OrgSecret, RemoteCredential, TemporalDataKey
 from .skills import ScopedSkill, ScopedSkillVersion, Skill, SkillShareRequest, SkillVersion
 from .spaces import OrgSpacePolicy as OrgSpacePolicy  # re-exported: the index is at its 400 lines
+from .standing_acceptances import StandingAcceptance as StandingAcceptance
 from .tasks import Delegation, TaskEvent, TaskSubscription
 from .tool_offers import ToolOffer
 from .work_item_dependencies import WorkItemDependency

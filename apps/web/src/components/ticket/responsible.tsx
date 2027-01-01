@@ -7,6 +7,7 @@ import { useState } from "react";
 import { ConfirmedGesture } from "@/components/confirmed-gesture";
 import { Button, ErrorNote } from "@/components/ui";
 import { api } from "@/lib/api";
+import { shortDate } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
 import { canReassignRequests } from "@/lib/memberships";
 import { holderName, isByDefault } from "@/lib/holder";
@@ -14,8 +15,9 @@ import type { WorkItemDto } from "@/lib/types";
 
 /**
  * Who carries the work item, and what the caller may do about it (ADR 0247 §11): Take charge when nobody holds
- * it, or only the project's rule named someone who has not accepted (ADR 0403); Accept and Refuse to the person offered it; Hand over and Release to the holder; Assign and Release to
- * an organisation administrator. Which gestures are shown is a courtesy, never the rule: the API judges each
+ * it, or only the project's rule named someone who has not accepted (ADR 0403); Accept and Refuse to the person
+ * offered it; Accept it myself to the person whose agreement accepted it (ADR 0404: their rights and their
+ * machine are lent by hand only); Hand over and Release to the holder; Assign and Release to an organisation administrator. Which gestures are shown is a courtesy, never the rule: the API judges each
  * one (a holder who may not hold it, a closed item, a stale view are refused there and the refusal is shown).
  * Accepting is the person's own gesture from their own session: a 401 `step_up_required` goes back through the
  * identity provider like any decision (`request`).
@@ -55,7 +57,12 @@ export function ResponsibleRow({ slug, item }: { slug: string; item: WorkItemDto
         ? t("workflow.responsible.byDefault", { name: holderName(holder) })
       : holder.state === "offered"
         ? t("workflow.responsible.offeredTo", { name: holderName(holder) })
-        : t("workflow.responsible.heldBy", { name: holderName(holder) });
+        : holder.agreed_in_advance_at
+          ? t("workflow.responsible.inAdvance", {
+              name: holderName(holder),
+              when: shortDate(holder.agreed_in_advance_at),
+            })
+          : t("workflow.responsible.heldBy", { name: holderName(holder) });
 
   return (
     <>
@@ -84,6 +91,11 @@ export function ResponsibleRow({ slug, item }: { slug: string; item: WorkItemDto
                   {t("workflow.responsible.refuse")}
                 </ConfirmedGesture>
               </>
+            )}
+            {mine && holder?.agreed_in_advance_at && (
+              <Button size="sm" onClick={run(() => api.acceptWorkItem(item.id))}>
+                {t("workflow.responsible.acceptMyself")}
+              </Button>
             )}
             {holder && (mine ? holder.state === "accepted" : admin) && (
               <ConfirmedGesture

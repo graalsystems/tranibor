@@ -621,6 +621,12 @@ export const project: Record<keyof typeof english, string> = {
   "project.people.rule.hours": "Délai pour accepter, en heures", // lang: fr-ok
   "project.people.rule.hoursHint": "Passé ce délai, le travail revient au responsable technique. Ce qui est proposé au responsable technique n'expire pas.", // lang: fr-ok
   "project.people.rule.hoursWrong": "Un nombre entier d'heures, de 1 à {ceiling}.", // lang: fr-ok
+  "project.people.rule.advance": "Peut être accepté à l'avance", // lang: fr-ok
+  "project.people.rule.advanceHint": "Une personne peut accepter à l'avance, dans son compte, ce qu'on lui propose. Ici, pour les travaux ouverts par qui ?", // lang: fr-ok
+  "project.people.rule.advance.none": "personne : chacun attend la personne", // lang: fr-ok
+  "project.people.rule.advance.mine": "la personne elle-même", // lang: fr-ok
+  "project.people.rule.advance.maintainers": "les mainteneurs", // lang: fr-ok
+  "project.people.rule.advance.members": "n'importe quel membre du projet", // lang: fr-ok
   "project.people.rule.save": "Enregistrer la règle", // lang: fr-ok
   "project.people.rule.saved": "Règle enregistrée.", // lang: fr-ok
   "project.people.openMembers": "Ouvrir Membres", // lang: fr-ok

@@ -899,6 +899,8 @@ export const workflow: Record<keyof typeof english, string> = {
   "workflow.responsible.nobody": "Personne", // lang: fr-ok
   "workflow.responsible.heldBy": "{name}", // lang: fr-ok
   "workflow.responsible.offeredTo": "{name} (proposé, pas encore accepté)", // lang: fr-ok
+  "workflow.responsible.inAdvance": "{name} (accepté automatiquement, par son accord du {when})", // lang: fr-ok
+  "workflow.responsible.acceptMyself": "L'accepter moi-même", // lang: fr-ok
   "workflow.responsible.byDefault": "{name} (par défaut, pas encore accepté)", // lang: fr-ok
   "workflow.responsible.cannotHold": "{name}, qui ne peut plus le porter", // lang: fr-ok
   "workflow.responsible.takeCharge": "Prendre en charge", // lang: fr-ok

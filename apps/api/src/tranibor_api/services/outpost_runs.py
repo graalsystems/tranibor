@@ -285,12 +285,20 @@ async def _still_holds(session: AsyncSession, work_item_id: str, owner: str) -> 
     waits, then cancels the run this offer makes (ADR 0248 §8)."""
     row = (
         await session.execute(
-            select(WorkItem.responsible_user_id, WorkItem.responsible_state)
+            select(
+                WorkItem.responsible_user_id, WorkItem.responsible_state, WorkItem.responsible_agreement_id
+            )
             .where(WorkItem.id == work_item_id)
             .with_for_update(read=True)
         )
     ).one_or_none()
-    return row is not None and row.responsible_user_id == owner and row.responsible_state == "accepted"
+    # An agreement made in advance does not lend their machine (ADR 0404 §4).
+    return (
+        row is not None
+        and row.responsible_user_id == owner
+        and row.responsible_state == "accepted"
+        and row.responsible_agreement_id is None
+    )
 
 
 async def _refuse_another_persons_work(
