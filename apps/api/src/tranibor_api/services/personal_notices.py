@@ -696,7 +696,8 @@ def _message(payload: dict[str, Any]) -> Message:
         # A step's line is its work item's reference, which its facts say under the title.
         body=str(payload.get("about") or ("" if facts else payload["line"])),
         url=str(payload["url"]),
-        context={labels[key]: value for key, value in facts.items()} or payload.get("named") or {},
+        # In the order of `FACTS`: PostgreSQL's `jsonb` does not keep the order the facts were written in.
+        context={labels[key]: facts[key] for key in FACTS if key in facts} or payload.get("named") or {},
     )
 
 
