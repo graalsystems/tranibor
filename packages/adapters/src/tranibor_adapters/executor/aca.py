@@ -28,6 +28,7 @@ from tranibor_core.domain import RUN_GATEWAY_KEY_ENV, RUN_REMOTE_TOKEN_ENV, Exec
 
 from ..errors import ConfigurationError, UpstreamError
 from .isolation import refuse_unless_separate
+from .run_name import run_name
 from .separate_agent import (
     AGENT_CONTAINER,
     EXCHANGE,
@@ -158,8 +159,8 @@ class AcaExecutor:
         self.memory = memory
 
     def _name(self, run_id: str) -> str:
-        """ACA imposes 32 characters, lower case, hyphens."""
-        return f"run-{run_id}".replace("_", "-").lower()[:32].rstrip("-")
+        """ACA imposes 32 characters, lower case, single hyphens: too short to hold a work item's id."""
+        return run_name(run_id, prefix="run-", limit=32)
 
     def _path(self, name: str) -> str:
         return f"{self.client.scope}/providers/Microsoft.App/jobs/{name}"

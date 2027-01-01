@@ -46,6 +46,7 @@ from .isolation import refuse_unless_separate
 from .label_value import label_values, refuse_a_long_run_id
 from .namespace_room import namespace_room
 from .queue_order import admission_order, held_by_project, next_in_line, queue_labels, slot_label
+from .run_name import run_name
 from .tekton import (
     CORE_API,
     GATEWAY_KEY_FIELD,
@@ -154,7 +155,7 @@ class KubernetesJobExecutor:
             raise UnsupportedClusterError(refusal)
 
     def _name(self, run_id: str) -> str:
-        return f"run-{run_id}"[:63].lower()
+        return run_name(run_id, prefix="run-", limit=63)
 
     async def start(self, spec: StageJobSpec) -> ExecRef:
         refuse_unless_separate(str(self.kind), self.capabilities, spec)

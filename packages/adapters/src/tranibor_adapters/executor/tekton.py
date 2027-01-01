@@ -49,6 +49,7 @@ from ..errors import ConfigurationError, RuntimeClassRefusedError, UpstreamError
 from . import egress_gate, separate_agent
 from .isolation import refuse_unless_separate
 from .label_value import label_values, refuse_a_long_run_id
+from .run_name import run_name
 
 TEKTON_API = "/apis/tekton.dev/v1"
 CORE_API = "/api/v1"
@@ -180,7 +181,7 @@ class TektonExecutor:
         self.egress_gate = egress_gate
 
     def _name(self, run_id: str) -> str:
-        return f"run-{run_id}"[:63].lower()
+        return run_name(run_id, prefix="run-", limit=63)
 
     async def start(self, spec: StageJobSpec) -> ExecRef:
         """Idempotent: if the PipelineRun already exists, it is reused."""

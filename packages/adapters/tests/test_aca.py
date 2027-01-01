@@ -7,6 +7,7 @@ transport: they prove the shape of the calls, not that an Azure subscription acc
 from __future__ import annotations
 
 import json as jsonlib
+import re
 from typing import Any
 
 import httpx
@@ -345,3 +346,29 @@ async def test_the_steps_resources_are_honoured() -> None:
     bancal.cpu = "beaucoup"
     await aca2.start(bancal)
     assert sent_body["properties"]["template"]["containers"][0]["resources"]["cpu"] == 0.5
+
+
+async def test_every_run_of_a_work_item_has_its_own_job() -> None:
+    """32 characters are shorter than a work item's id: a cut name was one job for the whole work item."""
+    work_item = "0a1b2c3d-4e5f-6789-abcd-ef0123456789"
+    step = "t-check-a-very-long-step-name"
+    run_ids = [f"{work_item}-{step}-1", f"{work_item}-{step}-2", f"{work_item}-t-other-step-1"]
+    run_ids.append(f"{work_item}-t-other-step-2")
+    names: list[str] = []
+    for run_id in run_ids:
+        calls: list[tuple[str, str]] = []
+
+        def handler(request: httpx.Request, calls: list[tuple[str, str]] = calls) -> httpx.Response:
+            calls.append((request.method, request.url.path))
+            if request.method == "GET":
+                return httpx.Response(404)
+            if request.method == "PUT":
+                return httpx.Response(201, json=jsonlib.loads(request.content))
+            return httpx.Response(200, json={"name": "exec"})
+
+        names.append((await executor(handler).start(spec(run_id))).name)
+        assert any(method == "PUT" for method, _ in calls)
+    assert len(set(names)) == 4
+    for name in names:
+        assert len(name) <= 32 and "--" not in name
+        assert re.fullmatch(r"[a-z]([a-z0-9-]*[a-z0-9])?", name)

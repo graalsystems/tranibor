@@ -328,3 +328,15 @@ def test_the_deployment_turns_the_gate_on_for_tekton(monkeypatch: pytest.MonkeyP
     monkeypatch.setenv("TRANIBOR_RUNNER_EGRESS_GATE", "true")
     monkeypatch.setenv("TRANIBOR_RUNNER_EGRESS_GATE_DEADLINE", "20")
     assert _REGISTRY[("runtime", "tekton")](config).egress_gate == EgressGate(deadline_s=20)
+
+
+async def test_two_attempts_of_a_step_with_a_long_name_get_two_pipeline_runs() -> None:
+    api = FakeKubernetesApi()
+    executor = TektonExecutor(client=api)  # type: ignore[arg-type]
+    work_item = "0a1b2c3d-4e5f-6789-abcd-ef0123456789"
+    refs = [
+        await executor.start(_spec(run_id=f"{work_item}-t-check-corrected-spec-{attempt}"))
+        for attempt in (1, 2)
+    ]
+    assert refs[0].name != refs[1].name and len(api.pipelineruns) == 2
+    assert all(len(ref.name) <= 63 for ref in refs)

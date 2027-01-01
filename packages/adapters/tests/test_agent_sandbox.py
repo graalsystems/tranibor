@@ -20,6 +20,7 @@ import httpx
 import pytest
 from tranibor_adapters.errors import ConfigurationError, UpstreamError
 from tranibor_adapters.executor.agent_sandbox import AgentSandboxExecutor
+from tranibor_adapters.executor.label_value import label_value
 from tranibor_adapters.fakes.agent_sandbox import FakeSandboxCluster
 from tranibor_contracts import ExecutorKind
 from tranibor_core.domain import NODE_LOST, WAITING_CAPACITY, ExecRef, StageJobSpec, utcnow
@@ -880,3 +881,96 @@ async def test_a_sandbox_still_starting_is_not_read_further_in_its_first_minute(
     status = await executor.status(ref)
     assert (status.state, status.message, status.reason) == ("pending", "", None)
     assert not [path for _, path in cluster.calls if "/pods/" in path], "no pod read before a minute"
+
+
+# ───────────────── two runs never share a name (ADR 0402) ─────────────────
+
+WORK_ITEM = "0a1b2c3d-4e5f-6789-abcd-ef0123456789"
+LONG_STEP = f"{WORK_ITEM}-t-check-corrected-spec"
+
+
+def _mutations(cluster: FakeSandboxCluster) -> list[tuple[str, str]]:
+    return [(m, p) for m, p in cluster.calls if m in ("POST", "PUT", "PATCH")]
+
+
+async def test_two_attempts_of_a_step_with_a_long_name_get_two_claims() -> None:
+    cluster = FakeSandboxCluster()
+    executor = _executor(cluster)
+    refs = [await executor.start(_spec(f"{LONG_STEP}-{attempt}")) for attempt in (1, 2)]
+    assert refs[0].name != refs[1].name
+    assert sorted(cluster.claims) == sorted(ref.name for ref in refs)
+    assert sorted(cluster.secrets) == sorted(ref.name for ref in refs)
+    for ref in refs:
+        assert len(ref.name) <= 63 and ref.name.startswith(f"run-{WORK_ITEM}-")
+
+
+async def test_a_replayed_start_of_a_digest_name_creates_nothing_more() -> None:
+    cluster = FakeSandboxCluster()
+    executor = _executor(cluster)
+    first = await executor.start(_spec(f"{LONG_STEP}-1"))
+    cluster.calls.clear()
+    second = await executor.start(_spec(f"{LONG_STEP}-1"))
+    assert second.name == first.name and len(cluster.claims) == 1 and len(cluster.secrets) == 1
+    assert not [c for c in cluster.calls if c[0] in ("POST", "PUT")]
+
+
+def _foreign(
+    cluster: FakeSandboxCluster, kind: str, name: str, run_id: str | None, queued: str = "false"
+) -> None:
+    labels = {"tranibor/run-id": run_id} if run_id is not None else {}
+    obj = {"metadata": {"name": name, "namespace": "tranibor", "uid": "u-1", "labels": labels}}
+    if kind == "claim":
+        cluster.claims[name] = obj
+    else:
+        obj["metadata"]["labels"]["tranibor/queued"] = queued
+        cluster.secrets[name] = obj
+
+
+@pytest.mark.parametrize("kind", ["claim", "secret"])
+@pytest.mark.parametrize("queued", ["false", "true"])
+async def test_an_object_of_another_run_is_refused_not_adopted(kind: str, queued: str) -> None:
+    cluster = FakeSandboxCluster()
+    executor = _executor(cluster)
+    name = executor._name("r-1")
+    _foreign(cluster, kind, name, "r-other", queued)
+    with pytest.raises(ConfigurationError, match="r-other") as error:
+        await executor.start(_spec("r-1"))
+    assert "r-1" in str(error.value) and name in str(error.value)
+    assert _mutations(cluster) == []
+
+
+async def test_a_secret_of_another_run_is_refused_even_beside_a_claim_of_this_one() -> None:
+    cluster = FakeSandboxCluster()
+    executor = _executor(cluster)
+    name = executor._name("r-1")
+    _foreign(cluster, "claim", name, "r-1")
+    _foreign(cluster, "secret", name, "r-other")
+    with pytest.raises(ConfigurationError, match="r-other"):
+        await executor.start(_spec("r-1"))
+    assert _mutations(cluster) == []
+
+
+async def test_an_object_of_this_run_or_without_a_label_is_adopted() -> None:
+    odd = "a" * 20 + "!x-1"  # a label value changes it
+    for run_id, label in [("r-1", "r-1"), ("r-1", None), (odd, label_value(odd))]:
+        cluster = FakeSandboxCluster()
+        executor = _executor(cluster)
+        name = executor._name(run_id)
+        _foreign(cluster, "claim", name, label)
+        _foreign(cluster, "secret", name, run_id if label is not None else None)
+        ref = await executor.start(_spec(run_id))
+        assert ref.name == name and len(cluster.claims) == 1
+
+
+async def test_a_run_in_flight_keeps_the_name_it_was_given() -> None:
+    cluster = FakeSandboxCluster()
+    executor = _executor(cluster)
+    old = f"run-{LONG_STEP}"  # what 0.34.11 stored for attempt 1 of a 22-character step
+    run_id = f"{LONG_STEP}-1"
+    ref = ExecRef(kind=ExecutorKind.AGENT_SANDBOX, name=old, namespace="tranibor", run_id=run_id)
+    cluster.claims[old] = {"metadata": {"name": old, "uid": "u-1"}}
+    await executor.status(ref)
+    await executor.cancel(ref)
+    assert all(old in path for method, path in cluster.calls if "sandboxclaims" in path)
+    assert not [1 for method, path in cluster.calls if method == "POST"]
+    assert old not in cluster.claims
