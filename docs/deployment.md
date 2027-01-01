@@ -4327,6 +4327,27 @@ Before upgrading, raise every runner or job image you pin (`TRANIBOR_RUNNER_IMAG
 images built FROM `tranibor-runner`) to the release you install, in the same change. A deployment that pins none has
 nothing to do.
 
+## Upgrading past 0.34.12: what an open work item nobody holds becomes, and how to go back
+
+Within ten minutes of the upgrade, every open work item nobody holds is offered to its project's tech lead
+([ADR 0403](adr/0403-an-open-work-item-always-has-a-responsible-person.md)). Nobody is notified, and nothing is accepted
+for them. A project chooses another rule in its settings, under People.
+
+0.34.12 does not read what this writes: a work item given by the rule answers an error there, and so does every list
+that holds it, until the last replica is replaced. Keep the rolling update short. To go back to 0.34.12, once the last
+pod of the newer release (API and orchestrator) has stopped:
+
+```sql
+begin;
+select set_config('app.current_orgs', '*', true);
+update work_items set responsible_source = 'door' where responsible_source = 'default';
+update projects set config = (config::jsonb - 'responsibility')::json where config::jsonb ? 'responsibility';
+commit;
+```
+
+The second update forgets the rule of the projects that chose one; the others never store it. The history of a work
+item that the rule gave (`GET /work-items/{id}/responsibility`) stays unreadable in 0.34.12: that table is append-only.
+
 ## Upgrading past 0.34.12: a project's memory and gateway connectors no longer set the tenant or the credential
 
 A project's `memory` connector no longer sets `tenant`: the memory works in the project's own tenant, and
