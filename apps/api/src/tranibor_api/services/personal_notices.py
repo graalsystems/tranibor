@@ -5,9 +5,11 @@
   its own failure is logged (`notice.queue_failed`) and the act commits. Nothing is sent from the act.
 - **`payload_of`** is the one place a notice's words are built, for every channel: a closed title per kind, a
   line of references (the project's slug and the work item's key), a link on the organisation's console
-  address. Never a step's question, a work item's title, an event's text; a marked work item (ADR 0114 §6)
-  gets `WITHHELD` as its line. `shared_artifact_of` is the same for an artifact shared with the person
-  (`artifact_shared`, ADR 0295 §11): its line is a fixed sentence, never the artifact's title or content.
+  address. A step's notice also says what is asked, the work item's title and when the answer is expected
+  (`notice_steps`). Never a step's question or an event's text; a marked work item (ADR 0114 §6) gets
+  `WITHHELD` as its line and nothing more. `shared_artifact_of` is the same for an artifact shared with the
+  person (`artifact_shared`, ADR 0295 §11): its line is a fixed sentence, never the artifact's title or
+  content.
   `version_ready_of` tells an artifact's owner that a later version waits for them to publish it
   (`artifact_version_ready`, ADR 0335), or that a scheduled run of their automation wrote one (ADR 0356 §6),
   readers or not: its line names the output and version numbers.
@@ -69,6 +71,7 @@ from ..logging import get_logger
 from ..tenant_host import org_base_url
 from .human_assignee import StepAssignee, assignee_of_the_request, sla_passed
 from .human_groups import members_of_group
+from .notice_steps import FACTS, SAID, said_of
 from .notice_words import language_of, translated
 from .work_failure import died
 
@@ -221,6 +224,8 @@ BATCH: Final = 200
 #: to come due again after the lease.
 LEASE_S: Final = 300
 SEVERAL_ABOVE: Final = 3
+#: A `several` message names this many of the things that wait; its line counts them all.
+SEVERAL_NAMED: Final = 8
 Outcome = Literal["sent", "not_reachable"]
 
 
@@ -454,8 +459,9 @@ def account_ending_of(*, url: str, connector: str, account_id: str, ends: dateti
     }
 
 
-def several_of(count: int, url: str) -> dict[str, Any]:
-    """One message for what is due in numbers: it names the count and links to the console, nothing else."""
+def several_of(count: int, url: str, named: dict[str, str] | None = None) -> dict[str, Any]:
+    """One message for what is due in numbers: the count, a link to the console, and the steps among them by
+    their work item (`named`: its reference and its title)."""
     return {
         "kind": SEVERAL,
         "title": TITLES[SEVERAL],
@@ -463,6 +469,7 @@ def several_of(count: int, url: str) -> dict[str, Any]:
         "words": {"key": "several", "params": {"count": count}},
         "url": url,
         "refs": {},
+        **({"named": named} if named else {}),
     }
 
 
@@ -611,6 +618,10 @@ async def tell_the_step(
                 marked=is_marked(item),
                 request_id=row.id,
             )
+            if not is_marked(item):
+                payload |= await said_of(
+                    session, project=project, item=item, row=row, reminder=its_kind == HUMAN_STEP_REMINDER
+                )
             told |= await queue(
                 session,
                 org_id=project.org_id,
@@ -678,7 +689,15 @@ def set_sender(sender: Sender | None) -> None:
 
 def _message(payload: dict[str, Any]) -> Message:
     """A link and words, never an action: a notice is no decision (ADR 0246 §6)."""
-    return Message(title=str(payload["title"]), body=str(payload["line"]), url=str(payload["url"]))
+    facts = payload.get("facts") or {}
+    labels = payload.get("labels") or FACTS
+    return Message(
+        title=str(payload["title"]),
+        # A step's line is its work item's reference, which its facts say under the title.
+        body=str(payload.get("about") or ("" if facts else payload["line"])),
+        url=str(payload["url"]),
+        context={labels[key]: value for key, value in facts.items()} or payload.get("named") or {},
+    )
 
 
 def named_connectors(organisation: Organization) -> list[str]:
@@ -915,7 +934,8 @@ async def _request_waits(session: AsyncSession, notice: PersonalNotice, user: Us
     if not waits and who is not None and who.group:
         waits = await _may_answer_it(session, notice.org_id, user, item, row.id)
     if waits and is_marked(item) and notice.payload.get("line") != WITHHELD:
-        notice.payload = {**notice.payload, "line": WITHHELD}
+        kept = {name: value for name, value in notice.payload.items() if name not in SAID}
+        notice.payload = {**kept, "title": TITLES[notice.kind], "line": WITHHELD}
     return waits
 
 
@@ -1220,7 +1240,10 @@ def _units(
         standing[notice.channel_index].append(notice)
     for rows in standing.values():
         if len(rows) > SEVERAL_ABOVE:
-            yield rows, several_of(len(rows), f"{base_url}/inbox")
+            about = [
+                (str(n.payload["line"]), str(n.payload["about"])) for n in rows if n.payload.get("about")
+            ]
+            yield rows, several_of(len(rows), f"{base_url}/inbox", dict(about[:SEVERAL_NAMED]))
         else:
             for notice in rows:
                 yield [notice], notice.payload

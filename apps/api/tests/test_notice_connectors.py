@@ -192,7 +192,7 @@ async def test_a_teams_notice_reaches_the_person_through_the_connector_named(
     row = await _deliver_one(LEA)
     assert (row.status, row.channel) == ("sent", "teams-bot"), row.outcomes
     ((to, activity),) = teams.sent
-    assert to == OID and activity["summary"] == "A step is waiting for you"
+    assert to == OID and activity["summary"] == "A step is waiting for you — p · K-1"
 
 
 @pytest.mark.parametrize("link", [{"verified": False}, {"tenant": OTHER_TENANT}])

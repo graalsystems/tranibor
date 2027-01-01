@@ -358,6 +358,30 @@ members' devices. Where neither is set up, nobody heard of the step. So:
 
 Held by `apps/api/tests/test_group_notices.py`.
 
+## Amendment, 2027-01-01: a step's notice says what is asked, and of which work item
+
+The product owner, who receives some twenty of them a day in Teams, found them too short: "A step is waiting
+for you", a key and a link. Nothing told an approval from a question, and each had to be opened to know whether
+it mattered. A project's notice already carried the work item's title (ADR 0294 §8), which its members' did
+not. So, for a step and its reminder, §5 now reads:
+
+1. **The title says what is asked**, from a closed table by the request's kind (`services/notice_steps.py`),
+   completed by the workflow's own words only: a task's title, the name of the state an approval leads to.
+2. **Under it, the work item's title**, on one line, cut at 120 characters, with no address, mention or link; then
+   its reference and the time the answer is expected (UTC).
+3. **What an agent or a run wrote stays behind the link**: a question, its options, a failure's text, the
+   reason of a request. Such a text may quote what the work read, or a provider's error.
+4. **A marked work item says nothing more than before** (`WITHHELD`), read again at delivery, when the title and
+   the facts go too. A confidential project's notice keeps the reference and leaves the title out (ADR 0372).
+5. **More than three at once** stay one message, which now names up to eight of them by reference and title.
+
+The alternative refused above, "the work item's title in the message", is accepted for its title only. Its cost is
+the one named there: Slack, Teams and the mail servers keep a title that may outlive the reader's access. An
+organisation that refuses it marks the base or makes the project confidential. Web Push is unchanged.
+
+Held by `apps/api/tests/test_notice_steps.py` and
+`test_personal_notices.py::test_a_item_marked_after_queueing_is_withheld_at_delivery`.
+
 ## Not proved
 
 No personal notice has been sent. Untried: whether `chat.postMessage` to a user id is enough for a direct message
