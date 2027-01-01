@@ -33,6 +33,7 @@ from ..knowledge.marked import readable_ids
 from ..rbac import Permission, Principal
 from ..schemas.ask_home import Suggestion, SuggestionList
 from .conversation_scope import resolve_scope, scope_from_about
+from .my_pending import READ_AHEAD
 from .my_waiting import waiting_for
 from .organisations import organisation_by_slug
 from .spaces import listed
@@ -43,8 +44,12 @@ SHOWN = 4
 STUCK_DAYS = 3
 #: How far back a state change makes a work item one that moved.
 WEEK = timedelta(days=7)
-#: How many of the newest state changes are read to find one the person reads.
-MOVES_READ = 200
+#: How many of the newest state changes are read at most to find one the person reads: the first few, then
+#: a step at a time. Each row is a whole work item with its documents, and one is named.
+MOVES_READ, MOVES_FIRST, MOVES_STEP = 200, 2, 50
+#: How many waiting things are weighed: all that `waiting_for` reads, or what waits in an archived project
+#: would hide the rest and the count would stop short of the one `/me/waiting` gives.
+WAITING_READ = 4 * READ_AHEAD
 #: The status of a project that was archived: it keeps everything and offers nothing.
 ARCHIVED = "archived"
 
@@ -80,32 +85,35 @@ async def _moved_item(
 ) -> tuple[WorkItem, Project] | None:
     """The work item of `projects` that changed state most lately, within `WEEK`, among those whose content
     the person reads. The history of states is the `state_changed` events, read by `ix_events_project_ts`
-    and bounded by the window and `MOVES_READ`."""
+    and bounded by the window and `MOVES_READ`. The mark has no SQL clause: more are read only when the
+    latest ones are marked."""
     by_id = {project.id: project for project, _ in projects}
     if not by_id:
         return None
-    found = (
-        (
-            await session.execute(
-                select(WorkItem)
-                .join(Event, Event.work_item_id == WorkItem.id)
-                .where(
-                    Event.project_id.in_(sorted(by_id)),
-                    Event.ts >= datetime.now(UTC) - WEEK,
-                    Event.type == EventType.WORKITEM_STATE_CHANGED,
-                )
-                .order_by(Event.ts.desc(), Event.id.desc())
-                .limit(MOVES_READ)
-            )
+    moves = (
+        select(WorkItem)
+        .join(Event, Event.work_item_id == WorkItem.id)
+        .where(
+            Event.project_id.in_(sorted(by_id)),
+            Event.ts >= datetime.now(UTC) - WEEK,
+            Event.type == EventType.WORKITEM_STATE_CHANGED,
         )
-        .scalars()
-        .all()
+        .order_by(Event.ts.desc(), Event.id.desc())
     )
-    allowed: set[str] = set()
-    for org_id in {project.org_id for project in by_id.values()}:
-        theirs = [item for item in found if by_id[item.project_id].org_id == org_id]
-        allowed |= await _readable_items(session, principal, theirs, org_id)
-    return next(((item, by_id[item.project_id]) for item in found if item.id in allowed), None)
+    offset, step = 0, MOVES_FIRST
+    while offset < MOVES_READ:
+        found = (await session.execute(moves.offset(offset).limit(step))).scalars().all()
+        allowed: set[str] = set()
+        for org_id in {by_id[item.project_id].org_id for item in found}:
+            theirs = [item for item in found if by_id[item.project_id].org_id == org_id]
+            allowed |= await _readable_items(session, principal, theirs, org_id)
+        for item in found:
+            if item.id in allowed:
+                return item, by_id[item.project_id]
+        if len(found) < step:
+            break
+        offset, step = offset + step, min(MOVES_STEP, MOVES_READ - offset - step)
+    return None
 
 
 async def _readable_items(
@@ -116,7 +124,8 @@ async def _readable_items(
 
 async def _about_everything(session: AsyncSession, principal: Principal, orgs: list[str]) -> list[Suggestion]:
     found: list[Suggestion] = []
-    waiting = await waiting_for(session, principal, limit=50)
+    only = orgs[0] if len(orgs) == 1 else None
+    waiting = await waiting_for(session, principal, org=only, limit=WAITING_READ)
     archived = await _archived(session, orgs)
     mine = [
         w
