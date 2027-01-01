@@ -37,7 +37,7 @@ from tranibor_contracts import ChatEvent, TriggerConfig
 from tranibor_contracts.project import TRIGGER_PLACEHOLDER
 from tranibor_core import utcnow
 
-from ..db.models import Project, TriggerToken, WebhookDelivery, WorkItem
+from ..db.models import AppInstallation, OrgConnector, Project, TriggerToken, WebhookDelivery, WorkItem
 from ..errors import ApiError, conflict
 from ..rbac import SYSTEM, Principal
 from ..schemas import WorkItemCreate
@@ -464,14 +464,29 @@ async def from_chat(
     work item, offered to that member; `("refused", code)` when a trigger matched and could not; `("no_rule",
     None)` when none matched. The first trigger that matches in the order of the organisation's projects
     (slug), then of their declaration, acts: one routed event does at most one thing. Personal spaces are
-    never searched."""
+    never searched, and the project of an app's customer only when the connector is reserved to it (S112-74):
+    what the organisation's chat says is no one customer's."""
     payload = chat_payload(event)
     refusal: str | None = None
     projects = (
         await session.execute(select(Project).where(Project.org_id == org_id).order_by(Project.slug))
     ).scalars()
+    customers = set(
+        (
+            await session.execute(select(AppInstallation.project_id).where(AppInstallation.org_id == org_id))
+        ).scalars()
+    )
+    reserved_to = (
+        await session.execute(
+            select(OrgConnector.exclusive_project_id).where(
+                OrgConnector.org_id == org_id, OrgConnector.name == event.connector
+            )
+        )
+    ).scalar_one_or_none()
     for project in projects:
         if not capabilities(project).project_triggers:
+            continue
+        if project.id in customers and project.id != reserved_to:
             continue
         for trigger in project_config(project).triggers:
             if trigger.connector != event.connector or not matches(trigger, payload):

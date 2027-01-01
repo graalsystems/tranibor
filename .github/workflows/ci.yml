@@ -123,6 +123,7 @@ jobs:
             android:
               - 'apps/android/**'
               - 'packages/contracts/openapi.yaml'
+              - 'tools/android/**'
             # The desktop app (ADR 0243 section 6): its supervision logic and its tests, read against the status schema.
             desktop:
               - 'apps/desktop/**'
@@ -608,6 +609,14 @@ jobs:
         run: uv run pytest apps/orchestrator/tests -n ${{ needs.changes.outputs.python-workers }} -q
         env:
           TRANIBOR_TEST_ORCH_ON_POSTGRES: "1"
+      - name: an app, from the invitation to the mail that left (S112-71)
+        # `tests/e2e` is out of the suites above (`norecursedirs`), so this file is named. It needs PostgreSQL
+        # and nothing else: the Temporal test server and the mail provider's stand-in run in process. None of
+        # its tests may skip. `shell: bash` is `-eo pipefail`: the pipe hides no red pytest.
+        shell: bash
+        run: |
+          uv run pytest tests/e2e/test_an_app_from_invitation_to_sent.py -m e2e -q -rs | tee pytest-app.out
+          ! grep -qi skipped pytest-app.out
 
   core-without-plugins:
     # ADR 0181 round D: the core runs with the first-party plugins' extensions uninstalled. The environment
@@ -764,6 +773,15 @@ jobs:
             apps/android/app/build/outputs/apk/release/*.apk
             apps/android/phone/build/outputs/apk/store/release/*.apk
             apps/android/phone/build/outputs/apk/direct/release/*.apk
+          retention-days: 7
+      # The dry run of the release (S112-57): the same script, without a key, since a release runs on a tag only.
+      - name: the two files of the phone application, unsigned, with their digests and permissions
+        working-directory: .
+        run: tools/android/release.sh --version 0.0.1 --out dist/phone
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tranibor-phone
+          path: dist/phone/*
           retention-days: 7
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()

@@ -267,6 +267,30 @@ def test_example_writes_from_the_inputs_and_replaces_nothing_unasked(plugin: Pat
     assert load(plugin).me()["screens"][1]["waiting"] == 2
 
 
+def test_example_leaves_empty_what_the_app_writes_first() -> None:
+    from tranibor_cli.apps import example_of
+    from tranibor_core.dsl import parse_workflow
+
+    workflow, _ = parse_workflow(
+        """
+apiVersion: tranibor/v1
+kind: Workflow
+metadata:
+  name: note
+  version: 1
+  inputs: { type: object, properties: { name: { type: string }, message: { type: string } } }
+actors: { owner: { type: human, group: owner } }
+states: { drafted: { display: To send, kind: wait }, sent: { display: Sent, terminal: true } }
+transitions: [{ id: t-send, from: drafted, to: sent, by: owner }]
+"""
+    )
+    choice = {"transition": "t-send", "edit": [{"field": "message", "write": "Hello {fields.name}"}]}
+    waiting = {"source": {"workflow": "note", "states": ["drafted"]}, "choices": [choice]}
+    over = {"source": {"workflow": "note", "states": ["sent"]}}
+    items = example_of({"screens": [{"blocks": [waiting, over]}]}, {"note": workflow})["items"]
+    assert {i["state"]: "message" in i["fields"] for i in items} == {"drafted": False, "sent": True}
+
+
 def test_example_data_is_not_packed_and_the_validator_says_when_it_is(plugin: Path) -> None:
     assert not any(ref.startswith("examples/") for ref in load_directory(plugin).files)
     manifest = plugin / "plugin.yaml"

@@ -661,6 +661,40 @@ async def test_a_customer_does_not_see_the_addresses_of_the_partner_s_people(
     assert len(body["sessions"]) == 1 and body["sessions"][0]["current"] is True
 
 
+async def test_the_customer_reads_who_took_a_copy_of_their_data(client: AsyncClient, admin: str) -> None:
+    from tranibor_api.db.models import AppExport, Organization, User
+    from tranibor_api.db.session import session_scope
+
+    scene, elsewhere = await _scene("acme"), await _scene("other")
+    async with session_scope(orgs="*") as session:
+        asker = (await session.execute(select(User).where(User.email == ADMIN))).scalar_one()
+        asker.display_name = "Ada Admin"
+        org_id = await session.scalar(select(Organization.id).where(Organization.slug == "northwind"))
+        now = utcnow()
+        for place, status, by, days in (
+            (scene, "expired", asker.id, 30),
+            (scene, "ready", None, 1),
+            (scene, "failed", asker.id, 0),  # nothing was taken
+            (elsewhere, "ready", asker.id, 0),
+        ):
+            session.add(
+                AppExport(
+                    org_id=org_id,
+                    installation_id=place.installation_id,
+                    status=status,
+                    asked_by=by,
+                    asked_at=now - timedelta(days=days),
+                )
+            )
+
+    client.cookies.clear()
+    got = await client.get(scene.url("/account"), headers=scene.headers)
+
+    assert got.status_code == 200, got.text
+    assert [copy["name"] for copy in got.json()["copies"]] == ["", "Ada Admin"]
+    assert got.text.count("@") == 1, f"only their own address: {got.text}"
+
+
 # ───────────────────────────── nothing stays ─────────────────────────────
 
 

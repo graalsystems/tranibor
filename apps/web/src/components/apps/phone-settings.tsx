@@ -3,16 +3,35 @@
 
 /** What this phone does for the app (S112-54), shown by the phone application only. */
 import { useEffect, useState } from "react";
+import { publicAppApi } from "@/lib/apps/api";
 import { useAppMessages } from "@/lib/apps/i18n";
-import { phone, type PhoneHello } from "@/lib/apps/native";
+import { olderThan, phone, type PhoneHello } from "@/lib/apps/native";
+import { appPath } from "@/lib/apps/session";
 import type { PhoneSettingsProps } from "./registry";
 import { TOUCH_BUTTON } from "./shell/parts";
 
-export function PhoneSettings(_props: PhoneSettingsProps) {
-  return phone() ? <Settings /> : null;
+export function PhoneSettings(props: PhoneSettingsProps) {
+  return phone() ? <Settings {...props} /> : null;
 }
 
-function Settings() {
+/** The version this server offers, when it offers one: the application downloads nothing by itself. */
+function useOffered(org: string, app: string): string | null {
+  const [offered, setOffered] = useState<string | null>(null);
+  useEffect(() => {
+    let wanted = true;
+    publicAppApi.app(org, app).then(
+      (read) => wanted && setOffered(read.phone?.version ?? null),
+      () => {},
+    );
+    return () => {
+      wanted = false;
+    };
+  }, [org, app]);
+  return offered;
+}
+
+function Settings({ org, app }: PhoneSettingsProps) {
+  const offered = useOffered(org, app.slug);
   const { t } = useAppMessages();
   const [hello, setHello] = useState<PhoneHello | null>(null);
   const [busy, setBusy] = useState(false);
@@ -95,6 +114,14 @@ function Settings() {
           ) : (
             <p className="text-sm text-ink-muted">{t("appsPhone.readsNothing")}</p>
           )}
+        </>
+      )}
+      {hello && offered && olderThan(hello.version, offered) && (
+        <>
+          <p>{t("appsPhone.newer", { version: offered })}</p>
+          <a href={appPath(org, app.slug, "phone")} className={TOUCH_BUTTON("secondary")}>
+            {t("appsPhone.howToInstall")}
+          </a>
         </>
       )}
       {failed && (

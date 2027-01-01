@@ -7,7 +7,9 @@ customer has an agent to pin."""
 from __future__ import annotations
 
 import asyncio
+import io
 import shutil
+import zipfile
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -17,6 +19,8 @@ import pytest
 import yaml
 from httpx import ASGITransport, AsyncClient, Response
 from sqlalchemy import func, select
+from tranibor_adapters.fakes import FakeObjectStore
+from tranibor_core import utcnow
 
 from .agent_scopes_kit import add_member, as_user, make_project
 from .conftest import SUITE_ON_POSTGRES
@@ -35,21 +39,29 @@ SEND = {
 
 
 def _plugin(root: Path) -> None:
+    """The fixture, with an agent its `reminder` workflow names, a price list each customer has its own of
+    (S112-75) and a `gate_code` setting."""
     target = root / "field-desk" / "1.0.0"
     shutil.copytree(FIXTURES / "field-desk", target)
     app = target / "apps" / "field-desk.yaml"
     asked = yaml.safe_load(app.read_text(encoding="utf-8"))
-    asked["settings"]["properties"]["gate_code"] = {"type": "string", "writeOnly": True}
+    asked["settings"]["properties"]["gate_code"] = {"type": "string"}
     app.write_text(yaml.safe_dump(asked, sort_keys=False), encoding="utf-8")
     (target / "agents").mkdir()
     agent = yaml.safe_load((FIXTURES / "hello" / "agents" / "greeter.yaml").read_text(encoding="utf-8"))
     agent["catalogue"].update(role="drafter", summary="Drafts a reminder.")
-    agent["agent"].update(slug="drafter", display_name="Drafter", spec={"instructions": "Draft it."})
+    spec = {"instructions": "Draft it.", "knowledge": [{"slug": "{project}-price-list"}]}
+    agent["agent"].update(slug="drafter", display_name="Drafter", spec=spec)
     (target / "agents" / "drafter.yaml").write_text(yaml.safe_dump(agent), encoding="utf-8")
     manifest = target / "plugin.yaml"
     document = yaml.safe_load(manifest.read_text(encoding="utf-8"))
     document["contents"]["agents"] = ["agents/drafter.yaml"]
     manifest.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
+    stack = target / "templates" / "field-desk" / "manifest.yaml"
+    shipped = yaml.safe_load(stack.read_text(encoding="utf-8"))
+    shipped["defaults"]["knowledge"] = [{"slug": "price-list", "name": "Price list", "per_project": True}]
+    shipped["inputs"].append({"name": "gate_code", "type": "string"})
+    stack.write_text(yaml.safe_dump(shipped, sort_keys=False), encoding="utf-8")
     flow = target / "templates" / "field-desk" / "workflows" / "reminder.yaml"
     flow.write_text(
         flow.read_text(encoding="utf-8").replace(
@@ -104,8 +116,23 @@ async def desk(client: AsyncClient, admin: str, tmp_path: Path) -> Any:
     approved = await client.post(f"{ORG}/plugin-approvals/{asked.json()['approval_id']}/approve")
     assert approved.status_code == 200, approved.text
     await as_user(client, ADMIN)
+    await _marked_secret_as_an_earlier_version_could("gate_code")
     yield client
     use_plugin_supply(None)
+
+
+async def _marked_secret_as_an_earlier_version_could(name: str) -> None:
+    """A version installed before the validator refused secret settings (S112-75): its kept files say
+    `writeOnly`."""
+    from tranibor_api.db.models import OrgPlugin
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services.plugin_files import app_at
+
+    async with session_scope(orgs="*") as session:
+        row = (await session.execute(select(OrgPlugin).where(OrgPlugin.name == "field-desk"))).scalar_one()
+        files = await app_at(session, row.org_id, row.digest, "field-desk")
+        assert files is not None
+        files.document["settings"]["properties"][name]["writeOnly"] = True
 
 
 def _body(slug: str, **more: Any) -> dict[str, Any]:
@@ -829,3 +856,89 @@ async def test_the_app_s_role_counts_as_a_member_of_the_group(desk: AsyncClient)
         await session.flush()
         session.add(AppGrant(org_id=row.org_id, installation_id=row.id, user_id=holder.id, role="owner"))
     assert not await unknown()
+
+
+async def _bases() -> dict[str, tuple[str, list[str], str | None]]:
+    from tranibor_api.db.models import KnowledgeBase
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope(orgs="*") as session:
+        found = (await session.execute(select(KnowledgeBase))).scalars()
+        return {b.slug: (str(b.owner_project), list(b.projects), b.created_by) for b in found}
+
+
+async def _with_a_document(slug: str, words: str) -> None:
+    from tranibor_api.db.models import KnowledgeBase, KnowledgeDocument
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope(orgs="*") as session:
+        base = (await session.execute(select(KnowledgeBase).where(KnowledgeBase.slug == slug))).scalar_one()
+        session.add(
+            KnowledgeDocument(
+                org_id=base.org_id, knowledge_base_id=base.id, filename=f"{slug}.md", title=slug,
+                mime="text/markdown", size_bytes=len(words), digest=f"sha256:{slug}", markdown=words,
+                status="ready",
+            )
+        )  # fmt: skip
+
+
+async def _taken_away(client: AsyncClient, app: str) -> dict[str, str]:
+    """The files of the customer's export."""
+    from tranibor_api import object_store as module
+    from tranibor_api.config import get_settings
+    from tranibor_api.services.apps import exports
+
+    before = module._store
+    module._store = FakeObjectStore()
+    try:
+        asked = await client.post(f"{APPS}/{app}/exports")
+        assert asked.status_code == 202, asked.text
+        assert await exports.run(get_settings(), now=utcnow()) == 1
+        got = await client.get(f"{APPS}/{app}/exports/{asked.json()['id']}/file")
+        assert got.status_code == 200, got.text
+    finally:
+        module._store = before
+    with zipfile.ZipFile(io.BytesIO(got.content)) as archive:
+        return {name: archive.read(name).decode("utf-8", "replace") for name in archive.namelist()}
+
+
+async def test_each_customer_has_its_own_base_and_it_goes_with_the_customer(desk: AsyncClient) -> None:
+    """S112-75: a `per_project` base of the template is born with each customer, served to it alone, and
+    removed with it; the other customer's stays."""
+    await _made(desk, "acme")
+    await _made(desk, "borealis")
+    author = "own-template:plugin:field-desk/field-desk"
+    assert await _bases() == {
+        "acme-price-list": ("acme", ["acme"], author),
+        "borealis-price-list": ("borealis", ["borealis"], author),
+    }
+    await _with_a_document("acme-price-list", "Tap ; unit ; 41")
+    await _with_a_document("borealis-price-list", "Socket ; unit ; 97")
+    exported = await _taken_away(desk, "acme")
+    theirs = [text for name, text in exported.items() if name.startswith("knowledge/acme-price-list/")]
+    assert theirs == ["Tap ; unit ; 41"]
+    assert not [name for name in exported if "borealis" in name]
+
+    removed = await desk.delete(f"{APPS}/acme")
+
+    assert removed.status_code == 204, removed.text
+    assert list(await _bases()) == ["borealis-price-list"]
+
+    again = await _made(desk, "acme", project="acme")
+
+    assert again["project"]["slug"] == "acme"
+    assert sorted(await _bases()) == ["acme-price-list", "borealis-price-list"]
+
+
+async def test_a_step_is_given_what_the_template_declares_and_no_secret(desk: AsyncClient) -> None:
+    from tranibor_api.db.models import Project
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services.step_settings import settings_for_steps
+
+    made = await _made(
+        desk, "acme", settings={"trade_name": "Acme services", "gate_code": SECRET_WORDS, "vat_rate": 20}
+    )
+    async with session_scope(orgs="*") as session:
+        project = await session.get(Project, made["project"]["id"])
+        assert project is not None
+        assert await settings_for_steps(session, project) == {"trade_name": "Acme services", "vat_rate": 20}

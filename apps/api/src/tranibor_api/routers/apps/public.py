@@ -10,15 +10,28 @@ from __future__ import annotations
 import json
 from typing import Literal
 
-from fastapi import APIRouter, BackgroundTasks, Request, Response, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Request, Response, status
 from pydantic import BaseModel, ConfigDict, Field
 
 from ...deps import Config, PlatformDb
 from ...doors import set_app_cookie
 from ...errors import not_found
 from ...services.apps import manifest, sign_in
+from ...tenant_host import has_host_resolver, resolve_host
 
-router = APIRouter(tags=["apps"])
+
+async def _of_this_host(request: Request, org: str, session: PlatformDb) -> None:
+    """On a host an organisation owns (ADR 0175), only its own apps answer: its name is not lent to another's
+    sign-in. The host is client-controlled, which is harmless: another one opens nothing more."""
+    if not has_host_resolver():
+        return
+    host = request.headers.get("x-forwarded-host") or request.headers.get("host")
+    owner = await resolve_host(session, host)
+    if owner is not None and owner != org:
+        raise not_found("App", f"{org}/{request.path_params['app']}")
+
+
+router = APIRouter(tags=["apps"], dependencies=[Depends(_of_this_host)])
 
 _DAY = 86_400
 
@@ -49,12 +62,22 @@ class AppLook(BaseModel):
     logo: str | None = None
 
 
+class PublicAppPhone(BaseModel):
+    """The phone application this deployment offers (S112-57)."""
+
+    url: str
+    sha256: str
+    version: str
+
+
 class PublicApp(BaseModel):
     name: str
     customer: str
     partner: str
     look: AppLook
     language: Literal["en", "fr"]
+    #: Absent: this deployment offers none.
+    phone: PublicAppPhone | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class MyAppEntry(BaseModel):
@@ -78,7 +101,7 @@ async def _open_app(session: PlatformDb, org: str, app: str) -> manifest.OpenApp
 
 
 @router.get("/public/apps/{org}/{app}", response_model=PublicApp, operation_id="readPublicApp")
-async def read_public_app(org: str, app: str, session: PlatformDb) -> PublicApp:
+async def read_public_app(org: str, app: str, session: PlatformDb, settings: Config) -> PublicApp:
     found = await _open_app(session, org, app)
     return PublicApp(
         name=found.name,
@@ -86,6 +109,13 @@ async def read_public_app(org: str, app: str, session: PlatformDb) -> PublicApp:
         partner=found.organisation.name,
         look=AppLook(**found.look),
         language="fr" if found.installation.language == "fr" else "en",
+        phone=PublicAppPhone(
+            url=settings.phone_apk_url,
+            sha256=settings.phone_apk_sha256,
+            version=settings.phone_apk_version,
+        )
+        if settings.phone_apk_url
+        else None,
     )
 
 

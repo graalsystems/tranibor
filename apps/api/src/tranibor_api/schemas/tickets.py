@@ -878,6 +878,8 @@ class RunTicket(Dto):
     body: str = ""
     #: The ticket's fields (ADR 0031): the arrival date, the position, what the agent must know.
     fields: dict[str, Any] = Field(default_factory=dict)
+    #: What is set for the project, for a script step only; absent otherwise (S112-75).
+    settings: dict[str, Any] | None = Field(default=None, exclude_if=lambda value: not value)
     url: str | None = None
     spec_markdown: str | None = None
     plan_markdown: str | None = None

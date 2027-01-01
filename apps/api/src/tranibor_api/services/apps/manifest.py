@@ -21,7 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...db.models import AppInstallation, Organization
 from ...db.session import ALL_ORGS, get_sessionmaker, limit_to_organisations
-from ...extensions import theme_provider
+from ...extensions import app_theme_provider
 from ...logging import get_logger
 from ...theme import effective_tokens, resolve_theme
 from .. import confidential
@@ -52,12 +52,13 @@ async def organisation_theme(org: str) -> dict[str, Any] | None:
 
     Read as `GET /theme` reads it: the provider gets the platform's scope, in a session of its own that the
     wall of an app's request does not reach."""
-    if theme_provider() is None:
+    provider = app_theme_provider()
+    if provider is None:
         return None
     try:
         async with get_sessionmaker()() as session:
             await limit_to_organisations(session, ALL_ORGS)
-            theme, source = await resolve_theme(session, org)
+            theme, source = await resolve_theme(session, org, provider)
             await session.commit()
     except Exception:
         log.exception("app.theme_failed", org=org)

@@ -9,6 +9,8 @@ class ApiException(
     val title: String,
     val detail: String,
     val codes: Set<String> = emptySet(),
+    /** Seconds of `Retry-After`, when the server said when to come back. */
+    val retryAfter: Long? = null,
 ) : Exception(if (detail.isNotBlank()) detail else title) {
     val needsFreshSignIn: Boolean get() = status == 401 && "step_up_required" in codes
     val needsOwnSession: Boolean get() = "decision_requires_session" in codes

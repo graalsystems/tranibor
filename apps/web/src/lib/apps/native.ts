@@ -79,6 +79,16 @@ async function base64(bytes: Blob): Promise<string> {
   return read.slice(read.indexOf(",") + 1);
 }
 
+/** Whether `mine` is behind `offered`, both `MAJOR.MINOR.PATCH`; false when either is not one. */
+export function olderThan(mine: string, offered: string): boolean {
+  const numbers = (version: string) => /^(\d+)\.(\d+)\.(\d+)/.exec(version)?.slice(1).map(Number);
+  const a = numbers(mine);
+  const b = numbers(offered);
+  if (!a || !b) return false;
+  const first = a.findIndex((n, i) => n !== b[i]);
+  return first >= 0 && a[first]! < b[first]!;
+}
+
 export function phone(): Phone | null {
   const bridge = (globalThis as { traniborPhone?: Injected }).traniborPhone;
   if (!bridge) return null;

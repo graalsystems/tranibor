@@ -3,7 +3,7 @@
 
 /**
  * The account screen (S112-30): address, role, where one is signed in, notifications, who can see one's
- * data (the partner's people, and the others of the app, since when), how to get a copy of it, the phone
+ * data (the partner's people, and the others of the app, since when), who took a copy of it, how to get a copy of it, the phone
  * application's entry, and sign out.
  */
 import { useCallback, useEffect, useState } from "react";
@@ -182,6 +182,18 @@ function Mine({ me }: { me: MyApp }) {
                         .filter(Boolean)
                         .join(", ")}
                     </Words>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          {account.copies.length > 0 && (
+            <>
+              <h3 className="text-ink">{t("appsShell.copies")}</h3>
+              <ul className="list-disc pl-5">
+                {account.copies.map((copy, index) => (
+                  <li key={index}>
+                    <Words>{`${copy.name || t("appsShell.noName")}, ${day(copy.at)}`}</Words>
                   </li>
                 ))}
               </ul>

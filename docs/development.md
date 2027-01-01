@@ -1147,9 +1147,14 @@ def register_extension() -> None:
 - **Address**: `declare_org_host_resolver` and `declare_host_resolver` (ADR 0175). The links of invitations,
   and their QR code, use the verified host (`services/apps/addresses.app_url`). The manifest and the push
   notifications carry paths, which are of the host the app was opened on. The session's cookie names no domain.
+  On a verified host, the routes an app answers before anyone is signed in are those of its organisation's apps:
+  another organisation's app is a 404 there. A host nobody proved is the instance's, as for the console.
 - **Look**: the installation's colour and logo, else those of the organisation's theme
-  (`declare_theme_provider`: `tokens.light.primary`, `logo`), else the platform's. A theme that fails is the
-  platform's.
+  (`declare_theme_provider`: `tokens.light.primary`, `logo`), else the platform's. An edition that keeps the look
+  of the apps apart from the console's declares `declare_app_theme_provider`, on the same terms: it is asked in
+  place of the other, and its `None` is the platform's look. A theme that fails is the platform's.
+- **Mails**: the subject of an invitation and of a sign-in code names the app, without `[Tranibor]`
+  (`Message.subject`). The sender is the `from` of the organisation's mail connector.
 - **Attribution**: the account screen says `Runs on Tranibor`. An edition that declares the feature
   `app_attribution` puts there its theme's `footer.text`, or nothing.
 - **Customers**: the month of ADR 0383 carries `installed_apps`, the installations not suspended on at least

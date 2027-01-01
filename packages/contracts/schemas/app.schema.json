@@ -232,12 +232,12 @@
         "edit": {
           "type": "array",
           "maxItems": 12,
-          "description": "the task's form fields the person may change before they press; `from` fills one the work item does not hold yet",
+          "description": "the task's form fields the person may change before they press; `from` or `write` fills one the work item does not hold yet",
           "items": {
             "type": "object",
             "required": ["field"],
             "additionalProperties": false,
-            "properties": { "field": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,62}$", "description": "a field of the task's form" }, "from": { "$ref": "#/$defs/ref", "description": "where its value comes from when the work item holds none" } }
+            "properties": { "field": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,62}$", "description": "a field of the task's form" }, "from": { "$ref": "#/$defs/ref", "description": "where its value comes from when the work item holds none" }, "write": { "type": "string", "minLength": 1, "maxLength": 2000, "description": "the words it starts from when the work item holds none, with values in braces: `Hello {fields.name}`; translated by `texts`; not with `from`" } }
           }
         },
         "confirm": { "$ref": "#/$defs/label", "description": "asked before it is taken; always asked when a custom page draws the screen" },

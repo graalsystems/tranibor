@@ -42,11 +42,13 @@ export const appsRollouts: Record<keyof typeof english, string> = {
   "appsRollouts.check.unchanged": "Y est déjà", // lang: fr-ok
   "appsRollouts.check.failed": "Ne peut pas être mis à jour", // lang: fr-ok
   "appsRollouts.check.skipped": "Serait écarté", // lang: fr-ok
-  "appsRollouts.why.workflow_edited": "Quelqu'un a modifié un workflow dans le projet de ce client, et une mise à jour ne l'écrase jamais. Reportez la modification dans le plugin, ou retirez-la, puis relancez la mise à jour.", // lang: fr-ok
+  "appsRollouts.why.workflow_edited": "Quelqu'un a modifié un workflow, une planification ou un déclencheur dans le projet de ce client, et une mise à jour ne l'écrase jamais. Reportez la modification dans le plugin, ou retirez-la, puis relancez la mise à jour.", // lang: fr-ok
   "appsRollouts.why.setting_invalid": "Un réglage de ce client ne convient pas à la nouvelle version. Corrigez-le, puis relancez la mise à jour.", // lang: fr-ok
   "appsRollouts.why.version_changed": "La version de ce client a changé entre-temps. Vérifiez ce qui changerait, puis relancez la mise à jour.", // lang: fr-ok
   "appsRollouts.why.error": "La plateforme n'a pas pu mettre ce client à jour.", // lang: fr-ok
   "appsRollouts.openWorkflow": "Ouvrir le workflow « {name} »", // lang: fr-ok
+  "appsRollouts.openSchedule": "Ouvrir les réglages de la planification « {name} »", // lang: fr-ok
+  "appsRollouts.openTrigger": "Ouvrir le déclencheur « {name} »", // lang: fr-ok
   "appsRollouts.fix": "Corriger sur la page du client", // lang: fr-ok
   "appsRollouts.missing": "Avec cette version :", // lang: fr-ok
   "appsRollouts.changesOne": "1 changement", // lang: fr-ok

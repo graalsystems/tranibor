@@ -48,7 +48,8 @@ def test_the_job_lints_tests_and_builds_the_release_with_the_pinned_toolchain() 
     steps = _workflow()["jobs"]["android"]["steps"]
     runs = [s["run"] for s in steps if "run" in s]
     assert runs[0] == "./gradlew --no-daemon lint test assembleRelease"
-    assert len(runs) == 2  # the build, then the permissions of the `store` APK
+    # the build, the permissions of the `store` APK, then the dry run of the release (test_phone_release.py)
+    assert len(runs) == 3
     (java,) = [s for s in steps if s.get("uses", "").startswith("actions/setup-java@")]
     assert java["with"]["java-version"] == 17
     assert any(s.get("uses", "").startswith("gradle/actions/setup-gradle@") for s in steps)

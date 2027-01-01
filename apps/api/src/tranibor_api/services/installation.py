@@ -62,6 +62,21 @@ async def install_what_template_delivers(
     return installed
 
 
+async def bring_template_knowledge(session: AsyncSession, project: Project) -> dict[str, list[str]]:
+    """Gives a project that exists the knowledge bases its template ships now (`defaults.knowledge`, S51-06),
+    by the same idempotent path as a birth (ADR 0008); what was done, empty when it ships none."""
+    from .template_knowledge import install_template_knowledge
+    from .templates import delivery, template_manifest
+
+    template = str(project.template_ref)
+    delivered = delivery(*await template_manifest(session, template, project.org_id))
+    if not delivered.knowledge:
+        return {}
+    return await install_template_knowledge(
+        session, project, delivered.knowledge, delivered.inputs, f"template:{template}"
+    )
+
+
 def _install_message(author: str) -> str:
     """The message of the version 1 the platform writes when it installs an agent (S40-12)."""
     source, _, name = author.partition(":")

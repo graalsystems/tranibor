@@ -230,6 +230,36 @@ async def test_a_choice_follows_who_the_request_is_addressed_to_now(client: Asyn
     assert await offered() == []
 
 
+async def test_a_message_starts_from_the_words_of_the_app_in_the_customer_s_language(
+    client: AsyncClient,
+) -> None:
+    block = _manifest()["screens"][1]["blocks"][0]
+    (edit,) = [e for e in block["choices"][0]["edit"] if e["field"] == "message"]
+    edit.pop("from", None)
+    edit["write"] = "Hello {fields.client}, it was due on {fields.due_on}."
+    translated = {"fr": {edit["write"]: "[fr] {fields.client}, {fields.due_on}."}}
+
+    async def starts_from(scene: Any) -> Any:
+        (card,) = (await _block(client, scene, "to-send"))["cards"]
+        return card["choices"][0]["values"]["message"]
+
+    english = await _scene(document=_with_blocks(block, texts=translated))
+    await _reminder(english)
+    assert await starts_from(english) == "Hello Camille, it was due on 12 December 2026."
+
+    french = await _scene("other", document=_with_blocks(block, texts=translated))
+    from tranibor_api.db.models import AppInstallation
+
+    await _set(AppInstallation, french.installation_id, language="fr")
+    await _reminder(french)
+    assert await starts_from(french) == "[fr] Camille, 12/12/2026."
+
+    # What the work item already holds is never written over.
+    await _reminder(english, {"client": "Ada", "amount": 1, "due_on": "2026-12-13", "message": "Mine"})
+    cards = (await _block(client, english, "to-send"))["cards"]
+    assert "Mine" in [card["choices"][0]["values"]["message"] for card in cards]
+
+
 async def test_status_says_who_has_it(client: AsyncClient) -> None:
     scene = await _scene(document=_with_blocks(_list(workflow="reminder")))
     from tranibor_api.db.models import Action

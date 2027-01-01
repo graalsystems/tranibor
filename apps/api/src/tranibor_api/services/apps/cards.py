@@ -321,6 +321,7 @@ async def _draw(found: Reading, block: Mapping[str, Any], items: Sequence[WorkIt
                 facts,
                 mine.values,
                 words=found.words,
+                language=found.ctx.installation.language,
                 request_payload=asked.request.payload or {},
                 takeable=asked.takeable,
             )

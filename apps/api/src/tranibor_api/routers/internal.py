@@ -145,6 +145,7 @@ from ..services.receipts import PRODUCED, PROMPT_DOCUMENTS, READ, record, record
 from ..services.run_cancel import without_a_result
 from ..services.run_phases import note_ready
 from ..services.scope_grants import SCOPE_CHANGE_KIND, merge_scope_change, open_scope_change, widen_run
+from ..services.step_settings import settings_for_steps
 from ..services.tickets import outputs_to_store
 from ..services.tool_call_cap import take_tool_call_slot
 from ..services.web_caller import WebCaller
@@ -1089,6 +1090,8 @@ async def get_ticket(id: str, session: Db, claims: OpenRunAuth) -> RunTicket:
         title=title_for_a_model(item),
         body=_body_given(run, item),
         fields=dict(item.fields or {}),
+        # A script step reads what is set for its project (S112-75); an agent has it in its prompt.
+        settings=await settings_for_steps(session, project) if (run.stage_input or {}).get("job") else None,
         url=item.url,
         spec_markdown=served.get("spec_markdown"),
         plan_markdown=served.get("plan_markdown"),

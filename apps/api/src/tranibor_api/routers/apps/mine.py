@@ -46,6 +46,11 @@ class AppAccountPerson(BaseModel):
     until: datetime | None = None
 
 
+class AppAccountCopy(BaseModel):
+    name: str
+    at: datetime
+
+
 class MyAppAccount(BaseModel):
     email: str
     display_name: str | None = None
@@ -53,6 +58,8 @@ class MyAppAccount(BaseModel):
     sessions: list[AppAccountSession]
     partner: AppAccountPartner
     others: list[AppAccountPerson]
+    #: Who asked for an export of this customer's data, the last ones first.
+    copies: list[AppAccountCopy]
     attribution: str | None = None
 
 

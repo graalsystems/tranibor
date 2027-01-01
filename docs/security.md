@@ -696,6 +696,37 @@ of nesting, an aggregate only in a measure, no constant in a measure) hold; who 
 of every read (ADR 0295 §8) and the address is the person's, the session's and the revision's; and the decimal
 formatting writes the value `resolve_report` computed, rounded half up, never a float's.
 
+## Apps: one customer against another ([ADR 0392](adr/0392-a-person-of-an-app-holds-no-membership-but-a-grant-and-a-session-that-opens-the-app-s-routes-only.md), [ADR 0393](adr/0393-a-partner-s-customer-is-a-project-of-its-own-and-its-app-pins-a-version.md))
+
+A person of an [app](apps.md) is not a member of anything. Two walls keep them in their own customer, and both
+must pass.
+
+- **The routes.** Their session opens a closed list of operations; every other route answers 403, and a new
+  route is closed until it is added to the list. Their principal carries no role: each route reads the person's
+  grant for one installation and acts in that customer's project only.
+- **The database.** For an app session the transaction states the project, and restrictive PostgreSQL policies
+  refuse the rows of any other. Every table of the schema has a written verdict, and a test refuses one that has
+  none. A query with a mistake in it then answers nothing instead of another customer's work. Three reads lift
+  the wall by name: who administers the organisation, which models it allows, and the month's spend against its
+  cap. This wall is PostgreSQL's, under the application's role: **SQLite has none**, and there the routes' own
+  checks are the only one.
+
+A customer is a project, not an organisation: the organisation's administrators reach all their customers, and
+whoever runs the server reads everything ([what to tell a customer](app-customer.md#data-protection-to-give-to-your-customer)).
+
+The campaign that tries to cross these walls, what it found and what it did not try (a browser, a real model,
+mail or identity provider, timing, races, floods) is in
+[security testing](security-testing.md#one-customer-of-an-app-against-another-s112-71).
+
+**A page of a partner's own** runs in a frame with an opaque origin and no network access by the page's
+policy: only the scripts whose digests the platform listed run, it gets the blocks of its own screen, and a
+gesture it asks for is confirmed by the person on a sheet it cannot press. One thing is not prevented, in plain
+words: **a script that runs in a browser can still pass on what it is shown**, for instance through a WebRTC
+connection or a name lookup. The script is the partner's, who already reads the same data; what remains is a
+partner whose publishing chain is taken over. It is answered by the plugin's signature, by a second
+administrator who must approve a plugin whose app has a page, and by turning pages off for an organisation
+(**Settings for apps**).
+
 ## Agents written in code
 
 A code agent ([ADR 0063](adr/0063-agents-written-in-code.md)) runs in the run's pod, in the sandbox,

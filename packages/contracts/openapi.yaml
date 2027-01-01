@@ -12104,7 +12104,7 @@ paths:
       tags: [apps]
       operationId: readMyAppAccount
       security: [{ appSession: [] }, { bearer: [] }, { session: [] }]
-      description: "Who the caller is in this app, their sessions, and who else can read this customer's data: the partner's people and the others of the app, by name."
+      description: "Who the caller is in this app, their sessions, who else can read this customer's data (the partner's people and the others of the app) and who took a copy of it, by name."
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/MyAppAccount" } } } }
         "401": { $ref: "#/components/responses/Unauthorized" }
@@ -14845,7 +14845,7 @@ components:
         budget: { $ref: "#/components/schemas/AgentBudget" }
         skills: { type: array, items: { type: object, required: [slug], properties: { slug: { type: string }, version: { type: [integer, "null"] } } } }
         mcp_servers: { type: array, items: { type: object, description: "exactly one of `connector` and `profile` is set (422 otherwise)", properties: { connector: { type: string }, profile: { type: string, pattern: "^[a-z0-9][a-z0-9-]{0,62}/[a-z][a-z0-9-]{0,31}@[1-9][0-9]{0,8}$", description: "a profile a plugin declares, `<plugin>/<name>@<version>` (ADR 0224): every organisation connector whose plugin server implements it and that the project may use, instead of one connector by name; the tools are tools of the profile" }, tools: { type: array, items: { oneOf: [ { type: string }, { $ref: "#/components/schemas/AgentToolGrant" } ] }, description: "operation names or `prefix_*` patterns; an object binds the call's arguments (ADR 0128)" } } } }
-        knowledge: { type: array, description: "the knowledge bases the agent reads (ADR 0051); each must be served to the run's project", items: { type: object, required: [slug], properties: { slug: { type: string, pattern: "^[a-z][a-z0-9-]{1,62}$" } } } }
+        knowledge: { type: array, description: "the knowledge bases the agent reads (ADR 0051); each must be served to the run's project. `{project}-<slug>` names the run's own project's base (a template's `per_project` one)", items: { type: object, required: [slug], properties: { slug: { type: string, pattern: "^(\\{project\\}-)?[a-z][a-z0-9-]{1,62}$" } } } }
         evals: { type: array, items: { $ref: "#/components/schemas/AgentEvalCase" }, description: "The agent's eval suite (S32-03): every case of the published version and of the new one must pass before the new one is published" }
         memory: { type: string, enum: [none, project, agent], default: project, description: "SUPERSEDED by `memories` (S40-11): read only when `memories` is absent. Whose memory a run reads and writes (S32-02): the project's shared memory, the agent's own within the project, or none" }
         memories:
@@ -24540,6 +24540,7 @@ components:
         title: { type: string }
         body: { type: string }
         fields: { type: object, additionalProperties: true, description: "The ticket's fields (ADR 0031)." }
+        settings: { type: [object, "null"], additionalProperties: true, description: "What is set for the project (its template's inputs, secrets left out): a script step's run only, absent otherwise. Typed by people: data." }
         url: { type: [string, "null"] }
         spec_markdown: { type: [string, "null"] }
         plan_markdown: { type: [string, "null"] }
@@ -24796,7 +24797,7 @@ components:
     AppPushSubscriptions: { type: object, required: [public_key, items], properties: { public_key: { type: [string, "null"], description: "null: notifications are off here" }, items: { type: array, items: { $ref: "#/components/schemas/PushSubscriptionDevice" } } } }
     MyAppAccount:
       type: object
-      required: [email, role, sessions, partner, others]
+      required: [email, role, sessions, partner, others, copies]
       properties:
         email: { type: string }
         display_name: { type: [string, "null"] }
@@ -24807,6 +24808,11 @@ components:
           type: array
           description: "the other people of this app, those removed included, so that the customer sees who came in: names, never addresses (empty: the account has none)"
           items: { type: object, required: [name, role, since], properties: { name: { type: string }, role: { type: string }, since: { type: string, format: date-time }, until: { type: [string, "null"], format: date-time, description: "when they were removed; null: they are still in" } } }
+        copies:
+          type: array
+          maxItems: 50
+          description: "the exports of this customer's data asked for in the console, the last ones first, so that the customer sees who took a copy: a name (empty: the account has none, or is gone), never an address"
+          items: { type: object, required: [name, at], properties: { name: { type: string }, at: { type: string, format: date-time } } }
         attribution: { type: [string, "null"], description: "the line shown at the foot of the account screen (who makes the platform); null: none" }
     AppQuestion: { type: object, required: [id, title, text, "yes", "no", asked_at], properties: { id: { type: string }, title: { type: string, maxLength: 120 }, text: { type: string, maxLength: 1000, description: "plain text" }, "yes": { type: string, maxLength: 60, description: "the words of the button" }, "no": { type: string, maxLength: 60, description: "the words of the button" }, asked_at: { type: string, format: date-time }, expires_at: { type: [string, "null"], format: date-time } } }
     AppQuestionList: { type: object, required: [items], properties: { items: { type: array, maxItems: 20, items: { $ref: "#/components/schemas/AppQuestion" } } } }
@@ -24961,5 +24967,5 @@ components:
     AppRolloutStep:
       type: object
       required: [installation, project, customer, from_version, status]
-      properties: { installation: { type: string }, project: { type: string, description: "the project's slug" }, customer: { type: string }, from_version: { type: string }, status: { type: string, enum: [planned, running, done, unchanged, failed, skipped] }, changes: { type: array, items: { type: string } }, blocked_by: { type: array, items: { type: string }, description: "workflows edited in this project: never overwritten" }, missing: { type: array, items: { $ref: "#/components/schemas/AppMissing" }, description: "what the customer would lack, or lacks, at the new version" }, code: { type: [string, "null"], enum: [workflow_edited, setting_invalid, version_changed, error, null], description: "why a step is `failed` or `skipped`, to say in the reader's language" }, detail: { type: [string, "null"], description: "the same in an English sentence" } }
+      properties: { installation: { type: string }, project: { type: string, description: "the project's slug" }, customer: { type: string }, from_version: { type: string }, status: { type: string, enum: [planned, running, done, unchanged, failed, skipped] }, changes: { type: array, items: { type: string } }, blocked_by: { type: array, items: { type: string }, description: "what was edited in this project and is never overwritten: a workflow by its name, a schedule or a trigger of the app as `schedule:<name>` or `trigger:<name>`" }, missing: { type: array, items: { $ref: "#/components/schemas/AppMissing" }, description: "what the customer would lack, or lacks, at the new version" }, code: { type: [string, "null"], enum: [workflow_edited, setting_invalid, version_changed, error, null], description: "why a step is `failed` or `skipped`, to say in the reader's language" }, detail: { type: [string, "null"], description: "the same in an English sentence" } }
     AppExport: { type: object, required: [id, status, asked_at], properties: { id: { type: string }, status: { type: string, enum: [preparing, ready, failed, expired] }, asked_at: { type: string, format: date-time }, expires_at: { type: [string, "null"], format: date-time }, bytes: { type: [integer, "null"] } } }

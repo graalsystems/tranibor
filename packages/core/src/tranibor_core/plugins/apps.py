@@ -17,7 +17,7 @@ import base64
 import hashlib
 import math
 import re
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from fnmatch import fnmatchcase
 from html.parser import HTMLParser
@@ -81,6 +81,8 @@ _REFERENCE = re.compile(
     r"|item\.(key|title|state|created_at|updated_at|closed_at))"
 )
 _BRACES = re.compile(r"\{([^{}]*)\}")
+#: A value named where words are shown as they are written: the braces are missing, or are not read there.
+_IN_WORDS = re.compile(r"\{\{|\{(fields|outputs|item|settings)\.")
 
 
 class AppFileError(TraniborError):
@@ -107,6 +109,27 @@ class Icon:
 
 
 # -- reading ------------------------------------------------------------------------------------------
+
+
+def secret_places(schema: Any, at: str = "") -> list[str]:
+    """Where a schema of settings asks for a secret (`format: password`, `writeOnly` or `x-secret`), as paths
+    of the schema, at any depth."""
+    if isinstance(schema, list):
+        return [p for n, part in enumerate(schema) for p in secret_places(part, f"{at}/{n}".lstrip("/"))]
+    if not isinstance(schema, dict):
+        return []
+    if (
+        schema.get("format") == "password"
+        or schema.get("writeOnly") is True
+        or schema.get("x-secret") is True
+    ):
+        return [at]
+    return [p for key, part in schema.items() for p in secret_places(part, f"{at}/{key}".lstrip("/"))]
+
+
+def secret_properties(schema: Mapping[str, Any]) -> set[str]:
+    """The settings, by name, that hold a secret somewhere."""
+    return {str(name) for name, part in (schema.get("properties") or {}).items() if secret_places(part)}
 
 
 def _bytes_of(root: Path, ref: str, limit: int) -> bytes:
@@ -383,7 +406,7 @@ def template_workflows(plugin: Plugin, root: Path, template: str) -> dict[str, W
         problems: list[str] = []
         for ref in refs:
             try:
-                workflow = _workflow(root, folder, str(ref))
+                workflow = workflow_of(root, folder, str(ref))
             except AppFileError as exc:
                 problems.extend(exc.problems)
                 continue
@@ -394,7 +417,8 @@ def template_workflows(plugin: Plugin, root: Path, template: str) -> dict[str, W
     return None
 
 
-def _workflow(root: Path, folder: str, ref: str) -> Workflow:
+def workflow_of(root: Path, folder: str, ref: str) -> Workflow:
+    """The workflow `ref` of the template in `folder`, as a project made from it gets it; `AppFileError`."""
     where = f"{folder}/{ref.removeprefix('./')}"
     try:
         if ref.startswith("template:"):
@@ -644,8 +668,26 @@ class _Check:
         if block["type"] == "decisions":
             self.choices(where, screen, block, wf)
 
+    def braces(self, where: str, text: str) -> None:
+        if _REFERENCE.fullmatch(text.strip()):
+            self.error(where, f"`{text}` would be shown as these very words: write `{{{text.strip()}}}`")
+
+    def defaults(self, where: str, properties: Mapping[str, Any], names: Iterable[str]) -> None:
+        """A `default` is given to the person, then sent, as it is written."""
+        for name in names:
+            declared = properties.get(name)
+            default = declared.get("default") if isinstance(declared, dict) else None
+            if isinstance(default, str) and _IN_WORDS.search(default):
+                self.error(
+                    where,
+                    f"the `default` of `{name}` is not filled: its braces would be shown and sent as they "
+                    "are. In a choice, write the text with `edit: [{ field: "
+                    f'{name}, write: "Hello {{fields.x}}" }}]`',
+                )
+
     def card(self, where: str, wf: Workflow, card: dict[str, Any]) -> None:
         for key in ("title", "subtitle"):
+            self.braces(f"{where}/{key}", card.get(key, ""))
             for reference in _BRACES.findall(card.get(key, "")):
                 self.value(f"{where}/{key}", wf, reference)
         for key in ("amount", "date", "text", "phone", "email"):
@@ -675,8 +717,24 @@ class _Check:
             seen.add(choice["id"])
             edited = [e["field"] for e in choice.get("edit", [])]
             for entry in choice.get("edit", []):
+                spot = f"{at}/edit/{entry['field']}"
                 if "from" in entry:
-                    self.value(f"{at}/edit/{entry['field']}", wf, entry["from"])
+                    self.value(spot, wf, entry["from"])
+                if "write" not in entry:
+                    continue
+                if "from" in entry:
+                    self.error(spot, "`from` and `write` both fill it: keep one")
+                if "{{" in entry["write"]:
+                    self.error(spot, "one brace on each side in `write`: `{fields.x}`")
+                    continue
+                for reference in _BRACES.findall(entry["write"]):
+                    self.value(spot, wf, reference)
+                if block.get("all_at_once") and choice is block["choices"][0]:
+                    self.error(
+                        spot,
+                        "`all_at_once` takes this choice without opening each form: nobody would have read "
+                        "what `write` says. Take one of the two out",
+                    )
             name = choice["transition"]
             transition = by_id.get(name)
             if transition is None:
@@ -709,6 +767,7 @@ class _Check:
         task = transition.task
         form = task.form if task is not None else {}
         properties = form.get("properties") or {}
+        self.defaults(where, properties, properties)
         for name in edited:
             if name not in properties:
                 self.error(
@@ -781,6 +840,8 @@ class _Check:
                     "can never be sent",
                 )
         entered = {*fields, *([start["dictate"]] if "dictate" in start else [])}
+        self.defaults(f"{where}/fields", (wf.metadata.inputs or {}).get("properties") or {}, sorted(entered))
+        self.braces(f"{where}/title", start.get("title", ""))
         for reference in _BRACES.findall(start.get("title", "")):
             if not (reference.startswith("fields.") and reference[7:] in entered):
                 self.error(
@@ -873,11 +934,34 @@ class _Check:
                     elif pair in operations:
                         called.add(pair)
                         self.leaves(wf, transition, f"{pair[0]}/{pair[1]}", effect.with_)
+                    elif self.let_go_here(wf, transition):
+                        self.warn(
+                            "needs/connectors",
+                            f"{where} calls `{pair[1]}` of `{pair[0]}` after a person's decision in the app, "
+                            f"but `needs.connectors` does not name it: nobody is told to let it run, so the "
+                            f"message waits for your approval. Add `{pair[1]}` to the `operations` of "
+                            f"`{pair[0]}`",
+                        )
         for pair, need in operations.items():
             where = f"needs/connectors/{pair[0]}/operations"
             if pair not in called:
                 self.warn(where, f"no workflow of the template calls `{pair[1]}`")
             self.agents(where, need, pair[1])
+
+    def let_go_here(self, wf: Workflow, transition: Transition) -> bool:
+        """A choice of the app leads straight to this transition, whose action asks for no approval of its
+        own."""
+        if transition.action is None or transition.action.approval is not None:
+            return False
+        choices = {
+            choice["transition"]
+            for screen in self.doc["screens"]
+            for block in screen["blocks"]
+            if block["type"] == "decisions"
+            and (block.get("source") or {}).get("workflow") == wf.metadata.name
+            for choice in block.get("choices", [])
+        }
+        return any(t.to == transition.from_ and t.id in choices for t in wf.transitions)
 
     def agents(self, where: str, need: dict[str, Any], operation: str) -> None:
         """An operation an agent holds would be its to call: it is `after_person`, so it would wait."""
@@ -1036,6 +1120,12 @@ def check(doc: Any, ref: str, plugin: Plugin, root: Path, problems: list[str]) -
             problems.append(f"{ref}:settings: not a valid JSON Schema ({str(exc).splitlines()[0][:200]})")
         if settings.get("type") != "object":
             problems.append(f"{ref}:settings: describes an object (`type: object`)")
+        problems.extend(
+            f"{ref}:settings/{where}: a setting is stored in clear and given to the steps, so it holds no "
+            "secret: ask for it as a connector's secret (a `needs.connectors` entry, whose connector the "
+            "partner sets up with its secret, sealed)"
+            for where in secret_places(settings)
+        )
     try:
         workflows = template_workflows(plugin, root, doc["template"])
     except AppFileError as exc:
@@ -1070,4 +1160,5 @@ __all__ = [
     "read_icon",
     "read_page",
     "template_workflows",
+    "workflow_of",
 ]

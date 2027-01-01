@@ -91,7 +91,15 @@ from .guardrails import GuardRails
 from .hosted import REPORT_HOSTED_IMAGE, REPORT_HOSTED_PROVENANCE, REPORT_RESPONSE, result_of, run_hosted
 from .hosted_workspace import HostedWorkspaceError, export_tree, import_tree
 from .inputs import InputInvalidError, inputs_markdown, mount_inputs
-from .job import REPORT_COMMAND, REPORT_IMAGE, command_digest, job_result, run_job, write_fields
+from .job import (
+    REPORT_COMMAND,
+    REPORT_IMAGE,
+    command_digest,
+    job_result,
+    run_job,
+    write_fields,
+    write_settings,
+)
 from .knowledge import KnowledgeInvalidError, lay_out
 from .launcher import SHARED_UMASK, Launcher, share_with_group
 from .local_tools import start_if_absent
@@ -1073,6 +1081,8 @@ class Runner:
             return RunOutcome(Exit.INPUT_NOT_FOUND, detail=f"work item fields: {exc}")
         try:
             write_fields(workspace.path, dict(ticket.get("fields") or {}))
+            if ticket.get("settings"):
+                write_settings(workspace.path, dict(ticket["settings"]))
         except safe_files.LinkRefusedError as exc:
             return await self._refuse_tree_write(journal, "fields", exc)
         command = list(stage_input.job.command)

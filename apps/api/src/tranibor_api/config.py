@@ -641,6 +641,12 @@ class Settings(BaseSettings):
     #: setup procedures that ship with the platform (ADR 0067). Empty: none.
     procedures_extra: str = ""
     public_url: str = "http://localhost:3000"
+    #: Where the phone application of the apps is (S112-57, docs/app-phone.md): the https address of the
+    #: `direct` APK, its SHA-256 as `sha256sum` writes it, and its version. All three or none; none: the app's
+    #: page says that this server offers no application.
+    phone_apk_url: str = ""
+    phone_apk_sha256: str = ""
+    phone_apk_version: str = ""
     api_url: str = "http://localhost:8000"
     #: The origin pages written by a model are served from (`TRANIBOR_CONTENT_ORIGIN`, ADR 0301 point 3):
     #: `https://content.example.com`, a host routed to this API that nothing else of the platform is reached
@@ -1095,6 +1101,29 @@ class Settings(BaseSettings):
                     raise ValueError(
                         f"{name}: `{entry}` is not a hostname (no scheme, port or path; `*.` may lead)"
                     )
+        return self
+
+    @model_validator(mode="after")
+    def _the_phone_application_is_offered_whole(self) -> Settings:
+        """A file without its digest cannot be checked, a version that is no number is never older than
+        another, and the page links to the address: each is refused here rather than shown."""
+        offer = {
+            "TRANIBOR_PHONE_APK_URL": self.phone_apk_url,
+            "TRANIBOR_PHONE_APK_SHA256": self.phone_apk_sha256,
+            "TRANIBOR_PHONE_APK_VERSION": self.phone_apk_version,
+        }
+        if not any(offer.values()):
+            return self
+        if not all(offer.values()):
+            missing = ", ".join(name for name, value in offer.items() if not value)
+            raise ValueError(f"{missing}: unset; the three TRANIBOR_PHONE_APK settings go together")
+        if not re.fullmatch(r"https://[^\s/]+/\S+", self.phone_apk_url):
+            raise ValueError("TRANIBOR_PHONE_APK_URL: the https address of the file")
+        self.phone_apk_sha256 = self.phone_apk_sha256.lower()
+        if not re.fullmatch(r"[0-9a-f]{64}", self.phone_apk_sha256):
+            raise ValueError("TRANIBOR_PHONE_APK_SHA256: 64 hexadecimal digits")
+        if not re.fullmatch(r"\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?", self.phone_apk_version):
+            raise ValueError("TRANIBOR_PHONE_APK_VERSION: MAJOR.MINOR.PATCH")
         return self
 
     @model_validator(mode="after")

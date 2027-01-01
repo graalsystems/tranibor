@@ -54,13 +54,23 @@ export function Why({ step }: { step: AppRolloutStep }) {
     <div className="max-w-xl space-y-1 whitespace-normal [overflow-wrap:anywhere]">
       {code && <p>{t(`appsRollouts.why.${code}`)}</p>}
       {(code === "error" || (!code && step.status === "failed")) && step.detail && <p data-verbatim>{step.detail}</p>}
-      {blocked.map((name) => (
-        <p key={name}>
-          <Link href={`${projectHref(step.project)}/workflows/${encodeURIComponent(name)}`} className="underline">
-            {t("appsRollouts.openWorkflow", { name })}
-          </Link>
-        </p>
-      ))}
+      {blocked.map((edited) => {
+        // A workflow by its name; `schedule:<name>` and `trigger:<name>` are in the project's settings.
+        const [kind, name] = edited.includes(":") ? edited.split(":", 2) : ["workflow", edited];
+        const [page, key] =
+          kind === "workflow"
+            ? [`/workflows/${encodeURIComponent(name!)}`, "appsRollouts.openWorkflow" as const]
+            : kind === "trigger"
+              ? ["/settings/connections", "appsRollouts.openTrigger" as const]
+              : ["/settings", "appsRollouts.openSchedule" as const];
+        return (
+          <p key={edited}>
+            <Link href={`${projectHref(step.project)}${page}`} className="underline">
+              {t(key, { name: name! })}
+            </Link>
+          </p>
+        );
+      })}
       {missing.length > 0 && (
         <>
           <p>{t("appsRollouts.missing")}</p>

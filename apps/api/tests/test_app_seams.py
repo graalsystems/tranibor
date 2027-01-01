@@ -15,7 +15,12 @@ import pytest
 from httpx import ASGITransport, AsyncClient, Response
 from sqlalchemy import select
 from tranibor_api import edition, extensions, tenant_host
-from tranibor_api.extensions import GestureRefused, declare_gesture_check, declare_theme_provider
+from tranibor_api.extensions import (
+    GestureRefused,
+    declare_app_theme_provider,
+    declare_gesture_check,
+    declare_theme_provider,
+)
 from tranibor_core import utcnow
 
 from .agent_scopes_kit import add_member
@@ -665,6 +670,31 @@ async def test_the_links_of_an_app_never_use_an_unverified_host(desk: AsyncClien
     assert invited.json()["link"].startswith(f"{INSTANCE}/a/northwind/acme/join#")
 
 
+async def test_an_organisations_host_answers_for_its_own_apps_only(desk: AsyncClient) -> None:
+    await _made(desk, "acme")
+    public = "/api/v1/public/apps/northwind/acme"
+    owners = {HOST: "northwind", "apps.other.example": "southwind"}
+    tenant_host.declare_host_resolver(lambda session, host: owners.get(host))
+
+    async def answers(host: str) -> list[int]:
+        headers = {"X-Forwarded-Host": host}
+        read = [await desk.get(public + path, headers=headers) for path in ("", "/manifest", "/icon")]
+        wrong = {"token": "x" * 40}
+        return [
+            r.status_code for r in (*read, await desk.post(f"{public}/join", json=wrong, headers=headers))
+        ]
+
+    known = await answers(HOST)
+    assert known[:3] == [200, 200, 200]
+    assert await answers("nobody-proved.example") == known  # the instance's, as for the console
+    refused = await answers("apps.other.example")
+    assert refused == [404] * 4
+    # In the words of an app that does not exist.
+    told = (await desk.get(public, headers={"X-Forwarded-Host": "apps.other.example"})).json()["detail"]
+    unknown = (await desk.get("/api/v1/public/apps/northwind/none")).json()["detail"]
+    assert told == unknown.replace("none", "acme")
+
+
 async def test_a_session_of_one_host_is_not_one_of_another(desk: AsyncClient, app: Any) -> None:
     _hosts()
     made = await _made(desk, "acme")
@@ -707,6 +737,34 @@ async def test_the_look_is_the_installation_then_the_organisation_then_the_defau
     assert set(asked) == {"northwind"}
     # What the partner's console reads of a customer is what was set for it.
     assert (await desk.get(f"{APPS}/acme")).json().get("look") in ({}, None)
+
+
+async def test_an_edition_may_give_the_apps_a_look_of_their_own(desk: AsyncClient, app: Any) -> None:
+    console, apps = sample(), sample()
+    apps["logo"] = "/api/v1/theme-assets/partner.svg"
+    apps["footer"] = {"text": "Run by the partner"}
+    answers: list[dict[str, Any] | None] = [apps]
+    declare_theme_provider(lambda session, org: console)
+    declare_app_theme_provider(lambda session, org: answers[0])
+    made = await _made(desk, "acme")
+    edition.declare(edition.ENTERPRISE, features=frozenset({"app_attribution"}))
+    read = "/api/v1/public/apps/northwind/acme"
+    assert (await desk.get(read)).json()["look"]["logo"] == apps["logo"]
+    async with _person(app, made) as person:
+        assert (await person.get(_mine("acme", "account"))).json()["attribution"] == "Run by the partner"
+    assert (await desk.get("/api/v1/theme", params={"org": "northwind"})).json()["logo"] == console["logo"]
+    # None is the platform's look: the console's never comes back through an app.
+    answers[0] = None
+    assert (await desk.get(read)).json()["look"] == {"colour": None, "logo": None}
+
+
+def test_only_one_extension_gives_the_apps_their_look() -> None:
+    declare_app_theme_provider(first := lambda session, org: None)
+    declare_app_theme_provider(first)
+    with pytest.raises(RuntimeError, match="already declared"):
+        declare_app_theme_provider(lambda session, org: None)
+    with pytest.raises(TypeError):
+        declare_app_theme_provider("theme")
 
 
 async def test_a_theme_that_fails_leaves_the_app_open_with_the_default_look(desk: AsyncClient) -> None:

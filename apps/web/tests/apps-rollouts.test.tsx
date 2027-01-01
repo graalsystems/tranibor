@@ -285,6 +285,20 @@ describe("the run", () => {
     );
   });
 
+  it("links an edited trigger or schedule to the settings, not to a workflow", async () => {
+    rollouts(
+      run({
+        status: "done",
+        steps: [step("south", { status: "failed", code: "workflow_edited", blocked_by: ["trigger:mail", "schedule:invoices"] })],
+      }),
+    );
+    show();
+    const card = await screen.findByTestId("rollout-run");
+    const linked = (name: string) => within(card).getByRole("link", { name }).getAttribute("href");
+    expect(linked("Open the trigger “mail”")).toBe("/p/south/settings/connections");
+    expect(linked("Open the settings of the schedule “invoices”")).toBe("/p/south/settings");
+  });
+
   it("goes back only after a confirmation that names the number of customers", async () => {
     // 200 customers: the number is the run's count, not the rows shown.
     const steps = Array.from({ length: 200 }, (_, n) => step(`c${n}`));

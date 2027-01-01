@@ -173,7 +173,8 @@ open class ApiTransport(
             }
             val title = root?.get("title")?.jsonPrimitive?.contentOrNull ?: "HTTP ${response.code}"
             val detail = root?.get("detail")?.jsonPrimitive?.contentOrNull.orEmpty()
-            return ApiException(response.code, title, detail, codes)
+            val retryAfter = response.header("Retry-After")?.trim()?.toLongOrNull()?.takeIf { it >= 0 }
+            return ApiException(response.code, title, detail, codes, retryAfter)
         }
     }
 }

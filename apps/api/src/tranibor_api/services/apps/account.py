@@ -1,11 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 """What a person of an app is told of their account (S112-45): their address and role, where they are
-signed in, and who else can read this customer's data.
+signed in, who else can read this customer's data, and who took a copy of it.
 
 **Names, never addresses**, but the person's own. Two kinds of people read: those of the partner, who hold a
 role on this project or administer the organisation, and the other people of the app. The second are named
 with their role and since when, those who were removed too: an administrator with no role could otherwise
 invite an address of their own, read the customer through the app, and leave nothing for the customer to see.
+An export needs no role on the project either: it is named too, long after its archive is gone.
 """
 
 from __future__ import annotations
@@ -20,11 +21,12 @@ from tranibor_core import utcnow
 from ... import edition
 from ...app_sessions import AppContext
 from ...browser_sessions import APP_KIND
-from ...db.models import AppGrant, Membership, Organization, User, UserSession
+from ...db.models import AppExport, AppGrant, Membership, Organization, User, UserSession
 from ...db.session import in_platform_scope, without_the_project_wall
 from . import manifest, people
 
 ATTRIBUTION_FEATURE: Final = "app_attribution"
+COPIES: Final = 50
 _RUNS_ON: Final = {
     "en": "Runs on Tranibor",
     "fr": "Fonctionne avec Tranibor",  # lang: fr-ok
@@ -58,6 +60,26 @@ async def _partner_people(session: AsyncSession, ctx: AppContext, org_id: str) -
         )
         people = {user_id: _name(display_name) for user_id, display_name in found.tuples()}
     return sorted(people.values(), key=str.casefold)
+
+
+async def _copies(session: AsyncSession, installation_id: str) -> list[dict[str, Any]]:
+    """The exports asked for, the last ones first. Who asks administers the organisation, or did: a person the
+    project wall hides, named here from the ids of this installation's exports alone."""
+    found = await session.execute(
+        select(AppExport.asked_by, AppExport.asked_at)
+        .where(AppExport.installation_id == installation_id, AppExport.status != "failed")
+        .order_by(AppExport.asked_at.desc(), AppExport.id)
+        .limit(COPIES)
+    )
+    asked = list(found.tuples())
+    wanted = {user_id for user_id, _ in asked if user_id is not None}
+    async with (
+        without_the_project_wall(session, "who_administers_the_organisation"),
+        in_platform_scope(session),  # one who left the organisation since is still named
+    ):
+        named = await session.execute(select(User.id, User.display_name).where(User.id.in_(wanted)))
+        names = {user_id: _name(display_name) for user_id, display_name in named.tuples()}
+    return [{"name": names.get(user_id or "", ""), "at": at} for user_id, at in asked]
 
 
 async def _attribution(ctx: AppContext) -> str | None:
@@ -123,6 +145,7 @@ async def read(session: AsyncSession, ctx: AppContext) -> dict[str, Any]:
             }
             for grant, user in granted
         ]
+    copies = await _copies(session, installation_id)
     return {
         "email": ctx.principal.email,
         "display_name": _name(ctx.principal.display_name) or None,
@@ -130,5 +153,6 @@ async def read(session: AsyncSession, ctx: AppContext) -> dict[str, Any]:
         "sessions": mine,
         "partner": {"name": organisation, "people": theirs},
         "others": others,
+        "copies": copies,
         "attribution": await _attribution(ctx),
     }

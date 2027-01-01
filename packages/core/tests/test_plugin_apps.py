@@ -19,7 +19,7 @@ from typing import Any
 
 import pytest
 import yaml
-from tranibor_core.plugins import Plugin, PluginError, load_directory, pack
+from tranibor_core.plugins import Plugin, PluginError, app_cards, load_directory, pack
 from tranibor_core.plugins.apps import AppFileError, read_page
 
 FIXTURES = Path(__file__).resolve().parents[3] / "tests" / "fixtures" / "plugins"
@@ -189,6 +189,34 @@ REFUSALS: dict[str, tuple[Callable[[dict[str, Any]], object], tuple[str, ...]]] 
     "value of an edit": (
         lambda d: block(d, "reminders/to-send")["choices"][0]["edit"][0].update({"from": "outputs.nope"}),
         ("choices/send/edit/message", "`outputs.nope`"),
+    ),
+    "a value of the words a message starts from": (
+        lambda d: block(d, "reminders/to-send")["choices"][0]["edit"][0].update(write="Hello {fields.nope}"),
+        ("choices/send/edit/message", "`nope`"),
+    ),
+    "two braces in the words a message starts from": (
+        lambda d: block(d, "reminders/to-send")["choices"][0]["edit"][0].update(
+            write="Hello {{ fields.client }}"
+        ),
+        ("choices/send/edit/message", "one brace"),
+    ),
+    "a value and words for one field": (
+        lambda d: block(d, "reminders/to-send")["choices"][0]["edit"][0].update(
+            {"from": "fields.client", "write": "Hello"}
+        ),
+        ("choices/send/edit/message", "keep one"),
+    ),
+    "words nobody would read": (
+        lambda d: (
+            block(d, "reminders/to-send")["choices"][0]["edit"][0].pop("from", None),
+            block(d, "reminders/to-send")["choices"][0]["edit"][0].update(write="Hello {fields.client}"),
+            block(d, "reminders/to-send").update(all_at_once=True),
+        ),
+        ("choices/send/edit/message", "`all_at_once`"),
+    ),
+    "a title without its braces": (
+        lambda d: block(d, "today/requests")["card"].update(subtitle="fields.name"),
+        ("card/subtitle", "write `{fields.name}`"),
     ),
     "condition without its value": (
         lambda d: block(d, "today/requests")["source"].update(
@@ -523,6 +551,18 @@ def test_an_operation_no_workflow_calls_is_warned(desk: Path) -> None:
     warned(desk, "needs/connectors/mailbox", "`send_mesage`")
 
 
+def test_a_sending_operation_the_app_does_not_declare_is_warned(desk: Path) -> None:
+    app(desk, lambda d: d.pop("needs"))
+    warned(desk, "needs/connectors", "`t-send`", "`send_message` of `mailbox`", "waits for your approval")
+
+    # An action with an approval of its own is meant for the console: nothing to say.
+    def own(doc: dict[str, Any]) -> None:
+        transition(doc, "t-send")["action"]["approval"] = {"approvers": [{"group": "owner"}]}
+
+    workflow(desk, "reminder", own)
+    assert not [w for w in load_directory(desk).warnings if "needs/connectors" in w]
+
+
 # -- point 8: the icon -----------------------------------------------------------------------------------
 
 
@@ -712,3 +752,70 @@ def test_an_agent_that_holds_the_operation_through_a_profile(desk: Path) -> None
 
     app(desk, by_profile)
     refused(desk, "needs/connectors/mailbox", "`writer`", "`send_message`")
+
+
+@pytest.mark.parametrize(
+    "setting",
+    [
+        {"type": "string", "format": "password"},
+        {"type": "string", "writeOnly": True},
+        {"type": "string", "x-secret": True},
+        {"type": "object", "properties": {"word": {"type": "string", "format": "password"}}},
+    ],
+)
+def test_an_app_that_asks_for_a_secret_setting_is_refused_with_the_way_to_do_it(
+    desk: Path, setting: dict[str, Any]
+) -> None:
+    app(desk, lambda d: d["settings"]["properties"].update(shop_key=setting))
+    refused(desk, APP, "settings/properties/shop_key", "a connector's secret", "needs.connectors")
+
+
+def test_a_setting_named_like_a_secret_word_is_not_one(desk: Path) -> None:
+    app(desk, lambda d: d["settings"]["properties"].update(format={"type": "string"}, writeOnly={}))
+    load_directory(desk)
+
+
+def test_a_base_of_each_project_is_named_by_its_agents_without_a_warning(desk: Path) -> None:
+    edit(
+        desk,
+        "templates/field-desk/manifest.yaml",
+        lambda d: d["defaults"].update(knowledge=[{"slug": "price-list", "name": "P", "per_project": True}]),
+    )
+    (desk / "agents").mkdir(exist_ok=True)
+    (desk / "agents" / "quoter.yaml").write_text(
+        yaml.safe_dump(
+            {
+                "catalogue": {"version": 1, "role": "quoter", "summary": "Quotes.", "outputs": ["lines"]},
+                "agent": {
+                    "slug": "quoter",
+                    "display_name": "Quoter",
+                    "description": "Quotes.",
+                    "spec": {"instructions": "Quote.", "knowledge": [{"slug": "{project}-price-list"}]},
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    edit(desk, "plugin.yaml", lambda d: d["contents"].update(agents=["agents/quoter.yaml"]))
+    assert not [w for w in load_directory(desk).warnings if "price-list" in w]
+
+
+# -- the words a message starts from --------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("default", ["Hello {{ fields.client }}", "Hello {fields.client}", "{settings.name}"])
+def test_a_default_that_would_be_sent_with_its_braces_is_refused(desk: Path, default: str) -> None:
+    def change(doc: dict[str, Any]) -> None:
+        transition(doc, "t-approve")["task"]["form"]["properties"]["message"].update(default=default)
+
+    workflow(desk, "reminder", change)
+    refused(desk, "the `default` of `message` is not filled", "write:")
+
+
+def test_a_letter_is_filled_with_what_the_work_item_holds() -> None:
+    item = {"fields": {"name": "Ada\nLovelace\u202e", "day": "2027-01-03", "odd": "2027-99-99", "n": 480.0}}
+    words = "Hello {fields.name},\n\nSee you on {fields.day}.{fields.none} {fields.n} {outputs.note} {other}"
+    said = app_cards.letter(words, item, {"note": "{fields.n}"}, "en")
+    assert said == "Hello Ada Lovelace,\n\nSee you on 3 January 2027. 480 {fields.n} {other}"
+    assert app_cards.letter("{fields.day}", item, {}, "fr") == "03/01/2027"
+    assert app_cards.letter("{fields.odd}", item, {}, "en") == "2027-99-99"

@@ -16,6 +16,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from calendar import month_name
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from datetime import UTC, date, datetime, time, timedelta, tzinfo
 from decimal import Decimal
@@ -126,6 +127,28 @@ def phrase(template: str, item: Item, outputs: Outputs) -> str:
 
     said = _REFERENCE.sub(put, template)
     return one_line(said.strip(_SEPARATORS) if missing else said)
+
+
+def day_said(value: str, language: str) -> str:
+    """A day as a person writes it in a message, in one of the two languages an app speaks."""
+    day = date.fromisoformat(value)
+    if language == "fr":
+        return day.strftime("%d/%m/%Y")
+    return f"{day.day} {month_name[day.month]} {day.year}"
+
+
+def letter(template: str, item: Item, outputs: Outputs, language: str) -> str:
+    """The words a person starts from: `template`, its lines kept, its `{fields.x}` replaced, a day written
+    out. A value stays on one line; a missing one gives nothing, and the person reads the gap."""
+
+    def put(match: re.Match[str]) -> str:
+        found = written(value_of(item, outputs, match.group(1))) or ""
+        try:
+            return day_said(found, language) if re.fullmatch(DAY, found) else one_line(found)
+        except ValueError:  # shaped like a day, and none
+            return found
+
+    return _REFERENCE.sub(put, template)
 
 
 def settings_text(template: str, settings: Mapping[str, Any], schema: Mapping[str, Any] | None) -> str:
@@ -399,7 +422,10 @@ def outputs_named(block: Mapping[str, Any]) -> set[str]:
     refs += [block.get("date"), (block.get("value") or {}).get("sum"), (source.get("sort") or {}).get("by")]
     refs += [condition.get("field") for condition in source.get("where") or []]
     refs += [e.get("from") for choice in block.get("choices") or [] for e in choice.get("edit") or []]
-    for template in (declared.get("title"), declared.get("subtitle")):
+    written_first = [
+        e.get("write") for choice in block.get("choices") or [] for e in choice.get("edit") or []
+    ]
+    for template in (declared.get("title"), declared.get("subtitle"), *written_first):
         refs += _REFERENCE.findall(template or "")
     names = {ref.partition(".")[2] for ref in refs if isinstance(ref, str) and ref.startswith("outputs.")}
     return names | set(declared.get("documents") or [])
@@ -503,12 +529,13 @@ def choices(
     outputs: Outputs,
     *,
     words: Words,
+    language: str,
     request_payload: Mapping[str, Any],
     takeable: Mapping[str, Mapping[str, Any]],
 ) -> list[dict[str, Any]]:
     """The choices `block` declares among `takeable`, the transitions the request offers that this person may
     take, in the order of the manifest. The form is the task's, limited to `edit`; a value comes from the
-    request's defaults, then the work item's field, then `from`."""
+    request's defaults, then the work item's field, then `from` or `write`."""
     found = []
     for declared in block.get("choices") or []:
         asked = takeable.get(declared["transition"])
@@ -525,7 +552,7 @@ def choices(
                 choice[key] = words(declared[key])
         if asked.get("attest"):
             choice["attest"] = str(asked["attest"])
-        if filled := _form(declared, asked, item, outputs, words, request_payload):
+        if filled := _form(declared, asked, item, outputs, words, language, request_payload):
             choice["form"], choice["values"] = filled
         found.append(choice)
     return found
@@ -537,6 +564,7 @@ def _form(
     item: Item,
     outputs: Outputs,
     words: Words,
+    language: str,
     request_payload: Mapping[str, Any],
 ) -> tuple[dict[str, Any], dict[str, Any]] | None:
     form = asked.get("form")
@@ -556,6 +584,8 @@ def _form(
             value = (item.get("fields") or {}).get(name)
         if not is_set(value) and "from" in entry:
             value = value_of(item, outputs, entry["from"])
+        if not is_set(value) and "write" in entry:
+            value = letter(words(entry["write"]), item, outputs, language)
         if is_set(value):
             values[name] = written(value) if isinstance(value, datetime) else value
     limited = {

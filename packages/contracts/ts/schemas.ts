@@ -338,12 +338,14 @@ export type AppChoice = {
   transition: string;
   /** how much the button stands out */
   tone?: "primary" | "quiet" | "danger";
-  /** the task's form fields the person may change before they press; `from` fills one the work item does not hold yet */
+  /** the task's form fields the person may change before they press; `from` or `write` fills one the work item does not hold yet */
   edit?: Array<{
     /** a field of the task's form */
     field: string;
     /** where its value comes from when the work item holds none */
     from?: AppRef;
+    /** the words it starts from when the work item holds none, with values in braces: `Hello {fields.name}`; translated by `texts`; not with `from` */
+    write?: string;
   }>;
   /** asked before it is taken; always asked when a custom page draws the screen */
   confirm?: AppLabel;
@@ -3366,6 +3368,41 @@ export type Template = {
       item_type?: string;
       states?: Array<string>;
     }>;
+    /** the schedules of a project born of the template (S112-74, ADR 0393), as the project configuration's `schedules`. A creation request that sets its own `schedules` keeps them. An installation of an app writes the customer's time zone in those that name none, and an update of the app adds, changes and removes them by name */
+    schedules?: Array<{
+      name: string;
+      /** five fields, minute resolution */
+      cron: string;
+      time_zone?: string;
+      title: string;
+      body?: string;
+      fields?: {
+        [key: string]: unknown;
+      };
+      labels?: Array<string>;
+      /** one of the workflows the template ships; the project's routing otherwise */
+      workflow?: string;
+      skip_while_open?: boolean;
+    }>;
+    /** the triggers of a project born of the template (S112-74, ADR 0393), as the project configuration's `triggers`, each fed by a connector: one with a URL has a token made for one project, which a template cannot ship, so `auth` and `responsible` are not said here. Written, updated and removed as `schedules` are */
+    triggers?: Array<{
+      name: string;
+      title: string;
+      body?: string;
+      key?: string;
+      labels?: Array<string>;
+      fields?: {
+        [key: string]: string;
+      };
+      /** one of the workflows the template ships; the project's routing otherwise */
+      workflow?: string;
+      when?: {
+        [key: string]: string | Array<string>;
+      };
+      /** the connector that feeds it, under the name the workflows call it: a mailbox reserved to the project */
+      connector: string;
+      when_open?: "ignore" | "append";
+    }>;
     policy?: string;
     models?: string;
     agent?: string;
@@ -3380,6 +3417,8 @@ export type Template = {
       name: string;
       description?: string;
       serving_mode?: "files" | "index";
+      /** each project born of the template has its own base, owned by it and served to it alone, of slug `{project}-<slug>`, which is what an agent names in `spec.knowledge`; it may have no source, the documents being added to it afterwards */
+      per_project?: boolean;
       sources?: Array<{
         name: string;
         /** a git repository; other kinds need an organisation connector a template cannot know */

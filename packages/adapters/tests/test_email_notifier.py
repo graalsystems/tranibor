@@ -42,6 +42,14 @@ async def test_a_message_reaches_the_smtp_server(smtp: tuple[FakeSmtpServer, int
     assert "https://c/x" in str(parsed.get_payload())
 
 
+async def test_a_mail_that_carries_its_own_subject_names_no_platform(
+    smtp: tuple[FakeSmtpServer, int],
+) -> None:
+    server, port = smtp
+    await _notifier(port, None).send("a@x.dev", Message(title="T", subject="Acme: your sign-in code"))
+    assert message_from_bytes(server.messages[0][2])["Subject"] == "Acme: your sign-in code"
+
+
 async def test_a_channel_naming_addresses_overrides_the_default(smtp: tuple[FakeSmtpServer, int]) -> None:
     server, port = smtp
     await _notifier(port, ["po@acme.dev"]).send("a@x.dev,b@y.dev", Message(title="T", body="b"))

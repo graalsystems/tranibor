@@ -59,6 +59,7 @@ export const appsShell: Record<keyof typeof english, string> = {
   "appsShell.noName": "Une personne sans nom", // lang: fr-ok
   "appsShell.others": "Les autres personnes de cette application", // lang: fr-ok
   "appsShell.until": "jusqu’au {date}", // lang: fr-ok
+  "appsShell.copies": "Copies prises de mes données", // lang: fr-ok
   "appsShell.askCopy": "Pour obtenir une copie de vos données, demandez-la à {partner}.", // lang: fr-ok
   "appsShell.signOut": "Se déconnecter", // lang: fr-ok
   "appsShell.installTitle": "Ajoutez cette application à votre écran d'accueil", // lang: fr-ok
