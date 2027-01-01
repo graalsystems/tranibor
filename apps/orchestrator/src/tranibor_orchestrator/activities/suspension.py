@@ -17,20 +17,25 @@ Every activity here is idempotent (ADR 0008): replayed after a success, it does 
 from __future__ import annotations
 
 from datetime import timedelta
+from types import SimpleNamespace
 from typing import Any
 
+from sqlalchemy import select
 from temporalio import activity
-from tranibor_api.db.models import GatewayKeyRow, Run
+from tranibor_api.db.models import Agent, AgentVersion, GatewayKeyRow, Run, RunCapabilityGrant
 from tranibor_api.security import mint_run_token
 from tranibor_core import ExecRef, utcnow
 from tranibor_core.llm_guardrail import web_tools_metadata
+from tranibor_core.placement import provider_hosts, provider_of
 
 from ..config import get_settings
+from ..org_egress import org_runner_hosts
 from .answer_recap import answer_of, with_the_answer
 from .base import db, followed_on_its_queue, load_work_item, project_bundle, without_secrets
 from .injection_guard import guard_sources
 from .placement import on_a_lent_subscription
 from .run_key import key_ttl_seconds, mint_key, model_closed, revoke
+from .run_network import network_permissions, run_network
 
 
 def _ref(run: Run, namespace: str) -> ExecRef:
@@ -113,6 +118,72 @@ async def _model_refused(session: Any, bundle: Any, run: Run, work_item: str) ->
     return True
 
 
+async def _agent_network(session: Any, bundle: Any, run: Run) -> Any:
+    """What the run's agent narrows its network to: its version's declaration, a trial's draft's (S32-03, a
+    trial names no agent), `None` for a stage without an agent."""
+    spec = run.trial_spec
+    if run.agent_slug:
+        spec = (
+            await session.execute(
+                select(AgentVersion.spec)
+                .join(Agent, Agent.id == AgentVersion.agent_id)
+                .where(
+                    Agent.org_id == bundle.project.org_id,
+                    Agent.slug == run.agent_slug,
+                    AgentVersion.version == run.agent_version,
+                )
+            )
+        ).scalar_one_or_none()
+    if not spec:
+        return None
+    network = spec.get("network") or {}
+    return SimpleNamespace(
+        domains=network.get("domains"),
+        per_host_per_minute=network.get("per_host_per_minute"),
+        builtin_web_tools=network.get("builtin_web_tools"),
+    )
+
+
+async def _permissions_today(
+    session: Any, bundle: Any, run: Run, stage_input: dict[str, Any]
+) -> dict[str, Any]:
+    """The run's permissions with the hosts it may reach NOW, computed as at its start (`run_network`), plus
+    the hosts a person granted this run (ADR 0256). The egress proxy asks the API at every step, and the
+    runner's own tunnel reads this copy: kept as it was written, it went on refusing the host a person had
+    just opened to answer the agent's question, and allowing one closed since. An older run without a
+    complete list (`egress`) keeps what it has."""
+    permissions = dict(stage_input.get("permissions") or {})
+    if permissions.get("egress") != "listed":
+        return permissions
+    delivery = stage_input.get("delivery") or {}
+    repo = delivery.get("repo") or {}
+    today = network_permissions(
+        run_network(
+            bundle,
+            await _agent_network(session, bundle, run),
+            get_settings(),
+            await org_runner_hosts(session, bundle.project.org_id),
+            with_repo=bool(repo),
+            repo_url=repo.get("url"),
+            repo_urls=[m["url"] for m in delivery.get("repositories") or []],
+            provider_hosts=provider_hosts(run.credential, provider_of(run.backend)),
+        )
+    )
+    granted = (
+        await session.scalars(
+            select(RunCapabilityGrant.name).where(
+                RunCapabilityGrant.run_id == run.id, RunCapabilityGrant.kind == "host"
+            )
+        )
+    ).all()
+    return {
+        **permissions,
+        "allow_domains": list(dict.fromkeys([*today.allow_domains, *granted])),
+        "deny_domains": today.deny_domains,
+        "builtin_web_tools": today.builtin_web_tools,
+    }
+
+
 @activity.defn(name="resume_run")
 async def resume_run(payload: dict[str, Any]) -> dict[str, Any]:
     """Resumes the suspended run with the answer; `resumed: False` → replay the stage.
@@ -121,7 +192,8 @@ async def resume_run(payload: dict[str, Any]) -> dict[str, Any]:
     put at the head of its prompt, a fresh run token and a fresh gateway key replace the ones
     that expired or were revoked during the wait. The wait may last days, so the model is judged again first,
     as before a run's first key (`_model_refused`). Its spend so far stays on the run; the next
-    `collect_spend` adds the continuation to it instead of counting a second run.
+    `collect_spend` adds the continuation to it instead of counting a second run. Its network is read again
+    too (`_permissions_today`): the answer may be a host a person opened.
     """
     answer_id = str(payload.get("answer_id") or "")
     async with db() as session:
@@ -150,6 +222,7 @@ async def resume_run(payload: dict[str, Any]) -> dict[str, Any]:
                 {"document.human_answer": answer_of(item.documents or {})},
             )
         stage_input = dict(run.stage_input)
+        stage_input["permissions"] = await _permissions_today(session, bundle, run, stage_input)
         budget = dict(stage_input["budget"])
         timeout_minutes = int(budget["max_minutes"]) + 10
         token = mint_run_token(
@@ -168,9 +241,7 @@ async def resume_run(payload: dict[str, Any]) -> dict[str, Any]:
                 "run_id": run.id,
                 "transition": run.transition_id,
                 "resumed": int(tokens.get("resumed", 0)) + 1,
-                **web_tools_metadata(
-                    (stage_input.get("permissions") or {}).get("builtin_web_tools", True) is not False
-                ),
+                **web_tools_metadata(stage_input["permissions"].get("builtin_web_tools", True) is not False),
             },
             budget_usd=max(float(budget["usd"]) - spent, 0.01),
             ttl_s=key_ttl_seconds(int(budget["max_minutes"])),
