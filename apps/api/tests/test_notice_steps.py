@@ -57,49 +57,49 @@ async def _message(language: str | None = None) -> Any:
             "approval",
             {"summary": "Approve the move to Done?"},
             "To approve: the move to Done",
-            "À approuver : le passage à Done",
+            "À approuver : le passage à Done",  # lang: fr-ok
         ),
         (
             "approval",
             {"summary": "Approve the move to Done?", "gives_up": True},
             "To unblock: a step needs your decision",
-            "À débloquer : une étape attend votre décision",
+            "À débloquer : une étape attend votre décision",  # lang: fr-ok
         ),
         (
             "approval",
             {"summary": CANARY},
             "To unblock: a step needs your decision",
-            "À débloquer : une étape attend votre décision",
+            "À débloquer : une étape attend votre décision",  # lang: fr-ok
         ),
         (
             "approval",
             {"summary": CANARY, "choices": [{}, {}]},
             "To choose: what comes next",
-            "À choisir : la suite à donner",
+            "À choisir : la suite à donner",  # lang: fr-ok
         ),
         (
             "task",
             {"title": "Approve the specification", "instructions": CANARY},
             "To do: Approve the specification",
-            "À faire : Approve the specification",
+            "À faire : Approve the specification",  # lang: fr-ok
         ),
         (
             "question",
             {"question": CANARY, "options": [CANARY]},
             "To answer: an agent's question",
-            "À répondre : la question d'un agent",
+            "À répondre : la question d'un agent",  # lang: fr-ok
         ),
         (
             "scope_change",
             {"paths": [CANARY], "justification": CANARY},
             "To approve: changes to more files",
-            "À approuver : des changements dans d'autres fichiers",
+            "À approuver : des changements dans d'autres fichiers",  # lang: fr-ok
         ),
         (
             "capability",
             {"reason": CANARY},
             "To approve: a tool an agent lacks",
-            "À approuver : un outil qui manque à un agent",
+            "À approuver : un outil qui manque à un agent",  # lang: fr-ok
         ),
     ],
 )
@@ -115,7 +115,7 @@ async def test_a_step_s_notice_says_what_is_asked_and_of_which_work_item(
     assert said.context["Answer before"].endswith(" UTC")
     translated = await _message("fr")
     assert (translated.title, translated.body) == (french, "Ship 1.2")
-    assert list(translated.context) == ["Ticket", "Réponse attendue avant"]
+    assert list(translated.context) == ["Ticket", "Réponse attendue avant"]  # lang: fr-ok
     (row,) = await _rows()
     assert CANARY not in str(row.payload), "what an agent wrote stays behind the link"
 
@@ -134,7 +134,7 @@ async def test_a_reminder_says_it_is_one(client: Any, project: dict[str, Any]) -
             session, item=item, row=row, kind=personal_notices.HUMAN_STEP_REMINDER
         )
     assert (await _message()).title == "Still waiting · To do: Read it"
-    assert (await _message("fr")).title == "Toujours en attente · À faire : Read it"
+    assert (await _message("fr")).title == "Toujours en attente · À faire : Read it"  # lang: fr-ok
 
 
 @pytest.mark.asyncio
@@ -170,7 +170,7 @@ async def test_the_language_of_the_organisation_reaches_the_connector(
     item_id, request_id = await _ask(client, project["id"], language="fr", kind="task", title="Read it")
     await _tell(item_id, request_id)
     await _deliver()
-    assert [(m.title, m.body) for m in sent] == [("À faire : Read it", "Ship 1.2")]
+    assert [(m.title, m.body) for m in sent] == [("À faire : Read it", "Ship 1.2")]  # lang: fr-ok
 
 
 def test_several_steps_are_named_and_counted() -> None:
