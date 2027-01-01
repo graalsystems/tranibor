@@ -877,6 +877,12 @@ after `open_pr` carries `change_brief` in its payload: the risk, the size, each 
 `## Suggestions`, read from the work item's artifacts, which the console shows above the buttons. It does so for an
 approval and for a task alike: a human step with a form (and an attestation) is asked as a task.
 
+The approval of any other work a step judged carries it too: when a step that leads to the state the person decides in
+declares a verdict (`spec_verdict`), its brief holds that step's answers. **The brief says what the judging steps
+recommend**, `approve` or `send_back`, with the reason of the one that decides (its run's summary); a second look at the
+same thing replaces the first. Nothing is recommended without a reason, without a verdict, or on a verdict that is
+neither a pass (`approve`) nor a refusal (`changes_requested`). It decides nothing and ticks no attestation.
+
 Validation codes are English (ADR 0046). The window in which `workflow.implicit_effect` and
 `gate.nothing_to_check` also carried their former spellings ended in S45-02. The last one, for
 `role.playbook_not_found`, ended with 0.23.0: since 0.24.0 an issue carries no `deprecated_code`;

@@ -23,7 +23,16 @@ export interface BriefSuggestions {
   text: string;
 }
 
+/** What the judging steps recommend, never without the reason of the one that decides. */
+export interface BriefRecommendation {
+  decision: "approve" | "send_back";
+  step: string | null;
+  by: string | null;
+  reason: string;
+}
+
 export interface ChangeBrief {
+  recommendation: BriefRecommendation | null;
   risk: string | null;
   size: string | null;
   verdicts: BriefVerdict[];
@@ -44,6 +53,15 @@ function entries(value: unknown): Record<string, unknown>[] {
           typeof entry === "object" && entry !== null && !Array.isArray(entry),
       )
     : [];
+}
+
+function recommendationOf(value: unknown): BriefRecommendation | null {
+  const [entry] = entries([value]);
+  const reason = text(entry?.reason);
+  const decision = entry?.decision;
+  return reason && (decision === "approve" || decision === "send_back")
+    ? { decision, step: text(entry.step), by: text(entry.by), reason }
+    : null;
 }
 
 /** The brief of a request's payload, or `null` when it carries none. */
@@ -68,12 +86,14 @@ export function changeBriefOf(
       : [];
   });
   const found: ChangeBrief = {
+    recommendation: recommendationOf(brief.recommendation),
     risk: text(brief.risk),
     size: text(brief.size),
     verdicts,
     suggestions,
   };
   const empty =
+    !found.recommendation &&
     !found.risk && !found.size && !verdicts.length && !suggestions.length;
   return empty ? null : found;
 }
