@@ -3,8 +3,9 @@
 
 What is asked, the work item's title and the time the answer is expected, so that a person knows what
 waits without opening the console. What is asked is one sentence of a closed table, completed by words of
-the workflow alone: a task's title, the name of the state an approval leads to. An agent's question, a
-failure's text and a request's reason are never read here: they stay behind the link."""
+the workflow alone: a task's title, the name of the state an approval leads to. An agent's question is
+said too, cut and with its secrets masked; its options, a failure's text and a request's reason are never
+read here: they stay behind the link."""
 
 from __future__ import annotations
 
@@ -14,11 +15,13 @@ from typing import Any, Final
 
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_contracts import HumanRequestKind, Workflow
+from tranibor_core.redaction import redact
 
 from ..db.models import HumanRequest, Project, WorkItem
 from .definitions import work_item_workflow, workflow_model
 
 TITLE_CHARS: Final = 120
+QUESTION_CHARS: Final = 300
 #: What a request asks, by its key. Each has its French in `notice_words.ASKS_FR`.
 ASKS: Final = {
     "move": "To approve: the move to {state}",
@@ -33,7 +36,7 @@ STILL: Final = "Still waiting · {ask}"
 #: The facts under the title, by their key. Each has its French in `notice_words.FACTS_FR`.
 FACTS: Final = {"item": "Work item", "due": "Answer before"}
 #: What only a step's notice carries, and what goes when its work item is marked.
-SAID: Final = ("ask", "about", "facts")
+SAID: Final = ("ask", "about", "question", "facts")
 
 _ADDRESS: Final = re.compile(r"(?:\w+://|www\.)\S+", re.IGNORECASE)
 _BY_KIND: Final = {
@@ -43,13 +46,21 @@ _BY_KIND: Final = {
 }
 
 
-def plain(text: str) -> str:
-    """A title as it may travel: one line, cut, with no link, mention or tag a chat would render. The only
+def plain(text: str, limit: int = TITLE_CHARS) -> str:
+    """A text as it may travel: one line, cut, with no link, mention or tag a chat would render. The only
     link of a notice is the platform's own."""
     words = " ".join(_ADDRESS.sub("…", text).split())
     for sign, harmless in (("<", "‹"), (">", "›"), ("](", "] (")):
         words = words.replace(sign, harmless)
-    return words if len(words) <= TITLE_CHARS else words[: TITLE_CHARS - 1].rstrip() + "…"
+    return words if len(words) <= limit else words[: limit - 1].rstrip() + "…"
+
+
+def question_of(row: HumanRequest) -> str:
+    """What an agent asks, or nothing. A step that failed or was refused also puts a `question` in its
+    payload, with the error's text, but as an approval: only the request's kind tells them apart."""
+    if row.kind != HumanRequestKind.QUESTION.value:
+        return ""
+    return plain(redact(str((row.payload or {}).get("question") or "")), QUESTION_CHARS)
 
 
 def ask_of(row: HumanRequest, workflow: Workflow) -> dict[str, Any]:
@@ -83,7 +94,7 @@ async def said_of(
     session: AsyncSession, *, project: Project, item: WorkItem, row: HumanRequest, reminder: bool
 ) -> dict[str, Any]:
     """The title, the subject and the facts of a step's notice, for a work item that is not marked. A
-    confidential project's work items keep their titles to themselves (ADR 0372)."""
+    confidential project's work items keep their titles and their questions to themselves (ADR 0372)."""
     workflow = workflow_model(await work_item_workflow(session, item))
     ask = {**ask_of(row, workflow), "reminder": reminder}
     facts = {"item": f"{project.slug} · {item.tracker_key}"}
@@ -93,7 +104,7 @@ async def said_of(
         "title": sentence(ask, reminder=reminder),
         "ask": ask,
         "facts": facts,
-        **({} if project.confidential else {"about": plain(item.title)}),
+        **({} if project.confidential else {"about": plain(item.title), "question": question_of(row)}),
     }
 
 

@@ -379,6 +379,15 @@ The alternative refused above, "the work item's title in the message", is accept
 the one named there: Slack, Teams and the mail servers keep a title that may outlive the reader's access. An
 organisation that refuses it marks the base or makes the project confidential. Web Push is unchanged.
 
+### The agent's question, the same day
+
+The product owner then accepted the question's own text, which point 3 kept back. Under the work item's title
+the notice now says **what the agent asks**: one line, cut at 300 characters, with no address, mention or link,
+its visible secrets masked (`tranibor_core.redaction`). Its options and its reason stay behind the link, and so
+does what the platform asks when a step fails or is refused, which is an approval: such a text may hold a
+provider's error. A marked work item and a confidential project say nothing of it. The cost: a question may
+quote what the work read, and Teams, Slack, the mail servers and a webhook's receiver keep it.
+
 Held by `apps/api/tests/test_notice_steps.py` and
 `test_personal_notices.py::test_a_item_marked_after_queueing_is_withheld_at_delivery`.
 

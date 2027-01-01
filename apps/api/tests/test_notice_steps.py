@@ -67,7 +67,7 @@ async def _message(language: str | None = None) -> Any:
         ),
         (
             "approval",
-            {"summary": CANARY},
+            {"summary": CANARY, "question": CANARY},
             "To unblock: a step needs your decision",
             "À débloquer : une étape attend votre décision",  # lang: fr-ok
         ),
@@ -85,7 +85,7 @@ async def _message(language: str | None = None) -> Any:
         ),
         (
             "question",
-            {"question": CANARY, "options": [CANARY]},
+            {"options": [CANARY]},
             "To answer: an agent's question",
             "À répondre : la question d'un agent",  # lang: fr-ok
         ),
@@ -117,7 +117,58 @@ async def test_a_step_s_notice_says_what_is_asked_and_of_which_work_item(
     assert (translated.title, translated.body) == (french, "Ship 1.2")
     assert list(translated.context) == ["Ticket", "Réponse attendue avant"]  # lang: fr-ok
     (row,) = await _rows()
-    assert CANARY not in str(row.payload), "what an agent wrote stays behind the link"
+    assert CANARY not in str(row.payload), "what the platform or a run wrote stays behind the link"
+
+
+@pytest.mark.asyncio
+async def test_an_agent_s_question_is_said_without_its_options_its_links_or_its_secrets(
+    client: Any, project: dict[str, Any]
+) -> None:
+    asked = "Keep the old\ncolumn? See https://evil.example/x, API_TOKEN=hunter2hunter2"
+    item_id, request_id = await _ask(
+        client, project["id"], kind="question", question=asked, options=[CANARY], summary=CANARY
+    )
+    assert await _tell(item_id, request_id)
+    said = await _message("fr")
+    assert said.body.startswith("Ship 1.2\n\nKeep the old column? See …")
+    (row,) = await _rows()
+    for kept in (CANARY, "evil", "hunter2"):
+        assert kept not in str(row.payload)
+
+
+@pytest.mark.parametrize("kind", ["question", "approval", "task", "scope_change", "capability"])
+def test_only_an_agent_s_question_is_said(kind: str) -> None:
+    from tranibor_api.db.models import HumanRequest
+    from tranibor_api.services.notice_steps import QUESTION_CHARS, question_of
+
+    found = question_of(HumanRequest(kind=kind, payload={"question": "x" * 900}))
+    assert len(found) == (QUESTION_CHARS if kind == "question" else 0)
+
+
+@pytest.mark.asyncio
+async def test_a_question_goes_when_its_work_item_is_marked_meanwhile(
+    client: Any, project: dict[str, Any]
+) -> None:
+    from tranibor_api.db.models import WorkItem
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services import personal_notices
+
+    sent: list[dict[str, Any]] = []
+
+    class Keeps:
+        async def send(self, session: Any, who: Any, payload: dict[str, Any]) -> str:
+            sent.append(payload)
+            return "sent"
+
+    personal_notices.set_channels({"web_push": Keeps()})
+    item_id, request_id = await _ask(client, project["id"], kind="question", question=CANARY)
+    await _tell(item_id, request_id)
+    async with session_scope(orgs="*") as session:
+        item = await session.get(WorkItem, item_id)
+        assert item is not None
+        item.restricted_knowledge = ["hr"]
+    await _deliver()
+    assert len(sent) == 1 and CANARY not in str(sent) and "Ship 1.2" not in str(sent)
 
 
 @pytest.mark.asyncio
@@ -151,6 +202,8 @@ async def test_a_confidential_project_keeps_its_titles(client: Any, project: dic
     said = await _message()
     assert said.title == "To answer: an agent's question" and "Ship 1.2" not in str(said)
     assert said.body == "" and "Work item" in said.context
+    (row,) = await _rows()
+    assert CANARY not in str(row.payload)
 
 
 @pytest.mark.asyncio
