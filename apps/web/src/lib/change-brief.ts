@@ -57,8 +57,9 @@ function entries(value: unknown): Record<string, unknown>[] {
 
 function recommendationOf(value: unknown): BriefRecommendation | null {
   const [entry] = entries([value]);
-  const reason = text(entry?.reason);
-  const decision = entry?.decision;
+  if (!entry) return null;
+  const reason = text(entry.reason);
+  const decision = entry.decision;
   return reason && (decision === "approve" || decision === "send_back")
     ? { decision, step: text(entry.step), by: text(entry.by), reason }
     : null;
