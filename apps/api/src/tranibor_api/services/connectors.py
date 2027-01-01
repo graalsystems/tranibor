@@ -12,7 +12,15 @@ from tranibor_adapters import POLICIES, ConnectorTypeSpec, OperationSpec
 
 from ..db.models import ConnectorOperation, OrgConnector, Project, ProjectOperationPolicy
 from ..errors import unprocessable
-from .catalogue_rights import BY_OWN_NAME, connector_enabled_for, gone, instance_meant, serves
+from .catalogue_rights import (
+    BY_OWN_NAME,
+    connector_enabled_for,
+    gone,
+    instance_meant,
+    refused_in,
+    serves,
+    waits_for_the_person,
+)
 
 #: The rank of each policy: a project can only go up (ADR 0034).
 RANK = {policy: rank for rank, policy in enumerate(POLICIES)}
@@ -340,7 +348,7 @@ async def policy_for_call(
             )
         )
     ).scalar_one_or_none()
-    if found is None:
+    if found is None or refused_in(project, instance, operation):
         return "forbidden", None
     if not as_ask and not await connector_enabled_for(session, instance, project):
         return "forbidden", None
@@ -360,6 +368,9 @@ async def policy_for_call(
     )
     if not by_transition:
         policy = outside_a_transition(policy)
+        # A transition's write is judged with its press (`services/apps/personal.py`).
+        if policy == "allowed" and waits_for_the_person(project, instance, operation):
+            policy = "approval"
     if arguments is None:
         return policy, None
     declared = declared_operation(instance, operation)
@@ -379,6 +390,11 @@ async def why_forbidden(
     member can act on; `None` when it is not forbidden. The connectors named are the organisation's, which a
     member already lists: nothing another project holds is told."""
     instance = await instance_meant(session, project, connector, chosen)
+    if project.app_person_id is not None and (instance is None or refused_in(project, instance, operation)):
+        return (
+            f"`{connector}/{operation}` is not something the person of this app agreed to: a personal app "
+            "calls what it declares and nothing else"
+        )
     if instance is None and chosen not in (None, BY_OWN_NAME):
         return gone(connector)
     if instance is None:

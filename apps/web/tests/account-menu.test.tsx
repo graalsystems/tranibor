@@ -149,7 +149,7 @@ describe("the account menu's link to My runner", () => {
     expect(link).toHaveAttribute("href", "/me/runners");
     // After the tokens, with the person's other things.
     const names = within(panel()).getAllByRole("link").map((item) => item.textContent);
-    expect(names).toEqual(["My account", "My sessions", "My access tokens", "Connect my assistant", "My runner"]);
+    expect(names).toEqual(["My account", "My sessions", "My access tokens", "Connect my assistant", "My apps", "My runner"]);
     // The list is kept: closing and opening again does not ask a second time.
     fireEvent.click(accountButton());
     fireEvent.click(accountButton());
@@ -164,7 +164,7 @@ describe("the account menu's link to My runner", () => {
     await settled(client, "error");
     expect(api.myRunners).toHaveBeenCalledTimes(1);
     expect(within(panel()).queryByRole("link", { name: "My runner" })).toBeNull();
-    expect(within(panel()).getAllByRole("link")).toHaveLength(4);
+    expect(within(panel()).getAllByRole("link")).toHaveLength(5);
     expect(panel()).not.toHaveTextContent(/not served|not turned on|could not/i);
     expect(screen.queryByRole("alert")).toBeNull();
   });

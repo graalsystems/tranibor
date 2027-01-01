@@ -123,7 +123,8 @@ async def read(session: AsyncSession, ctx: AppContext) -> dict[str, Any]:
     organisation = (
         await session.execute(select(Organization.name).where(Organization.id == org_id))
     ).scalar_one()
-    theirs = await _partner_people(session, ctx, org_id)
+    # A person's own app (ADR 0401): no role but theirs can be given there, so nobody else reads it.
+    theirs = [] if ctx.project.app_person_id else await _partner_people(session, ctx, org_id)
     # A person of an app shares no organisation with anybody, so the database shows them no other account:
     # read in the platform's scope, and only of those this installation was given to.
     async with in_platform_scope(session):

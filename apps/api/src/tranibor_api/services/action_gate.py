@@ -77,6 +77,7 @@ async def refuse_what_nobody_released(
     whatever else the project calls by that name (ADR 0393). `files`: its file references, by argument."""
     from ..effects import FILES, EffectRefused
     from .action_outputs import of_a_call
+    from .apps.personal import released_at_the_call
     from .connectors import policy_for_call
 
     # `after_person` is `approval` here but for the action a person's decision released (ADR 0391 point 7):
@@ -97,7 +98,12 @@ async def refuse_what_nobody_released(
             )
         return
     # The person decided on the step, not on this call: what raises the policy raises it still.
-    if permitted and (policy not in ("allowed", "after_person") or person_only(instance)):
+    if (
+        permitted
+        and (policy not in ("allowed", "after_person") or person_only(instance))
+        # A personal app's press is its person's own approval of what they were shown (ADR 0401).
+        and (why or not await released_at_the_call(session, project, action, instance, operation))
+    ):
         raise EffectRefused(
             f"{connector}/{operation} now needs a person who reads the action itself, and the decision "
             "on the step before it is not that: nothing is done"

@@ -7540,6 +7540,8 @@ export type Org = {
   connectors_enabling?: "owners" | "administrators";
   /** who creates a project (ADR 0382): `admins` (the default), its administrators; `members`, every person of the organisation, who owns what they create. Its administrator changes it. */
   project_creation?: "admins" | "members";
+  /** whether a member installs an app with their own account (ADR 0401): `on` (the default) or `off`, which also stops the installed ones. Its administrator changes it. */
+  personal_apps?: "on" | "off";
   /** how long a code session lasts at most, in hours, whatever its heartbeats (ADR 0344) */
   code_session_max_hours?: number;
   /** the language the console speaks to a person of the organisation who chose none (ADR 0241); null follows each person's browser. A person's own choice always wins. */
@@ -7589,6 +7591,8 @@ export type OrgUpdate = {
   connectors_enabling?: "owners" | "administrators" | null;
   /** who creates a project (ADR 0382); org_admin only (403 otherwise). Absent: unchanged; `admins` or `members`: the choice; null: back to the default, `admins`. Audited in `org.update`. */
   project_creation?: "admins" | "members" | null;
+  /** whether members install apps with their own account (ADR 0401); org_admin only (403 otherwise). Absent: unchanged; `on` or `off`: the choice; null: back to the default, `on`. Audited in `org.update`. */
+  personal_apps?: "on" | "off" | null;
   /** how long a code session lasts at most, in hours (ADR 0344); org_admin only (403 otherwise). Absent: unchanged; null: back to the default, 8. Audited in `org.update`. */
   code_session_max_hours?: number | null;
   /** the console's language for a person who chose none (ADR 0241). Absent: unchanged; `en` or `fr`: the organisation's choice; null: back to each person's browser. Audited in `org.update`. */
@@ -12823,8 +12827,8 @@ export type AppNeeds = {
 
 /** One thing an installation lacks before it is `ready`. */
 export type AppMissing = {
-  /** `setting`: a required one is empty; `connector`: absent or not connected; `connector_shared`: not reserved to this customer's project; `operation_waits`: an operation a person's decision should release waits for an approval; `sends_alone`: it runs with nobody deciding; `workflow`: absent or inactive; `group`: a role answers for nobody; `transcription`: no model chosen; `mail_sender`: no way to send codes; `person`: nobody invited */
-  code: "setting" | "connector" | "connector_shared" | "operation_waits" | "sends_alone" | "workflow" | "group" | "transcription" | "mail_sender" | "person";
+  /** `account_not_connected`: a personal app, whose person has not connected their account (ADR 0401); `setting`: a required one is empty; `connector`: absent or not connected; `connector_shared`: not reserved to this customer's project; `operation_waits`: an operation a person's decision should release waits for an approval; `sends_alone`: it runs with nobody deciding; `workflow`: absent or inactive; `group`: a role answers for nobody; `transcription`: no model chosen; `mail_sender`: no way to send codes; `person`: nobody invited */
+  code: "setting" | "connector" | "connector_shared" | "operation_waits" | "sends_alone" | "workflow" | "group" | "transcription" | "mail_sender" | "person" | "account_not_connected";
   /** an English sentence; a client has its own words by `code` */
   says: string;
   /** what is missing: a setting, a connector instance's exact name, a workflow, a role */
@@ -12835,6 +12839,110 @@ export type AppMissing = {
   server?: string | null;
   /** for `connector`: the `plugin:<plugin>/<profile>` its server must meet, when the app names a profile */
   profile?: string | null;
+  /** for `account_not_connected`: the console page that connects the account */
+  connect_url?: string;
+};
+
+export type AppPersonalInstall = {
+  plugin: string;
+  app: string;
+  slug: string;
+  language?: "en" | "fr";
+  time_zone?: string;
+  settings?: {
+    [key: string]: unknown;
+  };
+};
+
+export type AppPersonal = {
+  slug: string;
+  plugin: string;
+  app: string;
+  /** the app's own name, as its version writes it */
+  display: string;
+  version: string;
+  status: AppInstallationStatus;
+  project: {
+    id: string;
+    slug: string;
+    name: string;
+  };
+  address: string;
+  language: string;
+  time_zone: string;
+  settings: {
+    [key: string]: unknown;
+  };
+  missing: Array<AppMissing>;
+  /** the JSON Schema of the app's settings */
+  settings_schema: {
+    [key: string]: unknown;
+  };
+  /** what the person agreed the app may read and do (ADR 0401) */
+  agreed: Array<AppPersonalNeed>;
+  /** another version is installed in the organisation; null: the person has it */
+  update?: AppPersonalUpdate | null;
+  latest_export?: AppExport | null;
+};
+
+/** one connector of a personal app: whose account, what is read, what is written after the person's press */
+export type AppPersonalNeed = {
+  connector: string;
+  /** `person`: the person's own account; `customer`: the organisation's */
+  as: "customer" | "person";
+  why?: string | null;
+  reads: Array<string>;
+  operations: Array<string>;
+  /** by write operation, the references the card does not show */
+  unshown: {
+    [key: string]: Array<string>;
+  };
+};
+
+export type AppPersonalUpdate = {
+  version: string;
+  /** what `updatePersonalAppVersion` names */
+  digest: string;
+  /** what it asks that the person has not agreed to; empty: nothing more */
+  adds: Array<string>;
+  needs: Array<AppPersonalNeed>;
+};
+
+export type AppPersonalOffer = {
+  plugin: string;
+  app: string;
+  display: string;
+  description?: string | null;
+  version: string;
+  /** the JSON Schema of the app's settings */
+  settings: {
+    [key: string]: unknown;
+  };
+  needs: Array<AppPersonalNeed>;
+};
+
+export type AppPersonalList = {
+  enabled: boolean;
+  offers: Array<AppPersonalOffer>;
+  items: Array<AppPersonal>;
+};
+
+export type AppPersonalChange = {
+  settings?: {
+    [key: string]: unknown;
+  };
+  time_zone?: string;
+  language?: "en" | "fr";
+};
+
+export type AppPersonalVersion = {
+  digest: string;
+};
+
+export type AppPhoneLink = {
+  /** the token is after `#`: it reaches no server log */
+  link: string;
+  expires_at: string;
 };
 
 export type InstallableApp = {
@@ -12909,6 +13017,8 @@ export type AppInstallation = {
   held: number;
   /** the caller holds a role on this customer's project */
   may_open: boolean;
+  /** true: one person's own app (ADR 0401). Nobody else reads it, invites to it or takes a copy, and its `settings` are empty for anybody else */
+  personal?: boolean;
   usage?: AppUsage;
   /** the months before this one, the oldest first; in `getAppInstallation` only */
   usage_history?: Array<AppUsage>;
@@ -13250,6 +13360,7 @@ export interface Operations {
   distillKnowledgeBase: { method: "POST"; path: "/orgs/{org}/knowledge/{slug}/distill"; body: KnowledgeDistillRequest; response: KnowledgeBase };
   downloadAppExport: { method: "GET"; path: "/orgs/{org}/apps/{app}/exports/{id}/file"; body: never; response: void };
   downloadAppUsage: { method: "GET"; path: "/orgs/{org}/app-usage"; body: never; response: void };
+  downloadPersonalAppExport: { method: "GET"; path: "/orgs/{org}/personal-apps/{app}/exports/{id}/file"; body: never; response: void };
   draftAgent: { method: "POST"; path: "/orgs/{org}/agent-drafts"; body: AgentDraftRequest; response: AgentDraft };
   editWorkflow: { method: "POST"; path: "/workflows/edit"; body: WorkflowEditRequest; response: WorkflowEditResult };
   edition: { method: "GET"; path: "/edition"; body: never; response: {
@@ -13302,6 +13413,7 @@ export interface Operations {
   exportMyAssistantMemory: { method: "GET"; path: "/me/assistants/{org}/{slug}/memory-export"; body: never; response: MemoryExport };
   exportOrgCostsCsv: { method: "GET"; path: "/orgs/{org}/costs.csv"; body: never; response: void };
   exportOrgUsageCsv: { method: "GET"; path: "/orgs/{org}/usage.csv"; body: never; response: void };
+  exportPersonalApp: { method: "POST"; path: "/orgs/{org}/personal-apps/{app}/exports"; body: never; response: AppExport };
   exportPlatformUsageCsv: { method: "GET"; path: "/platform/usage.csv"; body: never; response: void };
   exportProjectCostsCsv: { method: "GET"; path: "/projects/{id}/costs.csv"; body: never; response: void };
   exportWorkItemArtifact: { method: "GET"; path: "/work-items/{id}/artifacts/{ref}/export"; body: never; response: void };
@@ -13395,6 +13507,8 @@ export interface Operations {
   getOrgUsage: { method: "GET"; path: "/orgs/{org}/usage"; body: never; response: UsageReport };
   getOutboundProxy: { method: "GET"; path: "/orgs/{org}/outbound-proxy"; body: never; response: OutboundProxyState };
   getOutpost: { method: "GET"; path: "/orgs/{org}/outposts/{slug}"; body: never; response: Outpost };
+  getPersonalApp: { method: "GET"; path: "/orgs/{org}/personal-apps/{app}"; body: never; response: AppPersonal };
+  getPersonalAppExport: { method: "GET"; path: "/orgs/{org}/personal-apps/{app}/exports/{id}"; body: never; response: AppExport };
   getPlatformCapacity: { method: "GET"; path: "/platform/capacity"; body: never; response: PlatformCapacity };
   getPlatformGitHubApp: { method: "GET"; path: "/platform/github-app"; body: never; response: GitHubAppRegistrationStatus };
   getPlatformIdentity: { method: "GET"; path: "/platform/identity"; body: never; response: PlatformIdentity };
@@ -13535,6 +13649,7 @@ export interface Operations {
   installAssistant: { method: "POST"; path: "/orgs/{org}/assistants"; body: AssistantInstall; response: Assistant };
   installCatalogueAgent: { method: "POST"; path: "/orgs/{org}/agent-catalogue/{slug}/install"; body: AgentCatalogueInstall; response: Agent };
   installMcpCatalogueEntry: { method: "POST"; path: "/orgs/{org}/mcp-catalogue/{entry_id}/install"; body: McpCatalogueInstall; response: OrgConnector };
+  installPersonalApp: { method: "POST"; path: "/orgs/{org}/personal-apps"; body: AppPersonalInstall; response: AppPersonal };
   installPlugin: { method: "POST"; path: "/orgs/{org}/plugins/install"; body: PluginInstall; response: InstalledPlugin };
   installSkillCatalogueEntry: { method: "POST"; path: "/orgs/{org}/skill-catalogue/{entry_id}/install"; body: SkillCatalogueInstall; response: Skill };
   inviteToApp: { method: "POST"; path: "/orgs/{org}/apps/{app}/invitations"; body: AppInvitationCreate; response: AppInvitationCreated };
@@ -13547,6 +13662,7 @@ export interface Operations {
   joinApp: { method: "POST"; path: "/public/apps/{org}/{app}/join"; body: AppJoin; response: AppSignedIn };
   keepArtifact: { method: "PUT"; path: "/artifacts/{id}/keep"; body: never; response: ArtifactHead };
   lendMySubscription: { method: "PUT"; path: "/me/lent-subscriptions/{provider}"; body: LentSubscriptionValue; response: MyLentSubscription };
+  linkPersonalAppPhone: { method: "POST"; path: "/orgs/{org}/personal-apps/{app}/phone-link"; body: never; response: AppPhoneLink };
   listActions: { method: "GET"; path: "/projects/{id}/actions"; body: never; response: ActionPage };
   listAdminSections: { method: "GET"; path: "/ui/admin-sections"; body: never; response: Array<S.UiManifest> };
   listAgentCapabilityRequests: { method: "GET"; path: "/orgs/{org}/agents/{slug}/capability-requests"; body: never; response: CapabilitiesAsked };
@@ -13655,6 +13771,7 @@ export interface Operations {
   listOutpostInstances: { method: "GET"; path: "/orgs/{org}/outposts/{slug}/instances"; body: never; response: OutpostInstanceList };
   listOutposts: { method: "GET"; path: "/orgs/{org}/outposts"; body: never; response: OutpostList };
   listPendingMemory: { method: "GET"; path: "/projects/{id}/memory/pending"; body: never; response: MemoryPage };
+  listPersonalApps: { method: "GET"; path: "/orgs/{org}/personal-apps"; body: never; response: AppPersonalList };
   listPlatformModelProviders: { method: "GET"; path: "/platform/providers"; body: never; response: ModelProviderPage };
   listPlatformModels: { method: "GET"; path: "/platform/models"; body: never; response: GatewayModelPage };
   listPluginApprovals: { method: "GET"; path: "/orgs/{org}/plugin-approvals"; body: never; response: PluginApprovalList };
@@ -13846,6 +13963,7 @@ export interface Operations {
   removeMachineAccount: { method: "DELETE"; path: "/projects/{id}/machine-accounts/{slug}"; body: never; response: void };
   removeMember: { method: "DELETE"; path: "/orgs/{org}/members/{user_id}"; body: never; response: void };
   removeOrgGroupMember: { method: "DELETE"; path: "/orgs/{org}/groups/{slug}/members/{user_id}"; body: never; response: void };
+  removePersonalApp: { method: "DELETE"; path: "/orgs/{org}/personal-apps/{app}"; body: never; response: void };
   replayArtifact: { method: "POST"; path: "/artifacts/{id}/replay"; body: ArtifactReplay; response: ArtifactMadeAgain };
   reportPhoneEvents: { method: "POST"; path: "/me/apps/{org}/{app}/device/events"; body: AppPhoneEvents; response: AppPhoneEventReceipts };
   reportPhoneMessage: { method: "POST"; path: "/me/apps/{org}/{app}/device/outbox/{message}/report"; body: AppPhoneMessageReport; response: void };
@@ -14001,6 +14119,8 @@ export interface Operations {
   updateOrgEgressRule: { method: "PATCH"; path: "/orgs/{org}/egress/rules/{rule_id}"; body: EgressRuleUpdate; response: EgressRule };
   updateOrgGroup: { method: "PATCH"; path: "/orgs/{org}/groups/{slug}"; body: OrgGroupUpdate; response: OrgGroup };
   updateOrgModelProvider: { method: "PATCH"; path: "/orgs/{org}/providers/{name}"; body: ModelProviderUpdate; response: ModelProvider };
+  updatePersonalApp: { method: "PATCH"; path: "/orgs/{org}/personal-apps/{app}"; body: AppPersonalChange; response: AppPersonal };
+  updatePersonalAppVersion: { method: "POST"; path: "/orgs/{org}/personal-apps/{app}/version"; body: AppPersonalVersion; response: AppPersonal };
   updatePlatformModelProvider: { method: "PATCH"; path: "/platform/providers/{name}"; body: ModelProviderUpdate; response: ModelProvider };
   updateProject: { method: "PATCH"; path: "/projects/{id}"; body: ProjectUpdate; response: Project };
   updateProjectMemory: { method: "PATCH"; path: "/projects/{id}/memories/{slug}"; body: MemoryStorePatch; response: MemoryStore };

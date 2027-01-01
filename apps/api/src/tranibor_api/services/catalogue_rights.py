@@ -94,9 +94,43 @@ async def visible_projects(session: AsyncSession, principal: Principal, org_id: 
 
 
 def serves(connector: OrgConnector, project: Project) -> bool:
-    """False when the instance is reserved to another project. Asked FIRST, before availability, a binding's
-    lift or the read Ask makes: none of them opens a reserved connector."""
+    """False when the instance is reserved to another project, or when the project is a person's own app
+    (ADR 0401) and they did not agree to this connector. Asked FIRST, before availability, a binding's lift
+    or the read Ask makes: none of them opens such a connector."""
+    if project.app_person_id is not None and agreed_of(project, connector) is None:
+        return False
     return connector.exclusive_project_id is None or connector.exclusive_project_id == project.id
+
+
+def agreed_of(project: Project, connector: OrgConnector) -> Mapping[str, Any] | None:
+    """What the person of a personal app agreed the app may do with `connector`: `reads`, `operations`,
+    `unshown`, `as`. None: they agreed to nothing of it, which is every connector of a project that holds no
+    agreement."""
+    return (project.app_agreed or {}).get(name_in(connector, project))
+
+
+def refused_in(project: Project, connector: OrgConnector, operation: str) -> bool:
+    """A project that is a person's own app calls the operations they agreed to and no other (ADR 0401)."""
+    if project.app_person_id is None:
+        return False
+    agreed = agreed_of(project, connector)
+    return agreed is None or operation not in (*agreed.get("reads", ()), *agreed.get("operations", ()))
+
+
+def waits_for_the_person(project: Project, connector: OrgConnector, operation: str) -> bool:
+    """A write of a person's own app: it waits for their press or their approval, whatever allows it."""
+    agreed = agreed_of(project, connector) if project.app_person_id is not None else None
+    return agreed is not None and operation in agreed.get("operations", ())
+
+
+def personal_floor(project: Project, connector: OrgConnector, operation: str, policy: str) -> str:
+    """`policy`, as a person's own app holds it: forbidden beyond what they agreed to, and a write no press
+    released is never played on `allowed` alone (ADR 0401). Every other project: `policy`."""
+    if refused_in(project, connector, operation):
+        return "forbidden"
+    if policy == "allowed" and waits_for_the_person(project, connector, operation):
+        return "approval"
+    return policy
 
 
 def name_in(connector: OrgConnector, project: Project) -> str:

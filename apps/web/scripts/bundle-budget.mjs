@@ -255,7 +255,10 @@ const ROUTES = join(NEXT, "server", "app");
 // 5000 kB. The partner's pages of customers, updates, use and cost (S112-34, 44, 47), their messages in both languages,
 // and the console's frame loaded apart from the apps' (S112-30). About 4991 kB, added up from CI's measures: main 4892,
 // batch 1 6, batch 2 93. No new dependency in the console.
-const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 5000);
+// 2026-12-31, reviewed 2027-01-01 (S112-76, PROPOSED: the owner decides, by merging this line or not): 5000 -> 5015 kB.
+// My apps, the screen where a member installs and manages an app for themselves, its messages in both languages. About
+// 5007 kB, added up from CI's measures. No new dependency.
+const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 5015);
 // 2026-12-28 (S112-12): what only the pages of an app (`/a/`, ADR 0391) load is measured
 // apart, with a budget of its own, and the console's total does not count it. A chunk the console loads too
 // (React, the message catalogue) stays in the console's total.

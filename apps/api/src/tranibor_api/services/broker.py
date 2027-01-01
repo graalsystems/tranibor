@@ -60,6 +60,7 @@ from .catalogue_rights import (
     connectors_named,
     enabled_ids,
     not_reserved,
+    personal_floor,
     serves,
 )
 from .connected_accounts import NOT_CONNECTED, AccountNotConnected, connect_url, consented_token
@@ -559,6 +560,7 @@ async def _tools_of_connectors(  # noqa: PLR0913 - one selection, as `tools_of_s
                     connector, operation.name, stricter(operation.policy, tightened.get(operation.id))
                 )
             )
+        effective = personal_floor(project, connector, operation.name, effective)
         if effective == "forbidden":
             skipped[name] = _why_forbidden(operation, tightened.get(operation.id))
             grants = selection[asked]

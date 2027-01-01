@@ -563,6 +563,9 @@ async def post_run_capability(
 ) -> CapabilityDecision:
     """An agent asks for a capability it lacks (ADR 0256): granted, pending (a person decides) or refused."""
     run, item, project = await _run_and_item(session, id)
+    if project.app_person_id is not None and body.kind != "scope":
+        # A capability request carries the agent's words to an administrator (ADR 0401).
+        return CapabilityDecision(decision="refused", reason="a person's own app is given no capability")
     if body.kind != "scope":
         return await judge_capability(session, run, item, project, body)
     # A path is the scope change's: same judgement, same human request, answered in this vocabulary.
@@ -1467,6 +1470,18 @@ async def _permission_of_the_call(
     return decision
 
 
+def _unknown_tool(project: Project, name: str) -> dict[str, Any]:
+    """A tool the run is not offered: not found, without telling "unknown" from "not allowed" (an agent has
+    no business discovering the deployment's catalogue by trying names). A person's own app is answered with
+    a typed refusal instead (ADR 0401)."""
+    if project.app_person_id is None:
+        raise not_found("Tool", name)
+    connector = name.partition("__")[0]
+    code = "not_a_read_of_the_app" if connector in (project.app_agreed or {}) else "not_a_need_of_the_app"
+    said = f"{code}: `{name}` is not among what the app of this project may call"
+    return {"status_code": 403, "result": {"error": said, "type": code}}
+
+
 @router.post("/runs/{id}/tools/{name}", operation_id="callRunTool")
 @_traced_tool_call
 async def call_tool(
@@ -1530,9 +1545,7 @@ async def call_tool(
         and name not in brokered
         and not (is_web or is_search or account is not None)
     ):
-        # Do not tell "unknown" from "not allowed": an agent has no business discovering the
-        # deployment's catalogue by trying names.
-        raise not_found("Tool", name)
+        return _unknown_tool(project, name)
 
     permission = await _permission_of_the_call(session, run, project, name, brokered, body or {})
     engine = PolicyEngine(await effective_policy(session, project.id))
@@ -2051,6 +2064,21 @@ async def _propose_by_the_broker(
         check_arguments(tool, arguments)
     except ArgumentsRefused as refusal:
         raise _arguments_problem(refusal) from refusal
+    if not tool.is_write:
+        # A read of a person's own app is never proposed past its rule (ADR 0401).
+        from ..services.apps.personal import PersonalRefused, acting_for_run
+
+        try:
+            await acting_for_run(
+                session,
+                project,
+                run.work_item_id,
+                tool.connector,
+                tool.operation.name,
+                write=False,
+            )
+        except PersonalRefused as refused:
+            return refused.status, {"error": str(refused), "type": refused.code}, []
     reason = EXPORTS_AFTER_RESTRICTED_READ if restricted_export else None
     code, result_body = await propose_call(
         session, run, project, tool, arguments, reason=reason, approval_reason=approval_reason

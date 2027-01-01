@@ -83,6 +83,8 @@ class AppMissing(BaseModel):
     operation: str | None = None
     server: str | None = None
     profile: str | None = None
+    #: For `account_not_connected` (a personal app, ADR 0401).
+    connect_url: str | None = Field(default=None, exclude_if=lambda v: v is None)
 
 
 class AppProject(BaseModel):
@@ -101,6 +103,8 @@ class AppInstallationDto(BaseModel):
     reference: str | None = None
     status: Status
     may_open: bool
+    #: True: one person's own app (ADR 0401); absent for a customer.
+    personal: bool = Field(default=False, exclude_if=lambda v: not v)
     project: AppProject
     owners: list[str] = Field(default_factory=list)
     address: str

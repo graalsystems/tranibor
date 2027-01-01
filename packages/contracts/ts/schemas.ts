@@ -444,8 +444,16 @@ export type App = {
       server?: string;
       /** a profile that several servers can meet (ADR 0224) */
       profile?: string;
-      /** the writes a workflow plays right after a person's gesture: `after_person` on the customer's instance, and in no agent's tools (ADR 0391 point 7) */
+      /** the writes a workflow plays right after a person's gesture: `after_person` on the customer's instance, or with `as: person` released by the person's own press, and in no agent's tools (ADR 0391 point 7, ADR 0401) */
       operations?: Array<string>;
+      /** whose account the connector is used with: `customer`, the customer's own instance; `person`, the account of the one person of an installation they made for themselves, on a connector of the organisation that answers a person only (ADR 0401). One such need makes the app personal */
+      as?: "customer" | "person";
+      /** the read operations an agent may call: a need `as: person`, with the person's account, in work they started themselves; also the other needs of an app that has such a need, whose connectors are all it reaches */
+      reads?: Array<string>;
+      /** `as: person` only: by write operation, the arguments the card does not show, each an opaque reference named `…_id` and taken from one field of the work item */
+      unshown?: {
+        [key: string]: Array<string>;
+      };
       /** why the app needs it, said to the partner */
       why?: AppLabel;
       /** true: an installation without it is still `ready` */

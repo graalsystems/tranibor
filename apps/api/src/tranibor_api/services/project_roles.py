@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_contracts import Role
 
 from ..db.models import AppInstallation, Membership, Organization, Project
+from ..errors import conflict
 from ..extensions import GestureRequest, check_gesture
 from ..rbac import ROLE_PERMISSIONS, SYSTEM, Principal, rank_of
 from .confidential import ALL_PROJECTS
@@ -57,6 +58,12 @@ async def give(  # noqa: PLR0913 - one role, fact by fact, keyword-only
     `held`: the membership this person already has there, whose role changes. `moved`: a membership of
     another account that becomes theirs (a merge). `by` is None when no person acts (a directory).
     `customer` says the project is a customer's before its installation is written."""
+    if project.app_person_id is not None and user_id != project.app_person_id:
+        raise conflict(
+            f"`{project.slug}` is one person's own app, which is used with their account: nobody else "
+            "holds a role on it",
+            extra={"code": "personal_app"},
+        )
     wanted = str(role)
     if held is None or (held.role != wanted and _raises(held.role, wanted)):
         if customer is None:

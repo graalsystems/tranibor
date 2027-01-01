@@ -32,9 +32,12 @@ from ...db.models import (
 )
 from ...db.session import in_platform_scope
 from .. import confidential
+from ..action_identity import person_only
 from ..catalogue_rights import connector_enabled_for, connector_named
+from ..connected_accounts import CONNECTED, account_state, connect_url
 from ..connectors import policy_for_project
 from ..human_groups import groups_known_in
+from ..identity_exchange import USER_CONSENT, supports_identity
 from ..plugin_files import app_at
 from . import mail, speech
 
@@ -52,6 +55,8 @@ class Missing:
     operation: str | None = None
     server: str | None = None
     profile: str | None = None
+    #: For `account_not_connected`: the console's page that connects the person's account (ADR 0401).
+    connect_url: str | None = None
 
     def as_dict(self) -> dict[str, Any]:
         return {key: value for key, value in asdict(self).items() if value is not None}
@@ -85,14 +90,18 @@ async def missing(session: AsyncSession, installation: AppInstallation) -> list[
         needs = document.get("needs") or {}
         found = _settings(document, installation.settings)
         for need in needs.get("connectors") or []:
-            found += await _connector(session, project, installation, need)
+            if need.get("as") == "person":
+                found += await _own_account(session, organisation, project, installation, need)
+            else:
+                found += await _connector(session, project, installation, need)
         found += await _workflows(session, project, document)
         found += await _people(session, project, installation, document)
         if "transcription" in (needs.get("features") or []) and not await speech.transcription_on(
             session, organisation, project
         ):
             found.append(Missing("transcription", "no model is chosen to turn a dictated note into text"))
-        if await mail.sender(session, organisation) is None:
+        # The person of a personal app signs in as a member: no code is mailed to them.
+        if project.app_person_id is None and await mail.sender(session, organisation) is None:
             found.append(Missing("mail_sender", "no connector of the organisation can mail a sign-in code"))
     return found
 
@@ -161,6 +170,56 @@ async def _connector(
                     **make,
                 )
             )
+    return found
+
+
+async def _own_account(
+    session: AsyncSession,
+    organisation: Organization,
+    project: Project,
+    installation: AppInstallation,
+    need: Mapping[str, Any],
+) -> list[Missing]:
+    """A need `as: person` (ADR 0401): the organisation's connector of that name, one that answers a person
+    only, the person's account at it, and reads that do not wait."""
+    name = str(need["name"])
+    make = {"server": need.get("server"), "profile": need.get("profile")}
+    reached = await connector_named(session, project, name)
+    if reached is None or not await connector_enabled_for(session, reached, project):
+        if need.get("optional"):
+            return []
+        return [Missing("connector", f"the organisation has no connector `{name}`", name=name, **make)]
+    said = {"name": reached.name, **make}
+    if reached.status != "ok":
+        return [Missing("connector", f"`{reached.name}` is not connected", **said)]
+    if not person_only(reached):
+        return [Missing("connector", f"`{reached.name}` does not answer a person only", **said)]
+    found: list[Missing] = []
+    person = project.app_person_id
+    if (
+        person is not None
+        and supports_identity(reached, USER_CONSENT)
+        and await account_state(session, project.org_id, person, reached) != CONNECTED
+    ):
+        url = connect_url(organisation.slug, reached.name, back=f"/a/{organisation.slug}/{installation.slug}")
+        found.append(
+            Missing(
+                "account_not_connected",
+                f"your account at `{reached.name}` is not connected",
+                name=reached.name,
+                connect_url=url,
+            )
+        )
+    reads, writes = list(need.get("reads") or []), list(need.get("operations") or [])
+    for operation in [*reads, *writes]:
+        policy = await policy_for_project(session, project, name, str(operation), by_transition=True)
+        about = {"name": reached.name, "operation": str(operation)}
+        if policy == "forbidden":
+            said_so = f"`{operation}` of `{reached.name}` is closed to this project"
+            found.append(Missing("connector", said_so, **about))
+        elif operation in reads and policy != "allowed":
+            said_so = f"the read `{operation}` of `{reached.name}` waits for an approval"
+            found.append(Missing("operation_waits", said_so, **about))
     return found
 
 

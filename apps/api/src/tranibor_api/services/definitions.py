@@ -722,12 +722,28 @@ def ceiling_of(organisation: Organization | None) -> PolicyCeiling | None:
     return PolicyCeiling.model_validate(stored["ceiling"])
 
 
+def closed_policy(policy: Policy) -> Policy:
+    """The policy of a person's own app (ADR 0401), whatever a preset, a saved version or an administrator's
+    edit says: no network host, no web tool of the agent, no memory, no finding filed in another project, no
+    personal runner. Applied here, where every reader of the policy gets it."""
+    held = policy.model_dump(mode="json", by_alias=True, exclude_none=True)
+    sandbox = held.setdefault("sandbox", {})
+    network = sandbox.setdefault("network", {})
+    network.update(allow_domains=[], deny_by_default=True, builtin_web_tools="deny")
+    sandbox["personal_runner"] = {**sandbox.get("personal_runner", {}), "placement": "never"}
+    held.setdefault("memory", {})["enabled"] = False
+    held.setdefault("findings", {})["platform_project"] = None
+    return Policy.model_validate(held, context={STORED: True})
+
+
 async def effective_policy_and_clamps(session: AsyncSession, project_id: str) -> tuple[Policy, list[str]]:
     """The policy that runs: the project's, brought down to its organisation's ceiling — and what
     was brought down. A policy saved before the ceiling existed may be above it (S27-05)."""
     policy = policy_model(await active_policy(session, project_id))
     project = await session.get(Project, project_id)
     organisation = await session.get(Organization, project.org_id) if project is not None else None
+    if project is not None and project.app_person_id is not None:
+        policy = closed_policy(policy)
     return clamp(policy, ceiling_of(organisation))
 
 

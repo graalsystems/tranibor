@@ -119,9 +119,22 @@ def effect_policy(name: str) -> str:
 
 def effect(name: str) -> Execute:
     try:
-        return _EFFECTS[name]
+        execute = _EFFECTS[name]
     except KeyError:
         raise EffectRefused(f"unknown effect: {name} (known: {', '.join(sorted(_EFFECTS))})") from None
+
+    async def played(ctx: EffectContext, params: dict[str, Any]) -> dict[str, Any]:
+        # No context, no project to hold back: the effect says what is wrong with that itself.
+        refuse_beyond_a_personal_app(getattr(ctx, "project", None), name)
+        return await execute(ctx, params)
+
+    return played
+
+
+def refuse_beyond_a_personal_app(project: Project | None, name: str) -> None:
+    """A person's own app plays `connector.call`, to the connectors they agreed to, and nothing else."""
+    if project is not None and project.app_person_id is not None and name != "connector.call":
+        raise EffectRefused(f"{name}: a person's own app plays `connector.call` and no other effect")
 
 
 def declared_effects() -> frozenset[str]:
@@ -425,6 +438,7 @@ async def _as_the_person(ctx: EffectContext, instance: OrgConnector, operation: 
     a person only as whoever approved the action (`action_identity.acting_of_approver`, ADR 0385). A person
     who cannot be called as refuses the effect: nothing is sent."""
     from .services.action_identity import acting_of_approver
+    from .services.apps.personal import PersonalRefused, guard_call
     from .services.broker import client_as
     from .services.connected_accounts import AccountNotConnected
     from .services.identity_exchange import IdentityUnavailable
@@ -434,9 +448,12 @@ async def _as_the_person(ctx: EffectContext, instance: OrgConnector, operation: 
         acting = await acting_of_confirmed(ctx.session, ctx.action, instance) or await acting_of_approver(
             ctx.session, ctx.action, instance
         )
+        await guard_call(ctx.session, ctx.project, instance, acting)
         if acting is None:
             return None
         return await client_as(ctx.session, instance, operation, acting)
+    except PersonalRefused as refused:
+        raise EffectRefused(f"{instance.name}/{operation}: {refused}; nothing was sent") from refused
     except (IdentityUnavailable, AccountNotConnected) as unavailable:
         raise EffectRefused(
             f"{instance.name}/{operation}: it is made as the person who confirmed or approved it, who cannot "

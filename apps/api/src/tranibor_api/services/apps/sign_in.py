@@ -19,11 +19,21 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.requests import HTTPConnection
 from tranibor_core import utcnow
+from tranibor_core.plugins import app_personal
 
 from ... import audit
 from ...browser_sessions import APP_PREFIX, app_session_value, open_app_session
 from ...config import Settings
-from ...db.models import AppGrant, AppInstallation, AppInvitation, AppSignInCode, User, UserSession
+from ...db.models import (
+    AppGrant,
+    AppInstallation,
+    AppInvitation,
+    AppSignInCode,
+    Organization,
+    Project,
+    User,
+    UserSession,
+)
 from ...db.session import ALL_ORGS, get_sessionmaker, limit_to_organisations
 from ...doors import door_claims
 from ...errors import unprocessable
@@ -186,6 +196,28 @@ async def join(
             .execution_options(populate_existing=True, **ALL_PROJECTS)
         )
     ).scalar_one()
+    person = (
+        await session.execute(
+            select(Project.app_person_id)
+            .where(Project.id == installation.project_id)
+            .execution_options(**ALL_PROJECTS)
+        )
+    ).scalar_one_or_none()
+    if person is not None:
+        user = await _own_link(session, installation, invitation, person)
+        signed = await _open(
+            session, found, user, client=client, device_name=device_name, request=request, settings=settings
+        )
+        await audit.record(
+            session,
+            _principal(user),
+            "app.join",
+            org_id=installation.org_id,
+            target_type="app_installation",
+            target_id=installation.id,
+            email=invitation.email,
+        )
+        return signed
     # The partner sees every link: one never opens the session of a person who is already in the app.
     if await _holder(session, installation.id, invitation.email) is not None:
         raise _invitation_refused()
@@ -216,6 +248,34 @@ async def join(
         role=invitation.role,
     )
     return signed
+
+
+async def _own_link(
+    session: AsyncSession, installation: AppInstallation, invitation: AppInvitation, person: str
+) -> User:
+    """The person of a personal app, for a link they made themselves and no other (ADR 0401). No grant is
+    made: the one they hold is required."""
+    organisation = await session.get(Organization, installation.org_id)
+    settings = organisation.settings if organisation is not None else None
+    if invitation.invited_by != person or app_personal.personal_apps_of(settings) == app_personal.OFF:
+        raise _invitation_refused()
+    user = (
+        await session.execute(
+            select(User)
+            .join(AppGrant, AppGrant.user_id == User.id)
+            .where(
+                AppGrant.installation_id == installation.id,
+                AppGrant.user_id == person,
+                AppGrant.ended_at.is_(None),
+            )
+            .with_for_update(of=AppGrant)
+            .execution_options(**ALL_PROJECTS)
+        )
+    ).scalar_one_or_none()
+    if user is None:
+        raise _invitation_refused()
+    invitation.accepted_by = user.id
+    return user
 
 
 async def sign_in(  # noqa: PLR0913 - the request's own fields, each named

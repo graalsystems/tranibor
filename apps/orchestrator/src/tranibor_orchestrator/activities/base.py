@@ -32,6 +32,7 @@ from tranibor_api.db.session import ALL_ORGS, session_scope, wait_for_a_connecti
 from tranibor_api.secret_store import resolve_store_fields
 from tranibor_api.services import (
     app_fleet,
+    closed_policy,
     default_workflow,
     definitions,
     internal_work_item_key,
@@ -251,7 +252,11 @@ async def load_project(session: AsyncSession, project_id: str) -> ProjectBundle:
         workflow=workflow_model(workflow_row),
         workflow_def_id=workflow_row.id if workflow_row is not None else None,
         # The policy that runs: the project's, brought down to its organisation's ceiling (S27-05).
-        policy=clamp(policy_model(policy_row), ceiling_of(org))[0],
+        # A person's own app runs closed, whatever its row says (ADR 0401).
+        policy=clamp(
+            closed_policy(policy_model(policy_row)) if project.app_person_id else policy_model(policy_row),
+            ceiling_of(org),
+        )[0],
         ceiling=ceiling_of(org),
         adapters=adapters,
         gateway_url=gateway_url,

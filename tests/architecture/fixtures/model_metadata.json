@@ -17750,6 +17750,20 @@
    },
    {
     "default": null,
+    "name": "app_person_id",
+    "nullable": true,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": null,
+    "name": "app_agreed",
+    "nullable": true,
+    "server_default": null,
+    "type": "Json()"
+   },
+   {
+    "default": null,
     "name": "default_workflow",
     "nullable": true,
     "server_default": null,
@@ -21441,6 +21455,13 @@
     "nullable": true,
     "server_default": null,
     "type": "Json()"
+   },
+   {
+    "default": null,
+    "name": "app_person_id",
+    "nullable": true,
+    "server_default": null,
+    "type": "String(length=36)"
    },
    {
     "default": "False",

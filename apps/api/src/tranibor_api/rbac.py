@@ -71,6 +71,19 @@ class Permission(StrEnum):
     APP_MANAGE = "app:manage"
 
 
+#: What anybody holds, at most, on a project that is one person's own app (ADR 0401): read it, and act on
+#: its work. Nobody changes its workflows, policy, connectors, agents, members or memory there, its person
+#: and an administrator included: the app's version says what it does.
+PERSONAL_APP_PERMISSIONS: frozenset[Permission] = frozenset(
+    {
+        Permission.PROJECT_READ,
+        Permission.MEMBER_READ,
+        Permission.ITEM_DECIDE,
+        Permission.ITEM_CONTROL,
+        Permission.AUDIT_READ,
+    }
+)
+
 ROLE_PERMISSIONS: dict[Role, frozenset[Permission]] = {
     # Belongs to the organisation and to no team project (ADR 0372): their own space and discussions, which
     # `space_owner` and the audiences give, and whatever a role on a project opens. Held on the organisation
@@ -186,8 +199,11 @@ class Principal:
     creates_projects_in: frozenset[str] = frozenset()
     #: The confidential projects of its organisations, `org/slug → project id` (ADR 0372): there, only a
     #: role on the project counts. Every builder of a principal that carries a role fills it
-    #: (`services.confidential.marked`).
+    #: (`services.confidential.of_projects`).
     confidential: dict[str, str] = field(default_factory=dict)
+    #: The projects of its organisations that are one person's own app, `org/slug` (ADR 0401): at most
+    #: `PERSONAL_APP_PERMISSIONS` there.
+    personal_apps: frozenset[str] = frozenset()
     #: When the human authenticated (epoch seconds), read from the session. `None` for an API token
     #: or a session older than 0.10.0: a gate that demands a recent authentication treats them as
     #: too old.
@@ -242,6 +258,8 @@ class Principal:
             org_role = None
         if org_role is not None and org_role != role:
             base |= set(ROLE_PERMISSIONS.get(org_role, frozenset()))
+        if f"{org}/{project_slug}" in self.personal_apps:
+            base &= PERSONAL_APP_PERMISSIONS
         if project_slug is None and self.kind == "user" and org in self.creates_projects_in:
             base.add(Permission.PROJECT_CREATE)
         return frozenset(base)

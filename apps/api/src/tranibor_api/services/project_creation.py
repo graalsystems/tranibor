@@ -59,13 +59,16 @@ async def create_project_as(
     body: ProjectCreate,
     *,
     customer: bool = False,
+    for_oneself: bool = False,
 ) -> ProjectDto:
     """Creates the project (status `draft`) in `org` as `principal`: its administrator, or a
     member when it lets its members create (ADR 0382). Whoever creates it owns it, unless an extension's
     check refuses that role: the project is then born without it, and the audit says why (S112-67).
-    `customer`: the project is made for a customer of an app, whose installation is written after it."""
+    `customer`: the project is made for a customer of an app, whose installation is written after it.
+    `for_oneself`: a member makes the project of an app they install for themselves (ADR 0401), which the
+    right to create projects does not govern; the caller has checked that they are a member."""
     organization = await organisation_by_slug(session, org)
-    if not principal.can(Permission.PROJECT_CREATE, org):
+    if not for_oneself and not principal.can(Permission.PROJECT_CREATE, org):
         raise forbidden(
             "creating a project needs the org_admin role: an administrator of the organisation may let every "
             "member create one, in its settings"

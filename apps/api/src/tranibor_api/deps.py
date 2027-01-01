@@ -170,12 +170,12 @@ async def _principal_from_user(session: AsyncSession, user: User, *, narrow: boo
     # The person's own space in each organisation they are a member of, where they hold `space_owner` (ADR
     # 0348 §4): from the spaces module, never from a membership row. A machine account has none.
     owned = {} if user.is_service else await spaces_owned_by(session, user.id, member_of)
-    confidential_projects = await confidential.marked(session, member_of)
+    of_projects = await confidential.of_projects(session, member_of)
     principal = Principal(
         user_id=user.id,
         email=user.email,
         display_name=user.display_name,
-        confidential=confidential_projects,
+        **of_projects,
         # A machine account (ADR 0131) is never a person: every gate that asks for one refuses it.
         kind="machine" if user.is_service else "user",
         org_roles=org_roles,

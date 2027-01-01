@@ -114,6 +114,9 @@ export const appsAdmin: Record<keyof typeof english, string> = {
   "appsAdmin.missing.transcription": "Aucun modèle n'est choisi pour transcrire les notes dictées.", // lang: fr-ok
   "appsAdmin.missing.mail_sender": "Aucun moyen d'envoyer les codes de connexion par e-mail.", // lang: fr-ok
   "appsAdmin.missing.person": "Personne n'est invité.", // lang: fr-ok
+  "appsAdmin.missing.account_not_connected": "La personne n'a pas connecté son compte « {name} ».", // lang: fr-ok
+  "appsAdmin.customer.personal":
+    "L'application personnelle d'un membre, utilisée avec son propre compte. Seule cette personne lit son travail : personne n'y est invité, et ni copie ni réglage n'est montré à quelqu'un d'autre.", // lang: fr-ok
   "appsAdmin.fix.setting": "Remplir les réglages", // lang: fr-ok
   "appsAdmin.fix.create": "Créer le connecteur « {name} »", // lang: fr-ok
   "appsAdmin.fix.server": "Serveur à partir duquel le créer", // lang: fr-ok
@@ -157,6 +160,8 @@ export const appsAdmin: Record<keyof typeof english, string> = {
   "appsAdmin.export.download": "Télécharger", // lang: fr-ok
   "appsAdmin.removeCustomer": "Retirer ce client", // lang: fr-ok
   "appsAdmin.removeAsk": "Retirés : l'application pour ce client, les accès de ses personnes, invitations, sessions, téléphones et notifications. Conservés : le projet « {project} » avec tout son travail et ses documents, et les connecteurs qui lui sont réservés.", // lang: fr-ok
+  "appsAdmin.removePersonalAsk":
+    "Retirés pour de bon : l’application de ce membre, ses sessions et son téléphone, et son projet avec tout ce qu’il contient.", // lang: fr-ok
   "appsAdmin.removeErase": "Pour effacer les données, effacez le projet depuis ses réglages, dans la Zone de danger. Une fois effacé, le nom court « {slug} » ne pourra plus jamais être utilisé.", // lang: fr-ok
   "appsAdmin.removeConfirm": "Retirer le client", // lang: fr-ok
   "appsAdmin.usage.quiet": "Pas ouverte depuis 14 jours", // lang: fr-ok

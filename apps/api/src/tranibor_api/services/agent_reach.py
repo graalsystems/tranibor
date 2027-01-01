@@ -182,6 +182,8 @@ async def tool_reach(
     # A recipe's job step (ADR 0334 §1, §2): the reads it names that its person may call in Ask, and nothing
     # of the catalogue, of an extension or of the web. The permission rules' `deny` still takes a tool out.
     recipe = await reach_of_run(session, run, project, for_call=include_writers)
+    if recipe is not None and project.app_person_id is not None:
+        recipe = {}  # a person's own app runs no recipe's reads (ADR 0401)
     if recipe is not None:
         closed = ToolReach(brokered=recipe, closed=frozenset({"catalogue", "extensions", "web"}))
         await _without_the_denied(session, project, spec, closed)
@@ -281,6 +283,10 @@ async def tool_reach(
             )
             reach.refused.append(_refusal(module.TOOL_NAME, "web", why))
     await _without_the_denied(session, project, spec, reach)
+    if project.app_person_id is not None:
+        # The connectors of its app and nothing else: a tool of the catalogue, of an extension or of the web
+        # sends its arguments somewhere the person did not agree to (ADR 0401).
+        reach.catalogue, reach.extensions, reach.fetch, reach.search = [], {}, False, False
     return reach
 
 

@@ -18,6 +18,12 @@ import type {
   AppDeviceUpdate,
   AppInstall,
   AppInstallation,
+  AppPersonal,
+  AppPersonalChange,
+  AppPersonalInstall,
+  AppPersonalList,
+  AppPersonalVersion,
+  AppPhoneLink,
   AppInstallationPage,
   AppInstallationUpdate,
   AppInvitationCreate,
@@ -287,6 +293,27 @@ export const orgAppApi = {
     ),
   installation: (org: string, app: string) =>
     request<AppInstallation>(`/orgs/${part(org)}/apps/${part(app)}`),
+  /** A member's own apps (ADR 0401). */
+  personalApps: (org: string) =>
+    request<AppPersonalList>(`/orgs/${part(org)}/personal-apps`),
+  installPersonal: (org: string, body: AppPersonalInstall, key: string) =>
+    request<AppPersonal>(`/orgs/${part(org)}/personal-apps`, json("POST", body, key)),
+  personal: (org: string, app: string) =>
+    request<AppPersonal>(`/orgs/${part(org)}/personal-apps/${part(app)}`),
+  updatePersonal: (org: string, app: string, body: AppPersonalChange) =>
+    request<AppPersonal>(`/orgs/${part(org)}/personal-apps/${part(app)}`, json("PATCH", body)),
+  removePersonal: (org: string, app: string) =>
+    request<void>(`/orgs/${part(org)}/personal-apps/${part(app)}`, json("DELETE")),
+  updatePersonalVersion: (org: string, app: string, body: AppPersonalVersion) =>
+    request<AppPersonal>(`/orgs/${part(org)}/personal-apps/${part(app)}/version`, json("POST", body)),
+  linkPersonalPhone: (org: string, app: string) =>
+    request<AppPhoneLink>(`/orgs/${part(org)}/personal-apps/${part(app)}/phone-link`, json("POST")),
+  exportPersonal: (org: string, app: string) =>
+    request<AppExportFile>(`/orgs/${part(org)}/personal-apps/${part(app)}/exports`, json("POST")),
+  personalExport: (org: string, app: string, id: string) =>
+    request<AppExportFile>(`/orgs/${part(org)}/personal-apps/${part(app)}/exports/${part(id)}`),
+  personalExportFile: (org: string, app: string, id: string) =>
+    fileAt(`/orgs/${part(org)}/personal-apps/${part(app)}/exports/${part(id)}/file`),
   updateInstallation: (
     org: string,
     app: string,

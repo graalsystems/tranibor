@@ -37,6 +37,15 @@ The customer's page lists **What is missing**, each with the button that fixes i
 
 The status is **Ready** when nothing is missing that stops the app (dictation and e-mail are not).
 
+## A member's own app
+
+An app whose needs say `as: person` is not installed for a customer: **Add a customer** does not list it. A member
+installs it for themselves ([an app for oneself](apps.md#an-app-for-oneself)). Its page says only that it is one
+person's app, what is missing, and lets you suspend or remove it. You invite nobody to it, take no copy of its data,
+change nothing of it and read neither its work nor its settings. **Removing it erases its project**, unlike a
+customer's removal. It takes no part in an update of the app. The member manages it in *My apps* and connects their
+account themselves. To stop members installing apps, set `personal_apps` to `off` on the organisation.
+
 ## The first person
 
 On the customer's page, **Invite**: an address and a role. The link is shown once: copy it, or show its QR

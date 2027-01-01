@@ -23,7 +23,7 @@ def test_a_reset_leaves_the_effects_an_extension_declared(
             effects.declare_effect("test.own", _done)
             effects.reset()
             assert "test.extension" not in effects.declared_effects()
-        assert effects.effect("test.extension") is _done
+        assert effects._EFFECTS["test.extension"] is _done
         assert effects.effect_policy("test.extension") == "forbidden"
         assert "test.own" not in effects.declared_effects(), "what the test itself declared stays removed"
     finally:

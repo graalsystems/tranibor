@@ -110,6 +110,9 @@ export const appsAdmin = {
   "appsAdmin.missing.transcription": "No model is chosen to turn dictated notes into text.",
   "appsAdmin.missing.mail_sender": "No way to send sign-in codes by e-mail.",
   "appsAdmin.missing.person": "Nobody is invited.",
+  "appsAdmin.missing.account_not_connected": "The person has not connected their account at “{name}”.",
+  "appsAdmin.customer.personal":
+    "A member’s own app, used with their own account. Only they read its work: nobody is invited, and no copy or setting is shown to anybody else.",
   "appsAdmin.fix.setting": "Fill in the settings",
   "appsAdmin.fix.create": "Create the connector “{name}”",
   "appsAdmin.fix.server": "Server to make it from",
@@ -153,6 +156,8 @@ export const appsAdmin = {
   "appsAdmin.export.download": "Download",
   "appsAdmin.removeCustomer": "Remove this customer",
   "appsAdmin.removeAsk": "Removed: the app for this customer, its people's access, invitations, sessions, phones and notifications. Kept: the project “{project}” with all its work and documents, and the connectors reserved to it.",
+  "appsAdmin.removePersonalAsk":
+    "Removed for good: this member’s app, their sessions and phone, and its project with everything it holds.",
   "appsAdmin.removeErase": "To erase the data, erase the project from its settings, under Danger zone. Once erased, the short name “{slug}” can never be used again.",
   "appsAdmin.removeConfirm": "Remove the customer",
   "appsAdmin.usage.quiet": "Not opened for 14 days",

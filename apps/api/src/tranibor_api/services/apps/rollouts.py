@@ -646,15 +646,31 @@ async def follow_live(
     ).scalar_one_or_none()
     if target is None or target == installation.plugin_digest:
         return
+    refused = (
+        "customers are moving to a version this project cannot take: wait for the end of the version "
+        "change, or stop it",
+        "rollout_running",
+    )
+    await take_version(session, principal, organisation, project, installation, target, refused=refused)
+
+
+async def take_version(
+    session: AsyncSession,
+    principal: Principal,
+    organisation: Organization,
+    project: Project,
+    installation: AppInstallation,
+    target: str,
+    *,
+    refused: tuple[str, str],
+) -> None:
+    """Move one installation to the version `target`, in the caller's transaction. `refused`: the words and
+    the code of the 409 when the project cannot take it."""
     await versions.pin(session, organisation.id, target)
     old, new = await _releases(session, installation, project, target)
     plan = await _plan(session, project, installation, old, new, hold=True)
     if refusal := plan.refusal:
-        raise conflict(
-            f"customers are moving to {new.version}, which this project cannot take ({refusal[1]}): "
-            "wait for the end of the version change, or stop it",
-            extra={"code": "rollout_running"},
-        )
+        raise conflict(f"{refused[0]} ({refusal[1]})", extra={"code": refused[1]})
     await _write(session, principal, organisation, project, installation, new, plan)
 
 
@@ -682,6 +698,8 @@ async def _customers(session: AsyncSession, org_id: str, plugin: str, app: str) 
                 AppInstallation.org_id == org_id,
                 AppInstallation.plugin == plugin,
                 AppInstallation.app_name == app,
+                # A person's own app (ADR 0401): they alone move it.
+                Project.app_person_id.is_(None),
             )
             .order_by(AppInstallation.slug)
         )
