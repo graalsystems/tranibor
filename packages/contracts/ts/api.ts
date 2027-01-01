@@ -7542,6 +7542,8 @@ export type Org = {
   project_creation?: "admins" | "members";
   /** whether a member installs an app with their own account (ADR 0401): `on` (the default) or `off`, which also stops the installed ones. Its administrator changes it. */
   personal_apps?: "on" | "off";
+  /** how many writes a person may make in 24 hours through the MCP and A2A doors, all their clients together (ADR 0030, amended); past it a write is refused with `budget_exhausted` and the time of the next one. A machine account has its own budget (ADR 0131). Its administrator changes it. */
+  mcp_writes_per_day?: number;
   /** how long a code session lasts at most, in hours, whatever its heartbeats (ADR 0344) */
   code_session_max_hours?: number;
   /** the language the console speaks to a person of the organisation who chose none (ADR 0241); null follows each person's browser. A person's own choice always wins. */
@@ -7593,6 +7595,8 @@ export type OrgUpdate = {
   project_creation?: "admins" | "members" | null;
   /** whether members install apps with their own account (ADR 0401); org_admin only (403 otherwise). Absent: unchanged; `on` or `off`: the choice; null: back to the default, `on`. Audited in `org.update`. */
   personal_apps?: "on" | "off" | null;
+  /** how many writes a person may make in 24 hours through the MCP and A2A doors (ADR 0030, amended); org_admin only (403 otherwise). Absent: unchanged; null: back to the default, 500. Audited in `org.update`. */
+  mcp_writes_per_day?: number | null;
   /** how long a code session lasts at most, in hours (ADR 0344); org_admin only (403 otherwise). Absent: unchanged; null: back to the default, 8. Audited in `org.update`. */
   code_session_max_hours?: number | null;
   /** the console's language for a person who chose none (ADR 0241). Absent: unchanged; `en` or `fr`: the organisation's choice; null: back to each person's browser. Audited in `org.update`. */

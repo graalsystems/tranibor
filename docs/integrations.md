@@ -148,7 +148,7 @@ What your client may do is **prepare** the decisions that wait for you:
    agent it acts as) and its note; **Take** fills the decision's form — you still check it, tick the
    attestation and press the decision's button — and **Discard** removes it.
 
-Another person's request answers like a request that does not exist. A draft counts in your 50 writes a
+Another person's request answers like a request that does not exist. A draft counts in your writes a
 day and is audited (`workitem.decision.draft`; a discard `workitem.decision.draft.discard`); the decision's
 audit says whether it was the draft's (`draft: same` or `changed`).
 
@@ -1204,7 +1204,8 @@ with the deployment.
 ## Limits
 
 - 120 calls a minute per token, per API replica (HTTP 429 with `Retry-After` beyond).
-- 50 writes a day per person through the door (`budget_exhausted`).
+- 500 writes a day per person through the doors by default (`budget_exhausted`); the organisation's
+  `mcp_writes_per_day` changes it, and a machine account has its own.
 - A result longer than 60 kB is truncated, and says so (`result_truncated`).
 - Every call is in the audit log (`mcp.call`), with the token and the client that made it.
 
