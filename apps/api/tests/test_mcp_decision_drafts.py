@@ -134,6 +134,39 @@ async def test_a_person_reads_only_their_own_waiting_requests(
     ].replace("NOPE-1", "X"), "another person's request answers like one that does not exist"
 
 
+async def test_an_older_question_left_open_never_hides_the_one_the_console_shows(
+    client: AsyncClient, project: dict[str, Any], app: Any
+) -> None:
+    """Prod, 2026-12-31: a budget approval of November was read in place of the specification to approve,
+    and a draft would have been deposited on it."""
+    from datetime import timedelta
+
+    from tranibor_api.db.models import HumanRequest
+    from tranibor_api.db.session import session_scope
+
+    item_id, key, request_id = (await _setup(client, project))["mine"]
+    shown = await _row(request_id)
+    async with session_scope() as session:
+        left_open = HumanRequest(
+            work_item_id=item_id,
+            project_id=shown.project_id,
+            kind="approval",
+            transition_id="t-an-earlier-step",
+            payload={**shown.payload, "question": "the budget is spent"},
+            requested_at=shown.requested_at - timedelta(days=50),
+        )
+        session.add(left_open)
+        await session.flush()
+        old_id = left_open.id
+
+    token = await _token(app, PERSON, "mcp:write")
+    read = (await _tool(app, token, "get_pending_decision", work_item=key))["structuredContent"]
+    assert read["request_id"] == request_id and read["question"] == "Ship 1.2?"
+    drafted = await _tool(app, token, "draft_decision", work_item=key, kind="approve")
+    assert not drafted.get("isError"), drafted
+    assert (await _row(request_id)).draft and (await _row(old_id)).draft is None
+
+
 async def test_a_draft_decides_nothing_and_is_counted_and_audited(
     client: AsyncClient, project: dict[str, Any], app: Any
 ) -> None:
