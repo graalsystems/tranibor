@@ -544,7 +544,7 @@ HALF_HOLDERS: dict[str, dict[str, Any]] = {
 }
 #: Rows of the history the database refuses (ADR 0247 §2 and §5), each laid over a whole offer an
 #: administrator made: a holder named by halves, a value outside the lists, and an acceptance that is not
-#: the person's own gesture from their own session (`cookie`, `frame`, `surface`).
+#: the person's own gesture from their own session (`cookie`, `frame`, `surface`) or API token (ADR 0405).
 FORGED_CHANGES: dict[str, dict[str, Any]] = {
     "a holder without a state": {"state": None},
     "a state without a holder": {"to_user_id": None},
@@ -554,16 +554,17 @@ FORGED_CHANGES: dict[str, dict[str, Any]] = {
     "a source outside the list": {"source": "rumour"},
     "an acceptance for someone else": {"state": "accepted"},
     "an acceptance nobody made": {"state": "accepted", "by_user_id": None},
-    "an acceptance through an API token": {"state": "accepted", "by_user_id": "HOLDER", "via": "api_token"},
+    "an acceptance for someone else through a token": {"state": "accepted", "via": "api_token"},
+    "an acceptance through a run's token": {"state": "accepted", "by_user_id": "HOLDER", "via": "run"},
     "an acceptance the system made": {"state": "accepted", "by_user_id": "HOLDER", "via": "system"},
 }
-#: Rows the database keeps: an offer, the person's own acceptance from each session, a release.
+#: Rows the database keeps: an offer, the person's own acceptance from each credential, a release.
 KEPT_CHANGES: dict[str, dict[str, Any]] = {
     "an offer through a token": {"via": "api_token"},
     "an offer the system made": {"by_user_id": None, "via": "system"},
     **{
-        f"an acceptance from a {via} session": {"state": "accepted", "by_user_id": "HOLDER", "via": via}
-        for via in ("cookie", "frame", "surface")
+        f"an acceptance from a {via} credential": {"state": "accepted", "by_user_id": "HOLDER", "via": via}
+        for via in ("cookie", "frame", "surface", "api_token")
     },
     "a release": {"to_user_id": None, "state": None, "source": None, "gesture": "release"},
 }

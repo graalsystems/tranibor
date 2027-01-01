@@ -4328,6 +4328,14 @@ reads a specification with the code before a person approves it.
 - A work item takes one or two readings more before its approval, about 0.33 USD each with a mid-range
   model, and at most one correction, about 0.51 USD: check the work items' budgets.
 
+## Upgrading past 0.34.12: a person's assistant may accept a work item for them
+
+Nothing to do: it is off. With `tranibor-api.tokensMayAcceptWorkItems: true` (`TRANIBOR_TOKENS_MAY_ACCEPT_WORK_ITEMS`), a
+person's own API token may accept the work items offered to them, and the MCP door offers `accept_work_item`. It lends
+their subscription, never their rights nor their machine
+([ADR 0405](adr/0405-a-person-s-own-token-may-accept-what-they-are-offered-and-lends-their-subscription-only.md)). A stolen token could
+then spend that subscription: weigh it before turning it on. A migration adds `work_items.responsible_by_token`.
+
 ## Upgrading past 0.34.12: an API token no longer opens a model
 
 Enabling a model of the catalogue, granting it to a project, adding it enabled, going from `curated` to `open` and

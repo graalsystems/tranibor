@@ -208,7 +208,7 @@ class LinkDto(Dto):
 
 class ResponsibleDto(Dto):
     """Who holds a work item (ADR 0247 §1-2): `offered` names the person and gives nothing until they
-    accept; `accepted` is set by the person themself, from their own session."""
+    accept; `accepted` is set by the person themself."""
 
     user_id: str
     #: `None` when the person is not visible to the caller (no longer a member of an organisation the caller
@@ -222,6 +222,9 @@ class ResponsibleDto(Dto):
     #: When the holder gave the agreement that accepted the item for them (ADR 0404); absent when they
     #: accepted it themself: only then does it lend their rights and their machine.
     agreed_in_advance_at: datetime | None = Field(default=None, exclude_if=absent)
+    #: True when they accepted it through their API token, as their assistant does (ADR 0405): it lends their
+    #: subscription only. Absent otherwise.
+    accepted_by_token: bool | None = Field(default=None, exclude_if=absent)
     #: False when the holder no longer meets ADR 0247 §3's conditions. Left out of the answer until it is
     #: read (an addition to the contract, ADR 0168): no route reads it yet (S89-76, S89-80).
     can_hold: bool | None = Field(default=None, exclude_if=absent)
