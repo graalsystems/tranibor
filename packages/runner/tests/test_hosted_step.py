@@ -28,7 +28,9 @@ from tranibor_contracts import (
     ToolsRef,
 )
 from tranibor_contracts.delivery import StageDelivery
+from tranibor_core.egress import EgressRefusedError
 from tranibor_core.hosted import sidecar_env
+from tranibor_runner.egress import step_policy
 from tranibor_runner.exits import Exit
 from tranibor_runner.loopback.connect import ConnectProxy
 from tranibor_runner.runner import Runner
@@ -311,6 +313,42 @@ async def test_a_listed_network_refuses_a_host_outside_its_list(
 
     assert agent.seen == ["HTTP/1.1 403 Forbidden"]
     assert _events(client, "hosted.egress_refused")[0]["reason"] == "not_allowed"
+
+
+@pytest.mark.parametrize(
+    ("allow", "deny", "host", "refusal"),
+    [
+        (["example.com"], [], "example.com", None),
+        (["example.com"], [], "assets.example.com", None),
+        (["example.com"], [], "notexample.com", "not_allowed"),
+        (["*.example.com"], [], "assets.example.com", None),
+        (["*.example.com"], [], "example.com", "not_allowed"),
+        (["*"], [], "anything.example", None),
+        (["*"], [], "10.0.0.1", "not_allowed"),
+        (["*"], ["example.com"], "assets.example.com", "denied"),
+    ],
+)
+async def test_the_steps_network_reads_a_pattern_as_the_policy_does(
+    stage_input: StageInput, allow: list[str], deny: list[str], host: str, refusal: str | None
+) -> None:
+    """The tunnel and the runner's own calls give the egress proxy's answer: `example.com` covers its
+    subdomains. They compared whole names, and refused `release-assets.githubusercontent.com` to a project
+    that allows `githubusercontent.com`."""
+
+    async def record(_: str, __: dict[str, Any]) -> None: ...
+
+    permissions = stage_input.permissions.model_copy(
+        update={"allow_domains": allow, "deny_domains": deny, "egress": "listed"}
+    )
+    stage = _hosted(stage_input, permissions=permissions)
+    assert ConnectProxy(stage, record).refusal(host) == refusal
+
+    policy = step_policy(stage)
+    if refusal is None:
+        assert policy.check(host).ok
+    else:
+        with pytest.raises(EgressRefusedError):
+            policy.check(host)
 
 
 async def test_a_host_refused_again_and_again_is_journaled_once_with_its_count(
