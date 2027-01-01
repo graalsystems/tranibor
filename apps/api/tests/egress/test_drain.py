@@ -1,4 +1,4 @@
-"""The egress proxy told to stop (ADR 0402): open connections finish inside a bound, new ones are
+"""The egress proxy told to stop (ADR TRANIBOR-24): open connections finish inside a bound, new ones are
 refused, what is left at the bound is closed so the client sees it, and the journal keeps every byte."""
 
 from __future__ import annotations

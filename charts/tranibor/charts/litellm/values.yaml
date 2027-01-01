@@ -91,7 +91,7 @@ guardrail:
 # ADR 0018: each call made with a run's key is a span of its trace; inert without an OTLP endpoint.
 spans:
   enabled: true
-# What the pod does when it is told to stop (ADR 0402). `preStopSeconds` passes before the signal, so the
+# What the pod does when it is told to stop (ADR TRANIBOR-24). `preStopSeconds` passes before the signal, so the
 # Service stops sending first. LiteLLM has no drain setting the chart can pass: it waits for its open streams
 # and the kubelet kills it when the grace period ends, so the grace period IS the bound. `drainSeconds` is the
 # longest model answer you declare the pod must be allowed to finish; the render fails unless the grace period

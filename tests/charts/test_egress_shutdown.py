@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-"""An egress proxy pod told to stop lets the open tunnels finish (ADR 0402): the chart gives the process its
-bound, delays the signal until the Service stopped sending, probes readiness on `/readyz`, and sizes the
-grace period for all of it, or refuses to render."""
+"""An egress proxy pod told to stop lets the open tunnels finish (ADR TRANIBOR-24): the chart gives the
+process its bound, delays the signal until the Service stopped sending, probes readiness on `/readyz`, and
+sizes the grace period for all of it, or refuses to render."""
 
 from __future__ import annotations
 

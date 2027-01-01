@@ -3371,12 +3371,12 @@ A rolling update starts the new pods first and does not wait for the old ones to
 a node drain waits for them. A pod killed without being told (out of memory, a lost node) still leaves its
 discussions locked until the turn's lease ends, 30 minutes at most. A server started with `uvicorn` instead of
 `python -m tranibor_api.serve` closes its listeners before it waits. The egress proxy's and the gateway's pods
-have the same treatment, described [below](#replacing-the-egress-proxys-and-the-embedded-gateways-pods-adr-0402).
+have the same treatment, described [below](#replacing-the-egress-proxys-and-the-embedded-gateways-pods-adr-tranibor-24).
 
-### Replacing the egress proxy's and the embedded gateway's pods ([ADR 0402](adr/0402-a-replaced-egress-proxy-or-gateway-pod-lets-its-calls-in-progress-finish.md))
+### Replacing the egress proxy's and the embedded gateway's pods ([ADR TRANIBOR-24](adr/TRANIBOR-24-a-replaced-egress-proxy-or-gateway-pod-lets-its-calls-in-progress-finish.md))
 
 The egress proxy (`global.egress`) carries every agent's calls to the outside, and the embedded LiteLLM
-(`global.gateway.embedded`) carries every model answer. Before ADR 0402 a replaced pod of either cut the calls in
+(`global.gateway.embedded`) carries every model answer. Before ADR TRANIBOR-24 a replaced pod of either cut the calls in
 progress: the proxy closed every tunnel on the signal, the gateway was killed 30 seconds after it, and the
 step that held the call failed or began again.
 

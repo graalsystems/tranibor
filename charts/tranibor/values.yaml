@@ -332,7 +332,7 @@ global:
     denyDomains: []
     # How long a run's network is cached before the API is asked again.
     cacheSeconds: 60
-    # What a pod told to stop does (ADR 0402): `preStopSeconds` before the signal, so the Service
+    # What a pod told to stop does (ADR TRANIBOR-24): `preStopSeconds` before the signal, so the Service
     # stops sending first; then `drainSeconds` for the open tunnels to finish (new connections get a
     # 503 and the pod is not ready), after which the tunnels left are closed. The grace period must be
     # at least preStopSeconds + drainSeconds + 45 or the render fails. A rolling update does not wait

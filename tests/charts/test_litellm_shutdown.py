@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-"""An embedded gateway pod told to stop has the time to finish its model answers (ADR 0402): the chart delays
-the signal until the Service stopped sending and sizes the grace period (the kubelet's kill is the bound) for
-the longest answer the operator declares, or refuses to render."""
+"""An embedded gateway pod told to stop has the time to finish its model answers (ADR TRANIBOR-24): the chart
+delays the signal until the Service stopped sending and sizes the grace period (the kubelet's kill is the
+bound) for the longest answer the operator declares, or refuses to render."""
 
 from __future__ import annotations
 

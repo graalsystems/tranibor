@@ -1,4 +1,4 @@
-"""An update of the platform does not cut the agents at work (ADR 0402, nightly only).
+"""An update of the platform does not cut the agents at work (ADR TRANIBOR-24, nightly only).
 
 WRITTEN, NOT EXECUTED by the agents that wrote it: it needs a cluster that runs LiteLLM with its database,
 a Python image the namespace can pull, and a public host the cluster reaches. It was checked to collect

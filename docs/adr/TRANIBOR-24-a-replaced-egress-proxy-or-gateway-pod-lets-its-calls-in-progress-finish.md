@@ -1,4 +1,4 @@
-# 0402 — A replaced egress proxy or gateway pod lets its calls in progress finish
+# TRANIBOR-24 — A replaced egress proxy or gateway pod lets its calls in progress finish
 
 - **Status**: proposed, 2026-12-31 (TRANIBOR-24)
 - **Concerns**: the egress proxy (`tranibor_api.egress`: `EgressProxy.shutdown`, `serve_health`, `__main__.stop`,

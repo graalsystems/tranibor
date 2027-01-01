@@ -67,7 +67,7 @@
 {{- fail (printf "%s would shadow the aliases the chart renders under %s/: choose another prefix" $label $r.prefix) }}
 {{- end }}
 {{- end }}
-{{- /* ADR 0402: the grace period is the bound LiteLLM's open streams have; the render refuses one too short. */}}
+{{- /* ADR TRANIBOR-24: the grace period is the bound LiteLLM's open streams have; the render refuses one too short. */}}
 {{- $stop := .Values.shutdown | default dict }}
 {{- $preStop := int (hasKey $stop "preStopSeconds" | ternary $stop.preStopSeconds 5) }}
 {{- $drain := int (hasKey $stop "drainSeconds" | ternary $stop.drainSeconds 300) }}

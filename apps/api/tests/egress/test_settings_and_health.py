@@ -1,4 +1,4 @@
-"""The proxy's settings and its health port (ADR 0402)."""
+"""The proxy's settings and its health port (ADR TRANIBOR-24)."""
 
 from __future__ import annotations
 
