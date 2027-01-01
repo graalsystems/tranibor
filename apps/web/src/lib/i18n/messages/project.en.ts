@@ -859,6 +859,11 @@ export const project = {
   "project.connectorCard.via": "via the Tranibor App on {account}",
   "project.connectorCard.notInstalled":
     "The Tranibor App is not installed on {owner}.",
+  "project.connectorCard.repositories": "Repositories this connector covers",
+  "project.connectorCard.primary": "Primary",
+  "project.connectorCard.andMore": "and {count} more",
+  "project.connectorCard.showFewer": "Show fewer",
+  "project.connectorCard.needAttention": "{count} need attention",
   "project.connectorCard.standIn": "Demo stand-in",
   "project.connectorCard.neededBy": "Needed by: {workflows}",
   "project.connectorCard.why": "Why it is needed",
