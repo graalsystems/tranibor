@@ -284,6 +284,37 @@
         }
       }
     },
+    "responsibility": {
+      "description": "Who answers for an open work item when nobody is named (ADR 0403). What is refused, released, left by someone who leaves, or not accepted in time goes to the tech lead.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "tech_lead": {
+          "description": "The e-mail of a `project_owner` of the project, or of an `org_admin`. Absent, or naming someone who no longer is one: the longest-standing `project_owner`, else the longest-standing `org_admin`.",
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 254,
+          "pattern": "^[^@\\s]+@[^@\\s]+$"
+        },
+        "rule": {
+          "description": "Who is offered a work item that names nobody: the tech lead, or the maintainers (`project_owner` and `approver`) in turn, the one who holds the fewest open work items of the project first.",
+          "enum": ["tech_lead", "maintainers_in_turn"],
+          "default": "tech_lead"
+        },
+        "accept_within_hours": {
+          "description": "How long an offer waits before the work item goes to the tech lead. The tech lead's own does not expire.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 720,
+          "default": 24
+        },
+        "standing_acceptance": {
+          "description": "Whose work items a person may accept in advance in this project (ADR 0404), whatever they agreed to: `none`, their own (`mine`), those a maintainer of the project opened (`maintainers`), or those any member opened (`members`). One that came from outside always waits for the person.",
+          "enum": ["none", "mine", "maintainers", "members"],
+          "default": "maintainers"
+        }
+      }
+    },
     "groups": {
       "description": "The organisation's groups this project belongs to. They decide what the deployment opens to it in the tool catalogue.",
       "type": "array",

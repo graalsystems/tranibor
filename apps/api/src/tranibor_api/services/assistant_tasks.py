@@ -954,7 +954,14 @@ async def task_loop(interval_s: float = INTERVAL_S) -> None:
     import asyncio
 
     from ..db.session import session_scope
-    from . import account_reminders, code_sessions, make_again, stale_runs, write_batches
+    from . import (
+        account_reminders,
+        code_sessions,
+        default_responsible,
+        make_again,
+        stale_runs,
+        write_batches,
+    )
     from .task_delivery import deliver_pending
 
     while True:
@@ -979,6 +986,9 @@ async def task_loop(interval_s: float = INTERVAL_S) -> None:
             await stale_runs.sweep_when_due()
             # An account whose source renews no token ends soon: its person is told once (S100-23).
             await account_reminders.sweep_when_due()
+            # An open work item nobody holds is given by its project's rule, and an offer nobody accepted in
+            # time goes to the project's tech lead (ADR 0403).
+            await default_responsible.sweep_when_due()
             await personal_notices.run_pass()
             await place_notices.run_pass()
         except asyncio.CancelledError:

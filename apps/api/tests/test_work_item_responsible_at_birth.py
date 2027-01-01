@@ -133,7 +133,7 @@ async def test_a_person_session_that_says_me_is_accepted_and_leaves_its_trace(
     assert gestures == [("birth", "accepted", me)]
 
 
-async def test_a_member_s_address_is_offered_to_them_and_nothing_is_the_default(
+async def test_a_member_s_address_is_offered_to_them_and_the_tech_lead_is_the_default(
     client: AsyncClient, admin: str, project: dict[str, Any]
 ) -> None:
     await add_member(client, ADA, "contributor")
@@ -145,11 +145,11 @@ async def test_a_member_s_address_is_offered_to_them_and_nothing_is_the_default(
     ((gesture, to, state, source, via),) = await _history(offered.json()["id"])
     assert (gesture, to, state, source, via) == ("birth", await _user_id(ADA), "offered", "door", "cookie")
 
-    nobody = await _create(client, project)
-    assert nobody.status_code == 201 and nobody.json()["responsible"] is None
-    assert await _history(nobody.json()["id"]) == [], "a work item nobody holds has no history"
-    explicit = await _create(client, project, responsible=None)
-    assert explicit.json()["responsible"] is None
+    lead = await _user_id(ADMIN)
+    for unnamed in (await _create(client, project), await _create(client, project, responsible=None)):
+        assert unnamed.status_code == 201, unnamed.text
+        assert await _holder(unnamed.json()["id"]) == (ADMIN, "offered", "default"), "offered, never accepted"
+        assert await _history(unnamed.json()["id"]) == [("birth", lead, "offered", "default", "system")]
 
 
 async def test_a_token_that_says_me_is_only_offered(
@@ -179,7 +179,7 @@ async def test_an_unknown_address_is_refused_and_nothing_is_created(
     await add_member(client, ADA, "contributor", "billing-api")
     await as_user(client, ADMIN)
     await _create(client, project)
-    before = await _count(WorkItem)
+    before, changes = await _count(WorkItem), await _count(WorkItemResponsibility)
     for who, condition in (
         ("stranger@elsewhere.dev", "not_a_member"),
         (VIEW, "no_item_control"),
@@ -189,14 +189,14 @@ async def test_an_unknown_address_is_refused_and_nothing_is_created(
         assert refused.status_code == 422, (who, refused.text)
         assert refused.json()["code"] == "cannot_hold" and condition in refused.text, (who, refused.text)
     assert await _count(WorkItem) == before, "nothing was created"
-    assert await _count(WorkItemResponsibility) == 0
+    assert await _count(WorkItemResponsibility) == changes
     from tranibor_api.db.session import session_scope
 
     async with session_scope(orgs="*") as session:
         births = (
             await session.execute(select(AuditLog.id).where(AuditLog.action == "workitem.responsible.birth"))
         ).all()
-    assert births == []
+    assert len(births) == changes
 
 
 async def test_a_machine_account_is_refused_even_when_it_is_the_one_asking(
@@ -381,7 +381,7 @@ async def test_a_trigger_pointer_only_offers(client: AsyncClient, admin: str) ->
     assert received["outcome"] == "created_work_item"
 
 
-async def test_a_trigger_pointer_that_names_nobody_gives_an_item_nobody_holds(
+async def test_a_trigger_pointer_that_names_nobody_gives_the_item_to_the_tech_lead(
     client: AsyncClient, admin: str
 ) -> None:
     await add_member(client, VIEW, "viewer")
@@ -397,8 +397,8 @@ async def test_a_trigger_pointer_that_names_nobody_gives_an_item_nobody_holds(
         assert answer.status_code == 202, answer.text
         ack = answer.json()
         assert ack["outcome"] == "responsible_not_offered" and ack["work_item_id"], ack
-        assert await _holder(ack["work_item_id"]) == (None, None, None), "never guessed"
-        assert await _history(ack["work_item_id"]) == []
+        assert await _holder(ack["work_item_id"]) == (ADMIN, "offered", "default"), "the project's rule"
+        assert len(await _history(ack["work_item_id"])) == 1
         outcomes = [r["outcome"] for r in await _received(client, project)]
         assert outcomes == ["responsible_not_offered"], outcomes
         assert "responsible_not_offered" in str(
@@ -406,12 +406,12 @@ async def test_a_trigger_pointer_that_names_nobody_gives_an_item_nobody_holds(
         ), "the received-event summary says why nobody was offered"
 
 
-async def test_a_trigger_without_a_pointer_leaves_nobody(client: AsyncClient, admin: str) -> None:
+async def test_a_trigger_without_a_pointer_offers_the_tech_lead(client: AsyncClient, admin: str) -> None:
     project = await _trigger_in(client, None)
     minted = await _trigger_token(client, project, "incident")
     answer = await _call(client, "incident", minted["token"], SNOW)
     assert answer.status_code == 202 and answer.json()["outcome"] == "created_work_item"
-    assert await _holder(answer.json()["work_item_id"]) == (None, None, None)
+    assert await _holder(answer.json()["work_item_id"]) == (ADMIN, "offered", "default")
 
 
 # ───────────────────────────── a personal space ─────────────────────────────

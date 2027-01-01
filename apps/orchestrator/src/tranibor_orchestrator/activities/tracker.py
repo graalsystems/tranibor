@@ -14,6 +14,7 @@ from tranibor_api.services import (
     ForgeAssignees,
     WorkItemBirth,
     came_back_since,
+    default_responsible,
     ended_actions,
     new_human_request,
     new_work_item,
@@ -1060,7 +1061,9 @@ async def reconcile_tracker(payload: dict[str, Any]) -> dict[str, Any]:
                     ),
                 )
                 # Its forge assignee with a proven link is offered it, never given it (ADR 0247 §8).
-                await offer_tracker_assignee(session, bundle.project, item, ForgeAssignees.of_item(data))
+                assignees = ForgeAssignees.of_item(data)
+                if await offer_tracker_assignee(session, bundle.project, item, assignees) is None:
+                    await default_responsible.give_by_default(session, bundle.project, item)
                 created.append(key)
             elif item.state == TRIAL_STATE:
                 # Whatever lists a trial's key (the database, a tracker), no interpreter runs on it.

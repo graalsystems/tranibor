@@ -25,18 +25,8 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column, relationship, synonym
 
 from ..base import Base, Json, PkMixin, TimestampMixin, utcnow, uuid7
+from .responsible_values import RESPONSIBILITY_GESTURES, RESPONSIBLE_SOURCES, RESPONSIBLE_STATES
 
-#: How a work item is held (ADR 0247 §2): `offered` names a person and gives nothing; `accepted` is set by
-#: the person themself, from their own session. Nobody holds it: the four columns are null together.
-RESPONSIBLE_STATES = ("offered", "accepted")
-#: The door or the gesture that named the holder (ADR 0247 §4, §7, §8): `door` for the console, REST, MCP
-#: and a personal space at birth; `launch` and `event` for a confirmed launch or event proposal; `trigger`
-#: for an HTTP trigger's pointer; `tracker` for a forge assignee with a proven link; then the gestures.
-RESPONSIBLE_SOURCES = ("door", "claim", "handover", "assign", "tracker", "trigger", "launch", "event")
-#: What one row of `work_item_responsibility` records (ADR 0247 §4, §6, §7): a gesture of the table of §4,
-#: or `birth` when a door names the holder as the work item is created. Not a database check: the history
-#: is not served yet (S89-76), and a later gesture is a new value, not a migration.
-RESPONSIBILITY_GESTURES = ("birth", "claim", "handover", "assign", "accept", "refuse", "release")
 #: The credentials of a person's own session (`PERSON_CREDENTIALS` of `decision_session.py`): the only ones
 #: an acceptance is made through (ADR 0247 §2).
 PERSON_SESSION_CREDENTIALS = ("cookie", "frame", "surface")
@@ -70,6 +60,9 @@ class WorkItem(Base, PkMixin, TimestampMixin):
         ),
         CheckConstraint(_one_of("responsible_state", RESPONSIBLE_STATES), name="responsible_state"),
         CheckConstraint(_one_of("responsible_source", RESPONSIBLE_SOURCES), name="responsible_source"),
+        CheckConstraint(
+            "responsible_agreement_id IS NULL OR responsible_state = 'accepted'", name="responsible_agreement"
+        ),
     )
 
     project_id: Mapped[str] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
@@ -147,6 +140,10 @@ class WorkItem(Base, PkMixin, TimestampMixin):
     responsible_state: Mapped[str | None] = mapped_column(String(16), nullable=True)
     #: Since when the holder holds it in that state.
     responsible_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    #: The agreement the holder accepted it through in advance (ADR 0404); null when they accepted by hand.
+    responsible_agreement_id: Mapped[str | None] = mapped_column(
+        ForeignKey("standing_acceptances.id"), nullable=True
+    )
     #: The door or the gesture that named the holder (`RESPONSIBLE_SOURCES`).
     responsible_source: Mapped[str | None] = mapped_column(String(16), nullable=True)
 
@@ -172,9 +169,14 @@ class WorkItemResponsibility(Base, PkMixin):
         CheckConstraint(_one_of("state", RESPONSIBLE_STATES), name="state"),
         CheckConstraint(_one_of("source", RESPONSIBLE_SOURCES), name="source"),
         CheckConstraint(
-            "coalesce(state, '') <> 'accepted' OR (by_user_id IS NOT NULL AND by_user_id = to_user_id"
-            f" AND {_one_of('via', PERSON_SESSION_CREDENTIALS)})",
+            "(coalesce(state, '') <> 'accepted' OR (by_user_id IS NOT NULL AND by_user_id = to_user_id"
+            f" AND {_one_of('via', PERSON_SESSION_CREDENTIALS)}))"
+            " OR (agreement_id IS NOT NULL AND by_user_id IS NULL AND via = 'system')",
             name="accepted_by_self",
+        ),
+        CheckConstraint(
+            "agreement_id IS NULL OR (state = 'accepted' AND by_user_id IS NULL AND via = 'system')",
+            name="agreement",
         ),
         Index("ix_work_item_responsibility_item_at", "work_item_id", "at"),
     )
@@ -198,6 +200,9 @@ class WorkItemResponsibility(Base, PkMixin):
     #: Who made the change; `None` for the system (a door, a membership change).
     by_user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), nullable=True)
     via: Mapped[str] = mapped_column(String(32))
+    #: The agreement that accepted for the holder (ADR 0404): theirs, in force, for this project. PostgreSQL
+    #: checks it as the row is written.
+    agreement_id: Mapped[str | None] = mapped_column(ForeignKey("standing_acceptances.id"), nullable=True)
     at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), default=utcnow, nullable=False
     )

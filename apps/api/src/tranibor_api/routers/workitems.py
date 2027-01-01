@@ -83,6 +83,7 @@ from ..services.human_assignee import (
     step_verdict,
     users_known_in,
 )
+from ..services.offered_by_default import ONLY_BY_DEFAULT
 from ..services.pending_requests import (
     ParkedStage,
     already_answered_here,
@@ -172,7 +173,8 @@ async def list_work_items(
         )
     keep: Callable[[list[WorkItem]], Awaitable[list[WorkItem]]] | None = None
     if responsible == "none":
-        query = query.where(WorkItem.responsible_user_id.is_(None))
+        # Free to take: nobody holds it, or the project's rule offered it and nobody accepted (ADR 0403).
+        query = query.where(or_(WorkItem.responsible_user_id.is_(None), ONLY_BY_DEFAULT))
     elif responsible is not None:
         # `me`: what the caller holds or is offered; else a user's id. Who holds a work item is personal data
         # a caller who may not read it is not told (ADR 0114 point B): such an item is not listed under a

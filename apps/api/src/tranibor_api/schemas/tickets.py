@@ -218,7 +218,10 @@ class ResponsibleDto(Dto):
     state: Literal["offered", "accepted"]
     since: datetime
     #: The door or the gesture that named them (`RESPONSIBLE_SOURCES` of the model).
-    source: Literal["door", "claim", "handover", "assign", "tracker", "trigger", "launch", "event"]
+    source: Literal["door", "claim", "handover", "assign", "tracker", "trigger", "launch", "event", "default"]
+    #: When the holder gave the agreement that accepted the item for them (ADR 0404); absent when they
+    #: accepted it themself: only then does it lend their rights and their machine.
+    agreed_in_advance_at: datetime | None = Field(default=None, exclude_if=absent)
     #: False when the holder no longer meets ADR 0247 §3's conditions. Left out of the answer until it is
     #: read (an addition to the contract, ADR 0168): no route reads it yet (S89-76, S89-80).
     can_hold: bool | None = Field(default=None, exclude_if=absent)

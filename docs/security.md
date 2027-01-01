@@ -1120,6 +1120,20 @@ own offer; when someone accepted the item or another door offered it, the change
 (`received_events` outcome `responsible_not_applied`) and not applied. Nothing is written back to the tracker
 (`apps/api/tests/test_tracker_assignee_responsible.py`).
 
+When nobody is named, the project's rule names its tech lead or one of its maintainers, source `default`
+([ADR 0403](adr/0403-an-open-work-item-always-has-a-responsible-person.md)). It is an offer and nothing more: it lends
+no right, no runner and no subscription, the database still refuses an acceptance the person did not make
+themself, and until they accept it excludes nobody from an approval. Each naming is a history row `via: system`
+with its audit row (`apps/api/tests/test_default_responsible.py`).
+
+A person may agree in advance to accept what they are given
+([ADR 0404](adr/0404-a-person-may-agree-in-advance-to-the-work-items-they-are-given.md)): from their own session signed in less than ten minutes
+ago, for 90 days and 50 open items at most, only for what an authenticated person opened. What such an acceptance
+lends is less than one made by hand: their lent subscription, for what they or a maintainer opened; never their
+rights, never their runner, so that a text they have not read reaches neither. An acceptance nobody signed is
+refused by the database unless it names an agreement, and on PostgreSQL a trigger refuses one that is another
+person's, revoked, expired or for another project (`apps/api/tests/test_standing_acceptances.py`).
+
 A step reads an earlier step's artefact only through its declared inputs: `GET
 /internal/runs/{id}/inputs/{name}` answers 404 for any other name, and leaves no read receipt. The spec and the
 plan follow the same rule: `GET /internal/runs/{id}/ticket` serves them only to a step that declares them (#890),
