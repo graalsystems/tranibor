@@ -31,6 +31,13 @@ pytestmark = pytest.mark.gvisor
 RUNSC = os.environ.get("TRANIBOR_TEST_RUNSC", "")
 ROGUE = Path(__file__).with_name("rogue_hosted_agent.py")
 SANDBOX = ["--rootless", "--network=host", "--ignore-cgroups", "do"]
+#: The runner's tests of what it opens in a tree the agent writes.
+LINK_SUITES = (
+    "test_directory_links.py",
+    "test_outputs_follow_no_link.py",
+    "test_prerun_writes_follow_no_link.py",
+    "test_runner_follows_no_link.py",
+)
 
 
 @pytest.fixture
@@ -55,6 +62,18 @@ def test_the_sandbox_is_gvisor(runsc: str) -> None:
         [runsc, *SANDBOX, "uname", "-r"], capture_output=True, text=True, timeout=60, check=True
     ).stdout
     assert "gvisor" in kernel, kernel
+
+
+def test_the_runner_follows_no_link_under_gvisor(runsc: str) -> None:
+    """The runner's container is in the same sandbox as the agent's, and gVisor does not answer as Linux
+    does to every flag of `open`: the runner's own link tests run again on the sentry's kernel."""
+    runner_tests = Path(__file__).parents[3] / "packages" / "runner" / "tests"
+    suites = [str(runner_tests / name) for name in LINK_SUITES]
+    pytest_in_the_sandbox = [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", *suites]
+    ran = subprocess.run(
+        [runsc, *SANDBOX, *pytest_in_the_sandbox], capture_output=True, text=True, timeout=300, check=False
+    )
+    assert ran.returncode == 0, ran.stdout[-4000:] + ran.stderr[-1000:]
 
 
 @pytest.mark.parametrize("example", ["reference", "reference-node"])
