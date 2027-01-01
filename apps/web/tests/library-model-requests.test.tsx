@@ -193,6 +193,16 @@ describe("the state band of one model", () => {
     expect(within(band).queryByRole("button", { name: "Ask for this model" })).toBeNull();
   });
 
+  it("asks for a project first, and never says the model both can and cannot be asked for", async () => {
+    const closed = model("a/ask", { availability: "on_request", availability_reason: "raw API words", requestable: false });
+    vi.mocked(api.usableModels).mockResolvedValue([closed]);
+    const band = await openModel("a/ask");
+    expect(band).toHaveTextContent("It can be asked for, one project at a time.");
+    expect(band).toHaveTextContent("Choose a project");
+    expect(band).not.toHaveTextContent("It cannot be asked for.");
+    expect(band).not.toHaveTextContent("raw API words");
+  });
+
   async function fill() {
     const band = await openModel("a/ask");
     fireEvent.click(within(band).getByRole("button", { name: "Ask for this model" }));
