@@ -5259,11 +5259,25 @@ responsibility:
   tech_lead: ada@example.org       # optional; else the longest-standing project owner, else an administrator
   rule: tech_lead                  # or maintainers_in_turn: the owners and approvers, fewest open items first
   accept_within_hours: 24          # 1 to 720; then the item is offered to the tech lead
+  standing_acceptance: maintainers # whose items a person may accept in advance: none, mine, maintainers, members
 ```
 
 These are the defaults, `tech_lead` aside: a project that sets nothing follows them. The tech lead cannot refuse
 an item nor release one they are only offered (`409 tech_lead_answers`): they hand it over or assign it. A personal
 space's items are its owner's and follow no rule.
+
+**Accepting in advance** ([ADR 0404](adr/0404-a-person-may-agree-in-advance-to-the-work-items-they-are-given.md)). A maintainer may agree once, in **My account**
+under **Accept in advance**, to accept what is offered to them later: for one project or all those they maintain,
+for the items they, a maintainer or any member opened, up to a number of open items (10, at most 50) and for 90
+days at most. They end it there at once. Only an item *a person* opened is accepted: one from a tracker, a
+trigger, a schedule, a finding or another agent waits for them, and so does one whose workflow excludes its
+responsible person from an approval. The project's `standing_acceptance` narrows it, `none` turns it off.
+
+An item accepted this way uses the person's lent subscription when they or a maintainer opened it. It uses neither
+their rights nor their runner: the run keeps its initiator's rights, and a project whose policy *requires* a
+person's runner answers `accepted_in_advance` until they accept the item themself on its page. The routes are
+`GET` and `POST /me/standing-acceptances?org=` and `DELETE /me/standing-acceptances/{agreement_id}?org=`; giving
+and ending take the person's own session, never a token.
 
 ### A work item's size
 

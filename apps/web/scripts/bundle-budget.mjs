@@ -243,10 +243,11 @@ const CHUNKS = join(process.cwd(), ".next", "static", "chunks");
 // 5d0f079d1, 2 kB under the budget. The administrator's tick box for a search engine that may reuse queries and the
 // sentence a member reads in their space, their messages in both languages, add about 2 kB: a little over 4875 kB
 // measured by CI on fd808128f5. No new dependency.
-// 2026-12-31 (S112, batch 1, PROPOSED: the owner decides, by merging this line or not): 4885 -> 4890 kB. The console's
-// words for apps and decisions given by a person's own step, in both languages. 4885 kB measured on a normal build with
-// main at b23c0c87a7: nothing left under the budget. No new dependency.
-const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 4890);
+// 2026-12-31 (S89-98 and S89-99, proposed: the owner decides by merging it): 4885 -> 4900 kB. Main measures 4878 kB at
+// 393c3d638d, 7 kB under the budget. Who answers for a project's work items adds 5 kB (4883 kB), and the account's
+// agreement to accept them in advance 9 kB, their messages in both languages: 4892 kB, measured by CI. No new
+// dependency.
+const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 4900);
 const CHUNK_MAX_KB = Number(process.env.BUNDLE_CHUNK_MAX_KB ?? 600);
 
 function* files(dir) {

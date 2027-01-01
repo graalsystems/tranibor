@@ -65,6 +65,7 @@ _HOLDER_COLUMNS: Final = (
     "responsible_state",
     "responsible_since",
     "responsible_source",
+    "responsible_agreement_id",
 )
 
 
@@ -278,6 +279,7 @@ async def _change(
             responsible_state="offered" if to is not None else None,
             responsible_since=now if to is not None else None,
             responsible_source=SOURCE if to is not None else None,
+            responsible_agreement_id=None,
         )
         .execution_options(synchronize_session=False)
     )
@@ -328,4 +330,10 @@ async def _change(
         state="offered" if to is not None else None,
         responsible_source=SOURCE if to is not None else None,
     )
+    if to is not None:
+        from .standing_acceptances import accept_if_agreed
+
+        await accept_if_agreed(
+            session, project, item, let_go_by=before["user_id"] if before is not None else None
+        )
     return True

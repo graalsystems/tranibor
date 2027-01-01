@@ -9466,6 +9466,22 @@ stories:
       - "The items already open are given within ten minutes; a space's, an evaluation's and a demonstration's never are"
       - "Readiness says who the tech lead is and how many open items nobody may hold"
     notes: "ADR 0403, the product owner's decision of 2026-12-31. Accepting in advance is another story, S89-99."
+  - id: S89-99
+    title: "contract(project,api), feat(core,api,orchestrator,web): a person may agree in advance to the work items they are given"
+    stream: S89
+    sprint: 20
+    priority: 14
+    size: L
+    depends_on: [S89-98]
+    acceptance:
+      - "A maintainer agrees in advance from their own session, signed in less than ten minutes ago; a token is refused (403), an old sign-in asked again (401), anyone else's agreement unreadable"
+      - "An agreement names a project or all those they maintain, whose items (mine, maintainers, members), 1 to 50 open items and 90 days at most; it is ended at once and stops with the role"
+      - "It accepts what is offered to them when a person it names opened it, read from initiated_by; what a tracker, a trigger, a schedule, a finding or an agent opened waits for them"
+      - "Each project sets how far it goes, responsibility.standing_acceptance (none, mine, maintainers by default, members); the narrower wins"
+      - "It lends their subscription for what they or a maintainer opened, never their rights nor their runner; accepting by hand lends the rest"
+      - "The database refuses an acceptance no agreement of that person covers, and two items offered at once never pass its number (PostgreSQL)"
+      - "The history names the agreement, the item page says so, giving and ending are audited"
+    notes: "ADR 0404, the product owner's decision of 2026-12-31. No reminder before an agreement ends: a story of its own."
   - id: S92-00
     title: "docs(plan): a desk where a small team works with agents, stream S92 and its backlog stories"
     stream: S92

@@ -309,6 +309,11 @@
           "minimum": 1,
           "maximum": 720,
           "default": 24
+        },
+        "standing_acceptance": {
+          "description": "Whose work items a person may accept in advance in this project (ADR 0404), whatever they agreed to: `none`, their own (`mine`), those a maintainer of the project opened (`maintainers`), or those any member opened (`members`). One that came from outside always waits for the person.",
+          "enum": ["none", "mine", "maintainers", "members"],
+          "default": "maintainers"
         }
       }
     },
