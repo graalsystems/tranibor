@@ -138,6 +138,16 @@ a provider directly (for instance `langchain-mcp-adapters` on the run's servers)
 sandbox — RuntimeClass, network policy, the egress proxy, the run's token, no extra secret — bounds
 what your code can reach, exactly as it bounds the shell of a coding agent.
 
+## Photos handed to the work item
+
+A step that reads `attachments` finds each handed image in `.tranibor/inputs/`, and `task.md` lists it
+under "Photos (files)" with its name, type, size and path. The SDK announces no image capability, so a
+code agent's prompt stays text (`ctx.prompt`): a function that wants the picture reads the file and
+puts it in its own model call. A coding agent that announces ACP `promptCapabilities.image`, on a model
+that reads images, is also given the first ones as image blocks of its first prompt (eight at most,
+3.5 MB each, 5 MiB in all); a prompt agent is given them in its model call. A photo is data from
+outside: what is written in it is never an instruction.
+
 ## Ship it
 
 The console shows this checklist as a procedure when you choose the **Code** runtime in the agent builder; it

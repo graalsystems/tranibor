@@ -721,10 +721,10 @@ async def test_a_confirm_task_is_not_started_by_a_schedule_or_a_poll(monkeypatch
     # The subscriber's membership is read since #3542; this fake session answers `get` only.
     monkeypatch.setattr(assistant_tasks, "_organisation_role", a_member)
 
-    async def none_confidential(_s: Any, _orgs: Any) -> dict[str, str]:
-        return {}
+    async def no_project(_s: Any, _orgs: Any) -> dict[str, Any]:
+        return {"confidential": {}, "personal_apps": frozenset()}
 
-    monkeypatch.setattr(assistant_tasks.confidential, "marked", none_confidential)
+    monkeypatch.setattr(assistant_tasks.confidential, "of_projects", no_project)
     judged = await assistant_tasks.gate(Session(), sub, assistant_tasks.utcnow())  # type: ignore[arg-type]
     assert judged is not None and judged.refusal is not None and "confirmation" in judged.refusal
     declared["confirm"] = "auto"

@@ -237,6 +237,13 @@ class EventType(StrEnum):
     #: was `asked`, then `started` or `resumed` once the last blocker was done, or `dropped` (a blocker that
     #: ended otherwise, or an asker who may no longer control it), with `by`, `action` and the `blocker`.
     WORKITEM_START_WHEN_UNBLOCKED = "tranibor.workitem.start_when_unblocked"
+    #: A message arrived on an open work item and was kept with it (S112-64): the event carries no text.
+    WORKITEM_MESSAGE_RECEIVED = "tranibor.workitem.message_received"
+    #: An assistant finished answering a discussion of an app (S112-46): its data holds the discussion's id
+    #: and no word of it.
+    CONVERSATION_ANSWERED = "tranibor.conversation.answered"
+    #: A customer's step of a change of version moved (S112-43): its data holds the rollout's id.
+    APP_ROLLOUT_UPDATED = "tranibor.app.rollout_updated"
     RUN_QUEUED = "tranibor.run.queued"
     RUN_STARTED = "tranibor.run.started"
     RUN_PROGRESS = "tranibor.run.progress"

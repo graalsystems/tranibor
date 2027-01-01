@@ -169,7 +169,7 @@ async def test_a_claimed_server_that_keeps_the_profile_is_reached_by_a_profile_e
         row = await session.get(Project, project["id"])
         assert row is not None
         assert await _profile_connectors(session, row) == ((PROFILE, NAME),)
-        called = await _profile_tools(session, row.org_id, [gate])
+        called = await _profile_tools(session, row, [gate])
     assert f"{NAME}__list_notes" in str(called)
 
     assert (await _claim(client, [])).json()["profiles"] == []

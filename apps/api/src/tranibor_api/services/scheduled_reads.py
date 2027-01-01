@@ -22,9 +22,10 @@ from typing import Final, Literal
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..db.models import ConnectorOperation, Organization, OrgConnector, Project, User
+from ..db.models import ConnectorOperation, Organization, Project, User
 from ..errors import ApiError
 from ..schemas.delegations import ScheduleRefusedRead
+from .catalogue_rights import connector_named
 from .connectors import policy_for_project
 from .spaces import space_of
 
@@ -61,21 +62,22 @@ async def refused_reads(
     refused: list[ScheduleRefusedRead] = []
     for name in sorted(set(names)):
         connector_name, _, operation = name.partition("__")
-        row = (
-            await session.execute(
-                select(OrgConnector, ConnectorOperation.access)
-                .join(ConnectorOperation, ConnectorOperation.connector_id == OrgConnector.id)
-                .where(
-                    OrgConnector.org_id == project.org_id,
-                    OrgConnector.name == connector_name,
-                    ConnectorOperation.name == operation,
-                )
-            )
-        ).one_or_none()
-        if row is None:
+        connector = await connector_named(session, project, connector_name)
+        if connector is None:
             continue
-        connector, access = row
-        if access == "write" or not connector.offered_to_ask or reach_identity(connector) is None:
+        access = await session.scalar(
+            select(ConnectorOperation.access).where(
+                ConnectorOperation.connector_id == connector.id, ConnectorOperation.name == operation
+            )
+        )
+        if access is None:
+            continue
+        if (
+            access == "write"
+            or connector.exclusive_project_id
+            or not connector.offered_to_ask
+            or reach_identity(connector) is None
+        ):
             continue
         if not connector.scheduled_reads:
             refused.append(_refused_read(connector_name, operation, "connector_off_schedule"))

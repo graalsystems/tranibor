@@ -88,13 +88,20 @@ class Home:
 class LexicalMemory:
     """Memory stored in `memory_facts`, with supersession by subject."""
 
-    def __init__(self, sessions: Sessions | None = None, models: MemoryModels | None = None) -> None:
+    def __init__(
+        self,
+        sessions: Sessions | None = None,
+        models: MemoryModels | None = None,
+        project_id: str | None = None,
+    ) -> None:
         """`sessions` already carries the RLS scope (the project's organisation, or `*` for a
         platform process): the adapter does not know it and does not set it. With a bare
         `async_sessionmaker`, it ran on PostgreSQL without ever seeing anything — "unknown project"
         on every project, only SQLite let it through."""
         self._sessionmaker = sessions
         self._models = models
+        #: The project this memory serves (S112-03): its slug alone may name two organisations' projects.
+        self._project_id = project_id
 
     def _sessions(self) -> Sessions:
         if self._sessionmaker is None:
@@ -150,10 +157,14 @@ class LexicalMemory:
                 raise ValueError(f"unknown global memory: {parsed.org}/{parsed.store}")
             return Home(str(organisation.id), None, str(store.id), None)
         Project = models.Project  # noqa: N806 — a class
-        row = (
-            await session.execute(_select(Project).where(Project.slug == parsed.project))
-        ).scalar_one_or_none()
-        if row is None:
+        row = await session.get(Project, self._project_id) if self._project_id else None
+        if row is not None and parsed.project not in (row.slug, str(row.id)):
+            row = None
+        if row is None and not self._project_id:
+            row = (
+                await session.execute(_select(Project).where(Project.slug == parsed.project))
+            ).scalar_one_or_none()
+        if row is None and not self._project_id:
             row = await session.get(Project, parsed.project)
         if row is None:
             unknown = f"projet inconnu pour la mémoire : {parsed.project}"  # lang: fr-ok (pinned by a test)

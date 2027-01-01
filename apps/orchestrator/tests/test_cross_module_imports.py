@@ -50,6 +50,8 @@ ALLOWED_SOURCES = {
     "test_subscription_never_retries",
     # #3544: a stage's recorded memory read reuses the memory-at-run tests' project, agent and plan.
     "test_agent_memories_at_run",
+    # S112-64: a message on a work item reuses the outside-body tests' item and body.
+    "test_outside_body",
 }
 
 #: Names that used to be imported from French-named modules and now live in `kits/`.

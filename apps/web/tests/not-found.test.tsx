@@ -2,7 +2,7 @@
 import { render, screen } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import NotFound from "@/app/not-found";
+import NotFound from "@/app/console-not-found";
 import { loadCatalogue } from "@/lib/i18n";
 
 vi.mock("@/components/docs-link", () => ({ LearnMore: () => null }));

@@ -16,7 +16,13 @@ import structlog
 from tranibor_core.domain import GatewayModel, ModelDataHandling, Spend, VirtualKey, utcnow
 from tranibor_core.models import DECISION_MODE
 
-from ..base import DECISION_METADATA_KEY, GATEWAY_CAPABILITIES, REALTIME_METADATA_KEY
+from ..base import (
+    DECISION_METADATA_KEY,
+    GATEWAY_CAPABILITIES,
+    REALTIME_METADATA_KEY,
+    TRANSCRIPTION_METADATA_KEY,
+    Transcription,
+)
 from ..decisions import SYSTEMONE_PATH
 from ..errors import UpstreamError
 
@@ -38,6 +44,18 @@ KEY_ROUTES: tuple[str, ...] = (
 REALTIME_ROUTES: tuple[str, ...] = ("/v1/realtime", "/realtime")
 #: What a decision step's key has besides (`DECISION_METADATA_KEY`).
 DECISION_ROUTES: tuple[str, ...] = (SYSTEMONE_PATH, SYSTEMONE_PATH.removeprefix("/v1"))
+#: What the key of a dictated note has besides (`TRANSCRIPTION_METADATA_KEY`).
+TRANSCRIPTION_ROUTES: tuple[str, ...] = ("/v1/audio/transcriptions", "/audio/transcriptions")
+#: The names a recording is sent under: the provider reads its container from the file's extension.
+AUDIO_EXTENSIONS: dict[str, str] = {
+    "audio/webm": "webm",
+    "audio/mp4": "mp4",
+    "audio/mpeg": "mp3",
+    "audio/wav": "wav",
+    "audio/ogg": "ogg",
+}
+#: Under the 120 s a phone waits for the words of its note.
+TRANSCRIPTION_TIMEOUT_S = 90.0
 
 
 class LiteLlmGateway:
@@ -102,6 +120,7 @@ class LiteLlmGateway:
                 *KEY_ROUTES,
                 *(REALTIME_ROUTES if metadata.get(REALTIME_METADATA_KEY) else ()),
                 *(DECISION_ROUTES if metadata.get(DECISION_METADATA_KEY) else ()),
+                *(TRANSCRIPTION_ROUTES if metadata.get(TRANSCRIPTION_METADATA_KEY) else ()),
             ],
             "key_alias": f"run-{metadata.get('run_id', '')}"[:64],
         }
@@ -170,6 +189,48 @@ class LiteLlmGateway:
             cost_usd=round(total, 6),
             requests=len(logs),
             models_used=models,
+        )
+
+    async def transcribe(
+        self, data: bytes, media_type: str, model: str, language: str | None, key: str
+    ) -> Transcription:
+        """`POST /v1/audio/transcriptions`, OpenAI's shape, under the virtual `key` (never the master's):
+        the gateway counts and caps the spend. Its cost is the response's header; `usage` holds tokens for
+        the models priced by token, and nothing for those priced by the second."""
+        try:
+            response = await self._client.post(
+                f"{self.base_url.removesuffix('/v1')}/v1/audio/transcriptions",
+                headers={"Authorization": f"Bearer {key}"},
+                files={"file": (f"note.{AUDIO_EXTENSIONS[media_type]}", data, media_type)},
+                data={"model": model, **({"language": language} if language else {})},
+                timeout=TRANSCRIPTION_TIMEOUT_S,
+            )
+        except httpx.HTTPError as exc:
+            raise UpstreamError("litellm", f"transcription: {type(exc).__name__}") from None
+        if response.status_code >= 400:
+            # No body in the message: an error may quote what was said.
+            raise UpstreamError(
+                "litellm",
+                f"POST /v1/audio/transcriptions → {response.status_code}",
+                status_code=response.status_code,
+            )
+        try:
+            body = response.json()
+            text = str(body["text"])
+        except (ValueError, KeyError, TypeError):
+            raise UpstreamError("litellm", "transcription: the answer holds no text") from None
+        usage = body.get("usage") or {}
+        cost = response.headers.get("x-litellm-response-cost")
+        try:
+            cost_usd = float(cost) if cost else None
+        except ValueError:
+            cost_usd = None
+        return Transcription(
+            text=text,
+            language=body.get("language") or None,
+            input_tokens=int(usage.get("input_tokens") or 0),
+            output_tokens=int(usage.get("output_tokens") or 0),
+            cost_usd=cost_usd,
         )
 
     async def revoke(self, key_id: str) -> None:

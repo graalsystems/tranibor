@@ -182,3 +182,22 @@ async def test_a_name_that_cannot_be_a_file_name_is_refused(
                 type_="png",
                 data=b"x",
             )
+
+
+@pytest.mark.parametrize("total", [132.0, -0.0, 132.5])
+async def test_a_number_is_read_back_as_it_was_recorded(
+    client: AsyncClient, project: dict[str, Any], total: float
+) -> None:
+    """SQLite keeps a top-level `132.0` of a JSON column as the integer `132`: the digest is taken of what is
+    stored, and a second report of the same number makes no new revision."""
+    from tranibor_api.services.artifacts import read_content
+
+    item = await _work_item(client, project)
+    for attempt, run_id in ((1, "run-1"), (2, "run-2")):
+        headers = await _run(item, project, run_id, "add", outputs=["total"], attempt=attempt)
+        await _post(client, run_id, headers, {"total": total})
+
+    rows = await _rows(item["id"])
+    assert [r.version for r in rows] == [1]
+    data = await read_content(FakeObjectStore(), rows[0])
+    assert json.loads(data) == total and rows[0].size == len(data)

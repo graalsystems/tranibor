@@ -43,12 +43,16 @@ async def test_the_slug_changes_and_the_projects_follow(
         "connector_discovery_interval_s": None,
         "artifacts_sharing": "all",
         "artifacts_pages": "not_sourced",
+        "app_pages": "on",
+        "apps_transcription_model": None,
         "artifacts_records": "off",
         "automations": "off",
         "code_sessions": "off",
         "code_session_budget_usd": 20.0,
         "code_session_max_hours": 8,
         "project_creation": "admins",
+        "connectors_enabling": "owners",
+        "personal_apps": "on",
     }
     # The old slug is an alias now (ADR 0090): the old address still resolves.
     assert (await client.get(f"{ORG}/northwind/projects")).status_code == 200
@@ -71,12 +75,16 @@ async def test_the_slug_changes_and_the_projects_follow(
         "connector_discovery_interval_s": None,
         "artifacts_sharing": "all",
         "artifacts_pages": "not_sourced",
+        "app_pages": "on",
+        "apps_transcription_model": None,
         "artifacts_records": "off",
         "automations": "off",
         "code_sessions": "off",
         "code_session_budget_usd": 20.0,
         "code_session_max_hours": 8,
         "project_creation": "admins",
+        "connectors_enabling": "owners",
+        "personal_apps": "on",
     }
     assert row["payload"]["after"] == {
         "slug": "trust",
@@ -91,12 +99,16 @@ async def test_the_slug_changes_and_the_projects_follow(
         "connector_discovery_interval_s": None,
         "artifacts_sharing": "all",
         "artifacts_pages": "not_sourced",
+        "app_pages": "on",
+        "apps_transcription_model": None,
         "artifacts_records": "off",
         "automations": "off",
         "code_sessions": "off",
         "code_session_budget_usd": 20.0,
         "code_session_max_hours": 8,
         "project_creation": "admins",
+        "connectors_enabling": "owners",
+        "personal_apps": "on",
     }
 
 
@@ -196,12 +208,16 @@ async def test_a_platform_administrator_who_is_not_a_member_renames_name_and_slu
             "connector_discovery_interval_s": None,
             "artifacts_sharing": "all",
             "artifacts_pages": "not_sourced",
+            "app_pages": "on",
+            "apps_transcription_model": None,
             "artifacts_records": "off",
             "automations": "off",
             "code_sessions": "off",
             "code_session_budget_usd": 20.0,
             "code_session_max_hours": 8,
             "project_creation": "admins",
+            "connectors_enabling": "owners",
+            "personal_apps": "on",
         }
         await login(client, "admin@northwind.dev")
         assert {(o["slug"], o["name"]) for o in (await client.get(ORG)).json()["items"]} == {
@@ -224,12 +240,16 @@ async def test_a_platform_administrator_who_is_not_a_member_renames_name_and_slu
             "connector_discovery_interval_s": None,
             "artifacts_sharing": "all",
             "artifacts_pages": "not_sourced",
+            "app_pages": "on",
+            "apps_transcription_model": None,
             "artifacts_records": "off",
             "automations": "off",
             "code_sessions": "off",
             "code_session_budget_usd": 20.0,
             "code_session_max_hours": 8,
             "project_creation": "admins",
+            "connectors_enabling": "owners",
+            "personal_apps": "on",
         }
     finally:
         reset()

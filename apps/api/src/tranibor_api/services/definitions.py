@@ -27,6 +27,7 @@ from tranibor_core.policy_ceiling import PolicyCeiling, clamp
 
 from ..audit import record
 from ..db.models import (
+    ConnectorOperation,
     Organization,
     PolicyDef,
     Project,
@@ -135,6 +136,75 @@ async def _check_effects(session: AsyncSession, project: Project, workflow: Work
                     )
     if errors:
         raise unprocessable("invalid workflow", errors)
+
+
+async def _file_refusal(
+    session: AsyncSession, project: Project, kind: str, written: dict[str, Any], *, undoing: bool
+) -> str | None:
+    """Why the file arguments of one declared call are refused, or None: also for a call whose connector or
+    operation only the proposal will know."""
+    from ..effects import EffectRefused
+    from .action_outputs import cannot_carry, carries_files, file_arguments, looks_like_a_file, named_files
+    from .catalogue_rights import connector_named
+
+    called = [str(written.get("connector", "")), str(written.get("operation", ""))]
+    arguments = written.get("arguments")
+    templated = any("{{" in part or "{%" in part for part in called)
+    if kind != "connector.call" or templated or not isinstance(arguments, dict):
+        return None
+    connector = await connector_named(session, project, called[0])
+    if connector is None:
+        return None
+    row = (
+        await session.execute(
+            select(ConnectorOperation).where(
+                ConnectorOperation.connector_id == connector.id, ConnectorOperation.name == called[1]
+            )
+        )
+    ).scalar_one_or_none()
+    if row is None:
+        return None
+    try:
+        declared = file_arguments(row.input_schema)
+        for name, value in arguments.items():
+            if name not in declared:
+                if looks_like_a_file(value):
+                    return f"{called[0]}/{called[1]} takes no file in `{name}`"
+                continue
+            if undoing:
+                return "a compensation carries no file"
+            if not carries_files(connector):
+                return cannot_carry(connector)
+            named_files(name, value, declared[name])
+    except EffectRefused as refused:
+        return str(refused)
+    return None
+
+
+async def _check_file_arguments(session: AsyncSession, project: Project, workflow: Workflow) -> None:
+    """A file is named where the operation takes one, and nowhere else (ADR 0395 point 5): 422 at the
+    publication. The plugin's validator has no instance's schema; what a template names is checked when the
+    action is proposed."""
+    errors: list[dict[str, Any]] = []
+    for index, transition in enumerate(workflow.transitions):
+        if transition.action is None:
+            continue
+        for position, effect in enumerate(transition.action.effects):
+            calls = [(effect.effect, effect.with_, False)]
+            if effect.compensate:
+                undo = effect.compensate
+                calls.append((str(undo.get("effect")), undo.get("with") or {}, True))
+            for kind, written, undoing in calls:
+                if why := await _file_refusal(session, project, kind, written, undoing=undoing):
+                    errors.append(
+                        {
+                            "loc": [f"/transitions/{index}/action/effects/{position}"],
+                            "msg": why,
+                            "code": "action.file_argument",
+                        }
+                    )
+    if errors:
+        raise unprocessable("invalid workflow: " + "; ".join(e["msg"] for e in errors), errors)
 
 
 async def _check_publications(
@@ -309,6 +379,7 @@ async def _check_budget(session: AsyncSession, project: Project, workflow: Workf
 #: "can be saved": a check added here reaches both.
 PROJECT_CHECKS: tuple[Callable[[AsyncSession, Project, Workflow], Awaitable[None]], ...] = (
     _check_effects,
+    _check_file_arguments,
     _check_named_agents,
     _check_profile_tools,
     _check_budget,
@@ -651,12 +722,28 @@ def ceiling_of(organisation: Organization | None) -> PolicyCeiling | None:
     return PolicyCeiling.model_validate(stored["ceiling"])
 
 
+def closed_policy(policy: Policy) -> Policy:
+    """The policy of a person's own app (ADR 0401), whatever a preset, a saved version or an administrator's
+    edit says: no network host, no web tool of the agent, no memory, no finding filed in another project, no
+    personal runner. Applied here, where every reader of the policy gets it."""
+    held = policy.model_dump(mode="json", by_alias=True, exclude_none=True)
+    sandbox = held.setdefault("sandbox", {})
+    network = sandbox.setdefault("network", {})
+    network.update(allow_domains=[], deny_by_default=True, builtin_web_tools="deny")
+    sandbox["personal_runner"] = {**sandbox.get("personal_runner", {}), "placement": "never"}
+    held.setdefault("memory", {})["enabled"] = False
+    held.setdefault("findings", {})["platform_project"] = None
+    return Policy.model_validate(held, context={STORED: True})
+
+
 async def effective_policy_and_clamps(session: AsyncSession, project_id: str) -> tuple[Policy, list[str]]:
     """The policy that runs: the project's, brought down to its organisation's ceiling — and what
     was brought down. A policy saved before the ceiling existed may be above it (S27-05)."""
     policy = policy_model(await active_policy(session, project_id))
     project = await session.get(Project, project_id)
     organisation = await session.get(Organization, project.org_id) if project is not None else None
+    if project is not None and project.app_person_id is not None:
+        policy = closed_policy(policy)
     return clamp(policy, ceiling_of(organisation))
 
 

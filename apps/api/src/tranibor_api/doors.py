@@ -51,6 +51,9 @@ Door = Literal["loopback", "relay"]
 #: Each door's session cookie. `__Host-` makes a browser refuse it without `Secure`, `Path=/` and a `Domain`.
 LOOPBACK_COOKIE = wire.cookie("session")
 RELAY_COOKIE = f"__Host-{LOOPBACK_COOKIE}"
+#: An app's session (ADR 0392): one cookie per app, told apart by its `Path`, so a person with two apps in one
+#: browser holds two and each is sent to its own app's routes only.
+APP_COOKIE = wire.cookie("app")
 #: The routes answered without a door: the probes of the platform's own supervisor.
 DOORLESS = frozenset({"/healthz", "/readyz"})
 #: What only the loopback door reaches: the outposts' door and the run's API, called by machines, and the
@@ -141,6 +144,60 @@ def clear_session_cookie(response: Response, connection: HTTPConnection, setting
         return
     name, secure = _cookie(connection, settings)
     response.delete_cookie(name, httponly=True, samesite="lax", secure=secure)
+
+
+def app_cookie_path(org: str, app: str) -> str:
+    """Where an app's cookie is sent: the routes of that app of that organisation, and nothing else."""
+    return f"/api/v1/me/apps/{org}/{app}"
+
+
+def _app_cookie_secure(connection: HTTPConnection | None, settings: Settings) -> bool:
+    return _cookie(connection, settings)[1]
+
+
+def set_app_cookie(
+    response: Response,
+    connection: HTTPConnection | None,
+    settings: Settings,
+    value: str,
+    *,
+    org: str,
+    app: str,
+    max_age: int,
+) -> None:
+    """Set the cookie of one app. No `Domain`, `HttpOnly`, `SameSite=Lax`, `Secure` as the session cookie's.
+
+    `org` and `app` are the slugs the database holds, never words of a request."""
+    response.set_cookie(
+        APP_COOKIE,
+        value,
+        max_age=max_age,
+        path=app_cookie_path(org, app),
+        httponly=True,
+        samesite="lax",
+        secure=_app_cookie_secure(connection, settings),
+    )
+
+
+def clear_app_cookie(
+    response: Response, connection: HTTPConnection, settings: Settings, *, org: str, app: str
+) -> None:
+    response.delete_cookie(
+        APP_COOKIE,
+        path=app_cookie_path(org, app),
+        httponly=True,
+        samesite="lax",
+        secure=_app_cookie_secure(connection, settings),
+    )
+
+
+def read_app_cookie(connection: HTTPConnection, settings: Settings, *, purpose: str) -> dict[str, Any] | None:
+    """The signed value of this request's app cookie, when it was issued for the request's door."""
+    payload = read_session(connection.cookies.get(APP_COOKIE, ""), settings, purpose=purpose)
+    if payload is None or not is_personal(settings.env):
+        return payload
+    door = door_named(connection.headers)
+    return payload if door is not None and payload.get("door") == door else None
 
 
 def _misdirected(path: str) -> JSONResponse:

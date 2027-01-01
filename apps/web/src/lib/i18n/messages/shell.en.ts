@@ -1352,6 +1352,7 @@ export const shell = {
   "shell.notFound.home": "Go to the home page",
   "shell.nav.mySpace": "My space",
   "shell.nav.spaces": "Spaces",
+  "shell.nav.apps": "Apps",
   "shell.space.title": "My space",
   "shell.space.description": "What you do on your own behalf here: your discussions, what runs in your name, its runs, and what it all costs.",
   "shell.space.reading": "your space",

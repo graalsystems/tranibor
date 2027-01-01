@@ -389,6 +389,8 @@ export const project: Record<keyof typeof english, string> = {
   "project.item.nothing": "Rien à afficher", // lang: fr-ok
   "project.item.more": "Plus", // lang: fr-ok
   "project.item.files": "Fichiers", // lang: fr-ok
+  "project.item.received": "Messages reçus depuis la demande", // lang: fr-ok
+  "project.item.missedCall": "Appel manqué", // lang: fr-ok
   "project.item.artifacts": "Artefacts", // lang: fr-ok
   "project.item.artifactsUnreadable":
     "les artefacts ne peuvent pas être lus : {message}", // lang: fr-ok
@@ -674,6 +676,7 @@ export const project: Record<keyof typeof english, string> = {
   "project.events.ignored_no_item_key": "ignoré : ne nomme aucun dossier", // lang: fr-ok
   "project.events.ignored_not_agent_ready": "ignoré : pas étiqueté agent-ready", // lang: fr-ok
   "project.events.already_open": "déjà ouvert : même clé", // lang: fr-ok
+  "project.events.appended": "ajouté à l'élément ouvert", // lang: fr-ok
   "project.events.refused": "refusé", // lang: fr-ok
   "project.events.missed": "était prévu et n'a pas tourné", // lang: fr-ok
   "project.events.ignored":
@@ -933,6 +936,7 @@ export const project: Record<keyof typeof english, string> = {
   "project.agentsModels.saveBackend": "Enregistrer le moteur", // lang: fr-ok
   "project.triggers.created_work_item": "a démarré un nouveau dossier", // lang: fr-ok
   "project.triggers.already_open": "déjà ouvert : même clé", // lang: fr-ok
+  "project.triggers.appended": "ajouté à l'élément ouvert", // lang: fr-ok
   "project.triggers.reopened": "rouvert : le dossier terminé a redémarré", // lang: fr-ok
   "project.triggers.title": "Déclencheurs", // lang: fr-ok
   "project.triggers.reading": "Lecture…", // lang: fr-ok

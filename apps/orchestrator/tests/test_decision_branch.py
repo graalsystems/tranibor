@@ -98,7 +98,7 @@ async def _start(setup: Fixture, temporal_env: Any, *, publish: bool = True) -> 
             "work_item_id": setup.work_item_id,
             "tracker_key": setup.tracker_key,
         },
-        id=interpreter_id(setup.project_slug, setup.tracker_key),
+        id=interpreter_id("northwind", setup.project_slug, setup.tracker_key),
         task_queue="test",
     )
 

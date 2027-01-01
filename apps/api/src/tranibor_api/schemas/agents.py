@@ -31,6 +31,7 @@ from .base import Dto, PageMeta, absent
 from .identity import ApiTokenCreated
 
 SLUG = r"^[a-z][a-z0-9-]{1,62}$"
+KNOWLEDGE_SLUG = r"^(\{project\}-)?[a-z][a-z0-9-]{1,62}$"
 
 #: A tag (S40-10): a lowercase slug of at most 32 characters; an agent carries at most `MAX_TAGS`.
 TAG = r"^[a-z0-9][a-z0-9-]{0,31}$"
@@ -175,7 +176,8 @@ class AgentMcpServer(Dto):
 class AgentKnowledgeRef(Dto):
     """A knowledge base an agent reads (ADR 0051): by its slug; its documents are read at each run."""
 
-    slug: str = Field(pattern=SLUG)
+    #: `{project}-<slug>` names the run's own project's base (a template's `per_project` one, ADR 0393)
+    slug: str = Field(pattern=KNOWLEDGE_SLUG)
 
 
 class AgentMemoryBinding(Dto):

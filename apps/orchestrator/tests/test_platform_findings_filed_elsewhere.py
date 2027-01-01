@@ -9,11 +9,11 @@ filled the board a person reads and asked decisions nobody in the project could 
 from __future__ import annotations
 
 import json
-from typing import Any
 
 import pytest
 
 from .conftest import Fixture
+from .kits.findings import file_finding, work_item
 
 pytestmark = pytest.mark.asyncio
 
@@ -54,38 +54,6 @@ async def _platform_project(setup: Fixture, slug: str = "platform-ops") -> str:
         return str(other.id)
 
 
-async def _file(setup: Fixture, title: str, evidence: str, kind: str = "platform") -> dict[str, Any]:
-    from tranibor_api.db.models import Finding
-    from tranibor_api.db.session import session_scope
-    from tranibor_orchestrator.activities import findings as findings_activities
-
-    async with session_scope() as session:
-        row = Finding(
-            project_id=setup.project_id,
-            origin_work_item_id=setup.work_item_id,
-            title=title,
-            type=kind,
-            severity="high",
-            evidence=evidence,
-            estimate="S",
-            status="pending",
-        )
-        session.add(row)
-        await session.flush()
-        finding_id = str(row.id)
-    return await findings_activities.triage_finding(
-        {"project_slug": setup.project_slug, "finding_id": finding_id}
-    )
-
-
-async def _item(item_id: str) -> Any:
-    from tranibor_api.db.models import WorkItem
-    from tranibor_api.db.session import session_scope
-
-    async with session_scope() as session:
-        return await session.get(WorkItem, item_id)
-
-
 def _comments(setup: Fixture, key: str) -> list[str]:
     return [comment.body for comment in setup.adapters.tracker.items[key].comments]
 
@@ -93,12 +61,12 @@ def _comments(setup: Fixture, key: str) -> list[str]:
 async def test_a_platform_finding_is_filed_in_the_named_project_and_never_started(setup: Fixture) -> None:
     platform = await _platform_project(setup)
 
-    outcome = await _file(setup, *WORKSPACE)
+    outcome = await file_finding(setup, *WORKSPACE)
 
     assert outcome["status"] == "created", outcome
     assert outcome["filed_in"] == "northwind:platform-ops"
     assert outcome["agent_ready"] is False, "the platform's people start it, not this project's triage"
-    item = await _item(outcome["work_item_id"])
+    item = await work_item(outcome["work_item_id"])
     assert item.project_id == platform
     filed = setup.adapters.tracker.items[outcome["work_item_key"]]
     assert "found-in:billing-api" in filed.labels
@@ -109,9 +77,11 @@ async def test_a_platform_finding_is_filed_in_the_named_project_and_never_starte
 
 async def test_its_repeat_is_one_more_occurrence_in_the_named_project(setup: Fixture) -> None:
     await _platform_project(setup)
-    first = await _file(setup, *WORKSPACE)
+    first = await file_finding(setup, *WORKSPACE)
 
-    again = await _file(setup, "runner provisions the workspace without a checkout!", "Third step in a row.")
+    again = await file_finding(
+        setup, "runner provisions the workspace without a checkout!", "Third step in a row."
+    )
 
     assert again["status"] == "duplicate", again
     assert again["duplicate_of_work_item"] == first["work_item_key"]
@@ -120,18 +90,20 @@ async def test_its_repeat_is_one_more_occurrence_in_the_named_project(setup: Fix
 async def test_another_type_stays_in_the_project_it_was_found_in(setup: Fixture) -> None:
     await _platform_project(setup)
 
-    outcome = await _file(setup, "Totals ignore the credit notes", "src/orders/total.py:12", kind="security")
+    outcome = await file_finding(
+        setup, "Totals ignore the credit notes", "src/orders/total.py:12", kind="security"
+    )
 
     assert outcome["status"] == "created", outcome
     assert "filed_in" not in outcome
-    assert (await _item(outcome["work_item_id"])).project_id == setup.project_id
+    assert (await work_item(outcome["work_item_id"])).project_id == setup.project_id
 
 
 async def test_without_a_named_project_a_platform_finding_stays_where_it_was_found(setup: Fixture) -> None:
-    outcome = await _file(setup, *WORKSPACE)
+    outcome = await file_finding(setup, *WORKSPACE)
 
     assert outcome["status"] == "created", outcome
-    assert (await _item(outcome["work_item_id"])).project_id == setup.project_id
+    assert (await work_item(outcome["work_item_id"])).project_id == setup.project_id
 
 
 async def test_a_name_no_project_of_the_organisation_holds_keeps_it_here(setup: Fixture) -> None:
@@ -150,9 +122,9 @@ async def test_a_name_no_project_of_the_organisation_holds_keeps_it_here(setup: 
         doc["findings"]["platform_project"] = "nowhere"
         row.json_doc = doc
 
-    outcome = await _file(setup, *WORKSPACE)
+    outcome = await file_finding(setup, *WORKSPACE)
 
-    assert (await _item(outcome["work_item_id"])).project_id == setup.project_id
+    assert (await work_item(outcome["work_item_id"])).project_id == setup.project_id
 
 
 async def test_a_restricted_work_item_s_platform_finding_stays_with_its_readers(setup: Fixture) -> None:
@@ -166,9 +138,9 @@ async def test_a_restricted_work_item_s_platform_finding_stays_with_its_readers(
         assert origin is not None
         origin.restricted_knowledge = ["hr"]
 
-    outcome = await _file(setup, *WORKSPACE)
+    outcome = await file_finding(setup, *WORKSPACE)
 
-    assert (await _item(outcome["work_item_id"])).project_id == setup.project_id
+    assert (await work_item(outcome["work_item_id"])).project_id == setup.project_id
 
 
 async def test_a_retry_of_a_platform_finding_answers_with_its_item_and_starts_nothing(setup: Fixture) -> None:
@@ -178,7 +150,7 @@ async def test_a_retry_of_a_platform_finding_answers_with_its_item_and_starts_no
     from tranibor_orchestrator.activities import findings as findings_activities
 
     await _platform_project(setup)
-    first = await _file(setup, *WORKSPACE)
+    first = await file_finding(setup, *WORKSPACE)
     async with session_scope() as session:
         row = (
             await session.execute(

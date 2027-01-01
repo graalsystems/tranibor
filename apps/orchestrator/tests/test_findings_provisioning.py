@@ -72,6 +72,41 @@ async def test_finding_creates_linked_ticket(setup: Fixture, temporal_env: Any, 
     assert setup.adapters.tracker.links, "the created work item is linked to its origin"
 
 
+async def test_the_interpreter_of_a_finding_starts_under_the_name_the_activity_stored(
+    setup: Fixture, temporal_env: Any, worker_factory: Any
+) -> None:
+    """The workflow builds no name of its own any more (S112-03): the activity stores it and returns it."""
+    from tranibor_api.db.models import Finding, WorkItem
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.temporal import interpreter_id
+
+    finding_id = await _add_finding(setup, "A rounding error", "src/orders/total.py:12")
+    async with session_scope() as session:
+        # Found outside a work item, so that nothing holds its start.
+        (await session.get(Finding, finding_id)).origin_work_item_id = None  # type: ignore[union-attr]
+    async with worker_factory():
+        handle = await temporal_env.client.start_workflow(
+            "FindingsTriage",
+            {"project_slug": setup.project_slug},
+            id=f"findings-northwind/{setup.project_slug}",
+            task_queue="test",
+        )
+        await handle.signal("finding", {"finding_id": finding_id, "project_id": setup.project_id})
+        await _wait(handle, lambda s: s["processed"] >= 1)
+        await handle.signal("stop", {})
+        await handle.result()
+
+    async with session_scope() as session:
+        row = await session.get(Finding, finding_id)
+        assert row is not None and row.created_work_item_id
+        item = await session.get(WorkItem, row.created_work_item_id)
+        assert item is not None
+    expected = interpreter_id("northwind", setup.project_slug, item.tracker_key)
+    assert item.temporal_wf_id == expected
+    child = await temporal_env.client.get_workflow_handle(expected).describe()
+    assert child.workflow_type == "WorkflowInterpreter"
+
+
 async def test_duplicate_finding_is_commented_not_recreated(
     setup: Fixture, temporal_env: Any, worker_factory: Any
 ) -> None:

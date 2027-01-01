@@ -72,6 +72,16 @@ describe("settling an action in doubt (S65-26)", () => {
     expect(container).toBeEmptyDOMElement();
   });
 
+  it("offers the form again for a later effect in doubt, although an earlier one was settled (S112-65)", () => {
+    const again = { ...inDoubt, result: { in_doubt: { position: 1, sent: [] } }, settlement: RECORD };
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <SettleInDoubt projet="p" action={again as unknown as Action} />
+      </QueryClientProvider>,
+    );
+    expect(screen.getByTestId("settle")).toBeInTheDocument();
+  });
+
   it("asks for an outcome and a note before anything is sent, and says who may settle", () => {
     const { button, note } = form();
     expect(button).toBeDisabled();

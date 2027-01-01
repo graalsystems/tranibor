@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A phone with one app opens it straight away: a long press on the icon leads to the list, and to "Add". -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="apps"
+        android:shortcutShortLabel="@string/shortcut_apps">
+        <intent
+            android:action="systems.graal.tranibor.phone.APPS"
+            android:targetPackage="systems.graal.tranibor.phone"
+            android:targetClass="systems.graal.tranibor.phone.MainActivity" />
+    </shortcut>
+</shortcuts>

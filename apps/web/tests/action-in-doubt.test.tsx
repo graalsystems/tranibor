@@ -81,6 +81,23 @@ describe("an action in doubt is a status the console knows (S65-14)", () => {
     expect(screen.getByRole("status")).toHaveTextContent("nobody knows whether it was made");
   });
 
+  it("an effect nothing confirmed, or a server that cannot tell, speaks of no outpost (S112-65)", () => {
+    const of = (sent: object) =>
+      ({ ...inDoubt, result: { compensations: [], in_doubt: { position: 1, sent: [sent] } } }) as unknown as Action;
+    const { unmount } = render(<InDoubt action={of({ awaited: true, detail: "no evidence before noon" })} />);
+    let note = screen.getByTestId("in-doubt");
+    expect(note).toHaveTextContent("nothing confirmed that it was done");
+    expect(note).toHaveTextContent("A proof that comes later settles it");
+    expect(note).toHaveTextContent("no evidence before noon");
+    expect(note).not.toHaveTextContent(/outpost/i);
+    unmount();
+    render(<InDoubt action={of({ server: "mailbox", operation: "send_mail", reason: "the connection dropped" })} />);
+    note = screen.getByTestId("in-doubt");
+    expect(note).toHaveTextContent("cannot tell whether it did it");
+    for (const shown of ["send_mail", "mailbox", "the connection dropped"]) expect(note).toHaveTextContent(shown);
+    expect(note).not.toHaveTextContent(/outpost/i);
+  });
+
   it("what was sent is read from the journal when the action carries no summary", () => {
     const bare = { ...inDoubt, result: { compensations: [] } } as unknown as Action;
     expect(sentInDoubt(bare)).toEqual([SENT]);

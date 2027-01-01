@@ -62,7 +62,7 @@ from ..secret_store import SecretStoreUnavailable, get_secret_store
 from . import member_secrets
 from .ask_identity_probe import IdentityVerdict, check_identity
 from .broker import SEPARATOR, BrokerTool, tools_of_selection
-from .catalogue_rights import CatalogueAction, decide
+from .catalogue_rights import CatalogueAction, decide, exclusive_refusal, not_reserved
 from .connected_accounts import CONNECTED, RECONNECT, connect_url, consent_settings
 from .connected_accounts import account_state as consent_account_state
 from .connector_persons import groups_of_user
@@ -185,7 +185,7 @@ async def _opened(session: AsyncSession, org_id: str) -> list[OrgConnector]:
     rows = (
         await session.execute(
             select(OrgConnector)
-            .where(OrgConnector.org_id == org_id, OrgConnector.offered_to_ask.is_(True))
+            .where(OrgConnector.org_id == org_id, OrgConnector.offered_to_ask.is_(True), not_reserved())
             .order_by(OrgConnector.name)
         )
     ).scalars()
@@ -553,7 +553,9 @@ async def admin_view(
     connectors = list(
         (
             await session.execute(
-                select(OrgConnector).where(OrgConnector.org_id == organisation.id).order_by(OrgConnector.name)
+                select(OrgConnector)
+                .where(OrgConnector.org_id == organisation.id, not_reserved())  # never Ask's (ADR 0393)
+                .order_by(OrgConnector.name)
             )
         ).scalars()
     )
@@ -633,6 +635,8 @@ async def offer(
     accepts it (`accept_open_listing`, with a `reason`, audited); one that cannot be asked is 502."""
     _require_decider(principal, organisation)
     connector = await _connector(session, organisation, name)
+    if connector.exclusive_project_id is not None:
+        raise exclusive_refusal(name)
     reason = not_offerable(connector)
     if reason is not None:
         raise ApiError(

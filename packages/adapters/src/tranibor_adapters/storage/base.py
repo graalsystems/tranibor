@@ -5,7 +5,8 @@ from __future__ import annotations
 
 import asyncio
 import time
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Protocol, runtime_checkable
 
@@ -13,6 +14,9 @@ import httpx
 
 #: Seconds a readiness probe waits: a store that does not answer by then is not ready.
 CHECK_TIMEOUT = 5.0
+#: The bytes of one part of `put_stream`, and of one piece `get_stream` yields.
+PART_SIZE = 8 * 1024 * 1024
+STREAM_PIECE = 256 * 1024
 #: Seconds before a temporary credential expires at which it is fetched again: a request signed with
 #: it still has time to reach the store, and a slow identity endpoint has time to answer.
 REFRESH_MARGIN = 300.0
@@ -40,6 +44,15 @@ class ObjectStore(Protocol):
 
     async def get(self, key: str) -> bytes:
         """Reads the object; `ObjectNotFoundError` when it is absent."""
+        ...
+
+    async def put_stream(self, key: str, chunks: AsyncIterator[bytes], media_type: str) -> str:
+        """`put` for content that is made as it is sent: it goes by parts, never whole in memory. The object
+        exists once this returns; when it raises, `chunks` included, nothing is left under the key."""
+        ...
+
+    def get_stream(self, key: str) -> AsyncIterator[bytes]:
+        """`get` piece by piece; `ObjectNotFoundError` before the first one when the object is absent."""
         ...
 
     async def delete(self, key: str) -> None:
@@ -129,13 +142,50 @@ async def send(
             await own.aclose()
 
 
+async def in_parts(chunks: AsyncIterator[bytes], size: int) -> AsyncIterator[bytes]:
+    """`chunks` again in pieces of exactly `size`, the last one shorter; nothing for no bytes."""
+    held = bytearray()
+    async for chunk in chunks:
+        held += chunk
+        while len(held) >= size:
+            yield bytes(held[:size])
+            del held[:size]
+    if held:
+        yield bytes(held)
+
+
+@asynccontextmanager
+async def open_stream(
+    client: httpx.AsyncClient | None,
+    url: str,
+    *,
+    what: str,
+    timeout: float,
+    headers: dict[str, str] | None = None,
+) -> AsyncIterator[httpx.Response]:
+    """A GET whose body is read as it arrives; a transport failure becomes an `ObjectStoreError`."""
+    own = client or httpx.AsyncClient(timeout=timeout)
+    try:
+        async with own.stream("GET", url, headers=headers, timeout=timeout) as response:
+            yield response
+    except httpx.HTTPError as exc:
+        raise ObjectStoreError(f"{what} unreachable: {exc}") from exc
+    finally:
+        if client is None:
+            await own.aclose()
+
+
 __all__ = [
     "CHECK_TIMEOUT",
+    "PART_SIZE",
     "REFRESH_MARGIN",
+    "STREAM_PIECE",
     "ObjectNotFoundError",
     "ObjectStore",
     "ObjectStoreError",
     "Refreshing",
+    "in_parts",
+    "open_stream",
     "read_token_file",
     "send",
 ]

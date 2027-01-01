@@ -12,6 +12,7 @@ from typing import Any
 
 import pytest
 import tranibor_contracts as contracts
+import yaml
 from jsonschema import Draft202012Validator, RefResolver
 from tranibor_contracts import (
     ChatEvent,
@@ -22,6 +23,7 @@ from tranibor_contracts import (
     Finding,
     HumanDecision,
     InboundEvent,
+    ModelRef,
     Policy,
     ProjectConfig,
     RenderCheck,
@@ -85,6 +87,8 @@ def test_all_declared_schemas_exist() -> None:
         ("event.example.json", "event.schema.json"),
         ("ui-manifest.example.json", "ui-manifest.schema.json"),
         ("plugin.example.json", "plugin.schema.json"),
+        ("app.example.json", "app.schema.json"),
+        ("mailbox-message.example.json", "mailbox-message.schema.json"),
         ("plugin-server.example.json", "plugin-server.schema.json"),
         ("plugin-index.example.json", "plugin-index.schema.json"),
         ("plugin-evals.example.json", "plugin-evals.schema.json"),
@@ -1474,3 +1478,57 @@ def test_a_chat_text_is_bounded_and_a_person_without_an_instance_stays_without()
     bare = raw | {"addressed": [{"id": "U0GUEST", "why": "mentioned"}]}
     assert not list(_validator("chat-event.schema.json").iter_errors(bare))
     assert ChatEvent.model_validate(bare).addressed[0].instance is None, "never defaulted to the connector's"
+
+
+# ───────────────────────────── apps (S112-10) ─────────────────────────────
+
+
+def test_the_app_fixture_is_the_example() -> None:
+    fixture = SCHEMAS.parents[2] / "tests/fixtures/plugins/field-desk/apps/field-desk.yaml"
+    assert yaml.safe_load(fixture.read_text(encoding="utf-8")) == _load("app.example.json")
+
+
+def test_a_manifest_without_apps_is_unchanged_and_an_older_contract_refuses_one_with_them() -> None:
+    manifest = _load("plugin.example.json")
+    assert "apps" not in manifest["contents"]
+    _validator("plugin.schema.json").validate(manifest)
+    manifest["contents"]["apps"] = ["apps/field-desk.yaml"]
+    _validator("plugin.schema.json").validate(manifest)
+    older = contracts.load_schema("plugin.schema.json")
+    del older["properties"]["contents"]["properties"]["apps"]
+    refused = list(Draft202012Validator(older).iter_errors(manifest))
+    assert any("apps" in error.message for error in refused)
+
+
+def test_a_server_names_hosts_alone_and_may_add_mail_fields() -> None:
+    server = _load("plugin-server.example.json")
+    validator = _validator("plugin-server.schema.json")
+    server["egress"] = {"from_fields": ["url"], "mail_fields": ["mail_host"]}
+    validator.validate(server)
+    server["egress"] = {"hosts": ["a.example"], "mail_fields": ["mail_host"]}
+    assert not validator.is_valid(server)
+
+
+def test_new_project_and_stage_keys_are_written_only_when_said() -> None:
+    project = _load("project.example.json")
+    project["schedules"] = [{"name": "morning", "cron": "0 8 * * *", "title": "x"}]
+    plain = ProjectConfig.model_validate(project).model_dump(mode="json")
+    assert "time_zone" not in plain["schedules"][0]
+    assert all("when_open" not in trigger for trigger in plain["triggers"])
+    project["schedules"][0]["time_zone"] = "Europe/Paris"
+    zoned = ProjectConfig.model_validate(project).model_dump(mode="json")
+    assert zoned["schedules"][0]["time_zone"] == "Europe/Paris"
+    project["schedules"][0]["time_zone"] = "Mars/Olympus"
+    with pytest.raises(ValueError, match="time zone"):
+        ProjectConfig.model_validate(project)
+    assert "input_modalities" not in ModelRef(litellm_model="m", base_url="http://g").model_dump()
+    assert ModelRef(litellm_model="m", base_url="http://g", input_modalities=["image"]).model_dump()[
+        "input_modalities"
+    ] == ["image"]
+
+
+def test_a_person_may_decide_from_an_app() -> None:
+    decision = _load("human-decision.example.json")
+    decision["channel"] = "app"
+    _validator("human-decision.schema.json").validate(decision)
+    assert HumanDecision.model_validate(decision).channel == "app"

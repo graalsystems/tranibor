@@ -40,7 +40,7 @@ from .mcp_gateway import OUTPOST_TYPE
 IDEMPOTENCY_KEY: Final = "action_key"
 #: The two fields of an operation's rule either of which opens a write through an outpost.
 STATEMENTS: Final = ("platform_arguments", "in_doubt_accepted")
-OPEN: Final = ("allowed", "approval")
+OPEN: Final = ("allowed", "after_person", "approval")
 
 
 def at_an_outpost(connector: OrgConnector) -> bool:

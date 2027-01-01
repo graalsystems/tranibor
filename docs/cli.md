@@ -407,6 +407,53 @@ Options:
   --help              Show this message and exit.
 ```
 
+## `tranibor app`
+
+Apps: the screens a plugin ships to its customers (ADR 0391)
+
+### `tranibor app example`
+
+```text
+Usage: tranibor app example [OPTIONS] {path}
+
+  Write example data for an app, `examples/apps/<name>.yaml`, from its
+  workflows' inputs. In an empty folder, write a first plugin with an app too.
+  The example data is not part of the plugin.
+
+Arguments:
+  path <dir>  The plugin directory, or an empty one.  [required]
+
+Options:
+  --app <str>  Which app, when the plugin ships several.
+  --force      Replace the example data already there.
+  --help       Show this message and exit.
+```
+
+### `tranibor app preview`
+
+```text
+Usage: tranibor app preview [OPTIONS] {path}
+
+  Open an app of a plugin in the browser with its example data: no server, no
+  account. Saving a file reloads the page; a file that is refused shows its
+  errors, with the file and the line. Stop with Ctrl-C. A decision moves the
+  example work item in memory only. A screen's own page is served from a
+  second port under the platform's policy, and what the browser refuses is
+  said here.
+
+Arguments:
+  path <dir>  The plugin directory.  [required]
+
+Options:
+  --app <str>         Which app, when the plugin ships several.
+  --role <str>        Seen by this role (default: the first).
+  --language <str>    en or fr (default: the app's own).
+  --width <int>       Screen width: 360, 390 or 768.
+  --port <int>        Port to listen on; 0 picks a free one.  [default: 0]
+  --open / --no-open  Open the browser.  [default: open]
+  --help              Show this message and exit.
+```
+
 ## `tranibor artifacts`
 
 A work item's artefacts, your inbox and a run's diff: list, download, open, compare.

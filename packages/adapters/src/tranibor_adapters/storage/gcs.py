@@ -9,11 +9,22 @@ Identity). The store URL is `gs://<bucket>/<prefix>`; the endpoint defaults to
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
+from contextlib import suppress
 from urllib.parse import quote
 
 import httpx
 
-from .base import CHECK_TIMEOUT, ObjectNotFoundError, ObjectStoreError, send
+from .base import (
+    CHECK_TIMEOUT,
+    PART_SIZE,
+    STREAM_PIECE,
+    ObjectNotFoundError,
+    ObjectStoreError,
+    in_parts,
+    open_stream,
+    send,
+)
 from .tokens import TokenSource
 
 SCHEME = "gs://"
@@ -43,6 +54,8 @@ class GcsObjectStore:
         self.token_source = token_source
         self._client = client
         self._timeout = timeout
+        #: A resumable upload's chunks are multiples of 256 KiB, but the last.
+        self.part_size = PART_SIZE
 
     def _full_key(self, key: str) -> str:
         key = key.lstrip("/")
@@ -94,6 +107,75 @@ class GcsObjectStore:
         if response.status_code >= 300:
             raise self._refused("PUT", key, response)
         return self.url_of(key)
+
+    async def _authorised(self) -> dict[str, str]:
+        if self.token_source is None:
+            return {}
+        return {"Authorization": f"Bearer {await self.token_source.token()}"}
+
+    async def _to_session(
+        self, method: str, address: str, data: bytes | None, headers: dict[str, str]
+    ) -> httpx.Response:
+        return await send(
+            self._client,
+            method,
+            address,
+            what=f"object store ({self.endpoint})",
+            timeout=self._timeout,
+            content=data,
+            headers={**headers, **await self._authorised()},
+        )
+
+    async def put_stream(self, key: str, chunks: AsyncIterator[bytes], media_type: str) -> str:
+        """A resumable upload, cancelled when anything fails; one chunk or less is a plain upload."""
+        parts = in_parts(chunks, self.part_size)
+        held = await anext(parts, b"")
+        if len(held) < self.part_size:
+            return await self.put(key, held, media_type)
+        name = quote(self._full_key(key), safe="")
+        begun = await self._request(
+            "POST",
+            f"/upload/storage/v1/b/{self.bucket}/o?uploadType=resumable&name={name}",
+            headers={"X-Upload-Content-Type": media_type or "application/octet-stream"},
+        )
+        address = begun.headers.get("location", "")
+        if begun.status_code >= 300 or not address:
+            raise self._refused("PUT", key, begun)
+        sent_so_far = 0
+        try:
+            # One chunk is held back, so that the last one is sent knowing the total.
+            while held:
+                following = await anext(parts, b"")
+                end = sent_so_far + len(held)
+                total = str(end) if not following else "*"
+                answer = await self._to_session(
+                    "PUT",
+                    address,
+                    held,
+                    {"Content-Range": f"bytes {sent_so_far}-{end - 1}/{total}"},
+                )
+                if answer.status_code not in ((308,) if following else (200, 201)):
+                    raise self._refused("PUT", key, answer)
+                sent_so_far, held = end, following
+        except BaseException:
+            with suppress(Exception):
+                await self._to_session("DELETE", address, None, {})
+            raise
+        return self.url_of(key)
+
+    async def get_stream(self, key: str) -> AsyncIterator[bytes]:
+        url = f"{self.endpoint}/storage/v1/b/{self.bucket}/o/{self._object(key)}?alt=media"
+        what = f"object store ({self.endpoint})"
+        async with open_stream(
+            self._client, url, what=what, timeout=self._timeout, headers=await self._authorised()
+        ) as response:
+            if response.status_code == 404:
+                raise ObjectNotFoundError(f"no object at {self.url_of(key)}")
+            if response.status_code >= 300:
+                await response.aread()
+                raise self._refused("GET", key, response)
+            async for piece in response.aiter_bytes(STREAM_PIECE):
+                yield piece
 
     async def get(self, key: str) -> bytes:
         response = await self._request("GET", f"/storage/v1/b/{self.bucket}/o/{self._object(key)}?alt=media")

@@ -30,6 +30,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.elements import ColumnElement
 from tranibor_contracts import Role
+from tranibor_core import utcnow
 
 from ..audit import record
 from ..browser_sessions import revoke_user_sessions
@@ -40,6 +41,11 @@ from ..db.models import (
     AgentStar,
     AgentWatch,
     ApiToken,
+    AppDevice,
+    AppGrant,
+    AppRequest,
+    AppSignInCode,
+    AppUpload,
     AssistantRead,
     ChatEventRecord,
     ConnectedAccount,
@@ -76,7 +82,7 @@ from ..db.models import (
 )
 from ..errors import ApiError, conflict, not_found, unprocessable
 from ..rbac import Principal
-from . import assistant_delegations
+from . import assistant_delegations, project_roles
 from .connected_accounts import forget_account
 from .lent_subscriptions import withdraw_on_leaving
 from .person_artifacts import hand_over_artifacts
@@ -202,28 +208,57 @@ async def _end(session: AsyncSession, tally: Tally, model: Any, column: str, sou
     tally.add(tally.dropped, model.__tablename__, len(rows))
 
 
-async def _merge_memberships(session: AsyncSession, tally: Tally, source: str, target: str) -> None:
-    """Each place (organisation, or project) keeps the highest role of the two, and `manual` over `idp`."""
+async def _merge_memberships(
+    session: AsyncSession, principal: Principal, tally: Tally, source: str, target: User
+) -> None:
+    """Each place (organisation, or project) keeps the highest role of the two, and `manual` over `idp`. What
+    the target gains on a project passes `project_roles.give`: a refusal refuses the whole merge."""
     mine = {
         (row.org_id, row.project_id): row
-        for row in (await session.execute(select(Membership).where(Membership.user_id == target))).scalars()
+        for row in (
+            await session.execute(select(Membership).where(Membership.user_id == target.id))
+        ).scalars()
     }
     for row in list(
         (await session.execute(select(Membership).where(Membership.user_id == source))).scalars()
     ):
         held = mine.get((row.org_id, row.project_id))
+        higher = held is not None and _rank(row.role) > _rank(held.role)
+        if row.project_id is not None and (held is None or higher):
+            await _given(session, principal, target, row, held)
         if held is None:
-            row.user_id = target
+            if row.project_id is None:
+                row.user_id = target.id
             mine[(row.org_id, row.project_id)] = row
             tally.add(tally.moved, "memberships")
             continue
-        if _rank(row.role) > _rank(held.role):
+        if higher and row.project_id is None:
             held.role = row.role
         if row.source == "manual":
             held.source = "manual"
         await session.delete(row)
         tally.add(tally.dropped, "memberships")
     await session.flush()
+
+
+async def _given(
+    session: AsyncSession, principal: Principal, target: User, row: Membership, held: Membership | None
+) -> None:
+    """The role of `row`, on its project, becomes the target's."""
+    organisation = await session.get_one(Organization, row.org_id)
+    project = await session.get_one(Project, row.project_id)
+    await project_roles.give(
+        session,
+        principal,
+        organisation,
+        project,
+        user_id=target.id,
+        address=target.email,
+        role=row.role,
+        reason="changed",
+        held=held,
+        moved=row if held is None else None,
+    )
 
 
 async def _lent_orgs(session: AsyncSession, user_id: str) -> set[str]:
@@ -251,15 +286,47 @@ async def _end_credentials(session: AsyncSession, principal: Principal, tally: T
         tally.add(tally.dropped, "connected_accounts")
     tally.add(tally.dropped, "delegations", await assistant_delegations.end_all_of(session, source.id))
     tally.add(tally.dropped, "user_sessions", await revoke_user_sessions(session, source))
-    for model in (ApiToken, Passkey, PasskeyChallenge, DeviceAuthorization, PushSubscription, PushDelivery):
+    for model in (
+        ApiToken,
+        Passkey,
+        PasskeyChallenge,
+        DeviceAuthorization,
+        PushSubscription,
+        PushDelivery,
+        # A phone is paired to a session of an app, which ends; a sign-in code opens one (ADR 0392).
+        AppDevice,
+        AppSignInCode,
+    ):
         await _end(session, tally, model, "user_id", source.id)
+
+
+async def _move_app_grants(session: AsyncSession, tally: Tally, source: str, target: str) -> None:
+    """What lets the person use their apps moves with them (ADR 0392). Where both hold a live grant on one
+    installation, the target's is kept and the source's ends: never two of one person."""
+    mine = set(
+        (
+            await session.execute(
+                select(AppGrant.installation_id).where(
+                    AppGrant.user_id == target, AppGrant.ended_at.is_(None)
+                )
+            )
+        ).scalars()
+    )
+    for row in list((await session.execute(select(AppGrant).where(AppGrant.user_id == source))).scalars()):
+        if row.ended_at is None and row.installation_id in mine:
+            row.ended_at = utcnow()
+            tally.add(tally.dropped, "app_grants")
+        else:
+            tally.add(tally.moved, "app_grants")
+        row.user_id = target
+    await session.flush()
 
 
 async def _merge(session: AsyncSession, principal: Principal, source: User, target: User) -> Tally:
     tally = Tally()
     s, t = source.id, target.id
     await _end_credentials(session, principal, tally, source)
-    await _merge_memberships(session, tally, s, t)
+    await _merge_memberships(session, principal, tally, s, target)
 
     def move(
         model: Any,
@@ -319,6 +386,10 @@ async def _merge(session: AsyncSession, principal: Principal, source: User, targ
     )
     for step in steps:
         await step()
+    await _move_app_grants(session, tally, s, t)
+    # What the person of an app sent and was answered, beside their conversations (above).
+    await move(AppUpload)()
+    await move(AppRequest, key=("installation_id", "key"))()
     await hand_over_artifacts(session, tally, s, t)
     await merge_activity(session, tally, s, t)
     # The memberships the target received come with a space where it held none and the source's did not move

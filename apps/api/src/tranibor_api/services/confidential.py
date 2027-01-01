@@ -23,7 +23,7 @@ from __future__ import annotations
 from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager
 from functools import lru_cache
-from typing import Any, Final
+from typing import Any, Final, TypedDict
 
 from sqlalchemy import Column, event, not_, or_, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -31,7 +31,16 @@ from sqlalchemy.orm import Mapper, ORMExecuteState, Session, with_loader_criteri
 from tranibor_contracts import Role
 
 from ..db.base import Base
-from ..db.models import ApiToken, ArtifactHead, BudgetAlert, KnowledgeBase, Membership, Project
+from ..db.models import (
+    ApiToken,
+    ArtifactHead,
+    BudgetAlert,
+    KnowledgeBase,
+    Membership,
+    Project,
+    PushSubscription,
+    UserSession,
+)
 from ..rbac import Permission, Principal
 
 #: In `Session.info`: the ids of the projects this session's reads leave out.
@@ -43,11 +52,18 @@ SOME_PROJECT: Final = "a confidential project"
 _OPTION: Final = "all_projects"
 #: The execution options of a statement that reads every project, whoever asks: a slug's uniqueness.
 ALL_PROJECTS: Final[dict[str, bool]] = {_OPTION: True}
-#: Tables whose link to a project hides nothing, and leads to nothing hidden: who is a member of what, a
-#: person's own tokens, and what a person keeps under their own name, which its author chose to take out of
-#: the work item (ADR 0295 §2) and shares or not (ADR 0372, 'Consequences').
+#: Tables whose link to a project hides nothing, and leads to nothing hidden: who is a member of what; a
+#: person's own tokens, sessions and devices (an app's session is one: revoking it must reach it); and what a
+#: person keeps under their own name, which its author chose to take out of the work item (ADR 0295 §2) and
+#: shares or not (ADR 0372, 'Consequences').
 NOT_FOLLOWED: Final = frozenset(
-    {Membership.__tablename__, ApiToken.__tablename__, ArtifactHead.__tablename__}
+    {
+        Membership.__tablename__,
+        ApiToken.__tablename__,
+        ArtifactHead.__tablename__,
+        UserSession.__tablename__,
+        PushSubscription.__tablename__,
+    }
 )
 
 #: The writes that maintain the organisation or the platform in every project, whoever asks: the route → what
@@ -71,17 +87,37 @@ MAINTAINS: Final[Mapping[str, str]] = {
 _API: Final = "/api/v1"
 
 
-async def marked(session: AsyncSession, member_of: Mapping[str, str]) -> dict[str, str]:
-    """`org/slug → project id` of the confidential projects of these organisations (`org id → slug`): what
-    `Principal.confidential` holds. Read in the caller's scope, which must show their projects."""
+class OfProjects(TypedDict):
+    """What a principal says of its organisations' projects beside its roles."""
+
+    confidential: dict[str, str]
+    personal_apps: frozenset[str]
+
+
+async def of_projects(session: AsyncSession, member_of: Mapping[str, str]) -> OfProjects:
+    """What every builder of a principal that carries a role gives it, as keywords: `Principal(...,
+    **await of_projects(...))`. For these organisations (`org id → slug`), `confidential`: `org/slug →
+    project id` of the confidential projects; `personal_apps`: `org/slug` of those that are one person's own
+    app (ADR 0401). Both together, so that no builder forgets one. Read in the caller's scope, which must
+    show their projects."""
     if not member_of:
-        return {}
-    rows = await session.execute(
-        select(Project.org_id, Project.slug, Project.id)
-        .where(Project.org_id.in_(sorted(member_of)), Project.confidential.is_(True))
-        .execution_options(**ALL_PROJECTS)
+        return OfProjects(confidential={}, personal_apps=frozenset())
+    rows = (
+        await session.execute(
+            select(Project.org_id, Project.slug, Project.id, Project.confidential, Project.app_person_id)
+            .where(
+                Project.org_id.in_(sorted(member_of)),
+                or_(Project.confidential.is_(True), Project.app_person_id.is_not(None)),
+            )
+            .execution_options(**ALL_PROJECTS)
+        )
+    ).all()
+    return OfProjects(
+        confidential={f"{member_of[r.org_id]}/{r.slug}": r.id for r in rows if r.confidential},
+        personal_apps=frozenset(
+            f"{member_of[r.org_id]}/{r.slug}" for r in rows if r.app_person_id is not None
+        ),
     )
-    return {f"{member_of[org_id]}/{slug}": project_id for org_id, slug, project_id in rows.all()}
 
 
 def hidden_from(principal: Principal) -> frozenset[str]:

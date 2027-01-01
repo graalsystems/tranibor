@@ -224,7 +224,8 @@ async def record(
         )
     arguments = without_confirm(tool, arguments)  # ADR 0290: the platform's
     connector, operation = tool.connector.name, tool.operation.name
-    if await policy_for_project(session, project, connector, operation) == "forbidden":
+    policy = await policy_for_project(session, project, connector, operation, chosen=tool.connector.id)
+    if policy == "forbidden":
         return _refused(
             403,
             FORBIDDEN,

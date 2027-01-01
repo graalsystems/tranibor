@@ -19,7 +19,7 @@ def allowed(monkeypatch: pytest.MonkeyPatch) -> None:
     """Every known operation is allowed, `closed` is forbidden."""
     from tranibor_api.services import connectors
 
-    async def policy(_s: Any, _p: Any, _c: str, operation: str, _a: Any) -> tuple[str, None]:
+    async def policy(_s: Any, _p: Any, _c: str, operation: str, _a: Any, **_: Any) -> tuple[str, None]:
         return ("forbidden" if operation == "closed" else "allowed"), None
 
     monkeypatch.setattr(connectors, "policy_for_call", policy)

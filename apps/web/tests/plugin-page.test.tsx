@@ -12,6 +12,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import PluginPage from "@/app/library/plugins/[name]/page";
 import InstalledPluginAlias from "@/app/library/plugins/installed/page";
 import { ApiError } from "@/lib/api";
+import { reasonText } from "@/lib/plugins";
 import type { McpRequest, MeDto, PluginApproval } from "@/lib/types";
 import { proceduresApi } from "@/mocks/procedures";
 import {
@@ -42,6 +43,8 @@ const { api, session, push, search } = vi.hoisted(() => ({
     pluginProfiles: vi.fn(),
     pluginServerInstances: vi.fn(),
     createPluginServerInstance: vi.fn(),
+    allProjects: vi.fn(),
+    orgConnector: vi.fn(),
     deletePluginServerInstance: vi.fn(),
     installPlugin: vi.fn(),
     upgradePlugin: vi.fn(),
@@ -57,6 +60,7 @@ const { api, session, push, search } = vi.hoisted(() => ({
   search: { value: "" },
 }));
 
+import { pick } from "./pick";
 vi.mock("next/navigation", () => ({
   usePathname: () => "/library/plugins",
   useRouter: () => ({ push }),
@@ -154,6 +158,33 @@ describe("a plugin's page", () => {
     expect(
       within(line).getByRole("link", { name: "Configure" }),
     ).toHaveAttribute("href", "/connectors/installed/servicenow?settings=open");
+  });
+
+  it("draws the page of a plugin stored without `apps`, and lists the apps of one that has some", async () => {
+    // Rows installed before apps have no `apps` key (S112-21).
+    await pluginPage("servicenow");
+    const card = await screen.findByTestId("installed-servicenow");
+    expect(within(card).getByTestId("contents-templates")).toBeInTheDocument();
+    expect(within(card).queryByTestId("contents-apps")).toBeNull();
+  });
+
+  it("lists the apps a plugin ships", async () => {
+    api.plugins.mockResolvedValue({
+      items: [
+        { ...SERVICENOW, contents: { ...SERVICENOW.contents, apps: ["field-desk"] } },
+      ],
+    });
+    await pluginPage("servicenow");
+    const card = await screen.findByTestId("installed-servicenow");
+    expect(within(card).getByTestId("contents-apps")).toHaveTextContent(
+      "Apps: field-desk",
+    );
+  });
+
+  it("says in the reader's language why a page of an app waits", () => {
+    expect(
+      reasonText({ kind: "app_page", name: "field-desk", detail: "apps/x.html" }),
+    ).toBe("its app field-desk ships a page of its own (apps/x.html)");
   });
 
   it("says what each source offers of an installed plugin, with no second install", async () => {
@@ -607,6 +638,22 @@ describe("profiles, servers and instances (S86-05, ADR 0224)", () => {
     );
   });
 
+  it("says which project falls back before a reserved instance is deleted (ADR 0393)", async () => {
+    api.pluginServerInstances.mockResolvedValue({
+      items: [DEFAULT_INSTANCE, READY],
+    });
+    api.orgConnector.mockResolvedValue({
+      exclusive_project: "acme:hr",
+      serves_as: "mailbox",
+    });
+    await pluginPage("servicenow");
+    const named = await screen.findByTestId("instance-servicenow-eu");
+    fireEvent.click(within(named).getByRole("button", { name: "Delete" }));
+    expect(await screen.findByTestId("reserved-removal")).toHaveTextContent(
+      "It is reserved to the project acme:hr, which calls it mailbox. Once it is deleted, that project reaches the organisation's connector named mailbox, if there is one.",
+    );
+  });
+
   it("adds an instance by its name, then lands on that instance's connector page", async () => {
     api.createPluginServerInstance.mockResolvedValue(instance("servicenow-eu"));
     await pluginPage("servicenow");
@@ -640,6 +687,45 @@ describe("profiles, servers and instances (S86-05, ADR 0224)", () => {
     await waitFor(() =>
       expect(push).toHaveBeenCalledWith(
         "/connectors/installed/servicenow-eu?settings=open",
+      ),
+    );
+  });
+
+  it("reserves a new instance to a project, under the name its workflows use (ADR 0393)", async () => {
+    api.createPluginServerInstance.mockResolvedValue(instance("servicenow-hr"));
+    api.allProjects.mockResolvedValue([
+      { id: "acme:hr", slug: "hr", name: "HR" },
+    ]);
+    await pluginPage("servicenow");
+    const server = await within(
+      await screen.findByTestId("installed-servicenow"),
+    ).findByTestId("server-servicenow");
+    fireEvent.click(
+      await within(server).findByRole("button", { name: "Add instance" }),
+    );
+    fireEvent.change(within(server).getByLabelText(/Name of the new instance/), {
+      target: { value: "servicenow-hr" },
+    });
+    await pick(
+      within(server).getByRole("combobox", { name: "Reserve to a project" }),
+      "hr",
+    );
+    fireEvent.change(within(server).getByLabelText(/Name its workflows use/), {
+      target: { value: "mailbox" },
+    });
+    fireEvent.click(
+      within(server).getByRole("button", { name: "Add and configure" }),
+    );
+    await waitFor(() =>
+      expect(api.createPluginServerInstance).toHaveBeenCalledWith(
+        "acme",
+        "servicenow",
+        "servicenow",
+        {
+          name: "servicenow-hr",
+          exclusive_project: "acme:hr",
+          serves_as: "mailbox",
+        },
       ),
     );
   });

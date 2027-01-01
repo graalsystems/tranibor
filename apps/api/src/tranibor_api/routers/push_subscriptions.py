@@ -16,6 +16,7 @@ from urllib.parse import urlsplit
 from fastapi import APIRouter, Response, status
 from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_adapters.notify.web_push import endpoint_problem, public_addresses, valid_subscription_keys
 from tranibor_core import utcnow
 
@@ -96,18 +97,7 @@ async def vapid_public_key(principal: Me) -> VapidPublicKey:
 )
 async def list_my_push_subscriptions(session: Db, principal: Me) -> PushSubscriptionList:
     _person_session(principal)
-    rows = (
-        (
-            await session.execute(
-                select(PushSubscription)
-                .where(PushSubscription.user_id == principal.user_id)
-                .order_by(PushSubscription.created_at, PushSubscription.id)
-            )
-        )
-        .scalars()
-        .all()
-    )
-    return PushSubscriptionList(items=[_dto(row, principal.session_id) for row in rows])
+    return PushSubscriptionList(items=await list_devices(session, principal, installation_id=None))
 
 
 @router.post(
@@ -121,8 +111,42 @@ async def register_my_push_subscription(
 ) -> PushSubscriptionDevice:
     """Create the device, or confirm it when the same endpoint is posted again (200)."""
     sid = _person_session(principal)
-    if not service.enabled():
-        raise _off()
+    return await register_device(session, principal, sid, body, response, installation_id=None)
+
+
+async def list_devices(
+    session: AsyncSession, principal: Principal, *, installation_id: str | None
+) -> list[PushSubscriptionDevice]:
+    """The person's devices of one place: an app's installation, or the console (`None`). Each place lists,
+    changes and counts its own only (S112-27)."""
+    rows = (
+        (
+            await session.execute(
+                select(PushSubscription)
+                .where(
+                    PushSubscription.user_id == principal.user_id,
+                    PushSubscription.installation_id == installation_id,  # `None` reads as `IS NULL`
+                )
+                .order_by(PushSubscription.created_at, PushSubscription.id)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    return [_dto(row, principal.session_id) for row in rows]
+
+
+def _in_use() -> ApiError:
+    """The endpoint is registered somewhere this request may not change it: elsewhere in the person's own
+    devices, or in another app, which an app's session does not see."""
+    return conflict(
+        "this endpoint is already registered elsewhere: remove it there first",
+        extra={"code": "endpoint_in_use"},
+    )
+
+
+async def _accepted_host(body: PushSubscriptionCreate) -> str:
+    """The host of an endpoint the platform may send to, with keys it can encrypt for; 422 otherwise."""
     problem = endpoint_problem(body.endpoint)
     if problem is None and not valid_subscription_keys(body.keys.p256dh, body.keys.auth):
         problem = "the keys are not a P-256 point and 16 octets of secret"
@@ -134,6 +158,22 @@ async def register_my_push_subscription(
             problem = str(error)
     if problem is not None:
         raise unprocessable(problem)
+    return host
+
+
+async def register_device(
+    session: AsyncSession,
+    principal: Principal,
+    sid: str,
+    body: PushSubscriptionCreate,
+    response: Response,
+    *,
+    installation_id: str | None,
+) -> PushSubscriptionDevice:
+    """The one rule of a registration, for the console and for an app (`installation_id`)."""
+    if not service.enabled():
+        raise _off()
+    host = await _accepted_host(body)
     digest = hashlib.sha256(body.endpoint.encode()).hexdigest()
     now = utcnow()
     # `kinds` the body does not carry stay as they were: the console confirms at every load without them.
@@ -150,6 +190,8 @@ async def register_my_push_subscription(
         ).scalar_one_or_none()
 
     def confirm(existing: PushSubscription) -> PushSubscriptionDevice:
+        if existing.installation_id != installation_id:
+            raise _in_use()
         existing.session_id, existing.confirmed_at = sid, now
         existing.p256dh, existing.auth = body.keys.p256dh, body.keys.auth
         existing.device_name = body.device_name
@@ -168,7 +210,10 @@ async def register_my_push_subscription(
         await session.execute(
             select(func.count())
             .select_from(PushSubscription)
-            .where(PushSubscription.user_id == principal.user_id)
+            .where(
+                PushSubscription.user_id == principal.user_id,
+                PushSubscription.installation_id == installation_id,
+            )
         )
     ).scalar_one()
     if count >= MAX_SUBSCRIPTIONS:
@@ -176,12 +221,12 @@ async def register_my_push_subscription(
     # One endpoint belongs to one person: posted by another, it moves to them. The earlier row is another
     # person's, so it is deleted in the platform scope, in THIS transaction: the move and the insert stand
     # or fall together.
+    others = [PushSubscription.endpoint_hash == digest, PushSubscription.user_id != principal.user_id]
+    if installation_id is not None:
+        # An app's request moves an endpoint within its installation only: elsewhere it is `endpoint_in_use`.
+        others.append(PushSubscription.installation_id == installation_id)
     async with in_platform_scope(session):
-        moved = await session.execute(
-            delete(PushSubscription).where(
-                PushSubscription.endpoint_hash == digest, PushSubscription.user_id != principal.user_id
-            )
-        )
+        moved = await session.execute(delete(PushSubscription).where(*others))
         if getattr(moved, "rowcount", 0):
             await record(
                 session,
@@ -194,6 +239,7 @@ async def register_my_push_subscription(
     row = PushSubscription(
         user_id=principal.user_id,
         session_id=sid,
+        installation_id=installation_id,
         endpoint=body.endpoint,
         endpoint_hash=digest,
         host=host,
@@ -210,7 +256,8 @@ async def register_my_push_subscription(
         # Two first posts of one endpoint raced and the other won: this one confirms what it left.
         raced = await own()
         if raced is None:
-            raise
+            # The endpoint is held by a row this session does not see: another app's wall hides it.
+            raise _in_use() from None
         result = confirm(raced)
         await session.flush()
         return result
@@ -228,9 +275,23 @@ async def register_my_push_subscription(
 )
 async def delete_my_push_subscription(id: str, session: Db, principal: Me) -> Response:
     _person_session(principal)
+    await delete_device(session, principal, id, installation_id=None)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+async def _device(
+    session: AsyncSession, principal: Principal, id: str, installation_id: str | None
+) -> PushSubscription:
     row = await session.get(PushSubscription, id)
-    if row is None or row.user_id != principal.user_id:
+    if row is None or row.user_id != principal.user_id or row.installation_id != installation_id:
         raise not_found("Push subscription", id)
+    return row
+
+
+async def delete_device(
+    session: AsyncSession, principal: Principal, id: str, *, installation_id: str | None
+) -> None:
+    row = await _device(session, principal, id, installation_id)
     await session.delete(row)
     await record(
         session,
@@ -240,7 +301,6 @@ async def delete_my_push_subscription(id: str, session: Db, principal: Me) -> Re
         target_type="push_subscription",
         target_id=id,
     )
-    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.post(
@@ -253,9 +313,7 @@ async def test_my_push_subscription(id: str, session: Db, principal: Me) -> Resp
     _person_session(principal)
     if not service.enabled():
         raise _off()
-    row = await session.get(PushSubscription, id)
-    if row is None or row.user_id != principal.user_id:
-        raise not_found("Push subscription", id)
+    row = await _device(session, principal, id, None)
     now = utcnow()
     if row.last_test_at is not None and now - service._aware(row.last_test_at) < service.TEST_EVERY:
         raise ApiError(

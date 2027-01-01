@@ -88,6 +88,27 @@ describe("what an action sends", () => {
     expect(post).not.toHaveTextContent("known once the step it names has run");
   });
 
+  it("a file is one line with its type, size and digest, and a link to the revision that will leave", async () => {
+    const file = {
+      artifact: "quote",
+      version: 2,
+      digest: "sha256:0123456789abcdef0123456789abcdef",
+      name: "quote.pdf",
+      media_type: "application/pdf",
+      bytes: 2048,
+    };
+    const send = { ...call("publish_post", { attachment: file, look: file }), files: ["attachment"] };
+    await open({ ...waiting, work_item_id: "w1", effects: [send], sends: [send.with] } as unknown as Action);
+    const sent = screen.getByTestId("sent-0");
+    const links = sent.querySelectorAll("a");
+    expect(links).toHaveLength(1);
+    expect(links[0]).toHaveTextContent("quote.pdf");
+    expect(links[0]!.getAttribute("href")).toContain("/work-items/w1/artifacts/quote%402/content");
+    expect(sent.querySelector("li")).toHaveTextContent("application/pdf · 2.0 KiB · 0123456789ab");
+    // The argument the platform did not mark keeps its values, object by object.
+    expect(sent).toHaveTextContent("media_type");
+  });
+
   const DIGEST = `sha256:${"a".repeat(64)}`;
   const carrying = {
     ...waiting,

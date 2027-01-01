@@ -10,11 +10,12 @@ import { isOutpostWrite } from "@/lib/outposts";
 import type { ConnectorOperation, OrgConnector } from "@/lib/types";
 
 const POLICY_LABELS: Record<Policy, MessageKey> = {
-  allowed: "admin.connectors.panel.allowed",
-  approval: "admin.connectors.panel.approval",
-  forbidden: "admin.connectors.panel.forbidden",
+  allowed: "admin.connectors.policy.allowed",
+  after_person: "admin.connectors.policy.afterPerson",
+  approval: "admin.connectors.policy.approval",
+  forbidden: "admin.connectors.policy.forbidden",
 };
-const POLICY_TONES = { allowed: "ok", approval: "waiting", forbidden: "neutral" } as const;
+const POLICY_TONES = { allowed: "ok", after_person: "waiting", approval: "waiting", forbidden: "neutral" } as const;
 
 const policyOf = (operation: ConnectorOperation): Policy =>
   (POLICIES as readonly string[]).includes(operation.policy) ? (operation.policy as Policy) : "forbidden";

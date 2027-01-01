@@ -60,6 +60,7 @@ from ..db.models import (
 )
 from ..schemas.delegations import ScheduleRefusedRead
 from . import assistant_delegations, member_secrets
+from .apps import personal
 from .assistant_delegations import DelegationRefused
 from .assistant_memory import subjects_in
 from .broker import BrokerTool
@@ -343,6 +344,19 @@ async def acting_for_read(
     nobody behind it, and reads nothing rather than as the connector. `granted`: the caller checked an
     administrator's grant of this operation to the recipe's owner (ADR 0334 §10): the call is made in the
     connector's own identity, whoever started the run."""
+    # A person's own app (ADR 0401): its connectors are read as its person or not at all.
+    project = await session.get(Project, run.project_id)
+    if project is not None and project.app_person_id is not None:
+        acting = await personal.acting_for_run(
+            session,
+            project,
+            run.work_item_id,
+            tool.connector,
+            tool.operation.name,
+            write=tool.is_write,
+        )
+        if acting is not None:
+            return acting, None, tool.connector.name
     found = await task_run_of(session, run)
     if granted and found is not None:
         return None, found, tool.connector.name

@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The windows of a schedule in a project whose tracker is external (ADR 0113, amendment of 2026-12-27).
+"""The windows of a schedule in a project whose tracker is external (ADR 0113, amendment of 2026-12-27), and
+the time zone an installation writes in its schedules (`with_time_zone`, S112-28).
 
 The issue is created in the tracker and its key is the work item's, so the key cannot say which window it
 serves, as it does with the internal tracker. The window's `received_events` row does. Its id is derived from
@@ -13,6 +14,7 @@ Each function works in the session it is given; the orchestrator commits between
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Any
 from uuid import NAMESPACE_URL, uuid5
 
@@ -34,6 +36,18 @@ from .tickets import create_work_item, interpreter_payload
 FIRED = "schedule.fired"
 FILING = "schedule.filing"
 UNCONFIRMED = "not confirmed: look in the tracker, this window is not opened again"
+
+
+def with_time_zone(schedules: Sequence[ScheduleConfig], zone: str) -> list[ScheduleConfig]:
+    """The schedules of a project being created for someone in `zone`: each one that names no time zone takes
+    it, the others keep theirs (S112-28). A template cannot say it: nothing is substituted in `schedules:`.
+    An unknown zone is refused (pydantic's `ValidationError`)."""
+    return [
+        schedule
+        if schedule.time_zone is not None
+        else ScheduleConfig.model_validate({**schedule.model_dump(), "time_zone": zone})
+        for schedule in schedules
+    ]
 
 
 def claim_id(project_id: str, key: str) -> str:
@@ -103,7 +117,7 @@ async def file(
     """Files the claimed window's issue and its work item, and settles the claim in the same transaction.
     Returns the work item and what its interpreter is started with, which the caller does after its commit;
     `temporal_wf_id` is written here, so a start lost in between is made again by the relay (ADR 0085)."""
-    from ..temporal import interpreter_id
+    from ..temporal import new_interpreter_id
 
     item = await create_work_item(
         session,
@@ -114,7 +128,7 @@ async def file(
         initiated_by=initiator("schedule", schedule.name),
     )
     item.start_held = False
-    item.temporal_wf_id = interpreter_id(project.slug, item.tracker_key)
+    item.temporal_wf_id = await new_interpreter_id(session, project, item.tracker_key)
     row = await session.get(ReceivedEvent, claim_id(project.id, key))
     if row is None:
         raise RuntimeError("a window's issue is filed only once its claim is committed")

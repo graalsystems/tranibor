@@ -825,9 +825,12 @@ def normalise(data: dict[str, Any]) -> dict[str, Any]:
     return dumped
 
 
-async def resolve_theme(session: Any, org: str | None) -> tuple[dict[str, Any], str]:
-    """`(theme, source)`; `source` is `default`, `provided` or `fallback`. Never raises."""
-    provider = theme_provider()
+async def resolve_theme(
+    session: Any, org: str | None, provider: Any | None = None
+) -> tuple[dict[str, Any], str]:
+    """`(theme, source)`; `source` is `default`, `provided` or `fallback`. Never raises. `provider`: whom to
+    ask in place of the console's (`extensions.app_theme_provider`)."""
+    provider = provider or theme_provider()
     if provider is None:
         return DEFAULT_THEME, "default"
     try:

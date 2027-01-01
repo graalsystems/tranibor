@@ -4,9 +4,9 @@
 from __future__ import annotations
 
 import json
-from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
 from contextlib import asynccontextmanager, suppress
-from typing import Any
+from typing import Any, Final, Literal, get_args
 
 from sqlalchemy import event, text
 from sqlalchemy.exc import SQLAlchemyError
@@ -134,6 +134,7 @@ def _ended(session: Session, transaction: Any) -> None:
     if outcome == "commit" and pending:
         session.info.setdefault(_READY, []).extend(pending)
     session.info.pop(_WROTE, None)
+    session.info.pop(_HELD, None)
     ending = session.info.pop(_ENDING, None)
     if ending:
         session.info.setdefault(_ENDED, []).extend(ending)
@@ -165,6 +166,7 @@ _CARRIED = (
     "app.current_outpost",
     "app.current_door",
     "app.current_subjects",
+    "app.current_project",
 )
 
 
@@ -230,6 +232,64 @@ def _resumed(session: Session, _transaction: Any, connection: Any) -> None:
     carried: dict[str, str] | None = session.info.pop(_RESUME, None)
     for name, value in (carried or {}).items():
         connection.execute(text("SELECT set_config(:name, :value, true)"), {"name": name, "value": value})
+
+
+# ─────────────────────────────── the wall of a session limited to a project ───────────────────────────────
+
+#: In `Session.info`: the settings every transaction of a walled session states (`pin_the_wall`).
+_WALL = "tranibor.project_wall"
+#: In `Session.info`: true inside a `without_the_project_wall` block, where the project is not stated.
+_LIFTED = "tranibor.project_wall.lifted"
+#: In `Session.info`: the connection of the current transaction, to restate the wall on after a savepoint.
+_HELD = "tranibor.project_wall.connection"
+_STATE = text("SELECT set_config(:name, :value, true)")
+
+
+def pin_the_wall(session: AsyncSession, *, orgs: str, user: str, project: str) -> None:
+    """From now on every transaction `session` begins, after a commit or a rollback too, states this
+    scope, this user and this project before its first statement. `limit_to_project` calls it; it is called
+    by itself only for a session that has made no statement yet (`app_sessions.in_project`)."""
+    if not project:
+        raise ValueError("a session is limited to a project that is named")
+    session.info[_WALL] = {
+        "app.current_orgs": orgs,
+        "app.current_user": user,
+        "app.current_project": project,
+    }
+
+
+def _repin(session: AsyncSession, name: str, value: str) -> None:
+    """A walled session whose scope or user is stated anew keeps the new one."""
+    pinned: dict[str, str] | None = session.info.get(_WALL)
+    if pinned is not None:
+        pinned[name] = value
+
+
+@event.listens_for(Session, "after_begin")
+def _walled(session: Session, transaction: Any, connection: Any) -> None:
+    """A walled session starts each of its transactions inside its wall. Registered after `_resumed`, so
+    what is pinned has the last word."""
+    if transaction.nested or connection.dialect.name != "postgresql":
+        return
+    session.info[_HELD] = connection
+    pinned: dict[str, str] | None = session.info.get(_WALL)
+    if pinned is None:
+        return
+    for name, value in pinned.items():
+        lifted = name == "app.current_project" and session.info.get(_LIFTED)
+        connection.execute(_STATE, {"name": name, "value": "" if lifted else value})
+
+
+@event.listens_for(Session, "after_soft_rollback")
+def _walled_again(session: Session, previous_transaction: Any) -> None:
+    """A SAVEPOINT that rolls back takes with it what was set inside it, the project included."""
+    pinned: dict[str, str] | None = session.info.get(_WALL)
+    # The connection itself: the session takes no statement while its savepoint's block is being left.
+    connection = session.info.get(_HELD)
+    if pinned is None or not previous_transaction.nested or connection is None or connection.closed:
+        return
+    project = "" if session.info.get(_LIFTED) else pinned["app.current_project"]
+    connection.execute(_STATE, {"name": "app.current_project", "value": project})
 
 
 def _create_engine(settings: Settings) -> AsyncEngine:
@@ -315,6 +375,7 @@ async def limit_to_organisations(session: AsyncSession, orgs: list[str] | str | 
         return
     value = ALL_ORGS if orgs == ALL_ORGS else ",".join(sorted(set(orgs))) if orgs else ""
     await session.execute(text("SELECT set_config('app.current_orgs', :orgs, true)"), {"orgs": value})
+    _repin(session, "app.current_orgs", value)
 
 
 async def limit_to_remembered_organisations(session: AsyncSession, orgs: list[str]) -> None:
@@ -338,6 +399,7 @@ async def name_the_user(session: AsyncSession, user_id: str | None) -> None:
     if get_settings().is_sqlite:
         return
     await session.execute(text("SELECT set_config('app.current_user', :u, true)"), {"u": user_id or ""})
+    _repin(session, "app.current_user", user_id or "")
 
 
 async def name_the_subjects(session: AsyncSession, subjects: Sequence[str]) -> None:
@@ -373,6 +435,76 @@ async def name_the_outpost(session: AsyncSession, outpost_id: str | None) -> Non
     await session.execute(
         text("SELECT set_config('app.current_outpost', :outpost, true)"), {"outpost": outpost_id or ""}
     )
+
+
+async def limit_to_project(session: AsyncSession, project_id: str) -> None:
+    """Set `app.current_project`: from now on the session reads and writes one project's rows only, in this
+    transaction and in every one it begins after it, with the scope and the user in force now
+    (`pin_the_wall`). The verdict of each table is in `project_wall.py` (ADR 0393). It narrows the
+    organisations' scope, never widens it.
+
+    An empty id is refused: to the policies it reads as "no project stated", which is no wall at all."""
+    if not project_id:
+        raise ValueError("a session is limited to a project that is named")
+    if get_settings().is_sqlite:
+        return
+    await _set_project(session, project_id)
+    read = text("SELECT current_setting('app.current_orgs', true), current_setting('app.current_user', true)")
+    orgs, user = (await session.execute(read)).one()
+    pin_the_wall(session, orgs=orgs or "", user=user or "", project=project_id)
+
+
+async def _set_project(session: AsyncSession, project_id: str) -> None:
+    await session.execute(_STATE, {"name": "app.current_project", "value": project_id})
+
+
+#: Why the wall is lifted: there are three reads that belong to no project, and no fourth.
+WallLift = Literal["who_administers_the_organisation", "the_organisations_models", "the_organisations_spend"]
+#: The modules that may call `without_the_project_wall`, each with its read. Relative to `tranibor_api`.
+LIFTS_THE_WALL: Final[Mapping[str, WallLift]] = {
+    "services/apps/account.py": "who_administers_the_organisation",
+    "services/apps/conversations.py": "the_organisations_models",
+    "services/apps/organisation_spend.py": "the_organisations_spend",
+}
+
+
+@asynccontextmanager
+async def without_the_project_wall(session: AsyncSession, reason: WallLift) -> AsyncIterator[None]:
+    """For the length of a block, the session reads the organisation again; the project stated before is
+    stated again after it. For a read of what belongs to the organisation and to no project, whose result
+    leaves the block as plain values. The callers are the closed list `LIFTS_THE_WALL`.
+
+    What waits to be written is flushed first, so the wall judges it. A row the block loaded leaves the
+    session with the block: it is not found again by its key behind the wall."""
+    if reason not in get_args(WallLift):
+        raise ValueError(f"the wall is not lifted for {reason!r}")
+    if get_settings().is_sqlite:
+        yield
+        return
+    await session.flush()
+    read = text("SELECT current_setting('app.current_project', true)")
+    before = (await session.execute(read)).scalar_one() or ""
+    held = set(session.identity_map.keys())
+    lifted = session.info.get(_LIFTED, False)
+    session.info[_LIFTED] = True
+    try:
+        await _set_project(session, "")
+        yield
+    except BaseException:
+        session.info[_LIFTED] = lifted
+        # A statement that failed leaves a transaction that takes no other, and its settings die with it.
+        with suppress(SQLAlchemyError):
+            await _set_project(session, before)
+        raise
+    else:
+        session.info[_LIFTED] = lifted
+        await _set_project(session, before)
+    finally:
+        if before:
+            for key in list(session.identity_map.keys()):
+                loaded = session.identity_map.get(key)
+                if key not in held and loaded is not None:
+                    session.expunge(loaded)
 
 
 #: What `app.current_door` holds in a session of the outposts' door (`mark_the_door`).

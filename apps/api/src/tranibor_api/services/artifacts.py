@@ -49,6 +49,7 @@ from tranibor_contracts import (
     type_of_value,
 )
 from tranibor_contracts.wire import header
+from tranibor_core.plugins import app_cards
 from tranibor_core.unified_diff import UnifiedDiff
 
 from ..db.models import ArtifactRecord, Run, WorkItem
@@ -170,6 +171,10 @@ async def _record(  # noqa: PLR0913 - one row, field by field, keyword-only
         raise ValueError(f"artifact `{name}`: a revision names its producer")
     if (item is None) == (head_id is None):
         raise ValueError(f"artifact `{name}`: held by a work item or by a person's head, one of the two")
+    if key is None and isinstance(content, float) and content.is_integer():
+        content = _as_the_database_keeps(session, content)
+        data = inline_bytes(content)
+        digest, size = artifact_digest(data), len(data)
     for _ in range(_ROUNDS):
         previous = await _latest_held(session, item=item, head_id=head_id, name=name)
         # A person's text written as a document, then as a diagram, is two versions (S95-15): one is drawn.
@@ -213,6 +218,14 @@ async def _record(  # noqa: PLR0913 - one row, field by field, keyword-only
             continue
         return row
     raise RuntimeError(f"artifact `{name}`: could not take a version after {_ROUNDS} attempts")
+
+
+def _as_the_database_keeps(session: AsyncSession, number: float) -> float | int:
+    """A value that is one whole number, as the database gives it back, for the digest to be taken of that:
+    SQLite's numeric affinity keeps `132.0` as `132`, and PostgreSQL's `jsonb` has no `-0.0`."""
+    if session.get_bind().dialect.name == "sqlite" and abs(number) < 2**63:
+        return int(number)
+    return number or 0.0
 
 
 def _is_recorded_as(row: ArtifactRecord, value: Any) -> bool:
@@ -782,10 +795,7 @@ async def handed_artifacts(session: AsyncSession, work_item_id: str) -> list[Art
 
 def filename_of(row: ArtifactRecord) -> str:
     """The file name a revision is downloaded and mounted under: its name, with its type's extension."""
-    extension = ARTIFACT_TYPES[row.type].extension if row.type in ARTIFACT_TYPES else ""
-    if not extension or row.name.lower().endswith(f".{extension}"):
-        return row.name
-    return f"{row.name}.{extension}"
+    return app_cards.file_name(row.name, row.type)
 
 
 async def revision(session: AsyncSession, work_item_id: str, ref: str) -> ArtifactRecord:

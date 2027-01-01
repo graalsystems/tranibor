@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Any
 
 from fastapi import APIRouter
@@ -73,12 +74,14 @@ def reset() -> None:
     _SECTIONS.clear()
     _INSTALLERS.clear()
     _THEME_PROVIDER.clear()
+    _APP_THEME_PROVIDER.clear()
     _EXPORT_TEMPLATE_PROVIDER.clear()
     _KEPT_ARTIFACT_RETENTION.clear()
     _READINESS_ITEMS.clear()
     _INBOUND_HOOKS.clear()
     _AUDIT_DESTINATIONS.clear()
     _NOTICE_KINDS.clear()
+    _APP_QUESTIONS.clear()
     reset_gesture_checks()
 
 
@@ -357,6 +360,17 @@ GESTURES = {
     "agent.release": "agent, channel, version, kind",
     # Sharing a person's artifact, or naming who a workflow publishes one to (S95-17, ADR 0295 §15).
     "artifact.share": "subject_type (user, group, project, org), subject",
+    # A customer made of an app, before anything of it is written (S112-67, ADR 0396).
+    "app.install": "app (plugin/app), project (its slug)",
+    # Customers moved to a version: at the start of a rollout and when a waiting one is continued. A dry run
+    # moves nobody and stopping only holds back: neither is asked.
+    "app.rollout": "app (plugin/app), version, customers (how many it moves)",
+    # A person gains a role on a project, by any way (`services.project_roles`). A role that goes down or
+    # away is never asked.
+    # `reason`: created, invited, team, changed or directory.
+    "project.role.grant": "project, address, role, customer, reason",
+    # An invitation to an app, before it is written. `first`: nobody has ever had a grant on this customer.
+    "app.person.invite": "app (the customer's slug), address, role, first",
 }
 
 
@@ -471,6 +485,27 @@ def declare_theme_provider(provider: Any) -> None:
 
 def theme_provider() -> Any | None:
     return _THEME_PROVIDER[0] if _THEME_PROVIDER else None
+
+
+#: The look of the apps an organisation runs for its customers, when it is not its console's (S112-67).
+_APP_THEME_PROVIDER: list[Any] = []
+
+
+def declare_app_theme_provider(provider: Any) -> None:
+    """Called by an extension when it loads: `provider(session, org) -> dict | None`, on the terms of
+    `declare_theme_provider`, asked for the apps of `org` in place of it. None: the platform's own look, never
+    the console's. Without one, an app takes the theme of its organisation's console."""
+    if not callable(provider):
+        raise TypeError("an app theme provider is a callable (session, org) -> dict | None")
+    if _APP_THEME_PROVIDER and _APP_THEME_PROVIDER[0] is not provider:
+        raise RuntimeError("an app theme provider is already declared; only one is allowed")
+    if not _APP_THEME_PROVIDER:
+        _APP_THEME_PROVIDER.append(provider)
+
+
+def app_theme_provider() -> Any | None:
+    """What gives an app its organisation's look: the extension's own provider, else the console's."""
+    return _APP_THEME_PROVIDER[0] if _APP_THEME_PROVIDER else theme_provider()
 
 
 # ───────────────────────────── the export template provider (S95-17, ADR 0295 §15) ───────────────
@@ -654,3 +689,64 @@ def declare_notice_kind(kind: NoticeKind) -> None:
 def declared_notice_kind(name: str) -> NoticeKind | None:
     """The extension's kind of this name, or `None`."""
     return _NOTICE_KINDS.get(name)
+
+
+# ───────────────────────────── questions to the people of an app (S112-67, ADR 0396) ──────────────
+#
+# An extension may ask the customer something, in the customer's own app: the account screen shows what
+# `list` answers for this installation and this grant, with two buttons, and the answer goes back to
+# `answer`. The core carries both, checks the session, the grant and that the answered question is one
+# listed for that grant, writes `app.question.answered` in the audit, and knows nothing of what is asked.
+
+
+@dataclass(frozen=True, slots=True)
+class AppQuestion:
+    """One question, in the extension's words. `text`, `title`, `yes` and `no` are plain text, at most 1000,
+    120, 60 and 60 characters; `id` is 1 to 100 of `A-Za-z0-9._@+-`, unique among this extension's. A question
+    that breaks one of these rules is left out, and the log says so."""
+
+    id: str
+    title: str
+    text: str
+    #: The words of the two buttons.
+    yes: str
+    no: str
+    asked_at: datetime
+    #: From then on it is neither shown nor answered.
+    expires_at: datetime | None = None
+
+
+class AppAnswerRefused(Exception):  # noqa: N818 - a decision, not an error
+    """Raised by `answer`: a 409 whose `detail` is this sentence, and nothing of the request is kept."""
+
+
+@dataclass(frozen=True, slots=True)
+class AppQuestions:
+    """`await list(session, installation, grant)` -> the `AppQuestion`s for this person of this customer;
+    `await answer(session, installation, grant, id, choice)` with `choice` `yes` or `no`.
+
+    Both get the request's session, walled to the customer's project; neither commits nor rolls it back.
+    `installation` is the `AppInstallation` row, `grant` the person's live `AppGrant`: whether their role may
+    see or answer a question is the extension's to say."""
+
+    list: Any
+    answer: Any
+
+
+_APP_QUESTIONS: dict[str, AppQuestions] = {}
+_QUESTIONS_NAME = re.compile(r"[a-z0-9][a-z0-9_-]{0,31}")
+
+
+def declare_app_questions(name: str, list: Any, answer: Any) -> None:
+    """Called by an extension when it loads. `name` prefixes its question ids; two extensions do not declare
+    the same one."""
+    if not _QUESTIONS_NAME.fullmatch(name):
+        raise ValueError(f"a name of questions is 1 to 32 of a-z, 0-9, _ and -, not {name!r}")
+    declared = AppQuestions(list, answer)
+    if name in _APP_QUESTIONS and _APP_QUESTIONS[name] != declared:
+        raise ValueError(f"questions “{name}” already declared")
+    _APP_QUESTIONS[name] = declared
+
+
+def app_questions() -> dict[str, AppQuestions]:
+    return dict(_APP_QUESTIONS)

@@ -31,6 +31,7 @@ import type { Trigger, TriggerAck, TriggerToken } from "@/lib/types";
 const OUTCOME: Record<string, MessageKey> = {
   created_work_item: "project.triggers.created_work_item",
   already_open: "project.triggers.already_open",
+  appended: "project.triggers.appended",
   ignored: "project.triggers.ignored",
   reopened: "project.triggers.reopened",
 };

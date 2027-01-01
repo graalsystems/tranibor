@@ -90,6 +90,8 @@ class ProjectErasure(Dto):
     knowledge_grants: int = 0
     artifact_shares: int = 0
     event_rules_disabled: int = 0
+    #: The connector instances reserved to the project, removed with it (ADR 0393).
+    connectors: list[str] = Field(default_factory=list)
     #: What provisioning created outside the database and nothing erases: for whoever runs the platform.
     left_in_place: list[str] = Field(default_factory=list)
 
@@ -248,7 +250,7 @@ class TemplateUpsert(Dto):
 
 # ───────────── organisation connectors and policy per operation (ADR 0034) ─────────────
 
-OperationPolicy = Literal["allowed", "approval", "forbidden"]
+OperationPolicy = Literal["allowed", "after_person", "approval", "forbidden"]
 #: An argument the platform fills, never the agent: the list a plugin server's operation declares
 #: (`plugin-server.schema.json`), and the one an organisation's rule states for a discovered tool.
 PlatformArgument = Literal["action_key", "work_item_key"]
@@ -412,6 +414,9 @@ class OrgConnectorDto(Dto):
     availability: Literal["all_projects", "selected_projects"] = "all_projects"
     #: the projects it is on for, among those the caller sees; empty with `all_projects`
     enabled_projects: list[str] = Field(default_factory=list)
+    #: the id of the only project it serves (ADR 0393), and the name that project's workflows use for it
+    exclusive_project: str | None = None
+    serves_as: str | None = None
     #: whether its members' spaces reach it (ADR 0348 §6): `available_in_spaces`, or on for all projects
     available_in_spaces: bool = False
     #: the plugin server it runs: its configuration is the server's schema, not the `mcp` type's

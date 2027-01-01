@@ -43,6 +43,8 @@ RECORDS = "records"
 #: The manifest's name of the relay the shell of an MCP server's own interface loads (ADR 0353). A page a
 #: model wrote is not told of it.
 INTERFACE = "interface"
+#: The manifest's name of the library a partner's page of an app loads to speak with its shell (S112-41).
+APP = "app"
 MANIFEST = "manifest.json"
 MEDIA_TYPE = "text/javascript; charset=utf-8"
 FONT_MEDIA_TYPE = "font/woff2"

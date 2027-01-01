@@ -258,7 +258,10 @@ async def _forbidden(session: AsyncSession, project: Project, tool: BrokerTool) 
     """A write the organisation's policy (narrowed by the project) forbids: never offered to a recipe."""
     from .connectors import policy_for_project
 
-    return await policy_for_project(session, project, tool.connector.name, tool.operation.name) == "forbidden"
+    name, operation = tool.connector.name, tool.operation.name
+    return (
+        await policy_for_project(session, project, name, operation, chosen=tool.connector.id) == "forbidden"
+    )
 
 
 async def _offered(session: AsyncSession, project: Project, found: dict[str, BrokerTool], name: str) -> bool:

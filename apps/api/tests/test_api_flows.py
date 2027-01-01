@@ -175,7 +175,7 @@ async def test_webhook_starts_one_workflow_only(client: AsyncClient, project: di
             },
         )
     started = get_temporal().started  # type: ignore[attr-defined]
-    assert len([k for k in started if k.startswith("wi-billing-api")]) == 1
+    assert len([k for k in started if k.startswith("wi-northwind/billing-api/")]) == 1
 
 
 async def test_internal_run_api(client: AsyncClient, project: dict[str, Any]) -> None:

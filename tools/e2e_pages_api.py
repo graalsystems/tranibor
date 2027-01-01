@@ -16,7 +16,10 @@ the API and `127.0.0.1` is the content host, as in a local install. Around it, f
   `GET /e2e/records` gives them and forgets them;
 - `POST /e2e/interfaces` plays a turn of Ask whose answer shows the card of a fake MCP server, the page given
   (`e2e_pages_interface.py`, ADR 0353); `GET /e2e/interfaces` gives the calls that server received since, and
-  forgets them.
+  forgets them;
+- `POST /e2e/apps` installs an app of a new customer whose screen `reminders` is the partner's page given
+  (`e2e_pages_app.py`, S112-41). What a browser sent to its gestures (`decisions`, `starts`) is remembered
+  with its body and what it was answered: `GET /e2e/gestures` gives them and forgets them.
 
 Usage: `uv run python tools/e2e_pages_api.py <port> <console URL>`. Never an install's entry point.
 """
@@ -36,14 +39,18 @@ from urllib.parse import parse_qs
 if TYPE_CHECKING:
     from starlette.types import ASGIApp, Receive, Scope, Send
 
+    from tools import e2e_pages_app
     from tools.e2e_pages_interface import Cards
 else:  # run as a script: its neighbour is beside it, not in a package
+    import e2e_pages_app
     from e2e_pages_interface import Cards
 
 ADMIN = "admin@northwind.dev"
 #: The routes of an artifact's records, whoever asks them.
 RECORDS = re.compile(r"^/api/v1/artifacts/[^/]+/records(/|$)")
 ORG = "northwind"
+#: The routes of an app that change something.
+GESTURES = re.compile(r"^/api/v1/me/apps/[^/]+/[^/]+/(items/[^/]+/decisions|starts)$")
 
 
 class Harness:
@@ -54,6 +61,7 @@ class Harness:
         self.canaries: list[dict[str, Any]] = []
         self.records: list[dict[str, Any]] = []
         self.cards = Cards(app)
+        self.gestures: list[dict[str, Any]] = []
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] in {"http", "websocket"}:
@@ -72,6 +80,17 @@ class Harness:
                 asked_for = json.loads(await _body(receive))
                 card = await self.cards.discussion(asked_for["content"], asked_for.get("meta") or {}, ADMIN)
                 await _answer(send, {"id": card})
+                return
+            if scope["path"] == "/e2e/apps":
+                asked_for = json.loads(await _body(receive))
+                await _answer(send, await e2e_pages_app.install(asked_for["page"]))
+                return
+            if scope["path"] == "/e2e/gestures":
+                sent, self.gestures = self.gestures, []
+                await _answer(send, sent)
+                return
+            if scope["type"] == "http" and GESTURES.match(scope["path"]):
+                await self._gesture(scope, receive, send)
                 return
             if scope["path"] == "/e2e/canaries":
                 heard, self.canaries = self.canaries, []
@@ -109,6 +128,26 @@ class Harness:
             await send(message)
 
         await self.app(scope, receive, answered)
+
+    async def _gesture(self, scope: Scope, receive: Receive, send: Send) -> None:
+        body = await _body(receive)
+        sent: dict[str, Any] = {"path": scope["path"], "body": json.loads(body or b"null"), "status": None}
+        self.gestures.append(sent)
+        given = False
+
+        async def again() -> Any:
+            nonlocal given
+            if given:
+                return await receive()
+            given = True
+            return {"type": "http.request", "body": body, "more_body": False}
+
+        async def answered(message: Any) -> None:
+            if message["type"] == "http.response.start":
+                sent["status"] = message["status"]
+            await send(message)
+
+        await self.app(scope, again, answered)
 
     async def _count(self, scope: Scope, receive: Receive, send: Send) -> None:
         asked: dict[str, Any] = {"method": scope["method"], "path": scope["path"], "status": None}

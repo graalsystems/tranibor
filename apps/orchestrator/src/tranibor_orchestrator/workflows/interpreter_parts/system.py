@@ -222,6 +222,9 @@ class SystemMixin(InterpreterBase):
                 "attempt": attempt,
                 "workflow_id": workflow.info().workflow_id,
                 "action": spec.model_dump(mode="json", by_alias=True, exclude_none=True),
+                # The decision that led straight here, if one did (ADR 0391 point 7). Absent otherwise, so
+                # the input is the one every recorded history holds.
+                **({"decided_by_request": self.entered_by} if self.entered_by else {}),
             },
             # A planned effect reads the system it will write to before the action is proposed (ADR 0302).
             start_to_close_timeout=timedelta(minutes=3),

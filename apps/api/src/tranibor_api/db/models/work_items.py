@@ -95,10 +95,11 @@ class WorkItem(Base, PkMixin, TimestampMixin):
     restricted_knowledge: Mapped[list[str] | None] = mapped_column(Json, nullable=True)
     paused: Mapped[bool] = mapped_column(Boolean, default=False)
     #: A migration (`migrate`, `reroute`) sent while the work item was paused (ADR 0308 §6): its interpreter
-    #: applies it at the resume, and until then the work item says so (`{workflow, version, workflow_def_id,
-    #: action, by, at}`). Cleared when the interpreter records the migration, applied or refused, and when the
-    #: work item ends.
+    #: applies it at the resume; until then the item says so (`{workflow, version, workflow_def_id, action,
+    #: by, at}`). Cleared when the interpreter records it, applied or refused, and when the work item ends.
     pending_migration: Mapped[dict[str, Any] | None] = mapped_column(Json, nullable=True)
+    #: The person of a personal app who started it by a gesture (ADR 0401): only `startFromApp` writes it.
+    app_person_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
     #: Filed with `start: false`: until it has an interpreter (`temporal_wf_id`), only a person or the caller
     #: that filed it starts it, never the catch-up of a project whose tracker is internal (ADR 0201 §7).
     start_held: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
@@ -114,9 +115,8 @@ class WorkItem(Base, PkMixin, TimestampMixin):
     pr_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
     closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     #: How many times the work item came back after it ended (C1): its ticket reopened, its start label
-    #: applied again, a trigger delivery for its key. Each comeback is a new pass of the same work item
-    #: and the next run of the same interpreter id; the runs, events and decisions of the earlier passes
-    #: stay where they are (`services/recurrence.py`).
+    #: applied again, a trigger delivery. Each is a new pass of the same item and the next run of the same
+    #: interpreter id; what the earlier passes left stays where it is (`services/recurrence.py`).
     recurrence: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     #: When the current pass began: its attempts budget and its ticket spend count from there.
     recurred_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -352,6 +352,8 @@ class HumanRequest(Base, PkMixin, TimestampMixin):
     #: What a person's client prepared for this request through the MCP door (ADR 0163): `{kind, answer,
     #: reason, values, note, summary, by, via, at}`. A proposal, never a decision; one per request.
     draft: Mapped[dict[str, Any] | None] = mapped_column(Json, nullable=True)
+    #: The action this request's decision released, once (ADR 0391 point 7, `services/decision_permits.py`).
+    spent_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
 
 
 class Event(Base, PkMixin):

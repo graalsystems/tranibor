@@ -22,7 +22,13 @@ from ..services import persist_event
 from ..services.finding_access import readable_finding
 from ..services.finding_types import titles_for
 from ..services.usage_activity import record_activity
-from ..temporal import get_temporal, interpreter_id
+from ..temporal import (
+    findings_id,
+    former_findings_id,
+    get_temporal,
+    interpreter_of,
+    workflow_of_project,
+)
 
 router = APIRouter(tags=["findings"])
 
@@ -128,9 +134,17 @@ async def act(id: str, body: FindingAction, session: Db, principal: Me) -> Findi
         raise not_found("Finding", id)
 
     if body.action == "create_ticket":
-        await get_temporal().signal(
-            f"findings-{project.slug}", "create_ticket", {"finding_id": row.id, "by": principal.email}
+        triage = await workflow_of_project(
+            findings_id(org_slug, project.slug), former_findings_id(project.slug), project
         )
+        with organisation_scope(project.org_id):
+            await get_temporal().signal_or_start(
+                "FindingsTriage",
+                triage,
+                "create_ticket",
+                {"finding_id": row.id, "by": principal.email},
+                {"project_slug": project.slug},
+            )
         row.status = "created"
     elif body.action == "mark_duplicate":
         row.status = "duplicate"
@@ -142,7 +156,7 @@ async def act(id: str, body: FindingAction, session: Db, principal: Me) -> Findi
         item = await session.get(WorkItem, row.created_work_item_id) if row.created_work_item_id else None
         if item is None:
             raise not_found("Work item created for this finding", row.id)
-        workflow_id = interpreter_id(project.slug, item.tracker_key)
+        workflow_id = await interpreter_of(item, project, org_slug)
         with organisation_scope(project.org_id):
             await get_temporal().start_interpreter(
                 workflow_id,

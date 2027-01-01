@@ -183,8 +183,8 @@ describe("what the editor sends", () => {
     page([atOutpost([op("create_issue")])]);
     const shown = await statements("create_issue");
     fireEvent.click(shown.getByRole("checkbox", { name: DOUBT }));
-    fireEvent.click(within(screen.getByRole("radiogroup", { name: "Policy of create_issue" })).getByRole("radio", { name: "Approval" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Set approval" }));
+    fireEvent.click(within(screen.getByRole("radiogroup", { name: "Policy of create_issue" })).getByRole("radio", { name: "Waits for an approval" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Set “Waits for an approval”" }));
     await waitFor(() =>
       expect(api.updateConnectorOperation).toHaveBeenCalledWith("acme", "tracker-onsite", "create_issue", { policy: "approval", in_doubt_accepted: true }),
     );
@@ -193,8 +193,8 @@ describe("what the editor sends", () => {
   it("sends a direct connector's policy alone", async () => {
     page([DIRECT]);
     await screen.findByTestId("connector-supplier-agent");
-    fireEvent.click(within(screen.getByRole("radiogroup", { name: "Policy of order_laptop" })).getByRole("radio", { name: "Approval" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Set approval" }));
+    fireEvent.click(within(screen.getByRole("radiogroup", { name: "Policy of order_laptop" })).getByRole("radio", { name: "Waits for an approval" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Set “Waits for an approval”" }));
     await waitFor(() => expect(api.updateConnectorOperation).toHaveBeenCalledWith("acme", "supplier-agent", "order_laptop", { policy: "approval" }));
   });
 });
@@ -204,8 +204,8 @@ describe("the API's refusals, as it gives them", () => {
     vi.mocked(api.updateConnectorOperation).mockRejectedValue(neitherIsSaid());
     page([atOutpost([op("create_issue")])]);
     await statements("create_issue");
-    fireEvent.click(within(screen.getByRole("radiogroup", { name: "Policy of create_issue" })).getByRole("radio", { name: "Allowed" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Set allowed" }));
+    fireEvent.click(within(screen.getByRole("radiogroup", { name: "Policy of create_issue" })).getByRole("radio", { name: "Runs by itself" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Set “Runs by itself”" }));
     const confirmation = await screen.findByTestId("confirmation");
     expect(await within(confirmation).findByText(/it says neither/)).toBeInTheDocument();
     expect(api.updateConnectorOperation).toHaveBeenCalledWith("acme", "tracker-onsite", "create_issue", { policy: "allowed" });

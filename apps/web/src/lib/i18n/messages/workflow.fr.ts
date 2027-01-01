@@ -579,6 +579,12 @@ export const workflow: Record<keyof typeof english, string> = {
     "Incertain : cette écriture a été envoyée, et personne ne sait si elle a été faite", // lang: fr-ok
   "workflow.inDoubt.explain":
     "Une instance de l'avant-poste a pris l'écriture et sa réponse n'est jamais revenue. Tranibor ne la renvoie pas et n'a rien annulé : les effets déjà faits le restent, ceux d'après n'ont pas été exécutés.", // lang: fr-ok
+  "workflow.inDoubt.explainAwaited":
+    "C'est parti, et rien n'a confirmé que c'était fait. Tranibor ne le renvoie pas et n'a rien défait : les effets déjà faits le restent, les suivants n'ont pas été joués. Une preuve qui arrive plus tard tranche.", // lang: fr-ok
+  "workflow.inDoubt.explainServer":
+    "Le serveur a répondu qu'il ne peut pas dire s'il l'a fait. Tranibor ne le renvoie pas et n'a rien défait : les effets déjà faits le restent, les suivants n'ont pas été joués.", // lang: fr-ok
+  "workflow.inDoubt.nextElsewhere":
+    "Vérifiez là où c'était envoyé si c'est fait, puis enregistrez ci-dessous ce que vous avez trouvé. Fait, l'action reprend après cet effet ; pas fait, elle échoue et défait ce qu'elle avait fait avant. D'ici là elle reste incertaine, et un travail qui l'attend patiente.", // lang: fr-ok
   "workflow.inDoubt.where":
     "à l'avant-poste {outpost}, point d'accès {endpoint}", // lang: fr-ok
   "workflow.inDoubt.taken": "prise {when} par l'instance {instance}", // lang: fr-ok
