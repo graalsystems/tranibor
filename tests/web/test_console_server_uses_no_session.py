@@ -17,11 +17,15 @@ from pathlib import Path
 
 SRC = Path(__file__).resolve().parents[2] / "apps" / "web" / "src"
 READS_THE_REQUEST = {
-    "app/layout.tsx": "the nonce, the embedded flag and the language",
+    "app/layout.tsx": "the nonce, the embedded and app flags and the language",
     "lib/served-theme-server.ts": "the remembered organisation and the host, for a public theme",
     "proxy.ts": "the path, for the content policy",
 }
 HANDLERS = "app/api/v1/mock-theme-assets/"
+#: A handler outside the demo's: it takes no request at all, and answers from the server's own settings.
+PUBLIC_HANDLERS = {
+    "app/.well-known/assetlinks.json/route.ts": "which application may open this host's links (S112-54)",
+}
 SERVER_ONLY = re.compile(r"""from "next/(?:headers|server)"|^\s*["']use server["']""", re.MULTILINE)
 
 
@@ -32,4 +36,6 @@ def test_what_the_consoles_server_reads_of_a_request_is_listed() -> None:
     assert {name for name in reading if not name.startswith(HANDLERS)} == set(READS_THE_REQUEST)
     assert all(re.search(r"[a-z]+_session\b", texts[name]) is None for name in reading)
     handlers = [name for name in sources if re.fullmatch(r"(?:.*/)?route\.tsx?", name)]
-    assert handlers and all(name.startswith(HANDLERS) for name in handlers), "the demo's pictures alone"
+    others = {name for name in handlers if not name.startswith(HANDLERS)}
+    assert handlers and others == set(PUBLIC_HANDLERS), "the demo's pictures and the listed public files"
+    assert all("export function GET()" in texts[name] for name in others), "none takes the request"

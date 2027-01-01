@@ -45,7 +45,9 @@ self.addEventListener("notificationclick", (event) => {
   const data = event.notification.data;
   const href = target(data && typeof data.url === "string" ? data.url : HOME);
   event.waitUntil(
-    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((windows) => {
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((all) => {
+      // An app that is open (`/a/`, ADR 0391) is not the console's: a console notice never replaces it.
+      const windows = all.filter((client) => !new URL(client.url).pathname.startsWith("/a/"));
       const open = windows.find((client) => client.url === href) || windows[0];
       if (open && typeof open.navigate === "function") {
         return open.navigate(href).then((client) => (client || open).focus());

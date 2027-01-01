@@ -18,9 +18,11 @@ from typing import Any
 import yaml
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from tranibor_contracts import ProjectConfig, ScheduleConfig, TriggerConfig
 from tranibor_core import preset_yaml, template_yaml
 from tranibor_core.agent_catalogue import Catalogue
 from tranibor_core.paths import PathOutsideError, files_under, inside, symlinks_under
+from tranibor_core.plugins import openings
 
 from ..db.models import Template
 from ..errors import unprocessable
@@ -58,6 +60,9 @@ class Delivery:
     #: The knowledge bases its agents read (S51-06, ADR 0117), checked, and the inputs it declares.
     knowledge: list[Any] = field(default_factory=list)
     inputs: list[dict[str, Any]] = field(default_factory=list)
+    #: What opens work items by itself (S112-74): `defaults.schedules` and `defaults.triggers`.
+    schedules: list[ScheduleConfig] = field(default_factory=list)
+    triggers: list[TriggerConfig] = field(default_factory=list)
 
 
 async def template_manifest(
@@ -118,7 +123,10 @@ def delivery(manifest: dict[str, Any], folder: Path | None, *, has_repository: b
     defaults = manifest.get("defaults") or {}
     refs = list(defaults.get("workflows") or ([defaults["workflow"]] if defaults.get("workflow") else []))
     fallback = workflow_without_template(has_repository=has_repository)
+    opened = _openings(manifest)
     return Delivery(
+        schedules=list(opened.schedules),
+        triggers=list(opened.triggers),
         workflows=[_workflow_source(ref, folder) for ref in refs or [fallback]],
         policy=_policy_source(str(defaults.get("policy") or POLICY_WITHOUT_TEMPLATE), folder),
         default=defaults.get("default_workflow"),
@@ -137,6 +145,19 @@ def delivery(manifest: dict[str, Any], folder: Path | None, *, has_repository: b
         ),
         inputs=[dict(i) for i in manifest.get("inputs") or [] if isinstance(i, dict)],
     )
+
+
+def _openings(manifest: dict[str, Any]) -> openings.Openings:
+    """The template's schedules and triggers, or a 422. A template published in the database is checked
+    here and nowhere else: the rules are those of `tranibor plugin validate`."""
+    found = openings.read(manifest.get("defaults") or {})
+    if found.problems:
+        name = (manifest.get("metadata") or {}).get("name") or "?"
+        raise unprocessable(
+            f"the template `{name}` declares what a project cannot take: {'; '.join(found.problems[:5])}",
+            [{"loc": ["template_ref"], "msg": problem} for problem in found.problems[:20]],
+        )
+    return found
 
 
 def shipped_workflows(manifest: dict[str, Any], folder: Path | None) -> list[tuple[str, str]]:
@@ -262,7 +283,6 @@ async def apply_template_start_rules(session: AsyncSession, project: Any) -> Non
     `start_rules` (the agents repository's finding #38): a tracker that labels nothing (a ServiceNow queue)
     opens work items only by a rule. The caller skips it when the creation request states its own."""
     from pydantic import ValidationError
-    from tranibor_contracts import ProjectConfig
 
     manifest, _ = await template_manifest(session, project.template_ref, project.org_id)
     rules = (manifest.get("defaults") or {}).get("start_rules")
@@ -279,8 +299,40 @@ async def apply_template_start_rules(session: AsyncSession, project: Any) -> Non
     await session.flush()
 
 
+async def apply_template_openings(session: AsyncSession, project: Any, *, stated: set[str]) -> None:
+    """A project born of a template takes its `defaults.schedules` and `defaults.triggers` (S112-74), but
+    for the sections the creation request states itself (`stated`). The configuration that results is checked
+    as a person's `PATCH` is, and each workflow they name must be active in the project."""
+    from pydantic import ValidationError
+
+    from .definitions import require_active_workflows
+
+    manifest, _ = await template_manifest(session, project.template_ref, project.org_id)
+    found = _openings(manifest)
+    added = {
+        section: [entry.model_dump(mode="json", exclude_none=True) for entry in entries]
+        for section, entries in (("schedules", found.schedules), ("triggers", found.triggers))
+        if entries and section not in stated
+    }
+    if not added:
+        return
+    try:
+        config = ProjectConfig.model_validate({**(project.config or {}), **added})
+    except ValidationError as invalid:
+        raise unprocessable(
+            f"the template `{project.template_ref}` declares what the project cannot take: {invalid}",
+            [{"loc": ["template_ref"], "msg": f"defaults.{section}"} for section in added],
+        ) from invalid
+    entries: list[ScheduleConfig | TriggerConfig] = [*config.schedules, *config.triggers]
+    named = [e.workflow for e in entries if e.workflow is not None]
+    await require_active_workflows(session, project.id, named)
+    project.config = config.model_dump(mode="json", exclude_none=True)
+    await session.flush()
+
+
 __all__ = [
     "Delivery",
+    "apply_template_openings",
     "apply_template_start_rules",
     "delivery",
     "shipped_workflows",

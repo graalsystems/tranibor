@@ -1,0 +1,202 @@
+# The corpus of the filter (S112-55): 200 messages written for this test. lang: fr-ok-file
+# group | sender | what the rule does (send, number, code) | what its owner would want, when it differs | text [| a language mark]
+bank|BNPPARIBAS|number||Votre code de validation est 483920. Ne le communiquez a personne.|lang: fr-ok
+bank|BNPPARIBAS|number||BNP Paribas : un paiement de 84,20 EUR vient d'être effectué avec votre carte.|lang: fr-ok
+bank|LCL|number||LCL : votre solde est inférieur au seuil que vous avez choisi.|lang: fr-ok
+bank|HSBC|number||HSBC: your one-time passcode is 552901. Do not share it.
+bank|Barclays|number||Barclays: did you try to pay 120.00 GBP? Reply Y or N.
+bank|38015|number||Code 3D Secure : 118274 pour votre achat de 59,90 EUR.|lang: fr-ok
+bank|38015|number||Confirmez l'opération dans votre application.|lang: fr-ok
+bank|3639|number||La Banque Postale : votre relevé est disponible.|lang: fr-ok
+bank|+33644600123|code||Credit Agricole : votre code de sécurité est 7741 2290.|lang: fr-ok
+bank|+33644600123|code||Saisissez le code 905512 pour valider l'ajout du bénéficiaire.|lang: fr-ok
+bank|+33644600124|code||Votre mot de passe temporaire : 48213377.
+bank|+33644600124|code||Caisse d'Epargne : code d'authentification 220918, valable 5 minutes.|lang: fr-ok
+bank|+447700900001|code||Your verification code is 30918. Never share it.
+bank|+447700900001|code||Use OTP 884213 to authorise the payment of 45 GBP.
+bank|+447700900001|code||Your security code: 912 004
+bank|+447700900001|code||551122 is your login code.
+bank|+447700900002|code||PIN for your new card: 4471. Destroy this message.
+bank|+447700900002|code||To sign in, enter 660-182 on the page.
+bank|+15005550006|code||G-482913 is your Google verification code.
+bank|+15005550006|code||G-118822
+bank|+15005550006|code||Your Apple ID code is: 228190
+bank|+33757000111|code||PayPal : 340981 est votre code de sécurité. Ne le partagez pas.|lang: fr-ok
+bank|+33757000111|code||Revolut: enter 119-274 to log in. Do not share this code.
+bank|+33757000111|code||N26 : votre code de confirmation est 5520.|lang: fr-ok
+bank|+33757000111|code||Utilisez 71002 pour vérifier votre numéro.|lang: fr-ok
+bank|+33757000111|send|code|Votre virement doit être confirmé. Tapez 44821 dans l'application.|lang: fr-ok
+bank|+33757000111|send|code|Your bank needs 990112 to continue.
+bank|+33757000111|send|code|Entrez AB7K9Q pour confirmer votre paiement, c'est le code.|lang: fr-ok
+bank|+33757000111|send|code|Code : quatre huit deux un.
+bank|+33644600125|send|code|Votre code a été envoyé par courriel.|lang: fr-ok
+bank|+33644600125|send||Votre conseiller vous rappelle demain matin au sujet du prêt.|lang: fr-ok
+bank|+33644600125|send||Rendez-vous à l'agence jeudi à 14h30, merci d'apporter vos fiches de paie.|lang: fr-ok
+bank|+447700900003|send||Your adviser will call you on Tuesday about the mortgage.
+delivery|Chronopost|number||Votre colis arrive aujourd'hui entre 9h et 13h.
+delivery|DPD|number||DPD: your parcel is 3 stops away.
+delivery|Colissimo|number||Colissimo : code de retrait 449210 au relais de la gare.|lang: fr-ok
+delivery|Amazon|number||Amazon: your one-time password for delivery is 118204.
+delivery|36180|number||Mondial Relay : votre colis est disponible en point relais.|lang: fr-ok
+delivery|36180|number||Votre code de retrait est 8821.|lang: fr-ok
+delivery|+33756000222|code||Livreur : le code du colis est 55210, à donner à la remise.|lang: fr-ok
+delivery|+33756000222|send||Je suis devant chez vous avec le colis, vous êtes là ?|lang: fr-ok
+delivery|+33756000222|send||Colis déposé chez le voisin du 12.|lang: fr-ok
+delivery|+33756000222|send||Je passe dans 20 minutes pour la livraison.|lang: fr-ok
+delivery|+33756000222|send||Votre commande sera livrée le 14/01 entre 8h et 12h.|lang: fr-ok
+delivery|+33756000222|send||Pouvez-vous me donner le digicode ? Je suis en bas.|lang: fr-ok
+delivery|+33756000222|code|send|Le code de l'immeuble c'est bien 4821 ?|lang: fr-ok
+delivery|+33756000222|code|send|Il me faut le code du portail, 1234 ne marche pas.|lang: fr-ok
+delivery|+33756000222|send||Livraison impossible, nous repassons demain.|lang: fr-ok
+delivery|+447700900010|send||Hi, I'm outside with your delivery.
+delivery|+447700900010|send||Your parcel was left in the porch.
+delivery|+447700900010|send||Running late, should be there by 4pm.
+delivery|+447700900010|code||Your delivery code is 7719. Give it to the driver.
+delivery|+447700900010|code|send|Gate code 2291 didn't work, can you open?
+delivery|+447700900010|send||Can you sign for the pallet tomorrow between 7 and 9?
+delivery|+447700900010|send||Order 558120 has shipped, expect it Thursday.
+delivery|+447700900010|code|send|Order 558120: please quote the collection code at the counter.
+delivery|+33756000223|send||Votre commande 100482 est prête au dépôt.|lang: fr-ok
+delivery|+33756000223|send||La chaudière commandée arrive mardi, prévoyez deux personnes.|lang: fr-ok
+delivery|+33756000223|send||Il manque un carton, on vous le livre vendredi.|lang: fr-ok
+delivery|+33756000223|send||Merci de confirmer l'adresse : 14 rue des Lilas, 75011 Paris.|lang: fr-ok
+delivery|+33756000223|send||Code postal 75011 bien noté, à demain.|lang: fr-ok
+delivery|+447700900011|send||Please confirm the postcode, I have SW1A 1AA.
+delivery|+447700900011|send||Zip code 90210 noted, see you Monday.
+delivery|Uber|number||Your Uber code is 4417. Never share this code.
+delivery|Deliveroo|number||Your rider is arriving.
+delivery|38600|number||Vinted : votre colis attend au relais.
+delivery|info@suivi.example|number||Suivez votre envoi en ligne.
+doctor|Doctolib|number||Rappel : rendez-vous demain à 10h15 avec le Dr Martin.|lang: fr-ok
+doctor|Doctolib|number||Doctolib : votre code de vérification est 558120.|lang: fr-ok
+doctor|36105|number||Vos résultats sont disponibles au laboratoire.|lang: fr-ok
+doctor|+33145000333|send||Cabinet du Dr Petit : votre rendez-vous de jeudi est déplacé à 16h.|lang: fr-ok
+doctor|+33145000333|send||Merci de venir à jeun pour la prise de sang.|lang: fr-ok
+doctor|+33145000333|send||Le docteur aura 30 minutes de retard.
+doctor|+33145000333|send||Votre ordonnance est prête à la pharmacie.|lang: fr-ok
+doctor|+33145000333|send||N'oubliez pas votre carte vitale.
+doctor|+33145000333|send||Laboratoire : vos analyses du 12/12 sont prêtes.|lang: fr-ok
+doctor|+33145000333|code||Laboratoire : identifiant 48210 pour consulter vos résultats.|lang: fr-ok
+doctor|+33145000333|code||Résultats en ligne, mot de passe 993104.|lang: fr-ok
+doctor|+33145000333|send||Dr Petit : rappelez le secrétariat au 01 45 00 03 33.|lang: fr-ok
+doctor|+33145000333|send||Votre séance de kiné de lundi est confirmée.|lang: fr-ok
+doctor|+33145000333|send||Le vétérinaire peut recevoir Filou à 18h.|lang: fr-ok
+doctor|+33145000333|send||Pensez au rappel du vaccin avant le 1er mars.|lang: fr-ok
+doctor|+441632960111|send||Surgery reminder: your appointment is at 09:40 on Friday.
+doctor|+441632960111|send||Please bring your repeat prescription.
+doctor|+441632960111|send||The dentist can see you at 3pm today, can you make it?
+doctor|+441632960111|send||Your test results are ready, please call us.
+doctor|+441632960111|code||Patient portal: your access code is 60218.
+doctor|+441632960111|code||Log in with 44190 to view your results.
+doctor|+441632960111|send||We have moved to 2 High Street.
+doctor|+441632960111|send||Reply YES to confirm or call 01632 960111.
+doctor|+441632960111|send||Your hearing aid is back from repair.
+customer|+33612000101|send||Bonjour, ma chaudière ne démarre plus, pouvez-vous passer ?|lang: fr-ok
+customer|+33612000102|send||Fuite sous l'évier, c'est urgent svp.|lang: fr-ok
+customer|+33612000103|send||Vous pouvez venir demain matin vers 8h ?
+customer|+33612000104|send||Merci pour le devis, on est d'accord. Quand pouvez-vous commencer ?|lang: fr-ok
+customer|+33612000105|send||Le radiateur du salon reste froid.
+customer|+33612000106|send||J'ai bien reçu la facture 2024-118, je règle lundi.|lang: fr-ok
+customer|+33612000107|send||Facture FA-20481 réglée par virement ce matin.|lang: fr-ok
+customer|+33612000108|send||C'est Mme Durand, 8 avenue Foch, 3e étage.|lang: fr-ok
+customer|+33612000109|send||Rappelez-moi au 06 12 00 01 09 quand vous pouvez.|lang: fr-ok
+customer|+33612000110|send||Mon numéro pro : 0612000110.|lang: fr-ok
+customer|+33612000111|code|send|Le code de la porte est 4821, puis 2e à gauche.|lang: fr-ok
+customer|+33612000112|code|send|Digicode 75A12, code 9914 pour la cour.|lang: fr-ok
+customer|+33612000113|send||Sonnez à Lefèvre, 2e étage, pas d'ascenseur.|lang: fr-ok
+customer|+33612000114|send||Combien pour changer un ballon de 200 litres ?|lang: fr-ok
+customer|+33612000115|send||Ça fait 1500 euros c'est bien ça ?|lang: fr-ok
+customer|+33612000116|send||Le robinet acheté 89,90 ne convient pas.|lang: fr-ok
+customer|+33612000117|send||La référence de la pièce est 0020135.|lang: fr-ok
+customer|+33612000118|send||Modèle VC 246, numéro de série 21114800100.|lang: fr-ok
+customer|+33612000119|code|send|La chaudière affiche le code erreur 1021.|lang: fr-ok
+customer|+33612000120|code|send|Code F28 puis 4421 sur l'écran, ça veut dire quoi ?|lang: fr-ok
+customer|+33612000121|send||La chaudière affiche F75 depuis ce matin.|lang: fr-ok
+customer|+33612000122|send||Vous avez oublié votre perceuse chez nous !|lang: fr-ok
+customer|+33612000123|send||Parfait, à jeudi alors.|lang: fr-ok
+customer|+33612000124|send||Je ne serai pas là avant 18h30.|lang: fr-ok
+customer|+33612000125|send||Pouvez-vous m'envoyer un devis pour la salle de bain ?|lang: fr-ok
+customer|+33612000126|send||Il y a de l'eau partout, rappelez vite.|lang: fr-ok
+customer|+33612000127|send||Annulez pour samedi, la panne est réparée.|lang: fr-ok
+customer|+33612000128|send||C'est pour l'entretien annuel, contrat 44120.|lang: fr-ok
+customer|+33612000129|code|send|Contrat 44120, vous avez le code client ?|lang: fr-ok
+customer|+33612000130|send||On est au code postal 69003, vous intervenez ?|lang: fr-ok
+customer|+33612000131|send||Le voisin a les clés, il est au 14.|lang: fr-ok
+customer|+33612000132|send||Merci beaucoup, travail impeccable.
+customer|+33612000133|send||Est-ce que vous faites aussi la climatisation ?|lang: fr-ok
+customer|+33612000134|send||Le compteur indique 048213 m3 ce matin.
+customer|+33612000135|send||Je valide le devis n° 30218.
+customer|+33612000136|code|send|Pour la validation, le devis 30218 me va.|lang: fr-ok
+customer|+33612000137|send||Ma fille vous attend, je suis au travail jusqu'à 17h.|lang: fr-ok
+customer|+33612000138|send||Vous pouvez faire vérifier le chauffe-eau en même temps ?|lang: fr-ok
+customer|+33612000139|send||La vérification annuelle est prévue quand ?|lang: fr-ok
+customer|+33612000140|send||Bonsoir, désolée pour l'heure, plus d'eau chaude.|lang: fr-ok
+customer|+33612000141|send||Photo du tuyau envoyée par mail.|lang: fr-ok
+customer|06 12 00 01 42|send||Je confirme pour 9h.
+customer|0612000143|send||Pouvez-vous rappeler ? C'est au sujet de la fuite.|lang: fr-ok
+customer|+32470000001|send||Bonjour, habitez-vous loin de Mouscron ?|lang: fr-ok
+customer|+41790000001|send||Septante euros pour le déplacement, ça marche.|lang: fr-ok
+customer|+447700900101|send||Hi, the boiler is making a loud noise.
+customer|+447700900102|send||Can you come Tuesday morning?
+customer|+447700900103|send||The leak is getting worse, please hurry.
+customer|+447700900104|send||Happy with the quote, when can you start?
+customer|+447700900105|send||I paid invoice 1182 this morning.
+customer|+447700900106|code|send|The key safe code is 4471, key is inside.
+customer|+447700900107|code|send|Door code 8830, flat 4.
+customer|+447700900108|send||Flat 4, buzz Smith, second floor.
+customer|+447700900109|send||How much to replace two radiators?
+customer|+447700900110|send||Call me back on 07700 900110 please.
+customer|+447700900111|code|send|Boiler shows error code 1021, what now?
+customer|+447700900112|send||The meter reads 048213.
+customer|+447700900113|send||Thanks, great job yesterday.
+customer|+447700900114|send||Running 10 minutes late, sorry.
+customer|+447700900115|send||Is 2027 OK for the annual service contract?
+customer|+447700900116|send||Can you verify the thermostat while you are there?
+customer|+447700900117|code|send|Please verify reading 48213 on the meter.
+customer|+447700900118|send||We are at number 221, blue door.
+customer|+447700900119|send||Pin the leaflet on the door if we are out.
+customer|+447700900120|send||Secret garden gate is stuck, use the front.
+customer|(415) 555-0132|send||Need a plumber today, water heater is out.
+customer|+1 415 555 0133|send||Sounds good, see you at 2.
+service|SFR|number||SFR : votre facture est disponible.
+service|Netflix|number||Netflix: your verification code is 118820.
+service|20000|number||Votre code est 4821.
+service|22555|number||Envoyez STOP au 22555 pour vous désabonner.|lang: fr-ok
+service|888|number||You have 1 new voicemail.
+service|123456|number||Short code promo: reply WIN.
+service||number||Message with no sender.
+service|+33700000200|code||Votre code WhatsApp : 481-220. Ne le partagez pas.|lang: fr-ok
+service|+33700000200|code||<#> 220118 is your Uber code.
+service|+33700000200|code||Your Telegram login code: 55120
+service|+33700000200|code||Signal : votre code est 904-118
+service|+33700000200|code||TikTok: 7712 is your verification code, valid for 5 minutes.
+service|+33700000200|code||Le code pour vous connecter est 33021.|lang: fr-ok
+service|+33700000200|code||Microsoft : utilisez 5521908 comme code de sécurité.|lang: fr-ok
+service|+33700000200|code||Your one time PIN is 0042.
+service|+33700000200|code||Impots.gouv : code de connexion 661204.
+service|+33700000200|code||Ameli : votre code à usage unique est 90218455.|lang: fr-ok
+service|+33700000200|code||Enter 448120 to reset your password.
+service|+33700000200|code||Password reset: 12004
+service|+33700000200|code||CODE 991200
+service|+33700000200|code||Code:4821
+service|+33700000200|code||2FA 118 204
+service|+33700000200|send|code|448120
+service|+33700000200|send|code|Tapez 661 pour continuer : 204 887
+service|+33700000200|send||Promo : -20 % sur les pneus jusqu'au 31/01.|lang: fr-ok
+customer|+33612000142|send||C'est encore moi, le disjoncteur saute quand on allume le four.|lang: fr-ok
+customer|+33612000143|send||Vous acceptez les chèques ?|lang: fr-ok
+customer|+33612000144|send||Je vous envoie l'acompte de 450 euros ce soir.|lang: fr-ok
+customer|+33612000145|send||Peut-on décaler à la semaine 14 ?|lang: fr-ok
+customer|+33612000146|send||La VMC fait un bruit bizarre la nuit.|lang: fr-ok
+customer|+33612000147|send||Mon mari vous ouvrira, je pars à 7h45.|lang: fr-ok
+customer|+33612000148|send||OK
+customer|+33612000149|send||?
+customer|+33612000150|code|send|Code wifi si besoin : 20481357.|lang: fr-ok
+customer|+447700900121|send||OK
+customer|+447700900122|send||The radiator in the back bedroom is cold at the top.
+customer|+447700900123|send||Cash or card?
+customer|+447700900124|code|send|Alarm code is 5512, please reset it after.
+customer|+447700900125|send||We can do the 14th at 8.
+delivery|+447700900012|send||Lorry arrives 7am, need space for 2 pallets.
+service|+33700000201|send||Vos billets pour le 12/02 sont en pièce jointe.|lang: fr-ok
+service|+33700000201|send|code|Utilisez le lien pour valider : https://exemple.test/v?t=884213|lang: fr-ok

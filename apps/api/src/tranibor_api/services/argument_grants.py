@@ -16,6 +16,7 @@ from ..db.models import ConnectorOperation, OrgConnector
 from ..errors import unprocessable
 from ..schemas import AgentSpec
 from ..schemas.agents import AgentToolGrant
+from .catalogue_rights import not_reserved
 
 
 def refuse_constraint(
@@ -96,17 +97,28 @@ async def check_agent_grants(session: AsyncSession, org_id: str, spec: AgentSpec
 
 
 async def _operations(session: AsyncSession, org_id: str, connector: str) -> Iterable[ConnectorOperation]:
-    return (
-        (
-            await session.execute(
-                select(ConnectorOperation)
-                .join(OrgConnector, OrgConnector.id == ConnectorOperation.connector_id)
-                .where(OrgConnector.org_id == org_id, OrgConnector.name == connector)
-            )
-        )
-        .scalars()
-        .all()
+    """The operations a grant's `connector` names, for a version of the organisation: its own instance of
+    that name, never a reserved one (ADR 0393). When only reserved instances answer to the name, their
+    operations: the grant's shape is checked, nothing is reached."""
+    named = (
+        (OrgConnector.name == connector) & not_reserved(),
+        OrgConnector.serves_as == connector,
     )
+    for clause in named:
+        rows = (
+            (
+                await session.execute(
+                    select(ConnectorOperation)
+                    .join(OrgConnector, OrgConnector.id == ConnectorOperation.connector_id)
+                    .where(OrgConnector.org_id == org_id, clause)
+                )
+            )
+            .scalars()
+            .all()
+        )
+        if rows:
+            return list({row.name: row for row in rows}.values())
+    return []
 
 
 __all__ = ["check_agent_grants", "refuse_condition", "refuse_constraint"]

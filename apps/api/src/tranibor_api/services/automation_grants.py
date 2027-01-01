@@ -44,6 +44,7 @@ from ..schemas.automation_grants import (
     GrantableConnector,
     GrantableOperation,
 )
+from .catalogue_rights import exclusive_refusal
 from .connector_persons import groups_of_user
 from .connector_view import title_of
 from .connectors import held_back
@@ -109,6 +110,8 @@ async def _connector(session: AsyncSession, organisation: Organization, name: st
     )
     if found is None:
         raise not_found("Connector", name)
+    if found.exclusive_project_id is not None:  # an automation is a person's (ADR 0393)
+        raise exclusive_refusal(name)
     return found
 
 
@@ -188,7 +191,7 @@ async def admin_view(
     addresses = await _addresses(session, sorted({u for g in grants for u in g.user_ids or []}))
     offered: list[GrantableConnector] = []
     for connector in connectors:
-        if grantable(connector) is not None:
+        if connector.exclusive_project_id is not None or grantable(connector) is not None:
             continue
         operations = await _operations(session, connector)
         offered.append(

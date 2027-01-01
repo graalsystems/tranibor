@@ -1,0 +1,60 @@
+apiVersion: tranibor/v1
+kind: Workflow
+metadata:
+  name: reminder
+  version: 1
+  inputs:
+    type: object
+    properties:
+      client: { type: string, title: Client }
+      amount: { type: number, title: Amount }
+      due_on: { type: string, format: date, title: Due on }
+      message: { type: string, title: Message }
+actors:
+  writer: { type: agent, role: brief }
+  owner: { type: human, group: owner }
+  platform: { type: system }
+states:
+  new: { display: New }
+  drafted: { display: Drafted, kind: wait }
+  approved: { display: Approved }
+  sent: { display: Sent, terminal: true }
+  dropped: { display: Dropped, terminal: true, outcome: cancelled }
+transitions:
+  - id: t-draft
+    from: new
+    to: drafted
+    by: writer
+    outputs: [message, invoice]
+    output_types: { invoice: pdf }
+  - id: t-approve
+    from: drafted
+    to: approved
+    by: owner
+    task:
+      form:
+        type: object
+        required: [message]
+        properties:
+          message: { type: string, title: Message }
+  - id: t-drop
+    from: drafted
+    to: dropped
+    by: owner
+  - id: t-send
+    from: approved
+    to: sent
+    by: platform
+    on_fail: { to: drafted, max_attempts: 2, escalate_to: drafted }
+    action:
+      kind: mail.send
+      title: "Reminder to {{ fields.client }}"
+      params:
+        to: "{{ fields.client }}"
+        body: "{{ fields.message }}"
+      effects:
+        - effect: connector.call
+          with:
+            connector: mailbox
+            operation: send_message
+            arguments: { to: "{{ params.to }}", body: "{{ params.body }}" }

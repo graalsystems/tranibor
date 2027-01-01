@@ -72,6 +72,7 @@ export const lib: Record<keyof typeof english, string> = {
     "un terminal, ou un client A2A 1.0 : la même URL, les noms de la 1.0 (l'en-tête est facultatif)", // lang: fr-ok
   "lib.plugins.reason.server": "il apporte le serveur {name} ({image})", // lang: fr-ok
   "lib.plugins.reason.skillRisk": "sa compétence {name} est à haut risque ({findings})", // lang: fr-ok
+  "lib.plugins.reason.appPage": "son application {name} apporte sa propre page ({page})", // lang: fr-ok
   "lib.plugins.reason.gitSource":
     "il provient du dépôt git {url}, qu'aucune politique de source ne dispense", // lang: fr-ok
   "lib.plugins.reason.separator": " ; ", // lang: fr-ok

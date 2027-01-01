@@ -1,16 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
-import {
-  ChevronDown,
-  ChevronUp,
-  KeyRound,
-  Laptop,
-  LogOut,
-  MonitorSmartphone,
-  Plug,
-  UserRound,
-} from "lucide-react";
+import { ChevronDown, ChevronUp, KeyRound, Laptop, LogOut, MonitorSmartphone, Plug, UserRound, AppWindow } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
@@ -281,6 +272,12 @@ export function AccountMenu({
                   strokeWidth={1.75}
                 />
                 {t("shell.nav.connectAssistant")}
+              </Link>
+            </li>
+            <li>
+              <Link href="/me/apps" className={ITEM} onClick={() => setOpen(false)}>
+                <AppWindow aria-hidden className="size-4 text-ink-muted" strokeWidth={1.75} />
+                {t("myApps.title")}
               </Link>
             </li>
             {runnersServed && (

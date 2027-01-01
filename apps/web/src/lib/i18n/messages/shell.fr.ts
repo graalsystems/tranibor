@@ -451,6 +451,36 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.fieldHelp.whereToFind": "Où le trouver", // lang: fr-ok
   "shell.accountPage.profile": "Profil", // lang: fr-ok
   "shell.accountPage.tokens": "Jetons d'accès", // lang: fr-ok
+  "shell.standingAcceptance.title": "Accepter à l'avance", // lang: fr-ok
+  "shell.standingAcceptance.info": "Un accord donné une fois, qui accepte pour vous les travaux qu'on vous proposera. Vous seul le donnez, et vous y mettez fin tout de suite.", // lang: fr-ok
+  "shell.standingAcceptance.lead": "Seulement pour les travaux ouverts par une personne du projet. Ce qui vient d'un outil de suivi, d'un déclencheur, d'un horaire ou d'un constat vous attend toujours.", // lang: fr-ok
+  "shell.standingAcceptance.lends": "Il prête le compte d'IA que vous avez connecté, pour ce que vous ou un mainteneur avez ouvert. Il ne prête jamais vos droits ni votre ordinateur : pour cela, acceptez le travail sur sa page.", // lang: fr-ok
+  "shell.standingAcceptance.where": "Où", // lang: fr-ok
+  "shell.standingAcceptance.everywhere": "Tous les projets dont je suis mainteneur", // lang: fr-ok
+  "shell.standingAcceptance.whose": "Ouverts par", // lang: fr-ok
+  "shell.standingAcceptance.mine": "moi", // lang: fr-ok
+  "shell.standingAcceptance.maintainers": "moi ou un mainteneur du projet", // lang: fr-ok
+  "shell.standingAcceptance.members": "n'importe quel membre du projet", // lang: fr-ok
+  "shell.standingAcceptance.narrowed": "{project} admet moins : {admits}.", // lang: fr-ok
+  "shell.standingAcceptance.admits.none": "aucun", // lang: fr-ok
+  "shell.standingAcceptance.admits.mine": "seulement ce que vous avez ouvert", // lang: fr-ok
+  "shell.standingAcceptance.admits.maintainers": "ce qu'un mainteneur a ouvert", // lang: fr-ok
+  "shell.standingAcceptance.admits.members": "ce que n'importe quel membre a ouvert", // lang: fr-ok
+  "shell.standingAcceptance.max": "Travaux ouverts au plus", // lang: fr-ok
+  "shell.standingAcceptance.maxHint": "Au-delà, une proposition vous attend.", // lang: fr-ok
+  "shell.standingAcceptance.days": "Pendant combien de jours", // lang: fr-ok
+  "shell.standingAcceptance.daysHint": "90 au plus.", // lang: fr-ok
+  "shell.standingAcceptance.wrong": "Un nombre entier, de 1 à {ceiling}.", // lang: fr-ok
+  "shell.standingAcceptance.give": "J'accepte à l'avance", // lang: fr-ok
+  "shell.standingAcceptance.given": "Accord donné.", // lang: fr-ok
+  "shell.standingAcceptance.until": "jusqu'au {when}", // lang: fr-ok
+  "shell.standingAcceptance.upTo": "{max} ouverts au plus", // lang: fr-ok
+  "shell.standingAcceptance.expired": "terminé le {when}", // lang: fr-ok
+  "shell.standingAcceptance.notMaintainer": "arrêté : vous n'êtes plus mainteneur", // lang: fr-ok
+  "shell.standingAcceptance.end": "Y mettre fin", // lang: fr-ok
+  "shell.standingAcceptance.endQuestion": "Mettre fin à cet accord ? Ce qu'il a accepté reste à vous.", // lang: fr-ok
+  "shell.standingAcceptance.endConfirm": "Y mettre fin maintenant", // lang: fr-ok
+  "shell.standingAcceptance.open": "Travaux ouverts acceptés de cette façon : {count}", // lang: fr-ok
   "shell.accountPage.connectorSecrets": "Secrets de connecteur", // lang: fr-ok
   "shell.accountPage.linkedAccounts": "Comptes liés", // lang: fr-ok
   "shell.lentSubscription.title": "Mes comptes IA", // lang: fr-ok
@@ -1347,6 +1377,7 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.notFound.home": "Aller à l'accueil", // lang: fr-ok
   "shell.nav.mySpace": "Mon espace", // lang: fr-ok
   "shell.nav.spaces": "Espaces", // lang: fr-ok
+  "shell.nav.apps": "Applications", // lang: fr-ok
   "shell.space.title": "Mon espace", // lang: fr-ok
   "shell.space.description": "Ce que vous faites pour votre propre compte ici : vos discussions, ce qui tourne en votre nom, ses exécutions, et ce que tout cela coûte.", // lang: fr-ok
   "shell.space.reading": "votre espace", // lang: fr-ok

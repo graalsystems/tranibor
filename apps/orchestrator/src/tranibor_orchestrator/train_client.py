@@ -269,13 +269,22 @@ async def signal_workflow(
         await client.get_workflow_handle(workflow_id).signal(name, payload)
 
 
-async def signal_findings(project_slug: str, name: str, payload: dict[str, Any]) -> None:
-    await signal_workflow(
-        f"findings-{project_slug}",
-        name,
-        {**payload, "start_payload": {"project_slug": project_slug}},
-        start="FindingsTriage",
+async def signal_findings(project: Any, org_slug: str, name: str, payload: dict[str, Any]) -> None:
+    """Signal the triage of a project, starting it when none runs (`findings-<org>/<slug>`, or the former
+    name while the project's own triage still runs under it)."""
+    from tranibor_api.temporal import findings_id, former_findings_id, workflow_of_project
+    from tranibor_core.temporal_connection import organisation_scope
+
+    workflow_id = await workflow_of_project(
+        findings_id(org_slug, project.slug), former_findings_id(project.slug), project
     )
+    with organisation_scope(project.org_id):
+        await signal_workflow(
+            workflow_id,
+            name,
+            {**payload, "start_payload": {"project_slug": project.slug}},
+            start="FindingsTriage",
+        )
 
 
 async def _retire(legacy: str, org_id: str) -> bool:

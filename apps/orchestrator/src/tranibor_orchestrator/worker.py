@@ -162,6 +162,29 @@ async def start_knowledge_sync_loops() -> list[str]:
     return started
 
 
+async def start_app_rollouts() -> list[str]:
+    """The pass of every rollout that should be running (S112-43): one whose start was lost, or whose run a
+    failure ended, starts again and goes on where its rows are."""
+    from tranibor_core.temporal_connection import organisation_scope
+
+    from .activities.base import rollout_passes
+    from .train_client import start_workflow_once
+
+    started: list[str] = []
+    for org_id, org, rollout_id in await rollout_passes.unfinished():
+        with organisation_scope(org_id):
+            fresh = await start_workflow_once(
+                "AppRollout",
+                rollout_passes.workflow_id(org, rollout_id),
+                {"rollout_id": rollout_id, "org": org, "org_id": org_id},
+                relancer_si_echoue=True,  # lang: fr-ok (the keyword test_reconciliation pins)
+            )
+        if fresh:
+            started.append(rollout_id)
+    logger.info("app rollouts", started=len(started))
+    return started
+
+
 async def run_start_hooks(client: Any) -> list[str]:
     """Each extension's `on_start` (`WorkerParts`): what an upgrade does to its running workflows, such as
     ending the release trains (ADR 0302). Returns the plugins whose hook ran to its end: a hook that fails is
@@ -335,6 +358,7 @@ async def run_worker(queues: list[str]) -> None:
             await start_reconciliation_loops()
             await start_memory_loops()
             await start_knowledge_sync_loops()
+            await start_app_rollouts()
             await run_start_hooks(client)
         await drain_when_told(workers, stop)
 

@@ -147,6 +147,7 @@ async def prepare_job(
         work_item=WorkItemRef(
             key=item.tracker_key,
             title=item.title,
+            # Raw, even from outside (S112-06): a script reads it, not a model, and parses what was sent.
             body=item.body_snapshot or "",
             url=item.url,
             size=item.size,

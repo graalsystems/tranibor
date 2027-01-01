@@ -7,6 +7,10 @@ image:
 # Where the console's server calls the API. Empty: this release's in-cluster Service
 # (`http://tranibor-api:8000`). Set it only for an API outside this release, and open the way there.
 apiUrl: ""
+# The SHA-256 of the certificate the phone application of apps is signed with (`apksigner verify --print-certs`),
+# several separated by commas: served as `/.well-known/assetlinks.json`, so that links of the console's host
+# open the application. Empty: no such file, and links open in the browser.
+phoneCertSha256: ""
 service:
   port: 3000
 resources:

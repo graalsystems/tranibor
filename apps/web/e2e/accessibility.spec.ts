@@ -112,6 +112,11 @@ const PAGES = [
   // A ticket's animated journey (S22-02): in progress, and finished.
   "/p/billing-api/items/w1",
   "/p/billing-api/items/w4",
+  // The pages of an app (ADR 0391), as the demo's "Field desk" serves them (S112-30).
+  "/a/acme/north-workshop/join#demo-invitation-token-000000",
+  "/a/acme/north-workshop/sign-in",
+  "/a/acme/north-workshop/s/reminders",
+  "/a/acme/north-workshop/account",
 ];
 
 // Both themes (ADR 0043): a contrast that holds in dark can fall in light, and the reverse.
@@ -119,6 +124,8 @@ for (const theme of ["dark", "light"] as const) {
   test.describe(`theme ${theme}`, () => {
     test.beforeEach(async ({ page }) => {
       await page.addInitScript((choice) => window.localStorage.setItem("tranibor.theme", choice), theme);
+      // The pages of an app have no stored choice: they follow the system.
+      await page.emulateMedia({ colorScheme: theme });
     });
 
     for (const path of PAGES) {

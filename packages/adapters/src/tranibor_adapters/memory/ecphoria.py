@@ -15,7 +15,7 @@ import httpx
 import structlog
 from tranibor_contracts import ContextPack, McpServerRef, MemoryItem, RelatedItem
 from tranibor_core.domain import Fact, Memory, Provenance, utcnow
-from tranibor_core.memory_scope import parse_namespace
+from tranibor_core.memory_scope import SEPARATOR, parse_namespace
 
 from ..errors import UpstreamError
 from .paging import WHOLE_QUEUE_PAGE, InvalidCursorError, PendingPage
@@ -62,6 +62,7 @@ class EcphoriaMemory:
         *,
         token: str = "",
         tenant: str | None = None,
+        project_tenant: str | None = None,
         read_timeout_ms: int = DEFAULT_READ_TIMEOUT_MS,
         write_timeout_s: float = 2.0,
         client: httpx.AsyncClient | None = None,
@@ -73,6 +74,9 @@ class EcphoriaMemory:
         self.base_url = base_url.rstrip("/")
         self.token = token
         self.tenant = tenant
+        #: The project's own tenant (`projects.memory_tenant`, S112-03), which stands for its slug where
+        #: the slug alone would name the tenant. `tenant`, which only an organisation's connector sets, wins.
+        self.project_tenant = project_tenant
         self.read_timeout = read_timeout_ms / 1000
         self.write_timeout = write_timeout_s
         self._client = client or httpx.AsyncClient(timeout=write_timeout_s)
@@ -89,16 +93,21 @@ class EcphoriaMemory:
         # organisation's tenant, `org:<org>`; every namespace but the project's shared one is sent
         # in full in `X-Ecphoria-Namespace`.
         if not project:  # a call that names no namespace (the connection test)
-            return {"Content-Type": "application/json", "X-Ecphoria-Tenant": self.tenant or ""} | (
+            tenant = self.tenant or self.project_tenant or ""
+            return {"Content-Type": "application/json", "X-Ecphoria-Tenant": tenant} | (
                 {"Authorization": f"Bearer {self.token}"} if self.token else {}
             )
         parsed = parse_namespace(project)
         if parsed.kind == "global_store":
             tenant = f"org:{parsed.org}"
+        elif self.tenant:
+            tenant = self.tenant
         elif parsed.kind == "project_store":
-            tenant = self.tenant or str(parsed.project)
+            tenant = self.project_tenant or str(parsed.project)
+        elif parsed.kind == "agent" and self.project_tenant:
+            tenant = f"{self.project_tenant}{SEPARATOR}{parsed.agent}"
         else:
-            tenant = self.tenant or project
+            tenant = self.project_tenant or project
         headers = {"Content-Type": "application/json", "X-Ecphoria-Tenant": tenant}
         if parsed.kind != "project":
             headers["X-Ecphoria-Namespace"] = project

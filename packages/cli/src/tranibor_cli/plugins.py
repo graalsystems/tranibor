@@ -46,6 +46,7 @@ def validate(
     is checked against its schema, and a server that implements a profile is checked against it."""
     from tranibor_core.plugins import (
         PluginError,
+        authoring_problems,
         conformance_problems,
         foreign_profile_names,
         opened,
@@ -56,6 +57,8 @@ def validate(
 
     try:
         with opened(path) as plugin:
+            if found := authoring_problems(plugin):
+                raise PluginError(found)
             others = foreign_profile_names(plugin)
             if profiles_from:
                 found = conformance_problems(plugin, read_profiles(profiles_from))

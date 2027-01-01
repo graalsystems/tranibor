@@ -30,7 +30,9 @@ from .effects import (
     EffectInDoubt,
     EffectRefused,
     call_of_operation,
+    chosen_of,
     declare_effect,
+    refuse_beyond_a_personal_app,
     render,
 )
 
@@ -83,7 +85,9 @@ async def call_unattended(
 
     from .services.connectors import policy_for_call
 
-    policy, _why = await policy_for_call(ctx.session, ctx.project, connector, operation, arguments)
+    policy, _why = await policy_for_call(
+        ctx.session, ctx.project, connector, operation, arguments, chosen=chosen_of(ctx)
+    )
     if policy == "forbidden":
         raise EffectRefused(f"{connector}/{operation} is forbidden to this project, or unknown")
     if policy != "allowed":
@@ -118,6 +122,7 @@ async def expand(
             raise EffectRefused(f"{name} takes no `compensate`: its plan says what undoes each call")
         # Rendered with the action's parameters only: the plan is made before any effect has a result.
         params = dict(render(dict(spec.get("with") or {}), {"params": action.params or {}}))
+        refuse_beyond_a_personal_app(project, name)
         plan = await _PLANNERS[name](EffectContext(session=session, action=action, project=project), params)
         # A call's arguments are written, some of them read from a system: none is filled in as a template.
         concrete.extend(

@@ -91,7 +91,7 @@ class HumanDecision(Strict):
     outputs: dict[str, int] = Field(default_factory=dict)
     decided_by: str
     decided_at: datetime = Field(default_factory=_now)
-    channel: Literal["web", "tracker", "slack", "cli", "api", "board"] = "web"
+    channel: Literal["web", "tracker", "slack", "cli", "api", "board", "app"] = "web"
 
 
 class Control(Strict):

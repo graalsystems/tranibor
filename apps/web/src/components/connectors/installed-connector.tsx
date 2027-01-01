@@ -19,6 +19,7 @@ import {
 } from "@/components/connectors/operations-panel";
 import { webSearchType } from "@/components/connectors/declare-connector";
 import { MemberSecretsAdmin } from "@/components/connectors/member-secrets-admin";
+import { ReservedNote } from "@/components/connectors/reservation";
 import {
   egressFlag,
   useEgressGuard,
@@ -257,7 +258,14 @@ function About({
             </span>
           </Fact>
           <Fact label={t("admin.connectors.availableTo")}>
-            <Availability org={org} instance={instance} />
+            {instance.exclusive_project ? (
+              <ReservedNote
+                project={instance.exclusive_project}
+                servesAs={instance.serves_as}
+              />
+            ) : (
+              <Availability org={org} instance={instance} />
+            )}
           </Fact>
           <Fact label={t("admin.connectors.access.label")}>
             <ConnectorAccess org={org} instance={instance} />

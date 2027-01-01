@@ -509,7 +509,7 @@ export function changeOperationAtOutpost(connector: OrgConnector, name: string, 
   const accepted = "in_doubt_accepted" in body ? body.in_doubt_accepted === true : operation.in_doubt_accepted === true;
   const policy = body.policy ?? operation.policy;
   const touches = "platform_arguments" in body || "in_doubt_accepted" in body;
-  if (touches || policy === "allowed" || policy === "approval") {
+  if (touches || policy !== "forbidden") {
     if (accepted && !write) {
       const msg = "an in-doubt outcome exists for a write of a connector reached through an outpost and for nothing else: there is nothing to accept here";
       throw unprocessable(`${where}: ${msg}`, [{ loc: ["body", "in_doubt_accepted"], msg }]);
@@ -526,7 +526,7 @@ export function changeOperationAtOutpost(connector: OrgConnector, name: string, 
         throw unprocessable(`${where}: ${msg}`, [{ loc: ["body", "platform_arguments"], msg }]);
       }
     }
-    if ((policy === "allowed" || policy === "approval") && write && !platform.includes("action_key") && !accepted) {
+    if (policy !== "forbidden" && write && !platform.includes("action_key") && !accepted) {
       const said = "a write through an outpost says how it is delivered: this, or the other";
       throw unprocessable(
         `${where} is a write of a connector reached through an outpost. Such a write is delivered at most once: when the instance that claimed it never answers, nobody knows whether the outpost's server executed it. It is opened only when its rule says one of two things, and it says neither: \`platform_arguments\` lists \`action_key\` (the operation takes the platform's idempotency key, and may be delivered again with the same key), or \`in_doubt_accepted\` is true (an action that calls it may end \`in_doubt\`: never replayed, never compensated automatically). The operation stays as it was`,

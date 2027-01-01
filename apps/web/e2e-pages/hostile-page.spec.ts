@@ -531,10 +531,14 @@ test("line 7: an endless loop freezes the console in two engines", async ({ page
       const now = performance.now();
       [told.silent, last] = [Math.max(told.silent, now - last), now];
     }, 50);
+    // Counted from the page's own word, in the console itself: the loop starts 300 ms after it, and this test may
+    // hear of it later than that, on a busy machine, once the silence it came to measure is over.
+    window.addEventListener("message", (event) => {
+      if (event.data?.page) [told.silent, last] = [0, performance.now()];
+    });
   });
   await discussion(page, await write(spins(LOOP)));
   await expect.poll(async () => (await told(page)) !== null).toBe(true);
-  await page.evaluate(() => ((window as unknown as { silent: number }).silent = 0));
   await page.waitForTimeout(LOOP + 2_000);
   const silent = await page.evaluate(() => (window as unknown as { silent: number }).silent);
   record("line 7", { silent: Math.round(silent) });

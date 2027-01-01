@@ -54,6 +54,7 @@ from ..rbac import Principal
 from ..secret_store import SecretStoreUnavailable, derived_org_name, get_secret_store, store_ref
 from ..security import read_session, sign_session
 from .budgets import lock_budget_scopes
+from .catalogue_rights import exclusive_refusal
 from .egress import egress_scope, egress_scope_for_org
 from .identity_exchange import USER_EXCHANGE, IdentityUnavailable, supports_identity
 
@@ -354,6 +355,7 @@ def _pkce() -> tuple[str, str]:
 
 
 async def connector_of(session: AsyncSession, org_id: str, name: str) -> OrgConnector:
+    """The connector a person connects an account to."""
     found = (
         await session.execute(
             select(OrgConnector).where(OrgConnector.org_id == org_id, OrgConnector.name == name)
@@ -361,6 +363,8 @@ async def connector_of(session: AsyncSession, org_id: str, name: str) -> OrgConn
     ).scalar_one_or_none()
     if found is None:
         raise not_found("Connector", name)
+    if found.exclusive_project_id is not None:  # one project's, no person's account (ADR 0393)
+        raise exclusive_refusal(name)
     return found
 
 

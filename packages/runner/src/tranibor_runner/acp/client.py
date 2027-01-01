@@ -6,7 +6,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import os
-from collections.abc import AsyncIterator, Awaitable, Callable, Collection, Mapping
+from collections.abc import AsyncIterator, Awaitable, Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -14,6 +14,7 @@ from typing import Any
 from .. import safe_files
 from ..config import agent_base_environment
 from ..launcher import Launcher, LauncherError, RemoteProcess
+from ..photos import Image
 from .guard import TurnGuard
 from .protocol import (
     ACP_VERSION,
@@ -389,8 +390,14 @@ class AcpClient:
         self.guard = guard
         self._tripped.clear()
 
-    async def prompt(self, text: str, *, timeout: float) -> PromptOutcome:
-        """Send a prompt turn and let the agent work until `stopReason`."""
+    @property
+    def takes_images(self) -> bool:
+        """The agent announced at `initialize` that a prompt may hold image blocks."""
+        return bool((self.capabilities.get("promptCapabilities") or {}).get("image"))
+
+    async def prompt(self, text: str, *, timeout: float, images: Sequence[Image] = ()) -> PromptOutcome:
+        """Send a prompt turn and let the agent work until `stopReason`. `images` follow the text, for an
+        agent that takes them (S112-36)."""
         if self.session_id is None:
             raise AgentProtocolError("no open session")
         if self.outcome.guard is not None:
@@ -399,7 +406,7 @@ class AcpClient:
         self.outcome.turns += 1
         self.outcome.last_message = ""
         try:
-            response = await self._prompt_until_tripped(text, timeout)
+            response = await self._prompt_until_tripped(text, timeout, images)
             if response is None:
                 return self.outcome
         except AgentSilentError as silent:
@@ -421,12 +428,23 @@ class AcpClient:
         self.outcome.stop_reason = str((response.result or {}).get("stopReason", "end_turn"))
         return self.outcome
 
-    async def _prompt_until_tripped(self, text: str, timeout: float) -> Response | None:
+    async def _prompt_until_tripped(
+        self, text: str, timeout: float, images: Sequence[Image]
+    ) -> Response | None:
         """The prompt's response — or `None` when the guard stopped the agent first."""
         send_task = asyncio.create_task(
             self.request(
                 SESSION_PROMPT,
-                {"sessionId": self.session_id, "prompt": [{"type": "text", "text": text}]},
+                {
+                    "sessionId": self.session_id,
+                    "prompt": [
+                        {"type": "text", "text": text},
+                        *(
+                            {"type": "image", "data": image.base64(), "mimeType": image.media_type}
+                            for image in images
+                        ),
+                    ],
+                },
                 timeout=timeout,
             )
         )

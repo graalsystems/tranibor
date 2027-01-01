@@ -53,8 +53,11 @@ PUSH_TITLES_FR: Final = {
     "governed_action": "Une action attend votre approbation",  # lang: fr-ok
     "conversation_action": "Un assistant propose une modification",  # lang: fr-ok
     "launch": "Un assistant propose un lancement",  # lang: fr-ok
+    "event_proposal": "Un événement propose de démarrer un travail",  # lang: fr-ok
     "several": "Plusieurs choses vous attendent",  # lang: fr-ok
     "runner_waiting": "Des exécutions attendent votre runner",  # lang: fr-ok
+    "app_decisions": "Des décisions vous attendent dans une application",  # lang: fr-ok
+    "phone_outbox": "Des messages attendent d'être envoyés depuis votre téléphone",  # lang: fr-ok
     "test": "Notification d'essai",  # lang: fr-ok
 }
 #: A title that differs from its kind's, by the key its line carries in `words`.
@@ -64,6 +67,7 @@ KEY_TITLES_FR: Final = {
 }
 #: A line that is the same for every notice of its sort, by its English words.
 LINES_FR: Final = {
+    "Open the app to send": "Ouvrez l'application pour envoyer",  # lang: fr-ok
     WITHHELD: "Détails masqués : ouvrez la console",  # lang: fr-ok
     "Open it in the console to read its published version.": (
         "Ouvrez-le dans la console pour lire sa version publiée."  # lang: fr-ok
@@ -144,6 +148,7 @@ TEMPLATES_FR: Final = {
     "push_several": "{count} éléments vous attendent",  # lang: fr-ok
     "push_one": "1 élément vous attend",  # lang: fr-ok
     "push_in": "dans {where}",  # lang: fr-ok
+    "push_decide": "{count} à décider",  # lang: fr-ok
 }
 
 

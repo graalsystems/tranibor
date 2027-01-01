@@ -10,7 +10,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import ts from "typescript";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { groupCatalogue, indexCatalogue } from "../scripts/catalogue-loader.mjs";
+import catalogueLoader, { groupCatalogue, indexCatalogue } from "../scripts/catalogue-loader.mjs";
 
 const WEB = join(import.meta.dirname, "..");
 const MESSAGES = join(WEB, "src/lib/i18n/messages");
@@ -82,6 +82,19 @@ describe("the French message modules without their keys", () => {
     expect(Object.keys(load(code, english)[area] as object)).toEqual(Object.keys(english[area] as object));
     for (const key of Object.keys(french[area]!)) expect(code).not.toContain(`"${key}"`);
   });
+
+  // A phone under `/a/` downloads the language it reads and no other (S112-12).
+  it.each(["appsShell", "appsBlocks", "appsStart", "appsConversation", "appsPhone", "appsFields"])(
+    "%s: the people of an app get a French module that needs no English one",
+    async (area) => {
+      const path = join(MESSAGES, `${area}.fr.ts`);
+      const loader = catalogueLoader.bind({ resourcePath: path, addDependency: () => {} } as never);
+      const code = loader(readFileSync(path, "utf8")) as string;
+      const french = (await import(`../src/lib/i18n/messages/${area}.fr.ts`)) as Record<string, unknown>;
+
+      expect(load(code, () => { throw new Error("imports at run time"); })[area]).toEqual(french[area]);
+    },
+  );
 
   it("fr.ts: the top catalogue's own messages are a list too, its areas spread as they were", async () => {
     const source = readFileSync(join(WEB, "src/lib/i18n/fr.ts"), "utf8");

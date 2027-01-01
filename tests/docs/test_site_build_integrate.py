@@ -363,6 +363,19 @@ def _yaml_blocks() -> list[tuple[str, str, str]]:
     return [(_rel(page), info, block) for page in PAGES for info, block in _blocks(page, "yaml")]
 
 
+def assert_the_template_defaults_hold(page: str, defaults: dict[str, Any]) -> None:
+    from jsonschema import Draft202012Validator
+    from tranibor_contracts import load_schema
+    from tranibor_core.plugins import openings
+
+    schema = load_schema("template.schema.json")["properties"]["defaults"]
+    problems = [error.message for error in Draft202012Validator(schema).iter_errors(defaults)]
+    shipped = {str(ref).rsplit("/", 1)[-1].removesuffix(".yaml") for ref in defaults["workflows"]}
+    problems += openings.read(defaults, shipped).problems
+    assert not problems, f"{page}: {problems}"
+    assert not openings.warnings(defaults), page
+
+
 @pytest.mark.parametrize(("page", "info", "block"), _yaml_blocks())
 def test_every_yaml_block_is_checked(page: str, info: str, block: str) -> None:
     from tranibor_contracts import Policy, TransitionAction
@@ -378,6 +391,9 @@ def test_every_yaml_block_is_checked(page: str, info: str, block: str) -> None:
     elif set(document) == {"action"}:
         # The action of a transition, shown without its workflow.
         TransitionAction.model_validate(document["action"])
+    elif set(document) == {"defaults"}:
+        # A template's manifest shown by the part that opens work items (S112-74).
+        assert_the_template_defaults_hold(page, document["defaults"])
     elif kind in {"Plugin", "Assistant", "conversation"} or {"catalogue", "agent"} <= set(document):
         assert page in PLUGIN_PAGES, f"{page}: a plugin file outside the pages that are validated as a plugin"
         assert "title=" in info, f'{page}: a plugin file must say its path (title="plugin/file.yaml")'

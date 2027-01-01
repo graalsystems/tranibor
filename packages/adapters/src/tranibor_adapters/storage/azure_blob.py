@@ -18,12 +18,23 @@ import base64
 import binascii
 import hashlib
 import hmac
+import secrets
+from collections.abc import AsyncIterator
 from datetime import UTC, datetime
 from urllib.parse import parse_qsl, quote, urlencode
 
 import httpx
 
-from .base import CHECK_TIMEOUT, ObjectNotFoundError, ObjectStoreError, send
+from .base import (
+    CHECK_TIMEOUT,
+    PART_SIZE,
+    STREAM_PIECE,
+    ObjectNotFoundError,
+    ObjectStoreError,
+    in_parts,
+    open_stream,
+    send,
+)
 from .tokens import TokenSource
 
 #: The Blob service version every request names: bearer tokens need 2017-11-09 or later, and
@@ -119,6 +130,7 @@ class AzureBlobObjectStore:
         self.token_source = token_source
         self._client = client
         self._timeout = timeout
+        self.part_size = PART_SIZE
 
     @property
     def authorisation(self) -> str:
@@ -148,6 +160,26 @@ class AzureBlobObjectStore:
         headers: dict[str, str] | None = None,
         timeout: float | None = None,
     ) -> httpx.Response:
+        url, sent = await self._signed(method, key, query=query, data=data, headers=headers)
+        return await send(
+            self._client,
+            method,
+            url,
+            what=f"object store ({self.endpoint})",
+            timeout=timeout or self._timeout,
+            content=data if method == "PUT" else None,
+            headers=sent,
+        )
+
+    async def _signed(
+        self,
+        method: str,
+        key: str | None,
+        *,
+        query: dict[str, str] | None = None,
+        data: bytes = b"",
+        headers: dict[str, str] | None = None,
+    ) -> tuple[str, dict[str, str]]:
         """`key=None` addresses the container itself."""
         base = httpx.URL(self.endpoint)
         target = f"{base.path.rstrip('/')}/{self.container}"
@@ -176,15 +208,7 @@ class AzureBlobObjectStore:
             sent["Authorization"] = f"Bearer {await self.token_source.token()}"
         host = base.host + (f":{base.port}" if base.port else "")
         url = f"{base.scheme}://{host}{path}" + (f"?{urlencode(query, quote_via=quote)}" if query else "")
-        return await send(
-            self._client,
-            method,
-            url,
-            what=f"object store ({self.endpoint})",
-            timeout=timeout or self._timeout,
-            content=data if method == "PUT" else None,
-            headers=sent,
-        )
+        return url, sent
 
     @staticmethod
     def _error_code(response: httpx.Response) -> str:
@@ -204,6 +228,51 @@ class AzureBlobObjectStore:
         if response.status_code >= 300:
             raise self._refused("PUT", key, response)
         return self.url_of(key)
+
+    async def put_stream(self, key: str, chunks: AsyncIterator[bytes], media_type: str) -> str:
+        """Blocks, then their list: the blob exists once the list is put, and blocks never listed are
+        dropped by Azure after a week, so there is nothing to abort."""
+        parts = in_parts(chunks, self.part_size)
+        first = await anext(parts, b"")
+        if len(first) < self.part_size:
+            return await self.put(key, first, media_type)
+        upload = secrets.token_hex(8)
+        blocks: list[str] = []
+
+        async def block(data: bytes) -> None:
+            name = base64.b64encode(f"{upload}-{len(blocks):06d}".encode()).decode()
+            sent = await self._request("PUT", key, query={"comp": "block", "blockid": name}, data=data)
+            if sent.status_code >= 300:
+                raise self._refused("Put Block", key, sent)
+            blocks.append(name)
+
+        await block(first)
+        async for data in parts:
+            await block(data)
+        listed = "".join(f"<Latest>{name}</Latest>" for name in blocks)
+        headers = {"x-ms-blob-content-type": media_type} if media_type else {}
+        done = await self._request(
+            "PUT",
+            key,
+            query={"comp": "blocklist"},
+            data=f'<?xml version="1.0" encoding="utf-8"?><BlockList>{listed}</BlockList>'.encode(),
+            headers=headers,
+        )
+        if done.status_code >= 300:
+            raise self._refused("Put Block List", key, done)
+        return self.url_of(key)
+
+    async def get_stream(self, key: str) -> AsyncIterator[bytes]:
+        url, sent = await self._signed("GET", key)
+        what = f"object store ({self.endpoint})"
+        async with open_stream(self._client, url, what=what, timeout=self._timeout, headers=sent) as response:
+            if response.status_code == 404 and self._error_code(response) != "ContainerNotFound":
+                raise ObjectNotFoundError(f"no object at {self.url_of(key)}")
+            if response.status_code >= 300:
+                await response.aread()
+                raise self._refused("GET", key, response)
+            async for piece in response.aiter_bytes(STREAM_PIECE):
+                yield piece
 
     async def get(self, key: str) -> bytes:
         response = await self._request("GET", key)

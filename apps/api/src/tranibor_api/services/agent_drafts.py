@@ -42,6 +42,7 @@ from ..schemas import AgentDraft, AgentDraftRequest, AgentSampleInput, AgentSpec
 from ..schemas.agents import RESERVED_SLUGS, AgentSkillRef
 from .agent_releases import production_spec_of
 from .agents import version_errors
+from .catalogue_rights import not_reserved
 from .skill_review import unusable_skills
 
 AGENT = "agent-drafter"
@@ -283,7 +284,7 @@ async def context_of(session: AsyncSession, organisation: Organization, principa
     connectors = (
         await session.execute(
             select(OrgConnector)
-            .where(OrgConnector.org_id == organisation.id, OrgConnector.kind == "mcp")
+            .where(OrgConnector.org_id == organisation.id, OrgConnector.kind == "mcp", not_reserved())
             .order_by(OrgConnector.name)
             .limit(MAX_LISTED)
         )

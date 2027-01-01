@@ -422,6 +422,7 @@ async def list_sources(
 #: The kinds of a gate's reason (S102-20): a server the plugin brings, a skill the gate rates `high`, a plugin
 #: found in a git repository; `other` for a reason written before the kinds were kept.
 SERVER, SKILL_RISK, GIT_SOURCE, OTHER = "server", "skill_risk", "git_source", "other"
+APP_PAGE = "app_page"
 
 
 class GateReason(str):
@@ -479,8 +480,9 @@ class PluginGate:
 
 
 def assess_plugin(plugin: Plugin, *, single: bool = False) -> PluginGate:
-    """A second administrator approves a plugin that brings a server, or a skill the gate rates `high`
-    (ADR 0050: what a single administrator may not let in alone). Every reason is listed.
+    """A second administrator approves a plugin that brings a server, an app with a page of its own
+    (ADR 0391), or a skill the gate rates `high` (ADR 0050: what a single administrator may not let in
+    alone). Every reason is listed.
 
     `single` (ADR 0231 option A, decided by `fetch_plugin`): the operator listed this release of a signed
     OCI source, so the *server* reasons are waived (kept in `waived`); a high-risk skill still counts."""
@@ -488,6 +490,18 @@ def assess_plugin(plugin: Plugin, *, single: bool = False) -> PluginGate:
         server_reason(name, str(server.get("image", ""))) for name, server in sorted(plugin.servers.items())
     ]
     reasons: list[str] = [] if single else list(server_reasons)
+    pages = dict.fromkeys(
+        (name, str(screen["page"]))
+        for name, app in sorted(plugin.apps.items())
+        for screen in app["screens"]
+        if screen.get("page")
+    )
+    reasons += [
+        GateReason(
+            f"its app `{name}` ships a page of its own (`{page}`)", kind=APP_PAGE, name=name, detail=page
+        )
+        for name, page in pages
+    ]
     skills: dict[str, Assessment] = {}
     for ref in plugin.manifest["contents"].get("skills", []):
         directory = plugin.root / ref

@@ -38,6 +38,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_contracts import RESPONSIBLE_TEMPLATE, HumanActor, Role, Workflow
 from tranibor_core import utcnow
 from tranibor_core.dsl.groups import group_for
+from tranibor_core.plugins import app_cards
 
 from ..db.models import HumanRequest, Membership, Project, User, WorkItem
 from ..personal_installation import decides_alone
@@ -125,13 +126,7 @@ def assignee_of_row(row: HumanRequest) -> StepAssignee | None:
 
 def actor_of_the_step(workflow: Workflow, transition_id: str | None) -> HumanActor | None:
     """The human actor of the transition a request belongs to, or `None`."""
-    if not transition_id:
-        return None
-    for transition in workflow.transitions:
-        if transition.key == transition_id:
-            actor = workflow.actor_of(transition)
-            return actor if isinstance(actor, HumanActor) else None
-    return None
+    return app_cards.actor_of_step(workflow, transition_id)
 
 
 async def assignee_of_the_request(

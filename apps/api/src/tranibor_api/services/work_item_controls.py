@@ -64,7 +64,7 @@ async def _signal(
     channel: str | None,
 ) -> None:
     control = Control(action=action, reason=reason, by=principal.email)
-    await deliver_control(project.slug, item.tracker_key, control)
+    await deliver_control(item, project, control)
     item.paused = action == "pause"
     if action == "stop":
         await cancel_current_runs(
@@ -233,9 +233,7 @@ async def rerun_stage(
     signal and the same audit row. The caller checked `ITEM_CONTROL`."""
     await grant_top_up(session, principal, project, item, None)
     await supersede_parking_requests(session, item, principal.email)
-    await deliver_control(
-        project.slug, item.tracker_key, Control(action="rerun_stage", reason=reason, by=principal.email)
-    )
+    await deliver_control(item, project, Control(action="rerun_stage", reason=reason, by=principal.email))
     await record(
         session,
         principal,
