@@ -4316,7 +4316,18 @@ value>` on the first model call. Nothing said the key had never resolved.
 If the API refuses to start with `réglages non résolus`, fix the source of the secret — the key
 is missing where it is stored, not where it is read.
 
-## Upgrading past 0.34.10: a project's memory and gateway connectors no longer set the tenant or the credential
+## Upgrading past 0.34.12: an image that pins its runner moves with the release
+
+A step whose transition has no guarantee that reads the repository's commands now says so to the runner
+(`transition.checks_unread`, [ADR 0400](adr/0400-a-step-that-changed-no-file-runs-the-repository-s-commands-only-when-a-guarantee-reads-them.md)),
+and a work item that has an image names what its model reads (`input_modalities`). A runner of 0.34.12 or older refuses
+both and exits `11` (`INPUT_INVALID`). The first is common: it takes no new setting to meet it.
+
+Before upgrading, raise every runner or job image you pin (`TRANIBOR_RUNNER_IMAGE`, `TRANIBOR_JOB_IMAGES`, your own
+images built FROM `tranibor-runner`) to the release you install, in the same change. A deployment that pins none has
+nothing to do.
+
+## Upgrading past 0.34.12: a project's memory and gateway connectors no longer set the tenant or the credential
 
 A project's `memory` connector no longer sets `tenant`: the memory works in the project's own tenant, and
 `PUT /projects/{id}/connectors/memory` refuses (422) a configuration that sets it
