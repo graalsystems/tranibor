@@ -281,7 +281,9 @@ wait for you, each with the console link where you decide. Then ask it to open a
 ## Limits
 
 - 120 calls a minute per token (HTTP `429` with `Retry-After` beyond).
-- 50 writes a day per person through the MCP and A2A doors together (`budget_exhausted`).
+- 500 writes a day per person through the MCP and A2A doors, all their clients together (`budget_exhausted`;
+  the message says when the next one is possible). An organisation administrator changes it, from 1 to 10,000,
+  in **Administration › Settings**. A machine account has its own.
 - A result longer than 60,000 characters is cut, and says so (`result_truncated`).
 - Every call is in the audit log, with the token and the client that made it.
 
