@@ -9,8 +9,11 @@ Patterns
 - `example.com`   the host and every subdomain of it (the semantics of the runner's guardrail and
   of the Squid `dstdomain` rule);
 - `*.example.com` the subdomains only, not the apex;
-- `*`             any public host NAME. An IP literal is never matched by anything: a deny list
-  keyed on names must not be bypassed with an address.
+- `*`             any public host NAME: to allow, a name of several labels, the last one not a number
+  (`localhost` and `127.1` are not); to deny, every name.
+
+An IP literal is never matched by anything: a deny list keyed on names must not be bypassed with an
+address.
 
 No scheme, port, path or user-info. A deny always wins over an allow.
 
@@ -87,6 +90,13 @@ def host_matches(host: str, pattern: str) -> bool:
     return name == pattern or name.endswith("." + pattern)
 
 
+def is_public_name(host: str) -> bool:
+    """Whether a host is written as a name of the internet: several labels, the last one not a number. A
+    resolver reads `127.1`, `2130706433` and `0x7f000001` as addresses, and `metadata` as a machine nearby."""
+    name = normalise_host(host)
+    return not _is_ip(name) and "." in name and name.rpartition(".")[2][:1].isalpha()
+
+
 def allowed(host: str, allow: Iterable[str], deny: Iterable[str] = ()) -> tuple[bool, str]:
     """Whether a host may be reached, and why: `denied:<p>`, `not_allowed`, `ip_literal` or
     `allowed:<p>`. The deny list is read first."""
@@ -97,7 +107,7 @@ def allowed(host: str, allow: Iterable[str], deny: Iterable[str] = ()) -> tuple[
         if host_matches(name, pattern):
             return False, f"denied:{pattern}"
     for pattern in allow:
-        if host_matches(name, pattern):
+        if host_matches(name, pattern) and (pattern != "*" or is_public_name(name)):
             return True, f"allowed:{pattern}"
     return False, "not_allowed"
 
