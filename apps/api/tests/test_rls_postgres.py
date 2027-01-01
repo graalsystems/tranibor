@@ -12,7 +12,7 @@ from typing import Any
 
 import pytest
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import and_, delete, insert, select, text, update
+from sqlalchemy import and_, delete, func, insert, select, text, update
 from sqlalchemy.exc import DBAPIError
 
 from .conftest import login, without_postgres
@@ -1777,6 +1777,38 @@ async def test_a_row_is_not_attached_to_the_other_projects_parent(two_customers:
                 if await _outcome(session, update(table).where(key).values({column: value})) == "reached":
                     failures.append(f"{name}.{column} -> {parent}")
     assert failures == []
+
+
+async def test_what_was_accepted_in_advance_is_written_under_the_wall_and_nothing_is_accepted_there(
+    two_customers: Any,
+) -> None:
+    """ADR 0404: an app still writes a work item a person accepted through an agreement, the project's or the
+    one for all of theirs. It never locks an agreement, which is how one accepts: the ceiling counts work
+    items this session does not see."""
+    from tranibor_api.db.base import Base
+    from tranibor_api.db.session import name_the_user, session_scope
+
+    world = two_customers
+    items, agreements = Base.metadata.tables["work_items"], Base.metadata.tables["standing_acceptances"]
+    item = items.c.id == world.first("work_items", "mine")["id"]
+    touched = update(items).where(item).values(title="Changed from the app")
+    for side in ("mine", "org"):
+        agreement = world.rows["standing_acceptances", side][0]["id"]
+        locked = select(agreements).where(agreements.c.id == agreement).with_for_update()
+        async with session_scope(orgs=["a"]) as session:
+            await name_the_user(session, world.user["mine"])
+            accepted = {
+                "responsible_user_id": world.user["mine"],
+                "responsible_state": "accepted",
+                "responsible_since": func.now(),
+                "responsible_source": "door",
+                "responsible_agreement_id": agreement,
+            }
+            await session.execute(update(items).where(item).values(**accepted))
+            assert await _outcome(session, locked) == "reached", side
+            await _wall(session, world.project["mine"])
+            assert await _outcome(session, touched) == "reached", side
+            assert await _outcome(session, locked) == "none", side
 
 
 async def test_another_organisation_reads_and_writes_nothing_of_the_new_tables(two_customers: Any) -> None:
