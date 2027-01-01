@@ -108,7 +108,12 @@ from .projects import Connector, ModelProfileRow, OrgWorkflow, PolicyDef, Projec
 from .providers import ModelProviderRow
 from .push import PushDelivery, PushSubscription
 from .releases import Deployment, Release
-from .responsible_values import RESPONSIBILITY_GESTURES, RESPONSIBLE_SOURCES, RESPONSIBLE_STATES
+from .responsible_values import (
+    RESPONSIBILITY_AUDIT_ACTIONS,
+    RESPONSIBILITY_GESTURES,
+    RESPONSIBLE_SOURCES,
+    RESPONSIBLE_STATES,
+)
 from .retention import RetentionPass
 from .runner_capacity import RunnerCapacityReport
 from .runs import (
@@ -132,8 +137,6 @@ from .tasks import Delegation, TaskEvent, TaskSubscription
 from .tool_offers import ToolOffer
 from .work_item_dependencies import WorkItemDependency
 from .work_items import (
-    PERSON_SESSION_CREDENTIALS,
-    RESPONSIBILITY_AUDIT_ACTIONS,
     Event,
     Finding,
     HumanRequest,
@@ -219,7 +222,6 @@ ALL_TABLES = [
 __all__ = [
     "ALL_TABLES",
     "CHANGE_REQUEST_STATES",
-    "PERSON_SESSION_CREDENTIALS",
     "RESPONSIBILITY_AUDIT_ACTIONS",
     "RESPONSIBILITY_GESTURES",
     "RESPONSIBLE_SOURCES",

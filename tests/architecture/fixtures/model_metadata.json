@@ -21111,7 +21111,7 @@
   "checks": [
    [
     "ck_work_item_responsibility_accepted_by_self",
-    "(coalesce(state, '') <> 'accepted' OR (by_user_id IS NOT NULL AND by_user_id = to_user_id AND via IN ('cookie', 'frame', 'surface'))) OR (agreement_id IS NOT NULL AND by_user_id IS NULL AND via = 'system')"
+    "(coalesce(state, '') <> 'accepted' OR (by_user_id IS NOT NULL AND by_user_id = to_user_id AND via IN ('cookie', 'frame', 'surface', 'api_token'))) OR (agreement_id IS NOT NULL AND by_user_id IS NULL AND via = 'system')"
    ],
    [
     "ck_work_item_responsibility_agreement",
@@ -21322,6 +21322,10 @@
    [
     "ck_work_items_responsible_agreement",
     "responsible_agreement_id IS NULL OR responsible_state = 'accepted'"
+   ],
+   [
+    "ck_work_items_responsible_by_token",
+    "NOT responsible_by_token OR (coalesce(responsible_state, '') = 'accepted' AND responsible_agreement_id IS NULL)"
    ],
    [
     "ck_work_items_responsible_named",
@@ -21590,6 +21594,13 @@
     "type": "String(length=36)"
    },
    {
+    "default": "False",
+    "name": "responsible_by_token",
+    "nullable": false,
+    "server_default": "<sqlalchemy.sql.elements.False_ object>",
+    "type": "Boolean()"
+   },
+   {
     "default": null,
     "name": "responsible_source",
     "nullable": true,
@@ -21611,11 +21622,11 @@
     "type": "DateTime(timezone=True)"
    },
    {
-    "name": "updated_at",
-    "type": "DateTime(timezone=True)",
-    "nullable": false,
     "default": "<function utcnow>",
-    "server_default": "<sqlalchemy.sql.functions.now; now>"
+    "name": "updated_at",
+    "nullable": false,
+    "server_default": "<sqlalchemy.sql.functions.now; now>",
+    "type": "DateTime(timezone=True)"
    }
   ],
   "foreign_keys": [

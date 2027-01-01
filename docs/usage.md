@@ -5328,6 +5328,10 @@ person's runner answers `accepted_in_advance` until they accept the item themsel
 `GET` and `POST /me/standing-acceptances?org=` and `DELETE /me/standing-acceptances/{agreement_id}?org=`; giving
 and ending take the person's own session, never a token.
 
+**Accepting through your assistant** ([ADR 0405](adr/0405-a-person-s-own-token-may-accept-what-they-are-offered-and-lends-their-subscription-only.md)). Where the deployment allows it, an assistant connected
+to the MCP door accepts a work item offered to you with `accept_work_item`, when you ask it to. It lends your
+subscription and nothing else; the item page says so and offers **Accept it myself**, which lends the rest.
+
 ### A work item's size
 
 A work item's size (`S`, `M`, `L`, `XL`) is given at its birth or by the step that specifies it. The platform

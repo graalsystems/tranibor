@@ -97,6 +97,7 @@ ALLOWED_SOURCES = frozenset(
         "test_run_transcript",
         "test_skill_catalogue",
         "test_skills_from_git",
+        "test_standing_acceptances",
         "test_tool_offers",
         "test_tracker_assignee_responsible",
         "test_tracker_controls",
