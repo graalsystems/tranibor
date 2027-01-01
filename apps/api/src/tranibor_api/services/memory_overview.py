@@ -106,6 +106,7 @@ async def summaries(
     prepared: list[tuple[Project, bool, Any, Feeding, str]] = []
     for project in projects:
         policy = await effective_policy(session, project.id)
+<<<<<<< HEAD
         adapter = None
         build_error = ""
         if policy.memory.enabled:
@@ -115,6 +116,10 @@ async def summaries(
                 build_error = error.detail or error.title
         prepared.append(
             (project, policy.memory.enabled, adapter, await _feeding(session, project.id, since), build_error)
+=======
+        adapter = (
+            await project_adapter(session, project, organisation.slug) if policy.memory.enabled else None
+>>>>>>> main
         )
 
     gate = asyncio.Semaphore(CONCURRENCY)

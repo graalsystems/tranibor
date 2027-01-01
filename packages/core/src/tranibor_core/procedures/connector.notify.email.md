@@ -53,7 +53,7 @@ fields:
 ## Test it
 
 Trigger a notification, for example a question an agent asks, and look in the recipients' inbox. The
-subject starts with `[Tranibor]`.
+subject starts with `[Tranibor]`, except the mails of an app (an invitation, a sign-in code), which name the app.
 
 ## When it fails
 

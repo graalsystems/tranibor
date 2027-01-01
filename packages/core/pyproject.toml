@@ -11,6 +11,9 @@ dependencies = [
     "jsonschema>=4.23",
     "structlog>=24.4",
     "jinja2>=3.1",
+    # A customer's day is computed in their time zone (ADR 0391): a slim image or Windows has no database of
+    # its own.
+    "tzdata>=2024.1",
 ]
 
 [project.optional-dependencies]

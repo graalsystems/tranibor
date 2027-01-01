@@ -37,6 +37,12 @@ def refuse(message: str) -> ApplicationError:
     )
 
 
+def refuse_hosted_for_a_personal_app(project: Any) -> None:
+    """A vendor's hosted agent reads the step's work at the vendor: a personal app runs none (ADR 0401)."""
+    if project is not None and project.app_person_id is not None:
+        raise refuse("a personal app runs no vendor-hosted agent: its work would leave the platform")
+
+
 def a2a_runtime(agent: Any) -> Any:
     """The `a2a` runtime of the resolved agent version, or `None` for any other."""
     runtime = getattr(getattr(agent, "spec", None), "runtime", None)
@@ -177,6 +183,8 @@ async def check_remote_agent(
     ceiling is read now, at the step, not when the card was pinned."""
     if runtime is None:
         return
+    if bundle.project.app_person_id is not None:
+        raise refuse("a person's own app runs no remote agent: its work would leave the platform")
     if org_hosts is None:
         org_hosts = await org_runner_hosts(session, bundle.project.org_id)
     ceiling = getattr(getattr(bundle, "ceiling", None), "network", None)

@@ -145,3 +145,18 @@ def test_validate_refuses_a_profile_outside_the_subset(tmp_path: Path) -> None:
     result = runner.invoke(app, ["plugin", "validate", str(copy)])
     assert result.exit_code == 1
     assert "profiles/notes.yaml" in result.output and "oneOf" in result.output
+
+
+def test_validate_refuses_a_key_with_nothing_after_it(tmp_path: Path) -> None:
+    """S112-74: `{ title: When, and why }` is two keys for YAML, and a form's schema takes any."""
+    desk = HELLO.parent / "field-desk"
+    copy = tmp_path / "field-desk"
+    shutil.copytree(desk, copy)
+    workflow = copy / "templates" / "field-desk" / "workflows" / "request.yaml"
+    text = workflow.read_text().replace(
+        "town: { type: string, title: Town }", "town: { type: string, title: Town, and why }"
+    )
+    workflow.write_text(text)
+    result = runner.invoke(app, ["plugin", "validate", str(copy)])
+    assert result.exit_code == 1, result.output
+    assert "request.yaml: the key `and why`" in " ".join(result.output.split())

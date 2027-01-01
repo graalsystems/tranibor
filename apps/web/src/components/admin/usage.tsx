@@ -235,6 +235,10 @@ function Summary({ month, born }: { month: UsageMonth; born: boolean }) {
             />
             <Stat value={bound + figure(figures.agent_hours ?? 0)} label={t("admin.usage.hours")} />
             <Stat value={usd(figures.spend_usd ?? 0)} label={t("admin.usage.spend")} />
+            {/* Counted apart, and shown beside the active people once there are some (S112-47). */}
+            {!!figures.app_people && (
+              <Stat value={figure(figures.app_people)} label={t("admin.usage.appPeople")} hint={t("admin.usage.appPeopleHint")} />
+            )}
           </div>
           <Notes month={month} />
         </div>

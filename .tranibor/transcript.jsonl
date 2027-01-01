@@ -1,0 +1,4 @@
+{"seq": 1, "type": "run.started", "payload": {"run_id": "01a2cc3a-4027-7e99-95dd-3a5be5d46cf2-t-fix-ci-1", "role": "fix_ci"}}
+{"seq": 2, "type": "agent.isolation", "payload": {"mode": "container", "launcher": "127.0.0.1:8766"}}
+{"seq": 3, "type": "egress.gate", "payload": {"attempts": 3, "closed_streak": 3, "deadline_s": 30.0, "last_error": "timeout", "open_at_s": [], "open_attempts": 0, "outcome": "closed", "target": "1.1.1.1:443", "waited_s": 3.508}}
+{"seq": 4, "type": "tools.local", "payload": {"started": true}}

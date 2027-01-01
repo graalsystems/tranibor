@@ -40,8 +40,13 @@ class WorkItemResponsibilityChange(Dto):
     from_: ResponsibilityPerson | None = Field(alias="from")
     to: ResponsibilityPerson | None
     state: Literal["offered", "accepted"] | None
-    gesture: Literal["birth", "claim", "handover", "assign", "accept", "refuse", "release"]
-    source: Literal["door", "claim", "handover", "assign", "tracker", "trigger", "launch", "event"] | None
+    gesture: Literal[
+        "birth", "claim", "handover", "assign", "accept", "refuse", "release", "default", "expire"
+    ]
+    source: (
+        Literal["door", "claim", "handover", "assign", "tracker", "trigger", "launch", "event", "default"]
+        | None
+    )
     reason: str | None
     by: ResponsibilityPerson | None
     via: str

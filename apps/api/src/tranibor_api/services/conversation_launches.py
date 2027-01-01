@@ -158,7 +158,7 @@ async def person_of(session: AsyncSession, record: AgentSessionRecord) -> Princi
         creates_projects_in=frozenset(
             [organisation.slug] if project_creation_of(organisation.settings) == "members" else []
         ),
-        confidential=await confidential.marked(session, {organisation.id: organisation.slug}),
+        **await confidential.of_projects(session, {organisation.id: organisation.slug}),
         groups=[str(g) for g in (user.groups or [])],
     )
     # What this discussion's tools list and total is read as the person (ADR 0372 §4).

@@ -71,7 +71,7 @@ describe("the administration's overview", () => {
     wrap();
     const sections = screen.getByTestId("admin-sections");
     await within(sections).findByRole("link", { name: "SCIM provisioning" });
-    const groups = adminGroups([{ id: "scim", title: "SCIM provisioning" }], { outposts: true });
+    const groups = adminGroups([{ id: "scim", title: "SCIM provisioning" }], { outposts: true, apps: true });
     expect(within(sections).getAllByRole("heading").map((h) => h.textContent)).toEqual(groups.map((g) => g.title));
     expect(within(sections).getAllByRole("link").map((a) => a.getAttribute("href"))).toEqual(
       groups.flatMap((g) => g.entries.map((e) => e.href)).filter((href) => href !== "/admin"),
@@ -90,7 +90,7 @@ describe("the administration's overview", () => {
     wrap();
     const sections = screen.getByTestId("admin-sections");
     await within(sections).findByRole("link", { name: "SCIM provisioning" });
-    const entries = adminGroups(declared, { outposts: true })
+    const entries = adminGroups(declared, { outposts: true, apps: true })
       .flatMap((g) => g.entries)
       .filter((entry) => entry.href !== "/admin");
     const rows = within(sections).getAllByTestId("admin-section");
@@ -110,7 +110,7 @@ describe("the administration's overview", () => {
     expect(heads).toHaveLength(9);
     expect(heads.every(Boolean)).toBe(true);
     expect(new Set(heads).size).toBe(heads.length);
-    const groups = adminGroups([], { outposts: true });
+    const groups = adminGroups([], { outposts: true, apps: true });
     expect(heads.slice(3)).toEqual(groups.map((group) => drawingOf(group.icon!)));
     for (const group of groups)
       expect(group.entries.map((entry) => drawingOf(entry.icon)), group.title).not.toContain(drawingOf(group.icon!));

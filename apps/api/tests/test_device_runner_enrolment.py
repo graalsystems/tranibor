@@ -287,6 +287,10 @@ WHO_IS_NOT_ASKED: dict[str, frozenset[str]] = {
             "samlMetadata",
             "samlLogin",
             "samlAcs",
+            # The people of an app, by a link then a code (ADR 0392).
+            "joinApp",
+            "askAppSignInCode",
+            "signInToApp",
         }
     ),
     # A sender's signature or secret, never a session.
@@ -377,6 +381,10 @@ WHO_IS_NOT_ASKED: dict[str, frozenset[str]] = {
     "public": frozenset(
         {
             "theme",
+            # What an app's sign-in screen and the phone's home screen show: a name, a colour, an icon.
+            "readPublicApp",
+            "readAppManifest",
+            "readAppIcon",
             "getMcpGatewayJwks",
             "getAssistantEmbed",
             "edition",

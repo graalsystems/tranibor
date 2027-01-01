@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from typing import Annotated, Any
+from typing import Annotated, Any, Final
 
 from fastapi import APIRouter, Path, Query, Request, status
 from sqlalchemy import func, or_, select
@@ -11,6 +11,12 @@ from tranibor_contracts import EventType, Role, wire
 from tranibor_core import utcnow
 from tranibor_core.agent_completeness import ORG_SETTING as COMPLETE_AGENTS_SETTING
 from tranibor_core.agent_completeness import org_requires_complete
+from tranibor_core.app_settings import (
+    APP_PAGES_SETTING,
+    APPS_TRANSCRIPTION_MODEL_SETTING,
+    app_pages_of,
+    apps_transcription_model_of,
+)
 from tranibor_core.artifact_pages import ORG_SETTING as ARTIFACT_PAGES_SETTING
 from tranibor_core.artifact_pages import artifact_pages_of
 from tranibor_core.artifact_records_setting import ORG_SETTING as ARTIFACT_RECORDS_SETTING
@@ -29,6 +35,8 @@ from tranibor_core.code_sessions_setting import (
 )
 from tranibor_core.data_classes import DATA_CLASSES
 from tranibor_core.memory_scope import MEMORY_KEY_SETTING, memory_key
+from tranibor_core.plugins.app_personal import SETTING as PERSONAL_APPS_SETTING
+from tranibor_core.plugins.app_personal import personal_apps_of
 from tranibor_core.project_creation import ORG_SETTING as PROJECT_CREATION_SETTING
 from tranibor_core.project_creation import project_creation_of
 from tranibor_core.project_subscriptions_switch import ORG_SETTING as PROJECT_SUBSCRIPTIONS_SETTING
@@ -67,7 +75,9 @@ from ..schemas import (
     ProvisionStep,
 )
 from ..services import first_pass_merge_rates, notice_routes, persist_event, project_dto
+from ..services.catalogue_rights import CONNECTORS_ENABLING_SETTING, connectors_enabling_of
 from ..services.connector_discovery import ORG_SETTING
+from ..services.default_responsible import refuse_tech_lead, rule_of
 from ..services.organisations import organisation_by_slug
 from ..services.project_creation import create_project_as
 from ..services.project_erasure import erase_project
@@ -75,7 +85,12 @@ from ..services.projects import config_revision
 from ..services.spaces import ensure_for_membership, listed
 from ..services.work_item_dependencies import detach_from_other_projects
 from ..sse import EventStream
-from ..temporal import get_temporal, provisioning_id
+from ..temporal import (
+    former_provisioning_id,
+    get_temporal,
+    provisioning_id,
+    workflow_of_project,
+)
 
 router = APIRouter(tags=["projects"])
 
@@ -209,12 +224,16 @@ def _display_fields(organisation: Organization) -> dict[str, Any]:
         "project_subscriptions": org_project_subscriptions(organisation.settings),
         "artifacts_sharing": artifact_sharing_of(organisation.settings),
         "artifacts_pages": artifact_pages_of(organisation.settings),
+        "app_pages": app_pages_of(organisation.settings),
+        "apps_transcription_model": apps_transcription_model_of(organisation.settings),
         "artifacts_records": "on" if records_enabled_of(organisation.settings) else "off",
         "automations": automations_of(organisation.settings),
         "code_sessions": code_sessions_of(organisation.settings),
         "code_session_budget_usd": code_session_budget_usd_of(organisation.settings),
         "code_session_max_hours": code_session_max_hours_of(organisation.settings),
         "project_creation": project_creation_of(organisation.settings),
+        "personal_apps": personal_apps_of(organisation.settings),
+        "connectors_enabling": connectors_enabling_of(organisation.settings),
     }
 
 
@@ -261,13 +280,44 @@ def _audited(organisation: Organization) -> dict[str, Any]:
         "project_subscriptions": org_project_subscriptions(organisation.settings),
         "artifacts_sharing": artifact_sharing_of(organisation.settings),
         "artifacts_pages": artifact_pages_of(organisation.settings),
+        "app_pages": app_pages_of(organisation.settings),
+        "apps_transcription_model": apps_transcription_model_of(organisation.settings),
         "artifacts_records": "on" if records_enabled_of(organisation.settings) else "off",
         "automations": automations_of(organisation.settings),
         "code_sessions": code_sessions_of(organisation.settings),
         "code_session_budget_usd": code_session_budget_usd_of(organisation.settings),
         "code_session_max_hours": code_session_max_hours_of(organisation.settings),
         "project_creation": project_creation_of(organisation.settings),
+        "personal_apps": personal_apps_of(organisation.settings),
+        "connectors_enabling": connectors_enabling_of(organisation.settings),
     }
+
+
+#: The switches of an organisation that its org_admin alone changes, with the sentence of the refusal.
+_ADMIN_SWITCHES: Final = {
+    "tool_scripts": "the tool scripts of {org} are switched by its org_admin",
+    "complete_agents": "whether {org} requires complete agents is its org_admin's choice",
+    "start_workflows": "who may start a workflow from a discussion in {org} is its org_admin's choice",
+    "project_creation": "who creates a project in {org} is its org_admin's choice",
+    "personal_apps": "whether the members of {org} install apps with their own account is its org_admin's "
+    "choice",
+    "connectors_enabling": "who turns connectors on in {org} is its org_admin's choice",
+    "connector_discovery_interval_s": "how often the connectors of {org} are discovered is its org_admin's "
+    "choice",
+    "project_subscriptions": "whether a person's own subscription serves {org}'s projects is its org_admin's "
+    "choice",
+    "artifacts_sharing": "what the members of {org} share of their artifacts is its org_admin's choice",
+    "artifacts_pages": "whether a page a model wrote runs in {org} is its org_admin's choice",
+    "app_pages": "whether the pages of apps open in {org} is its org_admin's choice",
+    "apps_transcription_model": "which model writes down what is said in the apps of {org} is its "
+    "org_admin's choice",
+    "artifacts_records": "whether a page reaches its records in {org} is its org_admin's choice",
+    "automations": "whether the recipes of {org}'s members may call tools is its org_admin's choice",
+    **dict.fromkeys(
+        ("code_sessions", "code_session_budget_usd", "code_session_max_hours"),
+        "whether {org}'s people may open code sessions, and their limits, is its org_admin's choice",
+    ),
+}
 
 
 def _refuse_admin_switches(org: str, body: OrgUpdate) -> None:
@@ -276,33 +326,9 @@ def _refuse_admin_switches(org: str, body: OrgUpdate) -> None:
     its members share of their artifacts (S95-05, ADR 0295 §10), whether pages run (S95-15, ADR 0301),
     whether they reach their records (S97-09e, ADR 0314 §6) and whether a recipe may name tools (S102-10,
     ADR 0334 §8)."""
-    if "tool_scripts" in body.model_fields_set:
-        raise forbidden(f"the tool scripts of {org} are switched by its org_admin")
-    if "complete_agents" in body.model_fields_set:
-        raise forbidden(f"whether {org} requires complete agents is its org_admin's choice")
-    if "start_workflows" in body.model_fields_set:
-        raise forbidden(f"who may start a workflow from a discussion in {org} is its org_admin's choice")
-    if "project_creation" in body.model_fields_set:
-        raise forbidden(f"who creates a project in {org} is its org_admin's choice")
-    if "connector_discovery_interval_s" in body.model_fields_set:
-        raise forbidden(f"how often the connectors of {org} are discovered is its org_admin's choice")
-    if "project_subscriptions" in body.model_fields_set:
-        raise forbidden(
-            f"whether a person's own subscription serves {org}'s projects is its org_admin's choice"
-        )
-    if "artifacts_sharing" in body.model_fields_set:
-        raise forbidden(f"what the members of {org} share of their artifacts is its org_admin's choice")
-    if "artifacts_pages" in body.model_fields_set:
-        raise forbidden(f"whether a page a model wrote runs in {org} is its org_admin's choice")
-    if "artifacts_records" in body.model_fields_set:
-        raise forbidden(f"whether a page reaches its records in {org} is its org_admin's choice")
-    if "automations" in body.model_fields_set:
-        raise forbidden(f"whether the recipes of {org}'s members may call tools is its org_admin's choice")
-    for field in ("code_sessions", "code_session_budget_usd", "code_session_max_hours"):
+    for field, refusal in _ADMIN_SWITCHES.items():
         if field in body.model_fields_set:
-            raise forbidden(
-                f"whether {org}'s people may open code sessions, and their limits, is its org_admin's choice"
-            )
+            raise forbidden(refusal.format(org=org))
 
 
 @router.patch("/orgs/{org}", response_model=OrgDto, operation_id="updateOrg")
@@ -386,11 +412,15 @@ async def update_org(org: str, body: OrgUpdate, session: Db, principal: Me) -> O
         ("complete_agents", COMPLETE_AGENTS_SETTING),
         ("start_workflows", START_WORKFLOWS_SETTING),
         ("project_creation", PROJECT_CREATION_SETTING),
+        ("personal_apps", PERSONAL_APPS_SETTING),
+        ("connectors_enabling", CONNECTORS_ENABLING_SETTING),
         ("language", LANGUAGE_SETTING),
         ("connector_discovery_interval_s", DISCOVERY_SETTING),
         ("project_subscriptions", PROJECT_SUBSCRIPTIONS_SETTING),
         ("artifacts_sharing", ARTIFACT_SHARING_SETTING),
         ("artifacts_pages", ARTIFACT_PAGES_SETTING),
+        ("app_pages", APP_PAGES_SETTING),
+        ("apps_transcription_model", APPS_TRANSCRIPTION_MODEL_SETTING),
         ("artifacts_records", ARTIFACT_RECORDS_SETTING),
         ("automations", AUTOMATIONS_SETTING),
         ("code_sessions", CODE_SESSIONS_SETTING),
@@ -585,6 +615,9 @@ async def update_project(ctx: ProjectCtx, body: ProjectUpdate, session: Db) -> P
                 f"and lowering or clearing it (it is `{floor_before}`) is decided by the administrator of "
                 f"{ctx.org_slug}"
             )
+        lead = body.config.responsibility.tech_lead
+        if lead is not None and lead != rule_of(ctx.project).tech_lead:
+            await refuse_tech_lead(session, ctx.project, lead)
         routed = notice_routes.routing_of_project(ctx.project)
         await notice_routes.require_valid(
             session, ctx.project.org_id, ctx.project, body.config.notify, before=routed
@@ -761,7 +794,9 @@ async def provision(ctx: ProjectCtx, body: ProvisionRequest, session: Db) -> Pro
     ctx.require(Permission.PROJECT_WRITE)
     if _nothing_to_provision(ctx.project):
         return await _activate_without_steps(ctx, session, dry_run=body.dry_run)
-    workflow_id = provisioning_id(ctx.slug)
+    workflow_id = await workflow_of_project(
+        provisioning_id(ctx.org_slug, ctx.slug), former_provisioning_id(ctx.slug), ctx.project
+    )
     payload = {
         "project_id": ctx.id,
         "project_slug": ctx.slug,

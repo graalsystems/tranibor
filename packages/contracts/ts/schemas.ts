@@ -180,6 +180,300 @@ export type AgentExport = {
   autonomy: AgentExportAutonomy;
 };
 
+export type AppName = string;
+
+/** the name of an output of a workflow */
+export type AppOutput = string;
+
+export type AppLabel = string;
+
+export type AppPath = string;
+
+/** one value of a work item: a field, an output's text, or a fact of the item. Never an expression. */
+export type AppRef = string;
+
+/** text with references in braces: `{fields.client}`. A reference without a value gives nothing. */
+export type AppPhrase = string;
+
+/** how a value is written for the reader */
+export type AppFormat = "text" | "number" | "money" | "date" | "datetime" | "phone" | "email";
+
+export type AppTone = "neutral" | "info" | "ok" | "warn" | "danger";
+
+export type AppIcon = "home" | "sun" | "inbox" | "send" | "check" | "list" | "calendar" | "file" | "euro" | "phone" | "message" | "mic" | "camera" | "users" | "chart" | "help" | "settings";
+
+export type AppScreen = {
+  /** unique in the app; in the screen's address */
+  id: AppName;
+  /** the screen's heading and its tab */
+  title: AppLabel;
+  /** the tab's icon */
+  icon?: AppIcon;
+  /** absent: every role */
+  roles?: Array<AppName>;
+  /** false: reached from another screen, not from the tabs */
+  tab?: boolean;
+  /** a custom page (one HTML file, 512 KiB at most) that draws this screen's blocks. Where pages do not run, the platform draws the blocks itself. */
+  page?: AppPath;
+  /** drawn from top to bottom */
+  blocks: Array<AppBlock>;
+};
+
+/** one schema for every type, so that the generated types compile; which keys a type takes is checked by the loader (`tranibor_core.plugins.apps`). Every type takes `title`, `help` and `empty`; beside them `text` takes `text`; `total` takes `source`, `value`, `opens`; `decisions` takes `source`, `card`, `choices`, `all_at_once`; `list` takes `source`, `card`, `opens`; `agenda` takes `source`, `card`, `date`, `opens`; `start` takes `start`; `conversation` takes `assistant`. */
+export type AppBlock = {
+  /** unique in its screen */
+  id: AppName;
+  /** `text`: words; `total`: one figure; `decisions`: cards to decide; `list`: cards to read; `agenda`: cards by day; `start`: a form that opens a work item; `conversation`: talk to an assistant */
+  type: "text" | "total" | "decisions" | "list" | "agenda" | "start" | "conversation";
+  /** the block's heading */
+  title?: AppLabel;
+  /** one sentence under the heading */
+  help?: string;
+  /** what is said when there is nothing */
+  empty?: AppLabel;
+  /** type `text`: Markdown without HTML or images; `{settings.x}` is replaced by the customer's setting `x` */
+  text?: string;
+  /** types `total`, `decisions`, `list`, `agenda`: which work items */
+  source?: AppSource;
+  /** types `decisions`, `list`, `agenda`: what is shown of each work item */
+  card?: AppCard;
+  /** type `total` */
+  value?: {
+    /** true: how many; false: the sum of `sum` */
+    count: boolean;
+    /** the value added up when `count` is false */
+    sum?: AppRef;
+    /** how the figure is written */
+    format?: AppFormat;
+  };
+  /** types `total`, `list`, `agenda`: the screen a press opens */
+  opens?: AppName;
+  /** type `decisions` */
+  choices?: Array<AppChoice>;
+  /** type `decisions`: offer the first choice for every card shown, after one confirmation that lists them */
+  all_at_once?: boolean;
+  /** type `agenda`: the date a card is placed at */
+  date?: AppRef;
+  /** type `start` */
+  start?: AppStart;
+  /** type `conversation`: an assistant of this plugin */
+  assistant?: AppName;
+};
+
+/** which work items of the installation's project a block shows */
+export type AppSource = {
+  /** a workflow of the app's template */
+  workflow: AppName;
+  /** only work items in one of these states of the workflow; absent: every state */
+  states?: Array<string>;
+  /** true: not ended; false: ended; absent: both */
+  open?: boolean;
+  /** created in the last days */
+  since_days?: number;
+  /** conditions a work item meets, all of them */
+  where?: Array<{
+    /** the value tested */
+    field: AppRef;
+    /** `set` / `unset`: has a value or none; `equals`: is `value`; `past`, `today`, `coming`: a date before, on or after the customer's day, in their time zone */
+    is: "set" | "unset" | "equals" | "past" | "today" | "coming";
+    /** for `equals` only */
+    value?: string | number | boolean;
+  }>;
+  /** the order of the cards */
+  sort?: {
+    /** the value sorted on */
+    by: AppRef;
+    /** true: the greatest or latest first */
+    descending?: boolean;
+  };
+};
+
+/** what is shown of one work item; nothing else of it leaves the platform */
+export type AppCard = {
+  /** the card's first line */
+  title: AppPhrase;
+  /** its second line */
+  subtitle?: AppPhrase;
+  /** a number, written as money in the app's currency */
+  amount?: AppRef;
+  /** a date or date-time written on the card */
+  date?: AppRef;
+  /** the long text of the card, shown whole when it is opened */
+  text?: AppRef;
+  /** a telephone number, offered as a link to call */
+  phone?: AppRef;
+  /** an e-mail address, offered as a link to write */
+  email?: AppRef;
+  /** more values, each with its label */
+  lines?: Array<{
+    /** what the value is */
+    label: AppLabel;
+    /** the value; a line without one is not shown */
+    value: AppRef;
+    /** how it is written */
+    format?: AppFormat;
+  }>;
+  /** outputs of the workflow opened as files, by name */
+  documents?: Array<AppOutput>;
+  /** the images handed with the work item */
+  photos?: boolean;
+  /** the word and the tone of a state; a state without one shows none */
+  badges?: Array<{
+    /** a state of the source's workflow */
+    state: string;
+    /** the word shown */
+    label: AppLabel;
+    /** its colour */
+    tone?: AppTone;
+  }>;
+};
+
+/** one button of a card: a decision of a person, taken on the step that waits */
+export type AppChoice = {
+  /** unique in its block */
+  id: AppName;
+  /** the button's words */
+  label: AppLabel;
+  /** a transition of the source's workflow, held by a human actor */
+  transition: string;
+  /** how much the button stands out */
+  tone?: "primary" | "quiet" | "danger";
+  /** the task's form fields the person may change before they press; `from` or `write` fills one the work item does not hold yet */
+  edit?: Array<{
+    /** a field of the task's form */
+    field: string;
+    /** where its value comes from when the work item holds none */
+    from?: AppRef;
+    /** the words it starts from when the work item holds none, with values in braces: `Hello {fields.name}`; translated by `texts`; not with `from` */
+    write?: string;
+  }>;
+  /** asked before it is taken; always asked when a custom page draws the screen */
+  confirm?: AppLabel;
+  /** said once the work item has moved */
+  done?: AppLabel;
+};
+
+/** a form that opens a work item */
+export type AppStart = {
+  /** a workflow of the app's template */
+  workflow: AppName;
+  /** the words of the button that sends the form */
+  label: AppLabel;
+  /** the work item's title, from the values entered */
+  title?: AppPhrase;
+  /** the workflow's inputs asked for, in this order; labels and rules are the workflow's */
+  fields?: Array<string>;
+  /** the field a dictation fills */
+  dictate?: string;
+  /** how many photos may be added; the workflow must take JPEG and PNG files (`metadata.attachments`) */
+  photos?: number;
+  /** said once the work item is open */
+  done?: AppLabel;
+};
+
+/** what the phone application gives this app (ADR 0394), each once the person has agreed on their phone */
+export type AppPhone = {
+  /** a text message that arrives opens a work item, or joins the open one */
+  messages?: AppPhoneEvent;
+  /** a missed call does the same */
+  missed_calls?: AppPhoneEvent;
+  /** a workflow may send a text message from the person's number (effect `phone.message`) */
+  sends?: boolean;
+};
+
+export type AppPhoneEvent = {
+  /** a workflow of the app's template */
+  workflow: AppName;
+  /** the workflow's input → what the phone gives: the sender's `number` (E.164), the contact's `name`, the message's `text`, the time `at` it arrived, or its `kind` */
+  fields: {
+    [key: string]: "number" | "name" | "text" | "at" | "kind";
+  };
+  /** the same number writes again while its work item is open: one more message on it, or nothing */
+  when_open?: "append" | "ignore";
+};
+
+/** An app a plugin ships (ADR 0391): the screens of people who never open the console. Data only. A screen is a list of blocks; a custom page draws the blocks of its screen and has no other access. The plugin's manifest lists the file under `contents.apps`; the paths it names (`icon`, `page`) are relative to the plugin's root. */
+export type App = {
+  /** the version of this format */
+  apiVersion: "tranibor/v1";
+  /** always `App` */
+  kind: "App";
+  /** what the app is called and how it writes its values */
+  metadata: {
+    /** unique in the plugin; `<plugin>/<name>` names the app */
+    name: AppName;
+    /** the name people read, on the home screen of a phone too */
+    display: AppLabel;
+    /** what the app is for, read by the partner when they choose it */
+    description?: string;
+    /** the language this file is written in */
+    language?: "en" | "fr";
+    /** the ISO 4217 code every `money` value of this app is written in; no value is converted */
+    currency?: string;
+    /** a square PNG of 512 pixels at least, shipped beside this file: the icon on the phone's home screen */
+    icon?: AppPath;
+  };
+  /** this file's own words in another language: each a map from the text as written here to its translation. A text with no entry is shown as written (the rule of ADR 0032's `texts`). */
+  texts?: {
+    [key: string]: {
+      [key: string]: string;
+    };
+  };
+  /** the template of this plugin a customer's project is made from: every workflow a block, `start` or `phone` names is one of its workflows */
+  template: AppName;
+  /** a JSON Schema (type object): what the partner fills in for each customer. The values are the template's `inputs`. */
+  settings?: {
+    [key: string]: unknown;
+  };
+  /** who opens the app, by role: a person has one. `answers_for` names the groups of the workflows' human actors this role stands for, in this installation's project only. */
+  roles: {
+    [key: string]: {
+      /** the role's name, as people read it */
+      display: AppLabel;
+      /** groups of human actors, written `owner` or `{project}-owner`; absent: this role decides nothing */
+      answers_for?: Array<string>;
+    };
+  };
+  /** what an installation must have before it is `ready`: the connectors and the features the app uses */
+  needs?: {
+    /** the connectors the workflows call; each customer has instances of their own */
+    connectors?: Array<{
+      /** the name the workflows call it by; the customer's own instance answers to it (`serves_as`) */
+      name: AppName;
+      /** one server */
+      server?: string;
+      /** a profile that several servers can meet (ADR 0224) */
+      profile?: string;
+      /** the writes a workflow plays right after a person's gesture: `after_person` on the customer's instance, or with `as: person` released by the person's own press, and in no agent's tools (ADR 0391 point 7, ADR 0401) */
+      operations?: Array<string>;
+      /** whose account the connector is used with: `customer`, the customer's own instance; `person`, the account of the one person of an installation they made for themselves, on a connector of the organisation that answers a person only (ADR 0401). One such need makes the app personal */
+      as?: "customer" | "person";
+      /** the read operations an agent may call: a need `as: person`, with the person's account, in work they started themselves; also the other needs of an app that has such a need, whose connectors are all it reaches */
+      reads?: Array<string>;
+      /** `as: person` only: by write operation, the arguments the card does not show, each an opaque reference named `…_id` and taken from one field of the work item */
+      unshown?: {
+        [key: string]: Array<string>;
+      };
+      /** why the app needs it, said to the partner */
+      why?: AppLabel;
+      /** true: an installation without it is still `ready` */
+      optional?: boolean;
+    }>;
+    /** what the deployment and the organisation should offer: `transcription` (a dictated note becomes text), `phone` (the phone application), `pages` (custom pages) */
+    features?: Array<"transcription" | "phone" | "pages">;
+  };
+  /** in the order of the tabs; the first a role opens is where the app starts */
+  screens: Array<AppScreen>;
+  phone?: AppPhone;
+  /** when the people of the app are told that something waits */
+  notifications?: {
+    /** a message when a decision waits */
+    decisions?: boolean;
+    /** one message a day at this local time, when something waits; then no message per decision */
+    summary_at?: string;
+  };
+};
+
 export type ArtifactRecordsCollection = {
   /** What the routes of its records name: `/artifacts/{id}/records/{collection}`. */
   name: string;
@@ -802,7 +1096,7 @@ export type Event = {
   id: string;
   /** /tranibor/orchestrator, /tranibor/api, /tranibor/runner/<run_id>… */
   source: string;
-  /** An open list (ADR 0181): the core's types, tranibor.workitem.created, tranibor.workitem.state_changed, tranibor.workitem.closed, tranibor.workitem.human_requested, tranibor.workitem.human_decided, tranibor.workitem.workflow_failed, tranibor.workitem.migrated, tranibor.workitem.migration_refused, tranibor.workitem.status_comment_missed, tranibor.workitem.responsible_changed, tranibor.workitem.code_session, tranibor.workitem.commented, tranibor.workitem.output_published, tranibor.workitem.output_not_published, tranibor.workitem.start_when_unblocked, tranibor.run.queued, tranibor.run.started, tranibor.run.progress, tranibor.run.finished, tranibor.finding.reported, tranibor.finding.created, tranibor.finding.duplicate, tranibor.finding.dismissed, tranibor.finding.held, tranibor.cost.recorded, tranibor.cost.alert, tranibor.project.provisioning.step, tranibor.project.provisioning.completed, tranibor.project.provisioning.failed, tranibor.security.injection_suspected, tranibor.security.content_checked, tranibor.security.data_class_checked, tranibor.tool.called, tranibor.network.denied, tranibor.action.proposed, tranibor.action.decided, tranibor.action.effect_done, tranibor.action.effect_compensated, tranibor.action.succeeded, tranibor.action.failed, tranibor.action.settled, and the types an installed extension declares (the software-delivery plugin's `tranibor.release.*`, which the release train wrote before ADR 0302, are read and written no more). The former prefix is not read since 0.34.0 (ADR 0226). The platform refuses any other. */
+  /** An open list (ADR 0181): the core's types, tranibor.workitem.created, tranibor.workitem.state_changed, tranibor.workitem.closed, tranibor.workitem.human_requested, tranibor.workitem.human_decided, tranibor.workitem.workflow_failed, tranibor.workitem.migrated, tranibor.workitem.migration_refused, tranibor.workitem.status_comment_missed, tranibor.workitem.responsible_changed, tranibor.workitem.code_session, tranibor.workitem.commented, tranibor.workitem.output_published, tranibor.workitem.output_not_published, tranibor.workitem.start_when_unblocked, tranibor.workitem.message_received, tranibor.conversation.answered, tranibor.app.rollout_updated, tranibor.run.queued, tranibor.run.started, tranibor.run.progress, tranibor.run.finished, tranibor.finding.reported, tranibor.finding.created, tranibor.finding.duplicate, tranibor.finding.dismissed, tranibor.finding.held, tranibor.cost.recorded, tranibor.cost.alert, tranibor.project.provisioning.step, tranibor.project.provisioning.completed, tranibor.project.provisioning.failed, tranibor.security.injection_suspected, tranibor.security.content_checked, tranibor.security.data_class_checked, tranibor.tool.called, tranibor.network.denied, tranibor.action.proposed, tranibor.action.decided, tranibor.action.effect_done, tranibor.action.effect_compensated, tranibor.action.succeeded, tranibor.action.failed, tranibor.action.settled, and the types an installed extension declares (the software-delivery plugin's `tranibor.release.*`, which the release train wrote before ADR 0302, are read and written no more). The former prefix is not read since 0.34.0 (ADR 0226). The platform refuses any other. */
   type: string;
   subject?: string | null;
   time: string;
@@ -848,7 +1142,7 @@ export type HumanDecision = {
   };
   decided_by: string;
   decided_at: string;
-  channel?: "web" | "tracker" | "slack" | "cli" | "api" | "board";
+  channel?: "web" | "tracker" | "slack" | "cli" | "api" | "board" | "app";
 };
 
 /** An external event, normalised by an adapter (docs/plan/01 §1.7). */
@@ -945,6 +1239,49 @@ export type LocalStatus = {
   checks: Array<LocalStatusCheck>;
   /** `open --print-url` only: the console's URL with a single-use owner ticket (ADR 0242), on the loopback door. */
   open_url?: string | null;
+};
+
+/** what the operation named by `messages.attachment` answers: one attachment's bytes */
+export type MailboxMessageAttachmentContent = {
+  name: string;
+  media_type: string;
+  /** the bytes, in base64: 10 MiB at most before encoding */
+  content_base64: string;
+};
+
+export type MailboxMessageAddress = {
+  email: string;
+  name?: string;
+};
+
+export type MailboxMessageMessage = {
+  uid: number;
+  /** the delivery: one message opens or completes a work item once */
+  message_id: string;
+  /** the first identifier of `References`, or the message's own */
+  thread_id: string;
+  from: MailboxMessageAddress;
+  to?: Array<MailboxMessageAddress>;
+  subject?: string;
+  at: string;
+  /** an automatic answer, a list, or the mailbox's own address: never a request */
+  automatic: boolean;
+  /** plain text; quoted history cut */
+  text?: string;
+  attachments?: Array<{
+    part: string;
+    name: string;
+    media_type: string;
+    bytes: number;
+  }>;
+};
+
+/** What a server whose descriptor declares `messages` answers (ADR 0395). `list` gives `messages` without `text` or `attachments`, or, asked for the latest, none and the cursor alone. `read` gives one message whole. Every text here was written by a stranger. */
+export type MailboxMessage = {
+  /** changes when the mailbox numbers its messages again: the cursor kept is then worth nothing */
+  uid_validity: string;
+  latest_uid: number;
+  messages: Array<MailboxMessageMessage>;
 };
 
 /** What the platform posts to a `notify/webhook` (ADR 0294 §5). It is signed: `X-Tranibor-Signature: t=<unix>,v1=<hex HMAC-SHA256 of "<t>.<body>">`. It holds references, a title and a link: no evidence, no question, no log. A decision is taken in the console, never from an answer to this document. */
@@ -1412,7 +1749,7 @@ export type PluginServerOperation = {
       [key: string]: string;
     };
   };
-  /** a JSON Schema of the tool's arguments */
+  /** a JSON Schema of the tool's arguments. An argument typed `{ type: object, format: artifact }`, or a list of such, takes a file of the work item (ADR 0395): a workflow writes `{ artifact: <name> }`, and the server receives `{ name, media_type, content_base64 }` */
   input_schema?: {
     [key: string]: unknown;
   };
@@ -1460,12 +1797,20 @@ export type PluginServer = {
   member_email?: boolean;
   /** the class of data the server serves: `public`, `internal` or `secret`. A declaration the organisation's own classification overrides; absent: not classified */
   data_class?: "public" | "internal" | "secret";
-  /** where the server may connect: hosts read from configuration fields, or fixed hosts */
+  /** where the server may connect: hosts read from configuration fields (`from_fields`, `mail_fields`), or fixed hosts, which stay alone */
   egress?: {
     from_fields?: Array<string>;
+    /** configuration fields that hold a mail server's address, `imaps://host[:993]`, `smtps://host[:465]` or `smtp://host:587` (ADR 0395): those ports and no other. A field of `from_fields` never opens a mail port */
+    mail_fields?: Array<string>;
     hosts?: Array<string>;
   };
   operations: Array<PluginServerOperation>;
+  /** the operations of this server through which the platform reads a mailbox (ADR 0395), each one of `operations`, with `access: read`. Their answers are those of mailbox-message.schema.json: `list` and `read` give the document, `attachment` its `$defs/attachment_content`. The platform calls `list` with `{latest: true}` (the cursor alone) or `{after_uid, limit}` (the messages after that uid, oldest first, 50 at most), `read` with `{uid}` and `attachment` with `{uid, part}` */
+  messages?: {
+    list: string;
+    read: string;
+    attachment: string;
+  };
   /** the profiles this server implements: `tracker` (the core's, plugin-tracker-profile.schema.json) or a profile a plugin declares, `<plugin>/<name>@<version>` (plugin-profile.schema.json, ADR 0224); the plugin that declares it is among the implementing plugin's `requires.plugins`, and the server declares every tool of the profile with the same access and a governance never weaker */
   implements?: Array<"tracker" | string>;
   webhook?: {
@@ -1697,6 +2042,8 @@ export type Plugin = {
     profiles?: Array<PluginPath>;
     /** assistant files (assistant.schema.json, ADR 0133): each wraps an agent of this plugin; the knowledge seeds, task workflows and eval suites an assistant names ship with the plugin */
     assistants?: Array<PluginPath>;
+    /** app files (app.schema.json, ADR 0391): the screens of people who never open the console; the template, workflows and assistants an app names ship with the plugin, as do its icon and pages */
+    apps?: Array<PluginPath>;
     /** agent cases of the core's eval matrix (#1372): YAML files in the core's agent-case format (`tranibor_playbooks.evals.agents`, the runbook `live-eval-matrix.md`), named `plugin:<plugin>/<file stem>` by the matrix and played by it, never at install. A case names an agent of this plugin (or carries its own `agent_spec`), and a connector `plugin:<plugin>/<server>` names this plugin and a server it ships */
     matrix_cases?: Array<PluginPath>;
   };
@@ -1993,8 +2340,10 @@ export type Project = {
   /** Work items the platform opens by itself, on a cron (S38-11). One per window: two firings of the same window open one work item. With an external tracker the issue is created there. */
   schedules?: Array<{
     name: string;
-    /** Five fields, UTC, minute resolution. */
+    /** Five fields, minute resolution, read in `time_zone`, or in UTC without one. */
     cron: string;
+    /** The IANA time zone the cron is read in (`Europe/Paris`); absent: UTC. An unknown one is refused. */
+    time_zone?: string | null;
     title: string;
     /** What is asked, in Markdown; `{window}` becomes the window's date. */
     body?: string;
@@ -2034,8 +2383,10 @@ export type Project = {
     auth?: "token" | "signature";
     /** A member's e-mail: each work item the trigger opens is born offered to them, never accepted (ADR 0247 §7). An address that names nobody who may hold the item gives an item nobody holds, and the call's outcome is `responsible_not_offered`. */
     responsible?: string | null;
-    /** The name of the organisation's `chat` connector whose verified events feed this trigger (ADR 0273 §15): no URL, no token; each work item is offered to the member the event's proven account names. Excludes `responsible` and `auth: signature`. */
+    /** The name of a connector whose events feed this trigger, instead of a URL and a token: a `chat` connector of the organisation (ADR 0273 §15), each work item offered to the member the event's proven account names, or a connector of a server that reads a mailbox (`messages`, ADR 0395). Excludes `responsible` and `auth: signature`. */
     connector?: string | null;
+    /** What a delivery does when its key has a work item that is still open: `ignore`, nothing more than today, or `append`, the delivery joins that work item as a message received. */
+    when_open?: "ignore" | "append";
   }>;
   /** Tracker items that start their work item without the `agent-ready` label (S56-03, ADR 0113): the first rule whose every condition holds starts an item the project does not hold yet. */
   start_rules?: Array<{
@@ -2058,6 +2409,17 @@ export type Project = {
   sandbox?: {
     /** Services of the platform's catalogue, each with its version (a major version for PostgreSQL, Playwright's release for the browser), started beside every step as sidecars of its pod and reachable on its loopback (`TEST_DATABASE_URL` for PostgreSQL, `BROWSER_CDP_URL` for the browser). One version per service; a service the deployment does not offer is not started. A service one step alone needs is declared on that step's actor in its workflow. */
     services?: Array<string>;
+  };
+  /** Who answers for an open work item when nobody is named (ADR 0403). What is refused, released, left by someone who leaves, or not accepted in time goes to the tech lead. */
+  responsibility?: {
+    /** The e-mail of a `project_owner` of the project, or of an `org_admin`. Absent, or naming someone who no longer is one: the longest-standing `project_owner`, else the longest-standing `org_admin`. */
+    tech_lead?: string;
+    /** Who is offered a work item that names nobody: the tech lead, or the maintainers (`project_owner` and `approver`) in turn, the one who holds the fewest open work items of the project first. */
+    rule?: "tech_lead" | "maintainers_in_turn";
+    /** How long an offer waits before the work item goes to the tech lead. The tech lead's own does not expire. */
+    accept_within_hours?: number;
+    /** Whose work items a person may accept in advance in this project (ADR 0404), whatever they agreed to: `none`, their own (`mine`), those a maintainer of the project opened (`maintainers`), or those any member opened (`members`). One that came from outside always waits for the person. */
+    standing_acceptance?: "none" | "mine" | "maintainers" | "members";
   };
   /** The organisation's groups this project belongs to. They decide what the deployment opens to it in the tool catalogue. */
   groups?: Array<string>;
@@ -2621,6 +2983,8 @@ export type StageInput = {
     provider_name?: string | null;
     /** The real model behind the platform alias: what a constrained backend checks. */
     provider_model?: string | null;
+    /** What the model reads (`text`, `image`, `audio`, `file`, `video`). Left out when empty, and filled only for a work item that has an image. */
+    input_modalities?: Array<string>;
   };
   /** The run's virtual key (budget = the step's budget). */
   gateway_key?: string;
@@ -3012,6 +3376,41 @@ export type Template = {
       item_type?: string;
       states?: Array<string>;
     }>;
+    /** the schedules of a project born of the template (S112-74, ADR 0393), as the project configuration's `schedules`. A creation request that sets its own `schedules` keeps them. An installation of an app writes the customer's time zone in those that name none, and an update of the app adds, changes and removes them by name */
+    schedules?: Array<{
+      name: string;
+      /** five fields, minute resolution */
+      cron: string;
+      time_zone?: string;
+      title: string;
+      body?: string;
+      fields?: {
+        [key: string]: unknown;
+      };
+      labels?: Array<string>;
+      /** one of the workflows the template ships; the project's routing otherwise */
+      workflow?: string;
+      skip_while_open?: boolean;
+    }>;
+    /** the triggers of a project born of the template (S112-74, ADR 0393), as the project configuration's `triggers`, each fed by a connector: one with a URL has a token made for one project, which a template cannot ship, so `auth` and `responsible` are not said here. Written, updated and removed as `schedules` are */
+    triggers?: Array<{
+      name: string;
+      title: string;
+      body?: string;
+      key?: string;
+      labels?: Array<string>;
+      fields?: {
+        [key: string]: string;
+      };
+      /** one of the workflows the template ships; the project's routing otherwise */
+      workflow?: string;
+      when?: {
+        [key: string]: string | Array<string>;
+      };
+      /** the connector that feeds it, under the name the workflows call it: a mailbox reserved to the project */
+      connector: string;
+      when_open?: "ignore" | "append";
+    }>;
     policy?: string;
     models?: string;
     agent?: string;
@@ -3026,6 +3425,8 @@ export type Template = {
       name: string;
       description?: string;
       serving_mode?: "files" | "index";
+      /** each project born of the template has its own base, owned by it and served to it alone, of slug `{project}-<slug>`, which is what an agent names in `spec.knowledge`; it may have no source, the documents being added to it afterwards */
+      per_project?: boolean;
       sources?: Array<{
         name: string;
         /** a git repository; other kinds need an organisation connector a template cannot know */
@@ -3206,7 +3607,7 @@ export type UiManifest = {
 export type WebPushPayload = {
   /** The shape's version. */
   v: 1;
-  kind: "human_step" | "governed_action" | "conversation_action" | "launch" | "several" | "runner_waiting" | "test";
+  kind: "human_step" | "governed_action" | "conversation_action" | "launch" | "event_proposal" | "app_decisions" | "phone_outbox" | "several" | "runner_waiting" | "test";
   /** From a closed table per kind. */
   title: string;
   /** Where the thing waits, by references only: a project's slug and a work item's key, a count; `WITHHELD` for a marked work item. */
@@ -3216,7 +3617,7 @@ export type WebPushPayload = {
     kind: string;
     id: string;
   };
-  /** The item's path in the console; the service worker resolves it against its own origin. */
+  /** The item's path in the console, or a path under `/a/` for a message to a person of an app (ADR 0391); the service worker resolves it against its own origin. */
   url: string;
   at: string;
 };
@@ -3603,6 +4004,7 @@ export type Workflow = {
 
 export type ChoregosContract =
   | AgentExport
+  | App
   | ArtifactRecords
   | Artifact
   | Assistant
@@ -3616,6 +4018,7 @@ export type ChoregosContract =
   | HumanDecision
   | InboundEvent
   | LocalStatus
+  | MailboxMessage
   | NoticeWebhook
   | OutpostAnswer
   | OutpostAuditLine

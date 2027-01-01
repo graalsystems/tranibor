@@ -1532,3 +1532,44 @@ Where: `packages/core/src/tranibor_core/{lent_turn,lent_choice,text_guard}.py`, 
 The test that fails without it: `packages/core/tests/test_text_guard.py`, `apps/api/tests/test_ask_on_a_lent_account.py`, `apps/orchestrator/tests/test_lent_turn.py`, `packages/runner/tests/test_serve_turn_on_the_platform.py`, `apps/web/tests/my-lent-subscription.test.tsx` and `ask-thread.test.tsx`, `apps/web/e2e/my-ai-accounts.spec.ts`.
 
 ADR 0307, the product owner's decision of 2026-12-16. Its row cannot claim an answer on a real cluster with a real token, nor that the vendor's terms allow it: they are read, not proven.
+
+### S89-98 · contract(project,api), feat(api,orchestrator,web): an open work item always has a responsible person, by the project's own rule
+
+Phase C, wave 20, size L. Depends on: S89-80.
+
+Acceptance:
+
+- ProjectConfig.responsibility (tech_lead, rule tech_lead or maintainers_in_turn, accept_within_hours 1 to 720) is set from the project's People settings; a project that never chose follows the defaults (tech_lead, 24 hours)
+- Every door of a shared project that names nobody applies the rule; it offers, source default, and never accepts
+- The tech lead is worked out on every read: the person named while they are an owner or an administrator, else the oldest project_owner, else the oldest org_admin
+- In turn, two items born at once go to two maintainers (PostgreSQL)
+- A refusal, a release, a departure and an offer nobody accepted in time go to the tech lead, who cannot refuse (409 tech_lead_answers)
+- A default offer is free to take, excludes nobody from an approval and never comes before whoever started the work
+- The items already open are given within ten minutes; a space's, an evaluation's and a demonstration's never are
+- Readiness says who the tech lead is and how many open items nobody may hold
+
+Where: `packages/contracts/src/tranibor_contracts/project.py`, `packages/contracts/openapi.yaml`, `apps/api/src/tranibor_api/services/{default_responsible,offered_by_default,responsibility,tracker_assignee,readiness}.py`, `apps/orchestrator/src/tranibor_orchestrator/activities/{tracker,findings}.py`, `apps/web/src/components/project-settings/responsible-rule-card.tsx`, `apps/web/src/components/ticket/responsible.tsx`.
+
+The test that fails without it: `apps/api/tests/test_default_responsible.py`, `apps/api/tests/test_responsible_by_default_migration.py`, `apps/web/tests/responsible-rule.test.tsx`.
+
+ADR 0403, the product owner's decision of 2026-12-31. Accepting in advance is another story, S89-99.
+
+### S89-99 · contract(project,api), feat(core,api,orchestrator,web): a person may agree in advance to the work items they are given
+
+Phase C, wave 20, size L. Depends on: S89-98.
+
+Acceptance:
+
+- A maintainer agrees in advance from their own session, signed in less than ten minutes ago; a token is refused (403), an old sign-in asked again (401), anyone else's agreement unreadable
+- An agreement names a project or all those they maintain, whose items (mine, maintainers, members), 1 to 50 open items and 90 days at most; it is ended at once and stops with the role
+- It accepts what is offered to them when a person it names opened it, read from initiated_by; what a tracker, a trigger, a schedule, a finding or an agent opened waits for them
+- Each project sets how far it goes, responsibility.standing_acceptance (none, mine, maintainers by default, members); the narrower wins
+- It lends their subscription for what they or a maintainer opened, never their rights nor their runner; accepting by hand lends the rest
+- The database refuses an acceptance no agreement of that person covers, and two items offered at once never pass its number (PostgreSQL)
+- The history names the agreement, the item page says so, giving and ending are audited
+
+Where: `apps/api/src/tranibor_api/services/standing_acceptances.py`, `apps/api/src/tranibor_api/routers/standing_acceptances.py`, `packages/core/src/tranibor_core/placement.py`, `apps/orchestrator/src/tranibor_orchestrator/activities/placement.py`, `packages/contracts/openapi.yaml`, `apps/web/src/components/account/standing-acceptance.tsx`.
+
+The test that fails without it: `apps/api/tests/test_standing_acceptances.py`, `apps/api/tests/test_standing_acceptance_migration.py`, `apps/orchestrator/tests/test_placement_accepted_in_advance.py`, `apps/web/tests/standing-acceptance.test.tsx`.
+
+ADR 0404, the product owner's decision of 2026-12-31. No reminder before an agreement ends: a story of its own.

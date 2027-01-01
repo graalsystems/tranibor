@@ -41,6 +41,7 @@ import { useMessages, type MessageKey } from "@/lib/i18n";
 import {
   CONTENT_KINDS,
   contentsCount,
+  contentsOf,
   contentsSummary,
   filterOf,
   inFilter,
@@ -523,7 +524,7 @@ function Plugins() {
                 row.installed?.publisher ?? "",
                 row.installed?.license ?? "",
                 ...CONTENT_KINDS.flatMap(({ key }) =>
-                  row.installed ? row.installed.contents[key] : [],
+                  row.installed ? contentsOf(row.installed.contents, key) : [],
                 ),
               ].join(" ")
             }

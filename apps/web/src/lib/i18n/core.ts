@@ -3,6 +3,7 @@
  * The catalogue and the locale without React (ADR 0241): what a server component may import, the root
  * layout reading the cookie and translating its own few words. Hooks live in `index.ts`.
  */
+import { fillMessage } from "../fill-message";
 import { storedName } from "../stored-names";
 import { en, type MessageKey, type Messages } from "./en";
 
@@ -73,16 +74,12 @@ export function localeFromCookie(value: string | undefined): Locale {
   return isLocale(value) ? value : "en";
 }
 
-/** `{name}` placeholders in a message are replaced from `values`. */
+/** A message of the console's catalogue, its placeholders filled. */
 export function translate(
   locale: Locale,
   key: MessageKey,
   values?: Record<string, string | number>,
 ): string {
   // A language not loaded yet reads in English until it is.
-  const message = (loaded[locale] ?? en)[key];
-  if (!values) return message;
-  return message.replace(/\{(\w+)\}/g, (whole, name: string) =>
-    name in values ? String(values[name]) : whole,
-  );
+  return fillMessage((loaded[locale] ?? en)[key], values);
 }

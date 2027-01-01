@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 from sqlalchemy import select
+from tranibor_core.outside import body_for_a_model, item_is_outside, one_line
 
 from ...db.models import Project, WorkItem
 from ...errors import ApiError
@@ -68,7 +69,11 @@ class _WorkItems:
 
     async def describe(self, who: Asker, named: Named) -> str:
         item: WorkItem = named.row
-        lines = [named.title, f"state: {named.detail}", f"project: {named.project}", item.body_snapshot or ""]
+        title = one_line(named.title) if item_is_outside(item) else named.title
+        lines = [title, f"state: {named.detail}", f"project: {named.project}"]
+        # A fenced body is cut before it is fenced, so that the cut below never takes its closing fence.
+        room = DESCRIBED_MAX - len("\n".join(lines)) - 1
+        lines.append(body_for_a_model(item, at_most=room) or "")
         return "\n".join(lines).strip()[:DESCRIBED_MAX]
 
 

@@ -1,6 +1,6 @@
 # 0396 — The community edition has the whole app, and an edition adds what many customers need
 
-- **Status**: proposed, 2026-12-28 (stream S112)
+- **Status**: accepted, 2026-12-30 (stream S112)
 - **Concerns**: `startAppRollout`, the gestures `app.install`, `app.rollout` and `project.role.grant`,
   `extensions.declare_app_questions`, the address and the look of an app, the monthly count of installed customers;
   builds on [ADR 0024](0024-two-editions.md), [ADR 0175](0175-an-organisation-may-own-a-host.md) and

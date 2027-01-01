@@ -50,7 +50,7 @@ from ..services import plugin_approvals as approvals
 from ..services import plugin_installer as installer
 from ..services import plugin_profile_view, plugin_servers, suite_checks
 from ..services import plugin_requirements as requirements
-from ..services.catalogue_rights import CatalogueAction, decide
+from ..services.catalogue_rights import CatalogueAction, decide, hidden_from
 from ..services.plugin_sources import PluginGate
 from ..services.plugin_supply import (
     PluginNotFoundError,
@@ -324,6 +324,7 @@ async def list_plugin_profiles(org: str, session: Db, principal: Me) -> PluginPr
     """The profiles the installed plugins declare, with their implementations and instances (ADR 0224)."""
     _may_see(principal, org)
     org_id = await installer.org_id_of(session, org)
+    hidden = await hidden_from(session, principal, org_id, org)  # ADR 0393
     return PluginProfileList(
         items=[
             PluginProfile(
@@ -333,7 +334,7 @@ async def list_plugin_profiles(org: str, session: Db, principal: Me) -> PluginPr
                     PluginProfileImplementation(
                         plugin=i["plugin"],
                         server=i["server"],
-                        instances=[_instance_dto(c) for c in i["instances"]],
+                        instances=[_instance_dto(c) for c in i["instances"] if c.id not in hidden],
                     )
                     for i in p["implementations"]
                 ],
@@ -377,7 +378,8 @@ async def list_server_instances(
     org_id = await installer.org_id_of(session, org)
     await _server_doc(session, org_id, name, server)
     found = await plugin_servers.instances_of(session, org_id, name, server)
-    return PluginServerInstanceList(items=[_instance_dto(r) for r in found])
+    hidden = await hidden_from(session, principal, org_id, org)  # ADR 0393
+    return PluginServerInstanceList(items=[_instance_dto(r) for r in found if r.id not in hidden])
 
 
 @router.post(
@@ -399,7 +401,17 @@ async def create_server_instance(
     org_id = await installer.org_id_of(session, org)
     row, doc = await _server_doc(session, org_id, name, server)
     created = await plugin_servers.add_instance(
-        session, org_id, row.name, row.version, doc, body.name, principal, settings
+        session,
+        org_id,
+        row.name,
+        row.version,
+        doc,
+        body.name,
+        principal,
+        settings,
+        availability=body.availability,
+        exclusive_project=body.exclusive_project,
+        serves_as=body.serves_as,
     )
     return _instance_dto(created)
 

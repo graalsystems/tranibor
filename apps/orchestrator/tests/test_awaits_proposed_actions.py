@@ -264,7 +264,7 @@ async def test_a_tool_action_wakes_its_work_item_only_while_a_question_waits_for
     from tranibor_orchestrator.activities.actions import _waiting_interpreter
 
     action_id = await _propose(setup, "run-1", "Refund order 1042")
-    expected = interpreter_id(setup.project_slug, setup.tracker_key)
+    expected = interpreter_id("northwind", setup.project_slug, setup.tracker_key)
 
     async def waiting() -> str | None:
         async with session_scope() as session:

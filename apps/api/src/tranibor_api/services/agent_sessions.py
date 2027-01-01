@@ -24,7 +24,7 @@ import functools
 import json
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any, Literal, cast
 from uuid import uuid4
 
@@ -113,6 +113,8 @@ class ConversationTerms:
     retention_days: int | None = None
     scope_kind: str = "organisation"
     scope_ref: str | None = None
+    #: Answered by the organisation's gateway, never by a person's runner (an app's discussion, S112-46).
+    platform_only: bool = False
 
 
 _DOORS: dict[str, str] = {"prompt": "/responses", "voice": "/realtime", "socket": "/realtime"}
@@ -219,7 +221,7 @@ async def open_session(
     kind = spec.runtime.kind if spec.runtime is not None else None
     # Where a conversation's turns run is decided before a gateway is asked anything (S89-34, ADR 0262 §11).
     placement: str | None = None
-    if conversation is not None:
+    if conversation is not None and not conversation.platform_only:
         from . import conversation_placement
 
         placement = await conversation_placement.decide(
@@ -573,6 +575,14 @@ async def _voice_terms(
     return {"prices": prices.as_payload(), "max_usd_per_minute": row.max_usd_per_minute if row else None}
 
 
+async def _organisation_month(session: AsyncSession, org_id: str, since: datetime) -> float:
+    """What the organisation spent since `since`, plus its open reservations: the one place a session's or a
+    turn's monthly cap sums it. An app's turn is behind the wall by project and sees one customer's."""
+    from .apps.organisation_spend import spent_and_reserved
+
+    return await spent_and_reserved(session, org_id, since)
+
+
 async def reserve_budget(
     session: AsyncSession,
     org_id: str,
@@ -592,7 +602,6 @@ async def reserve_budget(
     from .budgets import (
         lock_budget_scopes,
         open_reservations,
-        org_spent_since,
         project_spent_since,
         reserve,
         start_of_day,
@@ -629,11 +638,7 @@ async def reserve_budget(
                 - await open_reservations(session, project_id=project.id)
             )
         if org_cap is not None:
-            left["org_month"] = (
-                org_cap
-                - await org_spent_since(session, org_id, start_of_month())
-                - await open_reservations(session, org_id=org_id)
-            )
+            left["org_month"] = org_cap - await _organisation_month(session, org_id, start_of_month())
     left.update(extra_caps or {})
     # A member's space (ADR 0348 §6): the organisation's audience, and the person's month across the space.
     from . import space_policy

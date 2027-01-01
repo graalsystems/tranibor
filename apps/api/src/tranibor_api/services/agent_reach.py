@@ -31,7 +31,6 @@ from ..db.models import (
     AgentVersion,
     KnowledgeBase,
     ModelProfileRow,
-    OrgConnector,
     Project,
     ProjectAgent,
     Run,
@@ -61,6 +60,7 @@ from .broker import (
     spec_of_run_in,
     tools_of_selection,
 )
+from .catalogue_rights import connectors_named
 from .connector_persons import EVERY_GROUP, groups_of_run
 from .extension_tools import extension_access, extension_tools
 from .guardrails import guardrails_of
@@ -133,13 +133,8 @@ async def _restricted_connectors(
     for a run with nobody behind it."""
     if not selection:
         return []
-    rows = (
-        await session.execute(
-            select(OrgConnector.name, OrgConnector.user_groups).where(
-                OrgConnector.org_id == project.org_id, OrgConnector.name.in_(list(selection))
-            )
-        )
-    ).all()
+    meant = await connectors_named(session, project, selection)
+    rows = [(name, instance.user_groups) for name, instance in meant.items()]
     why = "nobody acts for this run" if person is None else "the person this run acts for is not in them"
     return [
         _refusal(name, "connector", f"restricted to the groups {', '.join(sorted(groups))}: {why}")
@@ -187,6 +182,8 @@ async def tool_reach(
     # A recipe's job step (ADR 0334 §1, §2): the reads it names that its person may call in Ask, and nothing
     # of the catalogue, of an extension or of the web. The permission rules' `deny` still takes a tool out.
     recipe = await reach_of_run(session, run, project, for_call=include_writers)
+    if recipe is not None and project.app_person_id is not None:
+        recipe = {}  # a person's own app runs no recipe's reads (ADR 0401)
     if recipe is not None:
         closed = ToolReach(brokered=recipe, closed=frozenset({"catalogue", "extensions", "web"}))
         await _without_the_denied(session, project, spec, closed)
@@ -286,6 +283,10 @@ async def tool_reach(
             )
             reach.refused.append(_refusal(module.TOOL_NAME, "web", why))
     await _without_the_denied(session, project, spec, reach)
+    if project.app_person_id is not None:
+        # The connectors of its app and nothing else: a tool of the catalogue, of an extension or of the web
+        # sends its arguments somewhere the person did not agree to (ADR 0401).
+        reach.catalogue, reach.extensions, reach.fetch, reach.search = [], {}, False, False
     return reach
 
 

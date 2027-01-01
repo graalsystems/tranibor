@@ -16,7 +16,7 @@ from __future__ import annotations
 import asyncio
 import json
 import re
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -38,6 +38,7 @@ from .egress import step_policy
 from .failure_detail import describe_failure
 from .guardrails import GuardRails
 from .outputs import OUTPUTS_DIR, expected_files
+from .photos import Image
 from .result import load_result
 from .workspace import inline_outputs
 
@@ -60,6 +61,37 @@ _MAX_FILE_BYTES = 200_000
 
 class ModelCallError(Exception):
     """The model call failed: the gateway refused it, or answered something that is not a completion."""
+
+    def __init__(self, message: str, status: int | None = None) -> None:
+        super().__init__(message)
+        self.status = status
+
+
+#: What the model reads in the place of the photos it was not sent after all.
+_IMAGES_NOT_SENT = "The model service refused the attached photos: they are not in this message."
+
+
+def _without_images(body: dict[str, Any]) -> dict[str, Any]:
+    """`body` with each image part replaced by one line saying so; the messages are not touched."""
+    return {**body, "messages": [_text_only(message) for message in body.get("messages") or []]}
+
+
+def _text_only(message: dict[str, Any]) -> dict[str, Any]:
+    content = message.get("content")
+    if not isinstance(content, list) or not any(part.get("type") == "image_url" for part in content):
+        return message
+    kept = [part for part in content if part.get("type") != "image_url"]
+    return {**message, "content": [*kept, {"type": "text", "text": _IMAGES_NOT_SENT}]}
+
+
+def _asked(task: str, images: Sequence[Image]) -> str | list[dict[str, Any]]:
+    """The task as the model's first message: with its images as parts when it has any (S112-36)."""
+    if not images:
+        return task
+    return [
+        {"type": "text", "text": task},
+        *({"type": "image_url", "image_url": {"url": image.data_url()}} for image in images),
+    ]
 
 
 @dataclass
@@ -130,6 +162,8 @@ class PromptRun:
         self.mcp_transport = mcp_transport
         self.result_path = self.workspace / run_dir.path("result.json")
         self.submitted: StageResult | None = None
+        #: The model refused a call with images (S112-36): none is sent from then on.
+        self.images_refused = False
         self.last_error: str | None = None
         self.files = expected_files(stage_input)
         self._mcp: dict[str, _Mcp] = {}
@@ -146,6 +180,19 @@ class PromptRun:
         return apply_to_body(body, effort, model.provider_model or model.litellm_model, "chat")
 
     async def complete(self, body: dict[str, Any]) -> dict[str, Any]:
+        """One model call. A call with images that the model answers 400 is made again without them: a
+        photo it does not take must not stop the step (S112-36)."""
+        if not self.images_refused:
+            try:
+                return await self._complete(body)
+            except ModelCallError as exc:
+                if exc.status != 400 or _without_images(body) == body:
+                    raise
+                self.images_refused = True
+                await self.record("prompt.images_refused", {"error": str(exc)[:300]})
+        return await self._complete(_without_images(body))
+
+    async def _complete(self, body: dict[str, Any]) -> dict[str, Any]:
         model = self.stage_input.model
         self.effort(body)
         headers = (
@@ -166,7 +213,9 @@ class PromptRun:
         ):
             if response.status_code != 200:
                 text = (await response.aread()).decode("utf-8", "replace")
-                raise ModelCallError(f"the model answered {response.status_code}: {text[:300]}")
+                raise ModelCallError(
+                    f"the model answered {response.status_code}: {text[:300]}", response.status_code
+                )
             return await accumulate(response.aiter_lines())
 
     # ─────────────────────────── the tools ───────────────────────────
@@ -376,6 +425,7 @@ async def run_prompt(  # noqa: PLR0913 - the step, its transports and its hints
     mcp_transport: httpx.AsyncBaseTransport | None = None,
     timeout_s: float,
     hints: Hints | None = None,
+    images: Sequence[Image] = (),
 ) -> PromptStep:
     """Runs the loop on `task` and says how it ended. `hints` names the parts of `task` the runner
     wrote (the playbook, the skills, the knowledge), which the context breakdown counts apart."""
@@ -383,13 +433,13 @@ async def run_prompt(  # noqa: PLR0913 - the step, its transports and its hints
         stage_input, workspace, record, guards, model_transport=model_transport, mcp_transport=mcp_transport
     )
     with use_policy(step_policy(stage_input), origin="prompt"):
-        return await _run(run, stage_input, task, record, timeout_s, hints)
+        return await _run(run, stage_input, _asked(task, images), record, timeout_s, hints)
 
 
 async def _run(
     run: PromptRun,
     stage_input: StageInput,
-    task: str,
+    task: str | list[dict[str, Any]],
     record: Record,
     timeout_s: float,
     hints: Hints | None = None,

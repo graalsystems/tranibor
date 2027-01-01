@@ -12,7 +12,8 @@ from typing import Any
 
 import pytest
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import select
+from sqlalchemy import and_, delete, func, insert, select, text, update
+from sqlalchemy.exc import DBAPIError
 
 from .conftest import login, without_postgres
 
@@ -318,15 +319,7 @@ async def test_a_session_of_a_cannot_write_an_event_on_the_run_of_b(attached: No
 #: The tables OUTSIDE RLS, and why. Every other table must be under forced RLS: a table
 #: added tomorrow without a policy turns `test_every_table_is_under_rls_or_exempted` red.
 EXEMPTED = {
-    # Instance catalogues, openly readable by decision (`test_bare_routers.py`):
-    # no organisation data.
-    "agent_backends": "instance catalogue",
-    "templates": "instance catalogue",
-    "model_profiles": "instance catalogue (only `scope=platform` rows are written)",
-    "webhook_deliveries": "deduplication digests, no content or organisation",
-    "retention_passes": "what the data retention last did: a kind, a time, a count (ADR 0358)",
     "alembic_version": "Alembic table",
-    "org_slug_aliases": "address -> organisation id, no content: resolved BEFORE any scope exists (ADR 0090)",
 }
 
 
@@ -1619,3 +1612,368 @@ async def test_usage_stays_in_its_organisation(pg_app: Any, two_organisations: d
         figures = mine.json()["months"][0]["figures"]
         assert (figures["active_people"], figures["active_by_door"]["console"]) == (1, 1)
         assert (await client.get("/api/v1/orgs/b/usage")).status_code in {403, 404}
+
+
+# ───────────────────────── the wall by project (S112-11, ADR 0393) ─────────────────────────
+
+NEW_TABLES = (
+    "app_installations",
+    "app_grants",
+    "app_invitations",
+    "app_sign_in_codes",
+    "app_uploads",
+    "app_requests",
+    "app_devices",
+    "app_phone_messages",
+    "app_rollouts",
+    "app_rollout_steps",
+    "app_exports",
+    "work_item_messages",
+    "mail_cursors",
+)
+
+
+@pytest.fixture
+async def two_customers(pg_app: Any) -> Any:
+    """One organisation, two customers' projects, a row of each in every table the wall judges."""
+    from tranibor_api.db.project_wall import WALLS
+    from tranibor_api.db.session import session_scope
+
+    from .kits.every_table import seed
+
+    async with session_scope(orgs="*") as session:
+        return await seed(session, set(WALLS))
+
+
+async def _outcome(session: Any, statement: Any) -> str:
+    """`refused` by row-level security, `none` when no row was reached, else `reached`: written, or
+    stopped by a later check (a unique key, a trigger). The statement is undone either way."""
+    savepoint = await session.begin_nested()
+    try:
+        result = await session.execute(statement)
+        found = result.first() is not None if statement.is_select else result.rowcount
+        return "reached" if found else "none"
+    except DBAPIError as error:
+        state = str(getattr(error.orig, "sqlstate", ""))
+        if state == "42501":
+            return "refused"
+        if state.startswith("23") or state == "P0001":
+            return "reached"
+        raise
+    finally:
+        await savepoint.rollback()
+
+
+async def _wall(session: Any, project_id: str) -> None:
+    await session.execute(
+        text("SELECT set_config('app.current_project', :project, true)"), {"project": project_id}
+    )
+
+
+async def test_a_session_limited_to_a_project_reads_no_other(two_customers: Any) -> None:
+    """Table by table: read, insert, update, move and delete, against the same session with no project
+    stated, so that what the wall changes is what is measured."""
+    from tranibor_api.db.base import Base
+    from tranibor_api.db.project_wall import WALLS
+    from tranibor_api.db.session import name_the_outpost, name_the_user, session_scope
+
+    from .kits.every_table import fresh
+
+    world = two_customers
+    failures: list[str] = []
+    async with session_scope(orgs=["a"]) as session:
+        await name_the_user(session, world.user["mine"])
+        for (name, side), rows in sorted(world.rows.items()):
+            wall, table = WALLS[name], Base.metadata.tables[name]
+            may_read = side in wall.reads_of
+            may_write = side in wall.writes_of
+            for index, row in enumerate(rows):
+                await name_the_outpost(session, row.get("outpost_id"))
+                key = and_(*(table.c[column] == value for column, value in world.key(name, row).items()))
+                column = next(iter(table.primary_key)).name
+                statements = {
+                    "read": select(table).where(key),
+                    "update": update(table).where(key).values({column: table.c[column]}),
+                    "delete": delete(table).where(key),
+                    "insert": insert(table).values(**fresh(world, name, row)),
+                }
+                for act, statement in statements.items():
+                    await _wall(session, "")
+                    before = await _outcome(session, statement)
+                    await _wall(session, world.project["mine"])
+                    after = await _outcome(session, statement)
+                    allowed = may_read if act == "read" else may_write
+                    if act == "insert" and (wall.links == ("id",) or not wall.inserts):
+                        allowed = False  # a new row has an id of its own: another project, another person
+                    elif act == "insert" and wall.inserts_anything:
+                        allowed = True
+                    elif act == "delete" and wall.delete == "false":
+                        allowed = False
+                    where = f"{name}[{index}] {act} {side}"
+                    if before != "reached":
+                        # Another policy already refuses it: the wall must not open what was closed.
+                        if after == "reached":
+                            failures.append(f"{where}: the wall opened it")
+                        # A `read` table may be the platform's alone: its writes are tried on the
+                        # platform's scope (`test_the_organisation_s_tables_are_read_and_never_written`).
+                        elif (
+                            side == "mine"
+                            and wall.verdict != "read"
+                            and f"{name} {act}" not in ALREADY_CLOSED
+                        ):
+                            failures.append(f"{where}: {before} with no wall, nothing is proven")
+                    elif (after == "reached") is not allowed:
+                        failures.append(f"{where}: {after}")
+                if side == "mine" and wall.links and may_write:
+                    theirs = world.rows[name, "theirs"][index]
+                    moved = {link: theirs[link] for link in wall.links if theirs.get(link) != row.get(link)}
+                    await _wall(session, world.project["mine"])
+                    if moved and await _outcome(session, update(table).where(key).values(moved)) == "reached":
+                        failures.append(f"{name}[{index}]: a row moved to the other project ({moved})")
+                    if not moved:
+                        failures.append(f"{name}[{index}]: nothing to move it with")
+    assert failures == [], "\n".join(failures)
+
+
+#: What a policy that was there before the wall already refuses a session of an organisation, on its own
+#: project's row: the wall then has nothing to add, and nothing to prove (it must still not open it).
+ALREADY_CLOSED = frozenset(
+    f"{table} {act}"
+    for table, acts in {
+        # written once, and only a platform process changes or removes them
+        "artifact_page_openings": ("update", "delete"),
+        "audit_log": ("update", "delete"),
+        "work_item_responsibility": ("update", "delete"),
+        # read and changed by the platform's own processes
+        "object_deletions": ("read", "update", "delete", "insert"),
+        "device_authorizations": ("read", "update", "delete", "insert"),
+        "passkey_challenges": ("read", "update", "delete", "insert"),
+        # written by the outposts' door, never by a person
+        "outpost_runs": ("update", "insert"),
+    }.items()
+    for act in acts
+)
+
+
+async def test_a_row_is_not_attached_to_the_other_projects_parent(two_customers: Any) -> None:
+    """A child of this project cannot be attached to a parent of the other one."""
+    from tranibor_api.db.base import Base
+    from tranibor_api.db.project_wall import WALLS
+    from tranibor_api.db.session import name_the_user, session_scope
+
+    world = two_customers
+    failures: list[str] = []
+    async with session_scope(orgs=["a"]) as session:
+        await name_the_user(session, world.user["mine"])
+        await _wall(session, world.project["mine"])
+        for name, wall in sorted(WALLS.items()):
+            table = Base.metadata.tables[name]
+            for column, parent in wall.references:
+                if "mine" not in wall.writes_of or (name, "mine") not in world.rows:
+                    continue
+                row = world.rows[name, "mine"][0]
+                key = and_(*(table.c[c] == v for c, v in world.key(name, row).items()))
+                value = world.first(parent, "theirs")["id"]
+                if await _outcome(session, update(table).where(key).values({column: value})) == "reached":
+                    failures.append(f"{name}.{column} -> {parent}")
+    assert failures == []
+
+
+async def test_what_was_accepted_in_advance_is_written_under_the_wall_and_nothing_is_accepted_there(
+    two_customers: Any,
+) -> None:
+    """ADR 0404: an app still writes a work item a person accepted through an agreement, the project's or the
+    one for all of theirs. It never locks an agreement, which is how one accepts: the ceiling counts work
+    items this session does not see."""
+    from tranibor_api.db.base import Base
+    from tranibor_api.db.session import name_the_user, session_scope
+
+    world = two_customers
+    items, agreements = Base.metadata.tables["work_items"], Base.metadata.tables["standing_acceptances"]
+    item = items.c.id == world.first("work_items", "mine")["id"]
+    touched = update(items).where(item).values(title="Changed from the app")
+    for side in ("mine", "org"):
+        agreement = world.rows["standing_acceptances", side][0]["id"]
+        locked = select(agreements).where(agreements.c.id == agreement).with_for_update()
+        async with session_scope(orgs=["a"]) as session:
+            await name_the_user(session, world.user["mine"])
+            accepted = {
+                "responsible_user_id": world.user["mine"],
+                "responsible_state": "accepted",
+                "responsible_since": func.now(),
+                "responsible_source": "door",
+                "responsible_agreement_id": agreement,
+            }
+            await session.execute(update(items).where(item).values(**accepted))
+            assert await _outcome(session, locked) == "reached", side
+            await _wall(session, world.project["mine"])
+            assert await _outcome(session, touched) == "reached", side
+            assert await _outcome(session, locked) == "none", side
+
+
+async def test_another_organisation_reads_and_writes_nothing_of_the_new_tables(two_customers: Any) -> None:
+    from tranibor_api.db.base import Base
+    from tranibor_api.db.session import session_scope
+
+    from .kits.every_table import fresh
+
+    world = two_customers
+    failures: list[str] = []
+    async with session_scope(orgs=["b"]) as session:
+        for name in NEW_TABLES:
+            table = Base.metadata.tables[name]
+            if (await session.execute(select(table))).first() is not None:
+                failures.append(f"{name}: read")
+            row = world.rows[name, "mine"][0]
+            for act, statement in {
+                "insert": insert(table).values(**fresh(world, name, row)),
+                "update": update(table).values(org_id=table.c.org_id),
+                "delete": delete(table),
+            }.items():
+                if await _outcome(session, statement) == "reached":
+                    failures.append(f"{name}: {act}")
+    assert failures == []
+
+
+async def test_a_person_reads_their_own_grant_and_device_with_no_organisation(two_customers: Any) -> None:
+    from tranibor_api.db.models import AppDevice, AppGrant
+    from tranibor_api.db.session import name_the_user, session_scope
+
+    world = two_customers
+    async with session_scope() as session:
+        await name_the_user(session, world.user["mine"])
+        for model in (AppGrant, AppDevice):
+            assert [row.user_id for row in (await session.execute(select(model))).scalars()] == [
+                world.user["mine"]
+            ]
+            assert await _outcome(session, delete(model)) == "none"  # read, never written, without the scope
+
+
+async def _projects_seen(session: Any) -> list[str]:
+    from tranibor_api.db.models import Project
+
+    return sorted((await session.execute(select(Project.slug))).scalars().all())
+
+
+async def test_the_wall_survives_a_released_connection(two_customers: Any) -> None:
+    from tranibor_api.db.session import (
+        limit_to_project,
+        release_connection,
+        session_scope,
+        without_the_project_wall,
+    )
+
+    async with session_scope(orgs=["a"]) as session:
+        await limit_to_project(session, two_customers.project["mine"])
+        await release_connection(session)
+        assert await _projects_seen(session) == ["customer-mine"]
+        async with without_the_project_wall(session, "the_organisations_models"):
+            assert await _projects_seen(session) == ["customer-mine", "customer-theirs"]
+            await release_connection(session)
+        assert await _projects_seen(session) == ["customer-mine"]
+        with pytest.raises(RuntimeError):
+            async with without_the_project_wall(session, "who_administers_the_organisation"):
+                raise RuntimeError
+        assert await _projects_seen(session) == ["customer-mine"]
+
+
+async def test_the_wall_is_absent_when_no_project_is_stated(two_customers: Any) -> None:
+    from tranibor_api.db.session import limit_to_project, session_scope, without_the_project_wall
+
+    for scope in (["a"], "*"):
+        async with session_scope(orgs=scope) as session:
+            assert await _projects_seen(session) == ["customer-mine", "customer-theirs"]
+            async with without_the_project_wall(session, "the_organisations_models"):
+                pass
+            assert await _projects_seen(session) == ["customer-mine", "customer-theirs"]
+            with pytest.raises(ValueError, match="project"):
+                await limit_to_project(session, "")
+
+
+async def test_the_wall_holds_for_the_session_not_for_the_connection(two_customers: Any) -> None:
+    """The setting is the transaction's: a commit states it again in the same session, and the next session
+    on that connection has none."""
+    from tranibor_api.db.session import limit_to_project, session_scope
+
+    async with session_scope(orgs=["a"]) as session:
+        await limit_to_project(session, two_customers.project["mine"])
+        await session.commit()
+        assert await _projects_seen(session) == ["customer-mine"]
+    async with session_scope(orgs=["a"]) as session:
+        assert await _projects_seen(session) == ["customer-mine", "customer-theirs"]
+
+
+async def test_a_walled_session_still_journals_and_queues(two_customers: Any) -> None:
+    """What an act writes beside its own rows, through the functions that write it: the journal (never read
+    back), and a notice for somebody else."""
+    from tranibor_api.audit import record
+    from tranibor_api.db.models import AuditLog
+    from tranibor_api.db.session import limit_to_project, name_the_user, session_scope
+    from tranibor_api.services.personal_notices import KINDS, queue
+
+    world = two_customers
+    async with session_scope(orgs=["a"]) as session:
+        await name_the_user(session, world.user["mine"])
+        await limit_to_project(session, world.project["mine"])
+        await record(session, None, "app.proof", org_id=world.org)
+        await session.flush()
+        assert await queue(
+            session,
+            org_id=world.org,
+            user_id=world.user["theirs"],
+            kind=sorted(KINDS)[0],
+            reference="proof",
+            payload={},
+        )
+        assert (await session.execute(select(AuditLog))).scalars().all() == []
+    async with session_scope(orgs="*") as session:
+        found = await session.execute(select(AuditLog.action).where(AuditLog.action == "app.proof"))
+        assert found.scalars().all() == ["app.proof"]
+
+
+async def test_the_database_freezes_the_names_the_verdicts_say(two_customers: Any) -> None:
+    from tranibor_api.db.project_wall import FROZEN
+    from tranibor_api.db.session import session_scope
+
+    read = text(
+        "SELECT c.relname, a.attname FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid "
+        "JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum = ANY(t.tgattr) "
+        "WHERE t.tgname = c.relname || '_project_wall_frozen'"
+    )
+    async with session_scope(orgs="*") as session:
+        found = sorted(tuple(row) for row in await session.execute(read))
+    assert found == sorted((table, column) for table, columns in FROZEN.items() for column in columns)
+
+
+async def test_the_database_holds_the_policies_the_verdicts_say(two_customers: Any) -> None:
+    """`db/project_wall.py` against `pg_policies`: the migration keeps its own copy of the verdicts, so a
+    difference between the two is a wall nobody reviewed."""
+    from tranibor_api.db.base import Base
+    from tranibor_api.db.project_wall import WALLS, statements
+    from tranibor_api.db.session import session_scope
+
+    read = text(
+        "SELECT tablename, policyname, permissive, cmd, qual, with_check FROM pg_policies "
+        "WHERE schemaname = 'public' AND policyname LIKE '%\\_project\\_wall%' ORDER BY 1, 2"
+    )
+    async with session_scope(orgs="*") as session:
+        migrated = [tuple(row) for row in await session.execute(read)]
+        assert {row[2] for row in migrated} == {"RESTRICTIVE"}
+        savepoint = await session.begin_nested()
+        for row in migrated:
+            await session.execute(text(f"DROP POLICY {row[1]} ON {row[0]}"))
+        for name in Base.metadata.tables:
+            for statement in statements(name):
+                await session.execute(text(statement))
+        declared = [tuple(row) for row in await session.execute(read)]
+        await savepoint.rollback()
+        assert migrated == declared
+        unforced = await session.execute(
+            text(
+                "SELECT relname FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relkind = 'r' "
+                "AND NOT (relrowsecurity AND relforcerowsecurity)"
+            )
+        )
+        open_tables = set(unforced.scalars())
+        assert sorted(open_tables & set(WALLS)) == []
+        assert sorted(open_tables & set(NEW_TABLES)) == []

@@ -74,6 +74,43 @@ async def test_another_persons_request_is_refused_as_the_route_refuses_it(
     assert OTHER  # the request stays the other person's
 
 
+async def test_a_reader_s_token_still_decides_nothing_by_mcp(
+    client: AsyncClient, project: dict[str, Any], app: Any, opened: None
+) -> None:
+    """A reader of this project who can decide in another one is offered the tool: only the route's own
+    check of the right on this project refuses them, so the door must go through the route."""
+    made = await _setup(client, project)
+    item_id, key, request_id = made["mine"]
+    reader = "reader@northwind.dev"
+    await _member(client, reader, "viewer", [])
+    elsewhere = await client.post(
+        "/api/v1/orgs/northwind/projects",
+        json={"slug": "elsewhere", "name": "Elsewhere", "config": project["config"]},
+    )
+    assert elsewhere.status_code == 201, elsewhere.text
+    added = await client.post(
+        "/api/v1/orgs/northwind/members",
+        json={"email": reader, "role": "contributor", "project_slug": "elsewhere"},
+    )
+    assert added.status_code in {200, 201}, added.text
+    # The request is addressed to them: nothing but their right on this project stands in the way.
+    from tranibor_api.db.models import HumanRequest
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope() as session:
+        row = await session.get(HumanRequest, request_id)
+        assert row is not None
+        row.assignee = {"user": reader, "group": None}
+    token = await _token(app, reader, "mcp:write")
+    assert "take_decision" in await _names(app, token), "offered: they decide in another project"
+
+    refused = await _tool(app, token, "take_decision", work_item=key, kind="approve")
+
+    assert refused["isError"] and "developer role" in refused["content"][0]["text"], refused
+    assert (await _row(request_id)).decided_at is None
+    assert item_id
+
+
 def test_the_instructions_forbid_deciding_unless_the_deployment_lets_a_token_decide(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

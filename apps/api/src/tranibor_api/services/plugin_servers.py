@@ -70,20 +70,22 @@ from tranibor_adapters.plugin_servers import (
 from tranibor_adapters.registry import FAKE_SCENE_FIELD, fakes_enabled
 from tranibor_contracts import wire
 from tranibor_contracts.wire import header
-from tranibor_core.egress import host_port_of
+from tranibor_core.egress import MAIL_PORTS, host_port_of, mail_host_port_of
 from tranibor_core.plugins import Plugin, configuration_variables
 from tranibor_core.redaction import remember_secret
 
 from ..audit import record
 from ..config import Settings, get_settings
-from ..db.models import ConnectorOperation, OrgConnector
+from ..db.models import ConnectorOperation, OrgConnector, Project
 from ..errors import conflict, unprocessable, upstream
 from ..logging import get_logger
 from ..rbac import Principal
 from ..schemas.projects import MemberSecretFieldSpec, OrgConnectorServer
 from ..secret_store import resolved_configuration, store_names, store_ref
 from . import member_secrets
+from .catalogue_rights import SELECTED_PROJECTS
 from .connector_secrets import drop_replaced_store_values, put_values, require_store
+from .spaces import is_space
 
 log = get_logger(__name__)
 
@@ -246,6 +248,8 @@ def declare(
         "operations": _operations(doc),
         # The class the descriptor declares for the whole server: it wins over a `_meta` hint at discovery.
         "data_class": doc.get("data_class"),
+        # The operations the platform reads a mailbox through (ADR 0395), for a server that declares them.
+        **({"messages": dict(doc["messages"])} if doc.get("messages") else {}),
         # What the server is besides its operations (S43-07): a tracker, and its webhook.
         "implements": list(doc.get("implements") or []),
         "webhook": doc.get("webhook"),
@@ -509,7 +513,7 @@ async def provision(
     existing = await connectors_of(session, org_id, plugin.name)
     for gone in existing:
         if instance_of(gone) not in plugin.servers:
-            await _remove(session, gone, principal, settings)
+            await remove_connector(session, gone, principal, settings)
     for name, doc in sorted(plugin.servers.items()):
         await provision_instance(session, org_id, plugin.name, plugin.version, doc, name, principal, settings)
         for named in sorted(c.name for c in existing if instance_of(c) == name and c.name != name):
@@ -519,7 +523,7 @@ async def provision(
     return sorted(plugin.servers)
 
 
-async def provision_instance(
+async def provision_instance(  # noqa: PLR0913 - the instance, and who it is created for
     session: AsyncSession,
     org_id: str,
     plugin: str,
@@ -528,9 +532,15 @@ async def provision_instance(
     name: str,
     principal: Principal,
     settings: Settings,
+    *,
+    availability: str | None = None,
+    exclusive_project: str | None = None,
+    serves_as: str | None = None,
 ) -> OrgConnector:
     """One instance of a server (its connector `name`): created if the organisation has none of that name
-    (it starts `unconfigured`), else brought to the declaration. Idempotent."""
+    (it starts `unconfigured`), else brought to the declaration. Idempotent. The last three say who it is
+    created for and are read at its creation only (ADR 0393): an upgrade never touches them. The default
+    instance is open to every project, as before; a named one is born closed (`selected_projects`)."""
     decl = declare(plugin, version, doc, org_id, settings, name)
     instance = await _connector(session, org_id, name)
     if instance is None:
@@ -547,6 +557,9 @@ async def provision_instance(
             catalogue_entry=f"plugin:{plugin}/{doc['name']}@{version}"[:128],
             status=UNCONFIGURED,
             plugin_server=decl,
+            availability=availability or ("all_projects" if name == doc["name"] else SELECTED_PROJECTS),
+            exclusive_project_id=exclusive_project,
+            serves_as=serves_as,
         )
         session.add(instance)
         await session.flush()
@@ -555,7 +568,8 @@ async def provision_instance(
         )
         await record(
             session, principal, "org.connector.create", org_id=org_id, target_type="org_connector",
-            target_id=instance.id, name=name, type=TYPE, plugin=plugin,
+            target_id=instance.id, name=name, type=TYPE, plugin=plugin, availability=instance.availability,
+            exclusive_project=exclusive_project, serves_as=serves_as,
         )  # fmt: skip
     else:
         await _drop_fake(instance, decl, settings)
@@ -590,7 +604,7 @@ async def instances_of(session: AsyncSession, org_id: str, plugin: str, server: 
     return sorted(found, key=lambda c: (c.name != server, c.name))
 
 
-async def add_instance(
+async def add_instance(  # noqa: PLR0913 - the instance, and who it is created for
     session: AsyncSession,
     org_id: str,
     plugin: str,
@@ -599,6 +613,10 @@ async def add_instance(
     name: str,
     principal: Principal,
     settings: Settings,
+    *,
+    availability: str | None = None,
+    exclusive_project: str | None = None,
+    serves_as: str | None = None,
 ) -> OrgConnector:
     """A named instance of an installed plugin's server (ADR 0224 §3): its own connector, `unconfigured`,
     with its own token, operations and objects. A name the organisation's connectors hold is a 409."""
@@ -607,7 +625,52 @@ async def add_instance(
         raise conflict(f"the organisation already has a connector `{name}`")
     if (await _connector(session, org_id, server)) is None:
         raise conflict(f"the server `{server}` of `{plugin}` has no default instance: it cannot be added to")
-    return await provision_instance(session, org_id, plugin, version, doc, name, principal, settings)
+    await _check_reservation(session, org_id, name, availability, exclusive_project, serves_as)
+    return await provision_instance(
+        session,
+        org_id,
+        plugin,
+        version,
+        doc,
+        name,
+        principal,
+        settings,
+        availability=availability,
+        exclusive_project=exclusive_project,
+        serves_as=serves_as,
+    )
+
+
+async def _check_reservation(
+    session: AsyncSession,
+    org_id: str,
+    name: str,
+    availability: str | None,
+    exclusive_project: str | None,
+    serves_as: str | None,
+) -> None:
+    """What a new instance may ask (ADR 0393): a reservation to a team's project of the organisation, closed
+    to every other, under a name that no other instance of that project answers to."""
+    if exclusive_project is None:
+        if serves_as is not None:
+            raise unprocessable("`serves_as` is the name a reserved instance answers to: it needs "
+                                "`exclusive_project`")  # fmt: skip
+        return
+    if availability == "all_projects":
+        raise unprocessable("a reserved instance is never available to every project")
+    project = await session.get(Project, exclusive_project)
+    if project is None or project.org_id != org_id:
+        raise unprocessable(f"`exclusive_project`: no such project `{exclusive_project}`")
+    if is_space(project):
+        raise unprocessable("`exclusive_project`: a connector is not reserved to a member's space")
+    taken = {name, serves_as} - {None}
+    rows = await session.execute(select(OrgConnector).where(OrgConnector.exclusive_project_id == project.id))
+    for other in rows.scalars():
+        if taken & {other.name, other.serves_as}:
+            raise conflict(
+                f"`{other.name}` is already reserved to this project and answers to that name",
+                extra={"code": "connector_exclusive"},
+            )
 
 
 async def remove_instance(
@@ -620,7 +683,7 @@ async def remove_instance(
             f"`{instance.name}` is the default instance of the server `{instance_of(instance)}` of "
             f"`{(instance.plugin_server or {}).get('plugin')}`: uninstall the plugin to remove it"
         )
-    await _remove(session, instance, principal, settings)
+    await remove_connector(session, instance, principal, settings)
 
 
 async def _drop_fake(instance: OrgConnector, decl: dict[str, Any], settings: Settings) -> None:
@@ -632,9 +695,11 @@ async def _drop_fake(instance: OrgConnector, decl: dict[str, Any], settings: Set
         await _apply(found.delete(str(before)), instance)
 
 
-async def _remove(
+async def remove_connector(
     session: AsyncSession, instance: OrgConnector, principal: Principal, settings: Settings
 ) -> None:
+    """Any connector for good: a plugin server's workload first, then its sealed values, then the row with its
+    operations and policies. The caller checked the right."""
     found = runtime(settings)
     server = instance.plugin_server or {}
     if server.get("in_process"):
@@ -664,7 +729,7 @@ async def deprovision(
     removed = []
     for instance in await connectors_of(session, org_id, plugin):
         removed.append(instance.name)
-        await _remove(session, instance, principal, settings)
+        await remove_connector(session, instance, principal, settings)
     return sorted(removed)
 
 
@@ -681,15 +746,38 @@ def _env_value(value: Any) -> str:
     return str(value)
 
 
-def egress_of(server: dict[str, Any], config: dict[str, Any]) -> tuple[tuple[str, int], ...]:
-    """The (host, port) the server may reach: the hosts of its `from_fields`, or its fixed `hosts`."""
+def _egress_read(
+    server: dict[str, Any], config: dict[str, Any]
+) -> tuple[tuple[tuple[str, int], ...], list[tuple[str, str]]]:
+    """What the configuration opens, and what it asks that stays closed: `(field, why)`, never the value,
+    which may hold a password."""
     egress = server.get("egress") or {}
     found: set[tuple[str, int]] = {(str(h).lower(), 443) for h in egress.get("hosts") or []}
+    refused: list[tuple[str, str]] = []
     for field in egress.get("from_fields") or []:
         hp = host_port_of(config.get(field))
-        if hp is not None:
+        if hp is None:
+            continue
+        if hp[1] in MAIL_PORTS:
+            refused.append(
+                (str(field), f"port {hp[1]} is a mail port, which this field does not open (ADR 0395)")
+            )
+        else:
             found.add(hp)
-    return tuple(sorted(found))
+    for field in egress.get("mail_fields") or []:
+        if config.get(field) in (None, ""):
+            continue
+        try:
+            found.add(mail_host_port_of(config[field]))
+        except ValueError as bad:
+            refused.append((str(field), str(bad)))
+    return tuple(sorted(found)), refused
+
+
+def egress_of(server: dict[str, Any], config: dict[str, Any]) -> tuple[tuple[str, int], ...]:
+    """The (host, port) the server may reach: the hosts of its `from_fields` (never on a mail port) and of
+    its `mail_fields` (on a mail port only), or its fixed `hosts`."""
+    return _egress_read(server, config)[0]
 
 
 def _where(path: Any) -> str:
@@ -771,17 +859,25 @@ def configuration_problems(server: dict[str, Any], config: dict[str, Any], *, pa
 
 
 async def check_egress(session: AsyncSession, instance: OrgConnector, config: dict[str, Any]) -> None:
-    """At configuration: every host the server would reach passes the organisation's network bounds
-    (ADR 0070): a deny wins, an allowed set bounds it; and none resolves to an address that is closed
-    (ADR 0096 §8) unless the deployment lists its range for the organisation (ADR 0224 §6a)."""
+    """At configuration: every address is one the server's rule can open (422 otherwise); every host passes
+    the organisation's network bounds (ADR 0070): a deny wins, an allowed set bounds it; and none resolves
+    to an address that is closed (ADR 0096 §8) unless the deployment lists its range for the organisation
+    (ADR 0224 §6a)."""
     from .platform_network import check_platform_host
     from .private_egress import check_hosts
 
     server = instance.plugin_server or {}
-    hosts = egress_of(server, config)
+    hosts, refused = _egress_read(server, config)
+    if refused:
+        raise unprocessable(
+            f"server `{instance.name}`: " + "; ".join(f"{field}: {why}" for field, why in refused),
+            [{"loc": ["body", "config"], "msg": f"{field}: {why}"} for field, why in refused],
+        )
     for host, port in hosts:
+        # A mail host is judged like an HTTPS one; an IPv6 literal needs its brackets to be read as one.
+        address = f"[{host}]" if ":" in host else host
         await check_platform_host(
-            session, instance.org_id, f"https://{host}:{port}", f"server `{instance.name}`"
+            session, instance.org_id, f"https://{address}:{port}", f"server `{instance.name}`"
         )
     # What a host resolves to: a private range the deployment lists for the organisation is admitted
     # (ADR 0224 §6a); any other private, link-local or metadata address is refused.
@@ -891,7 +987,9 @@ async def reconcile(session: AsyncSession, instance: OrgConnector, settings: Set
     problems = _problems(server, resolved)
     from .private_egress import admitted_targets
 
-    hosts = egress_of(server, resolved)
+    hosts, refused = _egress_read(server, resolved)
+    # A value stored before its field was held to this form (an upgrade): the server waits for a new one.
+    problems += [f"{field}: {why}" for field, why in refused]
     d = ServerDeployment(
         name=str(server["object"]),
         namespace=settings.plugin_servers_namespace,

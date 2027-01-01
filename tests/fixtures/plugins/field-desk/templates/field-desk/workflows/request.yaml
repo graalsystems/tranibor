@@ -1,0 +1,20 @@
+apiVersion: tranibor/v1
+kind: Workflow
+metadata:
+  name: request
+  version: 1
+  inputs:
+    type: object
+    required: [number]
+    properties:
+      name: { type: string, title: Name }
+      town: { type: string, title: Town }
+      number: { type: string, title: Telephone }
+      text: { type: string, title: Message }
+actors:
+  owner: { type: human, group: owner }
+states:
+  open: { display: Open, kind: wait }
+  handled: { display: Handled, terminal: true }
+transitions:
+  - { id: t-handle, from: open, to: handled, by: owner }

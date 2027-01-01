@@ -45,6 +45,7 @@ def _lexical_memory(cfg: dict[str, Any]) -> LexicalMemory:
         MemoryModels(
             Project=Project, MemoryFact=MemoryFact, Organization=Organization, MemoryStore=MemoryStore
         ),
+        project_id=str(cfg.get("project_id") or "") or None,
     )
 
 
@@ -79,6 +80,16 @@ def attach_outposts() -> None:
     over the runs lane. The declarations (each type's schema and checks) stay the adapters'."""
     register("mcp", "mcp-outpost")(_outpost_tools)
     register("runtime", "outpost")(_outpost_runs)
+
+
+def attach_platform() -> None:
+    """Everything above, and the effect `phone.message` (S112-52, ADR 0394), which the API proposes and the
+    workers play: what a process of the platform plugs in at its start."""
+    from .services.apps import phone_effect
+
+    attach_lexical_memory()
+    attach_outposts()
+    phone_effect.declare()
 
 
 def attach_lexical_memory() -> None:

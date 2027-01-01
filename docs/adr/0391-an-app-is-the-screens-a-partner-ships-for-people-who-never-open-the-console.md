@@ -1,6 +1,6 @@
 # 0391 — An app is the screens a partner ships for people who never open the console
 
-- **Status**: proposed, 2026-12-28 (stream S112)
+- **Status**: accepted, 2026-12-30 (stream S112)
 - **Concerns**: `packages/contracts/schemas/app.schema.json`, the plugin content kind `apps`, `/a/{org}/{app}` in the
   console, the routes under `/me/apps`; amends [ADR 0032](0032-admin-sections-by-manifest.md) (screens as data,
   now for a partner's customers), [ADR 0193](0193-the-phone-is-a-surface-of-the-platform.md) (no install flow: an app has

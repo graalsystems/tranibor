@@ -106,6 +106,8 @@ EXCLUDED = (
     "packages/core/src/tranibor_core/skill_catalogue/bundled/",
     # The scripts a page may load, the unmodified files of their npm packages (ADR 0301 point 7).
     "apps/api/src/tranibor_api/content/libs/",
+    # The built renderer of `tranibor app preview` (S112-42): it holds the French of the apps' catalogues.
+    "packages/cli/src/tranibor_cli/app_preview/",
     # The 1.x joiners-leavers template, French on purpose: what S39-11c's script migrates (S39-11).
     "apps/api/tests/fixtures/joiners-leavers-v1/",
 )

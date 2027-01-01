@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import re
 from typing import Annotated, Any, Literal, Self
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import AnyUrl, Field, field_validator, model_validator
 
@@ -128,7 +129,8 @@ class ScheduleConfig(Strict):
 
     The key of the work item is made of the schedule's name and the start of its window
     (`RESEARCH-weekly-20261019T0600Z`): two firings of the same window find the same key and open
-    one work item, whatever retried them. The cron is UTC, five fields, minute resolution.
+    one work item, whatever retried them. The cron is five fields, minute resolution, read in `time_zone`,
+    or in UTC without one.
 
         schedules:
           - name: weekly
@@ -142,6 +144,8 @@ class ScheduleConfig(Strict):
 
     name: Slug
     cron: str
+    #: The IANA time zone the cron is read in (S112-28); `None`: UTC. Not written when `None`.
+    time_zone: str | None = Field(default=None, exclude_if=lambda value: value is None)
     title: str = Field(min_length=1, max_length=500)
     #: What is asked, in Markdown; `{window}` becomes the window's date, as in a field.
     body: str = Field(default="", max_length=20_000)
@@ -161,6 +165,16 @@ class ScheduleConfig(Strict):
     def _five_fields(cls, value: str) -> str:
         if len(value.split()) != 5:
             raise ValueError("a cron has five fields: minute hour day-of-month month day-of-week")
+        return value
+
+    @field_validator("time_zone")
+    @classmethod
+    def _known_zone(cls, value: str | None) -> str | None:
+        if value is not None:
+            try:
+                ZoneInfo(value)
+            except (ZoneInfoNotFoundError, ValueError, OSError) as error:
+                raise ValueError(f"`{value}` is not an IANA time zone, such as `Europe/Paris`") from error
         return value
 
     @field_validator("labels")
@@ -263,16 +277,23 @@ class TriggerConfig(Strict):
     auth: Literal["token", "signature"] = "token"
     #: A member's e-mail: the work item is born offered to them (ADR 0247 §7), never accepted.
     responsible: str | None = Field(default=None, min_length=3, max_length=254, pattern=r"^[^@\s]+@[^@\s]+$")
-    #: The name of the organisation's `chat` connector whose verified events feed this trigger (ADR 0273 §15):
-    #: no URL and no token, and each work item is offered to the member the event's proven account names.
+    #: The connector whose events feed this trigger, instead of a URL and a token: a `chat` connector of the
+    #: organisation (ADR 0273 §15), each work item offered to the member the event's proven account names,
+    #: or a connector of a server that reads a mailbox (ADR 0395).
     connector: Slug | None = None
+    #: What a delivery does when its key has a work item still open (S112-64): `append` joins it to that work
+    #: item. The default is not written, so a configuration saved before reads as it did.
+    when_open: Literal["ignore", "append"] = Field(
+        default="ignore", exclude_if=lambda value: value == "ignore"
+    )
 
     @model_validator(mode="after")
     def _chat_bound(self) -> TriggerConfig:
         if self.connector is not None and (self.responsible is not None or self.auth != "token"):
             raise ValueError(
-                f"trigger `{self.name}`: a trigger bound to a chat connector is offered to the member the "
-                "event names and has no token or signature, so `responsible` and `auth` do not apply"
+                f"trigger `{self.name}`: a trigger bound to a connector has no URL, so no token or "
+                "signature, and a chat connector's events name the member it is offered to: "
+                "`responsible` and `auth` do not apply"
             )
         return self
 
@@ -352,6 +373,37 @@ class SandboxConfig(Strict):
         return self
 
 
+#: How long an offer waits before the work item goes to the project's tech lead (ADR 0403).
+ACCEPT_WITHIN_HOURS_DEFAULT = 24
+ACCEPT_WITHIN_HOURS_CEILING = 720
+
+
+class ResponsibilityConfig(Strict):
+    """Who answers for the project's open work items when nobody is named (ADR 0403).
+
+    An open work item of a shared project always has a responsible person. `rule` says who is offered one
+    that names nobody: the project's tech lead, or its maintainers (`project_owner` and `approver`) in turn.
+    What is refused, released, left by someone who leaves, or not accepted in time goes to the tech lead.
+
+        responsibility:
+          tech_lead: ada@example.org   # optional: the longest-standing project_owner otherwise
+          rule: maintainers_in_turn    # tech_lead by default
+          accept_within_hours: 48      # 24 by default
+          standing_acceptance: mine    # maintainers by default
+    """
+
+    #: The e-mail of a `project_owner` of the project, or of an `org_admin`. Absent, or naming someone who no
+    #: longer is one: the longest-standing `project_owner`, else the longest-standing `org_admin`.
+    tech_lead: str | None = Field(default=None, min_length=3, max_length=254, pattern=r"^[^@\s]+@[^@\s]+$")
+    rule: Literal["tech_lead", "maintainers_in_turn"] = "tech_lead"
+    accept_within_hours: int = Field(
+        default=ACCEPT_WITHIN_HOURS_DEFAULT, ge=1, le=ACCEPT_WITHIN_HOURS_CEILING
+    )
+    #: Whose work items a person may accept in advance here (ADR 0404), whatever they agreed to: `none`, their
+    #: own (`mine`), those a maintainer opened (`maintainers`) or those any member opened (`members`).
+    standing_acceptance: Literal["none", "mine", "maintainers", "members"] = "maintainers"
+
+
 class ProjectConfig(Strict):
     slug: Slug
     org: Slug
@@ -398,6 +450,8 @@ class ProjectConfig(Strict):
     a2a: A2aConfig = Field(default_factory=A2aConfig)
     #: The services the project's steps need beside them, a database for its integration tests (ADR 0312 §2).
     sandbox: SandboxConfig = Field(default_factory=SandboxConfig)
+    #: Who answers for an open work item when nobody is named (ADR 0403).
+    responsibility: ResponsibilityConfig = Field(default_factory=ResponsibilityConfig)
     labels: dict[str, str] = Field(default_factory=dict)
     #: The `software-delivery` plugin's section (ADR 0181 C2): the repositories and the GitOps. **Absent**
     #: for a project without software: a trade that processes case files, qualifies profiles or drafts

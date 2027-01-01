@@ -17,7 +17,7 @@ from __future__ import annotations
 import asyncio
 from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_adapters.memory import InvalidCursorError
 from tranibor_core.domain import Memory
@@ -29,11 +29,14 @@ from ..db.models import Connector, MemoryStore, Organization, OrgConnector, Proj
 from ..db.org_aliases import organisation_by_slug_or_alias
 from ..errors import unprocessable, upstream
 from ..keyset import position_page
+from ..logging import get_logger
 from ..rbac import Permission, Principal
 from ..schemas import PageMeta
 from ..schemas.agents import AgentSpec
 from ..secret_store import SecretStoreUnavailable, resolved_configuration
 from .confidential import hidden_slugs
+
+logger = get_logger("tranibor.memory")
 
 if TYPE_CHECKING:  # `deps` imports the services
     from ..deps import Page
@@ -69,16 +72,26 @@ def reaches_project(store: Any, project_slug: str) -> bool:
     return project_slug in (store.projects or [])
 
 
-def adapter_config(row: Any | None, *, tenant: str, org: str) -> tuple[str, dict[str, Any]]:
+def adapter_config(
+    row: Any | None, *, org: str, tenant: str | None = None, project: Any | None = None
+) -> tuple[str, dict[str, Any]]:
     """The adapter type and its config from a `memory` connector row; the deployment's memory by default
-    (`default_memory_type`: Ecphoria at `TRANIBOR_MEMORY_URL`, the lexical memory without one)."""
+    (`default_memory_type`: Ecphoria at `TRANIBOR_MEMORY_URL`, the lexical memory without one).
+
+    A `tenant` is read from the organisation's connector only. For a project, its own tenant and its id go
+    in keys of their own, which no connector sets."""
     from tranibor_adapters.registry import default_memory_type
 
     type_name = row.type if row is not None else default_memory_type()
     config = dict(row.config or {}) if row is not None else {}
-    return type_name, {**config, "tenant": tenant, "org": org}
+    if project is not None:
+        config.pop("tenant", None)
+    elif tenant and not config.get("tenant"):
+        config["tenant"] = tenant
+    return type_name, {**config, **project_keys(project), "org": org}
 
 
+<<<<<<< HEAD
 def _has_reference(row: Any | None) -> bool:
     return row is not None and bool(row.secret_refs or getattr(row, "secret_ref", None))
 
@@ -90,6 +103,18 @@ async def _build(
 
     An unreadable secret is a 502 naming the reference, never an adapter holding the deployment's
     credential or none. A connector with no reference reads nothing from the secret store."""
+=======
+def project_keys(project: Any | None) -> dict[str, str | None]:
+    """What a memory adapter is told of the project it serves; `None` for a memory of no project."""
+    return {
+        "project_tenant": project.own_memory_tenant if project is not None else None,
+        "project_id": str(project.id) if project is not None else None,
+    }
+
+
+async def project_adapter(session: AsyncSession, project: Any, org: str) -> Any:
+    """The memory adapter of a project: its `memory` connector, as the project configured it."""
+>>>>>>> main
     from tranibor_adapters import build
 
     if org_id is not None and row is not None:
@@ -114,14 +139,37 @@ async def project_adapter(session: AsyncSession, project_id: str, project_slug: 
     """The memory adapter of a project: its `memory` connector, as the project configured it."""
     row = (
         await session.execute(
-            select(Connector).where(Connector.project_id == project_id, Connector.kind == "memory")
+            select(Connector).where(Connector.project_id == project.id, Connector.kind == "memory")
         )
     ).scalar_one_or_none()
+<<<<<<< HEAD
     type_name, config = adapter_config(row, tenant=project_slug, org=org)
     org_id = None
     if _has_reference(row):  # the id comes from the project's own row, never from the request
         org_id = (await session.execute(select(Project.org_id).where(Project.id == project_id))).scalar_one()
     return await _build(session, org_id, row, type_name, config)
+=======
+    type_name, config = adapter_config(row, org=org, project=project)
+    return build("memory", type_name, config)
+>>>>>>> main
+
+
+async def warn_of_shared_tenants(session: AsyncSession) -> None:
+    """One `memory.tenant_shared` warning per tenant two projects have (S112-03): on an instance that had
+    two projects of one slug before, they read and write one memory. Nothing separates them: nobody can
+    tell whose memory is whose."""
+    shared = select(Project.memory_tenant).group_by(Project.memory_tenant).having(func.count(Project.id) > 1)
+    rows = await session.execute(
+        select(Project.memory_tenant, Project.id)
+        .where(Project.memory_tenant.in_(shared))
+        .order_by(Project.memory_tenant, Project.id)
+    )
+    tenants: dict[str, list[str]] = {}
+    for tenant, project_id in rows:
+        if tenant is not None:
+            tenants.setdefault(tenant, []).append(str(project_id))
+    for projects in tenants.values():
+        logger.warning("memory.tenant_shared", projects=projects)
 
 
 async def global_adapter(session: AsyncSession, organisation: Organization) -> Any:
@@ -297,6 +345,7 @@ async def search_run_memories(
         try:
             if memory["scope"] == "global":
                 if organisation is None:
+<<<<<<< HEAD
                     return None
                 return await global_adapter(session, organisation)
             return await project_adapter(session, project.id, project.slug, org_slug)
@@ -307,6 +356,12 @@ async def search_run_memories(
         if adapter is None:
             return []
         try:
+=======
+                    return []
+                adapter = await global_adapter(session, organisation)
+            else:
+                adapter = await project_adapter(session, project, org_slug)
+>>>>>>> main
             return list(await asyncio.wait_for(adapter.search(memory["namespace"], query, k), timeout_s))
         except Exception:  # a memory that fails or is slow contributes nothing (ADR 0007)
             return []

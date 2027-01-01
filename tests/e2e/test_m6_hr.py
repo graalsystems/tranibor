@@ -173,7 +173,7 @@ async def _start(platform: Platform, project: dict[str, Any], ticket: dict[str, 
         "WorkflowInterpreter",
         {"project_id": project["id"], "project_slug": "rh", "work_item_id": ticket["work_item"],
          "tracker_key": ticket["key"]},
-        id=interpreter_id("rh", ticket["key"]),
+        id=interpreter_id("northwind", "rh", ticket["key"]),
         task_queue="e2e",
     )  # fmt: skip
 

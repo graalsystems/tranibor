@@ -639,6 +639,114 @@ async def test_an_item_decided_before_it_is_sent_is_moot(
         assert (await session.execute(select(PushDelivery.status))).scalars().all() == ["moot"]
 
 
+async def test_a_proposal_from_an_event_is_pushed(
+    client: AsyncClient, project: dict[str, Any], app: Any, sender: FakeWebPushSender
+) -> None:
+    """A proposal an event rule filed waits in `/me/pending` like the rest (S89-67): it is pushed too."""
+    from sqlalchemy import select
+    from tranibor_api.db.models import EventProposal, Project, PushSubscription, User
+    from tranibor_api.db.session import session_scope
+
+    lea = await _person(app, client, LEA)
+    await _subscribe(lea)
+    async with session_scope(orgs="*") as session:
+        user_id = (await session.execute(select(User.id).where(User.email == LEA))).scalar_one()
+        registered = (await session.execute(select(PushSubscription.created_at))).scalar_one()
+        row = await session.get(Project, project["id"])
+        assert row is not None
+        proposal = EventProposal(
+            org_id=row.org_id,
+            user_id=user_id,
+            project_id=row.id,
+            rule_id="r",
+            connector="c",
+            event_id="e",
+            source="slack",
+            workflow="w",
+            title=CANARY,
+            # Explicit: SQLite rounds `now()` to the second, so the row would look older than the device.
+            created_at=registered + timedelta(seconds=1),
+            expires_at=utcnow() + timedelta(days=7),
+        )
+        session.add(proposal)
+        await session.flush()
+        proposal_id = proposal.id
+    assert await _pass() == 1
+    (payload,) = _payloads(sender)
+    assert payload["kind"] == "event_proposal" and payload["title"] == "An event proposes to start work"
+    assert payload["ref"] == {"kind": "event_proposal", "id": proposal_id} and payload["org"] == "northwind"
+    assert payload["line"] == "in billing-api"
+    assert payload["url"] == f"/space?proposal={proposal_id}"
+    assert CANARY not in sender.sent[0].payload.decode(), "the proposal's title never leaves the platform"
+    assert sender.sent[0].urgent is True
+    assert await _pass() == 0 and len(sender.sent) == 1
+    chosen = await _subscribe(lea, kinds=["event_proposal"])
+    assert chosen["kinds"] == ["event_proposal"], "a device may ask for these alone"
+
+
+@pytest.mark.parametrize("failure", ["exception", "database_error"])
+async def test_one_message_that_cannot_be_built_does_not_stop_the_others(
+    client: AsyncClient,
+    project: dict[str, Any],
+    app: Any,
+    sender: FakeWebPushSender,
+    monkeypatch: pytest.MonkeyPatch,
+    failure: str,
+) -> None:
+    """One broken row is recorded and left; a failed statement must not abort the pass on PostgreSQL."""
+    from sqlalchemy import select, text
+    from tranibor_api.db.models import PushDelivery
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services import web_push
+
+    lea = await _person(app, client, LEA)
+    max_ = await _person(app, client, MAX)
+    await _subscribe(lea)
+    await _subscribe(max_, name="Max's", endpoint="https://push.example/send/max")
+    _, _, broken = await _request(client, project["id"], "For Lea", user=LEA)
+    _, _, sound = await _request(client, project["id"], "For Max", user=MAX)
+    real = web_push.payload_for_item
+
+    async def failing(session: Any, item: Any) -> dict[str, Any]:
+        if item.id != broken:
+            return await real(session, item)
+        if failure == "database_error":
+            await session.execute(text("SELECT * FROM no_such_table"))
+        raise LookupError("no payload")
+
+    monkeypatch.setattr(web_push, "payload_for_item", failing)
+    assert await _pass() == 1
+    (payload,) = _payloads(sender)
+    assert payload["ref"]["id"] == sound
+    async with session_scope(orgs="*") as session:
+        rows = (await session.execute(select(PushDelivery.reference, PushDelivery.status))).all()
+    assert sorted(tuple(row) for row in rows) == sorted([(broken, "failed"), (sound, "sent")])
+    shown = (await lea.get(PATH)).json()["items"][0]["last_failure"]
+    # The driver names a failed statement its own way: SQLite and PostgreSQL differ.
+    expected = {"LookupError"} if failure == "exception" else {"OperationalError", "ProgrammingError"}
+    assert shown.removeprefix("payload ") in expected
+    assert await _pass() == 0, "a failed message is not taken again"
+
+
+def test_every_pending_kind_has_a_title() -> None:
+    """A kind `/me/pending` can list and the push cannot name stops the messages of everyone."""
+    from typing import get_args
+
+    from tranibor_api.schemas.pending import PendingKind
+    from tranibor_api.schemas.push import WANTED_KINDS, PushKind
+    from tranibor_api.services import web_push
+    from tranibor_api.services.notice_words import PUSH_TITLES_FR
+    from tranibor_contracts import load_schema
+
+    kinds = set(get_args(PendingKind))
+    schema = load_schema("web-push-payload.schema.json")
+    assert kinds <= set(web_push.TITLES), "no title"
+    assert kinds == set(web_push.LISTED_KINDS), "not treated as a listed kind"
+    assert kinds <= set(PUSH_TITLES_FR), "no French title"
+    assert kinds <= set(get_args(PushKind)) and kinds <= set(WANTED_KINDS), "a device cannot ask for it"
+    assert kinds <= set(schema["properties"]["kind"]["enum"]), "the contract refuses it"
+
+
 # ───────────────────────────── the push service's answers ─────────────────────────────
 
 

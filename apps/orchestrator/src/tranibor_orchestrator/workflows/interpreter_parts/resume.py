@@ -58,7 +58,10 @@ class ResumeMixin(InterpreterBase):
     def _note_the_resume_point(
         self, engine: WorkflowEngine, transition: Any, kind: str, decision: Any
     ) -> None:
-        """A step that parks the ticket (question, escalation) says where it will resume."""
+        """What a step's decision leaves behind, before the work item moves: a step that parks it (question,
+        escalation) says where it will resume; only a person's approval leaves `entered_by` (ADR 0391
+        point 7), and every other decision empties it, a retry in place included."""
+        self.entered_by = self.decided_request if kind == "human" and decision.accepted else None
         if (
             kind != "human"
             and decision.next_state != transition.from_

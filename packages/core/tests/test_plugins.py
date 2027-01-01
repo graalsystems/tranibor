@@ -625,3 +625,31 @@ def test_an_index_refuses_two_directories_with_one_name(plugin: Path) -> None:
     shutil.copytree(plugin, plugin.parent / "hello-again")
     with pytest.raises(PluginError, match="in two directories"):
         build_index(plugin.parent, oci_repository="ghcr.io/acme/plugins")
+
+
+def _mail_server(doc: dict[str, Any]) -> None:
+    doc["config_schema"]["properties"]["imap"] = {"type": "string"}
+    doc["egress"] = {"mail_fields": ["imap"]}
+    doc["messages"] = {"list": "say_hello", "read": "say_hello", "attachment": "say_hello"}
+
+
+def test_a_mail_field_is_a_configuration_field(plugin: Path) -> None:
+    _edit(plugin / "servers" / "hello.yaml", _mail_server)
+    load_directory(plugin)  # valid: it loads
+    _edit(plugin / "servers" / "hello.yaml", lambda d: d["egress"].update(mail_fields=["imap", "smtp"]))
+    assert "egress field `smtp` is not in config_schema: declare it in `config_schema.properties`" in (
+        _problems(plugin)
+    )
+
+
+@pytest.mark.parametrize("name", ["list", "read", "attachment"])
+@pytest.mark.parametrize("operation", ["fetch_mail", "set_greeting"])
+def test_the_operations_that_read_a_mailbox_are_declared_reads(
+    plugin: Path, name: str, operation: str
+) -> None:
+    _edit(plugin / "servers" / "hello.yaml", _mail_server)
+    _edit(plugin / "servers" / "hello.yaml", lambda d: d["messages"].update({name: operation}))
+    assert (
+        f"`messages.{name}` names `{operation}`: name an operation of this server declared with "
+        "`access: read`"
+    ) in _problems(plugin)

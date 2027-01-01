@@ -4,10 +4,11 @@
 from __future__ import annotations
 
 import os
+from collections.abc import Sequence
 from typing import Any
 
 import structlog
-from tranibor_api.services import persist_event
+from tranibor_api.services import persist_event, work_item_messages
 from tranibor_contracts import ContextPack, EventType
 from tranibor_core.injection_classifier import ClassifierUnavailable, InjectionClassifier
 
@@ -76,25 +77,31 @@ async def guard_against_injection(
     plan: StagePlan,
     context_pack: ContextPack,
     agent: Any = None,
-) -> None:
+) -> list[Any]:
     """Look at what the agent is about to read BEFORE handing it over, and do what the policy says.
 
     `warn`: a security event, visible on the work item. `block`: the step does not start; the
     activity fails without a retry, the work item is marked dead with the reason (P0-2), a human
     reads it. `ignore`: nothing. It is lexical (`tranibor_core.injection`), and says so: a net for
     the crude cases, not an understanding.
+
+    Returns the messages received since the request that it read (S112-64): the step is given these and no
+    other, so that one arriving meanwhile is not handed over unread.
     """
-    sources = run_sources(item, context_pack)
+    messages = await work_item_messages.latest(session, item)
+    sources = run_sources(item, context_pack, messages)
     if getattr(bundle.policy.sandbox, "prompt_injection", "block") != "ignore":
         await guard_sources(bundle, item, run_id, plan.role, sources)
     # The content floors (personal data, moderation, denied topics) read the same texts (ADR 0257 §7).
     from .content_guard import guard_input
 
     await guard_input(bundle, item, run_id, plan.role, agent, sources)
+    return messages
 
 
-def run_sources(item: Any, context_pack: ContextPack) -> dict[str, str]:
-    """The named texts an agent is about to read: the ticket, its documents, the memories."""
+def run_sources(item: Any, context_pack: ContextPack, messages: Sequence[Any] = ()) -> dict[str, str]:
+    """The named texts an agent is about to read: the ticket, its documents, the memories, and what was
+    received since the request (S112-64), as each was written."""
     documents = item.documents or {}
     sources: dict[str, str] = {
         "ticket.title": item.title or "",
@@ -105,6 +112,9 @@ def run_sources(item: Any, context_pack: ContextPack) -> dict[str, str]:
     sources.update({f"memory.{m.id or i}": m.content for i, m in enumerate(context_pack.memories)})
     # A rejection's reason, which the next stage reads (ADR 0251 §4): a person's words, from outside.
     sources.update({f"action.{a.action}.reason": a.reason for a in context_pack.proposed_actions if a.reason})
+    for n, message in enumerate(messages):
+        sources[f"message.{n}"] = message.text
+        sources[f"message.{n}.sender"] = message.sender
     return sources
 
 
