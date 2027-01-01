@@ -20457,147 +20457,143 @@
   "uniques": []
  },
  "users": {
+  "checks": [],
   "columns": [
    {
+    "default": null,
     "name": "oidc_sub",
-    "type": "String(length=255)",
     "nullable": true,
-    "default": null,
-    "server_default": null
+    "server_default": null,
+    "type": "String(length=255)"
    },
    {
+    "default": null,
     "name": "oidc_issuer",
-    "type": "String(length=512)",
     "nullable": true,
-    "default": null,
-    "server_default": null
+    "server_default": null,
+    "type": "String(length=512)"
    },
    {
+    "default": null,
     "name": "email",
-    "type": "String(length=320)",
     "nullable": false,
-    "default": null,
-    "server_default": null
+    "server_default": null,
+    "type": "String(length=320)"
    },
    {
-    "name": "display_name",
-    "type": "String(length=200)",
-    "nullable": false,
     "default": "''",
-    "server_default": null
+    "name": "display_name",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=200)"
    },
    {
+    "default": null,
     "name": "last_login_at",
-    "type": "DateTime(timezone=True)",
     "nullable": true,
-    "default": null,
-    "server_default": null
+    "server_default": null,
+    "type": "DateTime(timezone=True)"
    },
    {
-    "name": "is_service",
-    "type": "Boolean()",
-    "nullable": false,
     "default": "False",
-    "server_default": null
+    "name": "is_service",
+    "nullable": false,
+    "server_default": null,
+    "type": "Boolean()"
    },
    {
-    "name": "groups",
-    "type": "Json()",
-    "nullable": false,
     "default": "<function list>",
-    "server_default": null
+    "name": "groups",
+    "nullable": false,
+    "server_default": null,
+    "type": "Json()"
    },
    {
+    "default": null,
     "name": "sessions_not_before",
-    "type": "DateTime(timezone=True)",
     "nullable": true,
-    "default": null,
-    "server_default": null
+    "server_default": null,
+    "type": "DateTime(timezone=True)"
    },
    {
+    "default": null,
     "name": "idp_checked_at",
-    "type": "DateTime(timezone=True)",
     "nullable": true,
-    "default": null,
-    "server_default": null
+    "server_default": null,
+    "type": "DateTime(timezone=True)"
    },
    {
+    "default": null,
     "name": "given_name",
-    "type": "String(length=200)",
     "nullable": true,
-    "default": null,
-    "server_default": null
+    "server_default": null,
+    "type": "String(length=200)"
    },
    {
+    "default": null,
     "name": "family_name",
-    "type": "String(length=200)",
     "nullable": true,
-    "default": null,
-    "server_default": null
+    "server_default": null,
+    "type": "String(length=200)"
    },
    {
+    "default": null,
     "name": "job_title",
-    "type": "String(length=200)",
     "nullable": true,
-    "default": null,
-    "server_default": null
+    "server_default": null,
+    "type": "String(length=200)"
    },
    {
+    "default": null,
     "name": "department",
-    "type": "String(length=200)",
     "nullable": true,
-    "default": null,
-    "server_default": null
+    "server_default": null,
+    "type": "String(length=200)"
    },
    {
+    "default": null,
     "name": "git_name",
-    "type": "String(length=200)",
     "nullable": true,
-    "default": null,
-    "server_default": null
+    "server_default": null,
+    "type": "String(length=200)"
    },
    {
+    "default": null,
     "name": "git_email",
-    "type": "String(length=320)",
     "nullable": true,
-    "default": null,
-    "server_default": null
+    "server_default": null,
+    "type": "String(length=320)"
    },
    {
+    "default": null,
     "name": "git_identity_declared_at",
-    "type": "DateTime(timezone=True)",
     "nullable": true,
-    "default": null,
-    "server_default": null
+    "server_default": null,
+    "type": "DateTime(timezone=True)"
    },
    {
-    "name": "id",
-    "type": "String(length=36)",
-    "nullable": false,
     "default": "<function uuid7>",
-    "server_default": null
+    "name": "id",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=36)"
    },
    {
+    "default": "<function utcnow>",
     "name": "created_at",
-    "type": "DateTime(timezone=True)",
     "nullable": false,
-    "default": "<function utcnow>",
-    "server_default": "<sqlalchemy.sql.functions.now; now>"
+    "server_default": "<sqlalchemy.sql.functions.now; now>",
+    "type": "DateTime(timezone=True)"
    },
    {
-    "name": "updated_at",
-    "type": "DateTime(timezone=True)",
-    "nullable": false,
     "default": "<function utcnow>",
-    "server_default": "<sqlalchemy.sql.functions.now; now>"
+    "name": "updated_at",
+    "nullable": false,
+    "server_default": "<sqlalchemy.sql.functions.now; now>",
+    "type": "DateTime(timezone=True)"
    }
   ],
-  "primary_key": [
-   "id"
-  ],
   "foreign_keys": [],
-  "uniques": [],
-  "checks": [],
   "indexes": [
    [
     "ix_users_email",
@@ -20613,7 +20609,11 @@
     ],
     true
    ]
-  ]
+  ],
+  "primary_key": [
+   "id"
+  ],
+  "uniques": []
  },
  "webhook_deliveries": {
   "checks": [],

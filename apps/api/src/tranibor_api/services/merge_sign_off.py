@@ -21,6 +21,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Final
 
+import structlog
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_adapters.project_repository import with_project_repository
@@ -44,6 +45,8 @@ APPROVER_USER_ID: Final = "approver_user_id"
 APPROVER_IS_SERVICE: Final = "approver_is_service"
 
 _EMAIL = re.compile(r"^[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+$")
+
+log = structlog.get_logger(__name__)
 
 
 def bad_request(detail: str) -> ApiError:
@@ -208,32 +211,6 @@ async def scm_for_repository(session: AsyncSession, project: Project, repository
 # ───────────────────────── approve time ─────────────────────────
 
 
-@dataclass(frozen=True, slots=True)
-class Certification:
-    """What approving certifies: the repositories whose pull request the merge signs off, and the identity."""
-
-    repositories: list[str]
-    name: str | None
-    email: str | None
-
-
-async def certification_of(
-    session: AsyncSession, project: Project, item: WorkItem, principal: Principal
-) -> Certification | None:
-    """What the caller certifies by approving this merge, `None` when the option is off."""
-    if not await option_on(session, project):
-        return None
-    rows = list(
-        (await session.execute(select(ChangeRequest).where(ChangeRequest.work_item_id == item.id))).scalars()
-    )
-    user = await session.get(User, principal.user_id)
-    return Certification(
-        repositories=sorted(pull_requests_of(item, rows)),
-        name=user.git_name if user else None,
-        email=user.git_email if user else None,
-    )
-
-
 async def merge_approval_record(
     session: AsyncSession,
     project: Project,
@@ -284,8 +261,9 @@ async def merge_approval_record(
         except ApiError:
             raise
         except Exception as error:
+            log.warning("merge_sign_off_head_unreadable", repository=repository, error=str(error)[:500])
             raise unprocessable(
-                f"the head of the pull request on {repository} could not be read ({str(error)[:200]}): "
+                f"the head of the pull request on {repository} could not be read: "
                 "an approval that signs nothing is refused, try again"
             ) from error
         if not sha:
@@ -322,7 +300,10 @@ async def approvers_at(session: AsyncSession, item: WorkItem, repository: str, s
 
     The latest decision of a person counts: a rejection after their approval withdraws them. An approval bound
     to another commit is not one; a rule or a service account is none; whoever opened the work item is read
-    nowhere. Their declared identity is read now, by user id."""
+    nowhere. Their declared identity is read now, by user id.
+
+    A `reject` records no commit, so a rejection by the same person of any request after their approval
+    withdraws their line, whatever commit it concerned: it fails closed (they approve again)."""
     rows = (
         (await session.execute(select(HumanRequest).where(HumanRequest.work_item_id == item.id)))
         .scalars()
@@ -364,11 +345,9 @@ __all__ = [
     "APPROVED_COMMITS",
     "MAX_APPROVERS",
     "Approver",
-    "Certification",
     "SignOffRefusedError",
     "approvers_at",
     "build_trailers",
-    "certification_of",
     "compose_message",
     "decision_on_the_merge",
     "guards_the_merge",

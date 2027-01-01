@@ -97,7 +97,12 @@ class GitHubScm(GitHubChanges):
         pr = await self.client.request("GET", f"/repos/{ref.repo}/pulls/{ref.number}", repo=ref.repo)
         title = str(pr.get("title") or "")
         if self.merge_method == "MERGE":
-            owner, branch = ref.repo.split("/")[0], (pr.get("head") or {}).get("ref", "")
+            # GitHub names the HEAD repository's owner: on a fork it is not the base repository's. `label` is
+            # `owner:branch` and survives a deleted fork.
+            head = pr.get("head") or {}
+            owner = str(((head.get("repo") or {}).get("owner") or {}).get("login") or "")
+            owner = owner or str(head.get("label") or "").partition(":")[0] or ref.repo.split("/")[0]
+            branch = head.get("ref", "")
             headline = f"Merge pull request #{ref.number} from {owner}/{branch}"
             body = title
         else:

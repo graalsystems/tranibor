@@ -89,6 +89,19 @@ async def test_the_forge_message_is_the_title_the_number_and_the_co_authors() ->
     assert await scm(wire).merge_message_base(REF) == ("fix: credits (#8)", "Co-authored-by: Cy <cy@x.test>")
 
 
+async def test_a_merge_commit_headline_names_the_head_repository_owner_on_a_fork() -> None:
+    head = {"ref": "fix-credits", "label": "forker:fix-credits", "repo": {"owner": {"login": "forker"}}}
+    wire = Wire(
+        {
+            ("GET", f"/repos/{REPO}/pulls/8"): (200, {"title": "fix: credits", "head": head}),
+            ("GET", f"/repos/{REPO}/pulls/8/commits"): (200, []),
+        }
+    )
+    headline, body = await scm(wire, merge_method="MERGE").merge_message_base(REF)
+    assert headline == "Merge pull request #8 from forker/fix-credits"
+    assert body == "fix: credits"
+
+
 def test_the_option_is_off_by_default() -> None:
     props = SPECS[("scm", "github")].config_schema["properties"]
     assert props["sign_off_merge"]["default"] is False
