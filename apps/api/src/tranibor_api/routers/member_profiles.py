@@ -60,7 +60,7 @@ async def put_my_avatar(request: Request, session: Db, principal: Me) -> AvatarD
 async def put_my_git_identity(
     body: GitIdentityPut, session: Db, principal: Me, settings: Config
 ) -> GitIdentityDto:
-    """The caller's own Git identity (ADR 0402), the one a `Signed-off-by` line carries when they approve a
+    """The caller's own Git identity (TRANIBOR-3), the one a `Signed-off-by` line carries when they approve a
     merge. A certificate is personal: only the person, signed in, sets it; no one sets another's."""
     require_person_session(principal, "declaring a Git identity", settings=settings)
     await git_identity.declare(session, principal.user_id, body.git_name, body.git_email)

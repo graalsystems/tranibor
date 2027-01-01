@@ -89,7 +89,7 @@ class User(Base, PkMixin, TimestampMixin):
     family_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
     job_title: Mapped[str | None] = mapped_column(String(200), nullable=True)
     department: Mapped[str | None] = mapped_column(String(200), nullable=True)
-    #: The Git identity the person declared for themselves (ADR 0402): what a `Signed-off-by` line carries
+    #: The Git identity the person declared for themselves (TRANIBOR-3): what a `Signed-off-by` line carries
     #: when they approve a merge. Never the account's e-mail or display name; set by the person alone.
     git_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
     git_email: Mapped[str | None] = mapped_column(String(320), nullable=True)

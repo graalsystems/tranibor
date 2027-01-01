@@ -1,4 +1,4 @@
-# 0402 — The merge commit carries the sign-off of the approver
+# TRANIBOR-3 — The merge commit carries the sign-off of the approver
 
 - **Status**: proposed, 2026-12-31 (TRANIBOR-3)
 - **Concerns**: the GitHub source control connector (`sign_off_merge`, `Scm.enqueue_merge(message=)`), the

@@ -365,7 +365,7 @@ def _certifies(
     pending: HumanRequest | None,
     rows: Sequence[ChangeRequest],
 ) -> CertifiesMerge | None:
-    """Whether approving the pending request certifies a merge under the DCO (ADR 0402): the option is on and
+    """Whether approving the pending request certifies a merge under the DCO: the option is on and
     the request, or a choice it offers, leads into the state the merge leaves."""
     if not signs_off or pending is None:
         return None

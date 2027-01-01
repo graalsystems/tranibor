@@ -29,7 +29,7 @@ def _object_schema(properties: dict[str, Any], required: tuple[str, ...] = ()) -
 
 
 def _check_github_scm(cfg: dict[str, Any]) -> None:
-    """The merge commit signed off by the approver (ADR 0402) is made for a merge or a squash,
+    """The merge commit signed off by the approver (ADR TRANIBOR-3) is made for a merge or a squash,
     never queued."""
     if not cfg.get("sign_off_merge"):
         return
@@ -40,12 +40,12 @@ def _check_github_scm(cfg: dict[str, Any]) -> None:
     if cfg.get("merge_queue", True):
         raise ConfigurationError(
             "`sign_off_merge` is refused with `merge_queue`: that GitHub's merge queue honours the commit "
-            "message it is given is not established (ADR 0402). Set `merge_queue` to false"
+            "message it is given is not established (ADR TRANIBOR-3). Set `merge_queue` to false"
         )
 
 
 def _refuse_sign_off(name: str, then: Any = None) -> Any:
-    """The check of a connector type with no `merge_sign_off` (ADR 0402): it refuses the option."""
+    """The check of a connector type with no `merge_sign_off` (ADR TRANIBOR-3): it refuses the option."""
 
     def check(cfg: dict[str, Any]) -> None:
         if cfg.get("sign_off_merge"):

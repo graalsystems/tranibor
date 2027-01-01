@@ -32,7 +32,7 @@ from tranibor_core.domain import (
 #: - `search_code`: `search_code` finds a text in it. Azure Repos has none: its code search is an
 #:   extension an organisation may not have installed, on another host.
 #: - `merge_sign_off`: `enqueue_merge(..., message=)` merges with the commit message it is given, so that the
-#:   merge commit can carry the approvers' `Signed-off-by` lines (ADR 0402). An adapter without it is
+#:   merge commit can carry the approvers' `Signed-off-by` lines (ADR TRANIBOR-3). An adapter without it is
 #:   refused the option when it is saved, and raises `MergeMessageRefusedError` for a message.
 #: - `revoke_run_token`: `mint_token(..., run_id=)` names the token after the run, and
 #:   `revoke_run_token(repo, run_id)` deletes it when the run ends (#1289). GitHub needs none: its
@@ -43,7 +43,7 @@ SCM_CAPABILITIES: frozenset[str] = frozenset(
 
 
 class MergeMessageRefusedError(Exception):
-    """A merge that carries a commit message (ADR 0402) the connector will not make: it declares no
+    """A merge that carries a commit message (ADR TRANIBOR-3) the connector will not make: it declares no
     `merge_sign_off`, the merge method has no message of its own (a rebase), a merge queue may not honour
     it, or the option is on and no message was given. Nothing is merged and a retry changes nothing: the
     caller turns it into a non-retryable error."""

@@ -6,7 +6,7 @@ import { DecisionBar } from "@/components/decision-bar";
 import { api } from "@/lib/api";
 
 /**
- * Approving a merge certifies it under the DCO (ADR 0402): the screen says so before the click and names the
+ * Approving a merge certifies it under the DCO (ADR TRANIBOR-3): the screen says so before the click and names the
  * declared Git identity, never the account's e-mail address. Without one it says so and approving stays closed.
  */
 vi.mock("@/lib/api", async (importOriginal) => {
@@ -27,7 +27,7 @@ beforeEach(() => {
   vi.mocked(api.decide).mockResolvedValue(undefined as never);
 });
 
-describe("the DCO sentence on a merge approval (ADR 0402)", () => {
+describe("the DCO sentence on a merge approval (ADR TRANIBOR-3)", () => {
   it("names the declared identity and not the account e-mail", async () => {
     vi.mocked(api.me).mockResolvedValue({ ...ME, git_name: "Ana B", git_email: "ana@git.example" } as never);
     render(wrap(<DecisionBar itemId="wi-1" kind="approval" request={GUARDS as never} />));

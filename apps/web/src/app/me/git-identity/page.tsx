@@ -9,7 +9,7 @@ import { api } from "@/lib/api";
 import { putMyGitIdentity } from "@/lib/api/git-identity";
 import { useMessages } from "@/lib/i18n";
 
-/** The person's own Git identity (ADR 0402): what signs off the merges they approve. */
+/** The person's own Git identity (ADR TRANIBOR-3): what signs off the merges they approve. */
 export default function GitIdentityPage() {
   const { t } = useMessages();
   const client = useQueryClient();

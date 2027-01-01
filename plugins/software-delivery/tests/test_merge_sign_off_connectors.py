@@ -1,4 +1,4 @@
-"""The merge with a commit message (ADR 0402): what the GitHub connector sends, what the others refuse."""
+"""The merge with a commit message (TRANIBOR-3): what the GitHub connector sends, what the others refuse."""
 
 from __future__ import annotations
 

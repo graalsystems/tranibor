@@ -118,7 +118,7 @@ function OneDecision({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [answer, setAnswer] = useState(taken?.answer ?? taken?.reason ?? "");
-  // Approving a merge certifies it under the DCO (ADR 0402): without a declared identity it stays closed.
+  // Approving a merge certifies it under the DCO (ADR TRANIBOR-3): without a declared identity it stays closed.
   const [noIdentity, setNoIdentity] = useState(false);
   const certifies = Boolean(request?.certifies_merge);
 

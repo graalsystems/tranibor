@@ -52,7 +52,7 @@ class FakeScm:
         #: A forge whose merges go through a merge queue (S58-14): a merge asked is queued, and the pull
         #: request reads merged only once `merge` lands it. By default a merge asked is merged at once.
         self.queues_merges = False
-        #: The merge commit carries the approvers' sign-off (ADR 0402), as the GitHub connector's option does.
+        #: The merge commit carries the approvers' sign-off, as the GitHub connector's option does.
         self.sign_off_merge = False
         self.merge_method = "SQUASH"
         #: Every merge the forge received, in order: the pull request, the commit named and the message given

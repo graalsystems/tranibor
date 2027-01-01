@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { request } from "@/lib/api";
 
-/** The Git identity a person declares for themselves (ADR 0402): `PUT /me/git-identity`, their own session only. */
+/** The Git identity a person declares for themselves (ADR TRANIBOR-3): `PUT /me/git-identity`, their own session only. */
 export type GitIdentity = {
   git_name?: string | null;
   git_email?: string | null;

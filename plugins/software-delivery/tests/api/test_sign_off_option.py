@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The option to sign the merge off by the approver (ADR 0402): saved, or refused with its reason."""
+"""The option to sign the merge off by the approver (ADR TRANIBOR-3): saved, or refused with its reason."""
 
 from __future__ import annotations
 
@@ -7,6 +7,12 @@ from typing import Any
 
 import pytest
 from httpx import AsyncClient
+
+
+@pytest.fixture(autouse=True)
+def _not_the_platform_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    # The platform's own `TRANIBOR_ENV=prod` would refuse the test settings (dev sign-in in prod).
+    monkeypatch.delenv("TRANIBOR_ENV", raising=False)
 
 
 async def _save(client: AsyncClient, project: dict[str, Any], type_: str, config: dict[str, Any]) -> Any:

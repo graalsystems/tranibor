@@ -60,7 +60,7 @@ class MeDto(Dto):
     department: str | None = None
     #: Their photo, same-origin (`GET /users/{id}/avatar`); `None` without one.
     avatar_url: str | None = None
-    #: The Git identity the person declared (ADR 0402): what a `Signed-off-by` line carries when
+    #: The Git identity the person declared (ADR TRANIBOR-3): what a `Signed-off-by` line carries when
     #: they approve a merge. Never the account's e-mail address: `None` until they declare it.
     git_name: str | None = None
     git_email: str | None = None
@@ -69,7 +69,7 @@ class MeDto(Dto):
 
 
 class GitIdentityDto(Dto):
-    """The Git identity a person declared (ADR 0402); all `None` when they declared none."""
+    """The Git identity a person declared (ADR TRANIBOR-3); all `None` when they declared none."""
 
     git_name: str | None = None
     git_email: str | None = None

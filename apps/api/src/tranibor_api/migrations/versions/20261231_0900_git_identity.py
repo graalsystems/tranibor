@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""A person's declared Git identity (ADR 0402, TRANIBOR-3)
+"""A person's declared Git identity (ADR TRANIBOR-3, TRANIBOR-3)
 
 `users.git_name`, `users.git_email`, `users.git_identity_declared_at`: the identity a `Signed-off-by` line
 carries when the person approves a merge. Additive and nullable: nothing is backfilled (a certificate is

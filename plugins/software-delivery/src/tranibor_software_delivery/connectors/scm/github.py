@@ -69,11 +69,11 @@ class GitHubScm(GitHubChanges):
         super().__init__(client, default_repo=default_repo)
         self.merge_method = merge_method
         self.use_merge_queue = use_merge_queue
-        #: The merge commit carries the approvers' sign-off (ADR 0402): a merge without a message is refused.
+        #: The merge commit carries the approvers' sign-off: a merge without a message is refused.
         self.sign_off_merge = sign_off_merge
 
     def _refuse_message(self, message: str | None) -> None:
-        """What a merge with a message, or without one while `sign_off_merge` is on, may not do (ADR 0402)."""
+        """What a merge with a message, or without one while `sign_off_merge` is on, may not do."""
         if message is None:
             if self.sign_off_merge:
                 raise MergeMessageRefusedError(
@@ -86,7 +86,7 @@ class GitHubScm(GitHubChanges):
             )
         if self.use_merge_queue:
             raise MergeMessageRefusedError(
-                "the merge queue is not known to honour the commit message it is given (ADR 0402): "
+                "the merge queue is not known to honour the commit message it is given (ADR TRANIBOR-3): "
                 "turn `merge_queue` off to sign the merge"
             )
 
@@ -336,7 +336,7 @@ class GitHubScm(GitHubChanges):
         nothing is merged; a pull request already merged at `sha` is left as it is, so a replayed
         merge is not a second one. The merge never goes out without the commit.
 
-        With `message` (ADR 0402) the merge commit has it: `commit_title` and `commit_message` of the direct
+        With `message` (TRANIBOR-3) the merge commit has it: `commit_title` and `commit_message` of the direct
         merge. The merge queue is refused: that it honours a message is not established.
         """
         head = await self._pull_request_head(ref)

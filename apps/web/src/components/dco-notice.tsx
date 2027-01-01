@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-/** What approving a merge certifies (ADR 0402): the DCO, under the identity the person declared. */
+/** What approving a merge certifies (ADR TRANIBOR-3): the DCO, under the identity the person declared. */
 "use client";
 
 import { useEffect } from "react";

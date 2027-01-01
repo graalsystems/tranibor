@@ -598,7 +598,7 @@ async def post_decision(
         raise unprocessable("only a task is completed (`complete`); here: approve, reject or answer")
     if is_task and body.kind not in {"complete", "reject"}:
         raise unprocessable("a task is completed (`complete`, with its values) or sent back (`reject`)")
-    # The approval of a merge (ADR 0402) is settled before a task pours its values: a refusal applies nothing.
+    # The approval of a merge is settled before a task pours its values: a refusal applies nothing.
     certifies = await decision_on_the_merge(
         session, workflow, project, item, principal, taken, body.kind, met_alone
     )

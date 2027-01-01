@@ -6566,7 +6566,7 @@ paths:
       tags: [session]
       operationId: putMyGitIdentity
       description: >-
-        Declares the caller's own Git identity (ADR 0402): the name and e-mail address a `Signed-off-by` line
+        Declares the caller's own Git identity (ADR TRANIBOR-3): the name and e-mail address a `Signed-off-by` line
         carries when they approve a merge of a repository whose source control signs its merges off. Only the
         person, in their own session, sets it: no administrator sets another's. Both `null` clears it. The
         account's e-mail address is never published in its place. 400 for a value that contains a newline, `<`,
@@ -12377,7 +12377,7 @@ components:
         job_title: { type: [string, "null"], description: "from the identity provider's job title claim, when it sends one" }
         department: { type: [string, "null"], description: "from the identity provider's department claim, when it sends one" }
         avatar_url: { type: [string, "null"], description: "the person's photo, same-origin (`getUserAvatar`); null without one" }
-        git_name: { type: [string, "null"], description: "the Git identity the person declared (`putMyGitIdentity`, ADR 0402); never the account's name" }
+        git_name: { type: [string, "null"], description: "the Git identity the person declared (`putMyGitIdentity`, ADR TRANIBOR-3); never the account's name" }
         git_email: { type: [string, "null"], description: "the e-mail address of the declared Git identity; never the account's address" }
         git_identity_declared_at: { type: [string, "null"], format: date-time }
         memberships: { type: array, items: { $ref: "#/components/schemas/Membership" } }
@@ -12459,7 +12459,7 @@ components:
     CertifiesMerge:
       type: object
       description: >-
-        Approving this request certifies the merge under the DCO (ADR 0402): the merge commit of each of these
+        Approving this request certifies the merge under the DCO (ADR TRANIBOR-3): the merge commit of each of these
         workspaces ends with a `Signed-off-by` line for the person who approves, under the Git identity they
         declared (`getMe`: `git_name`, `git_email`).
       required: [workspaces]

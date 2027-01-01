@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The merge commit carries the sign-off of the person who approved it (ADR 0402).
+"""The merge commit carries the sign-off of the person who approved it (ADR TRANIBOR-3).
 
 Three things live here, none of them knowing a forge's wire:
 

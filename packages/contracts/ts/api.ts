@@ -462,7 +462,7 @@ export type Me = {
   department?: string | null;
   /** the person's photo, same-origin (`getUserAvatar`); null without one */
   avatar_url?: string | null;
-  /** the Git identity the person declared (`putMyGitIdentity`, ADR 0402); never the account's name */
+  /** the Git identity the person declared (`putMyGitIdentity`, ADR TRANIBOR-3); never the account's name */
   git_name?: string | null;
   /** the e-mail address of the declared Git identity; never the account's address */
   git_email?: string | null;
@@ -552,7 +552,7 @@ export type GitIdentityPut = {
   git_email?: string | null;
 };
 
-/** Approving this request certifies the merge under the DCO (ADR 0402): the merge commit of each of these workspaces ends with a `Signed-off-by` line for the person who approves, under the Git identity they declared (`getMe`: `git_name`, `git_email`). */
+/** Approving this request certifies the merge under the DCO (ADR TRANIBOR-3): the merge commit of each of these workspaces ends with a `Signed-off-by` line for the person who approves, under the Git identity they declared (`getMe`: `git_name`, `git_email`). */
 export type CertifiesMerge = {
   workspaces: Array<string>;
 };

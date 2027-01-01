@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""A person's declared Git identity (ADR 0402): the name and e-mail a `Signed-off-by` line carries when
+"""A person's declared Git identity (ADR TRANIBOR-3): the name and e-mail a `Signed-off-by` line carries when
 they approve a merge. Set by the person alone, validated so that it cannot forge a trailer, never replaced by
 the account's e-mail address or display name."""
 

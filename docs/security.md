@@ -1128,7 +1128,7 @@ and the prompt the orchestrator renders holds them only then (#909); a work item
 step still runs with the platform's identity; acting on behalf of the initiator (token exchange,
 ADR 0077 §3) is not implemented (#756).
 
-## The merge commit's sign-off: personal data in a public history (TRANIBOR-3, [ADR 0402](adr/0402-the-merge-commit-carries-the-sign-off-of-the-approver.md))
+## The merge commit's sign-off: personal data in a public history (TRANIBOR-3, [ADR TRANIBOR-3](adr/TRANIBOR-3-merge-sign-off-of-the-approver.md))
 
 With `sign_off_merge` on, a person's name and e-mail cross from Tranibor into a commit message on a forge, and a
 repository may be public and its history irrevocable.

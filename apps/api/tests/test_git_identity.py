@@ -1,4 +1,4 @@
-"""A person's declared Git identity (ADR 0402): theirs alone, validated, audited, never the account's."""
+"""A person's declared Git identity (TRANIBOR-3): theirs alone, validated, audited, never the account's."""
 
 from __future__ import annotations
 
@@ -6,6 +6,13 @@ import pytest
 from httpx import AsyncClient
 
 from .conftest import login
+
+
+@pytest.fixture(autouse=True)
+def _not_the_platform_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    # The platform's own `TRANIBOR_ENV=prod` would refuse the test settings (dev sign-in in prod).
+    monkeypatch.delenv("TRANIBOR_ENV", raising=False)
+
 
 ANA = {"git_name": "Ana B", "git_email": "ana@git.example"}
 

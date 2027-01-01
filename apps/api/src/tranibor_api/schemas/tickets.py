@@ -157,7 +157,7 @@ class DecisionDraft(Dto):
 
 
 class CertifiesMerge(Dto):
-    """Approving this request certifies the merge under the DCO (ADR 0402): the merge commit of each of
+    """Approving this request certifies the merge under the DCO (ADR TRANIBOR-3): the merge commit of each of
     these repositories ends with a `Signed-off-by` line for the person who approves. The identity is the
     caller's own, read from `getMe` (`git_name`, `git_email`): never the account's address."""
 

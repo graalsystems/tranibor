@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The merge commit carries the sign-off of the person who approved it (ADR 0402, TRANIBOR-3).
+"""The merge commit carries the sign-off of the person who approved it (ADR TRANIBOR-3, TRANIBOR-3).
 
 The real flow, on the fake GitHub: the pull request opens, a person decides the request that guards the
 merge through the real `post_decision` (the head is read from the forge then), the real `enqueue_merge`
@@ -19,6 +19,13 @@ from tranibor_contracts import Role
 from tranibor_testkit.orchestrator import Fixture
 
 pytestmark = pytest.mark.asyncio
+
+
+@pytest.fixture(autouse=True)
+def _not_the_platform_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    # The platform's own `TRANIBOR_ENV=prod` would refuse the test settings (dev sign-in in prod).
+    monkeypatch.delenv("TRANIBOR_ENV", raising=False)
+
 
 PRIMARY = "northwind/billing-api"
 BRANCH = "tranibor/123"

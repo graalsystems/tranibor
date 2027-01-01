@@ -1201,7 +1201,7 @@ with the deployment.
   secret (`token`, `master_key`, `api_key`); without one it is built with none, and the remote end answers
   with its own authentication error. An empty secret sets nothing.
 
-## The merge commit signed off by the approver (TRANIBOR-3, [ADR 0402](adr/0402-the-merge-commit-carries-the-sign-off-of-the-approver.md))
+## The merge commit signed off by the approver (TRANIBOR-3, [ADR TRANIBOR-3](adr/TRANIBOR-3-merge-sign-off-of-the-approver.md))
 
 Many repositories ask for the Developer Certificate of Origin (DCO). The runner's commits carry no sign-off and
 must not: a program cannot certify where a change comes from. The person who approves the pull request can.
@@ -1224,7 +1224,7 @@ must not: a program cannot certify where a change comes from. The person who app
 - **Connectors and methods.** GitHub only. GitLab and Azure Repos refuse the option when it is saved (422). On
   GitHub, `SQUASH` and `MERGE` carry the message; `REBASE` has no message and refuses the option, and so does
   `merge_queue: true`, because it is not established that GitHub's queue honours `commitHeadline` and `commitBody`
-  (ADR 0402, decision 7).
+  (ADR TRANIBOR-3, decision 7).
 - **Not proven.** The declaration is the person's own certification, audited with author and date; the platform
   does not verify that the identity is theirs.
 

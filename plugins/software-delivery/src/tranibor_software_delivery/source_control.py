@@ -103,12 +103,12 @@ HEAD_MOVED = "HeadMoved"
 #: connector declares no `merge_at_commit`, or the forge gives the pull request no head. The platform
 #: does not merge a head it cannot name. Non-retryable.
 MERGE_UNPINNED = "MergeUnpinned"
-#: The error type `enqueue_merge` raises when the repository's merge is signed off by the approvers (ADR 0402)
+#: The error type `enqueue_merge` raises when the repository's merge is signed off by the approvers
 #: and no person's approval is bound to the commit the merge names, or an approver's identity cannot be signed
 #: off: nothing was merged, and approving again (or declaring the identity) is what changes it. Non-retryable.
 SIGN_OFF_MISSING = "SignOffMissing"
 #: The error type for a merge the connector will not make with the message it is given, or without one while
-#: the option is on (ADR 0402): a rebase, a merge queue, a connector without `merge_sign_off`. Non-retryable.
+#: the option is on: a rebase, a merge queue, a connector without `merge_sign_off`. Non-retryable.
 SIGN_OFF_REFUSED = "SignOffRefused"
 
 
@@ -333,7 +333,7 @@ def _pr_body(item: Any, documents: dict[str, Any]) -> str:
 
 
 async def _signed_message(session: AsyncSession, item: Any, scm: Any, ref: PrRef, sha: str) -> str | None:
-    """The merge commit's message when the repository signs its merges off (ADR 0402), else `None`: today's
+    """The merge commit's message when the repository signs its merges off (TRANIBOR-3), else `None`: today's
     merge, no message.
 
     The forge's own message (title, number, co-authors), a blank line, then one `Signed-off-by` line for each
