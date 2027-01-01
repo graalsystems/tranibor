@@ -1163,7 +1163,9 @@ ago, for 90 days and 50 open items at most, only for what an authenticated perso
 lends is less than one made by hand: their lent subscription, for what they or a maintainer opened; never their
 rights, never their runner, so that a text they have not read reaches neither. An acceptance nobody signed is
 refused by the database unless it names an agreement, and on PostgreSQL a trigger refuses one that is another
-person's, revoked, expired or for another project (`apps/api/tests/test_standing_acceptances.py`).
+person's, revoked, expired or for another project (`apps/api/tests/test_standing_acceptances.py`). Nothing opened
+from an app is accepted in advance: under the wall by project an agreement is read, never locked nor written
+(`apps/api/tests/test_rls_postgres.py`).
 
 A step reads an earlier step's artefact only through its declared inputs: `GET
 /internal/runs/{id}/inputs/{name}` answers 404 for any other name, and leaves no read receipt. The spec and the

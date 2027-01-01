@@ -5306,7 +5306,7 @@ space's items are its owner's and follow no rule.
 under **Accept in advance**, to accept what is offered to them later: for one project or all those they maintain,
 for the items they, a maintainer or any member opened, up to a number of open items (10, at most 50) and for 90
 days at most. They end it there at once. Only an item *a person* opened is accepted: one from a tracker, a
-trigger, a schedule, a finding or another agent waits for them, and so does one whose workflow excludes its
+trigger, a schedule, a finding, another agent or an app waits for them, and so does one whose workflow excludes its
 responsible person from an approval. The project's `standing_acceptance` narrows it, `none` turns it off.
 
 An item accepted this way uses the person's lent subscription when they or a maintainer opened it. It uses neither

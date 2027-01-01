@@ -11,7 +11,7 @@ from __future__ import annotations
 import itertools
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import Column, Table, insert, select
@@ -30,6 +30,7 @@ WITH_ORG_ROWS = frozenset(
         "memory_facts",
         "scoped_skills",
         "scoped_skill_versions",
+        "standing_acceptances",
         "org_connectors",
         "connector_operations",
         "outposts",
@@ -150,6 +151,14 @@ OVERRIDES: dict[str, Overrides] = {
         }
     ),
     "scoped_skill_versions": _one(lambda w, s: {"risk": "low"}),
+    "standing_acceptances": _one(
+        lambda w, s: {
+            "openers": "mine",
+            "max_open": 10,
+            "via": "cookie",
+            "expires_at": datetime.now(UTC) + timedelta(days=30),
+        }
+    ),
     "agent_promotion_requests": _one(lambda w, s: {"target_scope": "project", "status": "pending"}),
     "skill_share_requests": _one(lambda w, s: {"target_scope": "project", "status": "pending"}),
     "agent_suite_checks": _one(lambda w, s: {"state": "pending"}),
