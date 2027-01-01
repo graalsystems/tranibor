@@ -91,7 +91,14 @@ def adapter_config(
     return type_name, {**config, **project_keys(project), "org": org}
 
 
-<<<<<<< HEAD
+def project_keys(project: Any | None) -> dict[str, str | None]:
+    """What a memory adapter is told of the project it serves; `None` for a memory of no project."""
+    return {
+        "project_tenant": project.own_memory_tenant if project is not None else None,
+        "project_id": str(project.id) if project is not None else None,
+    }
+
+
 def _has_reference(row: Any | None) -> bool:
     return row is not None and bool(row.secret_refs or getattr(row, "secret_ref", None))
 
@@ -103,18 +110,6 @@ async def _build(
 
     An unreadable secret is a 502 naming the reference, never an adapter holding the deployment's
     credential or none. A connector with no reference reads nothing from the secret store."""
-=======
-def project_keys(project: Any | None) -> dict[str, str | None]:
-    """What a memory adapter is told of the project it serves; `None` for a memory of no project."""
-    return {
-        "project_tenant": project.own_memory_tenant if project is not None else None,
-        "project_id": str(project.id) if project is not None else None,
-    }
-
-
-async def project_adapter(session: AsyncSession, project: Any, org: str) -> Any:
-    """The memory adapter of a project: its `memory` connector, as the project configured it."""
->>>>>>> main
     from tranibor_adapters import build
 
     if org_id is not None and row is not None:
@@ -131,27 +126,23 @@ async def project_adapter(session: AsyncSession, project: Any, org: str) -> Any:
         except (SecretNotFound, SecretStoreUnavailable) as error:
             raise upstream("memory", str(error)) from error
         # What the platform sets (tenant, org) wins over anything stored.
-        config = {**resolved, "tenant": config["tenant"], "org": config["org"]}
+        platform = ("tenant", "org", "project_tenant", "project_id")
+        config = {**resolved, **{key: config[key] for key in platform if key in config}}
     return build("memory", type_name, config)
 
 
-async def project_adapter(session: AsyncSession, project_id: str, project_slug: str, org: str) -> Any:
+async def project_adapter(session: AsyncSession, project: Any, org: str) -> Any:
     """The memory adapter of a project: its `memory` connector, as the project configured it."""
     row = (
         await session.execute(
             select(Connector).where(Connector.project_id == project.id, Connector.kind == "memory")
         )
     ).scalar_one_or_none()
-<<<<<<< HEAD
-    type_name, config = adapter_config(row, tenant=project_slug, org=org)
+    type_name, config = adapter_config(row, org=org, project=project)
     org_id = None
     if _has_reference(row):  # the id comes from the project's own row, never from the request
-        org_id = (await session.execute(select(Project.org_id).where(Project.id == project_id))).scalar_one()
+        org_id = (await session.execute(select(Project.org_id).where(Project.id == project.id))).scalar_one()
     return await _build(session, org_id, row, type_name, config)
-=======
-    type_name, config = adapter_config(row, org=org, project=project)
-    return build("memory", type_name, config)
->>>>>>> main
 
 
 async def warn_of_shared_tenants(session: AsyncSession) -> None:
@@ -345,10 +336,9 @@ async def search_run_memories(
         try:
             if memory["scope"] == "global":
                 if organisation is None:
-<<<<<<< HEAD
                     return None
                 return await global_adapter(session, organisation)
-            return await project_adapter(session, project.id, project.slug, org_slug)
+            return await project_adapter(session, project, org_slug)
         except Exception:  # a memory that cannot be built contributes nothing (ADR 0007)
             return None
 
@@ -356,12 +346,6 @@ async def search_run_memories(
         if adapter is None:
             return []
         try:
-=======
-                    return []
-                adapter = await global_adapter(session, organisation)
-            else:
-                adapter = await project_adapter(session, project, org_slug)
->>>>>>> main
             return list(await asyncio.wait_for(adapter.search(memory["namespace"], query, k), timeout_s))
         except Exception:  # a memory that fails or is slow contributes nothing (ADR 0007)
             return []

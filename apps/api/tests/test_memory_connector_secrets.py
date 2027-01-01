@@ -136,10 +136,10 @@ async def test_one_project_s_unreadable_secret_fails_that_project_not_the_overvi
         await _enable_memory(str(one["id"]))
     real = memory_overview.project_adapter
 
-    async def building(session: Any, project_id: str, slug: str, org: str) -> Any:
-        if slug == "broken-api":
+    async def building(session: Any, project: Any, org: str) -> Any:
+        if project.slug == "broken-api":
             raise errors.upstream("memory", "`store:gone`: no value is stored")
-        return await real(session, project_id, slug, org)
+        return await real(session, project, org)
 
     monkeypatch.setattr(memory_overview, "project_adapter", building)
     roles = {"northwind/healthy-api": Role.PROJECT_OWNER, "northwind/broken-api": Role.PROJECT_OWNER}
@@ -229,11 +229,14 @@ async def _connector(
 
 
 async def _project_adapter(project: dict[str, Any]) -> Any:
+    from tranibor_api.db.models import Project
     from tranibor_api.db.session import session_scope
     from tranibor_api.services.memory_access import project_adapter
 
     async with session_scope(orgs="*") as session:
-        return await project_adapter(session, project["id"], project["slug"], "northwind")
+        row = await session.get(Project, project["id"])
+        assert row is not None
+        return await project_adapter(session, row, "northwind")
 
 
 async def _org_connector(
@@ -272,7 +275,8 @@ async def test_a_project_s_sealed_secret_is_used(project: dict[str, Any]) -> Non
     await _seal("project-memory-token", OWN_TOKEN)
     await _connector(project, secret_refs={"token": "store:project-memory-token"})
     adapter = await _project_adapter(project)
-    assert (adapter.token, adapter.base_url, adapter.tenant) == (OWN_TOKEN, OWN_BASE_URL, project["slug"])
+    assert (adapter.token, adapter.base_url, adapter.tenant) == (OWN_TOKEN, OWN_BASE_URL, None)
+    assert adapter.project_tenant, "the project's own tenant is set by the platform"
 
 
 @pytest.mark.parametrize("legacy", [False, True])
@@ -404,6 +408,7 @@ async def test_nothing_changes_without_a_reference(
     project: dict[str, Any], monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest
 ) -> None:
     from tranibor_api import secret_store
+    from tranibor_api.db.models import Project
     from tranibor_api.db.session import session_scope
     from tranibor_api.services.memory_access import project_adapter
     from tranibor_core.memory_scope import memory_key
@@ -418,6 +423,8 @@ async def test_nothing_changes_without_a_reference(
     monkeypatch.setattr(store, "get_many", not_read)
     seen: list[str] = []
     async with session_scope(orgs="*") as session:
+        row = await session.get(Project, project["id"])
+        assert row is not None
         real = session.execute
 
         async def watched(statement: Any, *args: Any, **kwargs: Any) -> Any:
@@ -426,19 +433,21 @@ async def test_nothing_changes_without_a_reference(
 
         monkeypatch.setattr(session, "execute", watched)
         # no connector: the deployment's memory, at the deployment's address, in the project's tenant
-        default = await project_adapter(session, project["id"], project["slug"], "northwind")
+        default = await project_adapter(session, row, "northwind")
     assert (default.base_url, default.token, default.tenant) == (
         "http://ecphoria.example:8432",
         DEPLOYMENT_TOKEN,
-        project["slug"],
+        None,
     )
+    assert default.project_tenant, "the project's own tenant is set by the platform"
     assert not any("projects.org_id" in text and "connectors" not in text for text in seen)
 
     # a connector with no reference, and a stored tenant: the project's slug wins
     await _connector(project, config={"tenant": "another"})
     seen.clear()
     adapter = await _project_adapter(project)
-    assert (adapter.tenant, adapter.token) == (project["slug"], DEPLOYMENT_TOKEN)
+    assert (adapter.tenant, adapter.token) == (None, DEPLOYMENT_TOKEN)
+    assert adapter.project_tenant
 
     plain, organisation = await _global_adapter()  # an organisation with no memory connector
     assert plain.tenant == f"org:{memory_key(organisation)}"
@@ -448,12 +457,15 @@ async def test_nothing_changes_without_a_reference(
 async def test_the_project_org_id_is_read_only_for_a_connector_with_a_reference(
     project: dict[str, Any], monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    from tranibor_api.db.models import Project
     from tranibor_api.db.session import session_scope
     from tranibor_api.services.memory_access import project_adapter
 
     await _connector(project, config={})
     seen: list[str] = []
     async with session_scope(orgs="*") as session:
+        row = await session.get(Project, project["id"])
+        assert row is not None
         real = session.execute
 
         async def watched(statement: Any, *args: Any, **kwargs: Any) -> Any:
@@ -461,7 +473,7 @@ async def test_the_project_org_id_is_read_only_for_a_connector_with_a_reference(
             return await real(statement, *args, **kwargs)
 
         monkeypatch.setattr(session, "execute", watched)
-        await project_adapter(session, project["id"], project["slug"], "northwind")
+        await project_adapter(session, row, "northwind")
     assert len(seen) == 1, "only the connector row was read"
 
 
