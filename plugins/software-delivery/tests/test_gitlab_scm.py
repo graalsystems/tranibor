@@ -7,6 +7,7 @@ import json
 from datetime import UTC, datetime, timedelta
 
 import httpx
+import pytest
 import respx
 from tranibor_adapters import connector_types
 from tranibor_adapters.http import RestClient
@@ -408,3 +409,19 @@ async def test_code_is_read_listed_and_searched_on_the_default_branch() -> None:
     listed = await forge.list_code("r", "api")
     assert listed is not None and listed[0].directory
     assert [m.path for m in await forge.search_code("r", "x", "api")] == ["api/app.py"]
+
+
+@pytest.mark.parametrize(
+    ("status", "payload", "expected"),
+    [
+        (200, {"visibility": "public"}, "public"),
+        (200, {"visibility": "private"}, "private"),
+        (200, {"visibility": "internal"}, "private"),
+        (500, {"message": "boom"}, "unknown"),
+        (404, {"message": "404 Project Not Found"}, "unknown"),
+    ],
+)
+@respx.mock
+async def test_repo_visibility_reads_the_project(status: int, payload: dict[str, str], expected: str) -> None:
+    respx.get(BASE).mock(return_value=httpx.Response(status, json=payload))
+    assert await adapter().repo_visibility("northwind/billing-api") == expected

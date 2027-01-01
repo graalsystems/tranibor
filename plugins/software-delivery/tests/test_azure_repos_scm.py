@@ -442,3 +442,28 @@ async def test_code_is_read_and_listed_and_search_is_not_declared(server: FakeAz
     assert [e.path for e in await scm.list_code("r", "api") or []] == ["api/app.py"]
     assert await scm.list_code("r", "nothing") is None
     assert "read_code" in scm.capabilities and "search_code" not in scm.capabilities
+
+
+def _visibility_of_project(status: int, project: object) -> AzureReposScm:
+    def answer(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(status, json={"id": "r", "project": project})
+
+    client = azure_client({"base_url": BASE, "pat": "pat"}, service="azure-repos")
+    client._client = httpx.AsyncClient(transport=httpx.MockTransport(answer))
+    return AzureReposScm(client, "Billing", "billing-api")
+
+
+@pytest.mark.parametrize(
+    ("status", "project", "expected"),
+    [
+        (200, {"visibility": "public"}, "public"),
+        (200, {"visibility": "private"}, "private"),
+        (200, {"visibility": "organization"}, "unknown"),
+        (200, None, "unknown"),
+        (500, {"visibility": "public"}, "unknown"),
+    ],
+)
+async def test_repo_visibility_reads_the_project_of_the_repository(
+    status: int, project: object, expected: str
+) -> None:
+    assert await _visibility_of_project(status, project).repo_visibility("r") == expected
