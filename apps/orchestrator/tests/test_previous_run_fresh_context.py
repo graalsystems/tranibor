@@ -236,3 +236,39 @@ async def test_prepare_stage_stores_the_digests_and_tells_a_second_pass_what_cha
     assert "changed_inputs" not in same["stage_input"]["previous_run"], "an identical input is not listed"
     rewritten = await _prepare(setup, spec="v2", fresh=False, attempt=3)
     assert rewritten["stage_input"]["previous_run"]["changed_inputs"] == ["spec_markdown"]
+
+
+async def test_a_fresh_step_keeps_the_feedback_a_person_gave_and_gets_no_former_conclusion(
+    setup: Fixture,
+) -> None:
+    """A fresh step declaring `human_feedback` still reads it (a document), with no previous run."""
+    from tranibor_api.db.models import Run, WorkItem
+    from tranibor_api.db.session import session_scope
+    from tranibor_orchestrator.activities.stage import prepare_stage
+
+    feedback = {"text": "Refused: the null case is missing."}
+    payload = {
+        "project_id": setup.project_id,
+        "work_item_id": setup.work_item_id,
+        "transition_id": "t-review",
+        "role": "review",
+        "from_state": "documented",
+        "to_state": "reviewed",
+        "actor": "reviewer",
+        "inputs": ["human_feedback"],
+        "fresh_context": True,
+    }
+    async with session_scope(orgs="*") as session:
+        item = await session.get(WorkItem, setup.work_item_id)
+        assert item is not None
+        item.documents = {"human_feedback": feedback}
+    first = await prepare_stage({**payload, "attempt": 1})
+    async with session_scope(orgs="*") as session:
+        row = await session.get(Run, first["run_id"])
+        assert row is not None
+        row.status, row.result, row.ended_at = "done", {**DONE, "summary": "reviewed"}, utcnow()
+    second = await prepare_stage({**payload, "attempt": 2})
+    stage_input = second["stage_input"]
+    assert "human_feedback" in stage_input["transition"]["inputs"]
+    assert "previous_run" not in stage_input
+    assert "previous_run_head" not in (stage_input.get("delivery") or {})
