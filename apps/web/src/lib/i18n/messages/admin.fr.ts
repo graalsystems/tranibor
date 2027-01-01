@@ -290,6 +290,10 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.personalApps.option.off": "Désactivées", // lang: fr-ok
   "admin.personalApps.meaning.on": "Les membres les installent pour eux-mêmes. Chacune n’est lue que par sa personne.", // lang: fr-ok
   "admin.personalApps.meaning.off": "Personne n’en installe, et celles installées ne lisent et n’envoient plus rien. Leurs personnes peuvent les exporter ou les retirer.", // lang: fr-ok
+  "admin.mcpWrites.label": "Écritures par jour des assistants d'une personne", // lang: fr-ok
+  "admin.mcpWrites.intro":
+    "Claude, Cursor ou un autre client écrit ici au nom d'une personne. C'est le nombre d'écritures qu'une personne peut faire en 24 heures, tous ses clients confondus ; au-delà, une écriture est refusée jusqu'à ce que la plus ancienne ait un jour. Un compte machine a sa propre limite.", // lang: fr-ok
+  "admin.mcpWrites.invalid": "Un nombre entier de 1 à 10 000.", // lang: fr-ok
   "admin.projectCreation.label": "Qui crée des projets", // lang: fr-ok
   "admin.projectCreation.intro":
     "La personne qui crée un projet en est propriétaire : elle choisit ses connecteurs, ses workflows et ses membres, et peut l'archiver. L'effacement d'un projet reste réservé aux administrateurs.", // lang: fr-ok

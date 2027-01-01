@@ -450,8 +450,11 @@ class ProjectConfig(Strict):
     a2a: A2aConfig = Field(default_factory=A2aConfig)
     #: The services the project's steps need beside them, a database for its integration tests (ADR 0312 §2).
     sandbox: SandboxConfig = Field(default_factory=SandboxConfig)
-    #: Who answers for an open work item when nobody is named (ADR 0403).
-    responsibility: ResponsibilityConfig = Field(default_factory=ResponsibilityConfig)
+    #: Who answers for an open work item when nobody is named (ADR 0403). Not written while it is the default:
+    #: a release that does not know the key refuses the whole configuration.
+    responsibility: ResponsibilityConfig = Field(
+        default_factory=ResponsibilityConfig, exclude_if=lambda value: value == ResponsibilityConfig()
+    )
     labels: dict[str, str] = Field(default_factory=dict)
     #: The `software-delivery` plugin's section (ADR 0181 C2): the repositories and the GitOps. **Absent**
     #: for a project without software: a trade that processes case files, qualifies profiles or drafts

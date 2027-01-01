@@ -126,6 +126,10 @@ const TOOL_SCRIPTS: Option[] = [
   },
 ];
 
+/** The bounds the API holds a person's writes a day to (ADR 0030, ADR 0131). */
+const DEFAULT_WRITES = 500;
+const MAX_WRITES = 10_000;
+
 interface Draft {
   name: string;
   currency: string;
@@ -137,6 +141,7 @@ interface Draft {
   connectors_enabling: string;
   project_subscriptions: string;
   tool_scripts: string;
+  mcp_writes_per_day: string;
 }
 
 function draftOf(org: Org | undefined): Draft {
@@ -151,6 +156,7 @@ function draftOf(org: Org | undefined): Draft {
     connectors_enabling: org?.connectors_enabling ?? "owners",
     project_subscriptions: org?.project_subscriptions ?? "",
     tool_scripts: org?.tool_scripts ?? "",
+    mcp_writes_per_day: String(org?.mcp_writes_per_day ?? DEFAULT_WRITES),
   };
 }
 
@@ -184,6 +190,8 @@ export function changes(stored: Draft, draft: Draft): Patch {
     "tool_scripts",
   ] as const)
     if (draft[key] !== stored[key]) patch[key] = draft[key] || null;
+  if (draft.mcp_writes_per_day !== stored.mcp_writes_per_day)
+    patch.mcp_writes_per_day = Number(draft.mcp_writes_per_day);
   return patch as Patch;
 }
 
@@ -216,7 +224,11 @@ export function OrgSettings({
   if (declares && !sameCurrency && picked.rate === undefined) draft.rate = "";
   const rate = Number(draft.rate);
   const name = draft.name.trim();
+  const writes = Number(draft.mcp_writes_per_day);
+  const writesValid =
+    Number.isInteger(writes) && writes >= 1 && writes <= MAX_WRITES;
   const valid =
+    writesValid &&
     name.length >= 1 &&
     name.length <= 200 &&
     (!declares ||
@@ -377,6 +389,33 @@ export function OrgSettings({
           testid="org-tool-scripts-meaning"
           {...choice("tool_scripts", TOOL_SCRIPTS)}
         />
+        <Row
+          label={t("admin.mcpWrites.label")}
+          about={t("admin.mcpWrites.intro")}
+          note={
+            writesValid ? undefined : (
+              <span role="alert" className="text-danger-text">
+                {t("admin.mcpWrites.invalid")}
+              </span>
+            )
+          }
+        >
+          {(id) => (
+            <Input
+              id={id}
+              type="number"
+              min={1}
+              max={MAX_WRITES}
+              step={1}
+              value={draft.mcp_writes_per_day}
+              disabled={!canEdit}
+              onChange={(event) =>
+                set("mcp_writes_per_day")(event.target.value)
+              }
+              className="w-full"
+            />
+          )}
+        </Row>
       </Card>
       {error && <ErrorNote>{error}</ErrorNote>}
       <div className="flex flex-wrap items-center justify-end gap-3">

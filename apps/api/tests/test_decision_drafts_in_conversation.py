@@ -271,12 +271,12 @@ async def test_a_read_only_discussion_is_offered_no_draft_and_one_called_anyway_
     assert (await _row(request_id)).draft is None
 
 
-async def test_drafts_are_capped_like_the_doors_writes(
+async def test_drafts_are_capped_by_day(
     client: AsyncClient, project: dict[str, Any], offline: Path, upstream: Upstream, monkeypatch: Any
 ) -> None:
     from tranibor_api.services import conversation_decision_drafts as drafts
 
-    monkeypatch.setattr(drafts, "WRITES_PER_DAY", 1)
+    monkeypatch.setattr(drafts, "DRAFTS_PER_DAY", 1)
     await _ready(client, offline)
     _, key, _ = await _request(client, project["id"], "Ship 1.2", user=ADMIN)
     conversation = await _conversation()

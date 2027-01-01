@@ -1316,7 +1316,7 @@ catalogue (the `software-delivery` plugin the platform ships), installed on adop
 
 | Workflow | For | Human decisions | Production |
 |---|---|---|---|
-| `dev-feature` | a feature, end to end: specification, plan, implementation, tests, documentation, code and security reviews, release notes | specification (`product-owners`), pull request (`maintainers`), when to deploy (`release-captains`), the deployment's plan (`approver`) | [Argo CD](#deploy-with-argo-cd), checked by an agent |
+| `dev-feature` | a feature, end to end: specification, read by another agent before a person approves it and corrected once if needed, plan, implementation, tests, documentation, code and security reviews, release notes | specification (`product-owners`), pull request (`maintainers`), when to deploy (`release-captains`), the deployment's plan (`approver`) | [Argo CD](#deploy-with-argo-cd), checked by an agent |
 | `dev-fix` | a small, low-risk bug fix | none unless something goes wrong | — (merged) |
 | `hotfix` | an urgent production fix | pull request (`maintainers`, 2 h), when to deploy (`release-captains`, 1 h), the deployment's plan (`approver`) | [Argo CD](#deploy-with-argo-cd), checked by an agent |
 | `refactoring` | technical debt without behaviour change: plan, QA with mutation testing | pull request (`maintainers`) | — (merged) |

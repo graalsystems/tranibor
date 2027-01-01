@@ -58,7 +58,7 @@ def test_the_api_reads_the_offline_directory_against_its_lock() -> None:
         # The starter of a personal installation (PP-01, S89-31), and the `requests` 1.1.4 it requires.
         "personal-assistant": ["0.1.0"],
         "requests": ["1.1.4"],
-        "software-delivery": ["1.3.0"],
+        "software-delivery": ["1.5.0"],
     }
 
 
@@ -68,8 +68,8 @@ def test_the_api_reads_the_offline_directory_against_its_lock() -> None:
 @pytest.fixture
 def deployment(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Any]:
     """The chart's configuration: the `tranibor` source, the offline directory, these defaults; the core
-    reports a release every offline plugin admits (software-delivery 1.3.0, which names its extension,
-    requires `>=0.28.1`; requests 1.1.4, which writes `apiVersion: tranibor/v1`, `>=0.30.0`)."""
+    reports a release every offline plugin admits (software-delivery 1.5.0, which names its extension,
+    requires `>=0.30.0`; requests 1.1.4, which writes `apiVersion: tranibor/v1`, `>=0.30.0`)."""
     from tranibor_api.config import reset_settings_cache
     from tranibor_api.services import plugin_sources
     from tranibor_core.plugins import versions
@@ -96,7 +96,7 @@ def deployment(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Any]
 
 @pytest.fixture
 def delivery_offline(tmp_path: Path) -> Path:
-    """An offline directory holding `software-delivery` 1.3.0 without the extension it names.
+    """An offline directory holding `software-delivery` 1.5.0 without the extension it names.
 
     These tests drive the default plugins' gate (a second administrator, the configuration's
     pre-approval), whose high-risk finding is the plugin's `madr-4` skill. Since 1.3.0 the plugin also
@@ -107,7 +107,7 @@ def delivery_offline(tmp_path: Path) -> Path:
     """
     offline = tmp_path / "delivery-offline"
     offline.mkdir()
-    with tarfile.open(OFFLINE / "software-delivery-1.3.0.tar.gz") as source:
+    with tarfile.open(OFFLINE / "software-delivery-1.5.0.tar.gz") as source:
         source.extractall(offline / "software-delivery", filter="data")
     manifest = offline / "software-delivery" / "plugin.yaml"
     document = yaml.safe_load(manifest.read_text(encoding="utf-8"))
@@ -159,12 +159,12 @@ async def test_a_preapproved_default_is_installed_and_the_configuration_is_the_a
     assert [(o.plugin, o.outcome) for o in outcomes] == [("software-delivery", "installed")]
     assert fake.calls == [], "taken from the offline directory: no network at start-up"
     row = (await _rows())["software-delivery"]
-    assert (row.source, row.version, row.is_default, row.installed_by) == ("tranibor", "1.3.0", True, None)
+    assert (row.source, row.version, row.is_default, row.installed_by) == ("tranibor", "1.5.0", True, None)
     (approval,) = await _audit("plugin.default.preapproved")
     assert approval.payload["approved_by"] == "deployment configuration"
     assert any("madr-4" in reason for reason in approval.payload["reasons"])
     architect = (await client.get(f"{ORG}/agents/architect")).json()
-    assert architect["versions"][0]["created_by"] == "plugin:software-delivery/architect@4"
+    assert architect["versions"][0]["created_by"] == "plugin:software-delivery/architect@6"
     assert (await client.get(f"{ORG}/plugin-approvals")).json()["items"] == []
 
 
@@ -192,11 +192,11 @@ async def test_the_api_never_takes_a_preapproval(
     deployment([], delivery_offline)
     refused = await client.post(
         f"{ORG}/plugins/install",
-        json={"source": "offline", "name": "software-delivery", "version": "1.3.0", "preapproved": True},
+        json={"source": "offline", "name": "software-delivery", "version": "1.5.0", "preapproved": True},
     )
     assert refused.status_code == 422, refused.text
     waiting = await client.post(
-        f"{ORG}/plugins/install", json={"source": "offline", "name": "software-delivery", "version": "1.3.0"}
+        f"{ORG}/plugins/install", json={"source": "offline", "name": "software-delivery", "version": "1.5.0"}
     )
     assert waiting.status_code == 202, waiting.text
 

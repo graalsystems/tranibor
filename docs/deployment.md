@@ -4316,6 +4316,18 @@ value>` on the first model call. Nothing said the key had never resolved.
 If the API refuses to start with `réglages non résolus`, fix the source of the secret — the key
 is missing where it is stored, not where it is read.
 
+## Upgrading past 0.34.12: another agent reads a specification, and the offline software-delivery plugin is 1.5.0
+
+**The core ships `software-delivery` 1.5.0 offline, instead of 1.3.0.** It brings `spec-reviewer`, which
+reads a specification with the code before a person approves it.
+
+- **Fifteen of its agents' documents change**: an organisation that installed the plugin is **offered** the
+  upgrade, and nothing changes an installed agent until someone accepts it. A new organisation receives 1.5.0.
+- `dev-feature` 5 and `dev-complex` 6 (template `github-software-delivery` 1.3.0) need `spec-reviewer`: a
+  project that adopts either takes the plugin's upgrade first. A project keeps the workflow it stores.
+- A work item takes one or two readings more before its approval, about 0.33 USD each with a mid-range
+  model, and at most one correction, about 0.51 USD: check the work items' budgets.
+
 ## Upgrading past 0.34.12: an image that pins its runner moves with the release
 
 A step whose transition has no guarantee that reads the repository's commands now says so to the runner
@@ -4326,6 +4338,27 @@ both and exits `11` (`INPUT_INVALID`). The first is common: it takes no new sett
 Before upgrading, raise every runner or job image you pin (`TRANIBOR_RUNNER_IMAGE`, `TRANIBOR_JOB_IMAGES`, your own
 images built FROM `tranibor-runner`) to the release you install, in the same change. A deployment that pins none has
 nothing to do.
+
+## Upgrading past 0.34.12: what an open work item nobody holds becomes, and how to go back
+
+Within ten minutes of the upgrade, every open work item nobody holds is offered to its project's tech lead
+([ADR 0403](adr/0403-an-open-work-item-always-has-a-responsible-person.md)). Nobody is notified, and nothing is accepted
+for them. A project chooses another rule in its settings, under People.
+
+0.34.12 does not read what this writes: a work item given by the rule answers an error there, and so does every list
+that holds it, until the last replica is replaced. Keep the rolling update short. To go back to 0.34.12, once the last
+pod of the newer release (API and orchestrator) has stopped:
+
+```sql
+begin;
+select set_config('app.current_orgs', '*', true);
+update work_items set responsible_source = 'door' where responsible_source = 'default';
+update projects set config = (config::jsonb - 'responsibility')::json where config::jsonb ? 'responsibility';
+commit;
+```
+
+The second update forgets the rule of the projects that chose one; the others never store it. The history of a work
+item that the rule gave (`GET /work-items/{id}/responsibility`) stays unreadable in 0.34.12: that table is append-only.
 
 ## Upgrading past 0.34.12: a project's memory and gateway connectors no longer set the tenant or the credential
 

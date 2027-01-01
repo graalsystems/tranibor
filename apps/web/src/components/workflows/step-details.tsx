@@ -134,6 +134,24 @@ function Source({
   );
 }
 
+/** A job's command: on its line, or, when it carries a script, in a frame that wraps and scrolls. */
+function JobCommand({ words }: { words: string[] }) {
+  const command = words.join(" ");
+  if (!command.includes("\n")) {
+    return <code className="min-w-0 font-mono [overflow-wrap:anywhere]">{command}</code>;
+  }
+  return (
+    <pre
+      // A long text scrolls: it must take the keyboard focus to be scrolled without a mouse.
+      // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+      tabIndex={0}
+      className="max-h-40 w-full min-w-0 overflow-auto rounded border border-line p-2 font-mono whitespace-pre-wrap text-ink [overflow-wrap:anywhere]"
+    >
+      <code>{command}</code>
+    </pre>
+  );
+}
+
 /**
  * What one step of a workflow says about itself (S39-13): who carries it — the registry agent and the
  * version a run would load, a group and its SLA, a job's command —, what it reads and from where, what
@@ -209,7 +227,7 @@ function StepDetailsCard({
   return (
     <dl
       className={cn(
-        "grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-xs",
+        "grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-xs",
         className,
       )}
       data-testid={`details-${step.id}`}
@@ -253,7 +271,7 @@ function StepDetailsCard({
         ) : step.actor_type === "job" ? (
           <>
             <ActorIcon kind="job" name={humanise(step.actor)} />
-            <code className="font-mono">{(step.command ?? []).join(" ")}</code>
+            <JobCommand words={step.command ?? []} />
             {step.image ? (
               <span className="text-ink-muted">
                 {t("workflow.step.inImage", { image: step.image })}

@@ -11,7 +11,7 @@ describe("a workflow's snake map (S22-05)", () => {
   it("draws every step coloured by who carries it, with no reader and no status", () => {
     render(<SnakeMap graph={graph} process={process} initial={initial} />);
     const diagram = screen.getByTestId("serpentine-map");
-    expect(diagram.querySelectorAll("[data-step]")).toHaveLength(18); // sixteen steps and two detours
+    expect(diagram.querySelectorAll("[data-step]")).toHaveLength(21); // nineteen steps and two detours
     expect(screen.queryByRole("toolbar", { name: "Replay the journey" })).not.toBeInTheDocument();
     // The visible text names the box, in its order (axe `label-content-name-mismatch`); the rest describes it.
     expect(screen.getByTestId("step-t-implement")).toHaveAccessibleName(/^Developer\s*writes the change\s*→ branch$/);
