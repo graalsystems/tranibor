@@ -633,7 +633,7 @@ async def test_the_database_keeps_a_holder_whole_and_an_acceptance_the_person_s_
     second run) refuses a holder named by halves, an unknown state or source, and an acceptance anyone but
     the person made, or made from a token (ADR 0247 §1, §2, §5): a gesture that tried would fail, never
     write a row the DTO answers 500 on or a history that says someone accepted for someone else."""
-    from tranibor_api.db.models import PERSON_SESSION_CREDENTIALS
+    from tranibor_api.db.models.responsible_values import PERSON_SESSION_CREDENTIALS
     from tranibor_api.decision_session import PERSON_CREDENTIALS
 
     assert set(PERSON_SESSION_CREDENTIALS) == PERSON_CREDENTIALS, (

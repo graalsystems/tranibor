@@ -25,18 +25,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column, relationship, synonym
 
 from ..base import Base, Json, PkMixin, TimestampMixin, utcnow, uuid7
-from .responsible_values import RESPONSIBILITY_GESTURES, RESPONSIBLE_SOURCES, RESPONSIBLE_STATES
-
-#: The credentials of a person's own session (`PERSON_CREDENTIALS` of `decision_session.py`): the only ones
-#: an acceptance is made through (ADR 0247 §2).
-PERSON_SESSION_CREDENTIALS = ("cookie", "frame", "surface")
-#: What an acceptance by the person is made through: their session, or their own API token where the
-#: deployment lets it (ADR 0405), which lends less (`WorkItem.responsible_by_token`).
-ACCEPTING_CREDENTIALS = (*PERSON_SESSION_CREDENTIALS, "api_token")
-#: The audit action of each gesture (ADR 0247 §5): `workitem.responsible.<gesture>`.
-RESPONSIBILITY_AUDIT_ACTIONS = {
-    gesture: f"workitem.responsible.{gesture}" for gesture in RESPONSIBILITY_GESTURES
-}
+from .responsible_values import ACCEPTING_CREDENTIALS, RESPONSIBLE_SOURCES, RESPONSIBLE_STATES
 
 
 def _one_of(column: str, values: tuple[str, ...]) -> str:
