@@ -76,6 +76,22 @@ Limits, stated:
 - The spend is booked on the person's space, with the project as the line's subject (ADR 0348 §11): the project's
   daily budget neither bounds it nor counts it.
 
+## Opening a model takes a person
+
+Amendment of 2027-01-01. An API token may not approve a request (ADR 0154 §7), yet an administrator's token could
+enable the same model or grant it: an agent that holds one gave itself what a person was asked to agree to.
+
+1. **Opening is refused to a token** (403, `decision_requires_session`): enabling an entry, granting it to a project
+   it is not granted to, adding an enabled entry, going from `curated` to `open`, and deleting a disabled entry (with
+   no entry, `open` mode admits the model).
+2. **Closing is not**: disabling, removing a grant, going to `curated`. Nor is sending again the state already held.
+3. **A deployment may allow it** (`TRANIBOR_TOKENS_MAY_OPEN_MODELS=true`, chart `tranibor-api.tokensMayOpenModels`),
+   for one that sets its catalogue with a script. Unlike the legacy decision routes, this setting has no end date.
+   It opens no request: approving one stays a person's.
+
+Limit, stated: what bounds a model beside its opening (price, roles, usages, attested facts, the data policy, its
+provider) is still written by an administrator's token.
+
 ## Alternatives rejected
 
 - **A grant to a person.** A run is paid by its project and bounded by its project's data class; a grant to a

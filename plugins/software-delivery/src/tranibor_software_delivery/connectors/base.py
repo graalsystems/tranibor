@@ -6,7 +6,7 @@ round D): the protocols the `scm`, `ci` and `cd` slots' adapters implement. They
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any, Protocol, runtime_checkable
+from typing import Any, Literal, Protocol, runtime_checkable
 
 from tranibor_contracts import InboundEvent
 from tranibor_core.domain import (
@@ -37,6 +37,22 @@ from tranibor_core.domain import (
 SCM_CAPABILITIES: frozenset[str] = frozenset(
     {"merge_at_commit", "read_code", "search_code", "revoke_run_token"}
 )
+
+
+#: Whether a repository may be read by anyone (TRANIBOR-1). `unknown` is what a forge that fails, stalls or
+#: refuses answers, and what an adapter without the call is taken for: it is never assumed private.
+RepoVisibility = Literal["public", "private", "unknown"]
+
+
+def visibility_of(raw: Any) -> RepoVisibility:
+    """A forge's own word for a repository's visibility as ours: `public` is public, `private` and
+    `internal` (readable only by the forge's members) are private, anything else is `unknown`."""
+    word = str(raw or "").lower()
+    if word == "public":
+        return "public"
+    if word in {"private", "internal"}:
+        return "private"
+    return "unknown"
 
 
 def readable(raw: bytes | None) -> str | None:
