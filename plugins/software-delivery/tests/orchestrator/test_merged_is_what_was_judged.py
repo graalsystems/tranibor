@@ -443,7 +443,8 @@ async def test_an_extra_commit_after_the_gates_escalates_the_work_item_and_nothi
     setup: Fixture, temporal_env: Any
 ) -> None:
     """`default-simple` up to its merge: the gates pass, then a commit lands before the merge is asked.
-    Nothing is merged and the interpreter does not fail: the work item escalates with a request (ADR 0402).
+    Nothing is merged and the interpreter does not fail: the work item escalates with a request
+    (ADR TRANIBOR-11).
     "Replay the stage" on that same interpreter judges the head as it stands and merges that one."""
     from temporalio import activity
     from temporalio.worker import Replayer

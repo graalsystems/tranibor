@@ -1,4 +1,4 @@
-# 0402 — A refused merge escalates the work item instead of failing the interpreter
+# TRANIBOR-11 — A refused merge escalates the work item instead of failing the interpreter
 
 - **Status**: proposed, 2026-12-31 (TRANIBOR-11, found while working on TRANIBOR-7)
 - **Concerns**: the interpreter's merge (`interpreter_parts/system.py` `_merge`, `interpreter_parts/refusals.py`

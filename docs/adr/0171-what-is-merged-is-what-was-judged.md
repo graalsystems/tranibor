@@ -53,7 +53,7 @@ guarantees do not run by themselves.
    workflow stops on it as on any activity that fails for good — the reason is written on the work
    item (`failure`) and published (`workitem.workflow_failed`) — and, started again
    (`mark_agent_ready`), it re-enters its merge transition, whose gates judge the new head. *Amended by
-   [ADR 0402](0402-a-refused-merge-escalates-the-work-item.md): the work item escalates (`head_moved`)
+   [ADR TRANIBOR-11](TRANIBOR-11-a-refused-merge-escalates-the-work-item.md): the work item escalates (`head_moved`)
    instead, and "Replay the stage" re-enters the merge.* A pull
    request already merged at the named commit is left as it is: a replayed merge is not a second one
    (ADR 0008).

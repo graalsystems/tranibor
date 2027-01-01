@@ -100,8 +100,8 @@ class SystemMixin(InterpreterBase):
     ) -> tuple[bool, Any]:
         """The merge of a transition whose gates passed: `(False, None)` once merged, and the transition
         goes on as before; `(True, decision)` when it ends otherwise — escalated after a change merged in
-        part or after a refusal that merged nothing (ADR 0402), or `None` for a work item stopped while a
-        merge queue held a member (ADR 0275 §7)."""
+        part or after a refusal that merged nothing (ADR TRANIBOR-11), or `None` for a work item stopped while
+        a merge queue held a member (ADR 0275 §7)."""
         try:
             merged = await self._merge_pr(params)
             # The condition first, `patched` next: only a change of several repositories, one member

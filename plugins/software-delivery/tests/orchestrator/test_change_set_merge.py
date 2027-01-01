@@ -487,7 +487,7 @@ async def test_a_head_that_moved_on_the_first_member_escalates_with_nothing_merg
 ) -> None:
     """`default-simple` from `pr_open`: a commit lands on the client's branch, the first member, before its
     merge. Nothing merged, so it is not `partially_merged`: the work item escalates as a work item of one
-    repository does (ADR 0402), the question names the member, and no member is merged."""
+    repository does (ADR TRANIBOR-11), the question names the member, and no member is merged."""
     await _change_set(setup)
     scm = setup.adapters.scm
     landed: list[str] = []

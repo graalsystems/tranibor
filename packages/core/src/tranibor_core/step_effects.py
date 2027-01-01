@@ -60,13 +60,13 @@ MERGE_CONFLICT = "MergeConflict"
 
 #: The error type `enqueue_merge` raises when the pull request's head is not the commit the merge names
 #: (ADR 0171): nothing was merged. Non-retryable, the same merge would be refused the same way; the
-#: interpreter escalates the work item on it (ADR 0402) and a person replays the stage, so the gates judge
-#: the new head. A wire value.
+#: interpreter escalates the work item on it (ADR TRANIBOR-11) and a person replays the stage, so the gates
+#: judge the new head. A wire value.
 HEAD_MOVED = "HeadMoved"
 
 #: The error type `enqueue_merge` raises when the merge cannot name a commit (ADR 0171): the SCM connector
 #: declares no `merge_at_commit`, or the forge gives the pull request no head. The platform does not merge
-#: a head it cannot name. Non-retryable; the interpreter escalates the work item on it (ADR 0402).
+#: a head it cannot name. Non-retryable; the interpreter escalates the work item on it (ADR TRANIBOR-11).
 #: A wire value.
 MERGE_UNPINNED = "MergeUnpinned"
 

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""A merge refused as `HeadMoved` or `MergeUnpinned` escalates the work item (TRANIBOR-11, ADR 0402).
+"""A merge refused as `HeadMoved` or `MergeUnpinned` escalates the work item (TRANIBOR-11, ADR TRANIBOR-11).
 
 Both used to fail the interpreter and leave the work item dead until a person started it again. They
 now escalate through the same machinery as the other typed refusals, behind `merge-refusal-escalates`.

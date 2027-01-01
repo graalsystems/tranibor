@@ -29,19 +29,19 @@ from .base import InterpreterBase
 from .helpers import CONFIGURATION_REFUSALS, InterpreterInput, Refusal
 
 #: `enqueue_merge` refused a work item's merge on a typed, non-retryable `HeadMoved` (the pull request's head
-#: is not the judged commit) or `MergeUnpinned` (no commit can be named), nothing merged (ADR 0171, ADR 0402):
-#: the work item escalates instead of failing the interpreter. Asked only when one of them is raised and the
-#: escalation lands elsewhere than the transition's `from`: no history before it holds such a failure. It
-#: lives here, not in `interpreter.py`, which is at its line cap.
+#: is not the judged commit) or `MergeUnpinned` (no commit can be named), nothing merged (ADR 0171,
+#: ADR TRANIBOR-11): the work item escalates instead of failing the interpreter. Asked only when one of them
+#: is raised and the escalation lands elsewhere than the transition's `from`: no history before it holds such
+#: a failure. It lives here, not in `interpreter.py`, which is at its line cap.
 MERGE_REFUSAL_ESCALATES = "merge-refusal-escalates"
 
-#: The typed refusals of `enqueue_merge` that escalate the work item with nothing merged (ADR 0402), by
+#: The typed refusals of `enqueue_merge` that escalate the work item with nothing merged (ADR TRANIBOR-11), by
 #: wire type, and the `reason` of the request each opens.
 MERGE_REFUSALS: dict[str, str] = {HEAD_MOVED: "head_moved", MERGE_UNPINNED: "merge_unpinned"}
 
 
 def merge_refusal(transition: Any, error: ActivityError) -> Refusal | None:
-    """`enqueue_merge` refused the merge and merged nothing (ADR 0171, ADR 0402): the pull request's
+    """`enqueue_merge` refused the merge and merged nothing (ADR 0171, ADR TRANIBOR-11): the pull request's
     head is not the commit the gates judged, or no commit can be named. The work item escalates with the
     refusal's message; a person replays the stage, whose gates judge the head as it stands. `None` for
     any other error, which fails the interpreter as before."""
