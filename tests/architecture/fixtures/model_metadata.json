@@ -20932,7 +20932,7 @@
    ],
    [
     "ck_work_item_responsibility_source",
-    "source IN ('door', 'claim', 'handover', 'assign', 'tracker', 'trigger', 'launch', 'event')"
+    "source IN ('door', 'claim', 'handover', 'assign', 'tracker', 'trigger', 'launch', 'event', 'default')"
    ],
    [
     "ck_work_item_responsibility_state",
@@ -21112,7 +21112,7 @@
    ],
    [
     "ck_work_items_responsible_source",
-    "responsible_source IN ('door', 'claim', 'handover', 'assign', 'tracker', 'trigger', 'launch', 'event')"
+    "responsible_source IN ('door', 'claim', 'handover', 'assign', 'tracker', 'trigger', 'launch', 'event', 'default')"
    ],
    [
     "ck_work_items_responsible_state",

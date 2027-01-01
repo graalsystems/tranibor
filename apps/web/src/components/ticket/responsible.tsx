@@ -9,12 +9,12 @@ import { Button, ErrorNote } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useMessages } from "@/lib/i18n";
 import { canReassignRequests } from "@/lib/memberships";
-import { holderName } from "@/lib/holder";
+import { holderName, isByDefault } from "@/lib/holder";
 import type { WorkItemDto } from "@/lib/types";
 
 /**
  * Who carries the work item, and what the caller may do about it (ADR 0247 §11): Take charge when nobody holds
- * it; Accept and Refuse to the person offered it; Hand over and Release to the holder; Assign and Release to
+ * it, or only the project's rule named someone who has not accepted (ADR 0403); Accept and Refuse to the person offered it; Hand over and Release to the holder; Assign and Release to
  * an organisation administrator. Which gestures are shown is a courtesy, never the rule: the API judges each
  * one (a holder who may not hold it, a closed item, a stale view are refused there and the refusal is shown).
  * Accepting is the person's own gesture from their own session: a 401 `step_up_required` goes back through the
@@ -32,6 +32,7 @@ export function ResponsibleRow({ slug, item }: { slug: string; item: WorkItemDto
   const admin =
     !!me.data && !!project.data?.org && canReassignRequests(me.data.memberships ?? [], project.data.org);
   const open = !item.closed_at && !item.redacted;
+  const byDefault = isByDefault(holder);
 
   const done = async () => {
     setRefused(null);
@@ -50,6 +51,8 @@ export function ResponsibleRow({ slug, item }: { slug: string; item: WorkItemDto
     ? t("workflow.responsible.nobody")
     : holder.can_hold === false
       ? t("workflow.responsible.cannotHold", { name: holderName(holder) })
+      : byDefault
+        ? t("workflow.responsible.byDefault", { name: holderName(holder) })
       : holder.state === "offered"
         ? t("workflow.responsible.offeredTo", { name: holderName(holder) })
         : t("workflow.responsible.heldBy", { name: holderName(holder) });
@@ -61,7 +64,7 @@ export function ResponsibleRow({ slug, item }: { slug: string; item: WorkItemDto
         <span data-verbatim>{who}</span>
         {open && (
           <span className="mt-1 flex flex-wrap items-start gap-2" data-testid="responsible-gestures">
-            {!holder && (
+            {(!holder || (byDefault && !mine)) && (
               <Button size="sm" onClick={run(() => api.claimWorkItem(item.id))}>
                 {t("workflow.responsible.takeCharge")}
               </Button>
@@ -113,7 +116,7 @@ export function ResponsibleRow({ slug, item }: { slug: string; item: WorkItemDto
                 {mine ? t("workflow.responsible.handOver") : t("workflow.responsible.assign")}
               </ConfirmedGesture>
             )}
-            {holder && (mine || admin) && (
+            {holder && !byDefault && (mine || admin) && (
               <ConfirmedGesture
                 question={t("workflow.responsible.releaseQuestion")}
                 confirmer={t("workflow.responsible.releaseConfirm")}

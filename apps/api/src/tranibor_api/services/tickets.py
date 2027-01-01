@@ -80,6 +80,7 @@ from ..temporal import (
 from .change_requests import change_set_state, change_sets
 from .code_session_holds import held_by_items
 from .costs import estimate_costs
+from .default_responsible import give_by_default
 from .definitions import work_item_workflow, work_item_workflows, workflow_model
 from .events import persist_event
 from .handed_files import refuse_start_without_files
@@ -799,7 +800,8 @@ async def create_work_item(  # noqa: PLR0913 - one creation path, the birth fact
     The responsible person is named at birth (ADR 0247 §7): `birth` is the holder a door already decided
     (a confirmed launch or event proposal, a trigger's pointer); otherwise `request.responsible` (`me` or a
     member's e-mail) is resolved here, before anything is filed, and an address that names nobody who may
-    hold the item is 422 with nothing created. In a personal space the owner's own person session holds
+    hold the item is 422 with nothing created. When nobody is named, the project's rule names someone
+    (`give_by_default`, ADR 0403). In a personal space the owner's own person session holds
     what it creates.
     """
     if birth is None:
@@ -874,6 +876,8 @@ async def create_work_item(  # noqa: PLR0913 - one creation path, the birth fact
     mark(item, restricted_knowledge or [])
     if birth is not None:
         await record_birth(session, principal, project, item, birth)
+    else:
+        await give_by_default(session, project, item)
     waits_for = (
         await set_blockers(session, project, item, request.blocked_by, principal=principal)
         if request.blocked_by
