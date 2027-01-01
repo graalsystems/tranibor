@@ -43,6 +43,7 @@ from tranibor_core.run_closure import run_is_closed
 from tranibor_core.run_journal import platform_written
 from tranibor_core.subscription_stop import disowned
 from tranibor_core.subscription_usage import PLAN_USAGE_EVENT
+from tranibor_core.temporal_connection import organisation_scope
 from tranibor_core.workspace import is_read_only_scope
 
 from ..catalogue import call as call_catalogue_tool
@@ -519,23 +520,24 @@ async def post_finding(id: str, body: Finding, session: Db, claims: OpenRunAuth)
         severity=row.severity,
         title=row.title,
     )
-    await get_temporal().signal_findings(
-        project.slug,
-        project.org_id,
-        "finding",
-        {
-            "finding_id": row.id,
-            "project_slug": project.slug,
-            "origin_work_item_key": item.tracker_key,
-            "origin_run_id": run.id,
-            "title": body.title,
-            "type": str(body.type),
-            "severity": str(body.severity),
-            "evidence": body.evidence,
-            "suggested_fix": body.suggested_fix,
-            "estimate": str(body.estimate) if body.estimate else None,
-        },
-    )
+    with organisation_scope(project.org_id):
+        await get_temporal().signal_findings(
+            project.slug,
+            project.org_id,
+            "finding",
+            {
+                "finding_id": row.id,
+                "project_slug": project.slug,
+                "origin_work_item_key": item.tracker_key,
+                "origin_run_id": run.id,
+                "title": body.title,
+                "type": str(body.type),
+                "severity": str(body.severity),
+                "evidence": body.evidence,
+                "suggested_fix": body.suggested_fix,
+                "estimate": str(body.estimate) if body.estimate else None,
+            },
+        )
     return FindingAck(accepted=True, finding_id=row.id, remaining=max(0, cap - len(existing) - 1))
 
 
