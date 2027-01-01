@@ -177,6 +177,10 @@ MAX_SCOPE_REMINDERS = 1
 #: token lasts 3600 s, and the fetch of the base and the push that follow can take a few minutes.
 GIT_TOKEN_RENEWAL_S = 45 * 60
 
+#: The `reason` of a step whose push failed for good (TRANIBOR-23): the forge refused it, or the network cut
+#: every try. The API's `failure_cause` folds it into `agent`: it is not a platform answer.
+PUSH_FAILED = "push_failed"
+
 #: The key, in `artifacts.reports`, of the commit where the run starts (S22-11).
 REPORT_START_COMMIT = "start_commit"
 #: The key, in `artifacts.reports`, of the head of the work branch once the run committed (ADR 0329 §2): the
@@ -332,6 +336,18 @@ class EventJournal:
             return
         self._append(REDACTED_EVENT, {"count": count})
         await self._send(patient=patient)
+
+
+def _push_failed(result: StageResult, what: str) -> None:
+    """A push that failed for good (a refusal, or the whole retry schedule spent): a `done` step fails with
+    `PUSH_FAILED`. Another status keeps its own, with its reason: a question or `tests_failed` is not lost.
+    The note always ends the summary, whatever its length. The commits stay in the pod that ran them: a replay
+    starts from the work branch as the remote has it."""
+    if result.status is StageStatus.DONE:
+        result.status = StageStatus.FAILED
+        result.reason = PUSH_FAILED
+    note = f" ({what}; nothing of this attempt is on the remote)"
+    result.summary = f"{result.summary[: 4000 - len(note)]}{note}"
 
 
 async def _journal_update(journal: EventJournal, refusals: ShimRefusals, params: dict[str, Any]) -> None:
@@ -2472,9 +2488,10 @@ class Runner:
                     },
                 )
                 if not push.ok:
-                    # A failed push is the costliest silent ending: the result says
-                    # "done", and the next step finds nothing.
-                    result.summary = f"{result.summary} (push refused: {push.output[-200:]})"
+                    # A failed push is the costliest silent ending: a result that says "done" while the
+                    # next step finds nothing. The commits it lists never left this pod.
+                    _push_failed(result, f"push failed: {push.output[-200:]}")
+                    result.artifacts.delivery = ResultDelivery(branch=branch, commits=[])
         return await self._post(client, journal, workspace, stage_input, result)
 
     async def _publish_scope(
@@ -2585,9 +2602,7 @@ class Runner:
             },
         )
         if not push.ok:
-            result.summary = f"{result.summary} (push of `{member.name}` refused: {push.output[-200:]})"[
-                :4000
-            ]
+            _push_failed(result, f"push of `{member.name}` failed: {push.output[-200:]}")
         return push.ok
 
     async def _post(

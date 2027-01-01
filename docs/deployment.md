@@ -4315,6 +4315,31 @@ value>` on the first model call. Nothing said the key had never resolved.
 If the API refuses to start with `réglages non résolus`, fix the source of the secret — the key
 is missing where it is stored, not where it is read.
 
+## Upgrading past 0.34.11: a step waits out a restart, and a push that failed ends the step `failed`
+
+A rolling update of the egress proxy or of the API no longer costs a running agent its work
+([ADR 0402](adr/0402-a-step-waits-out-a-platform-restart-for-its-clone-its-push-and-its-result.md)). The runner tries
+again a clone, a fetch or a push that the network cut, for up to about five minutes, and the result and the journal's
+last batch until the API answers, for about two and a half minutes. Nothing is configured: the schedules are the
+runner's. Update the orchestrator first (it is harmless alone), then the runner image.
+
+Three changes are visible:
+
+- **A step whose push failed for good now ends `failed`, reason `push_failed`**, where it used to end `done` with
+  "(push refused: …)" in its summary. It counts an attempt. A step that cannot push now fails after its attempts instead
+  of passing nothing downstream. Watch for `push_failed`: it is where a push used to be lost silently.
+- **Exit 36 (`CLONE_UNREACHABLE`)**: the runner could not reach the repository's host before the agent started, through
+  the whole retry. The orchestrator closes the run as a `platform_error` and gives the attempt back, at most
+  `PLATFORM_RETRIES` (3) times, as for exit 35. An older orchestrator reads 36 as a plain failed run (an attempt, as
+  before). A host that does not resolve (a mistyped repository URL) is read as the network's: it waits about five minutes
+  per attempt before it counts.
+- **A failed `ls-remote` or fetch of the work branch stops the run** (exit 36 or 20), where it used to start the agent
+  from the base and collide with the earlier steps' work at the push.
+
+To rehearse it on a staging cluster, restart the egress proxy and the API while a step runs: the step ends `done` with
+`git.retry` events in its journal, and no run closes "the runner ended without posting a result". Rolling the runner
+back needs no migration: results and events already recorded are idempotent.
+
 ## Upgrading past 0.34.10: a project's memory and gateway connectors no longer set the tenant or the credential
 
 A project's `memory` connector no longer sets `tenant`: the memory works in the project's own tenant, and
