@@ -63,3 +63,9 @@ def test_a_previous_run_recorded_before_changed_inputs_reads_as_before(stage_inp
     )
     text = _markdown(stage_input, old)
     assert ADVICE in text and "inputs changed" not in text
+
+
+def test_a_done_run_with_no_outputs_no_head_and_no_verdict_keeps_its_wording(stage_input: StageInput) -> None:
+    """Only a verdicts-only previous run (a fresh step's) loses the advice: the former wording is pinned."""
+    text = _markdown(stage_input, _previous())
+    assert ADVICE in text and "judge what changed since." in text

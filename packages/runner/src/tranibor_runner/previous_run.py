@@ -37,7 +37,7 @@ def previous_run_markdown(stage_input: StageInput) -> str:
         f"This step ran before: run `{previous.run_id}` (attempt {previous.attempt} of "
         f"`{previous.transition}`{ended}).",
     ]
-    if previous.outputs or head or previous.changed_inputs:
+    if not previous.gate_failures or previous.outputs or head or previous.changed_inputs:
         since = "the inputs named below and the branch" if previous.changed_inputs else "what changed since"
         lines[-1] += (
             f" Start from what it concluded instead of from zero: check whether each of its remarks was "

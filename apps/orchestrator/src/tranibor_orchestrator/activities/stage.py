@@ -560,9 +560,8 @@ async def _prepared(plan: StagePlan) -> dict[str, Any]:
         run.status = "queued"
         # Hashes of the inputs, for the step's next run to tell what changed (ADR 0402): in the stored dict
         # only, neither in the model nor in what the activity returns, so no runner and no history holds them.
-        run.stage_input = without_secrets(
-            {**payload, DIGESTS_KEY: digests}, keep_gateway_key=False
-        )  # MCP sealed
+        # MCP credentials sealed.
+        run.stage_input = without_secrets({**payload, DIGESTS_KEY: digests}, keep_gateway_key=False)
         run.context_pack = context_pack.model_dump(mode="json", by_alias=True)
         run.context_pack_url = stage_input.context_pack_url
         run.playbook_checksum = stage_input.playbook.ref

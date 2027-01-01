@@ -45,6 +45,22 @@ model and not to the dict the activity returns, so no runner and no Temporal his
 `packages/contracts/tests/test_stage_input_changed_inputs.py`,
 `apps/orchestrator/tests/test_previous_run_fresh_context.py`.
 
+## Alternatives rejected
+- **A new DSL key ("fresh, but with the delta").** Two keys for one question of how much of the past a step
+  sees, and every shipped workflow to migrate. Rejected: the flag already says "fresh"; the delta is given to the
+  steps that do not declare it, and a code reviewer that wants it drops the flag.
+- **Honour the flag and add no `changed_inputs`.** Simpler, but a step that is not fresh and judges a document
+  would still be told to judge "what changed" from a branch that did not change. Rejected: that is the second
+  half of the defect.
+- **Digests in a new column of `runs`.** Needs a migration and an expand/contract rollout for a value only
+  `prepare_stage` writes and `previous_run_from` reads. Rejected for the stored dict, made safe by the
+  non-serialised `StageInput.input_digests` (see "Where the digests live").
+- **Versioning the work item's documents** to compute what changed. The exact answer, but a storage and API
+  change far beyond this defect. Rejected here; digests answer the only question asked (changed or not).
+- **Dropping `fresh_context` from every reviewer.** Keeps the ADR 0329 delta everywhere, and leaves the
+  document judges anchored on their first answer, which is the observed failure. Rejected: only the code
+  reviewers, whose second pass is a small diff, drop it.
+
 ## Consequences
 - **Deploy runner images before the orchestrator.** `PreviousRun` is `extra=forbid`: a runner built before
   `changed_inputs` refuses a stage whose previous run has some (loud, as for the other fields). The
@@ -65,7 +81,7 @@ deployment's database:
 ```sql
 SELECT (stage_input -> 'previous_run') IS NOT NULL AS had_previous_run,
        count(*)                                      AS runs,
-       avg((tokens ->> 'in')::numeric + (tokens ->> 'out')::numeric) AS avg_tokens,
+       avg((tokens ->> 'tokens_in')::numeric + (tokens ->> 'tokens_out')::numeric) AS avg_tokens,
        avg(cost_usd)                                 AS avg_cost_usd,
        avg(extract(epoch FROM ended_at - started_at)) AS avg_seconds
 FROM runs r
