@@ -72,6 +72,7 @@ from ..db.models import (
     ScopedSkill,
     ScopedSkillVersion,
     SkillShareRequest,
+    StandingAcceptance,
     TaskEvent,
     TaskSubscription,
     User,
@@ -370,6 +371,8 @@ async def _merge(session: AsyncSession, principal: Principal, source: User, targ
         move(ScopedSkillVersion, "created_by"),
         move(SkillShareRequest, "asked_by"),
         move(WorkItem, "responsible_user_id"),
+        # Two agreements for the same place cannot both be in force: the target's is kept.
+        move(StandingAcceptance, key=("org_id", "project_id"), keep=True),
         move(WorkItemResponsibility, "from_user_id"),
         move(WorkItemResponsibility, "to_user_id"),
         move(WorkItemResponsibility, "by_user_id"),

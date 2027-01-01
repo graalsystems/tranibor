@@ -135,6 +135,7 @@ import { journeyInProgress, journeyFinished, journeyOf } from "./journey";
 import { egressApi } from "./egress";
 import { mcpRequestsApi } from "./mcp-requests";
 import { lentSubscriptionsApi } from "./lent-subscriptions";
+import { standingAcceptancesApi } from "./standing-acceptances";
 import { codeSessionsApi, mockCodeSessionCosts } from "./code-sessions";
 import { usageApi } from "./usage";
 import { dataPolicyApi, demoDataPolicyMode } from "./data-policy";
@@ -5047,6 +5048,9 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
   // The person's own AI accounts (ADR 0303).
   const lent = lentSubscriptionsApi(method, bare, body);
   if (lent !== undefined) return lent as T;
+  // What the person agreed to accept in advance (ADR 0404).
+  const agreed = standingAcceptancesApi(method, bare, body);
+  if (agreed !== undefined) return agreed as T;
   // The organisation's data policy and its report (S106-19, ADR 0351).
   const dataPolicy = dataPolicyApi(method, path.split("?")[0] ?? path, body);
   if (dataPolicy !== undefined) return dataPolicy as T;

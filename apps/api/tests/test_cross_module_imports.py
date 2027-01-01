@@ -36,6 +36,7 @@ ALLOWED_SOURCES = frozenset(
         # S104-12: the MCP door's handoff tool reuses the handoff tests' work item and code session.
         # S112-27: what an app is told reuses the scene of the screens' tests.
         # S106-45: a discussion's granted models reuse the cheaper model tests' and the run grants' scenes.
+        # S89-99: the agreements to accept in advance reuse the project rule tests' births and gestures.
         "test_a2a_guide",
         "test_a2a_inbound",
         "test_a2a_push",
@@ -61,6 +62,7 @@ ALLOWED_SOURCES = frozenset(
         "test_conversation_follow",
         "test_conversation_launches",
         "test_conversation_runner_tokens",
+        "test_default_responsible",
         "test_device_pairing",
         "test_escalation_decisions",
         "test_event_proposals",

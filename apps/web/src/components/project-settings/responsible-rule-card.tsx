@@ -18,7 +18,10 @@ export type ResponsibleRule = NonNullable<ProjectConfigValue["responsibility"]>;
 export const RULE_DEFAULTS = {
   rule: "tech_lead",
   accept_within_hours: 24,
+  standing_acceptance: "maintainers",
 } as const;
+const ADVANCE = ["none", "mine", "maintainers", "members"] as const;
+type Advance = (typeof ADVANCE)[number];
 export const HOURS_CEILING = 720;
 
 /** The addresses that may be the tech lead: the project's owners, then the organisation's administrators. */
@@ -39,6 +42,7 @@ export function ruleToStore(
   techLead: string,
   rule: string,
   hours: number,
+  advance: Advance = RULE_DEFAULTS.standing_acceptance,
 ): ResponsibleRule | undefined {
   const stored: ResponsibleRule = {
     ...(techLead ? { tech_lead: techLead } : {}),
@@ -47,6 +51,9 @@ export function ruleToStore(
       : {}),
     ...(hours !== RULE_DEFAULTS.accept_within_hours
       ? { accept_within_hours: hours }
+      : {}),
+    ...(advance !== RULE_DEFAULTS.standing_acceptance
+      ? { standing_acceptance: advance }
       : {}),
   };
   return Object.keys(stored).length > 0 ? stored : undefined;
@@ -97,6 +104,9 @@ function RuleForm({
   const [text, setText] = useState(
     String(stored.accept_within_hours ?? RULE_DEFAULTS.accept_within_hours),
   );
+  const [advance, setAdvance] = useState<Advance>(
+    stored.standing_acceptance ?? RULE_DEFAULTS.standing_acceptance,
+  );
   const hours = Number(text.trim());
   const valid =
     Number.isInteger(hours) && hours >= 1 && hours <= HOURS_CEILING;
@@ -108,7 +118,7 @@ function RuleForm({
         event.preventDefault();
         if (valid)
           void patch(
-            { responsibility: ruleToStore(techLead, rule, hours) },
+            { responsibility: ruleToStore(techLead, rule, hours, advance) },
             { saved: t("project.people.rule.saved") },
           );
       }}
@@ -181,6 +191,25 @@ function RuleForm({
                 data-testid="accept-within-hours"
                 onChange={(e) => setText(e.target.value)}
               />
+            )}
+          </Field>
+          <Field
+            label={t("project.people.rule.advance")}
+            hint={t("project.people.rule.advanceHint")}
+          >
+            {(p) => (
+              <Select
+                {...p}
+                value={advance}
+                data-testid="standing-acceptance"
+                onChange={(e) => setAdvance(e.target.value as Advance)}
+              >
+                {ADVANCE.map((each) => (
+                  <option key={each} value={each}>
+                    {t(`project.people.rule.advance.${each}`)}
+                  </option>
+                ))}
+              </Select>
             )}
           </Field>
           <div className="flex flex-wrap items-center justify-end gap-3">

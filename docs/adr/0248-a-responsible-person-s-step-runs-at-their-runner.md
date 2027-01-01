@@ -1,5 +1,8 @@
 # 0248 — A responsible person's step runs at their runner, under their rights
 
+> **Amended by [ADR 0404](0404-a-person-may-agree-in-advance-to-the-work-items-they-are-given.md)** (2026-12-31): §1. Under an agreement made in advance, the responsible person is the run's work
+> owner for their lent subscription only: neither its subject nor its machine.
+
 - **Status**: proposed, 2026-11-29 (the product owner's decisions of 2026-11-26, stream S89, phase C; amends
   [ADR 0097](0097-a-run-reads-a-restricted-base-on-behalf-of-its-initiator.md) §1,
   [ADR 0107](0107-an-agent-acts-under-an-identity.md) §3 and

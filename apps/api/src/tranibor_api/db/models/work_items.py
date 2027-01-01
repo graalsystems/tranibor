@@ -60,6 +60,9 @@ class WorkItem(Base, PkMixin, TimestampMixin):
         ),
         CheckConstraint(_one_of("responsible_state", RESPONSIBLE_STATES), name="responsible_state"),
         CheckConstraint(_one_of("responsible_source", RESPONSIBLE_SOURCES), name="responsible_source"),
+        CheckConstraint(
+            "responsible_agreement_id IS NULL OR responsible_state = 'accepted'", name="responsible_agreement"
+        ),
     )
 
     project_id: Mapped[str] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
@@ -140,6 +143,10 @@ class WorkItem(Base, PkMixin, TimestampMixin):
     responsible_state: Mapped[str | None] = mapped_column(String(16), nullable=True)
     #: Since when the holder holds it in that state.
     responsible_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    #: The agreement the holder accepted it through in advance (ADR 0404); null when they accepted by hand.
+    responsible_agreement_id: Mapped[str | None] = mapped_column(
+        ForeignKey("standing_acceptances.id"), nullable=True
+    )
     #: The door or the gesture that named the holder (`RESPONSIBLE_SOURCES`).
     responsible_source: Mapped[str | None] = mapped_column(String(16), nullable=True)
 
@@ -165,9 +172,14 @@ class WorkItemResponsibility(Base, PkMixin):
         CheckConstraint(_one_of("state", RESPONSIBLE_STATES), name="state"),
         CheckConstraint(_one_of("source", RESPONSIBLE_SOURCES), name="source"),
         CheckConstraint(
-            "coalesce(state, '') <> 'accepted' OR (by_user_id IS NOT NULL AND by_user_id = to_user_id"
-            f" AND {_one_of('via', PERSON_SESSION_CREDENTIALS)})",
+            "(coalesce(state, '') <> 'accepted' OR (by_user_id IS NOT NULL AND by_user_id = to_user_id"
+            f" AND {_one_of('via', PERSON_SESSION_CREDENTIALS)}))"
+            " OR (agreement_id IS NOT NULL AND by_user_id IS NULL AND via = 'system')",
             name="accepted_by_self",
+        ),
+        CheckConstraint(
+            "agreement_id IS NULL OR (state = 'accepted' AND by_user_id IS NULL AND via = 'system')",
+            name="agreement",
         ),
         Index("ix_work_item_responsibility_item_at", "work_item_id", "at"),
     )
@@ -191,6 +203,9 @@ class WorkItemResponsibility(Base, PkMixin):
     #: Who made the change; `None` for the system (a door, a membership change).
     by_user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), nullable=True)
     via: Mapped[str] = mapped_column(String(32))
+    #: The agreement that accepted for the holder (ADR 0404): theirs, in force, for this project. PostgreSQL
+    #: checks it as the row is written.
+    agreement_id: Mapped[str | None] = mapped_column(ForeignKey("standing_acceptances.id"), nullable=True)
     at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), default=utcnow, nullable=False
     )

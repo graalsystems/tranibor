@@ -59,7 +59,7 @@ def rule_of(project: Project) -> ResponsibilityConfig:
     return ResponsibilityConfig.model_validate((project.config or {}).get("responsibility") or {})
 
 
-async def _people(session: AsyncSession, project: Project) -> list[tuple[str, str, str]]:
+async def people_of(session: AsyncSession, project: Project) -> list[tuple[str, str, str]]:
     """The people (never a machine account) who hold a role in the project, or administer its organisation:
     their id, address and role, the project's first, each kind by the oldest membership."""
     rows = await session.execute(
@@ -82,7 +82,7 @@ async def leads(session: AsyncSession, project: Project) -> list[tuple[str, str]
     """Who may be the project's tech lead, in order: the one the project names, its `project_owner`s, the
     organisation's `org_admin`s. Id and address; each person once."""
     async with in_platform_scope(session):
-        people = await _people(session, project)
+        people = await people_of(session, project)
     ordered: dict[str, str] = {}
     for wanted in (Role.PROJECT_OWNER, Role.ORG_ADMIN):
         for user_id, email, role in people:
@@ -147,7 +147,7 @@ async def _maintainers_in_turn(session: AsyncSession, project: Project) -> list[
     transaction ends (`FOR NO KEY UPDATE`, which the foreign keys of an insert do not wait for)."""
     await session.execute(select(Project.id).where(Project.id == project.id).with_for_update(key_share=True))
     async with in_platform_scope(session):
-        people = await _people(session, project)
+        people = await people_of(session, project)
         order = list(dict.fromkeys(user_id for user_id, _email, role in people if role in MAINTAINERS))
         held = await session.execute(
             select(WorkItem.responsible_user_id, func.count())
