@@ -233,7 +233,7 @@ function Models() {
           rowTestId={(m) => `model-${m.model_name}`}
           initialSort={{ key: "model", direction: "asc" }}
           toolbar={
-            <div className="flex flex-wrap gap-2">
+            <div className="grid w-full gap-2 sm:grid-cols-2 lg:grid-cols-4">
               <Select
                 aria-label={t("partsB.libraryModels.filter.vendor")}
                 value={filters.vendor}
