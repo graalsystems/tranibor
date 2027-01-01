@@ -9,13 +9,13 @@ network. The token is already readable by any process of the pod; this adds no e
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from urllib.parse import quote, urlsplit, urlunsplit
 
 from tranibor_contracts import StageInput
 from tranibor_core.egress import AllowedRule, EgressPolicy, NetworkBounds, host_port_of
-from tranibor_core.network import host_matches
+from tranibor_core.network import allowed, validate_pattern
 
 PROXY_VARIABLES = ("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy")
 #: `TRANIBOR_EGRESS_AUTH=run` is what the orchestrator sets on the pod when the deployment's proxy
@@ -48,13 +48,25 @@ def authenticate_proxy_env(env: Mapping[str, str], run_id: str, token: str) -> d
     return changes
 
 
+def host_patterns(raw: Iterable[str]) -> list[str]:
+    """A step's host patterns in the spelling they are compared in. One the grammar refuses is kept, lower
+    case: dropping it would silently lift a deny."""
+    out: list[str] = []
+    for pattern in raw:
+        try:
+            out.append(validate_pattern(pattern))
+        except ValueError:
+            out.append(pattern.strip().lower().rstrip("."))
+    return [pattern for pattern in out if pattern]
+
+
 @dataclass(frozen=True, slots=True)
 class ListedHost(AllowedRule):
     """A pattern of the step's `allow_domains`: read as every policy's is (`tranibor_core.network`, where
     `example.com` covers its subdomains), not as a rule of the organisation's list, which is exact."""
 
     def covers(self, host: str, port: int, family: str) -> bool:
-        return family in self.used_by and port in self.ports and host_matches(host, self.host)
+        return family in self.used_by and port in self.ports and allowed(host, [self.host])[0]
 
 
 def step_policy(stage_input: StageInput) -> EgressPolicy:
@@ -63,9 +75,9 @@ def step_policy(stage_input: StageInput) -> EgressPolicy:
     address, not a call the agent chooses, and does not go through the guarded transport."""
     granted = [hp for ref in stage_input.tools.mcp.values() if (hp := host_port_of(ref.url))]
     rules: list[AllowedRule] = [AllowedRule(host, (port,)) for host, port in granted]
-    rules += [ListedHost(host) for host in stage_input.permissions.allow_domains]
+    rules += [ListedHost(host) for host in host_patterns(stage_input.permissions.allow_domains)]
     return EgressPolicy(
         rules=tuple(rules),
         mode="enforce",
-        bounds=NetworkBounds(deny=tuple(stage_input.permissions.deny_domains)),
+        bounds=NetworkBounds(deny=tuple(host_patterns(stage_input.permissions.deny_domains))),
     )

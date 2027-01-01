@@ -27,6 +27,7 @@ from tranibor_contracts import Permissions
 from tranibor_core.egress import normalize_host
 from tranibor_core.network import allowed, host_matches
 
+from ..egress import host_patterns
 from . import Record
 
 
@@ -52,10 +53,14 @@ class ConnectProxy:
         """Why a tunnel to `host` is refused, or `None`. The patterns are those of a policy
         (`tranibor_core.network`): `example.com` covers its subdomains, as at the egress proxy."""
         permissions = self.stage_input.permissions
-        if any(host_matches(host, p) for p in permissions.deny_domains):
+        if any(host_matches(host, p) for p in host_patterns(permissions.deny_domains)):
             return "denied"
         listed = permissions.egress == "listed" or bool(permissions.allow_domains)
-        return "not_allowed" if listed and not allowed(host, permissions.allow_domains)[0] else None
+        return (
+            "not_allowed"
+            if listed and not allowed(host, host_patterns(permissions.allow_domains))[0]
+            else None
+        )
 
     async def handle(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         try:

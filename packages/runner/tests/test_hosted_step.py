@@ -325,7 +325,14 @@ async def test_a_listed_network_refuses_a_host_outside_its_list(
         (["*.example.com"], [], "example.com", "not_allowed"),
         (["*"], [], "anything.example", None),
         (["*"], [], "10.0.0.1", "not_allowed"),
+        (["*"], [], "127.1", "not_allowed"),
+        (["*"], [], "2130706433", "not_allowed"),
+        (["*"], [], "0x7f000001", "not_allowed"),
+        (["*"], [], "localhost", "not_allowed"),
+        (["*"], [], "metadata", "not_allowed"),
         (["*"], ["example.com"], "assets.example.com", "denied"),
+        (["*"], ["Example.COM."], "assets.example.com", "denied"),
+        (["*"], ["*"], "localhost", "denied"),
     ],
 )
 async def test_the_steps_network_reads_a_pattern_as_the_policy_does(
