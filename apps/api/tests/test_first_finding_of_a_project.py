@@ -17,7 +17,7 @@ import pytest
 from httpx import AsyncClient
 from temporalio import workflow
 
-from .test_reprovision_after_success import _temporal, env  # noqa: F401 - the fixture
+from .kits.temporal_server import env, real_temporal  # noqa: F401 - the fixture
 
 
 @workflow.defn(name="FindingsTriage")
@@ -46,7 +46,7 @@ async def test_the_first_signal_starts_the_triage_and_the_next_joins_it(env: Any
     from tranibor_api.temporal import findings_id
 
     slug, queue = f"security-{uuid.uuid4().hex[:8]}", f"findings-{uuid.uuid4().hex[:8]}"
-    temporal = _temporal(env, queue)
+    temporal = real_temporal(env, queue)
     worker = Worker(
         env.client, task_queue=queue, workflows=[_Triage], workflow_runner=UnsandboxedWorkflowRunner()
     )

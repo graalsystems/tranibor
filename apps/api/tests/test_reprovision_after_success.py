@@ -12,14 +12,13 @@ the one `TRANIBOR_TEST_TEMPORAL_ADDRESS` names.
 from __future__ import annotations
 
 import asyncio
-import os
 import uuid
-from collections.abc import AsyncIterator
 from datetime import timedelta
 from typing import Any
 
-import pytest
 from temporalio import workflow
+
+from .kits.temporal_server import env, real_temporal  # noqa: F401 - the fixture
 
 
 @workflow.defn(name="ProjectProvisioning")
@@ -40,26 +39,7 @@ class _Provisioning:
         return workflow.info().run_id
 
 
-@pytest.fixture
-async def env() -> AsyncIterator[Any]:
-    from temporalio.client import Client
-    from temporalio.testing import WorkflowEnvironment
-    from tranibor_testkit.temporal_dev import start_local_dev_server
-
-    address = os.environ.get("TRANIBOR_TEST_TEMPORAL_ADDRESS")
-    if address:
-        namespace = os.environ.get("TRANIBOR_TEST_TEMPORAL_NAMESPACE", "default")
-        yield WorkflowEnvironment.from_client(await Client.connect(address, namespace=namespace))
-        return
-    # Started again when it is only late to answer, under a busy machine (`tranibor_testkit.temporal_dev`).
-    environment = await start_local_dev_server()
-    try:
-        yield environment
-    finally:
-        await environment.shutdown()
-
-
-def _worker(env: Any, queue: str) -> Any:
+def _worker(env: Any, queue: str) -> Any:  # noqa: F811
     """Unsandboxed: the sandbox re-imports the workflow's module, which a test module is not."""
     from temporalio.worker import UnsandboxedWorkflowRunner, Worker
 
@@ -68,22 +48,10 @@ def _worker(env: Any, queue: str) -> Any:
     )
 
 
-def _temporal(env: Any, queue: str) -> Any:
-    from tranibor_api.temporal import RealTemporal
-
-    temporal = RealTemporal("unused:7233", env.client.namespace, queue)
-
-    async def connected() -> Any:
-        return env.client
-
-    temporal.client = connected  # type: ignore[method-assign]
-    return temporal
-
-
-async def test_a_second_provisioning_after_a_succeeded_one_runs_again(env: Any) -> None:
+async def test_a_second_provisioning_after_a_succeeded_one_runs_again(env: Any) -> None:  # noqa: F811
     queue = f"reprovision-{uuid.uuid4().hex[:8]}"
     workflow_id = f"prov-smoke-{uuid.uuid4().hex[:8]}"
-    temporal = _temporal(env, queue)
+    temporal = real_temporal(env, queue)
     async with _worker(env, queue):
         await temporal.start_provisioning(workflow_id, {})
         first = await env.client.get_workflow_handle(workflow_id).result()
@@ -94,10 +62,10 @@ async def test_a_second_provisioning_after_a_succeeded_one_runs_again(env: Any) 
     assert first != second, "the second provisioning never ran: the project stays `provisioning`"
 
 
-async def test_a_provisioning_still_running_is_joined_not_restarted(env: Any) -> None:
+async def test_a_provisioning_still_running_is_joined_not_restarted(env: Any) -> None:  # noqa: F811
     queue = f"reprovision-{uuid.uuid4().hex[:8]}"
     workflow_id = f"prov-smoke-{uuid.uuid4().hex[:8]}"
-    temporal = _temporal(env, queue)
+    temporal = real_temporal(env, queue)
     async with _worker(env, queue):
         assert await temporal.start_provisioning(workflow_id, {"hold": True}) == workflow_id
         handle = env.client.get_workflow_handle(workflow_id)
