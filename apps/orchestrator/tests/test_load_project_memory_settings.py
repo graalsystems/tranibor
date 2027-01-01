@@ -44,8 +44,9 @@ async def test_a_stored_tenant_is_not_the_projects_memory_tenant(
     setup: Fixture, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     memory = await _load(setup, {"tenant": "another"}, monkeypatch)
-    # The project's own tenant is applied by the platform where a run's memory is used, not by the row.
+    # The project's own tenant travels in a key of its own (S112-03), whatever the row says.
     assert memory.tenant is None, "the project's own tenant is set by the platform, not by the row"
+    assert memory.project_tenant and memory.project_tenant != "another"
 
 
 async def test_the_deployments_credential_stays_with_the_deployments_address(

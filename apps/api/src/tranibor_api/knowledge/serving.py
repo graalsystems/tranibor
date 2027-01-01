@@ -14,6 +14,7 @@ document that declares itself `deprecated` is not pinned.
 from __future__ import annotations
 
 import re
+from hashlib import sha256
 from pathlib import PurePosixPath
 from typing import Any
 
@@ -21,6 +22,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import undefer
 from tranibor_contracts import KnowledgeRef, knowledge_digest
+from tranibor_core.plugins import PER_PROJECT
 
 from ..db.models import KnowledgeBase, KnowledgeDocument
 from . import okf
@@ -32,6 +34,18 @@ _UNSAFE = re.compile(r"[^a-z0-9._-]+")
 
 class KnowledgeRefusedError(RuntimeError):
     """A base the agent names cannot be served to this run; the message says why."""
+
+
+def project_base_slug(project_slug: str, slug: str) -> str:
+    """The slug of the project's own base `slug`: `{project}-<slug>`. A knowledge base's slug begins with a
+    letter and holds 63 characters at most: a longer name, or one of a project that begins with a digit, is
+    fitted, with a digest of the whole so that two of them stay two."""
+    full = f"{project_slug}-{slug}"
+    if not full[0].isalpha():
+        full = f"p-{full}"
+    if len(full) > 63:
+        full = f"{full[:54].rstrip('-')}-{sha256(full.encode()).hexdigest()[:8]}"
+    return full
 
 
 def file_name(filename: str, taken: set[str]) -> str:
@@ -80,12 +94,20 @@ async def _base(session: AsyncSession, org_id: str, slug: str) -> KnowledgeBase 
 async def pin(
     session: AsyncSession, org_id: str, project_slug: str, slugs: list[str], on_behalf: OnBehalf
 ) -> list[KnowledgeRef]:
-    """The knowledge bases an agent names, resolved for one run of one project."""
+    """The knowledge bases an agent names, resolved for one run of one project. `{project}-<slug>` is the
+    run's project's own base, and nothing but a base this project owns answers to it."""
+    named: dict[str, bool] = {}
+    for slug in slugs:
+        own = slug.startswith(PER_PROJECT)
+        real = project_base_slug(project_slug, slug.removeprefix(PER_PROJECT)) if own else slug
+        named[real] = named.get(real, False) or own
     refs: list[KnowledgeRef] = []
-    for slug in dict.fromkeys(slugs):
+    for slug, own in named.items():
         base = await _base(session, org_id, slug)
         if base is None:
             raise KnowledgeRefusedError(f"the knowledge base `{slug}` does not exist")
+        if own and base.owner_project != project_slug:
+            raise KnowledgeRefusedError(f"the knowledge base `{slug}` is not this project's own")
         refusal = await on_behalf.refusal(base, project_slug)
         if refusal is not None:
             raise KnowledgeRefusedError(refusal)

@@ -39,6 +39,7 @@ from ..db.models import Organization, OrgConnector, OrgSecret, User
 from ..errors import conflict, not_found, unprocessable
 from ..rbac import Principal
 from ..secret_store import SecretStoreUnavailable, get_secret_store
+from .catalogue_rights import not_reserved
 from .identity_exchange import IdentityUnavailable
 
 #: The most a value may be; a token, a key, never a document.
@@ -298,7 +299,11 @@ async def mine(session: AsyncSession, principal: Principal) -> list[ConnectorSec
             (
                 await session.execute(
                     select(OrgConnector)
-                    .where(OrgConnector.org_id == organisation.id, OrgConnector.plugin_server.is_not(None))
+                    .where(
+                        OrgConnector.org_id == organisation.id,
+                        OrgConnector.plugin_server.is_not(None),
+                        not_reserved(),  # a person keeps no secret for one (ADR 0393)
+                    )
                     .order_by(OrgConnector.name)
                 )
             )
@@ -346,7 +351,9 @@ async def _declared_field(
     session: AsyncSession, organisation: Organization, connector: str, field: str
 ) -> tuple[OrgConnector, MemberField]:
     instance = await session.scalar(
-        select(OrgConnector).where(OrgConnector.org_id == organisation.id, OrgConnector.name == connector)
+        select(OrgConnector).where(
+            OrgConnector.org_id == organisation.id, OrgConnector.name == connector, not_reserved()
+        )
     )
     if instance is None:
         raise not_found("Connector", connector)
@@ -441,7 +448,9 @@ async def holders(
 ) -> tuple[list[MemberField], list[Holder]]:
     """The declared fields and the members who have set one, by e-mail. Which ones and when, never a value."""
     instance = await session.scalar(
-        select(OrgConnector).where(OrgConnector.org_id == organisation.id, OrgConnector.name == connector)
+        select(OrgConnector).where(
+            OrgConnector.org_id == organisation.id, OrgConnector.name == connector, not_reserved()
+        )
     )
     if instance is None:
         raise not_found("Connector", connector)

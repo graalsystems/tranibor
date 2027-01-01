@@ -25,6 +25,10 @@ class PushSubscription(Base, PkMixin, TimestampMixin):
     session_id: Mapped[str | None] = mapped_column(
         ForeignKey("user_sessions.id", ondelete="CASCADE"), nullable=True, index=True
     )
+    #: The installation of an app it was registered from; null for the console's.
+    installation_id: Mapped[str | None] = mapped_column(
+        ForeignKey("app_installations.id", ondelete="CASCADE"), nullable=True, index=True
+    )
     endpoint: Mapped[str] = mapped_column(String(2048))
     #: SHA-256 of the endpoint: one endpoint belongs to one person.
     endpoint_hash: Mapped[str] = mapped_column(String(64))
@@ -58,7 +62,7 @@ class PushDelivery(Base, PkMixin, TimestampMixin):
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     kind: Mapped[str] = mapped_column(String(32))
     reference: Mapped[str] = mapped_column(String(80))
-    #: `queued`, `sent`, `moot`, `dropped`.
+    #: `queued`, `sent`, `moot`, `dropped`, `failed` (its payload could not be built).
     status: Mapped[str] = mapped_column(String(16), default="queued", server_default="queued")
     attempts: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     next_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

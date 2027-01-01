@@ -1,0 +1,27 @@
+<resources>
+    <string name="app_name" translatable="false">Tranibor Phone</string>
+    <string name="apps_title">Your apps</string>
+    <string name="apps_add">Add an app</string>
+    <string name="add_title">Add an app</string>
+    <string name="add_explain">Scan the code of your invitation, or paste its link.</string>
+    <string name="add_scan">Scan a code</string>
+    <string name="add_hint" translatable="false">https://…/a/…</string>
+    <string name="add_open">Open the link</string>
+    <string name="add_not_a_link">This is not the link of an app.</string>
+    <string name="confirm_title">Open an app of</string>
+    <string name="confirm_reading">Asking what is there…</string>
+    <string name="confirm_says">%1$s for %2$s, run by %3$s.</string>
+    <string name="confirm_unknown">No app is open at this address.</string>
+    <string name="confirm_open">Open</string>
+    <string name="confirm_cancel">Cancel</string>
+    <string name="no_network">No network. Try again in a moment.</string>
+    <string name="retry">Try again</string>
+    <string name="remove_ask">Remove %1$s from this phone?</string>
+    <string name="remove_yes">Remove</string>
+    <string name="channel_waiting">What waits for you</string>
+    <string name="shortcut_apps">My apps</string>
+    <plurals name="waiting">
+        <item quantity="one">%d thing waits for you</item>
+        <item quantity="other">%d things wait for you</item>
+    </plurals>
+</resources>

@@ -254,6 +254,10 @@ async def turn_toolset(
     conversation tells its model beside its tools (the citation rule, what is remembered) is added to it, so a
     caller that only lists the tools passes a copy. `by_index`: the caller is the platform's loop, which can
     load a tool between two calls (ADR 0296); a runner's client lists once, so its turn keeps the list."""
+    if record.app_installation_id:  # a person of an app: a closed list, nothing of the organisation
+        from .apps.conversations import app_toolset
+
+        return await app_toolset(session, record, spec, project, messages)
     from .agent_sessions import session_tools
     from .ask_sources import reach
     from .broker import announced_name

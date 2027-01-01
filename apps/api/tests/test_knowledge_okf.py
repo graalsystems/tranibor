@@ -23,7 +23,7 @@ IMPORTED = (
     "verified:\n"
     "  by: human:someone\n"
     "  at: 2026-07-24T10:00:00Z\n"
-    "stale_after: 2027-01-01T00:00:00Z\n"
+    "stale_after: 2999-01-01T00:00:00Z\n"
     "x-team: billing\n"
     "---\n"
     "\n"
@@ -49,7 +49,7 @@ def test_a_header_is_read_and_its_body_kept() -> None:
     header, body = okf.split(IMPORTED)
     assert header is not None
     assert header["type"] == "Table" and header["x-team"] == "billing"
-    assert header["stale_after"] == "2027-01-01T00:00:00Z", "a timestamp stays the text it was written in"
+    assert header["stale_after"] == "2999-01-01T00:00:00Z", "a timestamp stays the text it was written in"
     assert body.startswith("# Orders\n")
 
 
@@ -88,7 +88,7 @@ def test_a_served_document_is_an_okf_concept_and_keeps_what_it_said_of_itself() 
     assert header["x-team"] == "billing" and header["description"] == "One row per order.", (
         "unknown keys kept"
     )
-    assert header["stale_after"] == "2027-01-01T00:00:00Z"
+    assert header["stale_after"] == "2999-01-01T00:00:00Z"
     assert served.count("\n---\n") == 1 and served.endswith("The order id is a UUID.\n"), "one header"
     assert served == okf.served(
         served, title="x", filename="orders.md", source_url="https://git.example/okf/orders.md",
@@ -237,10 +237,10 @@ def test_a_lifecycle_says_status_and_staleness() -> None:
     assert okf.lifecycle(IMPORTED, now) == {
         "type": "Table",
         "status": "stable",
-        "stale_after": "2027-01-01T00:00:00Z",
+        "stale_after": "2999-01-01T00:00:00Z",
         "stale": False,
     }
-    assert okf.lifecycle(IMPORTED, datetime(2027, 1, 1, tzinfo=UTC))["stale"] is True  # type: ignore[index]
+    assert okf.lifecycle(IMPORTED, datetime(2999, 1, 1, tzinfo=UTC))["stale"] is True  # type: ignore[index]
     assert okf.lifecycle(WITHDRAWN, now)["status"] == "deprecated"  # type: ignore[index]
     odd = "---\ntype: x\nstatus: retired\nstale_after: 2020-01-01T10:00:00\n---\n"
     assert okf.lifecycle(odd, now) == {
@@ -282,7 +282,7 @@ async def test_a_listing_shows_each_document_s_okf_lifecycle(client: AsyncClient
     assert by_name["orders.md"]["okf"] == {
         "type": "Table",
         "status": "stable",
-        "stale_after": "2027-01-01T00:00:00Z",
+        "stale_after": "2999-01-01T00:00:00Z",
         "stale": False,
     }
     assert by_name["old-orders.md"]["okf"]["status"] == "deprecated"

@@ -68,6 +68,26 @@ const PROJECT_CREATION: Option[] = [
   },
 ];
 
+/** Whether a member installs apps with their own account (ADR 0401). */
+const PERSONAL_APPS: Option[] = [
+  { value: "on", label: "admin.personalApps.option.on", meaning: "admin.personalApps.meaning.on" },
+  { value: "off", label: "admin.personalApps.option.off", meaning: "admin.personalApps.meaning.off" },
+];
+
+/** Who turns an organisation connector on for a project (ADR 0393). */
+const CONNECTORS_ENABLING: Option[] = [
+  {
+    value: "owners",
+    label: "admin.connectorsEnabling.option.owners",
+    meaning: "admin.connectorsEnabling.meaning.owners",
+  },
+  {
+    value: "administrators",
+    label: "admin.connectorsEnabling.option.administrators",
+    meaning: "admin.connectorsEnabling.meaning.administrators",
+  },
+];
+
 /** The projects a member's own AI subscription may serve (ADR 0303 §3); "" is none, the default. */
 const PERSONAL_ACCOUNTS: Option[] = [
   {
@@ -106,6 +126,10 @@ const TOOL_SCRIPTS: Option[] = [
   },
 ];
 
+/** The bounds the API holds a person's writes a day to (ADR 0030, ADR 0131). */
+const DEFAULT_WRITES = 500;
+const MAX_WRITES = 10_000;
+
 interface Draft {
   name: string;
   currency: string;
@@ -113,8 +137,11 @@ interface Draft {
   language: string;
   start_workflows: string;
   project_creation: string;
+  personal_apps: string;
+  connectors_enabling: string;
   project_subscriptions: string;
   tool_scripts: string;
+  mcp_writes_per_day: string;
 }
 
 function draftOf(org: Org | undefined): Draft {
@@ -125,8 +152,11 @@ function draftOf(org: Org | undefined): Draft {
     language: org?.language ?? "",
     start_workflows: org?.start_workflows ?? "person",
     project_creation: org?.project_creation ?? "admins",
+    personal_apps: org?.personal_apps ?? "on",
+    connectors_enabling: org?.connectors_enabling ?? "owners",
     project_subscriptions: org?.project_subscriptions ?? "",
     tool_scripts: org?.tool_scripts ?? "",
+    mcp_writes_per_day: String(org?.mcp_writes_per_day ?? DEFAULT_WRITES),
   };
 }
 
@@ -147,7 +177,12 @@ export function changes(stored: Draft, draft: Draft): Patch {
     patch.currency = draft.currency;
     if (declares) patch.fx_rate = Number(draft.rate);
   }
-  for (const key of ["start_workflows", "project_creation"] as const)
+  for (const key of [
+    "start_workflows",
+    "project_creation",
+    "personal_apps",
+    "connectors_enabling",
+  ] as const)
     if (draft[key] !== stored[key]) patch[key] = draft[key];
   for (const key of [
     "language",
@@ -155,6 +190,8 @@ export function changes(stored: Draft, draft: Draft): Patch {
     "tool_scripts",
   ] as const)
     if (draft[key] !== stored[key]) patch[key] = draft[key] || null;
+  if (draft.mcp_writes_per_day !== stored.mcp_writes_per_day)
+    patch.mcp_writes_per_day = Number(draft.mcp_writes_per_day);
   return patch as Patch;
 }
 
@@ -187,7 +224,11 @@ export function OrgSettings({
   if (declares && !sameCurrency && picked.rate === undefined) draft.rate = "";
   const rate = Number(draft.rate);
   const name = draft.name.trim();
+  const writes = Number(draft.mcp_writes_per_day);
+  const writesValid =
+    Number.isInteger(writes) && writes >= 1 && writes <= MAX_WRITES;
   const valid =
+    writesValid &&
     name.length >= 1 &&
     name.length <= 200 &&
     (!declares ||
@@ -308,6 +349,18 @@ export function OrgSettings({
           {...choice("project_creation", PROJECT_CREATION)}
         />
         <ChoiceRow
+          label={t("admin.personalApps.label")}
+          about={t("admin.personalApps.intro")}
+          testid="org-personal-apps-meaning"
+          {...choice("personal_apps", PERSONAL_APPS)}
+        />
+        <ChoiceRow
+          label={t("admin.connectorsEnabling.label")}
+          about={t("admin.connectorsEnabling.intro")}
+          testid="org-connectors-enabling-meaning"
+          {...choice("connectors_enabling", CONNECTORS_ENABLING)}
+        />
+        <ChoiceRow
           label={t("admin.startWorkflows.label")}
           about={
             <>
@@ -336,6 +389,33 @@ export function OrgSettings({
           testid="org-tool-scripts-meaning"
           {...choice("tool_scripts", TOOL_SCRIPTS)}
         />
+        <Row
+          label={t("admin.mcpWrites.label")}
+          about={t("admin.mcpWrites.intro")}
+          note={
+            writesValid ? undefined : (
+              <span role="alert" className="text-danger-text">
+                {t("admin.mcpWrites.invalid")}
+              </span>
+            )
+          }
+        >
+          {(id) => (
+            <Input
+              id={id}
+              type="number"
+              min={1}
+              max={MAX_WRITES}
+              step={1}
+              value={draft.mcp_writes_per_day}
+              disabled={!canEdit}
+              onChange={(event) =>
+                set("mcp_writes_per_day")(event.target.value)
+              }
+              className="w-full"
+            />
+          )}
+        </Row>
       </Card>
       {error && <ErrorNote>{error}</ErrorNote>}
       <div className="flex flex-wrap items-center justify-end gap-3">

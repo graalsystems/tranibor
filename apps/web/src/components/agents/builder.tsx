@@ -2408,7 +2408,7 @@ export function BuilderSummary({
                         <span className="font-mono">{op.name}</span> —{" "}
                         {op.policy === "allowed"
                           ? t("agents.builder.calledFreely")
-                          : op.policy === "approval"
+                          : op.policy === "approval" || op.policy === "after_person" // an agent's call waits under both
                             ? t("agents.builder.asksPerson")
                             : t("agents.common.refusedLower")}
                         {op.price_usd

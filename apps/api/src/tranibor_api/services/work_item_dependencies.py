@@ -38,6 +38,7 @@ from ..rbac import Permission, Principal
 from ..schemas.tickets import WorkItemBlocker
 from .confidential import unfiltered
 from .events import persist_event
+from .offered_by_default import only_by_default
 from .spaces import listed
 
 #: What the waiting work item's readers see for the title of a blocker of another project (ADR 0390 §2): they
@@ -536,7 +537,7 @@ async def release_dependents(session: AsyncSession, blocker: WorkItem, outcome: 
     Idempotent: what it releases or drops loses its `start_when_unblocked` in the caller's transaction, and a
     replay finds nothing to do. The Temporal side is the caller's, before it commits."""
     from ..knowledge.on_behalf import principal_in_org
-    from ..temporal import interpreter_id
+    from ..temporal import interpreter_of
 
     released = Released()
     await session.flush()  # the blocker's own close is read by the queries below
@@ -585,7 +586,7 @@ async def release_dependents(session: AsyncSession, blocker: WorkItem, outcome: 
             continue
         item.start_when_unblocked = None
         by = principal.email if principal is not None else BY_PLATFORM
-        workflow_id = interpreter_id(project.slug, item.tracker_key)
+        workflow_id = await interpreter_of(item, project)
         if action == RESUME and item.temporal_wf_id is not None:
             item.paused = False
             control = Control(action="resume", reason=f"{blocker.tracker_key} is done", by=by)
@@ -670,7 +671,9 @@ async def _tell_dropped(
     from ..tenant_host import org_base_url
     from . import personal_notices
 
-    user_id = item.responsible_user_id or asked.get("user_id")
+    held = item.responsible_user_id
+    # Whoever asked for the start comes before someone the project's rule named and who took nothing on.
+    user_id = (asked.get("user_id") or held) if only_by_default(item) else (held or asked.get("user_id"))
     if not user_id:
         return False
     organisation = await session.get(Organization, project.org_id)

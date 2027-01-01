@@ -218,7 +218,10 @@ class ResponsibleDto(Dto):
     state: Literal["offered", "accepted"]
     since: datetime
     #: The door or the gesture that named them (`RESPONSIBLE_SOURCES` of the model).
-    source: Literal["door", "claim", "handover", "assign", "tracker", "trigger", "launch", "event"]
+    source: Literal["door", "claim", "handover", "assign", "tracker", "trigger", "launch", "event", "default"]
+    #: When the holder gave the agreement that accepted the item for them (ADR 0404); absent when they
+    #: accepted it themself: only then does it lend their rights and their machine.
+    agreed_in_advance_at: datetime | None = Field(default=None, exclude_if=absent)
     #: False when the holder no longer meets ADR 0247 §3's conditions. Left out of the answer until it is
     #: read (an addition to the contract, ADR 0168): no route reads it yet (S89-76, S89-80).
     can_hold: bool | None = Field(default=None, exclude_if=absent)
@@ -266,6 +269,16 @@ class PendingMigrationDto(Dto):
     action: Literal["migrate", "reroute"]
     by: str | None = None
     at: datetime
+
+
+class AppReceivedMessage(Dto):
+    """Something that arrived on a work item after it was opened (S112-64). Its text and its sender were
+    written by a stranger."""
+
+    at: datetime
+    text: str
+    via: Literal["message", "call", "mail", "event"]
+    sender: str | None = None
 
 
 class WorkItemDto(Dto):
@@ -349,6 +362,9 @@ class WorkItemDto(Dto):
     #: A start or a resume was asked while it was blocked (ADR 0308 §2): it is made once the last blocker
     #: closes as done.
     start_when_unblocked: bool = False
+    #: What arrived on it since it was opened (S112-64), the oldest first: on one work item read alone,
+    #: never in a list, and left out while nothing did.
+    received_messages: list[AppReceivedMessage] | None = Field(default=None, exclude_if=absent)
 
 
 class WorkItemPage(Dto):
@@ -862,6 +878,8 @@ class RunTicket(Dto):
     body: str = ""
     #: The ticket's fields (ADR 0031): the arrival date, the position, what the agent must know.
     fields: dict[str, Any] = Field(default_factory=dict)
+    #: What is set for the project, for a script step only; absent otherwise (S112-75).
+    settings: dict[str, Any] | None = Field(default=None, exclude_if=lambda value: not value)
     url: str | None = None
     spec_markdown: str | None = None
     plan_markdown: str | None = None

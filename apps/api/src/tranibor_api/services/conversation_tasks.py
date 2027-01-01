@@ -224,7 +224,7 @@ async def _principal(session: AsyncSession, record: AgentSessionRecord) -> Princ
         email=user.email,
         display_name=user.display_name or "",
         org_roles={organisation.slug: Role(membership.role)},
-        confidential=await confidential.marked(session, {organisation.id: organisation.slug}),
+        **await confidential.of_projects(session, {organisation.id: organisation.slug}),
         groups=await groups_of(session, user),
     )
 

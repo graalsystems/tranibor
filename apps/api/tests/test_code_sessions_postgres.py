@@ -99,10 +99,10 @@ async def test_the_table_is_under_forced_row_level_security(pg_app: Any) -> None
         policies = (
             (
                 await session.execute(
-                    text("SELECT policyname FROM pg_policies WHERE tablename = 'code_sessions'")
+                    text("SELECT policyname FROM pg_policies WHERE tablename = 'code_sessions' ORDER BY 1")
                 )
             )
             .scalars()
             .all()
         )
-        assert list(policies) == ["code_sessions_org_isolation"]
+        assert list(policies) == ["code_sessions_org_isolation", "code_sessions_project_wall"]

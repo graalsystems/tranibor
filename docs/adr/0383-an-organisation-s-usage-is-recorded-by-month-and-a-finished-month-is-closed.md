@@ -77,7 +77,9 @@ runs with it.
 ## Consequences
 
 - The figures begin at the deployment of this version; nothing is backfilled.
-- One upsert is added to each message and each work item started; no request that only reads writes anything.
+- One upsert is added to each message and each work item started; no request that only reads writes anything,
+  but one of a person of an app: opening it writes their row of the month once, at the door `app`, with no action
+  (S112-47). They are counted in `app_people`, apart from the active people.
 - If an older image serves for a while over the migrated schema, what people did in that time is not recorded, and
   nothing says so.
 - Merging two accounts (ADR 0325) merges their rows; deleting a person deletes theirs, and the closed months keep

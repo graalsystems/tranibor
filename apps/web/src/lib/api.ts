@@ -227,6 +227,9 @@ import type {
   LentSubscriptionChoice,
   MyLentSubscription,
   MyLentSubscriptionList,
+  StandingAcceptance,
+  StandingAcceptanceList,
+  StandingAcceptanceRequest,
   EventProposal,
   EventRule,
   EventRuleCreate,
@@ -702,11 +705,12 @@ export function isSignInPage(pathname: string): boolean {
 }
 
 /** On a 401 outside the sign-in pages: go there, keeping where one comes from. A framed page (`/embed/`) never
- * navigates: the console's login refuses to be framed, and the embedded component asks the person itself. */
+ * navigates: the console's login refuses to be framed, and the embedded component asks the person itself. Nor
+ * does a page of an app (`/a/`, ADR 0392): its people have a sign-in of their own. */
 function versLaConnexion(): void {
   if (typeof window === "undefined" || isSignInPage(window.location.pathname))
     return;
-  if (window.location.pathname.startsWith("/embed/")) return;
+  if (/^\/(embed|a)\//.test(window.location.pathname)) return;
   const next = encodeURIComponent(
     window.location.pathname + window.location.search,
   );
@@ -741,9 +745,17 @@ function versLaReauthentification(problem: { errors?: unknown[] }): void {
   window.location.assign(new URL(target, window.location.origin).toString());
 }
 
+/**
+ * What a 401 does beside failing. `console`, the default: this console's sign-in, or its re-authentication.
+ * `caller`: nothing, the refusal is the caller's to show; the pages under `/a/` have a sign-in of their own,
+ * and a `code_required` answer (S112-12).
+ */
+export type Access = { signedOut?: "console" | "caller" };
+
 export async function request<T>(
   written: string,
   init: RequestInit = {},
+  { signedOut = "console" }: Access = {},
 ): Promise<T> {
   const path = await withOrganisation(written, {
     write: (init.method ?? "GET") !== "GET",
@@ -757,6 +769,7 @@ export async function request<T>(
     } catch (error) {
       // The demo's relay door asks for a passkey as the API does, and the console follows it the same way.
       if (
+        signedOut === "console" &&
         error instanceof ApiError &&
         error.status === 401 &&
         asksForReauthentication(error.problem)
@@ -785,13 +798,15 @@ export async function request<T>(
     if (response.status === 401 && isFrameSession()) {
       // A frame under a frame token: its token expired. The frame asks the person again; it never navigates.
       clearEmbedToken();
-    } else if (response.status === 401) {
+    } else if (response.status === 401 && signedOut === "console") {
       if (asksForReauthentication(problem)) versLaReauthentification(problem);
       else versLaConnexion();
     }
     throw new ApiError(response.status, problem);
   }
   if (response.status === 204) return undefined as T;
+  // "Accepted" may come with no body at all (a sign-in code of an app, S112-30).
+  if (response.status === 202) return (await response.json().catch(() => undefined)) as T;
   return (await response.json()) as T;
 }
 
@@ -842,7 +857,14 @@ export type SectionAssetDetails = {
 };
 
 /** The bytes the API serves at `path`, for a viewer and a download; a refusal is an `ApiError`. */
-export async function fileAt(path: string): Promise<Blob> {
+export async function fileAt(
+  path: string,
+  { signedOut = "console" }: Access = {},
+): Promise<Blob> {
+  if (IS_MOCK && /^\/me\/apps\//.test(path)) {
+    const { mockAppFile } = await import("@/mocks/apps");
+    return mockAppFile(path);
+  }
   const response = await fetch(`${API_BASE}${path}`, {
     credentials: "include",
     cache: "no-store",
@@ -854,7 +876,7 @@ export async function fileAt(path: string): Promise<Blob> {
     } catch {
       problem = { title: response.statusText };
     }
-    if (response.status === 401) versLaConnexion();
+    if (response.status === 401 && signedOut === "console") versLaConnexion();
     throw new ApiError(response.status, problem);
   }
   return response.blob();
@@ -2241,6 +2263,20 @@ export const api = {
     request<MyLentSubscription>(
       `/me/lent-subscriptions/${encodeURIComponent(provider)}/check?org=${encodeURIComponent(org)}`,
       { method: "POST" },
+    ),
+  /** What I agreed to accept in advance in this organisation, and where I may (ADR 0404). Theirs alone. */
+  myStandingAcceptances: (org: string) =>
+    request<StandingAcceptanceList>(`/me/standing-acceptances?org=${encodeURIComponent(org)}`),
+  /** My own gesture: a session signed in less than ten minutes ago, else the provider is asked again. */
+  giveMyStandingAcceptance: (org: string, body: StandingAcceptanceRequest) =>
+    request<StandingAcceptance>(`/me/standing-acceptances?org=${encodeURIComponent(org)}`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  revokeMyStandingAcceptance: (org: string, id: string) =>
+    request<void>(
+      `/me/standing-acceptances/${encodeURIComponent(id)}?org=${encodeURIComponent(org)}`,
+      { method: "DELETE" },
     ),
   withdrawMySubscription: (provider: string, org: string) =>
     request<void>(

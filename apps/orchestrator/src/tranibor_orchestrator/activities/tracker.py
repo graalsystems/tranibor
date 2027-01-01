@@ -14,6 +14,7 @@ from tranibor_api.services import (
     ForgeAssignees,
     WorkItemBirth,
     came_back_since,
+    default_responsible,
     ended_actions,
     new_human_request,
     new_work_item,
@@ -544,7 +545,12 @@ async def close_human_request(payload: dict[str, Any]) -> dict[str, Any]:
     transition that declares `inputs: [human_feedback]` receives it. It used to be lost: the agent
     redid the same work without knowing why it was sent back. An approval erases it: it has served."""
     async with db() as session:
-        row = await session.get(HumanRequest, payload["request_id"]) if payload.get("request_id") else None
+        # Locked: a decision the API is still committing is waited for, never written over (S112-66).
+        row = (
+            await session.get(HumanRequest, payload["request_id"], with_for_update=True)
+            if payload.get("request_id")
+            else None
+        )
         if row is None:
             return {"closed": False}
         if row.decided_at is None:
@@ -987,8 +993,6 @@ async def reconcile_tracker(payload: dict[str, Any]) -> dict[str, Any]:
     moved back to work) starts its new pass (C1), once: the pass is claimed in the database, so the
     next pass finds it running.
     """
-    from tranibor_api.temporal import interpreter_id
-
     from ..train_client import start_workflow_once
 
     created: list[str] = []
@@ -1060,20 +1064,25 @@ async def reconcile_tracker(payload: dict[str, Any]) -> dict[str, Any]:
                     ),
                 )
                 # Its forge assignee with a proven link is offered it, never given it (ADR 0247 §8).
-                await offer_tracker_assignee(session, bundle.project, item, ForgeAssignees.of_item(data))
+                assignees = ForgeAssignees.of_item(data)
+                if await offer_tracker_assignee(session, bundle.project, item, assignees) is None:
+                    await default_responsible.give_by_default(session, bundle.project, item)
                 created.append(key)
             elif item.state == TRIAL_STATE:
                 # Whatever lists a trial's key (the database, a tracker), no interpreter runs on it.
                 skipped.append(key)
                 continue
             elif item.closed_at is not None:
-                if await _restart_if_back(session, bundle, item, interpreter_id(bundle.slug, key)):
+                if await _restart_if_back(session, bundle, item):
                     reopened.append(key)
                 continue
             state = (await work_item_workflow(session, item)).states.get(item.state)
             if item.paused or item.closed_at is not None or (state is not None and state.terminal):
                 continue
-            workflow_id = interpreter_id(bundle.slug, key)
+            workflow_id = await _interpreter_to_start(bundle, item)
+            if workflow_id is None:
+                skipped.append(key)
+                continue
             with organisation_scope(bundle.project.org_id):
                 fresh = await start_workflow_once(
                     "WorkflowInterpreter",
@@ -1111,7 +1120,23 @@ async def reconcile_tracker(payload: dict[str, Any]) -> dict[str, Any]:
         "skipped": skipped,
         # A space's loop ends after two idle passes in a row (`TrackerReconciliation`, S105-19).
         **({"idle": True} if idle else {}),
+        # A trigger fed by a connector may be a mailbox's: the loop then reads the mail too (S112-63).
+        **({"mail": True} if any(t.connector for t in bundle.config.triggers) else {}),
     }
+
+
+async def _interpreter_to_start(bundle: Any, item: WorkItem) -> str | None:
+    """The interpreter the catch-up may start for an open work item, None when it may not."""
+    from tranibor_api.temporal import interpreter_of
+
+    # Held with no workflow: a person's gesture starts it (ADR 0201 §7), whatever lists it.
+    if item.start_held and item.temporal_wf_id is None:
+        return None
+    stored = item.temporal_wf_id
+    workflow_id = await interpreter_of(item, bundle.project, bundle.org_slug)
+    if stored and item.temporal_wf_id is None:  # it stored another organisation's name
+        return None
+    return workflow_id
 
 
 async def _space_is_idle(session: Any, bundle: Any) -> bool:
@@ -1129,7 +1154,7 @@ async def _space_is_idle(session: Any, bundle: Any) -> bool:
     return open_item is None
 
 
-async def _restart_if_back(session: Any, bundle: Any, item: WorkItem, workflow_id: str) -> bool:
+async def _restart_if_back(session: Any, bundle: Any, item: WorkItem) -> bool:
     """An ended work item among the candidates: its ticket is read again, and if it came back after the
     end (`came_back_since`), the pass is claimed and its interpreter started on the same id (C1)."""
     from ..train_client import restart_interpreter
@@ -1147,6 +1172,9 @@ async def _restart_if_back(session: Any, bundle: Any, item: WorkItem, workflow_i
     )
     if recurrence is None:
         return False
+    from tranibor_api.temporal import interpreter_of
+
+    workflow_id = await interpreter_of(item, bundle.project, bundle.org_slug)
     with organisation_scope(bundle.project.org_id):
         await restart_interpreter(workflow_id, restart_payload(bundle.project, item))
     item.temporal_wf_id = workflow_id

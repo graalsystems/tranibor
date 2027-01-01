@@ -106,9 +106,7 @@ async def summaries(
     for project in projects:
         policy = await effective_policy(session, project.id)
         adapter = (
-            await project_adapter(session, project.id, project.slug, organisation.slug)
-            if policy.memory.enabled
-            else None
+            await project_adapter(session, project, organisation.slug) if policy.memory.enabled else None
         )
         prepared.append((project, policy.memory.enabled, adapter, await _feeding(session, project.id, since)))
 

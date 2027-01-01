@@ -85,7 +85,7 @@ describe("the journey's animated map (S22-02)", () => {
     vi.useFakeTimers();
     renderMap();
     fireEvent.click(screen.getByRole("button", { name: "Replay the journey" }));
-    expect(screen.getByTestId("journey-moment")).toHaveTextContent("1 / 34");
+    expect(screen.getByTestId("journey-moment")).toHaveTextContent("1 / 40");
     expect(status("t-triage")).toBe("running");
     expect(status("t-security-review")).toBe("upcoming");
     expect(screen.getByTestId("journey-story")).toHaveTextContent("The work item arrives in To triage.");
@@ -93,13 +93,13 @@ describe("the journey's animated map (S22-02)", () => {
     act(() => {
       vi.advanceTimersByTime(550 * 4);
     });
-    expect(screen.getByTestId("journey-moment")).toHaveTextContent("5 / 34");
+    expect(screen.getByTestId("journey-moment")).toHaveTextContent("5 / 40");
     expect(status("t-triage")).toBe("done");
     fireEvent.click(screen.getByRole("button", { name: "Pause the replay" }));
     act(() => {
       vi.advanceTimersByTime(5000);
     });
-    expect(screen.getByTestId("journey-moment")).toHaveTextContent("5 / 34");
+    expect(screen.getByTestId("journey-moment")).toHaveTextContent("5 / 40");
     // Live brings back where the work item stands.
     fireEvent.click(screen.getByRole("button", { name: /^Live/ }));
     expect(status("t-security-review")).toBe("running");
@@ -220,7 +220,7 @@ describe("the replay player is folded until asked for (S55-14)", () => {
     fireEvent.click(summary());
     await waitFor(() => expect(fold()).toHaveAttribute("open"));
     fireEvent.click(screen.getByRole("button", { name: "Replay the journey" }));
-    expect(screen.getByTestId("journey-moment")).toHaveTextContent("1 / 34");
+    expect(screen.getByTestId("journey-moment")).toHaveTextContent("1 / 40");
     expect(status("t-security-review")).toBe("upcoming");
     fireEvent.click(summary());
     await waitFor(() => expect(fold()).not.toHaveAttribute("open"));

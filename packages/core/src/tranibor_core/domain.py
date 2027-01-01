@@ -695,6 +695,8 @@ class Message(Model):
     severity: Literal["info", "warning", "error", "success"] = "info"
     actions: list[MessageAction] = Field(default_factory=list)
     context: dict[str, Any] = Field(default_factory=dict)
+    #: The whole subject of a mail, for a reader who does not know the platform; none: `[Tranibor] <title>`.
+    subject: str | None = None
     #: Set for a notice; a notifier that writes for people leaves it out.
     notice: NoticeReference | None = None
 

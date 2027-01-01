@@ -120,12 +120,61 @@ message pasted, then **Fire**. The same mapping applies, and a real work item op
 The work item is titled *Fix: ZeroDivisionError in invoice totals*, labelled `trigger:error-alert`,
 `bug` and `error`, with the fields `ticket: ERR-311` and `priority: high`.
 
+## Keep what a second call says
+
+With `when_open: append`, a call for a `key` whose work item is open keeps its title and body on that work
+item as a message (4,000 characters at most; past 200, the first 100 and the last 100 are kept). The next step
+that starts reads the last twenty as data, after the work item's own text, and the injection guard reads them
+too. The work item's page shows them under the comments. A running step is not interrupted and the workflow is
+told nothing. A call that brings an ended work item back keeps its message as well. The default, `ignore`,
+keeps nothing.
+
+## Read a mailbox
+
+A trigger whose `connector` is a mailbox (an instance of a server that declares `messages`) has no URL: the
+platform reads the mailbox once a minute and takes each new message as a call.
+
+```json
+[
+  {
+    "name": "mail",
+    "connector": "desk-mail",
+    "title": "{/subject}",
+    "body": "{/text}",
+    "when_open": "append",
+    "workflow": "request"
+  }
+]
+```
+
+`desk-mail` is the connector reserved to this project. An empty description takes the message's text. Without
+`when_open: append`, an answer to an open request is not kept. A mail's work item is its thread's: `key` is not
+read.
+
+A message offers `subject`, `text`, `from.email`, `from.name`, `to`, `at`, `message_id` and `thread_id`.
+
+- The connector is reserved to the project, and its three reads are `allowed` there. Otherwise nothing is read
+  and the connector says why. The project keeps the internal tracker.
+- The first pass reads nothing old. When the mailbox numbers its messages again, reading starts from its end,
+  and the connector and the received events say that messages may have been missed.
+- An answer joins its request when it names the same thread and comes from the same address. From another
+  address it opens a work item of its own.
+- Automatic answers and the mailbox's own messages are not taken. One address is taken 30 times an hour, and
+  past 200 messages an hour the mailbox waits.
+- Attachments become files of the work item, by the checks of handed files (25 MiB a message). One that is
+  refused is named on the work item. A mail never replaces a file already there.
+- A mailbox that refuses the platform, or cannot be reached for fifteen minutes, marks its connector, tells the
+  administrators and the person who declared it once, and is read every fifteen minutes until it answers.
+
+The platform does not check who really sent a mail: what comes from outside is read by agents as data.
+
 ## What each answer means
 
 | `outcome` | When | What happened |
 | --- | --- | --- |
 | `created_work_item` | a new call | a work item was opened and started |
 | `already_open` | a call whose `key` names a work item still open | nothing new; the answer names that work item |
+| `appended` | the same, when the trigger says `when_open: append` | what the call says is kept on that work item |
 | `reopened` | a call whose `key` names a work item that has ended | the same work item starts again |
 | `ignored` | the payload does not match `when` | nothing was opened |
 

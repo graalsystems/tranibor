@@ -137,3 +137,108 @@ uvx --from schemathesis schemathesis run packages/contracts/openapi.yaml \
 
 Use a throwaway database: the run creates and deletes organisation data. Never run it against an
 instance that holds real data, and never put the token in a file in the repository.
+
+## One customer of an app against another (S112-71)
+
+A campaign of tests, not a fuzzer's pass. `apps/api/tests/test_app_customers_apart.py` (its data in
+`apps/api/tests/kits/app_customers.py`) runs with the suite. `tests/e2e/test_an_app_from_invitation_to_sent.py`
+is a step of its own in the `python-postgres` job, as the suite does not collect `tests/e2e`; by hand, `uv run
+pytest` on that file with `TRANIBOR_TEST_DATABASE_URL` set.
+One organisation has two customers of one app; a second organisation has a third customer under the same
+name as the first. Each holds the same data, under its own marker, in every table that has a project.
+
+### What was tried
+
+- **Every operation served to an app's session**, as one customer, with the ids of the second, of the third
+  and of nothing, in the path, the query and the body, then with its own (the control). An answer must hold
+  none of another's markers or ids, however it is encoded, and must not tell their ids from ids of nothing.
+  The same calls at the other two apps' addresses answer as an address of no app.
+- **Every other route of the application**, with an app's session by bearer and by cookie.
+- **The public pages**: another's invitation link and sign-in code at one's own address.
+- **The assistant of an app**: another's discussion is neither read nor written to; a model asked to read
+  the work and to show a card of another customer shows nothing of it and is sent nothing of it. A question
+  an extension asks is answered only by whom it is asked of.
+- **What a customer's archive holds**: the export of each customer of one organisation is made and opened,
+  and none of its files or names carries anything of the others.
+- **What waits on a phone**: the texts one person let go are handed to their phone alone, and only that phone
+  reports on them.
+- **The doors that are not a request**: the event stream, the push, a step's connector call, an agent's
+  tools, a run's memory and its knowledge search.
+- **A stranger's text** in a message to the phone, a file name and an output, followed into the card, the
+  agent's task, the tools of the run and the notification.
+- **A person removed, a customer suspended, a session ended**, each with a screen open.
+- **Ways to send without a person's Send**: before any decision, a send that timed out and is tried again, a
+  decision sent twice, a decision named for another work item, an agent, the partner by hand; and, on the
+  whole path, a workflow edited in the project and a work item moved by hand.
+- **The whole path**, against the running API, the workers and PostgreSQL under the application's role: an
+  invitation, a sign-in, a reminder edited and sent, a quote with a photo, and what the mail provider's fake
+  was asked to send. It is skipped without PostgreSQL.
+
+The campaign proves it can see: with a route added by the test that reads with no filter, it shows one
+customer; with the wall's policies dropped, two, and the campaign's reader says so. An operation opened to
+apps with no right asked of it is reported by the sweep of every route and by the list of operations.
+
+### What it found
+
+No answer, event or notification gave one customer anything of another. The number of routes and calls is
+printed by the run (`pytest -s`).
+
+### What was not tried
+
+- A browser: what the app's and the console's pages do with a stranger's text (rendering, content security
+  policy) is not this campaign's.
+- A real model: nothing here says what a model does with a hostile text it reads; the campaign proves the
+  text reaches it as data and that the run holds no tool that sends.
+- A real mail, push or identity provider, and the Android shell.
+- Timing: two answers that differ only in how long they took are not compared.
+- Two requests racing each other, floods and rate limits.
+- The wall itself on SQLite, which has none: there the campaign proves the routes' own checks.
+- The partner's administrators, who read every customer of their organisation by design.
+
+### By the doors that are not a request (S112-73)
+
+`apps/api/tests/test_app_side_doors.py` runs with the suite. `apps/web/e2e-pages/app-customers.spec.ts` plays the
+partner's page in real browsers, with the other pages of that folder (`pnpm e2e:pages`, the CI's `web-pages`
+job). Two customers of one organisation and one of another each have a mailbox of their own.
+
+**What was tried**
+
+- **Mail**: the same sender quotes one customer's thread, message identifier and work item to the others; a
+  project names a mailbox reserved to another.
+- **A stranger's mail** (markup, a fence, a formula, an order to a model, control and reordering characters in
+  the body, the subject and the contact's name; an HTML part; HTML, SVG, CSV and image attachments), followed
+  into the card, which is also what a partner's page is given, the served file, the task of a step's agent and
+  both customers' archives.
+- **The assistant**: its agent is granted every tool of the customer's mailbox, and its model calls the one that
+  sends, as the mail asks, then shows another customer's card.
+- **The export's list of people**, read as a spreadsheet would with a comma, a semicolon or a tab between cells.
+- **A lost phone**: it holds a message, its session is ended, and the person signs in on another.
+- **The rollout**: another organisation's customer named alone, among one's own and in a dry run; a version that
+  is not the app's; another organisation's pass read and controlled by its id; a pass stopped in the middle and
+  started again, its late activities played.
+- **The page**: a page that knows another customer's ids asks its shell for their card and file; one customer's
+  session at another's screen; one's page address typed in another's browser, asked for as a frame, then after
+  the sign-out.
+
+Already tried by the campaign above or by the story of each feature, and not again here: the texts on a phone,
+claimed and reported by another customer's phone; a send whose provider took it and did not answer; a phone
+whose lease ends (`test_app_phone_outbox.py`); a mailbox pass that stops midway (`test_mail_requests.py`); what
+closes a page's address (`test_app_pages.py`).
+
+**What it found**
+
+- In `people.csv`, a name holding `;`, a tab or a line break followed by `=`, `+`, `-` or `@` gave, in a
+  spreadsheet that splits at that character, a cell it would compute. Fixed: such a character is now written
+  after an apostrophe.
+- Nothing else gave one customer anything of another, sent anything, or moved anybody twice.
+- As designed: the address of a partner's page is a five-minute capability. Who holds it and says it asks from a
+  frame is given what the partner wrote and the customer's colour, never what the page is shown; a browser
+  opens it only in the console's frame.
+- As designed: a file a stranger sent is kept in the archive as it was received, its content not rewritten.
+
+**What was not tried**
+
+- A real mail server, so how it turns an HTML part into the text the platform reads; a real phone.
+- The words inside a file or a photo as words: nothing in an app reads them.
+- A real model, timing, races between two requests, floods.
+

@@ -26,22 +26,26 @@ from tranibor_adapters import (
 )
 from tranibor_adapters.project_repository import with_project_repository
 from tranibor_adapters.registry import default_memory_type
-from tranibor_api.adapter_wiring import attach_dependencies, attach_lexical_memory, attach_outposts
+from tranibor_api.adapter_wiring import attach_dependencies, attach_platform
 from tranibor_api.db.models import Connector, Organization, OrgConnector, PolicyDef, Project, WorkItem
 from tranibor_api.db.session import ALL_ORGS, session_scope, wait_for_a_connection_up_to
 from tranibor_api.secret_store import resolve_store_fields
 from tranibor_api.services import (
+    app_fleet,
+    closed_policy,
     default_workflow,
+    definitions,
     internal_work_item_key,
+    mail_requests,
     org_base_url,
     place_notices,
     policy_model,
     run_input_secrets,
     workflow_model,
 )
-from tranibor_api.services import work_item_workflow as _workflow_du_ticket
 from tranibor_api.services.definitions import ceiling_of
 from tranibor_api.services.github_app import pin_for_runtime
+from tranibor_api.services.memory_access import project_keys
 from tranibor_api.services.tracker_runtime import pin_tracker
 from tranibor_contracts import (
     DIFF_ARTIFACT,
@@ -61,10 +65,13 @@ from ..queues import WAIT_QUEUE, WAITS_ON
 
 logger = structlog.get_logger("choregos.activities.base")
 
-# The orchestrator owns the same tables as the API: it plugs in the same lexical fallback.
-attach_lexical_memory()
-# ... and the same rendezvous: a governed action's effect may call a connector at an outpost (ADR 0149).
-attach_outposts()
+#: The rollouts' passes (S112-43), read here by `activities/app_rollout.py` and `worker.py`.
+rollout_passes = app_fleet
+
+# The orchestrator owns the same tables as the API: it plugs in the same lexical fallback, the same
+# rendezvous (a governed action's effect may call a connector at an outpost, ADR 0149) and the same effect a
+# person's phone plays (S112-52).
+attach_platform()
 # ... and the extensions declared outside the tree, as the API does.
 load_extensions()
 
@@ -128,6 +135,12 @@ async def db() -> AsyncIterator[AsyncSession]:
     """
     async with session_scope(orgs="*") as session:
         yield session
+
+
+async def read_mail(project_id: str) -> dict[str, Any]:
+    """The mail pass of one project (S112-63), here so that the orchestrator's imports of the API, which are
+    capped (ADR 0099), gain no statement."""
+    return await mail_requests.poll(project_id)
 
 
 def followed_on_its_queue() -> dict[str, str]:
@@ -220,6 +233,10 @@ async def load_project(session: AsyncSession, project_id: str) -> ProjectBundle:
         }
         for c in connectors
     }
+    # A project without a memory connector has nothing to complete: `from_connectors` makes one. It still
+    # has to say which project it serves (S112-03).
+    specs.setdefault("memory", {"config": {"org": ALL_ORGS}})
+    specs["memory"]["config"] = {**specs["memory"]["config"], **project_keys(project)}
     if "gateway" not in specs and (own := await org_gateway_spec(session, project.org_id)) is not None:
         specs["gateway"] = own
     # The key is minted on the gateway built here: the project's, else the organisation's (ADR 0109).
@@ -235,7 +252,11 @@ async def load_project(session: AsyncSession, project_id: str) -> ProjectBundle:
         workflow=workflow_model(workflow_row),
         workflow_def_id=workflow_row.id if workflow_row is not None else None,
         # The policy that runs: the project's, brought down to its organisation's ceiling (S27-05).
-        policy=clamp(policy_model(policy_row), ceiling_of(org))[0],
+        # A person's own app runs closed, whatever its row says (ADR 0401).
+        policy=clamp(
+            closed_policy(policy_model(policy_row)) if project.app_person_id else policy_model(policy_row),
+            ceiling_of(org),
+        )[0],
         ceiling=ceiling_of(org),
         adapters=adapters,
         gateway_url=gateway_url,
@@ -369,7 +390,7 @@ async def internal_ticket_key(session: AsyncSession, bundle: ProjectBundle) -> s
 
 async def work_item_workflow(session: AsyncSession, item: WorkItem) -> Workflow:
     """The workflow the work item was born in, at its version (ADR 0031); failing that, the project's."""
-    return workflow_model(await _workflow_du_ticket(session, item))
+    return workflow_model(await definitions.work_item_workflow(session, item))
 
 
 async def declared_artifact_displays(
@@ -455,7 +476,7 @@ async def org_memory(session: AsyncSession, bundle: ProjectBundle) -> Any:
     type_name = row.type if row is not None else default_memory_type()
     config = dict(row.config or {}) if row is not None else {}
     # As the project's own memory: a platform process, seen from every organisation (`*`).
-    config = {**config, "org": ALL_ORGS}
+    config = {**config, **project_keys(None), "org": ALL_ORGS}
     sealed = await _sealed_org_values(session, bundle.project.org_id, row) if row is not None else {}
     resolved = resolved_configuration(
         "memory", type_name, config, row.secret_refs if row is not None else None, None, preresolved=sealed

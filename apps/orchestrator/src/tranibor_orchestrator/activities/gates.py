@@ -71,7 +71,7 @@ async def evaluate_gates(payload: dict[str, Any]) -> list[dict[str, Any]]:
         context = GateContext(
             result=result,
             tool_calls=calls,
-            profile_tools=await _profile_tools(session, bundle.project.org_id, gates),
+            profile_tools=await _profile_tools(session, bundle.project, gates),
             flags=list(payload.get("flags", [])),
             expected_outputs=list(payload.get("expected_outputs", [])),
             required_flag=payload.get("required_flag"),
@@ -101,21 +101,20 @@ async def evaluate_gates(payload: dict[str, Any]) -> list[dict[str, Any]]:
         ]
 
 
-async def _profile_tools(session: Any, org_id: str, gates: list[dict[str, Any]]) -> dict[str, frozenset[str]]:
+async def _profile_tools(
+    session: Any, project: Any, gates: list[dict[str, Any]]
+) -> dict[str, frozenset[str]]:
     """What each `profile:<plugin>/<name>@<version>/<tool>` entry of the `tool_called` gates is called in the
-    organisation (#2502): `<instance>__<tool>` for each of its connectors that implements the
-    profile, as the broker resolves a profile entry (ADR 0224 §4). Read only when a gate names one."""
+    project (#2502): `<instance>__<tool>` for each connector whose plugin server implements the profile, under
+    the name the broker offers it by (ADR 0224 §4, ADR 0393). Read only when a gate names one."""
     declarations = [dict(g.get("params") or {}) for g in gates if g.get("name") == "tool_called"]
     if not profile_tool_names(declarations, {}):
         return {}
     from sqlalchemy import select
+    from tranibor_core.connector_names import profile_implementers
 
-    implementers: dict[str, list[str]] = {}
-    rows = await session.execute(select(OrgConnector).where(OrgConnector.org_id == org_id))
-    for connector in rows.scalars():
-        for profile in connector.implemented_profiles:
-            implementers.setdefault(profile, []).append(connector.name)
-    return profile_tool_names(declarations, implementers)
+    rows = await session.execute(select(OrgConnector).where(OrgConnector.org_id == project.org_id))
+    return profile_tool_names(declarations, profile_implementers(rows.scalars(), project.id))
 
 
 async def _parent_documents(session: Any, item: Any) -> dict[str, Any] | None:

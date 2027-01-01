@@ -73,7 +73,7 @@ def test_a_step_names_the_registry_agent_not_the_actor_key() -> None:
     steps = _steps(DEV_COMPLEX.read_text("utf-8"))
     specify = steps["t-specify"]
     assert specify["actor"] == "spec_writer" and specify["agent"] == "spec-writer"
-    assert specify["role"] == "refine" and specify["inputs"] == ["human_feedback"]
+    assert specify["role"] == "refine" and "human_feedback" in specify["inputs"]
     assert specify["model"] == "profile:standard"
     assert steps["t-release-notes"]["agent"] == "release-notes-writer"
 

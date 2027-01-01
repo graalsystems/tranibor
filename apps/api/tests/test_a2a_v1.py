@@ -235,8 +235,11 @@ async def test_the_daily_budget_is_the_door_s_own_domain(
 ) -> None:
     from tranibor_api.a2a import door
 
+    async def spent_budget(*_: Any) -> str:
+        return "budget_exhausted: 1 writes a day"
+
     token = await _ready(client, project)
-    monkeypatch.setattr(door, "WRITES_PER_DAY", 0)
+    monkeypatch.setattr(door, "budget_refusal", spent_budget)
     spent = await _send_v1(client, token)
     assert spent["error"]["code"] == -32050, spent
     assert _info(spent)["domain"] == "choregos.dev"

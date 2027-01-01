@@ -1,6 +1,6 @@
 # 0393 — A partner's customer is a project of its own, and its app pins a version
 
-- **Status**: proposed, 2026-12-28 (stream S112)
+- **Status**: accepted, 2026-12-30 (stream S112)
 - **Concerns**: `app_installations`, `app_rollouts`, `org_plugin_files`, `project_agents`, `org_connectors.exclusive_project_id`,
   the names of Temporal workflows and memory tenants; builds on
   [ADR 0372](0372-a-person-belongs-to-an-organisation-without-its-projects-and-a-project-can-be-kept-to-its-members.md)

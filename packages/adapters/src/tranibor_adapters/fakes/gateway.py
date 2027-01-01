@@ -3,12 +3,14 @@
 
 from __future__ import annotations
 
+import hashlib
+from dataclasses import dataclass
 from datetime import timedelta
 from typing import Any
 
 from tranibor_core.domain import GatewayModel, Spend, VirtualKey, utcnow
 
-from ..base import GATEWAY_CAPABILITIES
+from ..base import GATEWAY_CAPABILITIES, Transcription
 
 DEFAULT_MODELS = [
     GatewayModel(
@@ -45,8 +47,20 @@ DEFAULT_MODELS = [
 ]
 
 
+@dataclass(frozen=True, slots=True)
+class Transcribed:
+    """One recording the fake was sent: its shape, never its bytes."""
+
+    media_type: str
+    model: str
+    size: int
+
+
 class FakeGateway:
     """Test gateway: `record_usage()` simulates requests, the cap cuts off like LiteLLM."""
+
+    #: What one transcription costs on the fake.
+    TRANSCRIPTION_COST_USD = 0.001
 
     def __init__(
         self,
@@ -74,6 +88,7 @@ class FakeGateway:
         self.team_spend: dict[str, float] = {}
         self.key_team: dict[str, str] = {}
         self._minted = 0
+        self.transcribed: list[Transcribed] = []
 
     async def ensure_team(self, team_id: str, budget_usd: float, duration: str = "1d") -> str:
         """Idempotent: a team that exists keeps its spend and gets its budget updated."""
@@ -158,6 +173,20 @@ class FakeGateway:
             models_used=[model],
         )
         return self.spends[key_id]
+
+    async def transcribe(
+        self, data: bytes, media_type: str, model: str, language: str | None, key: str
+    ) -> Transcription:
+        """The same words for the same bytes; refused to a key this gateway did not mint for `model`."""
+        if not any(k.key == key and model in k.models for k in self.keys.values()):
+            raise PermissionError(f"no key of this gateway calls `{model}`")
+        self.transcribed.append(Transcribed(media_type, model, len(data)))
+        digest = hashlib.sha256(data).hexdigest()[:8]
+        return Transcription(
+            text=f"Transcript of a note ({digest}).",
+            language=language,
+            cost_usd=self.TRANSCRIPTION_COST_USD,
+        )
 
     async def spend(self, key_id: str) -> Spend:
         self.spend_reads[key_id] = self.spend_reads.get(key_id, 0) + 1

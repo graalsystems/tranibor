@@ -486,6 +486,10 @@ async def resolve(token: str) -> ContentPage | None:
     It is handed no cookie and no request: it opens its own session, as the person the token names. The bytes
     are read, and their digest checked, for the shell as for the page (point 6)."""
     settings = get_settings()
+    if token.startswith(tokens.APP_PAGE_PREFIX):
+        from .apps import pages as app_pages  # a partner's page of an app (S112-40), sealed for its own use
+
+        return await app_pages.resolve(token)
     page = tokens.read(token, settings)
     if page is None:
         from . import conversation_interfaces  # a server's own interface (ADR 0353), sealed for its own use

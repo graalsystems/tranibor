@@ -13,6 +13,11 @@ import { LanguagePicker, personName } from "@/components/account/account-menu";
 import { NoticeChannelsCard } from "@/components/account/notice-channels";
 import { NotificationsCard } from "@/components/account/notifications";
 import { SessionsCard } from "@/components/account/sessions";
+import {
+  shown,
+  StandingAcceptanceCard,
+  useMyStandingAcceptances,
+} from "@/components/account/standing-acceptance";
 import { roleLabel } from "@/components/members";
 import { PageHeader } from "@/components/page-header";
 import { ThemePicker } from "@/components/theme-picker";
@@ -26,6 +31,8 @@ import { useSession } from "@/lib/session";
 
 /** My AI accounts (ADR 0297, ADR 0303): a section only where the deployment lets a person lend one. */
 const LENT_SUBSCRIPTION = "lent-subscription";
+/** Accept in advance (ADR 0404): a section only for a maintainer of a project. */
+const STANDING_ACCEPTANCE = "standing-acceptance";
 
 /** The page's sections, in order: the side index and the cards share these anchors. */
 const SECTIONS: readonly { id: string; label: MessageKey }[] = [
@@ -37,6 +44,7 @@ const SECTIONS: readonly { id: string; label: MessageKey }[] = [
   { id: "linked-accounts", label: "shell.accountPage.linkedAccounts" },
   { id: "connector-secrets", label: "shell.accountPage.connectorSecrets" },
   { id: LENT_SUBSCRIPTION, label: "shell.lentSubscription.title" },
+  { id: STANDING_ACCEPTANCE, label: "shell.standingAcceptance.title" },
   { id: "roles", label: "shell.accountPage.roles" },
   { id: "preferences", label: "shell.accountPage.preferences" },
 ];
@@ -80,8 +88,11 @@ export default function AccountPage() {
   ].sort();
   // The card renders itself on the same read; the index names it once an organisation answered a list.
   const lends = useMyLentSubscriptions(organisations).length > 0;
+  const accepts = shown(useMyStandingAcceptances(org).data);
   const sections = SECTIONS.filter(
-    (section) => section.id !== LENT_SUBSCRIPTION || lends,
+    (section) =>
+      (section.id !== LENT_SUBSCRIPTION || lends) &&
+      (section.id !== STANDING_ACCEPTANCE || accepts),
   );
 
   return (
@@ -214,6 +225,12 @@ export default function AccountPage() {
 
           <MyLentSubscriptionCard
             organisations={organisations}
+            className="scroll-mt-6"
+          />
+
+          <StandingAcceptanceCard
+            org={org}
+            id={STANDING_ACCEPTANCE}
             className="scroll-mt-6"
           />
 

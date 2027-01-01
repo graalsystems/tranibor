@@ -24,6 +24,9 @@ from .rbac import Principal
 
 #: What proved the identity, for a gesture that is the person's: see `Principal.credential`.
 PERSON_CREDENTIALS: Final = frozenset({"cookie", "frame", "surface"})
+#: The credential of an app's session (ADR 0392). It is not one of `PERSON_CREDENTIALS`: the console's
+#: gestures ask for those, an app's ask `app_sessions.AppCtx`.
+APP_CREDENTIAL: Final = "app"
 CODE: Final = "decision_requires_session"
 #: The routes a deployment may reopen for one minor version, by the name the setting gives them.
 POST_DECISION: Final = "post_decision"
@@ -49,6 +52,14 @@ def refusal(gesture: str) -> ApiError:
         f"not an API token (decision_requires_session)",
         extra={"code": CODE},
     )
+
+
+def require_person_to_open_a_model(principal: Principal, settings: Settings) -> None:
+    """Opening a model (ADR 0384, "Opening a model takes a person") has the effect of approving a request for
+    it, so a token is refused the same way, unless the deployment lets its scripts do it
+    (`TRANIBOR_TOKENS_MAY_OPEN_MODELS`). Closing one is never refused here."""
+    if not settings.tokens_may_open_models:
+        require_person_session(principal, "opening a model")
 
 
 def require_person_session(

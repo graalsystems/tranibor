@@ -117,7 +117,7 @@ async def test_a_new_pass_numbers_its_runs_past_the_first_and_gets_a_fresh_attem
         return answers[len(played) - 1]
 
     setup.adapters.executor.handler = developer
-    workflow_id = interpreter_id(setup.project_slug, setup.tracker_key)
+    workflow_id = interpreter_id("northwind", setup.project_slug, setup.tracker_key)
     async with worker_factory():
         first = await temporal_env.client.start_workflow(
             "WorkflowInterpreter",

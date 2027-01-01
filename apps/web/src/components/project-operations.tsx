@@ -10,8 +10,10 @@ import { useMessages } from "@/lib/i18n";
 import type { ProjectOperation } from "@/lib/types";
 
 const PAGE_SIZE = 50;
-const POLITIQUES = ["allowed", "approval", "forbidden"];
-const TON = { allowed: "ok", approval: "warn", forbidden: "danger" } as const;
+const POLITIQUES = ["allowed", "after_person", "approval", "forbidden"];
+const TON = { allowed: "ok", after_person: "warn", approval: "warn", forbidden: "danger" } as const;
+/** The policies under which a call may still go without an approval: a condition decides something there. */
+const CONDITIONED = ["allowed", "after_person"];
 
 /** What a project can choose: the organisation's policy, or stricter (ADR 0034). */
 export function allowedChoices(organisationPolicy: string): string[] {
@@ -197,7 +199,7 @@ function Row({
 /**
  * What a new policy keeps of the project's rule. The PUT replaces the rule whole, so a policy chosen alone
  * cleared its argument constraint (ADR 0128) and its approval condition (ADR 0250) (#2993). The constraint
- * stays; the condition stays only beside `allowed`, as `approval` or `forbidden` already ask a person or
+ * stays; the condition stays only beside `allowed` and `after_person`, as `approval` or `forbidden` already ask a person or
  * refuse every call and the API refuses a condition that would never decide anything (ADR 0250 §6).
  */
 function keptRule(
@@ -206,7 +208,7 @@ function keptRule(
 ): { arguments: Record<string, unknown> | null; approval_when: Record<string, unknown> | null } {
   return {
     arguments: operation.project_arguments ?? null,
-    approval_when: policy === "allowed" ? (operation.project_approval_when ?? null) : null,
+    approval_when: CONDITIONED.includes(policy) ? (operation.project_approval_when ?? null) : null,
   };
 }
 
@@ -231,12 +233,15 @@ function Conditions({
     ["organisation", operation.org_approval_when],
     ["project", operation.project_approval_when],
   ].filter((entry): entry is [string, Record<string, unknown>] => Boolean(entry[1]));
-  const writable = operation.effective_policy === "allowed";
+  const writable = CONDITIONED.includes(operation.effective_policy);
   if (levels.length === 0 && !writable) return null;
   // A project's `allowed` holds nothing by itself: a project only tightens (ADR 0034), and setting a condition
   // writes the rule with that policy. Cleared, such a rule would stay behind as an `allowed` line with a Reset.
   const holdsNothingElse =
-    (!operation.project_policy || operation.project_policy === "allowed") && !operation.project_arguments;
+    (!operation.project_policy ||
+      operation.project_policy === "allowed" ||
+      (operation.project_policy === "after_person" && operation.org_policy === "after_person")) &&
+    !operation.project_arguments;
   const save = (condition: Record<string, unknown> | null) =>
     act(() =>
       condition === null && holdsNothingElse

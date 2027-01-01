@@ -595,6 +595,8 @@ async def tell_the_step(
                 for user_id in await _group_to_tell(session, project, row, who.group)
                 if user_id != named
             ]
+        if project.app_person_id is not None:
+            recipients = [each for each in recipients if each[0] == project.app_person_id]
         if not recipients:
             return False
         organisation = await session.get(Organization, project.org_id)
@@ -767,7 +769,10 @@ async def reach_of(session: AsyncSession, who: Recipient, channel: str) -> Reach
     """What an offered channel still needs from the person: nothing, their linked account, or a device."""
     if channel == WEB_PUSH:
         device = await session.execute(
-            select(PushSubscription.id).where(PushSubscription.user_id == who.user.id).limit(1)
+            select(PushSubscription.id)
+            # An app's device is told what waits in its app, never a console notice (S112-27).
+            .where(PushSubscription.user_id == who.user.id, PushSubscription.installation_id.is_(None))
+            .limit(1)
         )
         return "ready" if device.first() is not None else "no_device"
     connector = await _offered_connector(session, who.organisation, channel)

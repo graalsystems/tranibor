@@ -28,6 +28,10 @@ from ..config import Settings
 PURPOSE = b"tranibor/artifact-page/v1"
 #: A server's own interface (ADR 0353): sealed under a key of its own, so neither address opens the other.
 INTERFACE_PURPOSE = b"tranibor/mcp-interface/v1"
+#: A partner's page of an app (S112-40): its own key, and a prefix by which the resolver knows it without
+#: trying the others.
+APP_PAGE_PURPOSE = b"tranibor/app-page/v1"
+APP_PAGE_PREFIX = "app."
 _NONCE = 12
 TTL_S = 300
 #: What holds the revision: a person's artifact (`holder_id` is its head), or a work item.
@@ -61,6 +65,21 @@ class InterfaceToken:
     digest: str
     #: The domains the server asked for them, by what for: what it gets is decided when the page is served.
     asked: dict[str, list[str]]
+    console: str
+
+
+@dataclass(frozen=True, slots=True)
+class AppPageToken:
+    """One screen's page of one installation, for one person's session (`services.apps.pages`)."""
+
+    org_id: str
+    installation_id: str
+    user_id: str
+    #: The session (`user_sessions`) the address was asked from, the app's or the console's.
+    session_id: str
+    #: The plugin version the installation pinned when the address was asked for.
+    digest: str
+    screen: str
     console: str
 
 
@@ -117,3 +136,19 @@ def read_interface(token: str, settings: Settings) -> InterfaceToken | None:
         return None
     said: dict[str, Any] = {field.name: claims.get(field.name) for field in fields(InterfaceToken)}
     return None if None in said.values() else InterfaceToken(**said)
+
+
+def mint_app_page(page: AppPageToken, settings: Settings) -> tuple[str, int]:
+    """The token of an app page's address, and the second (epoch) it stops opening anything."""
+    expires = int(time.time()) + TTL_S
+    return APP_PAGE_PREFIX + _sealed({**asdict(page), "exp": expires}, settings, APP_PAGE_PURPOSE), expires
+
+
+def read_app_page(token: str, settings: Settings) -> AppPageToken | None:
+    if not token.startswith(APP_PAGE_PREFIX):
+        return None
+    claims = _unsealed(token.removeprefix(APP_PAGE_PREFIX), settings, APP_PAGE_PURPOSE)
+    if claims is None or claims.get("exp", 0) < time.time():
+        return None
+    said: dict[str, Any] = {field.name: claims.get(field.name) for field in fields(AppPageToken)}
+    return None if None in said.values() else AppPageToken(**said)

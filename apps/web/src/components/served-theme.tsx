@@ -5,14 +5,13 @@ import { createContext, useContext, useEffect, useMemo, useState, type ReactNode
 import { IS_MOCK } from "@/lib/api";
 import { rememberedOrg } from "@/lib/remembered-org";
 import { useSession } from "@/lib/session";
-import { DEFAULT_SERVED_THEME, sanitizeTheme, themeCss, type ServedTheme } from "@/lib/served-theme";
+import { DEFAULT_SERVED_THEME, sanitizeTheme, THEME_STYLE_ID, themeCss, type ServedTheme } from "@/lib/served-theme";
+
+export { THEME_STYLE_ID };
 
 type State = { theme: ServedTheme; apply: (theme: ServedTheme) => void; hostOrg: string | null };
 
 const ServedThemeContext = createContext<State | null>(null);
-
-/** The id of the `<style>` the layout renders: the organisation swap rewrites its text. */
-export const THEME_STYLE_ID = "tranibor-theme";
 
 /**
  * The theme the layout fetched on the server (the instance's), for everything that draws a name, a

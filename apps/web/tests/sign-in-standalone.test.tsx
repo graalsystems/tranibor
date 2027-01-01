@@ -107,7 +107,8 @@ describe("the sign-in pages stand alone, without the console's shell", () => {
   );
 
   it("the root layout draws its chrome through the shell, and nowhere else", () => {
-    const layout = readFileSync(join(import.meta.dirname, "../src/app/layout.tsx"), "utf8");
+    // The layout's tree for the console, loaded when it is drawn (S112-30).
+    const layout = readFileSync(join(import.meta.dirname, "../src/app/console-root.tsx"), "utf8");
     expect(layout).toContain("<ConsoleShell");
     for (const part of ["<Sidebar", "<StatusBar", "<TopNav", "data-top-bar"]) expect(layout).not.toContain(part);
   });

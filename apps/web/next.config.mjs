@@ -42,7 +42,7 @@ const nextConfig = {
   turbopack: {
     ...(process.env.NEXT_PUBLIC_API_MODE === "mock"
       ? {}
-      : { resolveAlias: { "@/mocks/data": "./src/mocks/absent.ts", "@/mocks/live": "./src/mocks/absent.ts" } }),
+      : { resolveAlias: { "@/mocks/data": "./src/mocks/absent.ts", "@/mocks/live": "./src/mocks/absent.ts", "@/mocks/apps": "./src/mocks/absent.ts" } }),
     // The message modules ship shorter than they are written (#2717, ADR 0274): the English keys share their
     // prefix, and the French ones are a list in the order of the English keys, which ship anyway.
     // `scripts/catalogue-loader.mjs`.

@@ -93,7 +93,6 @@ async def test_closing_the_last_blocker_starts_and_resumes_what_waited(setup: Fi
     from temporalio.testing import ActivityEnvironment
     from tranibor_api.db.models import WorkItem
     from tranibor_api.db.session import session_scope
-    from tranibor_api.temporal import interpreter_id
     from tranibor_orchestrator.activities.tracker import close_out
 
     fresh = await _waiting(setup, "BILLING-API-2", "mark_agent_ready", started=False)
@@ -111,7 +110,7 @@ async def test_closing_the_last_blocker_starts_and_resumes_what_waited(setup: Fi
     async with session_scope(orgs="*") as session:
         rows = {row_id: await session.get(WorkItem, row_id) for row_id in (fresh, paused)}
     assert rows[fresh].temporal_wf_id == started_id and rows[fresh].start_when_unblocked is None
-    assert signalled == interpreter_id(setup.project_slug, "BILLING-API-3") and rows[paused].paused is False
+    assert signalled == "wi-BILLING-API-3" and rows[paused].paused is False
     # Retried: nothing is started or resumed twice.
     again = await env.run(close_out, payload)
     assert "started" not in again and len(client.started) == 1 and len(client.signals) == 1

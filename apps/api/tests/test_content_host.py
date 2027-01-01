@@ -680,6 +680,7 @@ def test_the_scripts_run_under_a_policy_without_eval() -> None:
         libraries.REPORT,
         libraries.RECORDS,
         libraries.INTERFACE,
+        libraries.APP,
     }
     for name, text in shipped.items():
         called = text.replace('||Function("return this")()', "")
@@ -758,6 +759,21 @@ def test_an_interfaces_relay_once_served_is_served_with_the_same_bytes_and_calls
     relays = [file for file, library in shipped.items() if library.name == libraries.INTERFACE]
     assert set(relays) == set(SERVED_RELAYS), "a new relay is added to SERVED_RELAYS"
     assert libraries.relay_of(shipped) in SERVED_RELAYS
+
+
+#: What a partner's own page of an app asks its shell with (ADR 0391): versioned as the Kit is.
+SERVED_APPS = {"app-1.0.0.js": "cfddbc4fb348a7eb2b9f193fc80ad02ca09d4dcaec5d3b46e152fddd94be236f"}
+
+
+def test_an_apps_library_once_served_is_served_with_the_same_bytes_and_calls_no_sink() -> None:
+    shipped = libraries.load()
+    for file, digest in SERVED_APPS.items():
+        assert (shipped[file].name, shipped[file].sha256) == (libraries.APP, digest)
+        assert hashlib.sha256(shipped[file].content).hexdigest() == digest
+        # It stops waiting for a shell that does not answer: its one timer, and nothing else of the list.
+        assert _SINKS.findall(shipped[file].content.decode()) == ["setTimeout"], file
+    served = [file for file, library in shipped.items() if library.name == libraries.APP]
+    assert set(served) == set(SERVED_APPS), "a new library of apps is added to SERVED_APPS"
 
 
 async def test_a_font_of_the_kit_is_served_as_a_font_to_an_opaque_origin(app: Any, declared: None) -> None:

@@ -60,6 +60,7 @@ contents:
   # profiles: [profiles/notes.yaml]             # profiles a plugin declares, servers implement (ADR 0224)
   # matrix_cases: [evals/matrix/greeting.yaml]   # agent cases of the core's eval matrix (#1372)
   # assistants: [assistants/helper.yaml]        # assistants wrapping an agent of the plugin (ADR 0133)
+  # apps: [apps/desk.yaml]                      # screens for people outside the console (ADR 0391)
 ```
 
 ## What is checked
@@ -115,7 +116,8 @@ contents:
     other operation keep 30 s, and the console shows the value beside the operation. A tool script's call
     is still bounded by its bridge (60 s);
   - operation names are unique;
-  - an egress `from_fields` entry is a field of `config_schema`;
+  - an egress `from_fields` or `mail_fields` entry is a field of `config_schema`;
+  - each of the three operations of `messages` is a declared operation with `access: read`;
   - a server that `implements: [tracker]` declares every tool of the
     [tracker profile](#the-tracker-profile), each with the profile's access;
   - a server's `fake` ([On its fake](#on-its-fake-for-the-eval-matrix)) switches it with variables
@@ -163,6 +165,60 @@ deployment's GitHub App with a read-only token; another private repository names
 is served to the project and never rewritten; otherwise the project is born without it and the audit log
 says why (`template.knowledge.skip`). [Knowledge bases from a template](usage.md#knowledge-bases-from-a-template)
 has the full rules.
+
+**A base each project has its own of** (ADR 0393): one customer's price list is not another's.
+
+```yaml
+# templates/field-desk/manifest.yaml
+defaults:
+  knowledge:
+    - slug: price-list
+      name: Price list
+      per_project: true                # no `sources`: the partner adds the customer's documents
+```
+
+```yaml
+# agents/quote-writer.yaml
+agent:
+  spec:
+    knowledge: [{ slug: "{project}-price-list" }]
+```
+
+Each project born of the template gets the base `<project>-price-list`, owned by it and served to it alone. In a
+run, `{project}-…` is the run's own project, and only a base that project owns answers to it: an agent that
+names another project's base by its full slug is refused. A project that already holds a base of that slug
+that is not its own alone is born without it (`template.knowledge.skip` in the audit log). A knowledge base's
+slug holds 63 characters: a longer `<project>-<slug>` is cut and ends with a digest, which the run resolves the
+same way. The base goes when the app's customer is removed, and is in the customer's export.
+
+### What a step reads of a project's settings
+
+A project's settings are the values of the inputs its template declares; an app's `settings` are those of
+each of its customers. They are read when a step runs, so a change reaches the next step.
+
+| Where | How |
+|:--|:--|
+| an agent's step | a section `## Settings of this project` of its prompt: JSON, fenced as data |
+| a script (`job`) step | `.tranibor/settings.json`, absent when nothing is set |
+| a transition's `action`, in `title`, `justification` and `params` | `{{ settings.trade_name }}`; an optional one `{{ settings.sign_off \| default('') }}` |
+
+```yaml
+# templates/field-desk/manifest.yaml: only what is declared here is given to a step
+inputs:
+  - { name: trade_name, type: string, required: true }
+  - { name: sign_off, type: string }
+```
+
+```yaml
+# a workflow: an effect reads `params`, never `settings`
+action:
+  params: { to: "{{ fields.email }}", text: "{{ fields.message }}", from: "{{ settings.trade_name }}" }
+```
+
+A setting is typed by a partner or a customer: a script must read it as data, never run it. **It is not a
+place for a secret**: an input of type `secret-ref` is never given to a step, and an app whose `settings` mark
+a value `format: password`, `writeOnly` or `x-secret` is refused. Ask for it as a connector's secret, with a
+`needs.connectors` entry. A project whose template declares no input is given nothing new.
 
 ### Evals
 
@@ -507,7 +563,7 @@ operations as `<connector>__<operation>`, at every turn, whoever the member is. 
 
 - **every operation the connector has** (ADR 0282): the service that exposes the MCP server decides what each
   member may do, since the connector is called as the person. The organisation's per-operation policy
-  (`allowed`, `approval`, `forbidden`), the plugin's `human_approval` floor and an operation's project groups
+  (`allowed`, `after_person`, `approval`, `forbidden`), the plugin's `human_approval` floor and an operation's project groups
   no longer filter what Ask offers or runs. A **read** is called. A **write** is a proposal (S63-121): calling
   it changes nothing, the member sees a card and confirms or refuses it, and only then does the source act, as
   them. Still held back: a plugin server's undeclared tool, an operation whose definition drifted and awaits a
@@ -961,6 +1017,169 @@ row-level policy.
   (`person_artifact_revisions`): an artifact is its owner's alone.
   Delegations and connected accounts belong to a person, not a subject. Both are audited, the key as a digest.
 
+### Apps
+
+Start with [your first app](apps.md): a whole example, block by block. Then
+[a customer, from the first day to the last](app-customer.md). This section is the reference: what is refused,
+what leaves, what a page may do. One thing to check in a plugin written before apps: `tranibor plugin
+validate` refuses a YAML key with nothing after it, which is what an unquoted comma inside `{ }` makes.
+
+An app (`contents.apps`, `app.schema.json`, [ADR 0391](adr/0391-an-app-is-the-screens-a-partner-ships-for-people-who-never-open-the-console.md))
+is the screens of people who never open the console. It names a template of the plugin, and its blocks name
+that template's workflows, their states, fields, outputs and transitions. Its icon and its pages are paths from
+the plugin's root: they ship with the plugin and are part of its digest.
+`tests/fixtures/plugins/field-desk/` is a complete example.
+
+`tranibor plugin validate` reads the app with those workflows. Each message names the file, then the place by
+its ids, such as `screens/reminders/blocks/to-send/choices/send`. It refuses:
+
+- **a name that leads nowhere**: a template, workflow, state, transition, screen (`opens`), role or assistant
+  that does not exist; a `fields.x` that `metadata.inputs` does not declare (a workflow without `inputs` has no
+  field at all); an `outputs.x` that no step writes; a `{settings.x}` that `settings` does not declare; two
+  screens, two blocks of a screen, two choices of a block or two apps under one id; a role with no tab;
+- **a choice nobody can take**: a transition that is not a person's, that leaves a state the block does not
+  show, or whose actor's group no role of the screen answers for; an `answers_for` group that is no actor's;
+- **a key of another type of block**:
+
+  | Type | Takes, beside `id`, `type`, `title`, `help`, `empty` |
+  |:--|:--|
+  | `text` | `text` |
+  | `total` | `source`, `value`, `opens` |
+  | `decisions` | `source`, `card`, `choices`, `all_at_once` |
+  | `list` | `source`, `card`, `opens` |
+  | `agenda` | `source`, `card`, `date`, `opens` |
+  | `start` | `start` |
+  | `conversation` | `assistant` |
+
+- **what would fail at the first tap**: a field the task's form requires with no `default` there and no place in
+  `edit`; a task that asks the person to `attest`; an input the workflow requires and `start.fields` (or
+  `phone.*.fields`) leaves out; `photos` on a workflow whose `metadata.attachments` does not take `jpeg` and
+  `png`, or takes fewer, or needs more;
+- **a secret among the `settings`** (`format: password`, `writeOnly`, `x-secret`, at any depth): see
+  [What a step reads of a project's settings](#what-a-step-reads-of-a-projects-settings);
+- **an icon** that is not a square PNG of 512 pixels at least, in 512 KiB at most.
+
+**What leaves** (`needs.connectors[].operations`, and the effect `phone.message`) is let go by the decision of
+the person who presses the button, once. The platform checks it when the message would leave; validation says
+early what would wait in your console instead. It refuses a send when no human transition leads to the state
+its transition leaves, when that transition has an `approval` of its own, or when an agent of the plugin has
+the operation among its tools. It warns when another way leads to that state too (`on_fail`, `escalate_to`,
+`on_reject`, a `defaults` state, the step of an agent or of the platform): that time, the message waits. It
+warns as well when what is sent reads a field or an output the card does not show.
+
+**`phone.message`** takes `with: {to, text}`: a number in the international form (E.164) and at most 1,000
+characters; `within_hours` (2 to 24, 24 by default) says how long the phone has. The message leaves from the
+phone of the person who decided, never from a colleague's: a choice that leads to it is refused (409
+`phone_needed`) while none of their phones sends. No phone taking it an hour before its time ends is a
+failure; a phone that took it and did not say ends in doubt, and it is never sent again. The action is then
+`in_doubt` and follows the transition's `on_fail`: do not lead it back to the step where the person presses
+Send unless you want them to decide whether to write again.
+
+**A custom page** (`page:`) is one HTML file, 512 KiB of UTF-8 at most. Its scripts are inline, or come from
+`/libs/…`. Refused: a `script` from anywhere else or inside `svg` or `math`; an attribute `on*`;
+`javascript:`; `srcdoc`; `base`, `iframe`, `frame`, `object`, `embed`, `link`; `meta http-equiv`; a form
+`action` or `formaction`; an address of another host. Some things are refused because a browser and the
+validator could read them differently: `noscript`, `<![`, a comment closed as `<!-->` or `--!>`, `<!--` inside
+a script, markup inside `style`, `textarea` or `title`, a text element left open. The names of refused
+elements are refused wherever they are written, a script or a comment included (write `'<' + 'iframe'`).
+
+#### What a page asks its shell for
+
+The page reaches no server. It loads `/libs/app-1.0.0.js` and asks the app's shell, which answers for the
+person who is signed in. `App.ready` gives `{ available, language, mode, colour, screen, features }`, or
+`{ available: false }` within four seconds outside a shell. Every call returns a promise.
+
+| Call | Gives |
+|:--|:--|
+| `App.block(id, { cursor })` | a block of this screen, as the platform would draw it, with its cards |
+| `App.file(item, id)` | a file of a card you were given, as a `Blob` (a file's address does not work in a page) |
+| `App.decide(blockId, item, choice, values)` | `{ card }`, once the person pressed on the platform's sheet |
+| `App.start(blockId, values)` | `{ item, done, screen }`, the same way |
+| `App.open(screenId)` | goes to another screen |
+| `App.format(value)` | a card's value in the customer's language and currency |
+| `App.onChange(fn)` | calls `fn` when what you read may have changed |
+
+**A page asks, the platform confirms.** `decide` and `start` open a sheet outside the frame: the card as it is
+now, every text that will be sent, whole, with what is not the card's own marked and hidden characters made
+visible. `values` only fill its fields, which the person can change. A refusal has a `code`: `cancelled`,
+`busy`, `paused`, `not_offered`, `invalid`, `changed_since`, `already_decided`, `unsent` (nobody knows
+whether it left)... After three refusals in a row the shell covers the page and asks the person whether to go
+on. A page that floods the channel is closed, and one that does not ask for its channel within eight seconds
+is replaced by the blocks. The person can always choose the blocks ("Simple view").
+
+A complete page, for a `decisions` block `to-send` whose choice `send` edits `message`:
+
+```html
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Reminders</title>
+  <style>body { font-family: var(--g-font-sans); } textarea { width: 100%; }</style>
+</head>
+<body>
+  <p id="status">Loading</p>
+  <ul id="list"></ul>
+  <script src="/libs/app-1.0.0.js"></script>
+  <script>
+    const status = document.getElementById("status");
+    const list = document.getElementById("list");
+
+    async function draw() {
+      const { cards } = await App.block("to-send");
+      list.replaceChildren();
+      status.textContent = cards.length ? "" : "Nothing waits for you.";
+      for (const card of cards) {
+        const row = list.appendChild(document.createElement("li"));
+        // textContent, never innerHTML: a card's words are a stranger's.
+        row.appendChild(document.createElement("h2")).textContent = card.title;
+        row.appendChild(document.createElement("p")).textContent = await App.format(card.amount);
+        const send = card.choices && card.choices.find((choice) => choice.id === "send");
+        if (!send) continue;
+        const text = row.appendChild(document.createElement("textarea"));
+        text.value = send.values.message;
+        const button = row.appendChild(document.createElement("button"));
+        button.textContent = send.label;
+        button.addEventListener("click", () =>
+          App.decide("to-send", card.item, "send", { message: text.value }).then(draw, (refusal) => {
+            status.textContent = refusal.message;
+          }));
+      }
+    }
+
+    App.ready.then((app) => {
+      if (app.available) { App.onChange(draw); draw(); }
+      else status.textContent = "Open this page from the app.";
+    });
+  </script>
+</body>
+</html>
+```
+
+**What the policy refuses**, whatever the validator let through: `fetch`, `XMLHttpRequest`, WebSockets and
+beacons; an image, a font or a media file from an address (use `data:` or a `blob:` made from `App.file`); a
+form that posts; `window.open`, pop-ups, alerts and downloads; navigating away; a script that is not one of the
+page's own inline scripts or a `/libs/` file it names in its markup, so a script made at run time and HTML
+inserted with a script or a handler in it do not run. **To see why** something does nothing, open the
+browser's developer tools, choose the page's frame in the console's context list and read the
+"Content Security Policy" lines; a refusal of the shell is the rejected promise's `code` and `message`.
+
+**See it on your computer.** `tranibor app preview <plugin>` draws a screen's page as the platform does: the
+app's own frame, relay and confirmation sheet, the page under the same headers from a second port (another
+origin), and the `/libs/` files the platform serves. **The terminal says what the browser refuses**: a request
+to another site, a script the policy does not name, a picture from an address, an attempt to leave the frame.
+It also says when a page loads no `/libs/app-1.0.0.js` (the blocks replace it after eight seconds) or names a
+library nobody serves (the blocks are drawn at once). It does not say what a browser refuses without a report:
+`window.open`, alerts, downloads and a form's post are stopped by the frame's sandbox, and are written in the
+developer tools' console only.
+
+What the preview does not show or isolate: it has no sign-in, so anyone on your computer can open it; the two
+origins are two ports of `127.0.0.1`, where the platform's content host is another host; an address is kept
+until the preview stops, where the platform's lasts five minutes and is checked at each request; the colours
+are the design system's defaults with your example's `colour`, never a customer's theme or title font; no
+limit on how often a page is asked for. With `--width`, a screen draws its blocks, not its page: the page asks
+the window at the top for its channel, so narrow the browser (or use its device toolbar) instead.
+
 ## Pack and index
 
 ```
@@ -1028,8 +1247,8 @@ install and upgrade fetches through `fetch_plugin`, so every check of the table 
 is a 422 naming the check (`signature`, `digest`, `lock`…), a plugin or version the source does not
 offer a 404.
 
-**A plugin that brings a server, or a skill the gate rates high risk, waits for a second
-administrator** (ADR 0050). Its install or upgrade
+**A plugin that brings a server, an app with a page of its own (ADR 0391), or a skill the gate rates high
+risk, waits for a second administrator** (ADR 0050). Its install or upgrade
 is checked in full, nothing is written, and the answer is `202 {"status": "pending_approval",
 "approval_id", "reason"}`. Asking again answers the same request. Another administrator of the
 organisation approves it with `POST …/plugin-approvals/{id}/approve` (the one who asked gets a 403); the
@@ -1039,7 +1258,7 @@ the plugin is then fetched again at the recorded version and installed only if i
 the one that was checked (a 409 otherwise: ask again). The install is recorded as the requester's.
 `GET …/plugin-approvals` lists the requests, waiting and approved, to every member. The 202 and each listed
 request also carry `reasons`, the same causes as `{kind, name, detail}` (`server`: the server and its image;
-`skill_risk`: the skill and its findings; `git_source`: a plugin found in a git repository and the
+`app_page`: the app and its page's file; `skill_risk`: the skill and its findings; `git_source`: a plugin found in a git repository and the
 repository), which the console says in its own language; `reason` stays the English sentence the CLI and API
 tokens read, and a request recorded before `reasons` existed has only `reason` (S102-20).
 
@@ -1094,12 +1313,17 @@ organisation and an install that fails writes no file. The object store would of
 organisation changed since (a version the plugin did not write) is **offered** the update in the answer
 (`offered`) and never overwritten. Project pins do not move.
 
+**The files of earlier versions.** An app installation pins the version it was made with (ADR 0393), so an
+upgrade keeps that version's files, and those of the two versions before the current one. What no installed
+plugin, installation or running rollout names any more is removed, by the upgrade itself or once a day.
+
 **Uninstalling** deletes what the plugin installed and nobody changed or pins. What an organisation
 changed, what a project pins and a skill a kept agent still carries stay, as the organisation's own
 (scope `org`). The answer lists what was removed and what was kept
 (`{"name", "version", "removed": {"agents", "skills"}, "kept": {"agents", "skills"}}`), as does the
 `plugin.uninstall` audit entry; a request still waiting to upgrade it is dropped. A plugin another
-installed plugin requires cannot be uninstalled (409).
+installed plugin requires cannot be uninstalled (409), nor one whose apps a customer uses (409
+`apps_installed`, naming the customers).
 
 ## Servers
 
@@ -1146,6 +1370,34 @@ approval) runs each of its servers and governs it:
   `secret_fields` entry reaches it as the variable named by the property's `x-env`, else its name in
   upper case (`base_url` → `BASE_URL`). A list of scalars is joined with commas, an object is JSON.
   `TRANIBOR_*` names are the platform's.
+
+### An argument that is a file
+
+An argument typed `{ type: object, format: artifact }` in an operation's `input_schema`, or a list of such, takes
+a file of the work item (ADR 0395). Only a top-level argument does. The server receives
+`{ name, media_type, content_base64 }`; the name holds letters, digits, `.`, `_` and `-` only. A call carries at
+most 20 MiB of files. The platform keeps only short values of the answer to such a call (an identifier, a date),
+and none of the words of an error, since either could repeat the file. [How a workflow names the
+file](site/reference/workflow-yaml.md#send-a-file-a-step-produced).
+
+### When the server cannot tell whether it wrote
+
+A write whose outcome the server does not know (the connection to the provider dropped after the request
+left) is not a refusal: answering one would let the action compensate and somebody send it again. The
+server answers the `tools/call` with an error that says doubt:
+
+```json
+{
+  "isError": true,
+  "content": [{"type": "text", "text": "the connection dropped after the message left"}],
+  "structuredContent": {"in_doubt": {"reason": "the connection dropped after the message left"}}
+}
+```
+
+The governed action that made the call then ends `in_doubt`: the call is not made again, nothing is
+compensated, and a person records what they find ([ADR 0395](adr/0395-a-mailbox-is-a-connector-of-one-project-and-an-effect-can-carry-a-file.md)
+§6). `reason` is shown to that person, cut at 240 characters. Only a server the platform runs from a
+plugin is believed; the same answer from a remote server is a refusal.
 
 ### Saying the data class of what a server serves
 
@@ -1356,6 +1608,28 @@ administrator's; a member reads. `GET /orgs/{org}/plugin-profiles` (S86-05) list
 plugins declare with the servers that implement each and their instances; a profile's page
 (`/library/plugins/profile?name=<plugin>/<name>@<version>`) shows them.
 
+### Which project reaches an instance (ADR 0393)
+
+A named instance is born closed (`selected_projects`, turned on in no project); the default instance keeps the
+availability it had. At creation it may be **reserved to one project** (`exclusive_project`), optionally under the
+name that project's workflows use (`serves_as`): two projects whose workflows both say `mailbox` then reach two
+instances. A reserved instance needs no enablement in its project, serves no other project, and nothing of the
+organisation or of a person (Ask, an assistant, a member's secret or account, a knowledge source) names it;
+enabling or binding it answers 409 `connector_exclusive`. A reservation cannot be lifted. Archiving the project
+keeps the instance; erasing it removes the instance with its workload, sealed secrets, accounts, operations and
+policies. One that cannot be removed then (the secret store or the cluster away) is named in the erasure's answer
+and stays reserved to the erased project, so it serves nobody: an administrator deletes it.
+
+**Deleting a reserved instance does not keep its project away from the organisation's connectors.** If the
+organisation has another instance named as the project calls it (`mailbox`), that project's workflows and
+agents reach that one from then on, when it is open to the project: what they write leaves through the other
+account. The console says it before deleting a named instance; uninstalling the plugin, or an upgrade that
+drops the server, does not. Turn the organisation's instance of that name off for the project, or point the
+project's workflows elsewhere, before deleting. An action already proposed, by a tool, a workflow or the API, names
+its instance by id: it is refused, never sent through another (only a name that an earlier effect's result gives is
+read at the delivery). The organisation setting `connectors_enabling: administrators` leaves
+turning a connector on to the organisation's administrators (default `owners`).
+
 ### Network
 
 The server's pods admit only the platform's: the API's and the orchestrator workers' pods, which call
@@ -1366,6 +1640,26 @@ each is checked against the organisation's network bounds when it is typed (a de
 the server's NetworkPolicy lets through DNS and public addresses on those hosts' ports (never the
 cluster's, the node's or the metadata endpoint's addresses). Kubernetes cannot name a host: with
 `plugins.servers.egress: cilium` a `CiliumNetworkPolicy` narrows egress to those exact names.
+
+**Mail servers** ([ADR 0395](adr/0395-a-mailbox-is-a-connector-of-one-project-and-an-effect-can-carry-a-file.md)).
+A field listed in `egress.mail_fields` holds `imaps://host[:993]`, `smtps://host[:465]` or
+`smtp://host:587`, in lower case (an international name in its `xn--` form), with no user, password or
+path: anything else is a 422 that does not repeat the value, and a value stored before the field was a mail
+field leaves the server `unconfigured`. These three ports are the only ones a mail field opens, port 25
+stays closed, and a field of `from_fields` whose URL names 25, 465, 587 or 993 is refused. A mail host
+passes the same checks as an HTTPS host: the organisation's network bounds and the private-address check
+below. Both forms of the policy open the **union** of the server's ports to **all** its hosts (a server
+with `from_fields` and `mail_fields` may reach each of its hosts on 443 and on its mail ports), and the
+plain Kubernetes form, which cannot name a host, opens those ports to **every public address**.
+
+What the platform guarantees about a host's address, for mail as for HTTPS: a name is resolved when it is
+typed, and one address among several that is private, link-local or of a metadata endpoint refuses it
+(an IPv4-mapped IPv6 address counts as the IPv4 one), unless the deployment lists its range (below). A
+name may answer otherwise later. The plain Kubernetes rule still excepts the private IPv4 ranges when the
+connection is made, and opens no IPv6 to the public; a Cilium `toFQDNs` rule follows the name, wherever it
+then points. So the server itself must connect over TLS and verify the certificate against the configured
+name before it sends a credential, and on `smtp://host:587`, which starts in clear, refuse to go on
+without `STARTTLS`: a network rule cannot check either.
 
 A deployment may let the servers reach a named private range (a controller on the customer's LAN;
 [ADR 0224](adr/0224-a-plugin-server-implements-a-profile-a-plugin-declares-and-runs-as-named-instances.md) §6a):

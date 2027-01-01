@@ -26,6 +26,9 @@
         "governed_action",
         "conversation_action",
         "launch",
+        "event_proposal",
+        "app_decisions",
+        "phone_outbox",
         "several",
         "runner_waiting",
         "test"
@@ -70,7 +73,7 @@
       "type": "string",
       "maxLength": 500,
       "pattern": "^/",
-      "description": "The item's path in the console; the service worker resolves it against its own origin."
+      "description": "The item's path in the console, or a path under `/a/` for a message to a person of an app (ADR 0391); the service worker resolves it against its own origin."
     },
     "at": {
       "type": "string",

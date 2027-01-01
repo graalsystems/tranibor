@@ -11,6 +11,10 @@ One outcome is neither: an effect that was sent and that nobody knows was execut
 a write through an outpost that was claimed and never answered, ADR 0149 §5). It stops the rest too,
 and nothing is compensated: undoing what came before would act on a state nobody knows. The action
 is closed `in_doubt`, for a person to look at.
+
+The same end for an effect that waits for its evidence (ADR 0394 §6), when the evidence says doubt or
+when the effect declared that silence is one (`await_evidence.silence: "doubt"`; absent: `failed`). A
+proof that comes late settles it (`services.actions.settle_by_evidence`).
 """
 
 from __future__ import annotations
@@ -41,12 +45,35 @@ AWAITED_EVIDENCE_PATCH = "preuve-attendue"  # lang: fr-ok — a patch id is neve
 #: branch: replayed, it takes it again, and the activities themselves compensate nothing and close
 #: the action in doubt.
 IN_DOUBT_PATCH = "action-in-doubt"
+#: An effect that waits for its evidence may end in doubt (S112-65, ADR 0394 §6): evidence that says
+#: `doubt`, or a silence the effect declared one. A history from before this marker met either on the
+#: failure branch, and replayed takes it again.
+EVIDENCE_DOUBT_PATCH = "action-evidence-doubt"
 #: The error type `execute_effect` raises for an effect in doubt (`activities.actions.EFFECT_IN_DOUBT`).
 EFFECT_IN_DOUBT = "EffectInDoubt"
 
 
 class MissingEvidence(Exception):  # noqa: N818 - a named refusal: the evidence did not come, or says no
     pass
+
+
+class EvidenceInDoubt(Exception):  # noqa: N818 - an outcome, neither a refusal nor a failure
+    """An effect was done and nothing says whether it served (ADR 0394 §6)."""
+
+    def __init__(self, position: int, detail: str) -> None:
+        super().__init__(f"in doubt: {detail}")
+        self.position = position
+        self.detail = detail
+
+
+def doubt_of_evidence(awaited: dict[str, Any], evidence: dict[str, Any] | None) -> str | None:
+    """Why the wait ends in doubt, or None: the evidence says `doubt`, or none came and the effect
+    declared that silence is one. An evidence that says no, without doubt, is a failure."""
+    if evidence is not None:
+        return str(evidence.get("detail") or "no detail") if evidence.get("doubt") else None
+    if awaited.get("silence") == "doubt":
+        return f"no evidence before {awaited.get('until')}"
+    return None
 
 
 def ended_in_doubt(error: BaseException) -> bool:
@@ -57,6 +84,13 @@ def ended_in_doubt(error: BaseException) -> bool:
 
 
 READ = RetryPolicy(maximum_attempts=5, initial_interval=timedelta(seconds=2))
+#: The record of a doubt is tried until it is written: an attempt given up would leave an effect
+#: that was sent to the failure branch, or to nobody.
+DOUBT = RetryPolicy(
+    initial_interval=timedelta(seconds=2),
+    maximum_interval=timedelta(minutes=5),
+    non_retryable_error_types=both_names("ActionNotFound"),
+)
 #: A transient effect (429, 503, network) is retried; a refusal never is. An effect in doubt is
 #: retried only when its activity says the same key may be delivered again (it then raises a
 #: retryable `EffectInDoubt`); this policy does not name the type, so that both are possible.
@@ -116,6 +150,8 @@ class ActionWorkflow:
                 awaited = read_key(result, "await_evidence") if isinstance(result, dict) else None
                 if awaited and workflow.patched(AWAITED_EVIDENCE_PATCH):
                     await self._wait_for_evidence(action_id, position, dict(awaited))
+        except EvidenceInDoubt as doubt:
+            return await self._close_in_doubt(action_id, doubt)
         except (ActivityError, MissingEvidence) as error:
             if isinstance(error, ActivityError):
                 cause = str(error.cause) if error.cause is not None else str(error)
@@ -160,6 +196,35 @@ class ActionWorkflow:
         )
         return {"status": "succeeded", "effects": list(self.done)}
 
+    async def _close_in_doubt(self, action_id: str, doubt: EvidenceInDoubt) -> dict[str, Any]:
+        """Nothing is compensated and nothing is sent again: the effect's row says doubt, then the
+        action is closed `in_doubt`. A proof that reached the workflow in between, too late for the
+        wait and too early for whoever hands proofs to a closed doubt, settles it here."""
+        self.state = "in_doubt"
+        self.done.remove(doubt.position)
+        position = {"action_id": action_id, "position": doubt.position}
+        await execute_on_its_queue(
+            action_activities.doubt_effect,
+            {**position, "detail": doubt.detail},
+            start_to_close_timeout=timedelta(seconds=30),
+            retry_policy=DOUBT,
+        )
+        await execute_on_its_queue(
+            named(action_activities.close_action, action_activities.cloturer_l_action),
+            {"action_id": action_id, "status": "in_doubt", "error": str(doubt)},
+            start_to_close_timeout=timedelta(seconds=30),
+            retry_policy=DOUBT,
+        )
+        late = self.evidence_by_position.get(doubt.position)
+        if late is not None and not late.get("doubt"):
+            await execute_on_its_queue(
+                action_activities.settle_late_evidence,
+                {**position, "ok": bool(late.get("ok")), "detail": str(late.get("detail") or "")},
+                start_to_close_timeout=timedelta(seconds=30),
+                retry_policy=DOUBT,
+            )
+        return {"status": "in_doubt", "error": str(doubt), "effects": list(self.done)}
+
     @staticmethod
     def _awaiting_keys(waiting: bool, detail: Any) -> dict[str, Any]:
         """The keys of `mark_awaiting_evidence`: English for a run started after S45-39, the recorded
@@ -174,19 +239,34 @@ class ActionWorkflow:
     async def _wait_for_evidence(self, action_id: str, position: int, awaited: dict[str, Any]) -> None:
         """The effect is done; the action waits for the evidence that it served, until its deadline.
         If it comes and is favourable, the rest resumes; if it is contrary or missing, the action
-        fails and what was done is compensated, as for a refusal."""
+        fails and what was done is compensated, as for a refusal; if it says doubt, or is missing
+        where silence is a doubt, the action ends in doubt (ADR 0394 §6)."""
         until = datetime.fromisoformat(str(require_key(awaited, "until")))
         self.state = "awaiting_evidence"
-        await execute_on_its_queue(
-            named(action_activities.mark_awaiting_evidence, action_activities.marquer_l_attente),
-            {"action_id": action_id, "position": position, **self._awaiting_keys(True, until.isoformat())},
-            start_to_close_timeout=timedelta(seconds=30),
-            retry_policy=READ,
-        )
+        try:
+            await execute_on_its_queue(
+                named(action_activities.mark_awaiting_evidence, action_activities.marquer_l_attente),
+                {
+                    "action_id": action_id,
+                    "position": position,
+                    **self._awaiting_keys(True, until.isoformat()),
+                },
+                start_to_close_timeout=timedelta(seconds=30),
+                retry_policy=READ,
+            )
+        except ActivityError as error:
+            # The effect was sent and the wait cannot even be recorded: where silence is a doubt,
+            # this is one too.
+            if awaited.get("silence") == "doubt" and workflow.patched(EVIDENCE_DOUBT_PATCH):
+                raise EvidenceInDoubt(position, f"the wait was not recorded: {error.cause}") from error
+            raise
         delay = max(until - workflow.now(), timedelta(0))
         with contextlib.suppress(TimeoutError):
             await workflow.wait_condition(lambda: position in self.evidence_by_position, timeout=delay)
         evidence = self.evidence_by_position.get(position)
+        doubt = doubt_of_evidence(awaited, evidence)
+        if doubt is not None and workflow.patched(EVIDENCE_DOUBT_PATCH):
+            raise EvidenceInDoubt(position, doubt)
         if evidence is None:
             raise MissingEvidence(f"no evidence before {until.isoformat()}: timed out")
         if not evidence.get("ok"):

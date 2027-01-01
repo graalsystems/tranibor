@@ -9449,6 +9449,39 @@ stories:
       - "lent_account_limited, lent_account_signed_out and lent_account_failed each have a message in both languages; with on_stop organisation the gateway answers the same message when nothing of the turn was shown and no tool was called, never otherwise"
       - "Invariants: the token in no payload, row, log, answer or dump; another person's discussion never uses the account; a pod keeps nothing between two turns; LentTurn has a replayed history"
     notes: "PLAN-2026-11-26-personal-use, phase C. ADR 0307, the product owner's decision of 2026-12-16. Its row cannot claim an answer on a real cluster with a real token, nor that the vendor's terms allow it: they are read, not proven."
+  - id: S89-98
+    title: "contract(project,api), feat(api,orchestrator,web): an open work item always has a responsible person, by the project's own rule"
+    stream: S89
+    sprint: 20
+    priority: 13
+    size: L
+    depends_on: [S89-80]
+    acceptance:
+      - "ProjectConfig.responsibility (tech_lead, rule tech_lead or maintainers_in_turn, accept_within_hours 1 to 720) is set from the project's People settings; a project that never chose follows the defaults (tech_lead, 24 hours)"
+      - "Every door of a shared project that names nobody applies the rule; it offers, source default, and never accepts"
+      - "The tech lead is worked out on every read: the person named while they are an owner or an administrator, else the oldest project_owner, else the oldest org_admin"
+      - "In turn, two items born at once go to two maintainers (PostgreSQL)"
+      - "A refusal, a release, a departure and an offer nobody accepted in time go to the tech lead, who cannot refuse (409 tech_lead_answers)"
+      - "A default offer is free to take, excludes nobody from an approval and never comes before whoever started the work"
+      - "The items already open are given within ten minutes; a space's, an evaluation's and a demonstration's never are"
+      - "Readiness says who the tech lead is and how many open items nobody may hold"
+    notes: "ADR 0403, the product owner's decision of 2026-12-31. Accepting in advance is another story, S89-99."
+  - id: S89-99
+    title: "contract(project,api), feat(core,api,orchestrator,web): a person may agree in advance to the work items they are given"
+    stream: S89
+    sprint: 20
+    priority: 14
+    size: L
+    depends_on: [S89-98]
+    acceptance:
+      - "A maintainer agrees in advance from their own session, signed in less than ten minutes ago; a token is refused (403), an old sign-in asked again (401), anyone else's agreement unreadable"
+      - "An agreement names a project or all those they maintain, whose items (mine, maintainers, members), 1 to 50 open items and 90 days at most; it is ended at once and stops with the role"
+      - "It accepts what is offered to them when a person it names opened it, read from initiated_by; what a tracker, a trigger, a schedule, a finding or an agent opened waits for them"
+      - "Each project sets how far it goes, responsibility.standing_acceptance (none, mine, maintainers by default, members); the narrower wins"
+      - "It lends their subscription for what they or a maintainer opened, never their rights nor their runner; accepting by hand lends the rest"
+      - "The database refuses an acceptance no agreement of that person covers, and two items offered at once never pass its number (PostgreSQL)"
+      - "The history names the agreement, the item page says so, giving and ending are audited"
+    notes: "ADR 0404, the product owner's decision of 2026-12-31. No reminder before an agreement ends: a story of its own."
   - id: S92-00
     title: "docs(plan): a desk where a small team works with agents, stream S92 and its backlog stories"
     stream: S92
@@ -12259,6 +12292,18 @@ stories:
       - "The newest and the oldest of a long list of waiting requests are both found"
       - "What the person may not read or answer is still neither offered, counted nor hinted at"
     notes: "ADR 0362 §9. Found on a deployment 2026-12-31, with some six hundred requests waiting."
+  - id: S109-16
+    title: "fix(api): the questions Ask suggests load what they name, and count all that waits"
+    stream: S109
+    sprint: 9
+    priority: 1
+    size: S
+    depends_on: [S109-15]
+    acceptance:
+      - "Naming the work item that moved last loads the latest few, not two hundred with their documents"
+      - "Marked work items that moved later do not hide the one the person reads, and are not named"
+      - "What waits in an archived project neither hides nor shortens the count of what waits elsewhere"
+    notes: "Found on a deployment 2027-01-01: the suggestions took 0.6 s where the waiting list they hold took 0.25."
   - id: S110-10
     title: "contract(api), feat(core, orchestrator, api, web): a run beyond its organisation's limit of agents waits for a place"
     stream: S110
@@ -12912,3 +12957,33 @@ stories:
     acceptance:
       - "green on PostgreSQL, twice; each finding has its fix or its issue"
     notes: "Brief: docs/plan/s112/S112-73.md. ADR 0392, ADR 0393, ADR 0394, ADR 0395."
+  - id: S112-74
+    title: "feat(contracts,api): an app brings its schedules and its triggers with it"
+    stream: S112
+    sprint: 10
+    priority: 1
+    size: M
+    depends_on: [S112-24, S112-28, S112-43, S112-63, S112-70]
+    acceptance:
+      - "the reference app is installed for a second customer with no hand edit of its project's configuration"
+    notes: "Brief: docs/plan/s112/S112-74.md. ADR 0391, ADR 0393. Found by S112-70."
+  - id: S112-75
+    title: "feat(contracts,api,orchestrator): what is set for a customer reaches its steps, and its knowledge is its own"
+    stream: S112
+    sprint: 10
+    priority: 1
+    size: M
+    depends_on: [S112-24, S112-43, S112-70]
+    acceptance:
+      - "the reference app signs a reminder with the customer's trade name and prices a quote from that customer's list"
+    notes: "Brief: docs/plan/s112/S112-75.md. ADR 0391, ADR 0393. Found by S112-70."
+  - id: S112-76
+    title: "feat(contracts,api): an app a member installs for themselves works with their own account"
+    stream: S112
+    sprint: 11
+    priority: 1
+    size: L
+    depends_on: [S112-24, S112-73]
+    acceptance:
+      - "a personal app reads a calendar and a mailbox, on the fakes, after a press of its person, and puts a reply in the drafts or sends it, as that person, after another"
+    notes: "Brief: docs/plan/s112/S112-76.md. ADR 0401."

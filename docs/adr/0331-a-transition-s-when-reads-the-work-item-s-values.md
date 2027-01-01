@@ -172,3 +172,34 @@ invent it. Left as they were: a `publish:` entry, an `output_schema` or `output_
 `deliver_outputs` of an assistant's task name `outputs` only; the MCP door's `describe_workflow` lists `outputs` only; a remote (A2A) agent's artifact lands on an
 optional output only through the agent's JSON result, not by its artifact's name; the console's step details
 do not draw optional outputs yet (the process's `optional_outputs` carries them).
+
+## Amendment, 2027-01-01: the brief recommends, for a reviewed specification too
+
+**Concerns**: `tranibor_orchestrator.activities.change_brief` (`judged_for`, `recommendation`), the console's
+`change-brief.tsx`, the MCP tool `get_pending_decision` (`brief`, `options`, `recommended`, `reason`: read-only
+fields added). The payload stays free-form: no API contract changes, and no command of a history does.
+
+**Context.** On an operator's production instance, nine decisions waited for one person, who asked an assistant
+what to answer, then asked why the platform had not said it. Four were specifications that a reviewer had read
+and approved, with its reasons: the card said "Approve the specification", because §5 gives a brief to a pull
+request's approval only ("not decided here: a brief for an approval that is not a pull request's"). The pull
+request's card listed the verdicts, a first review's settled `changes_requested` beside the `approve` that
+followed it, and left the person to conclude. Two others did carry their agent's recommended option, which
+`get_pending_decision` did not return: the assistant gave the same advice as its own.
+
+**Decision.**
+
+1. **The approval of what a step judged carries the brief**: a person's step that leaves a state to which a step
+   declaring a verdict leads. It holds the outputs of those steps only. The step that abandons a work item never
+   does.
+2. **One verdict per thing judged.** Two steps that lead to the same state with the same output are two looks at
+   one thing; the latest speaks.
+3. **The brief recommends**: `send_back` when a judge holds the work back, `approve` when all let it through, with
+   the summary of the deciding judge's run as its reason. A verdict a person already answered at an earlier step
+   weighs nothing. No reason, no verdict, or a word that is neither: no recommendation.
+4. **It decides nothing.** The person still reads, and still attests: no attestation is ticked, and no step is
+   skipped. To let a change through without a person is a `when` of the workflow (§1).
+5. **An assistant reads what the console shows**, so it relays the platform's recommendation with its author.
+
+Not decided here: a recommendation for a spent budget, and for a question whose agent offered no options.
+

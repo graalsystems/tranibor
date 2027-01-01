@@ -13,24 +13,35 @@ deletes nothing. The three caps come back as remainders for the turn's key reser
 from __future__ import annotations
 
 import json
+from dataclasses import dataclass
 from typing import Any
 
 from jsonschema import Draft202012Validator
-from sqlalchemy import select
+from sqlalchemy import func, literal, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from tranibor_core import utcnow
+from tranibor_core.plugins import apps as app_files
 
 from ..audit import record as audit
-from ..db.models import AgentSessionRecord, AssistantInstallation, Organization
+from ..db.models import (
+    AgentSessionRecord,
+    AppInstallation,
+    AssistantInstallation,
+    CostLedger,
+    GatewayKeyRow,
+    Organization,
+)
 from ..errors import ApiError, conflict, not_found, unprocessable
 from ..rbac import Permission, Principal
 from ..schemas.agent_sessions import ConversationBudget
 from ..schemas.assistants import ConversationScope, MyAssistant
-from . import assistants
-from .assistant_access import caps_of, holds, person_month, turn_caps
+from . import assistants, plugin_files
+from .apps.cards import assistant_document
+from .assistant_access import caps_of, conversation_policy, holds, person_month, turn_caps
 from .assistant_catalogue import memory_spaces_of, tasks_of
 from .assistant_defaults import defaults_of
 from .assistant_sources import needs_for
-from .budgets import DEFAULT_FLOOR_USD
+from .budgets import DEFAULT_FLOOR_USD, start_of_month
 from .conversation_scope import resolve_scope
 from .conversations import DEFAULT_CONVERSATION_USD, conversation_cap, open_conversation
 from .model_reduction import near_cap
@@ -162,8 +173,110 @@ async def require_audience(session: AsyncSession, principal: Principal, record: 
         raise not_found("Conversation", record.id)
 
 
+#: How the ledger names a turn of an app's assistant: the month caps of an app are summed on it.
+APP_BACKEND = "app_chat"
+
+
+@dataclass(frozen=True)
+class Terms:
+    """What an assistant says of its discussions NOW, whoever shipped it: an installation of the
+    organisation, or an app of one customer (S112-46)."""
+
+    slug: str
+    #: `ready`, or why no turn is taken
+    status: str
+    #: the assistant as its plugin ships it, when it does
+    document: dict[str, Any] | None
+    caps: dict[str, float]
+    policy: dict[str, int]
+
+
+def _terms(slug: str, status: str, document: dict[str, Any] | None, row: Any) -> Terms:
+    return Terms(slug, status, document, caps_of(document, row), conversation_policy(document, row))
+
+
+async def terms_of_app(session: AsyncSession, installation: AppInstallation, assistant: str) -> Terms:
+    """The assistant of the version the app's installation pins. No override: an app has no setting for it."""
+    root = await plugin_files.root_of(session, installation.org_id, installation.plugin_digest)
+    try:
+        found = assistant_document(root, assistant) if root is not None else None
+    except app_files.AppFileError:
+        found = None
+    document = dict(found) if found is not None else None
+    if installation.suspended_at is not None:
+        status = "suspended"
+    elif installation.status != assistants.READY or document is None:
+        status = "incomplete"
+    else:
+        status = assistants.READY
+    return _terms(assistant, status, document, AssistantInstallation(policy_overrides={}))
+
+
+async def terms_of(session: AsyncSession, record: AgentSessionRecord) -> Terms | None:
+    """The one source of a discussion's readiness, limits and caps; None for a plain discussion."""
+    if record.installation_id is not None:
+        row = await session.get(AssistantInstallation, record.installation_id)
+        if row is None:
+            return None
+        status, _items = await assistants.refresh(session, row)
+        return _terms(row.slug, status, await assistants.manifest(session, row), row)
+    if record.app_installation_id is None:
+        return None
+    installation = await session.get(AppInstallation, record.app_installation_id)
+    if installation is None:
+        return None
+    assistant = str(((record.context or {}).get("app") or {}).get("assistant") or "")
+    return await terms_of_app(session, installation, assistant)
+
+
+async def _app_month(session: AsyncSession, record: AgentSessionRecord, user_id: str | None) -> float:
+    """What the app's discussions cost this month and what its turns running now reserved: the person's, or
+    the customer's whole. All of it is in the customer's project, so nothing is read past the wall."""
+    booked = select(func.coalesce(func.sum(CostLedger.cost_usd), 0.0)).where(
+        CostLedger.project_id == record.project_id,
+        CostLedger.backend == APP_BACKEND,
+        CostLedger.ts >= start_of_month(),
+    )
+    reserved = (
+        select(func.coalesce(func.sum(GatewayKeyRow.budget_usd), 0.0))
+        .select_from(GatewayKeyRow)
+        .join(
+            AgentSessionRecord,
+            GatewayKeyRow.run_id.like(literal("turn:") + AgentSessionRecord.id + literal(":%")),
+        )
+        .where(
+            AgentSessionRecord.app_installation_id == record.app_installation_id,
+            GatewayKeyRow.revoked.is_(False),
+            GatewayKeyRow.expires_at > utcnow(),
+        )
+    )
+    if user_id is not None:
+        booked = booked.where(CostLedger.user_id == user_id)
+        reserved = reserved.where(AgentSessionRecord.user_id == user_id)
+    return float((await session.execute(booked)).scalar_one()) + float(
+        (await session.execute(reserved)).scalar_one()
+    )
+
+
 async def assistant_caps(session: AsyncSession, record: AgentSessionRecord) -> dict[str, float]:
     """What is left under the three caps for the next turn of `record`; none for a plain conversation."""
+    if record.app_installation_id is not None:
+        terms = await terms_of(session, record)
+        caps = terms.caps if terms is not None else {}
+        left: dict[str, float] = {}
+        if "per_conversation_usd" in caps:
+            left["assistant_conversation"] = (
+                caps["per_conversation_usd"] + record.extended_usd - record.cost_usd
+            )
+        if "per_user_month_usd" in caps:
+            left["assistant_user_month"] = caps["per_user_month_usd"] - await _app_month(
+                session, record, record.user_id
+            )
+        if "per_installation_month_usd" in caps:
+            left["assistant_installation_month"] = caps["per_installation_month_usd"] - await _app_month(
+                session, record, None
+            )
+        return left
     if record.installation_id is None:
         return {}
     row = await session.get(AssistantInstallation, record.installation_id)

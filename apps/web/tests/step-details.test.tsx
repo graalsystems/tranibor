@@ -48,8 +48,8 @@ describe("the step card (S39-13)", () => {
     const producesRow = screen.getByText("Produces").nextElementSibling as HTMLElement;
     // The steps that declare the spec read it (#909): the card says which.
     expect(within(producesRow).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
-      expect.stringMatching(/^spec_markdown — read by t-plan, t-implement, /),
-      "allowed_paths",
+      expect.stringMatching(/^spec_markdown — read by t-check-spec, t-review-spec, .*t-plan, t-implement, /),
+      expect.stringMatching(/^allowed_paths — read by t-check-spec, t-review-spec, /),
     ]);
   });
 
@@ -105,6 +105,15 @@ describe("the step card (S39-13)", () => {
     render(withClient(<StepDetails step={job} flow={[missing]} stepsById={parId} />));
     expect(screen.getByText("python run.py")).toBeInTheDocument();
     expect(screen.getByTestId("missing-ghost")).toHaveTextContent("nothing produces it — the step reads it empty");
+  });
+
+  it("frames a command that carries a script, reachable by keyboard", () => {
+    const script = "import json\nprint(json.dumps({}))";
+    const job = { ...step("t-test"), actor_type: "job", agent: null, command: ["python3", "-c", script] } as unknown as ProcessStep;
+    render(withClient(<StepDetails step={job} flow={[]} stepsById={parId} />));
+    const frame = screen.getByText(/print\(json/).closest("pre");
+    expect(frame).toHaveAttribute("tabindex", "0");
+    expect(frame?.textContent).toBe(`python3 -c ${script}`);
   });
 
   it("says that a step reading no allowed paths may change any file", () => {

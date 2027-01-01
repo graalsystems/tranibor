@@ -89,6 +89,8 @@ async def tell_project(  # noqa: PLR0913 - a notice, field by field, keyword-onl
     when `item` is marked. `level` is a finding's severity, which a rule may narrow. `request_id` is the
     decision it asks for: decided before the delivery, the notice is `moot`. It never raises: a failure is
     logged and the caller's act goes on."""
+    if project.app_person_id is not None:
+        return False  # a person's own app tells no channel, address or webhook (ADR 0401)
     try:
         refs = {"work_item_id": item.id if item is not None else None, "request_id": request_id}
         payload = {

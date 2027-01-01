@@ -33,6 +33,7 @@ from ..schemas import (
     MachineTokenCreate,
 )
 from ..security import generate_api_token
+from ..services import project_roles
 from ..services.memberships import after_membership_ended
 
 router = APIRouter(tags=["projects"])
@@ -152,14 +153,20 @@ async def create_machine_account(
     async with in_platform_scope(session):
         session.add(user)
         await session.flush()
-    session.add(
-        Membership(
-            user_id=user.id,
-            org_id=ctx.project.org_id,
-            project_id=ctx.id,
-            role=str(ROLE),
-            source=SOURCE,
-        )
+    organisation = (
+        await session.execute(select(Organization).where(Organization.id == ctx.project.org_id))
+    ).scalar_one()
+    # A machine account reads what its role opens, as a person does: asked at the same door.
+    await project_roles.give(
+        session,
+        ctx.principal,
+        organisation,
+        ctx.project,
+        user_id=user.id,
+        address=address,
+        role=str(ROLE),
+        reason="invited",
+        source=SOURCE,
     )
     account = MachineAccount(
         org_id=ctx.project.org_id,

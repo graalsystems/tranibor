@@ -8,7 +8,7 @@ this module re-exports them, and the interpreter and the tests keep reading them
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from functools import partial
 from hashlib import sha256
 from typing import Any
@@ -20,8 +20,10 @@ from tranibor_api.db.models import MemoryIngestionRecord, Run
 from tranibor_api.services import (
     persist_event,
     proposed_actions,
+    step_settings,
     task_instruction_values,
     unclaimed_owners,
+    work_item_messages,
 )
 from tranibor_api.services.artifacts import producing_runs
 from tranibor_api.services.hosted_builds import builds_for
@@ -49,6 +51,7 @@ from tranibor_contracts import (
 from tranibor_core import (
     ModelResolutionError,
     ModelResolver,
+    outside,
     telemetry,
 )
 from tranibor_core.placement import Placement, provider_hosts
@@ -114,12 +117,14 @@ from .stage_backend import (
     _backend_row,
     _code_runtime,
     _fixed_backend,
+    _handed,
     _hosted_call,
     _hosted_image,
     _prompt_call,
     _require_backend_allowed,
     _require_backend_enabled,
     _reviewer_backend,
+    model_ref,
 )
 from .stage_context import MemoryReads, _context_pack, held_inputs
 from .stage_findings import offered_finding_types
@@ -370,7 +375,7 @@ async def _prepared(plan: StagePlan) -> dict[str, Any]:
         resolved_memories, context_pack = await _memories_and_pack(
             session, bundle, item, plan, agent, remote=remote_runtime is not None, workspace=workspace
         )
-        await guard_against_injection(session, bundle, item, run_id, plan, context_pack, agent)
+        said = await guard_against_injection(session, bundle, item, run_id, plan, context_pack, agent)
         # A task run of an assistant's installation (ADR 0137) renders its `config` and its subscriber's
         # `preferences`, never the publication samples (#1784).
         # The finding types its workflow declares, told to the agent with the others (ADR 0217, amended).
@@ -383,6 +388,7 @@ async def _prepared(plan: StagePlan) -> dict[str, Any]:
             agent,
             await task_instruction_values(session, item) if agent else None,
             finding_types,
+            await step_settings.settings_for_steps(session, bundle.project),
         )
         playbook_ref, shown_prompt = await _ref_and_shown_prompt(
             session, item, plan, agent, run_id, playbook_prompt
@@ -411,8 +417,10 @@ async def _prepared(plan: StagePlan) -> dict[str, Any]:
             ),
             work_item=WorkItemRef(
                 key=item.tracker_key,
-                title=item.title,
-                body=item.body_snapshot or "",
+                title=outside.title_for_a_model(item),
+                # Fenced here when it came from outside (S112-06): a runner built before shows it as text.
+                # What arrived since the request follows it, fenced as data (S112-64).
+                body=work_item_messages.with_messages(outside.body_for_a_model(item) or "", said),
                 url=item.url,
                 size=item.size,
                 risk=item.risk,
@@ -445,7 +453,12 @@ async def _prepared(plan: StagePlan) -> dict[str, Any]:
                 launch=LaunchSpec(command=list(code_runtime.command)) if code_runtime else LaunchSpec(),
                 image=agent_image,
             ),
-            model=resolved.to_ref() if resolved is not None else NO_MODEL,
+            # What the model reads, for a work item with an image (S112-36); a remote agent brings its own.
+            model=await model_ref(
+                session, bundle.project.org_id, resolver, resolved, await _handed(session, item, plan)
+            )
+            if resolved is not None
+            else NO_MODEL,
             remote=remote_call(remote_runtime, agent.agent.slug, budget)
             if remote_runtime is not None
             else None,
@@ -603,7 +616,7 @@ async def _runtimes(
     code_runtime, remote_runtime, hosted = (
         _code_runtime(agent),
         a2a_runtime(agent),
-        _hosted_call(agent, builds),
+        _hosted_call(agent, builds, project=bundle.project),
     )
     urls = scope_urls(members)
     if urls and _clones(workspace, remote=remote_runtime is not None, hosted=hosted):
@@ -732,10 +745,10 @@ def _render_playbook(
     agent: Any = None,
     assistant: Any = None,
     finding_types: Sequence[FindingTypeOffer] = (),
+    settings: Mapping[str, Any] | None = None,
 ) -> str:
-    text = _render_playbook_text(plan, bundle, item, context, agent, assistant, finding_types)
-    # A person answered the question that had stopped the work item (#313): the agent that
-    # resumes reads it first, without the workflow's author having to declare it as an input.
+    text = _render_playbook_text(plan, bundle, item, context, agent, assistant, finding_types, settings)
+    # A person's answer to the question that had stopped the item (#313) is read first, declared input or not.
     return with_the_answer(item.documents or {}, text)
 
 

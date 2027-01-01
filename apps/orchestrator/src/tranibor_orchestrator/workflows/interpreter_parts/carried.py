@@ -32,6 +32,7 @@ CARRIED_AS_IS = (
     "ledger_run",
     "resumptions",
     "children_settled",
+    "entered_by",
 )
 #: Attributes carried through another shape.
 CARRIED_QUEUES = ("decisions", "inbox")
@@ -56,6 +57,7 @@ LEFT_BEHIND = {
     "current_run": "no step runs between two steps",
     "accepted_versions": "published before the history is renewed",
     "human_choice": "of the step just decided",
+    "decided_request": "of the step just decided",
     "waiting": "of the step being waited on",
     "current_action": "of the step being waited on",
     "waiting_on": "no activity waits between two steps",

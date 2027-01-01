@@ -3,6 +3,8 @@
 
 import { fileReference, SentFile } from "@/components/actions/sent-file";
 import { Alert } from "@/components/ui";
+import { artifactDownloadUrl } from "@/lib/api";
+import { humanSize } from "@/lib/artifacts";
 import { useMessages } from "@/lib/i18n";
 import type { Action } from "@/lib/types";
 
@@ -50,7 +52,45 @@ function Value({ value, template, itemId }: { value: unknown; template: unknown;
   );
 }
 
-function Named({ values, template, itemId }: { values: Values; template: unknown; itemId?: string | null }) {
+/** A file of the work item as the platform resolved it (ADR 0395): the revision that will be read, not a text. */
+type Attached = { artifact: string; version: number; digest: string; name: string; media_type: string; bytes: number };
+
+/** The files of one argument, a line each. The link reads the pinned revision with the reader's own rights. */
+function Files({ item, value }: { item: string; value: unknown }) {
+  return (
+    <ul className="space-y-1">
+      {([value].flat() as Attached[]).map((file) => (
+        <li key={`${file.artifact}@${file.version}`} className="flex flex-wrap gap-x-2">
+          <a
+            className="break-all font-mono text-primary-text underline"
+            href={artifactDownloadUrl(item, `${file.artifact}@${file.version}`)}
+            download
+          >
+            {file.name}
+          </a>
+          <span className="text-xs text-ink-muted">
+            {file.media_type} · {humanSize(file.bytes)} ·{" "}
+            <code title={file.digest}>{file.digest.replace(/^sha256:/, "").slice(0, 12)}</code>
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+type Attachments = { item: string; names: string[] };
+
+function Named({
+  values,
+  template,
+  itemId,
+  attached,
+}: {
+  values: Values;
+  template: unknown;
+  itemId?: string | null;
+  attached?: Attachments;
+}) {
   return (
     <dl className="space-y-2">
       {Object.entries(values).map(([name, value]) => (
@@ -59,7 +99,11 @@ function Named({ values, template, itemId }: { values: Values; template: unknown
             {name}
           </dt>
           <dd data-verbatim>
-            <Value value={value} template={at(template, name)} itemId={itemId} />
+            {attached?.names.includes(name) ? (
+              <Files item={attached.item} value={value} />
+            ) : (
+              <Value value={value} template={at(template, name)} itemId={itemId} />
+            )}
           </dd>
         </div>
       ))}
@@ -82,6 +126,9 @@ export function Sent({ action, position }: { action: Action; position: number })
   // What an agent wrote is data: it leaves as it is, `{{ }}` included, so nothing in it is a template kept.
   const written = (spec as Values | undefined)?.as_written === true;
   const values = (isCall ? sent.arguments ?? {} : sent) as Values;
+  // Only the platform writes this mark: an object that merely looks like a file is shown as the values it is.
+  const files = ((spec as Values | undefined)?.files ?? []) as string[];
+  const attached = isCall && action.work_item_id ? { item: action.work_item_id, names: files } : undefined;
   const waits =
     !written &&
     /effects\[.*‹/s.test(JSON.stringify(template) + JSON.stringify(sent)) &&
@@ -94,6 +141,7 @@ export function Sent({ action, position }: { action: Action; position: number })
         <Named
           values={values}
           template={written ? undefined : isCall ? template.arguments : template}
+          attached={attached}
           itemId={action.work_item_id}
         />
       )}
