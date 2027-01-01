@@ -14,6 +14,9 @@ released (`via: system`). A gesture that names a holder locks the holder's membe
 reads whether they may hold, and a membership change takes the row lock of its own `DELETE` or `UPDATE`:
 the two serialise, so a membership change never commits beside a holder it did not release, and a gesture
 never names a holder the committed membership no longer allows.
+
+In a shared project an item let go goes to the project's tech lead, offered (ADR 0403,
+`default_responsible.py`): nobody holds it only when nobody may.
 """
 
 from __future__ import annotations
@@ -44,6 +47,7 @@ from ..freshness import require_fresh_authentication
 from ..knowledge.marked import readable
 from ..rbac import Permission, Principal
 from .events import persist_event
+from .offered_by_default import SOURCE, only_by_default
 from .run_cancel import HANDED_OVER, RELEASED, cancel_previous_holders_runs
 from .spaces import capabilities, owner_of
 
@@ -70,6 +74,8 @@ _CANCELS: Final = {
 }
 #: The code of the refusal to release a space's work item: its owner holds it until it ends (ADR 0348 §9).
 HELD_UNTIL_IT_ENDS: Final = "held_until_it_ends"
+#: The code of the refusal to let go of a work item its tech lead is offered (ADR 0403): they hand it over.
+TECH_LEAD_ANSWERS: Final = "tech_lead_answers"
 #: How often a release re-reads a work item whose holder changed under it before it gives up.
 _RELEASE_ATTEMPTS: Final = 3
 
@@ -140,13 +146,13 @@ _CONDITIONS = {
 async def require_may_hold(session: AsyncSession, project: Project, item: WorkItem, user_id: str) -> None:
     """422 `cannot_hold` naming the condition that failed. The holder's memberships are locked first, so
     that the answer cannot be overtaken by a membership change that commits meanwhile (module docstring)."""
-    await _lock_memberships(session, user_id, project.org_id)
+    await lock_memberships(session, user_id, project.org_id)
     condition = await why_not_hold(session, project, item, user_id)
     if condition is not None:
         raise cannot_hold(condition, f"that person cannot hold this work item: {_CONDITIONS[condition]}")
 
 
-async def _lock_memberships(session: AsyncSession, user_id: str, org_id: str) -> None:
+async def lock_memberships(session: AsyncSession, user_id: str, org_id: str) -> None:
     """`FOR SHARE` on the user's memberships of the organisation (a no-op on SQLite): a concurrent
     `DELETE` or `UPDATE` of one of them waits for this transaction, and this one waits for theirs."""
     async with in_platform_scope(session):
@@ -175,7 +181,7 @@ def _via(principal: Principal) -> str:
     return principal.credential or principal.kind
 
 
-async def _write(  # noqa: PLR0913 - one change of holder, fact by fact
+async def write_holder(  # noqa: PLR0913 - one change of holder, fact by fact
     session: AsyncSession,
     project: Project,
     item: WorkItem,
@@ -269,20 +275,23 @@ def _by(principal: Principal) -> str | None:
 
 
 async def claim(session: AsyncSession, principal: Principal, project: Project, item: WorkItem) -> None:
-    """Take charge of an item nobody holds (ADR 0247 §4). From a person session with a fresh authentication
+    """Take charge of an item nobody holds, or that the project's rule offered and nobody accepted (ADR 0247
+    §4, ADR 0403). From a person session with a fresh authentication
     the caller is `accepted`; from a token only `offered` (§2). An item someone holds is 409 `already_held`:
     taking it is that holder's hand-over or an assignment."""
     if item.closed_at is not None:
         raise closed(item)
-    if item.responsible_user_id == principal.user_id:
+    # Whoever the project's rule named takes charge like anyone else: from their own session they accept it.
+    named_only = only_by_default(item) and holds_a_person_session(principal)
+    if item.responsible_user_id == principal.user_id and not named_only:
         return  # repeated by its holder: the current state, nothing written (ADR 0008)
-    if item.responsible_user_id is not None:
+    if item.responsible_user_id is not None and not only_by_default(item):
         raise _already_held()
     await require_may_hold(session, project, item, principal.user_id)
     accepted = holds_a_person_session(principal)
     if accepted:
         require_fresh_authentication(principal, FRESH_MINUTES, gesture="taking charge of a work item")
-    written = await _write(
+    written = await write_holder(
         session,
         project,
         item,
@@ -297,6 +306,25 @@ async def claim(session: AsyncSession, principal: Principal, project: Project, i
     )
     if not written:
         raise _already_held()
+
+
+def _tech_lead_answers() -> ApiError:
+    return conflict(
+        "you are the project's tech lead: a work item nobody else holds is yours to answer for, "
+        "so hand it over to someone",
+        extra={"code": TECH_LEAD_ANSWERS},
+    )
+
+
+async def _let_go(
+    session: AsyncSession, project: Project, item: WorkItem, *, lock: bool = True
+) -> Birth | None:
+    """Who the item goes to once its holder lets it go: the project's tech lead, offered (ADR 0403); nobody
+    when none may hold it."""
+    from .default_responsible import tech_lead  # it imports this module: read on use
+
+    lead = await tech_lead(session, project, item, lock=lock)
+    return Birth(lead, "offered", SOURCE) if lead is not None else None
 
 
 def _held_until_it_ends() -> ApiError:
@@ -347,7 +375,7 @@ async def offer(
         return  # the holder it already is: the current state, nothing written
     await require_may_hold(session, project, item, target.id)
     gesture = "handover" if handing_over else "assign"
-    written = await _write(
+    written = await write_holder(
         session,
         project,
         item,
@@ -379,7 +407,7 @@ async def accept(session: AsyncSession, principal: Principal, project: Project, 
         return  # repeated by its holder: the current state, nothing written
     await require_may_hold(session, project, item, principal.user_id)
     require_fresh_authentication(principal, FRESH_MINUTES, gesture="accepting a work item")
-    written = await _write(
+    written = await write_holder(
         session,
         project,
         item,
@@ -399,8 +427,9 @@ async def accept(session: AsyncSession, principal: Principal, project: Project, 
 async def refuse(
     session: AsyncSession, principal: Principal, project: Project, item: WorkItem, reason: str | None
 ) -> None:
-    """The person offered the item refuses it: nobody holds it afterwards (ADR 0247 §4). In a space, its
-    owner holds it until it ends (ADR 0348 §9): 409 `held_until_it_ends`."""
+    """The person offered the item refuses it: it is offered to the project's tech lead (ADR 0247 §4, ADR
+    0403), who cannot refuse it themself (409 `tech_lead_answers`). In a space, its owner holds it until it
+    ends (ADR 0348 §9): 409 `held_until_it_ends`."""
     if item.closed_at is not None:
         raise closed(item)
     if not capabilities(project).members and item.responsible_user_id is not None:
@@ -411,13 +440,16 @@ async def refuse(
         raise forbidden("only the person a work item is offered to refuses it")
     if item.responsible_state != "offered":
         raise conflict("an accepted work item is released, not refused", extra={"code": "not_offered"})
-    written = await _write(
+    then = await _let_go(session, project, item)
+    if then is not None and then.user_id == principal.user_id:
+        raise _tech_lead_answers()
+    written = await write_holder(
         session,
         project,
         item,
-        to=None,
-        state=None,
-        source=None,
+        to=then.user_id if then else None,
+        state=then.state if then else None,
+        source=then.source if then else None,
         gesture="refuse",
         reason=(reason or "").strip() or None,
         actor=principal,
@@ -437,8 +469,9 @@ async def release(
     reason: str | None,
 ) -> None:
     """The holder, offered or accepted, or a `project_owner` or an `org_admin` (who give a reason) lets go:
-    nobody holds the item afterwards (ADR 0247 §4). In a space, its owner holds it until it ends (ADR 0348
-    §9): 409 `held_until_it_ends`, since nobody else could take it and unheld only hides it."""
+    the item is offered to the project's tech lead (ADR 0247 §4, ADR 0403). A tech lead who accepted it is
+    then only offered it, and cannot release that (409 `tech_lead_answers`). In a space, its owner holds it
+    until it ends (ADR 0348 §9): 409 `held_until_it_ends`, since nobody else could take it."""
     if item.closed_at is not None:
         raise closed(item)
     if not capabilities(project).members and item.responsible_user_id is not None:
@@ -451,13 +484,18 @@ async def release(
     said = (reason or "").strip() or None
     if not own and said is None:
         raise unprocessable("releasing someone else's work item needs a reason")
-    written = await _write(
+    then = await _let_go(session, project, item)
+    if then is not None and then.user_id == item.responsible_user_id and item.responsible_state == "offered":
+        if own:
+            raise _tech_lead_answers()
+        return  # offered to the tech lead already: the current state, nothing written
+    written = await write_holder(
         session,
         project,
         item,
-        to=None,
-        state=None,
-        source=None,
+        to=then.user_id if then else None,
+        state=then.state if then else None,
+        source=then.source if then else None,
         gesture="release",
         reason=said,
         actor=principal,
@@ -477,9 +515,10 @@ async def release_after_membership(
     reason: str,
     project_id: str | None = None,
 ) -> list[str]:
-    """What `user_id` held or was offered, where they no longer may hold it, is released (ADR 0247 §6): the
-    caller has just removed or lowered a membership, in the same transaction. `project_id` limits it to one
-    project (a project role changed); without it, every project of the organisation. A closed item keeps its
+    """What `user_id` held or was offered, where they no longer may hold it, is released (ADR 0247 §6) and
+    offered to the project's tech lead as the memberships now are (ADR 0403): the caller has just removed or
+    lowered a membership, in the same transaction. `project_id` limits it to one project (a project role
+    changed); without it, every project of the organisation. A closed item keeps its
     holder (§4). The history says `via: system` and `reason`, the audit names `by`, who changed the
     membership. Returns the work items released.
 
@@ -505,13 +544,16 @@ async def release_after_membership(
                     break
                 if await why_not_hold(session, project, item, user_id) is None:
                     break
-                if await _write(
+                # No lock on the tech lead's memberships: two people who leave at once would each wait for
+                # the other. An offer to someone who just left goes on to the next one once it has waited.
+                then = await _let_go(session, project, item, lock=False)
+                if await write_holder(
                     session,
                     project,
                     item,
-                    to=None,
-                    state=None,
-                    source=None,
+                    to=then.user_id if then else None,
+                    state=then.state if then else None,
+                    source=then.source if then else None,
                     gesture="release",
                     reason=reason,
                     actor=by,
@@ -570,10 +612,10 @@ async def birth_holder(
     """The holder the console, REST and the MCP door give a work item at birth (ADR 0247 §7).
 
     `asked` is `me` (the creator: `accepted` from their own person session, `offered` from a token), a
-    member's e-mail (`offered` to them) or nothing (nobody, the default in a shared project). An address that
-    names nobody who may hold the item is 422 `cannot_hold`, before anything is filed. In a space, whatever
-    the door, its owner holds the item (`owners_birth`, ADR 0348 §9): a token, a schedule or a trigger no
-    longer leaves it unheld, and nobody else is offered anything."""
+    member's e-mail (`offered` to them) or nothing (nobody named: the project's rule decides, ADR 0403). An
+    address that names nobody who may hold the item is 422 `cannot_hold`, before anything is filed. In a
+    space, whatever the door, its owner holds the item (`owners_birth`, ADR 0348 §9): a token, a schedule or
+    a trigger no longer leaves it unheld, and nobody else is offered anything."""
     target: str | None = None
     if asked is not None:
         if asked.strip().lower() == "me":
@@ -623,7 +665,7 @@ async def offered_to_member(
     """A chat trigger's work item, offered to the member a verified event named (ADR 0273 section 15): their
     `Birth` (`offered`, source `trigger`), or the first condition that says they may not hold it (the codes of
     `why_not_hold`). Never `accepted`, and never an item nobody holds: the caller opens nothing otherwise."""
-    await _lock_memberships(session, user_id, project.org_id)
+    await lock_memberships(session, user_id, project.org_id)
     condition = await why_not_hold(session, project, None, user_id)
     if condition is not None:
         return None, condition
@@ -637,7 +679,7 @@ async def record_birth(
     principal with no credential is the platform starting it for a person (a schedule, a poll, an event in
     their space): the change is the system's, `via: system`."""
     by_platform = principal is None or not principal.credential
-    written = await _write(
+    written = await write_holder(
         session,
         project,
         item,

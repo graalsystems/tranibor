@@ -277,9 +277,10 @@ async def test_a_declared_link_offers_nothing(
     await _deliver(client, "opened", "d-1", [{"login": "devon", "id": 583231}, {"login": "ops", "id": 4242}])
 
     item = await _item(client, project)
-    assert item["responsible"] is None, "a declared link, or another instance's account, offers nothing"
-    assert await _history(item["id"]) == []
-    assert await _audit("workitem.responsible.") == []
+    assert item["responsible"]["source"] == "default", (
+        "a declared link, or another instance's account, offers nothing: the project's rule names someone"
+    )
+    assert [row[4] for row in await _history(item["id"])] == ["default"]
 
 
 async def test_a_tracker_change_after_an_acceptance_is_journaled_not_applied(
@@ -332,8 +333,12 @@ async def test_an_offer_from_elsewhere_is_not_moved_and_an_unassignment_withdraw
     item_id = (await _item(client, project))["id"]
 
     await _deliver(client, "unassigned", "d-2", [])
-    assert (await _item(client, project))["responsible"] is None, "the tracker withdraws its own offer"
-    assert (await _history(item_id))[-1] == (dev, None, None, "release", None, "system", None)
+    lead = (await _item(client, project))["responsible"]
+    assert (lead["email"], lead["source"]) == (ADMIN, "default"), "the tracker withdraws its own offer"
+    assert (await _history(item_id))[-2:] == [
+        (dev, None, None, "release", None, "system", None),
+        (None, lead["user_id"], "offered", "default", "default", "system", None),
+    ]
 
     # An administrator's assignment (S89-76) is an offer from elsewhere: the tracker does not move it.
     async with session_scope() as session:
@@ -501,8 +506,8 @@ async def test_a_link_of_another_provider_or_another_organisation_offers_nothing
     await _deliver(client, "opened", "d-1", [{"login": "devon", "id": 583231}, {"login": "opsy", "id": 777}])
 
     item = await _item(client, project)
-    assert item["responsible"] is None
-    assert await _history(item["id"]) == []
+    assert item["responsible"]["source"] == "default"
+    assert len(await _history(item["id"])) == 1
 
 
 async def test_who_may_hold_the_item_is_checked_beyond_item_control(
@@ -526,7 +531,8 @@ async def test_who_may_hold_the_item_is_checked_beyond_item_control(
         assert user is not None
         user.is_service = True
     await _deliver(client, "opened", "d-1", mine)
-    assert (await _item(client, project))["responsible"] is None, "a service account holds nothing"
+    held = (await _item(client, project))["responsible"]
+    assert held["source"] == "default", "a service account holds nothing"
     async with session_scope() as session:
         user = await session.get(User, dev)
         assert user is not None
@@ -602,14 +608,17 @@ async def test_only_an_event_that_changed_the_assignees_is_followed(
     item_id = (await _item(client, project))["id"]
 
     await _deliver(client, "edited", "d-2", [{"login": "devon", "id": 20}])
-    assert (await _item(client, project))["responsible"] is None, "an edit is not a change of assignee"
-    assert await _history(item_id) == []
+    lead = (await _item(client, project))["responsible"]
+    assert lead["source"] == "default", "an edit is not a change of assignee"
+    assert len(await _history(item_id)) == 1
 
     await _deliver(client, "assigned", "d-3", [{"login": "devon", "id": 20}])
     await _deliver(client, "assigned", "d-4", [{"login": "devon", "id": 20}])
     assert _holder(await _item(client, project)) == (dev, "offered", "tracker")
-    assert await _history(item_id) == [(None, dev, "offered", "assign", "tracker", "system", None)]
-    assert len(await _events(item_id)) == 1 and len(await _audit("workitem.responsible.")) == 1
+    assert (await _history(item_id))[1:] == [
+        (lead["user_id"], dev, "offered", "assign", "tracker", "system", None)
+    ], "the tracker names someone over the project's rule"
+    assert len(await _events(item_id)) == 2 and len(await _audit("workitem.responsible.")) == 2
     assert "responsible_not_applied" not in await _outcomes(client, project)
 
 
@@ -710,7 +719,7 @@ async def test_an_item_that_has_a_holder_is_not_offered_at_birth(
         )
     assert offered is None
     assert _holder(await _item(client, project)) == (dev, "offered", "assign")
-    assert await _history(item_id) == []
+    assert len(await _history(item_id)) == 1, "the birth, and nothing more"
 
 
 async def test_a_member_who_refused_the_item_is_not_offered_it_again(

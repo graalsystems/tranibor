@@ -12,6 +12,7 @@ from ..db.session import in_platform_scope
 from ..logging import get_logger
 from ..tenant_host import org_base_url
 from . import personal_notices
+from .offered_by_default import only_by_default
 from .spaces import owner_of
 
 log = get_logger("tranibor.stopped_work")
@@ -21,13 +22,18 @@ _BY_ADDRESS = ("person", "mcp")
 
 
 async def _concerned(session: AsyncSession, project: Project, item: WorkItem) -> User | None:
-    """Who holds the work item, else the person who started it, else the owner of its space."""
+    """Who holds the work item, else the person who started it, else whoever the project's rule offered it to
+    (ADR 0403), else the owner of its space."""
     async with in_platform_scope(session):
-        if item.responsible_user_id:
+        if item.responsible_user_id and not only_by_default(item):
             return await session.get(User, item.responsible_user_id)
         kind, _, subject = (item.initiated_by or "").partition(":")
         if kind in _BY_ADDRESS and subject:
-            return await personal_notices.member_by_address(session, project.org_id, subject)
+            starter = await personal_notices.member_by_address(session, project.org_id, subject)
+            if starter is not None or not item.responsible_user_id:
+                return starter
+        if item.responsible_user_id:
+            return await session.get(User, item.responsible_user_id)
         owner = owner_of(project)
         return await session.get(User, owner) if owner else None
 

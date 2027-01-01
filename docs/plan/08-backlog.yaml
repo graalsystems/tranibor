@@ -9449,6 +9449,23 @@ stories:
       - "lent_account_limited, lent_account_signed_out and lent_account_failed each have a message in both languages; with on_stop organisation the gateway answers the same message when nothing of the turn was shown and no tool was called, never otherwise"
       - "Invariants: the token in no payload, row, log, answer or dump; another person's discussion never uses the account; a pod keeps nothing between two turns; LentTurn has a replayed history"
     notes: "PLAN-2026-11-26-personal-use, phase C. ADR 0307, the product owner's decision of 2026-12-16. Its row cannot claim an answer on a real cluster with a real token, nor that the vendor's terms allow it: they are read, not proven."
+  - id: S89-98
+    title: "contract(project,api), feat(api,orchestrator,web): an open work item always has a responsible person, by the project's own rule"
+    stream: S89
+    sprint: 20
+    priority: 13
+    size: L
+    depends_on: [S89-80]
+    acceptance:
+      - "ProjectConfig.responsibility (tech_lead, rule tech_lead or maintainers_in_turn, accept_within_hours 1 to 720) is set from the project's People settings; a project that never chose follows the defaults (tech_lead, 24 hours)"
+      - "Every door of a shared project that names nobody applies the rule; it offers, source default, and never accepts"
+      - "The tech lead is worked out on every read: the person named while they are an owner or an administrator, else the oldest project_owner, else the oldest org_admin"
+      - "In turn, two items born at once go to two maintainers (PostgreSQL)"
+      - "A refusal, a release, a departure and an offer nobody accepted in time go to the tech lead, who cannot refuse (409 tech_lead_answers)"
+      - "A default offer is free to take, excludes nobody from an approval and never comes before whoever started the work"
+      - "The items already open are given within ten minutes; a space's, an evaluation's and a demonstration's never are"
+      - "Readiness says who the tech lead is and how many open items nobody may hold"
+    notes: "ADR 0403, the product owner's decision of 2026-12-31. Accepting in advance is another story, S89-99."
   - id: S92-00
     title: "docs(plan): a desk where a small team works with agents, stream S92 and its backlog stories"
     stream: S92

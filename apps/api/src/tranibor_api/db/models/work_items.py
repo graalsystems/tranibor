@@ -25,18 +25,8 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column, relationship, synonym
 
 from ..base import Base, Json, PkMixin, TimestampMixin, utcnow, uuid7
+from .responsible_values import RESPONSIBILITY_GESTURES, RESPONSIBLE_SOURCES, RESPONSIBLE_STATES
 
-#: How a work item is held (ADR 0247 §2): `offered` names a person and gives nothing; `accepted` is set by
-#: the person themself, from their own session. Nobody holds it: the four columns are null together.
-RESPONSIBLE_STATES = ("offered", "accepted")
-#: The door or the gesture that named the holder (ADR 0247 §4, §7, §8): `door` for the console, REST, MCP
-#: and a personal space at birth; `launch` and `event` for a confirmed launch or event proposal; `trigger`
-#: for an HTTP trigger's pointer; `tracker` for a forge assignee with a proven link; then the gestures.
-RESPONSIBLE_SOURCES = ("door", "claim", "handover", "assign", "tracker", "trigger", "launch", "event")
-#: What one row of `work_item_responsibility` records (ADR 0247 §4, §6, §7): a gesture of the table of §4,
-#: or `birth` when a door names the holder as the work item is created. Not a database check: the history
-#: is not served yet (S89-76), and a later gesture is a new value, not a migration.
-RESPONSIBILITY_GESTURES = ("birth", "claim", "handover", "assign", "accept", "refuse", "release")
 #: The credentials of a person's own session (`PERSON_CREDENTIALS` of `decision_session.py`): the only ones
 #: an acceptance is made through (ADR 0247 §2).
 PERSON_SESSION_CREDENTIALS = ("cookie", "frame", "surface")

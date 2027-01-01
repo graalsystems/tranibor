@@ -2402,6 +2402,15 @@ export type Project = {
     /** Services of the platform's catalogue, each with its version (a major version for PostgreSQL, Playwright's release for the browser), started beside every step as sidecars of its pod and reachable on its loopback (`TEST_DATABASE_URL` for PostgreSQL, `BROWSER_CDP_URL` for the browser). One version per service; a service the deployment does not offer is not started. A service one step alone needs is declared on that step's actor in its workflow. */
     services?: Array<string>;
   };
+  /** Who answers for an open work item when nobody is named (ADR 0403). What is refused, released, left by someone who leaves, or not accepted in time goes to the tech lead. */
+  responsibility?: {
+    /** The e-mail of a `project_owner` of the project, or of an `org_admin`. Absent, or naming someone who no longer is one: the longest-standing `project_owner`, else the longest-standing `org_admin`. */
+    tech_lead?: string;
+    /** Who is offered a work item that names nobody: the tech lead, or the maintainers (`project_owner` and `approver`) in turn, the one who holds the fewest open work items of the project first. */
+    rule?: "tech_lead" | "maintainers_in_turn";
+    /** How long an offer waits before the work item goes to the tech lead. The tech lead's own does not expire. */
+    accept_within_hours?: number;
+  };
   /** The organisation's groups this project belongs to. They decide what the deployment opens to it in the tool catalogue. */
   groups?: Array<string>;
   labels?: {

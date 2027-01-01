@@ -104,6 +104,18 @@ describe("who carries a work item, and what the caller may do (ADR 0247 §11)", 
     expect(api.refuseWorkItem).toHaveBeenCalledWith("w1", "not mine");
   });
 
+  it("leaves what the project's rule gave free to take, until the person named accepts it (ADR 0403)", async () => {
+    await show(ada, item({ responsible: holder("offered", "u9", { source: "default" }) }));
+    expect(screen.getByTestId("responsible").textContent).toContain("by default, not accepted yet");
+    expect(buttons()).toEqual(["Take charge"]);
+    document.body.innerHTML = "";
+    await show(ada, item({ responsible: holder("offered", "u1", { source: "default" }) }));
+    expect(buttons()).toEqual(["Accept", "Refuse"]);
+    document.body.innerHTML = "";
+    await show(ada, item({ responsible: holder("accepted", "u9", { source: "default" }) }));
+    expect(buttons()).toEqual([]);
+  });
+
   it("makes an administrator give a reason to release, and sends it; the holder may release without one", async () => {
     await show(boss, item({ responsible: holder("accepted", "u9") }));
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Release" })));
