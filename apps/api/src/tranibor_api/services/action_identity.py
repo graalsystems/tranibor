@@ -17,11 +17,11 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..db.models import Action, Organization, OrgConnector, Project, User
 from ..errors import conflict
+from .catalogue_rights import chosen_instance, instance_meant
 from .changed_arguments import since_the_last_change
 from .connected_accounts import CONNECTED, NOT_CONNECTED, account_ends_at, account_state, connect_url
 from .identity_exchange import (
@@ -56,34 +56,38 @@ def person_only(connector: OrgConnector) -> bool:
 
 
 async def called_as_the_approver(
-    session: AsyncSession, org_id: str, effects: list[dict[str, Any]], params: dict[str, Any]
-) -> list[OrgConnector]:
-    """The person-only connectors these effects and their compensations call, by name.
+    session: AsyncSession,
+    project: Project,
+    effects: list[dict[str, Any]],
+    params: dict[str, Any],
+    *,
+    origin: str = "",
+    proposed_by: dict[str, Any] | None = None,
+) -> dict[str, OrgConnector]:
+    """The person-only connectors these effects and their compensations call, by id, read in `project`: the
+    instance an effect was built for (`chosen_instance`), else what the project calls by its name (ADR 0393).
 
     A call whose connector is not known before it leaves is refused when it is proposed
     (`action_gate.target`): there is none to name here."""
     from .action_gate import calls_of, target
 
-    names = {
-        named[0]
-        for call, written in calls_of(effects)
-        if (named := target(call, params, written=written)) is not None
-    }
-    if not names:
-        return []
-    rows = await session.execute(
-        select(OrgConnector)
-        .where(OrgConnector.org_id == org_id, OrgConnector.name.in_(names))
-        .order_by(OrgConnector.name)
-    )
-    return [connector for connector in rows.scalars() if person_only(connector)]
+    found: dict[str, OrgConnector] = {}
+    for spec, written in calls_of(effects):
+        named = target(dict(spec.get("with") or {}), params, written=written)
+        if named is None:
+            continue
+        chosen = chosen_instance(spec, origin, proposed_by)
+        meant = await instance_meant(session, project, named[0], chosen)
+        if meant is not None and person_only(meant):
+            found[meant.id] = meant
+    return dict(sorted(found.items(), key=lambda item: item[1].name))
 
 
 async def refuse_without_an_account(
     session: AsyncSession,
     project: Project,
     user_id: str,
-    action_id: str,
+    action: Action,
     effects: list[dict[str, Any]],
     params: dict[str, Any],
     *,
@@ -96,7 +100,10 @@ async def refuse_without_an_account(
     `until`: the date the action leaves at (ADR 0398). An account that ends before it is asked again now."""
     missing: list[str] = []
     ending: dict[str, datetime] = {}
-    for connector in await called_as_the_approver(session, project.org_id, effects, params):
+    called = await called_as_the_approver(
+        session, project, effects, params, origin=action.origin, proposed_by=action.proposed_by
+    )
+    for connector in called.values():
         if not supports_identity(connector, USER_CONSENT):
             continue
         if await account_state(session, project.org_id, user_id, connector) == CONNECTED:
@@ -109,7 +116,7 @@ async def refuse_without_an_account(
         return
     org = await session.get(Organization, project.org_id)
     slug = org.slug if org is not None else ""
-    back = f"/p/{project.slug}/actions/{action_id}"
+    back = f"/p/{project.slug}/actions/{action.id}"
     accounts = [{"connector": name, "connect_url": connect_url(slug, name, back=back)} for name in missing]
     if len(ending) == len(missing):
         raise conflict(

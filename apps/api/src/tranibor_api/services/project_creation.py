@@ -27,6 +27,7 @@ from .project_connectors import connect_repositories
 from .projects import project_dto
 from .spaces import is_reserved_slug
 from .templates import apply_template_start_rules
+from .unserved_config import refuse_unserved
 
 
 def with_deployment_defaults(config: ProjectConfig) -> dict[str, Any]:
@@ -90,6 +91,7 @@ async def create_project_as(
             f"`{body.slug}` named a project erased on {erased.date().isoformat()}; it is not given again, "
             "choose another slug"
         )
+    refuse_unserved(body.config)
     await check_gesture(session, GestureRequest("project.create", org, principal, {"slug": body.slug}))
     project = Project(
         org_id=organization.id,

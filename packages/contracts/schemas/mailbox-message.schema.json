@@ -29,6 +29,17 @@
     }
   },
   "$defs": {
+    "attachment_content": {
+      "type": "object",
+      "description": "what the operation named by `messages.attachment` answers: one attachment's bytes",
+      "required": ["name", "media_type", "content_base64"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string", "maxLength": 255 },
+        "media_type": { "type": "string", "maxLength": 127 },
+        "content_base64": { "type": "string", "maxLength": 13981016, "description": "the bytes, in base64: 10 MiB at most before encoding" }
+      }
+    },
     "address": {
       "type": "object",
       "required": [

@@ -86,7 +86,7 @@
         },
         "input_schema": {
           "type": "object",
-          "description": "a JSON Schema of the tool's arguments"
+          "description": "a JSON Schema of the tool's arguments. An argument typed `{ type: object, format: artifact }`, or a list of such, takes a file of the work item (ADR 0395): a workflow writes `{ artifact: <name> }`, and the server receives `{ name, media_type, content_base64 }`"
         },
         "output_schema": {
           "type": "object",
@@ -245,10 +245,11 @@
     },
     "egress": {
       "type": "object",
-      "description": "where the server may connect: hosts read from configuration fields, or fixed hosts",
+      "description": "where the server may connect: hosts read from configuration fields (`from_fields`, `mail_fields`), or fixed hosts, which stay alone",
       "additionalProperties": false,
       "minProperties": 1,
-      "maxProperties": 1,
+      "maxProperties": 2,
+      "dependentSchemas": { "hosts": { "maxProperties": 1 } },
       "properties": {
         "from_fields": {
           "type": "array",
@@ -258,6 +259,13 @@
             "type": "string",
             "pattern": "^[a-z][a-z0-9_]{0,63}$"
           }
+        },
+        "mail_fields": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "description": "configuration fields that hold a mail server's address, `imaps://host[:993]`, `smtps://host[:465]` or `smtp://host:587` (ADR 0395): those ports and no other. A field of `from_fields` never opens a mail port",
+          "items": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,63}$" }
         },
         "hosts": {
           "type": "array",
@@ -275,6 +283,17 @@
       "minItems": 1,
       "items": {
         "$ref": "#/$defs/operation"
+      }
+    },
+    "messages": {
+      "type": "object",
+      "description": "the operations of this server through which the platform reads a mailbox (ADR 0395), each one of `operations`, with `access: read`. Their answers are those of mailbox-message.schema.json: `list` and `read` give the document, `attachment` its `$defs/attachment_content`. The platform calls `list` with `{latest: true}` (the cursor alone) or `{after_uid, limit}` (the messages after that uid, oldest first, 50 at most), `read` with `{uid}` and `attachment` with `{uid, part}`",
+      "required": ["list", "read", "attachment"],
+      "additionalProperties": false,
+      "properties": {
+        "list": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,63}$" },
+        "read": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,63}$" },
+        "attachment": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,63}$" }
       }
     },
     "implements": {

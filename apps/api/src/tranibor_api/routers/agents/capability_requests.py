@@ -34,8 +34,9 @@ async def list_capability_requests(org: str, slug: Slug, session: Db, principal:
     reason it was refused, and the version proposed for it."""
     organisation, agent, subject = await load_visible_agent(session, principal, org, slug)
     await require_read(session, principal, org, agent, subject, read="capability_requests")
-    items = group(await requests_of(session, organisation.id, agent.slug))
-    await needs_of(session, organisation.id, items)
+    asked = await requests_of(session, organisation.id, agent.slug)
+    items = group(asked)
+    await needs_of(session, organisation.id, items, asked)
     return CapabilitiesAsked(items=items)
 
 

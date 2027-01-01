@@ -142,6 +142,12 @@ class PluginServerInstanceCreate(Dto):
     """`POST /orgs/{org}/plugins/{name}/servers/{server}/instances` (ADR 0224 §3)."""
 
     name: str = Field(pattern=r"^[a-z][a-z0-9-]{1,47}$")
+    #: A project id: the instance is reserved to it, born `selected_projects`, nothing turned on (ADR 0393).
+    exclusive_project: str | None = None
+    #: The connector name the reserved project's workflows use for it; only with `exclusive_project`.
+    serves_as: str | None = Field(default=None, pattern=r"^[a-z][a-z0-9-]{1,47}$")
+    #: Absent: `selected_projects`, a named instance is born closed.
+    availability: Literal["all_projects", "selected_projects"] | None = None
 
 
 class PluginServerInstance(Dto):

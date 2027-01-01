@@ -7,6 +7,7 @@ one way a version is appended; nothing else in it changes, so the diff is the ca
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from fnmatch import fnmatchcase
 from typing import Any
 
@@ -28,6 +29,7 @@ from ..schemas import AgentSpec
 from ..schemas.agents import AgentToolGrant
 from ..schemas.capability_requests import CapabilityAsked, Prerequisite
 from .capabilities import CAPABILITY_KIND, _forbidden
+from .catalogue_rights import connector_named, not_reserved
 from .definitions import ceiling_of
 from .egress import LIVE
 
@@ -188,9 +190,23 @@ def ceiling_refusal(organisation: Organization, kind: str, name: str) -> str | N
     return None
 
 
-async def needs_of(session: AsyncSession, org_id: str, items: list[CapabilityAsked]) -> None:
+async def _policy_of(session: AsyncSession, instance: OrgConnector | None, operation: str) -> str | None:
+    """The organisation's policy of an operation of an instance; `None` when there is no such operation."""
+    if instance is None:
+        return None
+    return await session.scalar(
+        select(ConnectorOperation.policy).where(
+            ConnectorOperation.connector_id == instance.id, ConnectorOperation.name == operation
+        )
+    )
+
+
+async def needs_of(
+    session: AsyncSession, org_id: str, items: list[CapabilityAsked], asked_by: Iterable[HumanRequest] = ()
+) -> None:
     """Fill `needs` of each host or operation not refused: the egress request or the operation's policy
-    a person must also decide, which the version cannot carry (ADR 0256 §5)."""
+    a person must also decide, which the version cannot carry (ADR 0256 §5). An operation is read in each
+    project of `asked_by` that asked for it (ADR 0393); with none, at the organisation's own instance."""
     wanted = [i for i in items if i.kind in {"host", "operation"} and i.status != "refused"]
     if not wanted:
         return
@@ -212,18 +228,20 @@ async def needs_of(session: AsyncSession, org_id: str, items: list[CapabilityAsk
             item.needs = [Prerequisite(kind="egress", target=item.name, state=state, link="/admin/egress")]
             continue
         connector, _, operation = item.name.removeprefix("connector:").partition(".")
-        row = (
-            await session.execute(
-                select(ConnectorOperation.policy)
-                .join(OrgConnector, OrgConnector.id == ConnectorOperation.connector_id)
-                .where(
-                    ConnectorOperation.org_id == org_id,
-                    OrgConnector.name == connector,
-                    ConnectorOperation.name == operation,
+        projects = {r.project_id for r in asked_by if _key(r) == (item.kind, item.name)}
+        policies = []
+        for project_id in sorted(projects):
+            project = await session.get(Project, project_id)
+            instance = await connector_named(session, project, connector) if project else None
+            policies.append(await _policy_of(session, instance, operation))
+        if not projects:
+            unreserved = await session.scalar(
+                select(OrgConnector).where(
+                    OrgConnector.org_id == org_id, OrgConnector.name == connector, not_reserved()
                 )
             )
-        ).first()
-        if row is None or row[0] == "forbidden":
+            policies.append(await _policy_of(session, unreserved, operation))
+        if any(policy is None or policy == "forbidden" for policy in policies):
             item.needs = [
                 Prerequisite(kind="operation", target=item.name, state="closed", link="/integrations")
             ]

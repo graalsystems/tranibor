@@ -48,7 +48,7 @@ from ..errors import ApiError
 from ..object_store import object_store
 from ..schemas.readiness import ProjectReadiness, ReadinessFix, ReadinessItem, ReadinessSummary
 from . import github_app
-from .catalogue_rights import SELECTED_PROJECTS, enabled_ids
+from .catalogue_rights import SELECTED_PROJECTS, enabled_ids, name_in, serves
 from .definitions import active_policy, policy_model, workflow_model
 from .human_groups import groups_known_in, unknown_group_warnings
 from .mcp_gateway import stored as stored_gateway
@@ -1384,9 +1384,11 @@ async def _direct_mcp_connectors(session: AsyncSession, project: Project) -> tup
     enabled = await enabled_ids(session, project)
     return tuple(
         sorted(
-            r.name
+            name_in(r, project)
             for r in rows
-            if not r.plugin_server and (r.availability != SELECTED_PROJECTS or r.id in enabled)
+            if serves(r, project)
+            and not r.plugin_server
+            and (r.availability != SELECTED_PROJECTS or r.id in enabled)
         )
     )
 
@@ -1414,9 +1416,9 @@ async def _profile_connectors(session: AsyncSession, project: Project) -> tuple[
     enabled = await enabled_ids(session, project)
     return tuple(
         sorted(
-            (str(profile), row.name)
+            (str(profile), name_in(row, project))
             for row in rows
-            if row.availability != SELECTED_PROJECTS or row.id in enabled
+            if serves(row, project) and (row.availability != SELECTED_PROJECTS or row.id in enabled)
             for profile in row.implemented_profiles
         )
     )
@@ -1437,7 +1439,9 @@ async def _drifted_operations(session: AsyncSession, project: Project) -> tuple[
     enabled = await enabled_ids(session, project)
     return tuple(
         sorted(
-            f"{c.name}/{o.name}" for c, o in pairs if c.availability != SELECTED_PROJECTS or c.id in enabled
+            f"{name_in(c, project)}/{o.name}"
+            for c, o in pairs
+            if serves(c, project) and (c.availability != SELECTED_PROJECTS or c.id in enabled)
         )
     )
 

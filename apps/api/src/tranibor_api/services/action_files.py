@@ -19,7 +19,7 @@ from typing import Any, Final
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..db.models import ArtifactRecord, ConnectorOperation, OrgConnector, WorkItem
+from ..db.models import ArtifactRecord, ConnectorOperation, OrgConnector, Project, WorkItem
 from ..object_store import object_store
 from .artifacts import ArtifactCorruptedError, read_content
 
@@ -207,7 +207,7 @@ async def with_content(arguments: dict[str, Any], rows: dict[str, ArtifactRecord
 
 async def refuse_unsendable(
     session: AsyncSession,
-    org_id: str,
+    project: Project,
     work_item_id: str | None,
     effects: list[dict[str, Any]],
     params: dict[str, Any],
@@ -216,20 +216,22 @@ async def refuse_unsendable(
     if not references(params):
         return
     from .action_sends import sent_by
+    from .catalogue_rights import instance_meant
 
     for spec, sent in zip(effects, sent_by(effects, params, []), strict=True):
         if spec.get("effect") != "connector.call" or not references(sent.get("arguments")):
             continue
-        found = (
+        # The instance the project calls by that name (ADR 0393), as the call itself will find it.
+        instance = await instance_meant(session, project, str(sent.get("connector")), None)
+        if instance is None:  # what nobody knows is refused by the policy
+            continue
+        row = (
             await session.execute(
-                select(OrgConnector, ConnectorOperation)
-                .join(ConnectorOperation, ConnectorOperation.connector_id == OrgConnector.id)
-                .where(
-                    OrgConnector.org_id == org_id,
-                    OrgConnector.name == str(sent.get("connector")),
+                select(ConnectorOperation).where(
+                    ConnectorOperation.connector_id == instance.id,
                     ConnectorOperation.name == str(sent.get("operation")),
                 )
             )
-        ).one_or_none()
-        if found is not None:  # an operation nobody knows is refused by the policy
-            await judged(session, work_item_id, found[0], found[1], dict(sent["arguments"]))
+        ).scalar_one_or_none()
+        if row is not None:
+            await judged(session, work_item_id, instance, row, dict(sent["arguments"]))

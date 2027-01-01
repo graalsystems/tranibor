@@ -29,6 +29,7 @@ from .catalogue_rights import (
     CatalogueAction,
     decide,
     enabled_projects_of,
+    hidden_from,
     projects_where,
     visible_projects,
 )
@@ -87,11 +88,14 @@ async def enablement_by_connector(
 ) -> dict[str, ConnectorEnablement]:
     """Per organisation connector name: its availability and, among the projects the caller sees,
     where it is on (empty with `all_projects`)."""
-    connectors = list(
-        (await session.execute(select(OrgConnector).where(OrgConnector.org_id == organisation.id)))
-        .scalars()
-        .all()
-    )
+    hidden = await hidden_from(session, principal, organisation.id, organisation.slug)  # ADR 0393
+    connectors = [
+        c
+        for c in (
+            await session.execute(select(OrgConnector).where(OrgConnector.org_id == organisation.id))
+        ).scalars()
+        if c.id not in hidden
+    ]
     visible = await visible_projects(session, principal, organisation.id, organisation.slug)
     enabled = await enabled_projects_of(session, connectors, visible, organisation.id)
     return {
@@ -120,11 +124,14 @@ async def list_entries(
 ) -> list[ConnectorCatalogueEntryDto]:
     org = organisation.slug
     visible = await visible_projects(session, principal, organisation.id, org)
-    instances = list(
-        (await session.execute(select(OrgConnector).where(OrgConnector.org_id == organisation.id)))
-        .scalars()
-        .all()
-    )
+    hidden = await hidden_from(session, principal, organisation.id, org)
+    instances = [
+        c
+        for c in (
+            await session.execute(select(OrgConnector).where(OrgConnector.org_id == organisation.id))
+        ).scalars()
+        if c.id not in hidden
+    ]
     enablement = await enablement_by_connector(session, principal, organisation)
     project_rows = (
         await session.execute(

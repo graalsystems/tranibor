@@ -286,6 +286,15 @@ export const admin = {
     "A member asks an administrator for a project.",
   "admin.projectCreation.meaning.members":
     "Every member of the organisation, those who only read it included, may create a project they own, and connect it to the repositories and tools the organisation opened to projects.",
+  "admin.connectorsEnabling.label": "Who turns connectors on",
+  "admin.connectorsEnabling.intro":
+    "Who may turn an organisation connector on for a project.",
+  "admin.connectorsEnabling.option.owners": "Project owners",
+  "admin.connectorsEnabling.option.administrators": "Administrators only",
+  "admin.connectorsEnabling.meaning.owners":
+    "A project's owner turns on the connectors the organisation offers to projects.",
+  "admin.connectorsEnabling.meaning.administrators":
+    "Only an administrator of the organisation turns a connector on for a project. A project's owner may still turn one off.",
   "admin.startWorkflows.option.person": "Anyone who may start the workflow",
   "admin.startWorkflows.option.bound": "Only through a bound need",
   "admin.startWorkflows.meaning.bound":
@@ -1347,6 +1356,16 @@ export const admin = {
     "Set the organisation's MCP gateway first, in {link}.",
   "admin.connectors.availableTo": "Available to",
   "admin.connectors.selectedProjects": "Selected projects",
+  "admin.connectors.reserveTo": "Reserve to a project",
+  "admin.connectors.reserveToNone": "No reservation",
+  "admin.connectors.servesAs": "Name its workflows use (optional)",
+  "admin.connectors.reserveHint":
+    "A reserved instance serves that project only, and the reservation cannot be lifted. Without one, turn it on project by project. ",
+  "admin.connectors.reservedTo": "Reserved to the project {project}",
+  "admin.connectors.reservedRemoval":
+    "It is reserved to the project {project}, which calls it {name}. Once it is deleted, that project reaches the organisation's connector named {name}, if there is one.",
+  "admin.connectors.reservedAs":
+    "Reserved to the project {project}, whose workflows call it {name}",
   "admin.connectors.onInNone": "on in no project yet",
   "admin.connectors.onIn": "on in {list}",
   "admin.connectors.restrictQuestion":

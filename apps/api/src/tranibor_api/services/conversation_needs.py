@@ -82,7 +82,10 @@ async def _reached_needs(
         # selected. Any other binding follows the connector's availability (ADR 0074).
         lifted = through_binding and binding.lifts_availability
         bound = frozenset({connector}) if lifted else frozenset()
-        tools = await tools_of_selection(session, {connector: grants}, project, bound=bound, person=person)
+        # The binding names an instance of the organisation's, never what `project` calls by that name.
+        tools = await tools_of_selection(
+            session, {connector: grants}, project, bound=bound, person=person, organisational=True
+        )
         # OR-1210 (ADR 0281): what the connector's rule allows, less what this installation switched off.
         # The broker already dropped what the rule forbids; nothing here adds a tool back.
         off = set(binding.disabled_operations or [])

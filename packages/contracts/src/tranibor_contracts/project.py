@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import re
 from typing import Annotated, Any, Literal, Self
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import AnyUrl, Field, field_validator, model_validator
 
@@ -128,7 +129,8 @@ class ScheduleConfig(Strict):
 
     The key of the work item is made of the schedule's name and the start of its window
     (`RESEARCH-weekly-20261019T0600Z`): two firings of the same window find the same key and open
-    one work item, whatever retried them. The cron is UTC, five fields, minute resolution.
+    one work item, whatever retried them. The cron is five fields, minute resolution, read in `time_zone`,
+    or in UTC without one.
 
         schedules:
           - name: weekly
@@ -142,6 +144,8 @@ class ScheduleConfig(Strict):
 
     name: Slug
     cron: str
+    #: The IANA time zone the cron is read in (S112-28); `None`: UTC. Not written when `None`.
+    time_zone: str | None = Field(default=None, exclude_if=lambda value: value is None)
     title: str = Field(min_length=1, max_length=500)
     #: What is asked, in Markdown; `{window}` becomes the window's date, as in a field.
     body: str = Field(default="", max_length=20_000)
@@ -161,6 +165,16 @@ class ScheduleConfig(Strict):
     def _five_fields(cls, value: str) -> str:
         if len(value.split()) != 5:
             raise ValueError("a cron has five fields: minute hour day-of-month month day-of-week")
+        return value
+
+    @field_validator("time_zone")
+    @classmethod
+    def _known_zone(cls, value: str | None) -> str | None:
+        if value is not None:
+            try:
+                ZoneInfo(value)
+            except (ZoneInfoNotFoundError, ValueError, OSError) as error:
+                raise ValueError(f"`{value}` is not an IANA time zone, such as `Europe/Paris`") from error
         return value
 
     @field_validator("labels")
@@ -263,16 +277,23 @@ class TriggerConfig(Strict):
     auth: Literal["token", "signature"] = "token"
     #: A member's e-mail: the work item is born offered to them (ADR 0247 §7), never accepted.
     responsible: str | None = Field(default=None, min_length=3, max_length=254, pattern=r"^[^@\s]+@[^@\s]+$")
-    #: The name of the organisation's `chat` connector whose verified events feed this trigger (ADR 0273 §15):
-    #: no URL and no token, and each work item is offered to the member the event's proven account names.
+    #: The connector whose events feed this trigger, instead of a URL and a token: a `chat` connector of the
+    #: organisation (ADR 0273 §15), each work item offered to the member the event's proven account names,
+    #: or a connector of a server that reads a mailbox (ADR 0395).
     connector: Slug | None = None
+    #: What a delivery does when its key has a work item still open (S112-64): `append` joins it to that work
+    #: item. The default is not written, so a configuration saved before reads as it did.
+    when_open: Literal["ignore", "append"] = Field(
+        default="ignore", exclude_if=lambda value: value == "ignore"
+    )
 
     @model_validator(mode="after")
     def _chat_bound(self) -> TriggerConfig:
         if self.connector is not None and (self.responsible is not None or self.auth != "token"):
             raise ValueError(
-                f"trigger `{self.name}`: a trigger bound to a chat connector is offered to the member the "
-                "event names and has no token or signature, so `responsible` and `auth` do not apply"
+                f"trigger `{self.name}`: a trigger bound to a connector has no URL, so no token or "
+                "signature, and a chat connector's events name the member it is offered to: "
+                "`responsible` and `auth` do not apply"
             )
         return self
 

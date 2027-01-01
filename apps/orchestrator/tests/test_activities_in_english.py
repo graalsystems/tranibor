@@ -35,6 +35,7 @@ RECORDED_ACTIVITY_NAMES = {
     "charger_l_action",  # lang: fr-ok
     "check_account",
     "serve_lent_turn",
+    "settle_late_evidence",
     "check_render",
     "children_state",
     "claim_hosted_build",
@@ -49,6 +50,7 @@ RECORDED_ACTIVITY_NAMES = {
     "create_human_request",
     "decide",
     "distill_part",
+    "doubt_effect",
     "etat_de_l_action",  # lang: fr-ok
     "evaluate_gates",
     "execute_effect",

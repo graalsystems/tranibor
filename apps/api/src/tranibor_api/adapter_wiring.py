@@ -45,6 +45,7 @@ def _lexical_memory(cfg: dict[str, Any]) -> LexicalMemory:
         MemoryModels(
             Project=Project, MemoryFact=MemoryFact, Organization=Organization, MemoryStore=MemoryStore
         ),
+        project_id=str(cfg.get("project_id") or "") or None,
     )
 
 

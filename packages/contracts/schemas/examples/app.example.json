@@ -1,0 +1,217 @@
+{
+  "apiVersion": "tranibor/v1",
+  "kind": "App",
+  "metadata": {
+    "name": "field-desk",
+    "display": "Field desk",
+    "description": "What waits for the owner of a small field-service business, on their phone.",
+    "language": "en",
+    "currency": "EUR",
+    "icon": "apps/field-desk/icon.png"
+  },
+  "texts": {
+    "fr": {
+      "Today": "Aujourd'hui",
+      "Reminders": "Relances",
+      "Requests": "Demandes",
+      "Send": "Envoyer",
+      "Leave it": "Laisser",
+      "Nothing waits for you.": "Rien ne vous attend."
+    }
+  },
+  "template": "field-desk",
+  "settings": {
+    "type": "object",
+    "required": [
+      "trade_name",
+      "vat_rate"
+    ],
+    "properties": {
+      "trade_name": {
+        "type": "string",
+        "title": "Trade name"
+      },
+      "vat_rate": {
+        "type": "number",
+        "title": "VAT rate",
+        "default": 10
+      }
+    }
+  },
+  "roles": {
+    "owner": {
+      "display": "Owner",
+      "answers_for": [
+        "owner"
+      ]
+    },
+    "office": {
+      "display": "Office"
+    }
+  },
+  "needs": {
+    "connectors": [
+      {
+        "name": "mailbox",
+        "server": "plugin:mailbox/mailbox",
+        "operations": [
+          "send_message"
+        ],
+        "why": "Reads and answers the customer's mail"
+      }
+    ],
+    "features": [
+      "phone",
+      "transcription"
+    ]
+  },
+  "screens": [
+    {
+      "id": "today",
+      "title": "Today",
+      "icon": "sun",
+      "blocks": [
+        {
+          "id": "due",
+          "type": "total",
+          "title": "Waiting to be sent",
+          "source": {
+            "workflow": "reminder",
+            "states": [
+              "drafted"
+            ]
+          },
+          "value": {
+            "count": false,
+            "sum": "fields.amount",
+            "format": "money"
+          },
+          "opens": "reminders"
+        },
+        {
+          "id": "requests",
+          "type": "list",
+          "title": "Requests",
+          "empty": "Nothing waits for you.",
+          "source": {
+            "workflow": "request",
+            "open": true,
+            "sort": {
+              "by": "item.created_at",
+              "descending": true
+            }
+          },
+          "card": {
+            "title": "{fields.name}",
+            "subtitle": "{fields.town}",
+            "text": "fields.text",
+            "phone": "fields.number",
+            "photos": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "reminders",
+      "title": "Reminders",
+      "icon": "euro",
+      "roles": [
+        "owner"
+      ],
+      "blocks": [
+        {
+          "id": "to-send",
+          "type": "decisions",
+          "empty": "Nothing waits for you.",
+          "source": {
+            "workflow": "reminder",
+            "states": [
+              "drafted"
+            ],
+            "sort": {
+              "by": "fields.due_on"
+            }
+          },
+          "card": {
+            "title": "{fields.client}",
+            "amount": "fields.amount",
+            "date": "fields.due_on",
+            "text": "fields.message",
+            "documents": [
+              "invoice"
+            ]
+          },
+          "choices": [
+            {
+              "id": "send",
+              "label": "Send",
+              "transition": "t-approve",
+              "tone": "primary",
+              "edit": [
+                {
+                  "field": "message",
+                  "from": "outputs.message"
+                }
+              ],
+              "done": "Sent"
+            },
+            {
+              "id": "leave",
+              "label": "Leave it",
+              "transition": "t-drop"
+            }
+          ],
+          "all_at_once": true
+        }
+      ]
+    },
+    {
+      "id": "new-quote",
+      "title": "New quote",
+      "icon": "mic",
+      "page": "apps/field-desk/new-quote.html",
+      "blocks": [
+        {
+          "id": "dictate",
+          "type": "start",
+          "title": "New quote",
+          "start": {
+            "workflow": "quote",
+            "label": "Prepare the quote",
+            "title": "Quote for {fields.client}",
+            "fields": [
+              "client",
+              "notes"
+            ],
+            "dictate": "notes",
+            "photos": 5,
+            "done": "The quote is being prepared"
+          }
+        }
+      ]
+    }
+  ],
+  "phone": {
+    "messages": {
+      "workflow": "request",
+      "fields": {
+        "number": "number",
+        "name": "name",
+        "text": "text"
+      },
+      "when_open": "append"
+    },
+    "missed_calls": {
+      "workflow": "request",
+      "fields": {
+        "number": "number",
+        "name": "name"
+      },
+      "when_open": "append"
+    },
+    "sends": true
+  },
+  "notifications": {
+    "summary_at": "07:30"
+  }
+}

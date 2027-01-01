@@ -32,6 +32,13 @@ if TYPE_CHECKING:
 PROJECT_KINDS = ("standard", "personal")
 
 
+def _own_memory_tenant(context: Any) -> str:
+    """`<organisation id>.<slug>`, read from the insert's own values: whoever makes a project gets it. The
+    id, not the organisation's slug, which can be renamed."""
+    values = context.get_current_parameters()
+    return f"{values['org_id']}.{values['slug']}"
+
+
 class Project(Base, PkMixin, TimestampMixin):
     __tablename__ = "projects"
     __table_args__ = (
@@ -51,6 +58,10 @@ class Project(Base, PkMixin, TimestampMixin):
 
     org_id: Mapped[str] = mapped_column(ForeignKey("organizations.id", ondelete="CASCADE"), index=True)
     slug: Mapped[str] = mapped_column(String(64), index=True)
+    #: Where its memory lives (S112-03): a slug alone is shared by two organisations. A project made
+    #: before keeps its slug here, so that nothing it remembers moves. Never set by a person. Empty only for
+    #: a project the previous release made during an upgrade: read `own_memory_tenant`.
+    memory_tenant: Mapped[str | None] = mapped_column(String(200), default=_own_memory_tenant, nullable=True)
     name: Mapped[str] = mapped_column(String(200))
     template_ref: Mapped[str | None] = mapped_column(String(128), nullable=True)
     config: Mapped[dict[str, Any]] = mapped_column(Json, default=dict)
@@ -96,6 +107,11 @@ class Project(Base, PkMixin, TimestampMixin):
 
     org: Mapped[Organization] = relationship(back_populates="projects")
     connectors: Mapped[list[Connector]] = relationship(back_populates="project", cascade="all, delete-orphan")
+
+    @property
+    def own_memory_tenant(self) -> str:
+        """Where its memory lives, never the slug alone for a project that names none."""
+        return self.memory_tenant or f"{self.org_id}.{self.slug}"
 
 
 class Connector(Base, PkMixin, TimestampMixin):

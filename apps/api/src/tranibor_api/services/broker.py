@@ -34,6 +34,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_contracts import Role
 from tranibor_core import telemetry
 from tranibor_core.argument_grants import conditional_policy, interpolate, narrowed, violation
+from tranibor_core.connector_names import profile_implementers
 from tranibor_core.gates import INSTANCE_TOOL_SEPARATOR
 from tranibor_core.mcp import data_once, serializes
 from tranibor_core.temporal_connection import organisation_scope
@@ -54,7 +55,13 @@ from ..db.models import (
 )
 from ..db.session import outside_the_transaction
 from . import member_secrets
-from .catalogue_rights import SELECTED_PROJECTS, enabled_ids
+from .catalogue_rights import (
+    SELECTED_PROJECTS,
+    connectors_named,
+    enabled_ids,
+    not_reserved,
+    serves,
+)
 from .connected_accounts import NOT_CONNECTED, AccountNotConnected, connect_url, consented_token
 from .connectors import declared_operation, held_back, human_floor, stricter
 from .identity_exchange import (
@@ -146,6 +153,9 @@ class BrokerTool:
     #: Every level's condition (ADR 0250): ANY that matches a call's arguments sends THAT call to a person
     #: (union). Moot while `needs_approval`, which already asks for every call.
     conditions: tuple[ApprovalCondition, ...] = ()
+    #: The connector name the selection asked for, and the tool's name starts with: a reserved instance's
+    #: `serves_as` (ADR 0393), never its own name then, which is often a customer's.
+    asked: str = ""
 
     @property
     def conditional(self) -> bool:
@@ -362,6 +372,7 @@ async def tools_of_selection(  # noqa: PLR0913 - one selection: what, where, who
     person: frozenset[str] | None = None,
     service_decides: bool = False,
     for_an_interface: bool = False,
+    organisational: bool = False,
 ) -> dict[str, BrokerTool]:
     """What a selection reaches in a project: the run's, or a session's agent's (S41-09). `left_out`, when
     given, collects every operation of a named connector that is NOT offered, with why (S90-18): the same
@@ -377,7 +388,10 @@ async def tools_of_selection(  # noqa: PLR0913 - one selection: what, where, who
     exposes the connector, which applies the person's own: the organisation's and the project's policy, the
     plugin's approval floor, the operations' groups and the approval conditions no longer filter; an
     undeclared tool and a drifted definition still do (`connectors.held_back`). `for_an_interface` (ADR 0353)
-    keeps the tools the server reserves to its own interface, which no model is ever offered."""
+    keeps the tools the server reserves to its own interface, which no model is ever offered.
+    A name of the selection is read in the project (`catalogue_rights.connectors_named`, ADR 0393).
+    `organisational`, and any `bound` name: the choice was made for the organisation or a person (Ask, an
+    assistant, a grant), so it is the organisation's instance of that name, never a reserved one."""
     tools = await _tools_of_connectors(
         session,
         selection,
@@ -389,6 +403,7 @@ async def tools_of_selection(  # noqa: PLR0913 - one selection: what, where, who
         service_decides,
         for_an_interface,
         report,
+        organisational,
     )
     for entry in profiles:
         for name, tool in (await _profile_tools(session, entry, project, report, person)).items():
@@ -415,13 +430,7 @@ async def _profile_tools(
             "the plugin that declares it is not installed, or declares no such profile"
         )
         return {}
-    instances = [
-        c.name
-        for c in (
-            await session.execute(select(OrgConnector).where(OrgConnector.org_id == project.org_id))
-        ).scalars()
-        if entry.profile in c.implemented_profiles
-    ]
+    instances = await implementers_in(session, project, entry.profile)
     if not instances:
         note.unbound[entry.profile] = "no connector of the organisation implements it"
         return {}
@@ -438,12 +447,52 @@ async def _profile_tools(
         return {}
     # The profile's order, then the instance's name: the same run offers the same tools.
     order = {tool: i for i, tool in enumerate(profile)}
-    ranked = sorted(found.values(), key=lambda t: (order[t.operation.name], t.connector.name))
+    ranked = sorted(found.values(), key=lambda t: (order[t.operation.name], t.asked))
     cap = get_settings().broker_profile_tool_cap
     if len(ranked) > cap:
         note.left_out[entry.profile] = [t.name for t in ranked[cap:]]
         ranked = ranked[:cap]
     return {t.name: t for t in ranked}
+
+
+async def implementers_in(session: AsyncSession, project: Project, profile: str) -> list[str]:
+    """What `project` calls each instance that implements `profile` (`profile_implementers`, ADR 0393)."""
+    rows = await session.execute(select(OrgConnector).where(OrgConnector.org_id == project.org_id))
+    return profile_implementers(rows.scalars(), project.id).get(profile, [])
+
+
+async def _selected_connectors(
+    session: AsyncSession, project: Project, names: list[str], organisational: bool
+) -> dict[str, OrgConnector]:
+    """The instance each name of a selection means (`tools_of_selection`)."""
+    if not organisational:
+        return dict(await connectors_named(session, project, names))
+    rows = await session.execute(
+        select(OrgConnector).where(
+            OrgConnector.org_id == project.org_id, OrgConnector.name.in_(names), not_reserved()
+        )
+    )
+    return {c.name: c for c in rows.scalars()}
+
+
+async def _operations_asked(
+    session: AsyncSession, project: Project, names: list[str], organisational: bool
+) -> list[tuple[ConnectorOperation, OrgConnector, str]]:
+    """Every operation of the instance each name of a selection means, with that name. An instance reserved
+    to another project is left out here, first: neither a binding nor `all_projects` opens it."""
+    meant = await _selected_connectors(session, project, names, organisational)
+    asked_by: dict[str, list[str]] = {}
+    for asked, instance in meant.items():
+        if serves(instance, project):
+            asked_by.setdefault(instance.id, []).append(asked)
+    found = (
+        await session.execute(
+            select(ConnectorOperation, OrgConnector)
+            .join(OrgConnector, OrgConnector.id == ConnectorOperation.connector_id)
+            .where(OrgConnector.id.in_(list(asked_by)))
+        )
+    ).all()
+    return [(operation, instance, asked) for operation, instance in found for asked in asked_by[instance.id]]
 
 
 async def _tools_of_connectors(  # noqa: PLR0913 - one selection, as `tools_of_selection`
@@ -457,6 +506,7 @@ async def _tools_of_connectors(  # noqa: PLR0913 - one selection, as `tools_of_s
     service_decides: bool = False,
     for_an_interface: bool = False,
     report: ProfileReport | None = None,
+    organisational: bool = False,
 ) -> dict[str, BrokerTool]:
     """The tools of named connectors; `only` keeps the operations of that set (a profile's tools); a
     connector of `bound` is reached whatever its availability (`tools_of_selection`). `left_out` collects
@@ -466,13 +516,7 @@ async def _tools_of_connectors(  # noqa: PLR0913 - one selection, as `tools_of_s
         return {}
     skipped = left_out if left_out is not None else {}
     groups = {str(g) for g in ((project.config or {}).get("groups") or [])}
-    rows = (
-        await session.execute(
-            select(ConnectorOperation, OrgConnector)
-            .join(OrgConnector, OrgConnector.id == ConnectorOperation.connector_id)
-            .where(OrgConnector.org_id == project.org_id, OrgConnector.name.in_(list(selection)))
-        )
-    ).all()
+    rows = await _operations_asked(session, project, list(selection), organisational or bool(bound))
     narrowing = {
         p.operation_id: p
         for p in (
@@ -484,10 +528,10 @@ async def _tools_of_connectors(  # noqa: PLR0913 - one selection, as `tools_of_s
     tightened = {operation_id: p.policy for operation_id, p in narrowing.items()}
     enabled = await enabled_ids(session, project)
     tools: dict[str, BrokerTool] = {}
-    for operation, connector in rows:
+    for operation, connector, asked in rows:
         if only is not None and operation.name not in only:
             continue
-        name = f"{connector.name}{SEPARATOR}{operation.name}"
+        name = f"{asked}{SEPARATOR}{operation.name}"
         # ADR 0279: a connector with `user_groups` is for the members of those groups only; `/access` says so
         # once for the connector (`agent_reach._restricted_connectors`), not per operation.
         if not may_use(connector.user_groups, person):
@@ -496,11 +540,7 @@ async def _tools_of_connectors(  # noqa: PLR0913 - one selection, as `tools_of_s
             skipped[name] = "the server reserves it to its own interface"
             continue
         # ADR 0074: an organisation connector restricted to selected projects reaches only those.
-        if (
-            connector.availability == SELECTED_PROJECTS
-            and connector.id not in enabled
-            and connector.name not in bound
-        ):
+        if connector.availability == SELECTED_PROJECTS and connector.id not in enabled and asked not in bound:
             skipped[name] = "the connector is not enabled for this project"
             continue
         if service_decides:
@@ -518,13 +558,13 @@ async def _tools_of_connectors(  # noqa: PLR0913 - one selection, as `tools_of_s
             )
         if effective == "forbidden":
             skipped[name] = _why_forbidden(operation, tightened.get(operation.id))
-            grants = selection[connector.name]
+            grants = selection[asked]
             _note_a_held_one(report, name, connector, operation, tightened.get(operation.id), groups, grants)
             continue
         if not service_decides and operation.groups and not groups & set(operation.groups):
             skipped[name] = f"reserved to the project groups {', '.join(sorted(operation.groups))}"
             continue
-        grants = [g for g in selection.get(connector.name, []) if fnmatchcase(operation.name, _pattern(g))]
+        grants = [g for g in selection.get(asked, []) if fnmatchcase(operation.name, _pattern(g))]
         if not grants:
             skipped[name] = "the version does not name it"
             continue
@@ -553,6 +593,7 @@ async def _tools_of_connectors(  # noqa: PLR0913 - one selection, as `tools_of_s
             conditions=()
             if service_decides
             else tuple(_conditions(connector, operation, project_rule, grants, project.slug)),
+            asked=asked,
         )
     if left_out is not None:
         _named_but_absent(selection, rows, left_out)
@@ -566,9 +607,9 @@ NOT_DECLARED = "its plugin does not declare it, or discovery has not found it"
 def _named_but_absent(selection: Selection, rows: Sequence[Any], left_out: dict[str, str]) -> None:
     """What the version names that no operation answers (S90-18): a connector the organisation does not
     have, or a tool its server does not declare (or has not been discovered)."""
-    present = {connector.name for _, connector in rows}
+    present = {asked for _, _, asked in rows}
     for connector_name, grants in selection.items():
-        names = [operation.name for operation, connector in rows if connector.name == connector_name]
+        names = [operation.name for operation, _, asked in rows if asked == connector_name]
         for grant in grants:
             pattern = _pattern(grant)
             if any(fnmatchcase(name, pattern) for name in names):
@@ -874,7 +915,9 @@ async def tool_action(  # noqa: PLR0913 - one action: what, by whom, why, keywor
         }
     approval = approval_spec(tool, project.slug)
     body = ActionCreate(
-        kind=f"{tool.connector.name}.{tool.operation.name}",
+        # The workflow's own name for it, the same for every customer (ADR 0393); the effect above keeps the
+        # instance's, and `propose` adds its id: that instance and no other.
+        kind=f"{tool.asked or tool.connector.name}.{tool.operation.name}",
         title=_action_title(tool),
         justification=justification,
         params={"arguments": arguments},
@@ -892,6 +935,7 @@ async def tool_action(  # noqa: PLR0913 - one action: what, by whom, why, keywor
         run_id=run_id,
         action_id=action_id,
         decided_by=decided_by,
+        instance=tool.connector.id,
         as_written=True,
     )
     if approval_reason:

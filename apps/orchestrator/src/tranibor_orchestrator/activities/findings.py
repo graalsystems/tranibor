@@ -22,6 +22,7 @@ from tranibor_api.services.initiator import initiator
 from tranibor_contracts import EventType, FindingType
 from tranibor_contracts.stage import RelatedItem
 from tranibor_core import NewItem, notice_events, utcnow
+from tranibor_core.outside import item_is_outside
 from tranibor_core.restricted import RESTRICTED_TITLE, WITHHELD, is_marked, mark
 
 from .base import (
@@ -71,6 +72,28 @@ def cosine(a: dict[str, float], b: dict[str, float]) -> float:
 @activity.defn(name="triage_finding")
 async def triage_finding(payload: dict[str, Any]) -> dict[str, Any]:
     """Deduplicate, rank, create the linked work item and write the fact to memory."""
+    outcome = await _triage(payload)
+    if outcome.get("status") == "created" and outcome.get("agent_ready"):
+        await _name_the_interpreter(outcome)
+    return outcome
+
+
+async def _name_the_interpreter(outcome: dict[str, Any]) -> None:
+    """The name `FindingsTriage` starts the work item's interpreter under: built here, where the database
+    is, stored on the work item and returned (S112-03). The workflow stores nothing."""
+    from tranibor_api.temporal import interpreter_of
+
+    async with db() as session:
+        item = await session.get(WorkItem, outcome["work_item_id"])
+        project = await session.get(Project, item.project_id) if item is not None else None
+        if item is None or project is None:
+            return
+        outcome["workflow_id"] = await interpreter_of(item, project)
+        outcome["org_id"] = project.org_id
+        item.temporal_wf_id = outcome["workflow_id"]
+
+
+async def _triage(payload: dict[str, Any]) -> dict[str, Any]:
     async with db() as session:
         row = await session.get(Finding, payload["finding_id"])
         if row is None:
@@ -134,6 +157,8 @@ async def triage_finding(payload: dict[str, Any]) -> dict[str, Any]:
                 risk="high" if row.severity == "critical" else "low",
                 labels=tuple(labels),
                 initiated_by=initiator("finding", row.id),
+                # Its evidence comes from a run that read the origin's text (S112-06).
+                outside=origin is not None and item_is_outside(origin),
             ),
         )
         mark(created, restricted)
@@ -504,16 +529,17 @@ async def _hold(session: Any, bundle: Any, row: Finding) -> dict[str, Any]:
 async def _file_digest(session: Any, bundle: Any, held: list[Finding]) -> dict[str, Any]:
     """One work item for the held findings (ADR 0343): each one's title, type, severity, origin, evidence and
     suggested fix, in the order they were found. Every one of them is then `created`, with this work item."""
-    origins = {
-        item.id: item.tracker_key
-        for item in (
+    found_in = list(
+        (
             await session.execute(
                 select(WorkItem).where(
                     WorkItem.id.in_([f.origin_work_item_id for f in held if f.origin_work_item_id])
                 )
             )
         ).scalars()
-    }
+    )
+    origins = {item.id: item.tracker_key for item in found_in}
+    stranger = any(item_is_outside(item) for item in found_in)
     title = f"{len(held)} small findings held for one pass"
     body = _digest_body(held, origins)
     types = sorted({f.type for f in held})
@@ -534,6 +560,7 @@ async def _file_digest(session: Any, bundle: Any, held: list[Finding]) -> dict[s
             risk="low",
             labels=tuple(labels),
             initiated_by=initiator("finding", held[0].id),
+            outside=stranger,
         ),
     )
     await default_responsible.give_by_default(session, bundle.project, created)
@@ -653,6 +680,7 @@ async def _file_in_platform_project(session: Any, bundle: Any, home: Any, row: F
             risk="high" if row.severity == "critical" else "low",
             labels=tuple(labels),
             initiated_by=initiator("finding", row.id),
+            outside=origin is not None and item_is_outside(origin),
         ),
     )
     await default_responsible.give_by_default(session, home.project, created)

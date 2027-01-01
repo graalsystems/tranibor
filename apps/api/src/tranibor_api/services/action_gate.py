@@ -21,20 +21,21 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..db.models import Action, Project
+from ..db.models import Action, OrgConnector, Project
 from .action_identity import releasing_approver
 from .action_sends import certain_text, cites_a_result
+from .catalogue_rights import chosen_instance, instance_meant
 
 
 def calls_of(effects: list[dict[str, Any]]) -> Iterator[tuple[dict[str, Any], bool]]:
-    """The `with` of every connector call an action declares, its compensations' included, and whether it is
-    data (`effects.AS_WRITTEN`)."""
+    """Every connector call an action declares, its compensations' included, and whether its `with` is data
+    (`effects.AS_WRITTEN`)."""
     from ..effects import is_as_written
 
     for spec in effects:
         for call, written in ((spec, is_as_written(spec)), (spec.get("compensate") or {}, False)):
             if call.get("effect") == "connector.call":
-                yield dict(call.get("with") or {}), written
+                yield dict(call), written
 
 
 def target(call: dict[str, Any], params: dict[str, Any], *, written: bool = False) -> tuple[str, str] | None:
@@ -67,12 +68,15 @@ async def refuse_what_nobody_released(
     connector: str,
     operation: str,
     arguments: dict[str, Any],
+    *,
+    instance: OrgConnector,
 ) -> None:
-    """`EffectRefused` when nobody released THIS call, given as it leaves."""
+    """`EffectRefused` when nobody released THIS call, given as it leaves. `instance`: the one it reaches,
+    whatever else the project calls by that name (ADR 0393)."""
     from ..effects import EffectRefused
     from .connectors import policy_for_call
 
-    policy, why = await policy_for_call(session, project, connector, operation, arguments)
+    policy, why = await policy_for_call(session, project, connector, operation, arguments, chosen=instance.id)
     if policy == "forbidden":
         raise EffectRefused(f"{connector}/{operation} is forbidden to this project, or unknown")
     if releasing_approver(action) is None:
@@ -83,9 +87,13 @@ async def refuse_what_nobody_released(
             )
         return
     params = action.params or {}
-    if (connector, operation) not in {
-        target(declared, params, written=written) for declared, written in calls_of(action.effects or [])
-    }:
-        raise EffectRefused(
-            f"{connector}/{operation} is not a call the approver of this action could read: nothing is done"
-        )
+    for declared, written in calls_of(action.effects or []):
+        if target(dict(declared.get("with") or {}), params, written=written) != (connector, operation):
+            continue
+        chosen = chosen_instance(declared, action.origin, action.proposed_by)
+        meant = await instance_meant(session, project, connector, chosen)
+        if meant is not None and meant.id == instance.id:
+            return
+    raise EffectRefused(
+        f"{connector}/{operation} is not a call the approver of this action could read: nothing is done"
+    )

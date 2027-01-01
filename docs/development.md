@@ -891,6 +891,16 @@ await signaler_une_preuve(action_id, position, ok=False, detail="the key is stil
 A favourable proof lets the action go on; a contrary one, or none before the deadline, makes it
 fail — and what it had done is compensated, in reverse, as for a refusal.
 
+For what cannot be taken back or sent twice (a text message, a mail), silence is not a failure. The
+effect says so, `{"await_evidence": {"until": "<iso datetime>", "silence": "doubt"}}` (absent:
+`failed`), or the proof does, `signal_evidence(action_id, position, False, detail, doubt=True)`. The
+action then ends `in_doubt`: nothing is compensated, the effect is never attempted again, and what it
+had answered is kept. A proof that comes later is handed to
+`settle_by_evidence(session, action_id, position, made=..., by=..., detail=...)`: it settles the doubt
+of that position unless a person did first, and raises `NotClosedYet` while the action has not closed,
+in which case the caller asks again ([ADR 0394](adr/0394-a-phone-reports-and-sends-for-an-app-and-decides-nothing.md)
+§6).
+
 An effect runs in an activity of `ActionWorkflow`, never in the request that approved the action.
 It **must be idempotent**: a worker may die after the call and before the confirmation, and the
 effect is then attempted again. Raise `EffectRefused` for what no retry will change; any other

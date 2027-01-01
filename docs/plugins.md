@@ -1147,6 +1147,25 @@ approval) runs each of its servers and governs it:
   upper case (`base_url` → `BASE_URL`). A list of scalars is joined with commas, an object is JSON.
   `TRANIBOR_*` names are the platform's.
 
+### When the server cannot tell whether it wrote
+
+A write whose outcome the server does not know (the connection to the provider dropped after the request
+left) is not a refusal: answering one would let the action compensate and somebody send it again. The
+server answers the `tools/call` with an error that says doubt:
+
+```json
+{
+  "isError": true,
+  "content": [{"type": "text", "text": "the connection dropped after the message left"}],
+  "structuredContent": {"in_doubt": {"reason": "the connection dropped after the message left"}}
+}
+```
+
+The governed action that made the call then ends `in_doubt`: the call is not made again, nothing is
+compensated, and a person records what they find ([ADR 0395](adr/0395-a-mailbox-is-a-connector-of-one-project-and-an-effect-can-carry-a-file.md)
+§6). `reason` is shown to that person, cut at 240 characters. Only a server the platform runs from a
+plugin is believed; the same answer from a remote server is a refusal.
+
 ### Saying the data class of what a server serves
 
 A server, plugin or remote, may tell the platform the [data class](adr/0351-data-classes-bound-the-model-a-run-may-use.md)
@@ -1355,6 +1374,28 @@ configure it; **Delete** is offered on a named instance only, after a confirmati
 administrator's; a member reads. `GET /orgs/{org}/plugin-profiles` (S86-05) lists the profiles the installed
 plugins declare with the servers that implement each and their instances; a profile's page
 (`/library/plugins/profile?name=<plugin>/<name>@<version>`) shows them.
+
+### Which project reaches an instance (ADR 0393)
+
+A named instance is born closed (`selected_projects`, turned on in no project); the default instance keeps the
+availability it had. At creation it may be **reserved to one project** (`exclusive_project`), optionally under the
+name that project's workflows use (`serves_as`): two projects whose workflows both say `mailbox` then reach two
+instances. A reserved instance needs no enablement in its project, serves no other project, and nothing of the
+organisation or of a person (Ask, an assistant, a member's secret or account, a knowledge source) names it;
+enabling or binding it answers 409 `connector_exclusive`. A reservation cannot be lifted. Archiving the project
+keeps the instance; erasing it removes the instance with its workload, sealed secrets, accounts, operations and
+policies. One that cannot be removed then (the secret store or the cluster away) is named in the erasure's answer
+and stays reserved to the erased project, so it serves nobody: an administrator deletes it.
+
+**Deleting a reserved instance does not keep its project away from the organisation's connectors.** If the
+organisation has another instance named as the project calls it (`mailbox`), that project's workflows and
+agents reach that one from then on, when it is open to the project: what they write leaves through the other
+account. The console says it before deleting a named instance; uninstalling the plugin, or an upgrade that
+drops the server, does not. Turn the organisation's instance of that name off for the project, or point the
+project's workflows elsewhere, before deleting. An action already proposed, by a tool, a workflow or the API, names
+its instance by id: it is refused, never sent through another (only a name that an earlier effect's result gives is
+read at the delivery). The organisation setting `connectors_enabling: administrators` leaves
+turning a connector on to the organisation's administrators (default `owners`).
 
 ### Network
 

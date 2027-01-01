@@ -770,6 +770,9 @@ async def _persist_findings(session: Any, run: Run, item: Any, result: StageResu
     for finding_id in created:
         with organisation_scope(bundle.project.org_id):
             await signal_findings(
-                bundle.slug, "finding", {"finding_id": finding_id, "project_id": run.project_id}
+                bundle.project,
+                bundle.org_slug,
+                "finding",
+                {"finding_id": finding_id, "project_id": run.project_id},
             )
     return created

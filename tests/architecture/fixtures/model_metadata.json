@@ -14126,6 +14126,20 @@
     "server_default": "<sqlalchemy.sql.elements.False_ object>"
    },
    {
+    "name": "exclusive_project_id",
+    "type": "String(length=36)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "serves_as",
+    "type": "String(length=64)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
     "name": "id",
     "type": "String(length=36)",
     "nullable": false,
@@ -14175,6 +14189,13 @@
    ]
   ],
   "uniques": [
+   [
+    "uq_org_connectors_exclusive_serves_as",
+    [
+     "exclusive_project_id",
+     "serves_as"
+    ]
+   ],
    [
     "uq_org_connectors_org_name",
     [
@@ -17638,6 +17659,13 @@
     "nullable": false,
     "server_default": null,
     "type": "String(length=64)"
+   },
+   {
+    "default": "<function _own_memory_tenant>",
+    "name": "memory_tenant",
+    "nullable": true,
+    "server_default": null,
+    "type": "String(length=200)"
    },
    {
     "default": null,

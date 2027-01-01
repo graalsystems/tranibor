@@ -68,7 +68,7 @@ async def test_an_organisation_memory_connector_may_name_its_tenant(client: Asyn
 async def test_a_stored_row_is_built_in_the_projects_own_tenant(
     project: dict[str, Any], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from tranibor_api.db.models import Connector
+    from tranibor_api.db.models import Connector, Project
     from tranibor_api.db.session import session_scope
     from tranibor_api.services.memory_access import project_adapter
 
@@ -78,5 +78,9 @@ async def test_a_stored_row_is_built_in_the_projects_own_tenant(
             Connector(project_id=project["id"], kind="memory", type="ecphoria", config={"tenant": "another"})
         )
         await session.flush()
-        adapter = await project_adapter(session, project["id"], project["slug"], "northwind")
-    assert adapter.tenant == project["slug"]
+        row = await session.get(Project, project["id"])
+        assert row is not None
+        adapter = await project_adapter(session, row, "northwind")
+        own = row.own_memory_tenant
+    assert own
+    assert adapter.tenant is None and adapter.project_tenant == own

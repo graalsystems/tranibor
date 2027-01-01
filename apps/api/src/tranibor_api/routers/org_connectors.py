@@ -13,7 +13,7 @@ from __future__ import annotations
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Path, Query, Response, status
-from sqlalchemy import or_, select
+from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_core.production import is_production
 from tranibor_core.secrets import is_store_reference
@@ -54,11 +54,18 @@ from ..services import connector_profiles, connector_view, data_classes, outpost
 from ..services.argument_grants import refuse_condition, refuse_constraint
 from ..services.ask_person_listing import declares as lists_per_person
 from ..services.catalogue_rights import (
+    ADMINISTRATORS,
     SELECTED_PROJECTS,
     CatalogueAction,
     connector_enabled_for,
+    connector_named,
+    connectors_enabling_of,
     decide,
     enabled_projects_of,
+    exclusive_refusal,
+    hidden_from,
+    not_reserved,
+    serves,
     visible_projects,
 )
 from ..services.connected_accounts import AccountNotConnected, consented_token
@@ -175,6 +182,7 @@ async def _dto(
         session, instance.org_id, {**_consent_secret(instance), **(instance.secret_refs or {})}
     )
     dto.server = plugin_servers.console_view(instance)
+    dto.exclusive_project = instance.exclusive_project_id
     dto.profiles = [
         ConnectorProfile(profile=profile, problems=claim["problems"])
         for profile, claim in sorted((instance.profile_claims or {}).items())
@@ -231,6 +239,8 @@ async def list_org_connectors(
         raise forbidden(f"the connectors of {org} are readable by its members only")
     organisation = await organisation_by_slug(session, org)
     query = select(OrgConnector).where(OrgConnector.org_id == organisation.id)
+    if hidden := await hidden_from(session, principal, organisation.id, org):  # ADR 0393
+        query = query.where(OrgConnector.id.not_in(hidden))
     if q and q.strip():
         query = query.where(OrgConnector.name.icontains(q.strip(), autoescape=True))
     if kind:
@@ -417,9 +427,19 @@ async def declare_org_connector(
 async def get_org_connector(org: str, name: Name, session: Db, principal: Me) -> OrgConnectorDto:
     if not may_read(principal, org):
         raise forbidden(f"the connectors of {org} are readable by its members only")
-    return await _dto(
-        session, await _instance(session, await organisation_by_slug(session, org), name), principal
-    )
+    organisation = await organisation_by_slug(session, org)
+    instance = await _instance(session, organisation, name)
+    if instance.id in await hidden_from(session, principal, organisation.id, org):
+        raise not_found("Connector", name)
+    return await _dto(session, instance, principal)
+
+
+def _keep_reserved(instance: OrgConnector, body: OrgConnectorUpdate) -> None:
+    """A connector reserved to one project is opened to nobody else (ADR 0393)."""
+    if instance.exclusive_project_id is not None and (
+        body.availability == "all_projects" or body.available_in_spaces
+    ):
+        raise exclusive_refusal(instance.name)
 
 
 @router.patch(
@@ -450,6 +470,7 @@ async def update_org_connector(
             f"the class of data it serves and the profiles it implements are decided by the administrator "
             f"of {org}"
         )
+    _keep_reserved(instance, body)
     await _set_spaces(session, principal, organisation, instance, body.available_in_spaces)
     if "description" in body.model_fields_set:
         await _describe(session, principal, organisation, instance, body.description)
@@ -1075,21 +1096,42 @@ async def discover_operations(
 # ───────────────────────────── what a project sees of it, and tightens ─────────────────────────────
 
 
+def _name_here(ctx: ProjectCtx) -> Any:
+    """What this project calls a connector, in SQL (`catalogue_rights.name_in`)."""
+    return case(
+        (
+            OrgConnector.exclusive_project_id == ctx.id,
+            func.coalesce(OrgConnector.serves_as, OrgConnector.name),
+        ),
+        else_=OrgConnector.name,
+    )
+
+
 def _open_operations(ctx: ProjectCtx) -> Any:
     """The operations of the organisation whose connector is on for this project (a connector limited
-    to `selected_projects` is on only where a row says so), with the connector's name: the rows a
-    project may see, before its groups are read."""
+    to `selected_projects` is on only where a row says so; a reserved one is its own project's, ADR 0393),
+    with the name the project calls it by: the rows a project may see, before its groups are read."""
     on_here = select(OrgConnectorProject.connector_id).where(OrgConnectorProject.project_id == ctx.id)
     # A member's space: a restricted connector is on there when it is available in spaces (ADR 0348 §6).
     selected_on = (
         OrgConnector.available_in_spaces.is_(True) if is_space(ctx.project) else OrgConnector.id.in_(on_here)
     )
+    reserved_here = OrgConnector.exclusive_project_id == ctx.id
+    # The organisation's instance a reserved one answers in place of, under its name, is not listed.
+    answered_for = select(func.coalesce(OrgConnector.serves_as, OrgConnector.name)).where(reserved_here)
     return (
-        select(ConnectorOperation, OrgConnector.name)
+        select(ConnectorOperation, _name_here(ctx))
         .join(OrgConnector, OrgConnector.id == ConnectorOperation.connector_id)
         .where(
             ConnectorOperation.org_id == ctx.project.org_id,
-            or_(OrgConnector.availability != SELECTED_PROJECTS, selected_on),
+            or_(
+                reserved_here,
+                and_(
+                    not_reserved(),
+                    OrgConnector.name.not_in(answered_for),
+                    or_(OrgConnector.availability != SELECTED_PROJECTS, selected_on),
+                ),
+            ),
         )
     )
 
@@ -1161,12 +1203,12 @@ async def list_project_operations(
     (`keyset_page`'s `keep`), until the page is full: a page never holds a row the project may not see."""
     query = _open_operations(ctx)
     if connector:
-        query = query.where(OrgConnector.name == connector)
+        query = query.where(_name_here(ctx) == connector)
     if q and q.strip():
         needle = q.strip()
         query = query.where(
             or_(
-                OrgConnector.name.icontains(needle, autoescape=True),
+                _name_here(ctx).icontains(needle, autoescape=True),
                 ConnectorOperation.name.icontains(needle, autoescape=True),
             )
         )
@@ -1177,7 +1219,7 @@ async def list_project_operations(
     window, meta = await keyset_page(
         session,
         query,
-        sort=OrgConnector.name,
+        sort=_name_here(ctx),
         tiebreak=ConnectorOperation.name,
         page=page,
         descending=False,
@@ -1201,7 +1243,7 @@ async def tighten_operation(
         for row in (
             await session.execute(
                 _open_operations(ctx).where(
-                    OrgConnector.name == connector, ConnectorOperation.name == operation
+                    _name_here(ctx) == connector, ConnectorOperation.name == operation
                 )
             )
         ).all()
@@ -1215,17 +1257,15 @@ async def tighten_operation(
             f"{connector}/{operation} is `{actuelle.org_policy}` in the organisation: a project can "
             f"only narrow it, not move it to `{body.policy}`"
         )
-    op_row, instance = (
+    instance = await connector_named(session, ctx.project, connector)
+    assert instance is not None  # `visible` found its operation under this name
+    op_row = (
         await session.execute(
-            select(ConnectorOperation, OrgConnector)
-            .join(OrgConnector, OrgConnector.id == ConnectorOperation.connector_id)
-            .where(
-                OrgConnector.org_id == ctx.project.org_id,
-                OrgConnector.name == connector,
-                ConnectorOperation.name == operation,
+            select(ConnectorOperation).where(
+                ConnectorOperation.connector_id == instance.id, ConnectorOperation.name == operation
             )
         )
-    ).one()
+    ).scalar_one()
     if body.arguments is not None:
         refuse_constraint(operation, op_row.input_schema, body.arguments, f"{connector}.{operation}")
     if body.approval_when is not None:
@@ -1285,14 +1325,14 @@ async def tighten_operation(
 async def relax_operation(ctx: ProjectCtx, connector: Name, operation: str, session: Db) -> Response:
     """Remove what the project tightened: the operation goes back to the organisation's policy."""
     ctx.require(Permission.CONNECTOR_WRITE)
+    instance = await connector_named(session, ctx.project, connector)
     op_rows = (
         await session.execute(
             select(ProjectOperationPolicy)
             .join(ConnectorOperation, ConnectorOperation.id == ProjectOperationPolicy.operation_id)
-            .join(OrgConnector, OrgConnector.id == ConnectorOperation.connector_id)
             .where(
                 ProjectOperationPolicy.project_id == ctx.id,
-                OrgConnector.name == connector,
+                ConnectorOperation.connector_id == (instance.id if instance else None),
                 ConnectorOperation.name == operation,
             )
         )
@@ -1324,14 +1364,32 @@ def _on_for_all(connector: str, org: str) -> str:
     return f"`{connector}` is on for every project of {org}: its administrator restricts it first"
 
 
+async def _owners_may_not(session: AsyncSession, ctx: ProjectCtx) -> str | None:
+    """Why this caller may not turn a connector ON: the organisation keeps that to its administrators
+    (`connectors_enabling`, ADR 0393) and they are not one."""
+    if ctx.principal.can(Permission.TOOLS_GRANT, ctx.org_slug):
+        return None
+    organisation = await session.get(Organization, ctx.project.org_id)
+    if connectors_enabling_of(organisation.settings if organisation else None) != ADMINISTRATORS:
+        return None
+    return f"only an administrator of {ctx.org_slug} turns connectors on for its projects"
+
+
 async def _project_dto(
     session: AsyncSession, ctx: ProjectCtx, connector: OrgConnector
 ) -> ProjectOrgConnectorDto:
     decision = decide(ctx.principal, ctx.org_slug, CatalogueAction.ENABLE, project_slug=ctx.slug)
-    toggle = decision.allowed and connector.availability == SELECTED_PROJECTS
+    reserved = connector.exclusive_project_id is not None
+    toggle = decision.allowed and connector.availability == SELECTED_PROJECTS and not reserved
     reason = decision.reason
     if decision.allowed and not toggle:
-        reason = _on_for_all(connector.name, ctx.org_slug)
+        reason = (
+            f"`{connector.name}` is reserved to this project"
+            if reserved
+            else _on_for_all(connector.name, ctx.org_slug)
+        )
+    if toggle and (refusal := await _owners_may_not(session, ctx)):
+        toggle, reason = False, refusal
     return ProjectOrgConnectorDto(
         name=connector.name,
         kind=connector.kind,
@@ -1357,7 +1415,10 @@ async def list_project_org_connectors(
 ) -> ProjectOrgConnectorPage:
     """The organisation's connectors by name, one page at a time (ADR 0206), and whether each is on for
     this project. Its members can read it. `q` matches a part of the name; `kind` keeps one capability."""
-    query = select(OrgConnector).where(OrgConnector.org_id == ctx.project.org_id)
+    query = select(OrgConnector).where(
+        OrgConnector.org_id == ctx.project.org_id,
+        or_(not_reserved(), OrgConnector.exclusive_project_id == ctx.id),  # ADR 0393
+    )
     if q and q.strip():
         query = query.where(OrgConnector.name.icontains(q.strip(), autoescape=True))
     if kind:
@@ -1381,6 +1442,8 @@ async def _selected(ctx: ProjectCtx, session: Db, connector: str) -> OrgConnecto
     ).scalar_one_or_none()
     if row is None:
         raise not_found("Connector", connector)
+    if not serves(row, ctx.project):  # to anyone, an administrator included (ADR 0393)
+        raise exclusive_refusal(connector)
     if row.availability != SELECTED_PROJECTS:
         raise conflict(_on_for_all(connector, ctx.org_slug))
     if is_space(ctx.project):
@@ -1400,6 +1463,8 @@ async def _selected(ctx: ProjectCtx, session: Db, connector: str) -> OrgConnecto
 async def enable_org_connector(ctx: ProjectCtx, connector: Name, session: Db) -> ProjectOrgConnectorDto:
     """Turn an organisation connector on for this project (idempotent). Its owner or an administrator."""
     row = await _selected(ctx, session, connector)
+    if refusal := await _owners_may_not(session, ctx):
+        raise forbidden(refusal)
     if not await connector_enabled_for(session, row, ctx.project):
         session.add(
             OrgConnectorProject(

@@ -2,23 +2,24 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://tranibor.dev/schemas/app.schema.json",
   "title": "App",
-  "description": "An app a plugin ships (ADR 0391): the screens of people who never open the console. Data only. A screen is a list of blocks; a custom page draws the blocks of its screen and has no other access.",
+  "description": "An app a plugin ships (ADR 0391): the screens of people who never open the console. Data only. A screen is a list of blocks; a custom page draws the blocks of its screen and has no other access. The plugin's manifest lists the file under `contents.apps`; the paths it names (`icon`, `page`) are relative to the plugin's root.",
   "type": "object",
   "required": ["apiVersion", "kind", "metadata", "template", "roles", "screens"],
   "additionalProperties": false,
   "properties": {
-    "apiVersion": { "const": "tranibor/v1" },
-    "kind": { "const": "App" },
+    "apiVersion": { "const": "tranibor/v1", "description": "the version of this format" },
+    "kind": { "const": "App", "description": "always `App`" },
     "metadata": {
       "type": "object",
+      "description": "what the app is called and how it writes its values",
       "required": ["name", "display"],
       "additionalProperties": false,
       "properties": {
-        "name": { "$ref": "#/$defs/name" },
-        "display": { "$ref": "#/$defs/label" },
-        "description": { "type": "string", "maxLength": 500 },
+        "name": { "$ref": "#/$defs/name", "description": "unique in the plugin; `<plugin>/<name>` names the app" },
+        "display": { "$ref": "#/$defs/label", "description": "the name people read, on the home screen of a phone too" },
+        "description": { "type": "string", "maxLength": 500, "description": "what the app is for, read by the partner when they choose it" },
         "language": { "enum": ["en", "fr"], "default": "en", "description": "the language this file is written in" },
-        "currency": { "type": "string", "pattern": "^[A-Z]{3}$", "default": "EUR" },
+        "currency": { "type": "string", "pattern": "^[A-Z]{3}$", "default": "EUR", "description": "the ISO 4217 code every `money` value of this app is written in; no value is converted" },
         "icon": { "$ref": "#/$defs/path", "description": "a square PNG of 512 pixels at least, shipped beside this file: the icon on the phone's home screen" }
       }
     },
@@ -28,11 +29,11 @@
       "propertyNames": { "enum": ["en", "fr"] },
       "additionalProperties": { "type": "object", "additionalProperties": { "type": "string", "minLength": 1 } }
     },
-    "template": { "$ref": "#/$defs/name", "description": "the template of this plugin a customer's project is made from" },
+    "template": { "$ref": "#/$defs/name", "description": "the template of this plugin a customer's project is made from: every workflow a block, `start` or `phone` names is one of its workflows" },
     "settings": { "type": "object", "description": "a JSON Schema (type object): what the partner fills in for each customer. The values are the template's `inputs`." },
     "roles": {
       "type": "object",
-      "description": "who opens the app, by role. `answers_for` names the groups of the workflows' human actors this role stands for, in this installation's project only.",
+      "description": "who opens the app, by role: a person has one. `answers_for` names the groups of the workflows' human actors this role stands for, in this installation's project only.",
       "minProperties": 1,
       "maxProperties": 8,
       "propertyNames": { "$ref": "#/$defs/name" },
@@ -41,18 +42,19 @@
         "required": ["display"],
         "additionalProperties": false,
         "properties": {
-          "display": { "$ref": "#/$defs/label" },
-          "answers_for": { "type": "array", "uniqueItems": true, "items": { "type": "string", "minLength": 1, "maxLength": 120 } }
+          "display": { "$ref": "#/$defs/label", "description": "the role's name, as people read it" },
+          "answers_for": { "type": "array", "uniqueItems": true, "items": { "type": "string", "minLength": 1, "maxLength": 120 }, "description": "groups of human actors, written `owner` or `{project}-owner`; absent: this role decides nothing" }
         }
       }
     },
     "needs": {
       "type": "object",
       "additionalProperties": false,
-      "description": "what an installation must have before it is `ready`",
+      "description": "what an installation must have before it is `ready`: the connectors and the features the app uses",
       "properties": {
         "connectors": {
           "type": "array",
+          "description": "the connectors the workflows call; each customer has instances of their own",
           "items": {
             "type": "object",
             "required": ["name"],
@@ -63,18 +65,19 @@
               "server": { "type": "string", "pattern": "^plugin:[a-z0-9][a-z0-9-]{0,62}/[a-z0-9][a-z0-9-]{0,62}$", "description": "one server" },
               "profile": { "type": "string", "pattern": "^plugin:[a-z0-9][a-z0-9-]{0,62}/[a-z0-9][a-z0-9-]{0,62}$", "description": "a profile that several servers can meet (ADR 0224)" },
               "operations": { "type": "array", "uniqueItems": true, "maxItems": 20, "items": { "type": "string", "minLength": 1, "maxLength": 120 }, "description": "the writes a workflow plays right after a person's gesture: `after_person` on the customer's instance, and in no agent's tools (ADR 0391 point 7)" },
-              "why": { "$ref": "#/$defs/label" },
-              "optional": { "type": "boolean", "default": false }
+              "why": { "$ref": "#/$defs/label", "description": "why the app needs it, said to the partner" },
+              "optional": { "type": "boolean", "default": false, "description": "true: an installation without it is still `ready`" }
             }
           }
         },
-        "features": { "type": "array", "uniqueItems": true, "items": { "enum": ["transcription", "phone", "pages"] } }
+        "features": { "type": "array", "uniqueItems": true, "items": { "enum": ["transcription", "phone", "pages"] }, "description": "what the deployment and the organisation should offer: `transcription` (a dictated note becomes text), `phone` (the phone application), `pages` (custom pages)" }
       }
     },
-    "screens": { "type": "array", "minItems": 1, "maxItems": 12, "items": { "$ref": "#/$defs/screen" } },
+    "screens": { "type": "array", "minItems": 1, "maxItems": 12, "items": { "$ref": "#/$defs/screen" }, "description": "in the order of the tabs; the first a role opens is where the app starts" },
     "phone": { "$ref": "#/$defs/phone" },
     "notifications": {
       "type": "object",
+      "description": "when the people of the app are told that something waits",
       "additionalProperties": false,
       "properties": {
         "decisions": { "type": "boolean", "default": true, "description": "a message when a decision waits" },
@@ -84,6 +87,7 @@
   },
   "$defs": {
     "name": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,62}$" },
+    "output": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$", "description": "the name of an output of a workflow" },
     "label": { "type": "string", "minLength": 1, "maxLength": 120 },
     "path": { "type": "string", "pattern": "^(?!/)(?!.*\\.\\.)[A-Za-z0-9_./-]{1,200}$" },
     "ref": {
@@ -92,7 +96,7 @@
       "pattern": "^(fields\\.[A-Za-z_][A-Za-z0-9_]{0,62}|outputs\\.[a-z0-9][a-z0-9_-]{0,62}|item\\.(key|title|state|created_at|updated_at|closed_at))$"
     },
     "phrase": { "type": "string", "minLength": 1, "maxLength": 300, "description": "text with references in braces: `{fields.client}`. A reference without a value gives nothing." },
-    "format": { "enum": ["text", "number", "money", "date", "datetime", "phone", "email"], "default": "text" },
+    "format": { "enum": ["text", "number", "money", "date", "datetime", "phone", "email"], "default": "text", "description": "how a value is written for the reader" },
     "tone": { "enum": ["neutral", "info", "ok", "warn", "danger"] },
     "icon": { "enum": ["home", "sun", "inbox", "send", "check", "list", "calendar", "file", "euro", "phone", "message", "mic", "camera", "users", "chart", "help", "settings"] },
     "screen": {
@@ -100,29 +104,29 @@
       "required": ["id", "title", "blocks"],
       "additionalProperties": false,
       "properties": {
-        "id": { "$ref": "#/$defs/name" },
-        "title": { "$ref": "#/$defs/label" },
-        "icon": { "$ref": "#/$defs/icon" },
+        "id": { "$ref": "#/$defs/name", "description": "unique in the app; in the screen's address" },
+        "title": { "$ref": "#/$defs/label", "description": "the screen's heading and its tab" },
+        "icon": { "$ref": "#/$defs/icon", "description": "the tab's icon" },
         "roles": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/$defs/name" }, "description": "absent: every role" },
         "tab": { "type": "boolean", "default": true, "description": "false: reached from another screen, not from the tabs" },
         "page": { "$ref": "#/$defs/path", "description": "a custom page (one HTML file, 512 KiB at most) that draws this screen's blocks. Where pages do not run, the platform draws the blocks itself." },
-        "blocks": { "type": "array", "minItems": 1, "maxItems": 12, "items": { "$ref": "#/$defs/block" } }
+        "blocks": { "type": "array", "minItems": 1, "maxItems": 12, "items": { "$ref": "#/$defs/block" }, "description": "drawn from top to bottom" }
       }
     },
     "block": {
       "type": "object",
       "required": ["id", "type"],
       "additionalProperties": false,
-      "description": "one schema for every type, so that the generated types compile; which keys a type takes is checked by the loader (`tranibor_core.plugins.apps`)",
+      "description": "one schema for every type, so that the generated types compile; which keys a type takes is checked by the loader (`tranibor_core.plugins.apps`). Every type takes `title`, `help` and `empty`; beside them `text` takes `text`; `total` takes `source`, `value`, `opens`; `decisions` takes `source`, `card`, `choices`, `all_at_once`; `list` takes `source`, `card`, `opens`; `agenda` takes `source`, `card`, `date`, `opens`; `start` takes `start`; `conversation` takes `assistant`.",
       "properties": {
-        "id": { "$ref": "#/$defs/name" },
-        "type": { "enum": ["text", "total", "decisions", "list", "agenda", "start", "conversation"] },
-        "title": { "$ref": "#/$defs/label" },
-        "help": { "type": "string", "maxLength": 300 },
+        "id": { "$ref": "#/$defs/name", "description": "unique in its screen" },
+        "type": { "enum": ["text", "total", "decisions", "list", "agenda", "start", "conversation"], "description": "`text`: words; `total`: one figure; `decisions`: cards to decide; `list`: cards to read; `agenda`: cards by day; `start`: a form that opens a work item; `conversation`: talk to an assistant" },
+        "title": { "$ref": "#/$defs/label", "description": "the block's heading" },
+        "help": { "type": "string", "maxLength": 300, "description": "one sentence under the heading" },
         "empty": { "$ref": "#/$defs/label", "description": "what is said when there is nothing" },
-        "text": { "type": "string", "maxLength": 2000, "description": "type `text`: Markdown without HTML or images" },
-        "source": { "$ref": "#/$defs/source" },
-        "card": { "$ref": "#/$defs/card" },
+        "text": { "type": "string", "maxLength": 2000, "description": "type `text`: Markdown without HTML or images; `{settings.x}` is replaced by the customer's setting `x`" },
+        "source": { "$ref": "#/$defs/source", "description": "types `total`, `decisions`, `list`, `agenda`: which work items" },
+        "card": { "$ref": "#/$defs/card", "description": "types `decisions`, `list`, `agenda`: what is shown of each work item" },
         "value": {
           "type": "object",
           "required": ["count"],
@@ -130,15 +134,15 @@
           "description": "type `total`",
           "properties": {
             "count": { "type": "boolean", "description": "true: how many; false: the sum of `sum`" },
-            "sum": { "$ref": "#/$defs/ref" },
-            "format": { "$ref": "#/$defs/format" }
+            "sum": { "$ref": "#/$defs/ref", "description": "the value added up when `count` is false" },
+            "format": { "$ref": "#/$defs/format", "description": "how the figure is written" }
           }
         },
-        "opens": { "$ref": "#/$defs/name", "description": "the screen a press opens" },
+        "opens": { "$ref": "#/$defs/name", "description": "types `total`, `list`, `agenda`: the screen a press opens" },
         "choices": { "type": "array", "minItems": 1, "maxItems": 4, "items": { "$ref": "#/$defs/choice" }, "description": "type `decisions`" },
         "all_at_once": { "type": "boolean", "default": false, "description": "type `decisions`: offer the first choice for every card shown, after one confirmation that lists them" },
         "date": { "$ref": "#/$defs/ref", "description": "type `agenda`: the date a card is placed at" },
-        "start": { "$ref": "#/$defs/start" },
+        "start": { "$ref": "#/$defs/start", "description": "type `start`" },
         "assistant": { "$ref": "#/$defs/name", "description": "type `conversation`: an assistant of this plugin" }
       }
     },
@@ -148,20 +152,21 @@
       "additionalProperties": false,
       "description": "which work items of the installation's project a block shows",
       "properties": {
-        "workflow": { "$ref": "#/$defs/name" },
-        "states": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "minLength": 1, "maxLength": 64 } },
+        "workflow": { "$ref": "#/$defs/name", "description": "a workflow of the app's template" },
+        "states": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "minLength": 1, "maxLength": 64 }, "description": "only work items in one of these states of the workflow; absent: every state" },
         "open": { "type": "boolean", "description": "true: not ended; false: ended; absent: both" },
         "since_days": { "type": "integer", "minimum": 1, "maximum": 400, "description": "created in the last days" },
         "where": {
           "type": "array",
           "maxItems": 4,
+          "description": "conditions a work item meets, all of them",
           "items": {
             "type": "object",
             "required": ["field", "is"],
             "additionalProperties": false,
             "properties": {
-              "field": { "$ref": "#/$defs/ref" },
-              "is": { "enum": ["set", "unset", "equals", "past", "today", "coming"] },
+              "field": { "$ref": "#/$defs/ref", "description": "the value tested" },
+              "is": { "enum": ["set", "unset", "equals", "past", "today", "coming"], "description": "`set` / `unset`: has a value or none; `equals`: is `value`; `past`, `today`, `coming`: a date before, on or after the customer's day, in their time zone" },
               "value": { "type": ["string", "number", "boolean"], "description": "for `equals` only" }
             }
           }
@@ -170,7 +175,8 @@
           "type": "object",
           "required": ["by"],
           "additionalProperties": false,
-          "properties": { "by": { "$ref": "#/$defs/ref" }, "descending": { "type": "boolean", "default": false } }
+          "description": "the order of the cards",
+          "properties": { "by": { "$ref": "#/$defs/ref", "description": "the value sorted on" }, "descending": { "type": "boolean", "default": false, "description": "true: the greatest or latest first" } }
         }
       }
     },
@@ -178,25 +184,27 @@
       "type": "object",
       "required": ["title"],
       "additionalProperties": false,
+      "description": "what is shown of one work item; nothing else of it leaves the platform",
       "properties": {
-        "title": { "$ref": "#/$defs/phrase" },
-        "subtitle": { "$ref": "#/$defs/phrase" },
-        "amount": { "$ref": "#/$defs/ref" },
-        "date": { "$ref": "#/$defs/ref" },
+        "title": { "$ref": "#/$defs/phrase", "description": "the card's first line" },
+        "subtitle": { "$ref": "#/$defs/phrase", "description": "its second line" },
+        "amount": { "$ref": "#/$defs/ref", "description": "a number, written as money in the app's currency" },
+        "date": { "$ref": "#/$defs/ref", "description": "a date or date-time written on the card" },
         "text": { "$ref": "#/$defs/ref", "description": "the long text of the card, shown whole when it is opened" },
-        "phone": { "$ref": "#/$defs/ref" },
-        "email": { "$ref": "#/$defs/ref" },
+        "phone": { "$ref": "#/$defs/ref", "description": "a telephone number, offered as a link to call" },
+        "email": { "$ref": "#/$defs/ref", "description": "an e-mail address, offered as a link to write" },
         "lines": {
           "type": "array",
           "maxItems": 8,
+          "description": "more values, each with its label",
           "items": {
             "type": "object",
             "required": ["label", "value"],
             "additionalProperties": false,
-            "properties": { "label": { "$ref": "#/$defs/label" }, "value": { "$ref": "#/$defs/ref" }, "format": { "$ref": "#/$defs/format" } }
+            "properties": { "label": { "$ref": "#/$defs/label", "description": "what the value is" }, "value": { "$ref": "#/$defs/ref", "description": "the value; a line without one is not shown" }, "format": { "$ref": "#/$defs/format", "description": "how it is written" } }
           }
         },
-        "documents": { "type": "array", "maxItems": 4, "uniqueItems": true, "items": { "$ref": "#/$defs/name" }, "description": "outputs opened as files" },
+        "documents": { "type": "array", "maxItems": 4, "uniqueItems": true, "items": { "$ref": "#/$defs/output" }, "description": "outputs of the workflow opened as files, by name" },
         "photos": { "type": "boolean", "default": false, "description": "the images handed with the work item" },
         "badges": {
           "type": "array",
@@ -206,7 +214,7 @@
             "type": "object",
             "required": ["state", "label"],
             "additionalProperties": false,
-            "properties": { "state": { "type": "string", "minLength": 1, "maxLength": 64 }, "label": { "$ref": "#/$defs/label" }, "tone": { "$ref": "#/$defs/tone" } }
+            "properties": { "state": { "type": "string", "minLength": 1, "maxLength": 64, "description": "a state of the source's workflow" }, "label": { "$ref": "#/$defs/label", "description": "the word shown" }, "tone": { "$ref": "#/$defs/tone", "description": "its colour" } }
           }
         }
       }
@@ -215,11 +223,12 @@
       "type": "object",
       "required": ["id", "label", "transition"],
       "additionalProperties": false,
+      "description": "one button of a card: a decision of a person, taken on the step that waits",
       "properties": {
-        "id": { "$ref": "#/$defs/name" },
-        "label": { "$ref": "#/$defs/label" },
+        "id": { "$ref": "#/$defs/name", "description": "unique in its block" },
+        "label": { "$ref": "#/$defs/label", "description": "the button's words" },
         "transition": { "type": "string", "minLength": 1, "maxLength": 64, "description": "a transition of the source's workflow, held by a human actor" },
-        "tone": { "enum": ["primary", "quiet", "danger"], "default": "quiet" },
+        "tone": { "enum": ["primary", "quiet", "danger"], "default": "quiet", "description": "how much the button stands out" },
         "edit": {
           "type": "array",
           "maxItems": 12,
@@ -228,7 +237,7 @@
             "type": "object",
             "required": ["field"],
             "additionalProperties": false,
-            "properties": { "field": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,62}$" }, "from": { "$ref": "#/$defs/ref" } }
+            "properties": { "field": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,62}$", "description": "a field of the task's form" }, "from": { "$ref": "#/$defs/ref", "description": "where its value comes from when the work item holds none" } }
           }
         },
         "confirm": { "$ref": "#/$defs/label", "description": "asked before it is taken; always asked when a custom page draws the screen" },
@@ -239,14 +248,15 @@
       "type": "object",
       "required": ["workflow", "label"],
       "additionalProperties": false,
+      "description": "a form that opens a work item",
       "properties": {
-        "workflow": { "$ref": "#/$defs/name" },
-        "label": { "$ref": "#/$defs/label" },
+        "workflow": { "$ref": "#/$defs/name", "description": "a workflow of the app's template" },
+        "label": { "$ref": "#/$defs/label", "description": "the words of the button that sends the form" },
         "title": { "$ref": "#/$defs/phrase", "description": "the work item's title, from the values entered" },
         "fields": { "type": "array", "maxItems": 20, "uniqueItems": true, "items": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,62}$" }, "description": "the workflow's inputs asked for, in this order; labels and rules are the workflow's" },
         "dictate": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,62}$", "description": "the field a dictation fills" },
-        "photos": { "type": "integer", "minimum": 0, "maximum": 10, "default": 0 },
-        "done": { "$ref": "#/$defs/label" }
+        "photos": { "type": "integer", "minimum": 0, "maximum": 10, "default": 0, "description": "how many photos may be added; the workflow must take JPEG and PNG files (`metadata.attachments`)" },
+        "done": { "$ref": "#/$defs/label", "description": "said once the work item is open" }
       }
     },
     "phone": {
@@ -254,8 +264,8 @@
       "additionalProperties": false,
       "description": "what the phone application gives this app (ADR 0394), each once the person has agreed on their phone",
       "properties": {
-        "messages": { "$ref": "#/$defs/phone_event" },
-        "missed_calls": { "$ref": "#/$defs/phone_event" },
+        "messages": { "$ref": "#/$defs/phone_event", "description": "a text message that arrives opens a work item, or joins the open one" },
+        "missed_calls": { "$ref": "#/$defs/phone_event", "description": "a missed call does the same" },
         "sends": { "type": "boolean", "default": false, "description": "a workflow may send a text message from the person's number (effect `phone.message`)" }
       }
     },
@@ -264,13 +274,13 @@
       "required": ["workflow", "fields"],
       "additionalProperties": false,
       "properties": {
-        "workflow": { "$ref": "#/$defs/name" },
+        "workflow": { "$ref": "#/$defs/name", "description": "a workflow of the app's template" },
         "fields": {
           "type": "object",
           "minProperties": 1,
           "propertyNames": { "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,62}$" },
           "additionalProperties": { "enum": ["number", "name", "text", "at", "kind"] },
-          "description": "the workflow's input → what the phone gives"
+          "description": "the workflow's input → what the phone gives: the sender's `number` (E.164), the contact's `name`, the message's `text`, the time `at` it arrived, or its `kind`"
         },
         "when_open": { "enum": ["append", "ignore"], "default": "append", "description": "the same number writes again while its work item is open: one more message on it, or nothing" }
       }

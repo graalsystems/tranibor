@@ -20,13 +20,16 @@ the effective policy is not forbidden, the groups match and the agent version se
 
 from __future__ import annotations
 
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from enum import StrEnum
+from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..db.models import OrgConnector, OrgConnectorProject, Project
+from ..errors import ApiError
 from ..rbac import Permission, Principal
 from .agent_governance import is_member
 from .spaces import is_space
@@ -87,9 +90,161 @@ async def visible_projects(session: AsyncSession, principal: Principal, org_id: 
     return sorted(s for s in slugs if principal.can(Permission.PROJECT_READ, org, s))
 
 
+# ── A connector reserved to one project (ADR 0393) ──────────────────────────────────────────────────────
+
+
+def serves(connector: OrgConnector, project: Project) -> bool:
+    """False when the instance is reserved to another project. Asked FIRST, before availability, a binding's
+    lift or the read Ask makes: none of them opens a reserved connector."""
+    return connector.exclusive_project_id is None or connector.exclusive_project_id == project.id
+
+
+def name_in(connector: OrgConnector, project: Project) -> str:
+    """The name `project` calls the instance by: `serves_as` when it is reserved to it, else its own."""
+    if connector.exclusive_project_id == project.id and connector.serves_as:
+        return connector.serves_as
+    return connector.name
+
+
+def not_reserved() -> Any:
+    """The query clause of the instances anybody of the organisation may name: what is asked for the
+    organisation or a person (Ask, an assistant, a member's secret or account, a knowledge source)."""
+    return OrgConnector.exclusive_project_id.is_(None)
+
+
+async def connectors_named(
+    session: AsyncSession, project: Project, names: Iterable[str]
+) -> Mapping[str, OrgConnector]:
+    """For each of `names` that means an instance in `project`: the instance reserved to it whose `serves_as`
+    is the name; else the one reserved to it whose own name is; else the organisation's instance of that
+    name, when it is not reserved. A name that means nothing here is left out."""
+    wanted = list(names)
+    if not wanted:
+        return {}
+    rows = list(
+        (
+            await session.execute(
+                select(OrgConnector).where(
+                    OrgConnector.org_id == project.org_id,
+                    or_(
+                        OrgConnector.name.in_(wanted),
+                        and_(
+                            OrgConnector.exclusive_project_id == project.id,
+                            OrgConnector.serves_as.in_(wanted),
+                        ),
+                    ),
+                )
+            )
+        ).scalars()
+    )
+    reserved = [c for c in rows if c.exclusive_project_id == project.id]
+    by_alias = {c.serves_as: c for c in reserved if c.serves_as}
+    own = {c.name: c for c in rows if serves(c, project)}
+    found: dict[str, OrgConnector] = {}
+    for name in wanted:
+        instance = by_alias.get(name) or own.get(name)
+        if instance is not None:
+            found[name] = instance
+    return found
+
+
+async def connector_named(session: AsyncSession, project: Project, name: str) -> OrgConnector | None:
+    """The instance `name` means in `project` (`connectors_named`): the one lookup of a connector by name for
+    a project."""
+    return (await connectors_named(session, project, [name])).get(name)
+
+
+#: The key of a stored `connector.call` effect (and of its `compensate`) that names, by id, the instance the
+#: action was proposed for: the tool's, else what the project called by the written name. The platform alone
+#: writes it (`actions.propose`). An action stored before the key was written has none: `chosen_instance` says
+#: what it means.
+INSTANCE_KEY = "instance"
+#: What a tool's effect stored without the key means: the instance of the OWN name it wrote, no `serves_as`.
+BY_OWN_NAME = "own-name"
+
+
+def chosen_instance(
+    spec: Mapping[str, Any], origin: str, proposed_by: Mapping[str, Any] | None
+) -> str | None:
+    """Which instance a stored effect of an action was built for: its id; `BY_OWN_NAME` for a tool's action
+    proposed before the key was written (the API's own proposals have the origin of a tool too, and are
+    written by name); None for one written by name."""
+    if spec.get(INSTANCE_KEY):
+        return str(spec[INSTANCE_KEY])
+    if origin == "tool" and (proposed_by or {}).get("via") != "api":
+        return BY_OWN_NAME
+    return None
+
+
+async def instance_meant(
+    session: AsyncSession, project: Project, name: str, chosen: str | None = None
+) -> OrgConnector | None:
+    """The instance a call of `name` reaches in `project`. `chosen` (`chosen_instance`): that instance and no
+    other, while it still serves the project and `name` is still its own or the one the project calls it by;
+    else what the project calls `name`."""
+    if chosen is None:
+        return await connector_named(session, project, name)
+    query = select(OrgConnector).where(OrgConnector.org_id == project.org_id)
+    if chosen == BY_OWN_NAME:
+        query = query.where(OrgConnector.name == name)
+    else:
+        query = query.where(OrgConnector.id == chosen)
+    found = (await session.execute(query)).scalar_one_or_none()
+    if found is None or not serves(found, project):
+        return None
+    return found if name in (found.name, name_in(found, project)) else None
+
+
+def gone(name: str) -> str:
+    """The refusal of a call whose instance, the one it was proposed for, is not there for the project."""
+    return (
+        f"no connector `{name}` for this project any more: the instance this action was proposed for is gone "
+        "or no longer serves it; propose it again"
+    )
+
+
+def exclusive_refusal(name: str) -> ApiError:
+    return ApiError(
+        409,
+        "State conflict",
+        f"`{name}` is reserved to one project: it is not turned on, bound or offered anywhere else",
+        extra={"code": "connector_exclusive"},
+    )
+
+
+CONNECTORS_ENABLING_SETTING = "connectors_enabling"
+OWNERS = "owners"
+ADMINISTRATORS = "administrators"
+
+
+def connectors_enabling_of(settings: Mapping[str, Any] | None) -> str:
+    """Who turns an organisation connector on for a project: `owners` (the default) or `administrators`."""
+    value = (settings or {}).get(CONNECTORS_ENABLING_SETTING)
+    return ADMINISTRATORS if value == ADMINISTRATORS else OWNERS
+
+
+async def hidden_from(session: AsyncSession, principal: Principal, org_id: str, org: str) -> set[str]:
+    """The ids of the reserved connectors this reader is not told of: those of projects they have no role
+    on. An administrator of the organisation's connectors sees every one."""
+    if principal.can(Permission.TOOLS_GRANT, org):
+        return set()
+    seen = set(await visible_projects(session, principal, org_id, org))
+    rows = await session.execute(
+        select(OrgConnector.id, Project.slug)
+        .outerjoin(Project, Project.id == OrgConnector.exclusive_project_id)
+        .where(OrgConnector.org_id == org_id, OrgConnector.exclusive_project_id.is_not(None))
+    )
+    return {connector_id for connector_id, slug in rows.all() if slug not in seen}
+
+
 async def connector_enabled_for(session: AsyncSession, connector: OrgConnector, project: Project) -> bool:
-    """`all_projects`: true. `selected_projects`: true when a row turns it on for this project; for a member's
+    """A reserved instance: its own project only, which needs no row (ADR 0393).
+    `all_projects`: true. `selected_projects`: true when a row turns it on for this project; for a member's
     space, when the connector is available in spaces (ADR 0348 §6), whatever rows say."""
+    if not serves(connector, project):
+        return False
+    if connector.exclusive_project_id == project.id:
+        return True
     if connector.availability != SELECTED_PROJECTS:
         return True
     if is_space(project):
@@ -112,7 +267,9 @@ async def enabled_ids(session: AsyncSession, project: Project) -> set[str]:
             (
                 await session.execute(
                     select(OrgConnector.id).where(
-                        OrgConnector.org_id == project.org_id, OrgConnector.available_in_spaces.is_(True)
+                        OrgConnector.org_id == project.org_id,
+                        OrgConnector.available_in_spaces.is_(True),
+                        not_reserved(),
                     )
                 )
             ).scalars()
@@ -122,7 +279,10 @@ async def enabled_ids(session: AsyncSession, project: Project) -> set[str]:
             select(OrgConnectorProject.connector_id).where(OrgConnectorProject.project_id == project.id)
         )
     ).scalars()
-    return set(rows)
+    reserved = (
+        await session.execute(select(OrgConnector.id).where(OrgConnector.exclusive_project_id == project.id))
+    ).scalars()
+    return set(rows) | set(reserved)
 
 
 async def enabled_projects_of(

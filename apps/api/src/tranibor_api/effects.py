@@ -50,7 +50,8 @@ class EffectRefused(Exception):  # noqa: N818 - a final refusal, answered as it 
 
 class EffectInDoubt(Exception):  # noqa: N818 - an outcome, neither a refusal nor a failure
     """The effect was sent and nobody knows whether it was executed (ADR 0149 §5): a write through an
-    outpost that an instance claimed and never answered. The effect and its action end `in_doubt`:
+    outpost that an instance claimed and never answered, or a write a plugin's server says it cannot
+    tell about (ADR 0395 §6). The effect and its action end `in_doubt`:
     never attempted again, and nothing the action had done is compensated automatically, since both
     would act on a state nobody knows.
 
@@ -83,6 +84,8 @@ class EffectContext:
     #: result recorded `done`, or its doubt recorded), in that same transaction. An effect that
     #: holds its answer elsewhere until then registers here what empties it (ADR 0148 §11).
     once_durable: list[Settle] = field(default_factory=list)
+    #: The stored effect being played: it may say which instance it was built for (`chosen_instance`).
+    spec: dict[str, Any] | None = None
 
 
 Execute = Callable[[EffectContext, dict[str, Any]], Awaitable[dict[str, Any]]]
@@ -222,6 +225,15 @@ async def _call_the_connector(ctx: EffectContext, params: dict[str, Any]) -> dic
     return await _deliver(ctx, name, operation, dict(params.get("arguments") or {}), of_the_action=True)
 
 
+def chosen_of(ctx: EffectContext) -> str | None:
+    """The instance the effect being played was built for; None when it was written by name (ADR 0393)."""
+    from .services.catalogue_rights import chosen_instance
+
+    if ctx.spec is None:
+        return None
+    return chosen_instance(ctx.spec, ctx.action.origin, ctx.action.proposed_by)
+
+
 async def call_of_operation(
     ctx: EffectContext, connector: str, operation: str, arguments: dict[str, Any]
 ) -> dict[str, Any]:
@@ -240,12 +252,12 @@ async def _deliver(
     the context's action, which leaves only as that action was released (`services/action_gate.py`)."""
     from .services.action_files import with_content
     from .services.action_gate import refuse_what_nobody_released
+    from .services.catalogue_rights import BY_OWN_NAME, gone, instance_meant
 
-    instance = (
-        await ctx.session.execute(
-            select(OrgConnector).where(OrgConnector.org_id == ctx.project.org_id, OrgConnector.name == name)
-        )
-    ).scalar_one_or_none()
+    chosen = chosen_of(ctx)
+    instance = await instance_meant(ctx.session, ctx.project, name, chosen)
+    if instance is None and chosen not in (None, BY_OWN_NAME):
+        raise EffectRefused(gone(name))
     if instance is None:
         raise EffectRefused(f"no connector {name} in the organisation")
     row = (
@@ -260,7 +272,7 @@ async def _deliver(
     try:
         if of_the_action:
             await refuse_what_nobody_released(
-                ctx.session, ctx.project, ctx.action, name, operation, arguments
+                ctx.session, ctx.project, ctx.action, name, operation, arguments, instance=instance
             )
         delivery, files = await _decided(ctx, instance, row, arguments)
         # The files last: what decides the call, and its `action_key`, read the references approved.
@@ -290,7 +302,8 @@ async def _decided(
     name, operation = instance.name, row.name
     # The PROJECT's: the organisation's, tightened by the project, bounded by its groups. An approved
     # action plays an `approval` operation; an operation this project forbids itself, never.
-    if await policy_for_project(ctx.session, ctx.project, name, operation) == "forbidden":
+    policy = await policy_for_project(ctx.session, ctx.project, name, operation, chosen=instance.id)
+    if policy == "forbidden":
         raise EffectRefused(f"{name}/{operation} is forbidden to this project, or unknown")
     # ADR 0290: a two-step server's confirm argument is the PLATFORM's. Whatever an action carries under
     # that name is dropped, the arguments are checked as the platform will send them (false), the
@@ -442,6 +455,7 @@ async def _reach_the_server(
             with calling_with(_carried_with_the_call(ctx, instance, row)):
                 result = await client.call_tool(operation, arguments)
             if result.get("isError"):
+                _unless_the_server_is_in_doubt(instance, operation, arguments, result)
                 detail = _error_detail(result)
                 raise EffectRefused(f"{name}/{operation}: the server answered with an error{detail}")
             # What the tool STRUCTURED, when it does: a following effect cites `effects[0].serial`
@@ -482,6 +496,31 @@ async def _reach_the_server(
         raise
     except AdapterError as refusal:
         raise EffectRefused(f"{name}/{operation} : {refusal}") from refusal
+
+
+def _unless_the_server_is_in_doubt(
+    instance: OrgConnector, operation: str, arguments: dict[str, Any], result: dict[str, Any]
+) -> None:
+    """A server the platform runs from a plugin (ADR 0096) may answer that it cannot tell whether the
+    write was made: `isError` with `structuredContent.in_doubt: {reason}` (ADR 0395 §6). Its word is taken
+    for no other server: a remote one's error stays a refusal."""
+    structured = result.get("structuredContent")
+    doubt = structured.get("in_doubt") if isinstance(structured, dict) else None
+    if instance.plugin_server is None or doubt is None or doubt is False:
+        return
+    from tranibor_contracts import arguments_sha256
+
+    stated = str(doubt.get("reason") or "") if isinstance(doubt, dict) else ""
+    reason = " ".join(stated.split())[:240] or "it gave no reason"
+    raise EffectInDoubt(
+        f"{instance.name}/{operation}: the server cannot tell whether it was done: {reason}",
+        sent={
+            "server": instance.name,
+            "operation": operation,
+            "reason": reason,
+            "arguments_sha256": arguments_sha256(arguments),
+        },
+    )
 
 
 def _carried_with_the_call(
@@ -601,6 +640,7 @@ async def _file_work_item(ctx: EffectContext, params: dict[str, Any]) -> dict[st
     labels, with `from:<source>`, route it at birth and reach an external tracker; its body says which work
     item filed it."""
     from tranibor_contracts import ActionStatus
+    from tranibor_core.outside import item_is_outside
 
     from .db.models import WorkItem
     from .errors import ApiError
@@ -639,6 +679,8 @@ async def _file_work_item(ctx: EffectContext, params: dict[str, Any]) -> dict[st
         body = str(params.get("body") or "")
         trace = f"Filed by the action `{ctx.action.title}` of {ctx.project.slug} ({origin}), approved."
         labels = [str(label) for label in params.get("labels") or []][:20]
+        # Its body was written by a step that read the source item (S112-06).
+        stranger = source is not None and item_is_outside(source)
         try:
             filed = await create_work_item(
                 ctx.session,
@@ -653,6 +695,7 @@ async def _file_work_item(ctx: EffectContext, params: dict[str, Any]) -> dict[st
                 canal="action",
                 initiated_by=initiator("work_item", origin),
                 item_id=item_id,
+                outside=stranger,
             )
         except ApiError as refused:
             raise EffectRefused(f"work_item.file into `{slug}`: {refused.detail}") from refused

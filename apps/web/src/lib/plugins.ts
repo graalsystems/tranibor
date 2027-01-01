@@ -96,8 +96,10 @@ export function trustLabel(trust: PluginTrust): string {
   return tl("lib.plugins.trust.offline");
 }
 
+export type ContentKind = Exclude<keyof PluginContents, "apps">; // `apps` is listed by S112-21
+
 /** The kinds of what a plugin brings, in the order the manifest lists them. English: `contentKindLabel(key)` follows the locale. */
-export const CONTENT_KINDS: { key: keyof PluginContents; label: string }[] = [
+export const CONTENT_KINDS: { key: ContentKind; label: string }[] = [
   { key: "agents", label: "Agents" },
   { key: "skills", label: "Skills" },
   { key: "templates", label: "Templates" },
@@ -107,7 +109,7 @@ export const CONTENT_KINDS: { key: keyof PluginContents; label: string }[] = [
 ];
 
 /** The kinds whose label differs in French; "Agents" is the same word in both. */
-const CONTENT_KIND_KEYS: Partial<Record<keyof PluginContents, MessageKey>> = {
+const CONTENT_KIND_KEYS: Partial<Record<ContentKind, MessageKey>> = {
   skills: "lib.plugins.kind.skills",
   templates: "lib.plugins.kind.templates",
   evals: "lib.plugins.kind.evals",
@@ -116,7 +118,7 @@ const CONTENT_KIND_KEYS: Partial<Record<keyof PluginContents, MessageKey>> = {
 };
 
 /** A content kind's label (`CONTENT_KINDS`), in the rendered locale. */
-export function contentKindLabel(kind: keyof PluginContents): string {
+export function contentKindLabel(kind: ContentKind): string {
   const message = CONTENT_KIND_KEYS[kind];
   return message ? tl(message) : (CONTENT_KINDS.find((entry) => entry.key === kind)?.label ?? kind);
 }

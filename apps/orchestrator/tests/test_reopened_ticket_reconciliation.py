@@ -111,7 +111,7 @@ async def test_a_github_issue_reopened_after_the_end_restarts_the_work_item_once
     assert first["reopened"] == [setup.tracker_key], first
     item = await _item(item_id)
     assert (item.recurrence, item.state, item.closed_at) == (1, "inbox", None)
-    workflow_id = "wi-billing-api-northwind_billing-api-123"
+    workflow_id = "wi-northwind/billing-api/northwind_billing-api-123"
     assert fake_restarts() == [workflow_id]
     assert (
         fake_starts()[workflow_id]["recurrence"] == 1 and fake_starts()[workflow_id]["resume_from"] == "inbox"
@@ -184,10 +184,10 @@ async def test_a_jira_ticket_back_in_to_do_after_the_end_restarts_the_work_item_
     assert first["reopened"] == ["BILL-7"], first
     item = await _item(item_id)
     assert (item.recurrence, item.state, item.closed_at) == (1, "inbox", None)
-    assert fake_restarts() == ["wi-billing-api-BILL-7"]
+    assert fake_restarts() == ["wi-northwind/billing-api/BILL-7"]
 
     second = await _pass(setup)
-    assert second["reopened"] == [] and fake_restarts() == ["wi-billing-api-BILL-7"], second
+    assert second["reopened"] == [] and fake_restarts() == ["wi-northwind/billing-api/BILL-7"], second
     assert (await _item(item_id)).recurrence == 1
 
 

@@ -90,6 +90,8 @@ class ProjectErasure(Dto):
     knowledge_grants: int = 0
     artifact_shares: int = 0
     event_rules_disabled: int = 0
+    #: The connector instances reserved to the project, removed with it (ADR 0393).
+    connectors: list[str] = Field(default_factory=list)
     #: What provisioning created outside the database and nothing erases: for whoever runs the platform.
     left_in_place: list[str] = Field(default_factory=list)
 
@@ -412,6 +414,9 @@ class OrgConnectorDto(Dto):
     availability: Literal["all_projects", "selected_projects"] = "all_projects"
     #: the projects it is on for, among those the caller sees; empty with `all_projects`
     enabled_projects: list[str] = Field(default_factory=list)
+    #: the id of the only project it serves (ADR 0393), and the name that project's workflows use for it
+    exclusive_project: str | None = None
+    serves_as: str | None = None
     #: whether its members' spaces reach it (ADR 0348 §6): `available_in_spaces`, or on for all projects
     available_in_spaces: bool = False
     #: the plugin server it runs: its configuration is the server's schema, not the `mcp` type's
@@ -553,6 +558,13 @@ class ProjectOrgConnectorPage(Dto):
 OperationEffect = Literal["destructive", "external", "exports_data"]
 
 
+def _not_after_person(value: Any) -> Any:
+    """The contract declares `after_person` before anything honours it: refused until S112-66 serves it."""
+    if value == "after_person":
+        raise ValueError("the policy `after_person` is not served yet (S112-66)")
+    return value
+
+
 class OperationPatch(Dto):
     policy: OperationPolicy | None = None
     #: The organisation's classification of what the operation does (ADR 0253 §2): a plugin's or a type's
@@ -581,6 +593,8 @@ class OperationPatch(Dto):
     in_doubt_accepted: bool | None = None
     #: the class of data this operation serves; null (sent) clears it and its connector's applies (ADR 0351)
     data_class: DataClassName | None = None
+
+    _policy_served = field_validator("policy", mode="before")(_not_after_person)
 
     @field_validator("platform_arguments")
     @classmethod
@@ -620,6 +634,8 @@ class ProjectOperationPut(Dto):
     #: when a call of this project needs a person, on top of the organisation's condition; absent clears
     #: (ADR 0250). Refused with a policy that already needs a person or refuses the call.
     approval_when: dict[str, Any] | None = None
+
+    _policy_served = field_validator("policy", mode="before")(_not_after_person)
 
 
 class ConnectorDiscovery(Dto):

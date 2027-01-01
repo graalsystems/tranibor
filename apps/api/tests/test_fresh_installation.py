@@ -94,7 +94,7 @@ async def test_a_request_is_filed_in_choregos_when_the_tracker_is_internal(
     item = created.json()
     assert item["tracker_key"] == "BILLING-API-1"
     assert item["state"] == "inbox"
-    assert item["temporal_wf_id"] == "wi-billing-api-BILLING-API-1"
+    assert item["temporal_wf_id"] == "wi-northwind/billing-api/BILLING-API-1"
     fake = get_temporal()
     assert isinstance(fake, FakeTemporal) and item["temporal_wf_id"] in fake.started
 

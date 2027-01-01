@@ -194,14 +194,14 @@ async def restart_work_item(
 ) -> int | None:
     """`reopen_work_item`, then the new pass's interpreter, from the API (a webhook, a trigger, a
     person's start)."""
-    from ..temporal import get_temporal, interpreter_id
+    from ..temporal import get_temporal, interpreter_of
 
     recurrence = await reopen_work_item(
         session, project, item, door=door, reason=reason, where_it_stopped=where_it_stopped
     )
     if recurrence is None:
         return None
-    workflow_id = interpreter_id(project.slug, item.tracker_key)
+    workflow_id = await interpreter_of(item, project)
     with organisation_scope(project.org_id):
         await get_temporal().restart_interpreter(workflow_id, restart_payload(project, item))
     item.temporal_wf_id = workflow_id

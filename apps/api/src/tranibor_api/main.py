@@ -41,7 +41,7 @@ from .bootstrap import bootstrap_installation
 from .config import DEFAULT_DOCS_URL, Settings, get_settings
 from .content.host import announce as announce_the_content_origin
 from .content.host import install_content_host, pages_availability
-from .db.session import create_all, dispose_engine
+from .db.session import ALL_ORGS, create_all, dispose_engine, session_scope
 from .doors import install_door_guard
 from .errors import REQUEST_ID_PATTERN, install_error_handlers, internal_error
 from .events import PostgresRelay
@@ -189,6 +189,7 @@ from .services.data_retention import DataPruner, data_retention_loop
 from .services.egress_calls import write_calls_forever
 from .services.installed_suites import installed_suite_source, wrapped_by_suites
 from .services.mcp_catalogue_feed import feed_loop as mcp_catalogue_feed_loop
+from .services.memory_access import warn_of_shared_tenants
 from .services.plugin_defaults import check_configuration, reconcile_in_background
 from .services.plugin_supply import index_refresh_loop, warm_shipping
 from .services.private_egress import refuse_unbound_ranges
@@ -285,6 +286,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:  # noqa: PLR0915 - the 
     # The posture recorded at the first start, and what it refuses (ADR 0242): before anything starts or
     # writes, the bootstrap's memberships included, which the recorded posture governs.
     await check_the_installation(settings)
+    # Two projects with one memory tenant (S112-03): said at each start, since nothing can separate them.
+    async with session_scope(orgs=ALL_ORGS) as session:
+        await warn_of_shared_tenants(session)
     _warn_without_secrets_key(settings.fakes)
     # What the run's API guard does here, and what to configure when it cannot refuse (ADR 0144).
     announce_the_internal_api_guard(settings)

@@ -537,7 +537,7 @@ async def release_dependents(session: AsyncSession, blocker: WorkItem, outcome: 
     Idempotent: what it releases or drops loses its `start_when_unblocked` in the caller's transaction, and a
     replay finds nothing to do. The Temporal side is the caller's, before it commits."""
     from ..knowledge.on_behalf import principal_in_org
-    from ..temporal import interpreter_id
+    from ..temporal import interpreter_of
 
     released = Released()
     await session.flush()  # the blocker's own close is read by the queries below
@@ -586,7 +586,7 @@ async def release_dependents(session: AsyncSession, blocker: WorkItem, outcome: 
             continue
         item.start_when_unblocked = None
         by = principal.email if principal is not None else BY_PLATFORM
-        workflow_id = interpreter_id(project.slug, item.tracker_key)
+        workflow_id = await interpreter_of(item, project)
         if action == RESUME and item.temporal_wf_id is not None:
             item.paused = False
             control = Control(action="resume", reason=f"{blocker.tracker_key} is done", by=by)

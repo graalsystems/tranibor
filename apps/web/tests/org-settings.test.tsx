@@ -75,6 +75,15 @@ describe("the organisation's settings", () => {
     await waitFor(() => expect(api.updateOrg).toHaveBeenCalledWith("northwind", { project_creation: "members" }));
   });
 
+  it("leaves turning connectors on to the administrators (ADR 0393)", async () => {
+    wrap();
+    const choice = (await screen.findByLabelText("Who turns connectors on")) as HTMLSelectElement;
+    expect(choice.value).toBe("owners");
+    await user.selectOptions(choice, "administrators");
+    await user.click(screen.getByRole("button", { name: "Save the settings" }));
+    await waitFor(() => expect(api.updateOrg).toHaveBeenCalledWith("northwind", { connectors_enabling: "administrators" }));
+  });
+
   it("refuses an empty name without calling the API, and shows a refusal inline", async () => {
     wrap();
     const name = await screen.findByLabelText("Display name");

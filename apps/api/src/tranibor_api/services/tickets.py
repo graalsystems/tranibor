@@ -68,7 +68,14 @@ from ..schemas.tickets import (
 )
 from ..schemas.work_item_handoff import HandoffHeldBy
 from ..secret_store import SecretStoreUnavailable, resolved_configuration
-from ..temporal import get_temporal, interpreter_id
+from ..temporal import (
+    get_temporal,
+    in_former_format,
+    interpreter_id,
+    may_use,
+    new_interpreter_id,
+    organisation_slug_of,
+)
 from .change_requests import change_set_state, change_sets
 from .code_session_holds import held_by_items
 from .costs import estimate_costs
@@ -270,7 +277,7 @@ async def work_item_dto(
     the same alone and in a list (#2285)."""
     (dto,) = await work_item_dtos(session, [item], project)
     if with_temporal:
-        dto = dto.model_copy(update={"workflow_status": await _temporal_status(item)})
+        dto = dto.model_copy(update={"workflow_status": await _temporal_status(item, project)})
     return dto
 
 
@@ -587,7 +594,7 @@ def comments_stay_here(item: WorkItem) -> bool:
     return item.imported or bool((item.documents or {}).get(PARENT))
 
 
-async def _temporal_status(item: WorkItem) -> str | None:
+async def _temporal_status(item: WorkItem, project: Project) -> str | None:
     """The status of the work item's workflow, if Temporal knows it.
 
     Never an error: a work item must be readable without Temporal.
@@ -595,6 +602,8 @@ async def _temporal_status(item: WorkItem) -> str | None:
     if not item.temporal_wf_id:
         return None
     try:
+        if in_former_format(item.temporal_wf_id) and not await may_use(item.temporal_wf_id, project):
+            return None  # another organisation's workflow: its state is not this work item's
         state = await get_temporal().describe(item.temporal_wf_id)
     except Exception:
         return None
@@ -777,6 +786,7 @@ async def create_work_item(  # noqa: PLR0913 - one creation path, the birth fact
     restricted_knowledge: list[str] | None = None,
     in_platform: bool = False,
     birth: Birth | None = None,
+    outside: bool = False,
 ) -> WorkItem:
     """Files a work item in Tranibor, whatever the project's tracker (ADR 0059).
 
@@ -796,6 +806,8 @@ async def create_work_item(  # noqa: PLR0913 - one creation path, the birth fact
 
     `in_platform` (a fan-out's child, ADR 0199): the work item is born in the platform under the `key`
     the caller gives, whatever the project's tracker — nothing is filed there.
+
+    `outside`: the text was copied from a work item that came from outside (S112-06), and is marked so.
 
     The responsible person is named at birth (ADR 0247 §7): `birth` is the holder a door already decided
     (a confirmed launch or event proposal, a trigger's pointer); otherwise `request.responsible` (`me` or a
@@ -863,6 +875,7 @@ async def create_work_item(  # noqa: PLR0913 - one creation path, the birth fact
             fields=dict(request.fields),
             budget_usd=request.budget_usd,
             item_id=item_id,
+            outside=outside,
             # Its first step may start before any webhook: it is born with what the tracker says about it.
             tracker=said,
         ),
@@ -938,7 +951,11 @@ async def start_work_item(project: Project, item: WorkItem, session: AsyncSessio
 
     if item.state == TRIAL_STATE:
         return
-    workflow_id = interpreter_id(project.slug, item.tracker_key)
+    if session is None:
+        slug = await organisation_slug_of(project)
+        workflow_id = interpreter_id(slug, project.slug, item.tracker_key)
+    else:
+        workflow_id = await new_interpreter_id(session, project, item.tracker_key)
     payload = interpreter_payload(project, item)
     org_id = project.org_id
 

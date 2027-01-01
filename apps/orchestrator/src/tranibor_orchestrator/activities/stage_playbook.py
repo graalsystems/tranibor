@@ -10,6 +10,7 @@ from collections.abc import Sequence
 from typing import Any
 
 from tranibor_contracts import ContextPack, FindingTypeOffer
+from tranibor_core import outside
 
 from .plan import StagePlan
 from .stage_tools import production_indicator_sources
@@ -29,18 +30,23 @@ def _render_playbook_text(
     from tranibor_playbooks import frame, invariants_in, output_contract, render_playbook
 
     documents = item.documents or {}
+    outside_item = outside.item_is_outside(item)
+    # A name a stranger chose, for a template that reads it on its own (S112-06).
+    reporter = getattr(item, "reporter", None) or ""
+    if outside_item:
+        reporter = outside.as_data(reporter)
     variables = {
         # `fields`: what the work item was born with (ADR 0031) — a child opened by a fan-out holds
         # there what its parent measured for it (ADR 0057, S38-15).
         "ticket": {
             "key": item.tracker_key,
-            "title": item.title,
+            "title": outside.title_for_a_model(item),
             # The body opens with who filed it (#1179): every agent reads it where it reads the
             # request, an installed one included, without a new version of its instructions (whose
             # checksum holds the context block they were installed with).
             "body": _body_with_its_reporter(item),
             "fields": dict(item.fields or {}),
-            "reporter": getattr(item, "reporter", None) or "",
+            "reporter": reporter,
         },
         # An earlier step's output reaches the prompt through the step's declared inputs (ADR 0077 §4, #909),
         # as `/internal/runs/{id}/ticket` serves it: a step that declares neither reads neither.
@@ -102,10 +108,11 @@ def _prompt_document(plan: StagePlan, documents: dict[str, Any], name: str) -> A
 
 
 def _body_with_its_reporter(item: Any) -> str:
-    """The work item's body as an agent reads it: `Filed by: <reporter>` first when it is known."""
+    """The work item's body as an agent reads it: `Filed by: <reporter>` first when it is known, the whole
+    fenced as data when the item came from outside (S112-06): its reporter's name too."""
     body = item.body_snapshot or ""
     # A stand-in work item (an eval's, a dry run's) may not carry the column.
     reporter = getattr(item, "reporter", None)
-    if not reporter:
-        return body
-    return f"Filed by: {reporter}\n\n{body}" if body else f"Filed by: {reporter}"
+    if reporter:
+        body = f"Filed by: {reporter}\n\n{body}" if body else f"Filed by: {reporter}"
+    return outside.as_data(body) if outside.item_is_outside(item) else body

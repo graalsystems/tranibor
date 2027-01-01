@@ -49,6 +49,7 @@ from tranibor_contracts import (
 from tranibor_core import (
     ModelResolutionError,
     ModelResolver,
+    outside,
     telemetry,
 )
 from tranibor_core.placement import Placement, provider_hosts
@@ -411,8 +412,9 @@ async def _prepared(plan: StagePlan) -> dict[str, Any]:
             ),
             work_item=WorkItemRef(
                 key=item.tracker_key,
-                title=item.title,
-                body=item.body_snapshot or "",
+                title=outside.title_for_a_model(item),
+                # Fenced here when it came from outside (S112-06): a runner built before shows it as text.
+                body=outside.body_for_a_model(item) or "",
                 url=item.url,
                 size=item.size,
                 risk=item.risk,
