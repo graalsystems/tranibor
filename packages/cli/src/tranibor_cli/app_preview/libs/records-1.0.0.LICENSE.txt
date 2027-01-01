@@ -1,0 +1,2 @@
+The Tranibor page records library 1.0.0 is the platform's own code, built from apps/web/scripts/page-libs/records.js.
+Copyright GRAAL.SYSTEMS SAS. Licensed under the Apache License, Version 2.0: https://www.apache.org/licenses/LICENSE-2.0

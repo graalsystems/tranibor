@@ -30,6 +30,7 @@ from typing import Any, Literal, Protocol
 import httpx
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from tranibor_core.outside import as_data
 from tranibor_core.prompt_cache import with_prompt_cache
 
 from ..config import Settings, get_settings
@@ -81,6 +82,14 @@ class Item:
     body: str | None
     labels: tuple[str, ...]
     item_type: str | None
+    #: The text came from outside: a model reads the body fenced as data (S112-06).
+    from_outside: bool = False
+
+    @property
+    def shown_body(self) -> str:
+        """The body a model reads, cut before it is fenced: the fence is never cut."""
+        body = (self.body or "")[:BODY_CHARS]
+        return as_data(body) if self.from_outside else body
 
 
 @dataclass(frozen=True, slots=True)
@@ -104,7 +113,7 @@ def prompt_of(candidates: list[Candidate], item: Item) -> str:
         {
             "item": {
                 "title": item.title,
-                "body": (item.body or "")[:BODY_CHARS],
+                "body": item.shown_body,
                 "labels": list(item.labels),
                 "type": item.item_type,
             },
@@ -246,7 +255,7 @@ class DecisionWorkflowRouter:
     async def choose(self, candidates: list[Candidate], item: Item) -> Answer:
         state = {
             "title": item.title,
-            "description": (item.body or "")[:BODY_CHARS],
+            "description": item.shown_body,
             "labels": list(item.labels),
             "type": item.item_type,
         }

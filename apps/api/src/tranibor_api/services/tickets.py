@@ -14,10 +14,11 @@ from pydantic import ValidationError
 from sqlalchemy import func, literal, select, text, union_all
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_adapters.errors import AdapterError
-from tranibor_contracts import CHANGE_REQUEST, EventType, HumanRequestKind, StateOutcome, Workflow, wire
+from tranibor_contracts import CHANGE_REQUEST, EventType, HumanRequestKind, Workflow, wire
 from tranibor_contracts.open_lists import STORED
 from tranibor_core.domain import PARENT, TRACKER_FIELD, NewItem
 from tranibor_core.errors import ValidationError as DocumentInvalid
+from tranibor_core.plugins import app_cards
 from tranibor_core.restricted import RESTRICTED_TITLE, WITHHELD, mark
 from tranibor_core.secrets import SecretNotFound
 from tranibor_core.temporal_connection import organisation_scope
@@ -68,10 +69,18 @@ from ..schemas.tickets import (
 )
 from ..schemas.work_item_handoff import HandoffHeldBy
 from ..secret_store import SecretStoreUnavailable, resolved_configuration
-from ..temporal import get_temporal, interpreter_id
+from ..temporal import (
+    get_temporal,
+    in_former_format,
+    interpreter_id,
+    may_use,
+    new_interpreter_id,
+    organisation_slug_of,
+)
 from .change_requests import change_set_state, change_sets
 from .code_session_holds import held_by_items
 from .costs import estimate_costs
+from .default_responsible import give_by_default
 from .definitions import work_item_workflow, work_item_workflows, workflow_model
 from .events import persist_event
 from .handed_files import refuse_start_without_files
@@ -81,6 +90,7 @@ from .pending_requests import by_default
 from .responsibility import Birth, birth_holder, record_birth
 from .routing import WorkItemBirth, new_work_item, verify_birth
 from .run_phases import phases_dto
+from .standing_acceptances import given_at
 from .usage_activity import record_started_work
 from .work_failure import died, waiting
 from .work_item_dependencies import (
@@ -268,7 +278,7 @@ async def work_item_dto(
     the same alone and in a list (#2285)."""
     (dto,) = await work_item_dtos(session, [item], project)
     if with_temporal:
-        dto = dto.model_copy(update={"workflow_status": await _temporal_status(item)})
+        dto = dto.model_copy(update={"workflow_status": await _temporal_status(item, project)})
     return dto
 
 
@@ -324,6 +334,7 @@ async def work_item_dtos(
     repositories = await repository_views(session, project, items)
     estimates = await estimate_costs(session, project.id, items)
     holders = await _responsible_people(session, items)
+    agreed = await given_at(session, items)
     proposed = await change_sets(session, ids)
     waits = await blockers_of(session, items)
     pauses = await _pauses(session, items)
@@ -343,7 +354,7 @@ async def work_item_dtos(
                 booked=booked.get(item.id, (None, None)),
                 repository=repositories[item.id],
                 estimate=estimates[item.id],
-                responsible=_responsible(item, holders),
+                responsible=_responsible(item, holders, agreed),
                 change_set=proposed.get(item.id, []),
                 blocked_by=waits.get(item.id, []),
                 pause=pauses.get(item.id),
@@ -392,7 +403,9 @@ async def _responsible_people(session: AsyncSession, items: Sequence[WorkItem]) 
     return {str(user_id): (email, name) for user_id, email, name in rows}
 
 
-def _responsible(item: WorkItem, people: dict[str, tuple[str, str]]) -> ResponsibleDto | None:
+def _responsible(
+    item: WorkItem, people: dict[str, tuple[str, str]], agreed: dict[str, Any] | None = None
+) -> ResponsibleDto | None:
     """Who holds the work item, or `None`. A holder the caller does not see keeps their id, and nothing
     else: never an address or a name the caller could not read."""
     if not item.responsible_user_id:
@@ -406,25 +419,18 @@ def _responsible(item: WorkItem, people: dict[str, tuple[str, str]]) -> Responsi
             "state": item.responsible_state,
             "since": item.responsible_since,
             "source": item.responsible_source,
+            "agreed_in_advance_at": (agreed or {}).get(item.responsible_agreement_id or ""),
         }
     )
 
 
-#: What a work item stopped outside a terminal state reads as (ADR 0308 §6): its workflow declares no state to
-#: end it in (`WorkflowEngine.stopped_state`), so the state it stopped in stays, and the work item says it
-#: ended.
-STOPPED_DISPLAY = "Stopped"
+STOPPED_DISPLAY = app_cards.STOPPED_DISPLAY
 
 
 def state_read(item: WorkItem, state: Any) -> tuple[str, str | None]:
-    """How a work item's state reads: its display, and its outcome when it ended (`success`, `declined`,
-    `cancelled`). A work item closed outside a terminal state was stopped (ADR 0308 §6): it reads `Stopped`,
-    `cancelled`, not as the step it waited in. A demonstration import (ADR 0216) reads as it was written."""
-    if state is not None and state.terminal:
-        return state.display, str(state.outcome)
-    if item.closed_at is not None and not item.imported:
-        return STOPPED_DISPLAY, StateOutcome.CANCELLED.value
-    return (state.display if state else item.state), None
+    """How a work item's state reads (`app_cards.state_read`, which `tranibor app preview` shares)."""
+    closed = item.closed_at is not None
+    return app_cards.state_read(item.state, state, closed=closed, imported=item.imported)
 
 
 async def workflow_states(session: AsyncSession, rows: Sequence[WorkItem]) -> dict[str, dict[str, Any]]:
@@ -581,7 +587,7 @@ def comments_stay_here(item: WorkItem) -> bool:
     return item.imported or bool((item.documents or {}).get(PARENT))
 
 
-async def _temporal_status(item: WorkItem) -> str | None:
+async def _temporal_status(item: WorkItem, project: Project) -> str | None:
     """The status of the work item's workflow, if Temporal knows it.
 
     Never an error: a work item must be readable without Temporal.
@@ -589,6 +595,8 @@ async def _temporal_status(item: WorkItem) -> str | None:
     if not item.temporal_wf_id:
         return None
     try:
+        if in_former_format(item.temporal_wf_id) and not await may_use(item.temporal_wf_id, project):
+            return None  # another organisation's workflow: its state is not this work item's
         state = await get_temporal().describe(item.temporal_wf_id)
     except Exception:
         return None
@@ -771,6 +779,7 @@ async def create_work_item(  # noqa: PLR0913 - one creation path, the birth fact
     restricted_knowledge: list[str] | None = None,
     in_platform: bool = False,
     birth: Birth | None = None,
+    outside: bool = False,
 ) -> WorkItem:
     """Files a work item in Tranibor, whatever the project's tracker (ADR 0059).
 
@@ -791,10 +800,13 @@ async def create_work_item(  # noqa: PLR0913 - one creation path, the birth fact
     `in_platform` (a fan-out's child, ADR 0199): the work item is born in the platform under the `key`
     the caller gives, whatever the project's tracker — nothing is filed there.
 
+    `outside`: the text was copied from a work item that came from outside (S112-06), and is marked so.
+
     The responsible person is named at birth (ADR 0247 §7): `birth` is the holder a door already decided
     (a confirmed launch or event proposal, a trigger's pointer); otherwise `request.responsible` (`me` or a
     member's e-mail) is resolved here, before anything is filed, and an address that names nobody who may
-    hold the item is 422 with nothing created. In a personal space the owner's own person session holds
+    hold the item is 422 with nothing created. When nobody is named, the project's rule names someone
+    (`give_by_default`, ADR 0403). In a personal space the owner's own person session holds
     what it creates.
     """
     if birth is None:
@@ -856,6 +868,7 @@ async def create_work_item(  # noqa: PLR0913 - one creation path, the birth fact
             fields=dict(request.fields),
             budget_usd=request.budget_usd,
             item_id=item_id,
+            outside=outside,
             # Its first step may start before any webhook: it is born with what the tracker says about it.
             tracker=said,
         ),
@@ -868,6 +881,8 @@ async def create_work_item(  # noqa: PLR0913 - one creation path, the birth fact
     mark(item, restricted_knowledge or [])
     if birth is not None:
         await record_birth(session, principal, project, item, birth)
+    else:
+        await give_by_default(session, project, item)
     waits_for = (
         await set_blockers(session, project, item, request.blocked_by, principal=principal)
         if request.blocked_by
@@ -929,7 +944,11 @@ async def start_work_item(project: Project, item: WorkItem, session: AsyncSessio
 
     if item.state == TRIAL_STATE:
         return
-    workflow_id = interpreter_id(project.slug, item.tracker_key)
+    if session is None:
+        slug = await organisation_slug_of(project)
+        workflow_id = interpreter_id(slug, project.slug, item.tracker_key)
+    else:
+        workflow_id = await new_interpreter_id(session, project, item.tracker_key)
     payload = interpreter_payload(project, item)
     org_id = project.org_id
 

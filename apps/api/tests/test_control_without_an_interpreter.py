@@ -26,7 +26,7 @@ async def _item(client: AsyncClient, project: dict[str, Any], *, created_by: str
         row = await session.get(WorkItem, item["id"])
         assert row is not None
         row.created_by = created_by
-    workflow_id = interpreter_id(project["slug"], item["tracker_key"])
+    workflow_id = interpreter_id("northwind", project["slug"], item["tracker_key"])
     fake = get_temporal()
     assert isinstance(fake, FakeTemporal)
     fake.gone.add(workflow_id)

@@ -55,7 +55,7 @@ async def _waiting_ticket(client: AsyncClient, project: dict[str, Any]) -> tuple
                 requested_at=utcnow(),
             )
         )
-    return str(item["id"]), interpreter_id(project["slug"], item["tracker_key"])
+    return str(item["id"]), interpreter_id("northwind", project["slug"], item["tracker_key"])
 
 
 async def _pending(item_id: str) -> bool:

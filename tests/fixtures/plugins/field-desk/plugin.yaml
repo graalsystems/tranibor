@@ -1,0 +1,16 @@
+# A test plugin that ships an app (ADR 0391, S112-20): its template, three small workflows and one custom page.
+apiVersion: tranibor/v1
+kind: Plugin
+metadata:
+  name: field-desk
+  version: 1.0.0
+  publisher: GRAAL.SYSTEMS SAS
+  license: Apache-2.0
+  description: A test plugin whose app shows what waits for the owner of a small field-service business.
+  core: ">=0.34.0"
+requires:
+  plugins: []
+  connectors: {}
+contents:
+  templates: [templates/field-desk]
+  apps: [apps/field-desk.yaml]

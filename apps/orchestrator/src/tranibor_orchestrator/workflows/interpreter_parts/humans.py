@@ -186,6 +186,7 @@ class HumansMixin(InterpreterBase):
             start_to_close_timeout=timedelta(seconds=30),
             retry_policy=DEFAULT_RETRY,
         )
+        self.decided_request = str(decision.get("request_id") or self.pending_request or "") or None
         self.pending_request = None
         approved = bool(decision.get("approved"))
         # What the API read when it recorded the decision: the versions the person approved (S95-12).

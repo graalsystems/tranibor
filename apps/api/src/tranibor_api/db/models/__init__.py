@@ -1,8 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """The data model, by domain (docs/plan/01 §1.3, S47-31): every submodule imported, every name re-exported."""
 
-from __future__ import annotations
-
 from datetime import datetime
 from typing import Any
 
@@ -37,6 +35,7 @@ from .agents import (
     HostedBuildRecord,
     ProjectAgent,
 )
+from .apps import *  # noqa: F403 - the tables of apps, named in their `__all__`
 from .artifact_records import ArtifactDataRecord, ArtifactPageOpening
 from .artifact_sharing import ArtifactGrant, ArtifactRead, ArtifactSchedule, OutputPublication
 from .assistant_launches import AssistantLaunchBinding
@@ -109,6 +108,7 @@ from .projects import Connector, ModelProfileRow, OrgWorkflow, PolicyDef, Projec
 from .providers import ModelProviderRow
 from .push import PushDelivery, PushSubscription
 from .releases import Deployment, Release
+from .responsible_values import RESPONSIBILITY_GESTURES, RESPONSIBLE_SOURCES, RESPONSIBLE_STATES
 from .retention import RetentionPass
 from .runner_capacity import RunnerCapacityReport
 from .runs import (
@@ -127,15 +127,13 @@ from .saml import OrgSamlIdp, SamlConsumedAssertion
 from .secrets import OrgSecret, RemoteCredential, TemporalDataKey
 from .skills import ScopedSkill, ScopedSkillVersion, Skill, SkillShareRequest, SkillVersion
 from .spaces import OrgSpacePolicy as OrgSpacePolicy  # re-exported: the index is at its 400 lines
+from .standing_acceptances import StandingAcceptance as StandingAcceptance
 from .tasks import Delegation, TaskEvent, TaskSubscription
 from .tool_offers import ToolOffer
 from .work_item_dependencies import WorkItemDependency
 from .work_items import (
     PERSON_SESSION_CREDENTIALS,
     RESPONSIBILITY_AUDIT_ACTIONS,
-    RESPONSIBILITY_GESTURES,
-    RESPONSIBLE_SOURCES,
-    RESPONSIBLE_STATES,
     Event,
     Finding,
     HumanRequest,

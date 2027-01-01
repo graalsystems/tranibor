@@ -14,19 +14,19 @@ from tranibor_contracts import ProjectConfig, Role
 
 from ..audit import record
 from ..config import get_settings
-from ..db.models import ErasedProject, Membership, Project
-from ..errors import conflict, forbidden, unprocessable
+from ..db.models import ErasedProject, Organization, Project
+from ..errors import ApiError, conflict, forbidden, unprocessable
 from ..extensions import GestureRequest, check_gesture
 from ..rbac import Permission, Principal
 from ..schemas import ProjectCreate, ProjectDto
-from . import notice_routes
+from . import notice_routes, project_roles
 from .confidential import ALL_PROJECTS
 from .definitions import ensure_defaults, require_active_workflows
 from .organisations import organisation_by_slug
 from .project_connectors import connect_repositories
 from .projects import project_dto
 from .spaces import is_reserved_slug
-from .templates import apply_template_start_rules
+from .templates import apply_template_openings, apply_template_start_rules
 
 
 def with_deployment_defaults(config: ProjectConfig) -> dict[str, Any]:
@@ -53,12 +53,22 @@ def with_deployment_defaults(config: ProjectConfig) -> dict[str, Any]:
 
 
 async def create_project_as(
-    session: AsyncSession, principal: Principal, org: str, body: ProjectCreate
+    session: AsyncSession,
+    principal: Principal,
+    org: str,
+    body: ProjectCreate,
+    *,
+    customer: bool = False,
+    for_oneself: bool = False,
 ) -> ProjectDto:
     """Creates the project (status `draft`) in `org` as `principal`: its administrator, or a
-    member when it lets its members create (ADR 0382). Whoever creates it owns it."""
+    member when it lets its members create (ADR 0382). Whoever creates it owns it, unless an extension's
+    check refuses that role: the project is then born without it, and the audit says why (S112-67).
+    `customer`: the project is made for a customer of an app, whose installation is written after it.
+    `for_oneself`: a member makes the project of an app they install for themselves (ADR 0401), which the
+    right to create projects does not govern; the caller has checked that they are a member."""
     organization = await organisation_by_slug(session, org)
-    if not principal.can(Permission.PROJECT_CREATE, org):
+    if not for_oneself and not principal.can(Permission.PROJECT_CREATE, org):
         raise forbidden(
             "creating a project needs the org_admin role: an administrator of the organisation may let every "
             "member create one, in its settings"
@@ -107,6 +117,8 @@ async def create_project_as(
     if "start_rules" not in body.config.model_fields_set:
         # The template's start rules (`defaults.start_rules`), unless the request states its own.
         await apply_template_start_rules(session, project)
+    # Its schedules and triggers too (S112-74), each section unless the request states it.
+    await apply_template_openings(session, project, stated=set(body.config.model_fields_set))
     if body.default_workflow is not None:
         # The routing endpoint's own rule, once the template's workflows exist (S80-21).
         await require_active_workflows(session, project.id, [body.default_workflow])
@@ -117,14 +129,7 @@ async def create_project_as(
     from .plugin_tracker import wire_template_tracker
 
     await wire_template_tracker(session, project)
-    session.add(
-        Membership(
-            user_id=principal.user_id,
-            org_id=organization.id,
-            project_id=project.id,
-            role=str(Role.PROJECT_OWNER),
-        )
-    )
+    await _own(session, principal, organization, project, customer=customer)
     await record(
         session,
         principal,
@@ -137,3 +142,41 @@ async def create_project_as(
     # The repositories are declared: the connector that reaches them is not asked for again (ADR 0298).
     await connect_repositories(session, project, org, principal)
     return await project_dto(session, project, org)
+
+
+async def _own(
+    session: AsyncSession,
+    principal: Principal,
+    organisation: Organization,
+    project: Project,
+    *,
+    customer: bool,
+) -> None:
+    """The creator's role. A refusal keeps the project and withholds the role (403 and 409): adding oneself
+    afterwards answers with the check's sentence, which says how to get it. A demand to sign in again (401)
+    refuses the whole request, which is then made again; so does a check that fails."""
+    try:
+        await project_roles.give(
+            session,
+            principal,
+            organisation,
+            project,
+            user_id=principal.user_id,
+            address=principal.email,
+            role=str(Role.PROJECT_OWNER),
+            reason="created",
+            customer=customer,
+        )
+    except ApiError as refused:
+        if refused.status_code not in (403, 409):
+            raise
+        await record(
+            session,
+            principal,
+            "project.role.refused",
+            org_id=project.org_id,
+            target_type="project",
+            target_id=project.id,
+            role=str(Role.PROJECT_OWNER),
+            refusal=refused.detail,
+        )

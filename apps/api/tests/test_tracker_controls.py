@@ -323,7 +323,13 @@ async def test_two_commands_in_one_delivery_keep_their_own_members(
         rows = (
             (
                 await session.execute(
-                    select(AuditLog).where(AuditLog.action.like("workitem.%")).order_by(AuditLog.ts)
+                    select(AuditLog)
+                    .where(
+                        AuditLog.action.like("workitem.%"),
+                        # The platform's own naming of a responsible person (ADR 0403) is no command.
+                        AuditLog.action.not_like("workitem.responsible.%"),
+                    )
+                    .order_by(AuditLog.ts)
                 )
             )
             .scalars()

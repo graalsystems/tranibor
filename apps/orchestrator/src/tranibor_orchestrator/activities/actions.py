@@ -13,7 +13,9 @@ The journal (`action_effects`) is the memory that makes a resume safe:
   closed `in_doubt`, whatever the workflow that plays it asks for;
 - a person who settles it (S65-26) records it `done`, with the result they state, or `not_made`, and
   makes the action `approved` again: its workflow runs once more, the journal answers the effects
-  already done, and a `not_made` effect is a refusal it meets at once, never an attempt.
+  already done, and a `not_made` effect is a refusal it meets at once, never an attempt;
+- an effect that waited for its evidence and ends in doubt (ADR 0394 §6) was `done`: it becomes
+  `in_doubt` and keeps what it had answered, which a proof, or a person, puts back.
 """
 
 from __future__ import annotations
@@ -53,6 +55,13 @@ EFFECT_IN_DOUBT = "EffectInDoubt"
 IN_DOUBT = ActionStatus.IN_DOUBT.value
 #: The status of an effect a person settled as not made (S65-26): never attempted again.
 NOT_MADE = "not_made"
+
+
+def _service() -> Any:
+    """The API's service of actions, imported when an activity needs it."""
+    from tranibor_api.services import actions
+
+    return actions
 
 
 async def _load(session: Any, action_id: str) -> tuple[Action, Project]:
@@ -168,7 +177,13 @@ async def execute_effect(payload: dict[str, Any]) -> dict[str, Any]:
         async with db() as session:
             action, project = await _load(session, action_id)
             played = EffectContext(
-                session, action, project, key=key, doubts=tuple(doubts), once_durable=once_durable
+                session,
+                action,
+                project,
+                key=key,
+                doubts=tuple(doubts),
+                once_durable=once_durable,
+                spec=dict((action.effects or [])[position]),
             )
             result = await effect(str(spec["effect"]))(played, params)
     except EffectInDoubt as doubt:
@@ -277,6 +292,47 @@ async def _note_doubt(
     return None
 
 
+async def _awaited_doubt(row: ActionEffect, detail: str) -> None:
+    """A `done` effect that waited for its evidence becomes one in doubt. `answered` is what it had
+    answered, which the effects after it read once the doubt is settled."""
+    row.result = {"in_doubt": [{"awaited": True, "detail": detail}], "answered": dict(row.result or {})}
+    row.status, row.error = IN_DOUBT, f"in doubt: {detail}"[:2000]
+
+
+@activity.defn(name="doubt_effect")
+async def doubt_effect(payload: dict[str, Any]) -> dict[str, Any]:
+    """The evidence of a done effect says doubt, or did not come where silence is one (ADR 0394 §6).
+    Only a `done` row moves: a redelivered task, or one that comes after a settlement, changes nothing."""
+    action_id, position = str(payload["action_id"]), int(payload["position"])
+    key = f"{action_id}:{position}"
+    async with db() as session:
+        action, _project = await _load(session, action_id)
+        row = (
+            await session.execute(select(ActionEffect).where(ActionEffect.key == key).with_for_update())
+        ).scalar_one()
+        if row.status == "done" and row.settlement is None:
+            await _awaited_doubt(row, str(payload.get("detail") or "no detail"))
+        # The wait is over: what is shown of it goes.
+        action.result = {k: v for k, v in (action.result or {}).items() if k != "waiting"}
+        return {"key": key, "status": row.status}
+
+
+@activity.defn(name="settle_late_evidence")
+async def settle_late_evidence(payload: dict[str, Any]) -> dict[str, Any]:
+    """A proof reached the workflow while the doubt was being recorded: it settles it. The rest of the
+    action is started by the relay, once this run has completed."""
+    async with db() as session:
+        outcome = await _service().settle_by_evidence(
+            session,
+            str(payload["action_id"]),
+            int(payload["position"]),
+            made=bool(payload["ok"]),
+            by="the evidence signal",
+            detail=str(payload.get("detail") or ""),
+        )
+    return {"outcome": outcome}
+
+
 async def _in_doubt(session: Any, action_id: str) -> ActionEffect | None:
     """The effect of an action that is in doubt, if one is."""
     found: ActionEffect | None = (
@@ -322,7 +378,7 @@ async def compensate_effect(payload: dict[str, Any]) -> dict[str, Any]:
         }
         # The effect's key, and another call: through the connector its effect went through, a
         # compensation is a write of its own and must not meet its effect's id (ADR 0149 §5).
-        undoing = EffectContext(session, action, project, key=f"{key}:compensation")
+        undoing = EffectContext(session, action, project, key=f"{key}:compensation", spec=compensation)
         try:
             params = render(compensation.get("with") or {}, context)
             await effect(str(compensation["effect"]))(undoing, params)
@@ -387,7 +443,7 @@ async def _waiting_interpreter(session: Any, action: Action, project: Project) -
     """The interpreter whose TRANSITION proposed the action (S20-05), or whose step ended waiting for this
     tool's action (ADR 0251 §3), or nothing: the one the proposal recorded (it is the one waiting), else
     the work item's."""
-    from tranibor_api.temporal import interpreter_id
+    from tranibor_api.temporal import interpreter_of
 
     if action.work_item_id is None or (
         action.origin != ActionOrigin.TRANSITION.value and not await awaited_by_its_run(session, action)
@@ -397,7 +453,7 @@ async def _waiting_interpreter(session: Any, action: Action, project: Project) -
     if recorded:
         return str(recorded)
     item = await session.get(WorkItem, action.work_item_id)
-    return interpreter_id(project.slug, item.tracker_key) if item is not None else None
+    return await interpreter_of(item, project) if item is not None else None
 
 
 async def _notify(workflow_id: str, action_id: str, status: str) -> None:
@@ -421,7 +477,6 @@ async def propose_transition_action(payload: dict[str, Any]) -> dict[str, Any]:
     A final refusal (a missing variable, an unknown effect, a forbidden operation) comes back in
     `refused`: the transition fails, named; it is not a failure to retry."""
     from tranibor_api.errors import ApiError
-    from tranibor_api.services.actions import propose_for_transition
 
     async with db() as session:
         project = await session.get(Project, payload["project_id"])
@@ -429,7 +484,7 @@ async def propose_transition_action(payload: dict[str, Any]) -> dict[str, Any]:
         if project is None or item is None:
             return {"refusal": "work item or project not found"}
         try:
-            action = await propose_for_transition(
+            action = await _service().propose_for_transition(
                 session,
                 project,
                 item,
@@ -437,6 +492,7 @@ async def propose_transition_action(payload: dict[str, Any]) -> dict[str, Any]:
                 transition=str(payload["transition"]),
                 attempt=int(payload["attempt"]),
                 workflow_id=str(payload["workflow_id"]),
+                decided_by_request=str(payload.get("decided_by_request") or "") or None,
             )
         except EffectRefused as refused:
             return {"refusal": str(refused)}

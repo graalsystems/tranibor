@@ -40,6 +40,7 @@ from ..db.org_aliases import organisation_by_slug_or_alias
 from ..db.session import session_scope
 from ..logging import get_logger
 from ..secret_store import resolved_configuration
+from ..services.catalogue_rights import not_reserved
 from ..services.egress import load_policy
 from ..services.platform_network import (
     PlatformNetworkRefused,
@@ -295,6 +296,7 @@ async def _source_connector(session: Any, source: KnowledgeSource) -> OrgConnect
                 OrgConnector.org_id == source.org_id,
                 OrgConnector.name == source.connector,
                 OrgConnector.kind == kind,
+                not_reserved(),  # a knowledge source is the organisation's (ADR 0393)
             )
         )
     ).scalar_one_or_none()

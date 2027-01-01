@@ -194,7 +194,8 @@
         "required": ["name", "cron", "title"],
         "properties": {
           "name": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,62}$" },
-          "cron": { "description": "Five fields, UTC, minute resolution.", "type": "string" },
+          "cron": { "description": "Five fields, minute resolution, read in `time_zone`, or in UTC without one.", "type": "string" },
+          "time_zone": { "description": "The IANA time zone the cron is read in (`Europe/Paris`); absent: UTC. An unknown one is refused.", "type": ["string", "null"], "default": null },
           "title": { "type": "string", "minLength": 1, "maxLength": 500 },
           "body": { "description": "What is asked, in Markdown; `{window}` becomes the window's date.", "type": "string", "maxLength": 20000, "default": "" },
           "fields": { "description": "The work item's fields; `{window}` in a text value becomes the window's date.", "type": "object", "default": {} },
@@ -223,7 +224,8 @@
           "when": { "description": "A JSON pointer to the text, or one of the texts, the payload must hold there (S56-05); a payload that does not match is acknowledged and recorded `ignored`.", "type": "object", "propertyNames": { "pattern": "^(/([^~/]|~[01])*)+$" }, "additionalProperties": { "oneOf": [ { "type": "string" }, { "type": "array", "items": { "type": "string" }, "minItems": 1 } ] }, "default": {} },
           "auth": { "description": "`token`: the bearer token; `signature`: `X-Tranibor-Signature: sha256=<HMAC-SHA256 of the body>` keyed by the signing secret (S56-04).", "enum": ["token", "signature"], "default": "token" },
           "responsible": { "description": "A member's e-mail: each work item the trigger opens is born offered to them, never accepted (ADR 0247 §7). An address that names nobody who may hold the item gives an item nobody holds, and the call's outcome is `responsible_not_offered`.", "type": ["string", "null"], "minLength": 3, "maxLength": 254, "pattern": "^[^@\\s]+@[^@\\s]+$", "default": null },
-          "connector": { "description": "The name of the organisation's `chat` connector whose verified events feed this trigger (ADR 0273 §15): no URL, no token; each work item is offered to the member the event's proven account names. Excludes `responsible` and `auth: signature`.", "type": ["string", "null"], "pattern": "^[a-z0-9][a-z0-9-]{0,62}$", "default": null }
+          "connector": { "description": "The name of a connector whose events feed this trigger, instead of a URL and a token: a `chat` connector of the organisation (ADR 0273 §15), each work item offered to the member the event's proven account names, or a connector of a server that reads a mailbox (`messages`, ADR 0395). Excludes `responsible` and `auth: signature`.", "type": ["string", "null"], "pattern": "^[a-z0-9][a-z0-9-]{0,62}$", "default": null },
+          "when_open": { "description": "What a delivery does when its key has a work item that is still open: `ignore`, nothing more than today, or `append`, the delivery joins that work item as a message received.", "enum": ["ignore", "append"], "default": "ignore" }
         }
       },
       "default": []
@@ -281,6 +283,37 @@
           "maxItems": 4,
           "items": { "type": "string", "pattern": "^(postgres:(1[3-8])|playwright:1\\.(5[0-9]|[6-9][0-9])\\.(0|[1-9][0-9]?))$" },
           "default": []
+        }
+      }
+    },
+    "responsibility": {
+      "description": "Who answers for an open work item when nobody is named (ADR 0403). What is refused, released, left by someone who leaves, or not accepted in time goes to the tech lead.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "tech_lead": {
+          "description": "The e-mail of a `project_owner` of the project, or of an `org_admin`. Absent, or naming someone who no longer is one: the longest-standing `project_owner`, else the longest-standing `org_admin`.",
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 254,
+          "pattern": "^[^@\\s]+@[^@\\s]+$"
+        },
+        "rule": {
+          "description": "Who is offered a work item that names nobody: the tech lead, or the maintainers (`project_owner` and `approver`) in turn, the one who holds the fewest open work items of the project first.",
+          "enum": ["tech_lead", "maintainers_in_turn"],
+          "default": "tech_lead"
+        },
+        "accept_within_hours": {
+          "description": "How long an offer waits before the work item goes to the tech lead. The tech lead's own does not expire.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 720,
+          "default": 24
+        },
+        "standing_acceptance": {
+          "description": "Whose work items a person may accept in advance in this project (ADR 0404), whatever they agreed to: `none`, their own (`mine`), those a maintainer of the project opened (`maintainers`), or those any member opened (`members`). One that came from outside always waits for the person.",
+          "enum": ["none", "mine", "maintainers", "members"],
+          "default": "maintainers"
         }
       }
     },

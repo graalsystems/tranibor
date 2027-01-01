@@ -280,7 +280,7 @@ def require_fresh_alone(principal: Principal, step_up_minutes: int | None, *, ge
     Freshness is what stands in for the second person: the rule's `step_up_minutes`, or 10 minutes when it
     names none, whatever the decision and even where the rule would have asked nothing of another person.
     Every decision path calls it whenever `decides_alone` holds: `services/actions.py` (`decide`, `settle`),
-    `services/agent_releases.py` (`decide_release`, each vote) and `routers/workitems.py` (`post_decision`,
+    `services/agent_releases.py` (`decide_release`, each vote) and `services/human_decisions.py` (`decide`,
     each step, addressed or not)."""
     minutes = STEP_UP_MINUTES if step_up_minutes is None else step_up_minutes
     return require_fresh_authentication(

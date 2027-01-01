@@ -23,6 +23,7 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+from tranibor_contracts.policy import Budgets
 from tranibor_core import notice_events, utcnow
 
 from ..audit import record
@@ -134,35 +135,9 @@ async def _check_after_spend(session: AsyncSession, run_id: str | None) -> list[
     task = (item.documents or {}).get("task") if item is not None else None
     if isinstance(task, dict) and (installation := task.get("installation_id")):
         watch_installation_month(session, str(installation))
-    midnight = datetime.combine(utcnow().date(), time.min, tzinfo=UTC)
     day = utcnow().date().isoformat()
-    raised: list[BudgetAlert] = []
-
     policy = policy_model(await active_policy(session, project.id)).budgets
-    spent_project = float(
-        (
-            await session.execute(
-                select(func.coalesce(func.sum(CostLedger.cost_usd), 0.0)).where(
-                    CostLedger.project_id == project.id,
-                    CostLedger.ts >= midnight,
-                    CostLedger.imported.is_(False),
-                )
-            )
-        ).scalar_one()
-    )
-    for percent in crossed(spent_project, policy.daily_project_usd, thresholds(policy.alert_at_ratio)):
-        alert = await _raise(
-            session,
-            org_id=project.org_id,
-            scope="project",
-            subject=project.slug,
-            day=day,
-            percent=percent,
-            spent=spent_project,
-            budget=float(policy.daily_project_usd or 0),
-        )
-        if alert is not None:
-            raised.append(alert)
+    raised = await _check_project_day(session, project, policy)
 
     if run.agent_slug:
         # The revision the run used — not the latest: once testing and production differ, the latest
@@ -199,6 +174,47 @@ async def _check_after_spend(session: AsyncSession, run_id: str | None) -> list[
                 raised.append(alert)
         raised += await _check_agent_month(session, project.org_id, run.agent_slug, spec_row)
     return raised
+
+
+async def _check_project_day(session: AsyncSession, project: Project, policy: Budgets) -> list[BudgetAlert]:
+    midnight = datetime.combine(utcnow().date(), time.min, tzinfo=UTC)
+    day = utcnow().date().isoformat()
+    raised: list[BudgetAlert] = []
+    spent_project = float(
+        (
+            await session.execute(
+                select(func.coalesce(func.sum(CostLedger.cost_usd), 0.0)).where(
+                    CostLedger.project_id == project.id,
+                    CostLedger.ts >= midnight,
+                    CostLedger.imported.is_(False),
+                )
+            )
+        ).scalar_one()
+    )
+    for percent in crossed(spent_project, policy.daily_project_usd, thresholds(policy.alert_at_ratio)):
+        alert = await _raise(
+            session,
+            org_id=project.org_id,
+            scope="project",
+            subject=project.slug,
+            day=day,
+            percent=percent,
+            spent=spent_project,
+            budget=float(policy.daily_project_usd or 0),
+        )
+        if alert is not None:
+            raised.append(alert)
+    return raised
+
+
+async def check_project_day(session: AsyncSession, project: Project) -> list[BudgetAlert]:
+    """The alerts of the project's day, for a spend that no run made (a dictated note, S112-33): it reads
+    and writes this project's rows only, so it holds in a session limited to the project."""
+    from .definitions import active_policy, policy_model
+
+    await session.flush()
+    policy = policy_model(await active_policy(session, project.id)).budgets
+    return await _check_project_day(session, project, policy)
 
 
 def watch_installation_month(session: AsyncSession, installation_id: str | None) -> None:
@@ -356,6 +372,7 @@ async def unsent_month_alerts(session: AsyncSession, org_id: str) -> list[Budget
 __all__ = [
     "check_after_spend",
     "check_installation_month",
+    "check_project_day",
     "crossed",
     "suspend_for_budget",
     "thresholds",

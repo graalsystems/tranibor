@@ -5,6 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   BadgeCheck,
   BookOpen,
+  AppWindow,
   Bot,
   ScrollText,
   ServerCog,
@@ -15,6 +16,13 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { Confirmation } from "@/components/confirmed-gesture";
+import {
+  NO_RESERVATION,
+  reservationBody,
+  ReservationFields,
+  reservationValid,
+  ReservedRemoval,
+} from "@/components/connectors/reservation";
 import {
   Alert,
   Badge,
@@ -30,6 +38,8 @@ import { api } from "@/lib/api";
 import {
   configureHref,
   CONTENT_KINDS,
+  contentsOf,
+  type ContentKind,
   contentKindLabel,
   implementedBy,
   INSTANCE_NAME,
@@ -87,13 +97,14 @@ export function usePluginsRefresh(org: string): () => Promise<void> {
 }
 
 /** The icon of each kind of content: the navigation's own (Agents, Skills, Workflows, MCP servers…). */
-const KIND_ICONS: Record<keyof PluginContents, LucideIcon> = {
+const KIND_ICONS: Record<ContentKind, LucideIcon> = {
   agents: Bot,
   skills: BookOpen,
   templates: Workflow,
   evals: BadgeCheck,
   procedures: ScrollText,
   servers: ServerCog,
+  apps: AppWindow,
 };
 
 /** The agents an upgrade left on their previous version, each with what its conversation suites refused. */
@@ -526,7 +537,7 @@ export function InstalledCard({
  */
 function Contents({ contents }: { contents: PluginContents }) {
   const { t } = useMessages();
-  const kinds = CONTENT_KINDS.filter(({ key }) => contents[key].length > 0);
+  const kinds = CONTENT_KINDS.filter(({ key }) => contentsOf(contents, key).length > 0);
   if (kinds.length === 0)
     return (
       <p className="text-xs text-ink-muted">
@@ -564,7 +575,7 @@ function Contents({ contents }: { contents: PluginContents }) {
             ) : (
               <span>
                 <span className="text-ink-muted">{label}:</span>{" "}
-                <span data-verbatim>{contents[key].join(", ")}</span>
+                <span data-verbatim>{contentsOf(contents, key).join(", ")}</span>
               </span>
             )}
           </li>
@@ -723,6 +734,7 @@ function ServerBlock({
               {rich(t("assistants.plugins.deleteInstance"), {
                 name: <strong data-verbatim>{removing}</strong>,
               })}
+              <ReservedRemoval org={org} name={removing} />
             </>
           }
           confirmer={t("assistants.plugins.delete")}
@@ -819,9 +831,10 @@ function AddInstance({
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
+  const [reserved, setReserved] = useState(NO_RESERVATION);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const valid = INSTANCE_NAME.test(name);
+  const valid = INSTANCE_NAME.test(name) && reservationValid(reserved);
   const duplicate = taken.includes(name);
   async function add() {
     setError(null);
@@ -831,7 +844,7 @@ function AddInstance({
         org,
         plugin,
         server,
-        { name },
+        { name, ...reservationBody(reserved) },
       );
       await onAdded();
       router.push(configureHref(created.name));
@@ -875,9 +888,12 @@ function AddInstance({
             <Code>{name || t("assistants.plugins.namePlaceholder")}__tool</Code>
           ),
         })}
-        {name !== "" && !valid && t("assistants.plugins.invalid")}
+        {name !== "" &&
+          !INSTANCE_NAME.test(name) &&
+          t("assistants.plugins.invalid")}
         {duplicate && t("assistants.plugins.exists")}
       </p>
+      <ReservationFields org={org} value={reserved} onChange={setReserved} />
       <div className="flex items-center gap-2">
         <Button
           size="sm"
@@ -895,6 +911,7 @@ function AddInstance({
           onClick={() => {
             setOpen(false);
             setName("");
+            setReserved(NO_RESERVATION);
             setError(null);
           }}
         >

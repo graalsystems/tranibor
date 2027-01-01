@@ -12,7 +12,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-from sqlalchemy import select, tuple_
+from sqlalchemy import not_, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_contracts import RESPONSIBLE_TEMPLATE
 from tranibor_core.placement import outpost_of
@@ -20,6 +20,7 @@ from tranibor_core.placement import outpost_of
 from ..db.models import Action, Agent, Outpost, Project, Run, User, WorkItem
 from ..personal_installation import decides_alone
 from ..rbac import Principal
+from .offered_by_default import ONLY_BY_DEFAULT
 
 
 def agent_slug(proposed_by: dict[str, Any]) -> str | None:
@@ -91,7 +92,7 @@ async def approver_facts(
         named = await session.execute(
             select(WorkItem.id, User.email)
             .join(User, WorkItem.responsible_user_id == User.id)
-            .where(WorkItem.id.in_(sorted(held)))
+            .where(WorkItem.id.in_(sorted(held)), not_(ONLY_BY_DEFAULT))
         )
         responsibles = {str(item): email.strip().lower() for item, email in named.all()}
     return ApproverFacts(owners, runners, responsibles, SoleMember(session, principal))

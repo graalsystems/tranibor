@@ -891,6 +891,16 @@ await signaler_une_preuve(action_id, position, ok=False, detail="the key is stil
 A favourable proof lets the action go on; a contrary one, or none before the deadline, makes it
 fail — and what it had done is compensated, in reverse, as for a refusal.
 
+For what cannot be taken back or sent twice (a text message, a mail), silence is not a failure. The
+effect says so, `{"await_evidence": {"until": "<iso datetime>", "silence": "doubt"}}` (absent:
+`failed`), or the proof does, `signal_evidence(action_id, position, False, detail, doubt=True)`. The
+action then ends `in_doubt`: nothing is compensated, the effect is never attempted again, and what it
+had answered is kept. A proof that comes later is handed to
+`settle_by_evidence(session, action_id, position, made=..., by=..., detail=...)`: it settles the doubt
+of that position unless a person did first, and raises `NotClosedYet` while the action has not closed,
+in which case the caller asks again ([ADR 0394](adr/0394-a-phone-reports-and-sends-for-an-app-and-decides-nothing.md)
+§6).
+
 An effect runs in an activity of `ActionWorkflow`, never in the request that approved the action.
 It **must be idempotent**: a worker may die after the call and before the confirmation, and the
 effect is then attempted again. Raise `EffectRefused` for what no retry will change; any other
@@ -1048,7 +1058,8 @@ Three hooks in `tranibor_api.edition`, next to the group mapper:
 
 Some gestures consult extension checks **after** the core's rights and **before** acting; their names are
 `tranibor_api.extensions.GESTURES`: `project.create`, `workitem.decision`, `release.approve`,
-`agent.release` and `artifact.share`. The last one is asked each time a person, or a workflow for them,
+`agent.release`, `artifact.share` and the four of apps (`app.install`, `app.rollout`, `project.role.grant`,
+`app.person.invite`, [below](#what-an-extension-adds-around-apps)). `artifact.share` is asked each time a person, or a workflow for them,
 shares an artifact, and when a workflow that names a group or the organisation in `publish` is saved; its
 target says whom (`subject_type`: `user`, `group`, `project` or `org`, and `subject`). It does not stop the
 reads of what was shared before.
@@ -1068,6 +1079,86 @@ def register_extension() -> None:
 The nature picks the answer: `forbidden` → 403, `conflict` → 409, `reauth` → 401 pointing at
 `/api/v1/auth/login?reauth=1`. A check can only refuse more than the core; an exception other
 than `GestureRefused` propagates. `apps/api/tests/test_gesture_checks.py` proves the three routes.
+
+## What an extension adds around apps
+
+[ADR 0396](adr/0396-the-community-edition-has-the-whole-app-and-an-edition-adds-what-many-customers-need.md):
+the core has the whole app, and these are the places an extension adds to it. Each is empty without one.
+`apps/api/tests/test_app_seams.py` proves them with an extension plugged in and with none.
+
+### Gestures
+
+Declared with `declare_gesture_check(gesture, name, function)`, as above: a check can only refuse.
+`request.principal` is who acts (the system when nobody does). An exception other than `GestureRefused`
+refuses the whole request (500, nothing written).
+
+| Gesture | `target` | Asked |
+|:--|:--|:--|
+| `app.install` | `app` (`plugin/app`), `project` (slug) | before anything of a customer is written |
+| `app.rollout` | `app`, `version`, `customers` (how many it moves) | at the start of a rollout and when a waiting one is continued; not for a dry run, nor to stop one. A rollout already running is not asked again |
+| `project.role.grant` | `project`, `address`, `role`, `customer`, `reason` | every way a person or a machine account gains a role on a project |
+| `app.person.invite` | `app` (the customer's slug), `address`, `role`, `first` | before an invitation is written, at `installApp` and `inviteToApp`. `first`: nobody has ever had a grant on this customer (several invitations of one installation are all `first`) |
+
+**Roles.** `services/project_roles.give` is the only code that writes a membership of a project. `reason` is
+`created` (a project's creator), `invited` (`addMember`, a machine account), `team` (the team of a customer),
+`changed` (a role raised, or an account merged into another, which a refusal stops whole; its dry run asks too)
+or `directory`: nothing in the core provisions project roles from a directory, and an extension that does calls
+`give(..., reason="directory")` rather than write the row. A role is asked when it brings a permission or a
+rank the held one had not; one that goes down or away is never asked. `customer` says the project has an
+installation, or is being made for one. Not asked: the roles of the organisation (which reach no confidential
+project), the people already on a project when it becomes a customer's (`app.install` names the project), and
+opening a confidential project to its organisation.
+
+**The creator.** A refused `project_owner` at a project's creation (403 or 409) keeps the project and
+withholds the role; the audit says so (`project.role.refused`, with the check's sentence), and adding oneself
+afterwards answers with that sentence, which should say how to get the role. A check that asks to sign in again
+(401) refuses the creation itself.
+
+### A question to the customer
+
+`declare_app_questions(name, list, answer)`: `await list(session, installation, grant)` returns
+`AppQuestion(id, title, text, yes, no, asked_at, expires_at=None)`; `await answer(session, installation, grant,
+id, choice)` judges `yes` or `no` and raises `AppAnswerRefused("sentence")` to answer 409. The account screen of
+the app shows the questions as plain text with their two buttons. The core answers only a question it was just
+given for this installation and this grant, and audits `app.question.answered`. Which roles see or answer one
+is the extension's to say (`grant.role`). The session is walled to the customer's project; neither function
+commits. A `list` that raises loses its own questions and nothing else; an `answer` that raises writes nothing.
+The person of the app and a console user who holds a grant both answer: an administrator who invites
+themselves is such a user, which `app.person.invite` can refuse.
+
+```python
+from tranibor_api.extensions import AppAnswerRefused, AppQuestion, declare_app_questions
+
+async def asked(session, installation, grant):
+    return [AppQuestion(id=r.id, title="May we look?", text=r.sentence, yes="Yes", no="No", asked_at=r.at)
+            for r in await waiting(session, installation.id)]
+
+async def answered(session, installation, grant, id, choice):
+    if grant.role != "owner":
+        raise AppAnswerRefused("Only the owner of the business answers this.")
+    await keep(session, installation.id, id, choice)
+
+def register_extension() -> None:
+    declare_app_questions("access", asked, answered)
+```
+
+### The address, the look and the count
+
+- **Address**: `declare_org_host_resolver` and `declare_host_resolver` (ADR 0175). The links of invitations,
+  and their QR code, use the verified host (`services/apps/addresses.app_url`). The manifest and the push
+  notifications carry paths, which are of the host the app was opened on. The session's cookie names no domain.
+  On a verified host, the routes an app answers before anyone is signed in are those of its organisation's apps:
+  another organisation's app is a 404 there. A host nobody proved is the instance's, as for the console.
+- **Look**: the installation's colour and logo, else those of the organisation's theme
+  (`declare_theme_provider`: `tokens.light.primary`, `logo`), else the platform's. An edition that keeps the look
+  of the apps apart from the console's declares `declare_app_theme_provider`, on the same terms: it is asked in
+  place of the other, and its `None` is the platform's look. A theme that fails is the platform's.
+- **Mails**: the subject of an invitation and of a sign-in code names the app, without `[Tranibor]`
+  (`Message.subject`). The sender is the `from` of the organisation's mail connector.
+- **Attribution**: the account screen says `Runs on Tranibor`. An edition that declares the feature
+  `app_attribution` puts there its theme's `footer.text`, or nothing.
+- **Customers**: the month of ADR 0383 carries `installed_apps`, the installations not suspended on at least
+  one day. A count, which limits nothing; a month closed before it was counted has none.
 
 ## Exporting a report to Office files
 

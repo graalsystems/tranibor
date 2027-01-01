@@ -13,6 +13,7 @@ from tranibor_core.egress import (
     current_scope,
     default_mode,
     host_matches,
+    mail_host_port_of,
     normalize_host,
     use_policy,
 )
@@ -151,3 +152,67 @@ def test_ceiling_from_drops_unknown_families() -> None:
     assert ceiling_from({"api": ["API.GitHub.com", "*.x.test"], "pods": ["a.b"]}) == {
         "api": ("api.github.com", "*.x.test")
     }
+
+
+def test_only_the_three_mail_ports_open() -> None:
+    for address, expected in (
+        ("imaps://imap.vendor.example", ("imap.vendor.example", 993)),
+        ("imaps://imap.vendor.example:993", ("imap.vendor.example", 993)),
+        ("smtps://smtp.vendor.example", ("smtp.vendor.example", 465)),
+        ("smtps://smtp.vendor.example:465", ("smtp.vendor.example", 465)),
+        ("smtp://smtp.vendor.example:587", ("smtp.vendor.example", 587)),
+        ("imaps://xn--bcher-kva.example", ("xn--bcher-kva.example", 993)),
+        ("imaps://93.184.216.34", ("93.184.216.34", 993)),
+        ("imaps://[2606:4700::1111]:993", ("2606:4700::1111", 993)),
+    ):
+        assert mail_host_port_of(address) == expected, address
+
+
+@pytest.mark.parametrize(
+    "address",
+    [
+        "smtp://mail.example",  # no port: 25 by custom
+        "smtp://mail.example:25",
+        "smtp://mail.example:465",
+        "smtps://mail.example:587",
+        "smtps://mail.example:25",
+        "imaps://mail.example:143",
+        "imaps://mail.example:0993",
+        "imaps://mail.example:",
+        "imap://mail.example",
+        "pop3s://mail.example",
+        "https://mail.example",
+        "mail.example:993",
+        "IMAPS://mail.example",
+        "imaps://Mail.example",
+        "imaps://mail.example.",
+        "imaps://mail..example",
+        "imaps://bücher.example",
+        "imaps://user:s3cr3t-pw@mail.example",
+        "imaps://s3cr3t-pw@mail.example",
+        "imaps://mail.example/",
+        "imaps://mail.example/s3cr3t-pw",
+        "imaps://mail.example?password=s3cr3t-pw",
+        "imaps://mail.example#s3cr3t-pw",
+        " imaps://mail.example",
+        "imaps://mail.example\n",
+        "imaps://*.example",
+        "imaps://",
+        "imaps://2130706433",
+        "imaps://127.1",
+        "imaps://0x7f000001",
+        "imaps://010.0.0.1",
+        "imaps://[fe80::1%eth0]",
+        "imaps://[mail.example]",
+        "imaps://::1",
+        ["imaps://mail.example"],
+        993,
+    ],
+)
+def test_any_other_mail_address_is_refused_with_the_three_forms(address: object) -> None:
+    with pytest.raises(ValueError) as refused:
+        mail_host_port_of(address)
+    said = str(refused.value)
+    for form in ("imaps://host[:993]", "smtps://host[:465]", "smtp://host:587"):
+        assert form in said
+    assert "s3cr3t" not in said, "never the value: it may hold a password"

@@ -9,6 +9,7 @@ parallel without blocking each other.
 from __future__ import annotations
 
 from collections.abc import AsyncIterator, Mapping
+from dataclasses import dataclass
 from typing import Any, Final, Literal, Protocol, runtime_checkable
 
 from tranibor_contracts import ContextPack, InboundEvent, ProjectConfig
@@ -250,6 +251,8 @@ def decision_route_refusal(gateway: Any) -> str | None:
 REALTIME_METADATA_KEY = "tranibor_realtime"
 #: A key's metadata that lets it ask a decision model: a decision step's, whose key never leaves the platform.
 DECISION_METADATA_KEY = "tranibor_decision"
+#: A key's metadata that lets it send audio to be transcribed: the key of one dictated note (S112-33).
+TRANSCRIPTION_METADATA_KEY = "tranibor_transcription"
 
 
 @runtime_checkable
@@ -276,6 +279,29 @@ class GatewayAdapter(Protocol):
 
 
 LlmGateway = GatewayAdapter
+
+
+@dataclass(frozen=True, slots=True)
+class Transcription:
+    """The words of a recording, and what the gateway says they cost. `cost_usd` is `None` when it says
+    nothing, which is not a free call."""
+
+    text: str
+    language: str | None = None
+    input_tokens: int = 0
+    output_tokens: int = 0
+    cost_usd: float | None = None
+
+
+@runtime_checkable
+class Transcriber(Protocol):
+    """A gateway that turns a recording into words (S112-33). Apart from `GatewayAdapter`, for not every
+    gateway serves it. `key` is a virtual key minted with `TRANSCRIPTION_METADATA_KEY`. The bytes are sent
+    and kept nowhere."""
+
+    async def transcribe(
+        self, data: bytes, media_type: str, model: str, language: str | None, key: str
+    ) -> Transcription: ...
 
 
 class CodeNotIndexed(Exception):  # noqa: N818 - an answer of the forge, not a failure

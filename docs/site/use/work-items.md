@@ -67,7 +67,7 @@ The board opens on **What to do next**, a band above the workflows, for the pers
 - the tickets that failed and are still open.
 
 Each line opens its work item; a long group shows its first five and says how many more there are. With nothing
-to do, the band says so. **Mine** and **Unheld** narrow the ready and failed tickets as they narrow the columns;
+to do, the band says so. **Mine** and **Free to take** narrow the ready and failed tickets as they narrow the columns;
 the requests are always yours.
 
 The **Board**'s columns are the workflow's states. A card shows the work item's key and title; open it for the rest. Columns with no work item are hidden; press **Show empty columns** to see

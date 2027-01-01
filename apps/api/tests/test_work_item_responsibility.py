@@ -79,6 +79,12 @@ async def _holder(client: AsyncClient, item: str) -> dict[str, Any] | None:
     return dict(held) if held else None
 
 
+async def _by_default(client: AsyncClient, item: str) -> bool:
+    """The project's rule offered it to the tech lead, here the administrator (ADR 0403)."""
+    held = await _holder(client, item) or {}
+    return (held.get("email"), held.get("state"), held.get("source")) == (ADMIN, "offered", "default")
+
+
 async def _close(item: str) -> None:
     from tranibor_api.db.models import WorkItem
     from tranibor_api.db.session import session_scope
@@ -112,18 +118,19 @@ async def test_a_claim_from_a_person_session_is_accepted_and_leaves_its_trace(
 
     again = await _gesture(client, item, CLAIM)
     assert again.status_code == 200 and again.json()["responsible"]["since"] == held["since"]
-    (entry,) = await _history(client, item)
+    born, entry = await _history(client, item)
+    assert (born["gesture"], born["source"], born["to"]["email"]) == ("birth", "default", ADMIN)
     assert (entry["gesture"], entry["state"], entry["source"], entry["via"]) == (
         "claim",
         "accepted",
         "claim",
         "cookie",
     )
-    assert entry["from"] is None and entry["to"]["email"] == ADA and entry["by"]["user_id"] == ada
+    assert entry["from"]["email"] == ADMIN and entry["to"]["email"] == ADA and entry["by"]["user_id"] == ada
 
     audit = await _audit(client, "workitem.responsible.claim")
     assert len(audit) == 1, "a repeated claim writes nothing more"
-    assert await _events(item) == [("claim", ada, "accepted")]
+    assert (await _events(item))[1:] == [("claim", ada, "accepted")]
 
 
 async def _audit(client: AsyncClient, action: str) -> list[dict[str, Any]]:
@@ -175,7 +182,7 @@ async def test_accepting_needs_a_fresh_authentication(
     monkeypatch.setattr(freshness.time, "time", lambda: later)
     old = await _gesture(client, item, CLAIM)
     assert old.status_code == 401 and old.json()["errors"][0]["error"] == "step_up_required"
-    assert await _holder(client, item) is None and await _history(client, item) == [], "nothing was written"
+    assert await _by_default(client, item) and len(await _history(client, item)) == 1, "nothing was written"
     monkeypatch.undo()
     await _gesture(client, item, OFFER, {"to": ADMIN, "reason": "me, then"})
     monkeypatch.setattr(freshness.time, "time", lambda: later)
@@ -206,7 +213,7 @@ async def test_nobody_accepts_for_someone_else(
     done = await _gesture(client, item, ACCEPT)
     assert done.status_code == 200 and done.json()["responsible"]["state"] == "accepted"
     assert done.json()["responsible"]["source"] == "assign", "the source that named them stays"
-    assert [e["gesture"] for e in await _history(client, item)] == ["assign", "accept"]
+    assert [e["gesture"] for e in await _history(client, item)] == ["birth", "assign", "accept"]
 
 
 async def test_a_contributor_cannot_take_an_item_someone_holds(
@@ -261,7 +268,7 @@ async def test_two_claims_make_one_holder(client: AsyncClient, admin: str, proje
             await responsibility.claim(session, principal, row, stale)
         assert (refused.value.status_code, refused.value.extra["code"]) == (409, "already_held")
     assert (await _holder(client, item_id) or {})["user_id"] == grace
-    assert await _history(client, item_id) == [], "the loser wrote no history"
+    assert [e["gesture"] for e in await _history(client, item_id)] == ["birth"], "the loser wrote no history"
 
 
 async def test_a_hand_over_needs_a_reason_and_a_member_who_may_hold_it(
@@ -336,14 +343,14 @@ async def test_refusing_and_releasing(client: AsyncClient, admin: str, project: 
     assert (await _gesture(client, item, REFUSE)).status_code == 403, "only the person offered refuses"
     await as_user(client, ADA)
     refused = await _gesture(client, item, REFUSE, {"reason": "no time"})
-    assert refused.status_code == 200 and refused.json()["responsible"] is None
-    assert (await _gesture(client, item, REFUSE)).status_code == 409, "nobody is offered the item"
+    assert refused.status_code == 200 and await _by_default(client, item), "it goes to the tech lead"
+    assert (await _gesture(client, item, REFUSE)).status_code == 403, "it is not offered to them any more"
     entry = (await _history(client, item))[-1]
-    assert (entry["gesture"], entry["to"], entry["state"], entry["source"], entry["reason"]) == (
+    assert (entry["gesture"], entry["to"]["email"], entry["state"], entry["source"], entry["reason"]) == (
         "refuse",
-        None,
-        None,
-        None,
+        ADMIN,
+        "offered",
+        "default",
         "no time",
     )
 
@@ -354,10 +361,13 @@ async def test_refusing_and_releasing(client: AsyncClient, admin: str, project: 
     await as_user(client, ADMIN)
     assert (await _gesture(client, item, RELEASE)).status_code == 422, "an administrator gives a reason"
     freed = await _gesture(client, item, RELEASE, {"reason": "Ada is on leave"})
-    assert freed.status_code == 200 and freed.json()["responsible"] is None
-    assert (await _gesture(client, item, RELEASE, {"reason": "again"})).status_code == 200
+    assert freed.status_code == 200 and await _by_default(client, item)
+    # The administrator is the tech lead here: what nobody else holds is theirs to hand over.
+    for gesture in (REFUSE, RELEASE):
+        kept = await _gesture(client, item, gesture, {"reason": "again"})
+        assert kept.status_code == 409 and kept.json()["code"] == "tech_lead_answers", kept.text
     gestures = [e["gesture"] for e in await _history(client, item)]
-    assert gestures == ["assign", "refuse", "claim", "release"], "a release of nobody's item writes nothing"
+    assert gestures == ["birth", "assign", "refuse", "claim", "release"], "a refused gesture writes nothing"
     assert (await _audit(client, "workitem.responsible.release"))[0]["reason"] == "Ada is on leave"
     await as_user(client, ADA)
     await _gesture(client, item, CLAIM)
@@ -396,7 +406,7 @@ async def test_a_gesture_is_the_callers_to_make(
     refused = await _gesture(client, item, CLAIM)
     assert refused.status_code == 422 and refused.json()["errors"][0]["condition"] == "no_item_control"
     assert (await _gesture(client, "no-such-item", CLAIM)).status_code == 404
-    assert await _history(client, item) == []
+    assert [e["gesture"] for e in await _history(client, item)] == ["birth"]
 
 
 # ───────────────────────────── a member who leaves releases what they held (§6) ─────────────────────────────
@@ -428,7 +438,7 @@ async def test_removing_a_member_releases_what_they_held(
     assert status == "cancelled" and result["summary"].endswith("released"), (
         "a leaver's run is stopped (ADR 0248 §8)"
     )
-    assert await _holder(client, held) is None and await _holder(client, offered) is None
+    assert await _by_default(client, held) and await _by_default(client, offered)
     assert (await _holder(client, kept) or {})["email"] == GRACE, "someone else's item stays theirs"
     assert (await _holder(client, done) or {})["user_id"] == await _user_id(ADA), (
         "a closed item keeps its holder"
@@ -439,12 +449,12 @@ async def test_removing_a_member_releases_what_they_held(
         "membership_removed",
         "system",
         None,
-        None,
+        "offered",
     )
     audited = await _audit(client, "workitem.responsible.release")
     assert {a["reason"] for a in audited} == {"membership_removed"}
     assert {a["actor"] for a in audited} == {await _user_id(ADMIN)}, "the audit names who removed the member"
-    assert ("release", None, None) in await _events(held)
+    assert ("release", await _user_id(ADMIN), "offered") in await _events(held)
 
 
 async def test_a_role_lowered_or_a_project_membership_removed_releases_only_where_they_may_not_hold(
@@ -462,7 +472,7 @@ async def test_a_role_lowered_or_a_project_membership_removed_releases_only_wher
     assert (await _holder(client, first) or {})["email"] == ADA
     # The organisation role lowered to viewer: `item:control` goes, the item is released.
     await add_member(client, ADA, "viewer")
-    assert await _holder(client, first) is None
+    assert await _by_default(client, first)
     entry = (await _history(client, first))[-1]
     assert (entry["reason"], entry["via"]) == ("role_lowered", "system")
     # Raising it again releases nothing, and a project role gives it back where the organisation's does not.
@@ -494,7 +504,7 @@ async def test_a_sign_in_that_drops_the_role_releases_what_they_held(
         await session.flush()
         await _revoke_unmapped_memberships(session, user, set(), only_org=org)
     await as_user(client, ADMIN)
-    assert await _holder(client, item) is None
+    assert await _by_default(client, item)
     entry = (await _history(client, item))[-1]
     assert (entry["reason"], entry["via"], entry["by"]) == ("membership_removed", "system", None)
 
@@ -516,7 +526,7 @@ async def test_a_sign_in_that_lowers_the_role_releases_what_they_held(
         user = (await session.execute(select(User).where(User.email == ADA))).scalar_one()
         await _map_groups_to_roles(session, user, ["tranibor:northwind:viewers"], Settings())
     await as_user(client, ADMIN)
-    assert await _holder(client, item) is None
+    assert await _by_default(client, item)
     entry = (await _history(client, item))[-1]
     assert (entry["gesture"], entry["reason"], entry["via"]) == ("release", "role_lowered", "system")
 
@@ -568,7 +578,7 @@ async def test_a_tracker_key_shared_by_two_projects_is_ambiguous(
     answer = await _gesture(client, key, CLAIM)
     assert answer.status_code == 409 and answer.json()["code"] == "ambiguous_key", answer.text
     assert set(answer.json()["projects"]) == {project["slug"], "second"}
-    assert await _holder(client, first) is None
+    assert await _by_default(client, first)
     assert (await _gesture(client, first, CLAIM)).status_code == 200, "the id still names one item"
 
 
@@ -731,7 +741,7 @@ async def test_a_hand_over_racing_a_membership_removal_leaves_no_holder_who_is_n
     proceed.set()
     await gesture
     assert await removal == [ids["item"]], "the removal released the holder the gesture had just named"
-    assert await _holder_of(ids["item"]) is None, "a holder who is no longer a member is a defect"
+    assert await _holder_of(ids["item"]) == ids["owner"], "the tech lead, never someone who is gone"
 
     # Order 2: the removal commits first; a later gesture finds no membership and names nobody.
     async with session_scope(orgs=["a"]) as session:
@@ -741,7 +751,7 @@ async def test_a_hand_over_racing_a_membership_removal_leaves_no_holder_who_is_n
         with pytest.raises(ApiError) as refused:
             await responsibility.offer(session, owner, project, "a", item, to=ids["member"], reason="late")
         assert (refused.value.status_code, refused.value.extra["code"]) == (422, "cannot_hold")
-    assert await _holder_of(ids["item"]) is None
+    assert await _holder_of(ids["item"]) == ids["owner"]
 
 
 async def test_removing_a_project_membership_releases_only_that_projects_items(
@@ -771,7 +781,7 @@ async def test_removing_a_project_membership_releases_only_that_projects_items(
     await as_user(client, ADMIN)
     gone = await client.delete(f"{ORG}/members/{ada}", params={"project": project["slug"]})
     assert gone.status_code == 204, gone.text
-    assert await _holder(client, here) is None
+    assert await _by_default(client, here)
     assert (await _holder(client, there) or {})["email"] == ADA, "another project's item is not released"
 
 

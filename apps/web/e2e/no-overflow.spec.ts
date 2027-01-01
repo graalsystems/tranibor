@@ -100,9 +100,14 @@ const PAGES = [
   "/admin/identity",
   "/projects/new",
   "/login",
+  // The pages of an app (ADR 0391), as the demo's "Field desk" serves them (S112-30).
+  "/a/acme/north-workshop/join#demo-invitation-token-000000",
+  "/a/acme/north-workshop/sign-in",
+  "/a/acme/north-workshop/s/reminders",
+  "/a/acme/north-workshop/account",
 ];
 
-for (const width of [360, 768, 1024, 1280]) {
+for (const width of [360, 390, 768, 1024, 1280]) {
   test(`no page scrolls sideways at ${width} px`, async ({ page }) => {
     test.setTimeout(120_000);
     await page.setViewportSize({ width, height: 900 });

@@ -1,6 +1,6 @@
 # 0395 — A mailbox is a connector of one project, and an effect can carry a file
 
-- **Status**: proposed, 2026-12-28 (stream S112)
+- **Status**: accepted, 2026-12-30 (stream S112)
 - **Concerns**: the plugin `mailbox` of the catalogue, `plugin-server.schema.json` (`egress`, `arguments`), a mail pass
   beside `reconcile_tracker`, `services/triggers.py`; builds on
   [ADR 0096](0096-a-plugin-s-code-runs-as-an-mcp-server-the-platform-runs.md)

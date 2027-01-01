@@ -49,6 +49,7 @@ const ABOUT: Record<string, MessageKey> = {
   "/admin/code-sessions": "admin.home.about.codeSessions",
   "/admin/artifacts": "admin.home.about.artifacts",
   "/admin/notifications": "admin.home.about.notifications",
+  "/admin/apps": "admin.home.about.apps",
   "/admin/platform": "admin.home.about.platform",
   "/admin/data-retention": "admin.home.about.dataRetention",
   "/admin/github-app": "admin.home.about.githubApp",

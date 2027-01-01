@@ -21,4 +21,6 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "tranibor-android"
+include(":shared")
 include(":app")
+include(":phone")

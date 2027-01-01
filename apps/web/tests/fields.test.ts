@@ -61,7 +61,8 @@ export function rawFields(name: string, text: string): string[] {
 describe("the console's input fields", () => {
   it("all go through Input, Select or Textarea of components/ui", () => {
     const raw = files(ROOT)
-      .filter((path) => !path.endsWith(join("components", "ui.tsx")))
+      // `ui-base.tsx` is where `ui.tsx` draws them from (S112-12).
+      .filter((path) => !["ui.tsx", "ui-base.tsx"].some((own) => path.endsWith(join("components", own))))
       .map((path) => [path, readFileSync(path, "utf8")] as const)
       .filter(([, text]) => mayHoldAField(text))
       .flatMap(([path, text]) => rawFields(relative(ROOT, path), text));

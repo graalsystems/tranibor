@@ -9,6 +9,8 @@ __pycache__/
 .ruff_cache/
 htmlcov/
 .coverage
+# One per process while the suite runs: a package built meanwhile took them, and failed on the one that went.
+.coverage.*
 coverage.xml
 # Node — sans barre finale : un `node_modules` en lien symbolique (worktree) est un fichier, que
 # `node_modules/` laissait passer dans un `git add -A`.

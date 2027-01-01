@@ -4039,7 +4039,8 @@ How long calls take is counted in each API process, and starts again from zero w
 - `tranibor_http_request_seconds{method,route}`: a request the API received, by its route's template (`unmatched`
   when none matched). A stream counts up to its first byte.
 - `tranibor_connector_call_seconds{connector,tool,origin,outcome}`: a tool call to a connector. `origin` is `run`,
-  `ask` (a discussion or its tasks) or `action` (a call an action or a rule plays); `outcome` is `ok`, `error`,
+  `ask` (a discussion or its tasks), `action` (a call an action or a rule plays) or `platform` (what the platform
+  reads by itself, such as a mailbox); `outcome` is `ok`, `error`,
   `cancelled` or `refused` (it reached no server: a network rule, a rate, an account not connected). Past 400 tools
   a process counts the next ones as `other`. Two organisations' connectors of one name are counted together.
 - `tranibor_mcp_tool_seconds{tool,outcome}`: a tool called through the platform's own MCP server (`/mcp`).
@@ -4375,7 +4376,39 @@ value>` on the first model call. Nothing said the key had never resolved.
 If the API refuses to start with `réglages non résolus`, fix the source of the secret — the key
 is missing where it is stored, not where it is read.
 
-## Upgrading past 0.34.10: a project's memory and gateway connectors no longer set the tenant or the credential
+## Upgrading past 0.34.12: an image that pins its runner moves with the release
+
+A step whose transition has no guarantee that reads the repository's commands now says so to the runner
+(`transition.checks_unread`, [ADR 0400](adr/0400-a-step-that-changed-no-file-runs-the-repository-s-commands-only-when-a-guarantee-reads-them.md)),
+and a work item that has an image names what its model reads (`input_modalities`). A runner of 0.34.12 or older refuses
+both and exits `11` (`INPUT_INVALID`). The first is common: it takes no new setting to meet it.
+
+Before upgrading, raise every runner or job image you pin (`TRANIBOR_RUNNER_IMAGE`, `TRANIBOR_JOB_IMAGES`, your own
+images built FROM `tranibor-runner`) to the release you install, in the same change. A deployment that pins none has
+nothing to do.
+
+## Upgrading past 0.34.12: what an open work item nobody holds becomes, and how to go back
+
+Within ten minutes of the upgrade, every open work item nobody holds is offered to its project's tech lead
+([ADR 0403](adr/0403-an-open-work-item-always-has-a-responsible-person.md)). Nobody is notified, and nothing is accepted
+for them. A project chooses another rule in its settings, under People.
+
+0.34.12 does not read what this writes: a work item given by the rule answers an error there, and so does every list
+that holds it, until the last replica is replaced. Keep the rolling update short. To go back to 0.34.12, once the last
+pod of the newer release (API and orchestrator) has stopped:
+
+```sql
+begin;
+select set_config('app.current_orgs', '*', true);
+update work_items set responsible_source = 'door' where responsible_source = 'default';
+update projects set config = (config::jsonb - 'responsibility')::json where config::jsonb ? 'responsibility';
+commit;
+```
+
+The second update forgets the rule of the projects that chose one; the others never store it. The history of a work
+item that the rule gave (`GET /work-items/{id}/responsibility`) stays unreadable in 0.34.12: that table is append-only.
+
+## Upgrading past 0.34.12: a project's memory and gateway connectors no longer set the tenant or the credential
 
 A project's `memory` connector no longer sets `tenant`: the memory works in the project's own tenant, and
 `PUT /projects/{id}/connectors/memory` refuses (422) a configuration that sets it

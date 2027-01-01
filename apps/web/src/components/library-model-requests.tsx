@@ -104,6 +104,9 @@ export function ProjectPicker({ value, onChange }: { value: string; onChange: (p
   );
 }
 
+/** The API's own sentence, where it says more than the state: "on request" already says all of its own. */
+const reasonOf = (model: UsableModel) => stateOf(model) !== "on_request" && model.availability_reason;
+
 export function StateCell({ model }: { model: UsableModel }) {
   const { t } = useMessages();
   const state = stateOf(model);
@@ -112,7 +115,7 @@ export function StateCell({ model }: { model: UsableModel }) {
       <Badge tone={STATE_TONE[state]}>{t(STATE_LABEL[state])}</Badge>
       {model.granted && <span className="text-ink-muted">{t(key("granted"))}</span>}
       {model.pending_request_id && <span className="text-ink-muted">{t(key("asked"))}</span>}
-      {model.availability_reason && (
+      {reasonOf(model) && (
         <span className="max-w-xs text-ink-muted" data-verbatim>
           {model.availability_reason}
         </span>
@@ -170,7 +173,7 @@ export function StateBand({ model, project }: { model: UsableModel; project: str
     >
       <p className="font-medium">{t(key(`band.${state}`))}</p>
       {model.granted && <p className="text-sm">{t(key("band.granted"))}</p>}
-      {!usable && model.availability_reason && (
+      {!usable && reasonOf(model) && (
         <p className="text-sm" data-verbatim data-testid="state-reason">
           {model.availability_reason}
         </p>
@@ -203,7 +206,9 @@ export function StateBand({ model, project }: { model: UsableModel; project: str
           {t(key("ask"))}
         </Button>
       )}
-      {!usable && !model.requestable && <p className="text-sm">{t(key("notRequestable"))}</p>}
+      {!usable && !model.requestable && (
+        <p className="text-sm">{t(key(state === "on_request" && !project ? "dialog.choose" : "notRequestable"))}</p>
+      )}
       {asking && <AskDialog model={model} project={project} onClose={() => setAsking(false)} />}
     </section>
   );

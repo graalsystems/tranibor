@@ -1,0 +1,26 @@
+<!-- The words of the native screens; an app's own are its plugin's. lang: fr-ok-file -->
+<resources>
+    <string name="apps_title">Vos applications</string> <!-- lang: fr-ok -->
+    <string name="apps_add">Ajouter une application</string> <!-- lang: fr-ok -->
+    <string name="add_title">Ajouter une application</string> <!-- lang: fr-ok -->
+    <string name="add_explain">Scannez le code de votre invitation, ou collez son lien.</string> <!-- lang: fr-ok -->
+    <string name="add_scan">Scanner un code</string> <!-- lang: fr-ok -->
+    <string name="add_open">Ouvrir le lien</string> <!-- lang: fr-ok -->
+    <string name="add_not_a_link">Ce n\'est pas le lien d\'une application.</string> <!-- lang: fr-ok -->
+    <string name="confirm_title">Ouvrir une application de</string> <!-- lang: fr-ok -->
+    <string name="confirm_reading">Lecture en cours…</string> <!-- lang: fr-ok -->
+    <string name="confirm_says">%1$s pour %2$s, proposée par %3$s.</string> <!-- lang: fr-ok -->
+    <string name="confirm_unknown">Aucune application n\'est ouverte à cette adresse.</string> <!-- lang: fr-ok -->
+    <string name="confirm_open">Ouvrir</string> <!-- lang: fr-ok -->
+    <string name="confirm_cancel">Annuler</string> <!-- lang: fr-ok -->
+    <string name="no_network">Pas de réseau. Réessayez dans un instant.</string> <!-- lang: fr-ok -->
+    <string name="retry">Réessayer</string> <!-- lang: fr-ok -->
+    <string name="remove_ask">Retirer %1$s de ce téléphone ?</string> <!-- lang: fr-ok -->
+    <string name="remove_yes">Retirer</string> <!-- lang: fr-ok -->
+    <string name="channel_waiting">Ce qui vous attend</string> <!-- lang: fr-ok -->
+    <string name="shortcut_apps">Mes applications</string> <!-- lang: fr-ok -->
+    <plurals name="waiting">
+        <item quantity="one">%d en attente</item> <!-- lang: fr-ok -->
+        <item quantity="other">%d en attente</item> <!-- lang: fr-ok -->
+    </plurals>
+</resources>

@@ -6,10 +6,12 @@ Helpers of `stage`, which re-exports them; none of them is a Temporal activity.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+import json
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 from tranibor_contracts import ContextPack, FindingTypeOffer
+from tranibor_core import outside
 
 from .plan import StagePlan
 from .stage_tools import production_indicator_sources
@@ -23,24 +25,31 @@ def _render_playbook_text(
     agent: Any = None,
     assistant: Any = None,
     finding_types: Sequence[FindingTypeOffer] = (),
+    settings: Mapping[str, Any] | None = None,
 ) -> str:
     """`finding_types`: the run's, when its workflow declares some (ADR 0217): the output contract names
-    them, an agent's own instructions included (the frame is the platform's)."""
+    them, an agent's own instructions included (the frame is the platform's). `settings`: what is set for the
+    project, in a section of its own, as data (S112-75); none leaves the text as it was."""
     from tranibor_playbooks import frame, invariants_in, output_contract, render_playbook
 
     documents = item.documents or {}
+    outside_item = outside.item_is_outside(item)
+    # A name a stranger chose, for a template that reads it on its own (S112-06).
+    reporter = getattr(item, "reporter", None) or ""
+    if outside_item:
+        reporter = outside.as_data(reporter)
     variables = {
         # `fields`: what the work item was born with (ADR 0031) — a child opened by a fan-out holds
         # there what its parent measured for it (ADR 0057, S38-15).
         "ticket": {
             "key": item.tracker_key,
-            "title": item.title,
+            "title": outside.title_for_a_model(item),
             # The body opens with who filed it (#1179): every agent reads it where it reads the
             # request, an installed one included, without a new version of its instructions (whose
             # checksum holds the context block they were installed with).
             "body": _body_with_its_reporter(item),
             "fields": dict(item.fields or {}),
-            "reporter": getattr(item, "reporter", None) or "",
+            "reporter": reporter,
         },
         # An earlier step's output reaches the prompt through the step's declared inputs (ADR 0077 §4, #909),
         # as `/internal/runs/{id}/ticket` serves it: a step that declares neither reads neither.
@@ -75,7 +84,7 @@ def _render_playbook_text(
                 )
             else:
                 rendered = render_instructions(agent.spec.instructions, **variables)
-            return frame(rendered, language, finding_types)
+            return frame(rendered + _settings_section(settings), language, finding_types)
         except TemplateError as error:
             who = f"{agent.agent.slug}@{agent.version}"
             raise ApplicationError(
@@ -84,12 +93,22 @@ def _render_playbook_text(
                 non_retryable=True,
             ) from error
     # A registry agent without instructions runs its role's playbook, in its own language.
-    return render_playbook(
+    text = render_playbook(
         plan.playbook or plan.role,
         **variables,
         invariants=invariants_in(language),
         output_contract=output_contract(finding_types),
     )
+    return text + _settings_section(settings)
+
+
+def _settings_section(settings: Mapping[str, Any] | None) -> str:
+    """What is set for the project, fenced as what comes from outside is (S112-06): a partner or a customer
+    typed it. Empty without any."""
+    if not settings:
+        return ""
+    said = json.dumps(dict(settings), ensure_ascii=False, indent=2)
+    return f"\n\n## Settings of this project\n\n{outside.as_data(said)}\n"
 
 
 def _prompt_document(plan: StagePlan, documents: dict[str, Any], name: str) -> Any:
@@ -102,10 +121,11 @@ def _prompt_document(plan: StagePlan, documents: dict[str, Any], name: str) -> A
 
 
 def _body_with_its_reporter(item: Any) -> str:
-    """The work item's body as an agent reads it: `Filed by: <reporter>` first when it is known."""
+    """The work item's body as an agent reads it: `Filed by: <reporter>` first when it is known, the whole
+    fenced as data when the item came from outside (S112-06): its reporter's name too."""
     body = item.body_snapshot or ""
     # A stand-in work item (an eval's, a dry run's) may not carry the column.
     reporter = getattr(item, "reporter", None)
-    if not reporter:
-        return body
-    return f"Filed by: {reporter}\n\n{body}" if body else f"Filed by: {reporter}"
+    if reporter:
+        body = f"Filed by: {reporter}\n\n{body}" if body else f"Filed by: {reporter}"
+    return outside.as_data(body) if outside.item_is_outside(item) else body

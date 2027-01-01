@@ -436,6 +436,7 @@ action:
 - The value is the latest one: a person's edit of the output, or the content of a text file a step delivered.
 - An output that is an object is read into (`{{ outputs.posts.linkedin }}`); written whole, it is JSON.
 - A step of the workflow must declare the output (`outputs:`); saving the workflow is refused otherwise.
+- A file somebody handed in under the name of an output no step has written yet is not that output.
 - The step fails, and `on_fail` applies, when the output has no value, was written before the work item came back
   (a recurring work item), is longer than 200,000 characters, or when the work item read a
   restricted knowledge base: that content does not leave the platform through an action.
@@ -459,6 +460,32 @@ The action's page shows the file, and the version approved is the one that leave
 afterwards. The operation must ask for a file there: an argument whose schema has a `pattern` starting with
 `^data:`, which the server receives as a `data:` URI. The files of one call weigh 32 MiB at most, and none goes
 through an outpost.
+
+#### Attach a file by its name
+
+A server that needs a file under its name, a mail for instance, types the argument differently. An argument that the operation types `{ type: object, format: artifact }`, or as a list of such, takes a file of
+the work item (ADR 0395). The workflow names the output:
+
+```yaml
+action:
+  kind: quote.send
+  title: "Send the quote"
+  effects:
+    - effect: connector.call
+      with: { connector: post, operation: send, arguments: { attachment: { artifact: quote } } }
+```
+
+- When the action is proposed, the platform pins the version and the digest of the file. The approver sees its
+  name, type, size and digest, and opens that version with their own rights. A file changed before the sending
+  is not sent.
+- The name means an output a **step** produced. A file that a caller sent (a person, an application, a mail) is
+  never attached, whatever it is named.
+- A restricted file, a file of another work item, more than 10 MiB a file or 20 MiB a call is refused.
+- A call that carries a file waits for a person, even where the operation is `allowed`. Under `after_person`,
+  the decision releases it only when it named that output, at that version: the deciding step must `publish` it.
+- Only a plugin's server takes a file. A remote MCP server, a server at an outpost, a compensation, an agent's
+  tool and a planned effect are refused.
+- What the server answers to such a call is cut to short values, and what it says in an error is not kept.
 
 #### Deploy with Argo CD
 

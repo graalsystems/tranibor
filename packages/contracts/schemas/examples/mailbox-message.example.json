@@ -1,0 +1,18 @@
+{
+  "uid_validity": "3857529045",
+  "latest_uid": 4211,
+  "messages": [
+    {
+      "uid": 4211,
+      "message_id": "<c4f1@example.com>",
+      "thread_id": "<a100@example.com>",
+      "from": { "email": "sam@example.com", "name": "Sam Lee" },
+      "to": [{ "email": "desk@example.com" }],
+      "subject": "Re: your visit",
+      "at": "2026-11-03T09:12:00Z",
+      "automatic": false,
+      "text": "Thursday works for me.",
+      "attachments": [{ "part": "2", "name": "photo.jpg", "media_type": "image/jpeg", "bytes": 48213 }]
+    }
+  ]
+}
