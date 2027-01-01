@@ -54,6 +54,14 @@ def refusal(gesture: str) -> ApiError:
     )
 
 
+def require_person_to_open_a_model(principal: Principal, settings: Settings) -> None:
+    """Opening a model (ADR 0384, "Opening a model takes a person") has the effect of approving a request for
+    it, so a token is refused the same way, unless the deployment lets its scripts do it
+    (`TRANIBOR_TOKENS_MAY_OPEN_MODELS`). Closing one is never refused here."""
+    if not settings.tokens_may_open_models:
+        require_person_session(principal, "opening a model")
+
+
 def require_person_session(
     principal: Principal, gesture: str, *, settings: Settings | None = None, legacy: str | None = None
 ) -> None:
