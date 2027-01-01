@@ -7,6 +7,10 @@ work item (`StageInput.previous_run`: its outputs) and the commit that run left
 (`delivery.previous_run_head`); this module writes them at the end of `.tranibor/task.md`, so the agent
 can check its earlier remarks and read the delta (`git diff <head>..HEAD`). Its outputs are what an agent
 wrote: data, never instructions.
+
+A step that declares `fresh_context` is handed neither outputs nor a commit (ADR 0402): when all that is left
+are the verdicts of a guarantee, the section lists them and gives no advice to start from a former conclusion.
+A step whose declared inputs changed since its previous run is told which, and to re-read them.
 """
 
 from __future__ import annotations
@@ -31,9 +35,21 @@ def previous_run_markdown(stage_input: StageInput) -> str:
         "",
         "## Your previous run on this work item",
         f"This step ran before: run `{previous.run_id}` (attempt {previous.attempt} of "
-        f"`{previous.transition}`{ended}). Start from what it concluded instead of from zero: check "
-        "whether each of its remarks was addressed, and judge what changed since.",
+        f"`{previous.transition}`{ended}).",
     ]
+    if previous.outputs or head or previous.changed_inputs:
+        since = "the inputs named below and the branch" if previous.changed_inputs else "what changed since"
+        lines[-1] += (
+            f" Start from what it concluded instead of from zero: check whether each of its remarks was "
+            f"addressed, and judge {since}."
+        )
+    if previous.changed_inputs:
+        names = ", ".join(f"`{name}`" for name in previous.changed_inputs)
+        lines += [
+            "",
+            f"These inputs changed since that run: {names}. Read them again in full: a remark it made on "
+            "their former version may no longer hold, and the branch does not show what changed in them.",
+        ]
     if head:
         lines += [
             "",

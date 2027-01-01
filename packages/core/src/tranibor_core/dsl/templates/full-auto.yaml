@@ -3,14 +3,14 @@ apiVersion: tranibor/v1
 kind: Workflow
 metadata:
   name: full-auto
-  version: 4
+  version: 5
   description: "Automatic triage, refinement, implementation, verification and merge; it deploys nothing."
 actors:
   sorter: { type: agent, role: triage, model: "profile:cheap", max_turns: 10 }
   refiner: { type: agent, role: refine, model: "profile:standard" }
   dev: { type: agent, role: implement, model: "profile:by_size", needs: [scm] }
   checker: { type: agent, role: verify, model: "profile:standard" }
-  reviewer: { type: agent, role: review, model: "profile:strong", fresh_context: true, needs: [scm] }
+  reviewer: { type: agent, role: review, model: "profile:strong", needs: [scm] }
   fixer: { type: agent, role: fix_ci, model: "profile:standard", needs: [scm] }
   ci: { type: system }
   captain: { type: human, group: release-captains, sla_hours: 4 }

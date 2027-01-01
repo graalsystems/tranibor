@@ -6,7 +6,7 @@ apiVersion: tranibor/v1
 kind: Workflow
 metadata:
   name: dev-feature
-  version: 5
+  version: 6
   catalogue:
     title: Feature development, end to end
     summary: "A feature or any change that is not small: specification read by another agent, then approved by a product owner, plan, implementation, tests, documentation, code and security reviews, release notes, pull request approved by a maintainer, then a deployment with Argo CD started by a release captain, approved on its plan and checked by an agent."
@@ -138,7 +138,7 @@ actors:
   developer: { type: agent, role: implement, agent: developer, model: "profile:standard", needs: [scm] }
   tester: { type: agent, role: verify, agent: tester, model: "profile:standard" }
   docs_writer: { type: agent, role: document, agent: docs-writer, model: "profile:standard", needs: [scm] }
-  reviewer: { type: agent, role: review, agent: reviewer, model: "profile:standard", fresh_context: true, needs: [scm] }
+  reviewer: { type: agent, role: review, agent: reviewer, model: "profile:standard", needs: [scm] }
   security_reviewer: { type: agent, role: review, agent: security-reviewer, model: "profile:standard", fresh_context: true, needs: [scm] }
   responder: { type: agent, role: address_review, agent: review-responder, model: "profile:standard", needs: [scm] }
   notes_writer: { type: agent, role: release_notes, agent: release-notes-writer, model: "profile:cheap", needs: [scm] }

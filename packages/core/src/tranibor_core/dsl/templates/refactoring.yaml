@@ -5,7 +5,7 @@ apiVersion: tranibor/v1
 kind: Workflow
 metadata:
   name: refactoring
-  version: 3
+  version: 4
   catalogue:
     title: Refactoring without behaviour change
     summary: "Technical debt paid without changing behaviour: a plan of small steps, the refactoring, QA with mutation testing on the changed code, an agent review and a pull request approved by a maintainer, then merged."
@@ -16,7 +16,7 @@ actors:
   planner: { type: agent, role: plan, agent: planner, model: "profile:standard" }
   developer: { type: agent, role: implement, agent: developer, model: "profile:standard", needs: [scm] }
   tester: { type: agent, role: verify, agent: qa, model: "profile:standard" }
-  reviewer: { type: agent, role: review, agent: reviewer, model: "profile:standard", fresh_context: true, needs: [scm] }
+  reviewer: { type: agent, role: review, agent: reviewer, model: "profile:standard", needs: [scm] }
   responder: { type: agent, role: address_review, agent: review-responder, model: "profile:standard", needs: [scm] }
   ci_fixer: { type: agent, role: fix_ci, agent: ci-fixer, model: "profile:standard", needs: [scm] }
   platform: { type: system }

@@ -8,11 +8,17 @@ another state) — with that run's outputs, and the head of the work branch it l
 (`delivery.previous_run_head`), the commit it judged. Only a run of the current pass counts (C1): a work
 item that came back starts its steps afresh. `stage` hands in the `Run` model, so this module imports
 nothing of the API.
+
+An actor that declares `fresh_context: true` is handed no former conclusion (ADR 0402): no outputs and no
+head, only the verdicts of a guarantee that refused its last run. Any other step is told which of its
+declared inputs changed since that run, from the digests `prepare_stage` stores with each run's input.
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+import hashlib
+import json
+from collections.abc import Iterable, Mapping
 from typing import Any
 
 from sqlalchemy import or_, select
@@ -25,16 +31,48 @@ from tranibor_contracts.stage import PREVIOUS_OUTPUT_MAX_CHARS
 HEAD_REPORTS = ("end_commit", "start_commit")
 #: How many finished runs of the step are read to find the last one that ended with a result.
 LOOKED_AT = 10
+#: The digest of a declared input the work item holds no document for.
+ABSENT_DIGEST = "absent"
+#: The key of the stored `Run.stage_input` that holds the digests (never sent to a runner).
+DIGESTS_KEY = "input_digests"
 
 
-def previous_run_from(runs: Iterable[Any], transition_id: str) -> tuple[PreviousRun | None, str | None]:
+def input_digests(held: Iterable[str], documents: Mapping[str, Any]) -> dict[str, str]:
+    """The SHA-256 of each input a step reads, by name, in the order it declares them (ADR 0402)."""
+    return {name: _digest(documents[name]) if name in documents else ABSENT_DIGEST for name in held}
+
+
+def _digest(document: Any) -> str:
+    text = json.dumps(document, sort_keys=True, ensure_ascii=False, default=str)
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def _changed_since(run: Any, digests: Mapping[str, str]) -> list[str]:
+    """The current inputs whose digest differs from the run's, or that it did not hold; none when that run
+    recorded no digests (recorded before ADR 0402, or malformed): no claim is made."""
+    stored = run.stage_input.get(DIGESTS_KEY) if isinstance(run.stage_input, dict) else None
+    if not isinstance(stored, dict):
+        return []
+    return [name for name, digest in digests.items() if stored.get(name) != digest]
+
+
+def previous_run_from(
+    runs: Iterable[Any],
+    transition_id: str,
+    *,
+    fresh: bool = False,
+    digests: Mapping[str, str] | None = None,
+) -> tuple[PreviousRun | None, str | None]:
     """The first of `runs` (the step's finished runs, latest first) whose result ended `done`, as a stage
-    input's `previous_run`, and the commit it left; `(None, None)` when none did: the step's first run."""
+    input's `previous_run`, and the commit it left; `(None, None)` when none did: the step's first run.
+
+    A `fresh` step gets neither the outputs nor the commit (ADR 0402); any other gets `changed_inputs`,
+    the declared inputs whose `digests` differ from that run's."""
     run = next((row for row in runs if _done(row.result)), None)
     if run is None:
         return None, None
     result: dict[str, Any] = run.result or {}
-    outputs = result.get("outputs")
+    outputs = None if fresh else result.get("outputs")
     previous = PreviousRun(
         run_id=run.id,
         attempt=max(int(run.attempt or 1), 1),
@@ -45,8 +83,9 @@ def previous_run_from(runs: Iterable[Any], transition_id: str) -> tuple[Previous
             for name, value in (outputs.items() if isinstance(outputs, dict) else ())
             if value is not None
         },
+        changed_inputs=[] if fresh or digests is None else _changed_since(run, digests),
     )
-    return previous, _head_of(result)
+    return previous, None if fresh else _head_of(result)
 
 
 def with_head(delivery: StageDelivery | None, head: str | None) -> StageDelivery | None:
@@ -77,15 +116,24 @@ def _cut(value: Any) -> Any:
     return value
 
 
-__all__ = ["HEAD_REPORTS", "LOOKED_AT", "previous_run_from", "with_head"]
+__all__ = ["DIGESTS_KEY", "HEAD_REPORTS", "LOOKED_AT", "input_digests", "previous_run_from", "with_head"]
 
 
 async def with_previous_run(
-    session: Any, run_model: Any, item: Any, run_id: str, plan: Any, delivery: Any
+    session: Any,
+    run_model: Any,
+    item: Any,
+    run_id: str,
+    plan: Any,
+    delivery: Any,
+    digests: Mapping[str, str] | None = None,
 ) -> tuple[PreviousRun | None, Any]:
     """The step's previous run on the work item: the last run of the current pass (C1) on the same
     transition, or by the same actor on another one, that ended with a `done` result; and the `delivery`
-    section with the commit it judged. `run_model` is the API's `Run` table."""
+    section with the commit it judged. `run_model` is the API's `Run` table. A step whose actor declares
+    `fresh_context` keeps only the verdicts of a guarantee that refused that run (ADR 0402); `digests` are
+    the current digests of the step's inputs."""
+    fresh = bool(getattr(plan, "fresh_context", False))
     run = run_model
     same_step = run.transition_id == plan.transition_id
     query = select(run).where(
@@ -98,12 +146,15 @@ async def with_previous_run(
     if getattr(item, "recurred_at", None) is not None:
         query = query.where(run.created_at >= item.recurred_at)
     query = query.order_by(run.ended_at.desc(), run.id.desc()).limit(LOOKED_AT)
-    earlier, head = previous_run_from((await session.execute(query)).scalars(), plan.transition_id)
+    earlier, head = previous_run_from(
+        (await session.execute(query)).scalars(), plan.transition_id, fresh=fresh, digests=digests
+    )
     if earlier is not None:
         # A step refused by a guarantee after it ended `done` runs again with the refusal (#3252).
         from .gates import gate_failures_of
 
-        earlier = earlier.model_copy(
-            update={"gate_failures": await gate_failures_of(session, earlier.run_id)}
-        )
+        failures = await gate_failures_of(session, earlier.run_id)
+        if fresh and not failures:
+            return None, delivery
+        earlier = earlier.model_copy(update={"gate_failures": failures})
     return earlier, with_head(delivery, head)
