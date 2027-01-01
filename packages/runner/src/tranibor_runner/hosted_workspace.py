@@ -30,6 +30,7 @@ from tranibor_contracts.wire import RUN_DIRECTORY, run_path, run_relative
 from tranibor_core.hosted import SHARED_WORKSPACE_AGENT
 
 from .guardrails import Decision, GuardRails
+from .safe_files import open_directory
 from .workspace import Workspace
 
 #: What the runner writes for itself: never exported, never brought back.
@@ -42,7 +43,6 @@ OUTPUTS = f"{run_path('outputs')}/"
 DIR_MODE = 0o2775
 FILE_MODE = 0o664
 _EXEC = 0o111
-_DIR_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
 _CHUNK = 1 << 20
 
 
@@ -81,7 +81,7 @@ class _Entry:
 def export_tree(workspace: Path, shared: Path) -> int:
     """Empties `shared` and copies the working tree into it, `.git` and the runner's files left
     out; the number of files and symlinks copied."""
-    root = os.open(shared, _DIR_FLAGS)
+    root = open_directory(shared)
     try:
         for name in os.listdir(root):
             _remove(root, name)
@@ -100,7 +100,7 @@ def _copy_dir(source: Path, rel: str, dir_fd: int) -> int:
         try:
             if stat.S_ISDIR(info.st_mode):
                 os.mkdir(entry.name, DIR_MODE, dir_fd=dir_fd)
-                child = os.open(entry.name, _DIR_FLAGS, dir_fd=dir_fd)
+                child = open_directory(entry.name, dir_fd=dir_fd)
                 try:
                     os.fchmod(child, DIR_MODE)
                     copied += _copy_dir(source, f"{path}/", child)
@@ -144,7 +144,7 @@ async def import_tree(shared: Path, workspace: Workspace, guards: GuardRails) ->
     """Brings back into the checkout what the container changed in `shared`: written, deleted and
     refused paths. Each refusal joins the guard rails' decisions, so it counts as a denial."""
     entries: dict[str, _Entry] = {}
-    root = os.open(shared, _DIR_FLAGS)
+    root = open_directory(shared)
     try:
         _read_tree(root, "", entries)
     finally:
@@ -194,7 +194,7 @@ def _read_tree(dir_fd: int, rel: str, entries: dict[str, _Entry]) -> None:
             continue
         if stat.S_ISDIR(info.st_mode):
             try:
-                child = os.open(name, _DIR_FLAGS, dir_fd=dir_fd)
+                child = open_directory(name, dir_fd=dir_fd)
             except OSError:  # swapped for something else since the `stat`
                 entries[path] = _Entry("other", refused="changed while it was read")
                 continue
@@ -292,10 +292,10 @@ def _write(shared: Path, workspace: Path, path: str, entry: _Entry) -> None:
         target.symlink_to(entry.target)
         return
     parts = path.split("/")
-    fd = os.open(shared, _DIR_FLAGS)
+    fd = open_directory(shared)
     try:
         for part in parts[:-1]:
-            child = os.open(part, _DIR_FLAGS, dir_fd=fd)
+            child = open_directory(part, dir_fd=fd)
             os.close(fd)
             fd = child
         src = os.open(parts[-1], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC, dir_fd=fd)
