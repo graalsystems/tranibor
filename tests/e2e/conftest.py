@@ -187,6 +187,12 @@ class BridgedTemporal:
         except Exception:
             self.missing.append((name, workflow_id))
 
+    async def signal_findings(
+        self, project_slug: str, org_id: str, name: str, payload: dict[str, Any]
+    ) -> None:
+        # No scenario runs the triage of the findings.
+        await self.signal(f"findings-{project_slug}", name, payload)
+
     async def query(self, workflow_id: str, name: str) -> Any:
         try:
             return await self.client.get_workflow_handle(workflow_id).query(name)

@@ -519,8 +519,9 @@ async def post_finding(id: str, body: Finding, session: Db, claims: OpenRunAuth)
         severity=row.severity,
         title=row.title,
     )
-    await get_temporal().signal(
-        f"findings-{project.slug}",
+    await get_temporal().signal_findings(
+        project.slug,
+        project.org_id,
         "finding",
         {
             "finding_id": row.id,

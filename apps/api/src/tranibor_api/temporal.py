@@ -118,6 +118,13 @@ class TemporalGateway(Protocol):
         ...
 
     async def signal(self, workflow_id: str, name: str, payload: Any) -> None: ...
+    async def signal_findings(
+        self, project_slug: str, org_id: str, name: str, payload: dict[str, Any]
+    ) -> None:
+        """Signal the project's findings triage, started by its first signal: a project that never had a
+        finding has none running, and a plain signal answers NOT_FOUND."""
+        ...
+
     async def query(self, workflow_id: str, name: str) -> Any:
         """The query's answer, or None when the workflow does not exist or does not answer in time."""
         ...
@@ -217,6 +224,14 @@ class FakeTemporal:
             from temporalio.service import RPCError, RPCStatusCode
 
             raise RPCError("workflow execution already completed", RPCStatusCode.NOT_FOUND, b"")
+        self.signals.append((workflow_id, name, payload))
+
+    async def signal_findings(
+        self, project_slug: str, org_id: str, name: str, payload: dict[str, Any]
+    ) -> None:
+        workflow_id = findings_id(project_slug)
+        self.started.setdefault(workflow_id, {"project_slug": project_slug})
+        self.gone.discard(workflow_id)
         self.signals.append((workflow_id, name, payload))
 
     async def query(self, workflow_id: str, name: str) -> Any:
@@ -591,6 +606,23 @@ class RealTemporal:
         handle = client.get_workflow_handle(workflow_id)
         with organisation_scope(await organisation_of_workflow(client, workflow_id)):
             await handle.signal(name, payload)
+
+    async def signal_findings(
+        self, project_slug: str, org_id: str, name: str, payload: dict[str, Any]
+    ) -> None:
+        """Signal-with-start, as the orchestrator does for the findings of a run's result: same workflow,
+        same id, same queue, so whichever comes first starts the one triage of the project."""
+        client = await self.client()
+        with organisation_scope(org_id):
+            await client.start_workflow(
+                "FindingsTriage",
+                {"project_slug": project_slug},
+                id=findings_id(project_slug),
+                task_queue=self.task_queue,
+                start_signal=name,
+                start_signal_args=[payload],
+                memo=_memo(org_id),
+            )
 
     async def query(self, workflow_id: str, name: str) -> Any:
         return await answer_or_none(workflow_id, name, self._query(workflow_id, name))

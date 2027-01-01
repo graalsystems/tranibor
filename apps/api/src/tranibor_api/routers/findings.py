@@ -128,8 +128,8 @@ async def act(id: str, body: FindingAction, session: Db, principal: Me) -> Findi
         raise not_found("Finding", id)
 
     if body.action == "create_ticket":
-        await get_temporal().signal(
-            f"findings-{project.slug}", "create_ticket", {"finding_id": row.id, "by": principal.email}
+        await get_temporal().signal_findings(
+            project.slug, project.org_id, "create_ticket", {"finding_id": row.id, "by": principal.email}
         )
         row.status = "created"
     elif body.action == "mark_duplicate":
