@@ -137,7 +137,8 @@ async def _fails(handle: Any, setup: Any) -> Any:
         await asyncio.wait_for(handle.result(), timeout=120)
     item = await ticket(setup)
     assert item.failure is not None and item.failure["activity"] == "enqueue_merge"
-    assert await requests_of(setup) == []
+    # The spec approval earlier in the run is a request too: only an escalation carries a `reason`.
+    assert [r for r in await requests_of(setup) if (r.payload or {}).get("reason")] == []
     assert setup.adapters.scm.merge_queue == [] and setup.adapters.scm.merged_at == {}
     return item
 
