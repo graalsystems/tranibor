@@ -110,6 +110,25 @@ describe("the brief of a pull request approval", () => {
     expect(brief.closest("#decision")).not.toBeNull();
   });
 
+  it("says what the reviewer of a specification recommends, and why, above the decision", async () => {
+    page("task", {
+      title: "Approve the specification",
+      summary: "Approve the specification",
+      form: { fields: [{ name: "note", type: "text", label: "Note" }] },
+      attest: "I read the specification and its allowed paths",
+      change_brief: {
+        recommendation: { decision: "approve", by: "spec-reviewer", step: "t-second-review", reason: "No blocking problem left." },
+        verdicts: [{ step: "t-second-review", by: "spec-reviewer", output: "spec_verdict", value: "approve" }],
+      },
+    });
+    const advice = await screen.findByTestId("brief-recommendation");
+    expect(advice).toHaveTextContent("Recommended by Spec reviewer: approve");
+    expect(advice).toHaveTextContent("Why: No blocking problem left.");
+    const card = advice.closest("#decision") as HTMLElement;
+    // A recommendation ticks nothing: the person still attests they read.
+    expect(within(card).getByRole("checkbox")).not.toBeChecked();
+  });
+
   it("never shows one for a question, even when its payload carries one", async () => {
     page("question", { question: "Which host?", options: [], change_brief: BRIEF });
     await screen.findByText("Which host?");
@@ -134,11 +153,22 @@ describe("reading a brief from a free-form payload", () => {
       },
     });
     expect(brief).toEqual({
+      recommendation: null,
       risk: "low",
       size: null,
       verdicts: [{ step: null, by: "reviewer", output: "verdict", value: "approve" }],
       suggestions: [],
     });
+  });
+
+  it("shows no recommendation without its reason, or with a decision it does not know", () => {
+    const read = (recommendation: unknown) => changeBriefOf({ change_brief: { risk: "low", recommendation } })?.recommendation;
+    expect(read({ decision: "send_back", by: "reviewer", reason: "A floor blocks every leaver." })).toEqual({
+      decision: "send_back", by: "reviewer", step: null, reason: "A floor blocks every leaver.",
+    });
+    expect(read({ decision: "approve", by: "reviewer" })).toBeNull();
+    expect(read({ decision: "merge", reason: "x" })).toBeNull();
+    expect(read("approve")).toBeNull();
   });
 
   it("is null when the payload carries none, or an empty one", () => {

@@ -3344,6 +3344,25 @@ ServiceAccount `tranibor-api` of the release's namespace:
 
 `tests/charts/test_plugin_servers_chart.py` holds this table to the template's rules.
 
+## Public and private repositories in one project ([TRANIBOR-1](adr/TRANIBOR-1-a-change-set-never-carries-private-content-into-a-public-pull-request.md))
+
+A work item may change several repositories (ADR 0275), and `delivery.work_item_scope` still defaults to `all`.
+When a change set has two repositories or more, the platform asks each forge whether the repository is public
+(`public`, `private`, or `unknown` when the forge fails, stalls for more than 5 s or the adapter cannot say;
+`internal` on GitLab counts as private). A pull request that anyone may read (public or unknown) while another
+member of the set is not known public carries only the tracker key as its title, and a body of the key, a
+notice and the console link, with no link to the other pull requests. A private pull request, a set that is
+public or private throughout, and a work item on one repository keep the text they always had.
+
+- **Unknown is treated as possibly private**: a project whose forge calls fail gets the short text on every
+  pull request, never the specification. A rise in `repo_visibility_unknown` log lines points at the forge or
+  its token.
+- **A project that mixes public and private repositories, or whose visibility the forge does not report,
+  should know** that only the pull request's title, body and links are covered so far: commit messages,
+  comments, check runs and review requests are not redacted, and a title already published is not rewritten.
+  Until those follow, narrowing a mixed project's work items to one repository (`work_item_scope: primary`)
+  remains the stronger choice.
+
 ## Multi-tenant installations
 
 For a tenant that may not create cluster-scoped resources:
@@ -4316,6 +4335,29 @@ value>` on the first model call. Nothing said the key had never resolved.
 If the API refuses to start with `réglages non résolus`, fix the source of the secret — the key
 is missing where it is stored, not where it is read.
 
+## Upgrading past 0.34.12: another agent reads a specification, and the offline software-delivery plugin is 1.5.0
+
+**The core ships `software-delivery` 1.5.0 offline, instead of 1.3.0.** It brings `spec-reviewer`, which
+reads a specification with the code before a person approves it.
+
+- **Fifteen of its agents' documents change**: an organisation that installed the plugin is **offered** the
+  upgrade, and nothing changes an installed agent until someone accepts it. A new organisation receives 1.5.0.
+- `dev-feature` 5 and `dev-complex` 6 (template `github-software-delivery` 1.3.0) need `spec-reviewer`: a
+  project that adopts either takes the plugin's upgrade first. A project keeps the workflow it stores.
+- A work item takes one or two readings more before its approval, about 0.33 USD each with a mid-range
+  model, and at most one correction, about 0.51 USD: check the work items' budgets.
+
+## Upgrading past 0.34.12: an API token no longer opens a model
+
+Enabling a model of the catalogue, granting it to a project, adding it enabled, going from `curated` to `open` and
+deleting a disabled entry are refused to an API token, an administrator's included (`403`,
+`decision_requires_session`; [ADR 0384](adr/0384-a-model-may-be-enabled-for-some-projects-and-asked-for.md)). The
+console is unchanged, and a token may still close a model.
+
+If a script of yours opens models, set `tranibor-api.tokensMayOpenModels: true` (`TRANIBOR_TOKENS_MAY_OPEN_MODELS`)
+before upgrading. To know, look in the audit log for `models.catalogue.add`, `models.catalogue.update`,
+`models.catalogue.delete`, `models.catalogue.settings` and `model.grant.added` written by a token.
+
 ## Upgrading past 0.34.12: an image that pins its runner moves with the release
 
 A step whose transition has no guarantee that reads the repository's commands now says so to the runner
@@ -4326,6 +4368,27 @@ both and exits `11` (`INPUT_INVALID`). The first is common: it takes no new sett
 Before upgrading, raise every runner or job image you pin (`TRANIBOR_RUNNER_IMAGE`, `TRANIBOR_JOB_IMAGES`, your own
 images built FROM `tranibor-runner`) to the release you install, in the same change. A deployment that pins none has
 nothing to do.
+
+## Upgrading past 0.34.12: what an open work item nobody holds becomes, and how to go back
+
+Within ten minutes of the upgrade, every open work item nobody holds is offered to its project's tech lead
+([ADR 0403](adr/0403-an-open-work-item-always-has-a-responsible-person.md)). Nobody is notified, and nothing is accepted
+for them. A project chooses another rule in its settings, under People.
+
+0.34.12 does not read what this writes: a work item given by the rule answers an error there, and so does every list
+that holds it, until the last replica is replaced. Keep the rolling update short. To go back to 0.34.12, once the last
+pod of the newer release (API and orchestrator) has stopped:
+
+```sql
+begin;
+select set_config('app.current_orgs', '*', true);
+update work_items set responsible_source = 'door' where responsible_source = 'default';
+update projects set config = (config::jsonb - 'responsibility')::json where config::jsonb ? 'responsibility';
+commit;
+```
+
+The second update forgets the rule of the projects that chose one; the others never store it. The history of a work
+item that the rule gave (`GET /work-items/{id}/responsibility`) stays unreadable in 0.34.12: that table is append-only.
 
 ## Upgrading past 0.34.12: a project's memory and gateway connectors no longer set the tenant or the credential
 
