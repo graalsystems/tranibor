@@ -80,7 +80,7 @@ from .budget import (
     subscription_limit,
     subscription_signed_out,
 )
-from .client import GitGrant, InternalApiError, InternalClient, platform_unavailable
+from .client import DELIVERY_RETRY_DELAYS, GitGrant, InternalApiError, InternalClient, platform_unavailable
 from .config import RunnerSettings, agent_base_environment, get_settings
 from .dod import CheckOutcome, DodReport, run_checks, with_code_checks
 from .egress import AUTH_VARIABLE as EGRESS_AUTH_VARIABLE
@@ -155,6 +155,7 @@ from .subscription import (
 from .subscription_meter import SubscriptionMeter
 from .workspace import (
     BaseMerge,
+    CloneUnreachableError,
     Member,
     Workspace,
     WorkspaceError,
@@ -184,6 +185,10 @@ MAX_SCOPE_REMINDERS = 1
 #: The age past which the run's git token is asked again before the stage delivers: a GitHub installation
 #: token lasts 3600 s, and the fetch of the base and the push that follow can take a few minutes.
 GIT_TOKEN_RENEWAL_S = 45 * 60
+
+#: The `reason` of a step whose push failed for good (TRANIBOR-23): the forge refused it, or the network cut
+#: every try. The API's `failure_cause` folds it into `agent`: it is not a platform answer.
+PUSH_FAILED = "push_failed"
 
 #: The key, in `artifacts.reports`, of the commit where the run starts (S22-11).
 REPORT_START_COMMIT = "start_commit"
@@ -218,6 +223,14 @@ def _no_wait(type_: str, payload: dict[str, Any]) -> bool:
     return isinstance(update, dict) and update.get("sessionUpdate") in NO_WAIT
 
 
+#: After a failed post of the journal, nothing is posted for this long (seconds): a down API makes the agent
+#: wait once per window.
+JOURNAL_COOL_DOWN_S = 10.0
+
+#: Unsent events the journal keeps in memory while the API does not answer; past it the oldest are dropped.
+MAX_BUFFERED_EVENTS = 2000
+
+
 @dataclass
 class EventJournal:
     """ACP journal: sent in batches to the API, written as JSONL for the transcript."""
@@ -233,9 +246,17 @@ class EventJournal:
     #: How many copies of a subscription run's token the client took out since it was last asked
     #: (`Scrubber.take`, ADR 0264 §6); `None` for a gateway run.
     redactions: Callable[[], int] | None = None
+    #: The pauses of `drain`, before each new try of the step's last batch.
+    drain_delays: tuple[float, ...] = DELIVERY_RETRY_DELAYS
+    #: Monotonic seconds; injectable so a test needs no real wait.
+    clock: Callable[[], float] = time.monotonic
+    _cool_down_until: float = 0.0
+    #: Events dropped from memory (past `MAX_BUFFERED_EVENTS`) that no batch has told the API about yet.
+    _dropped: int = 0
 
     async def record(self, type_: str, payload: dict[str, Any]) -> None:
         self._append(type_, payload)
+        self._bound()
         if len(self.buffer) >= self.batch_size or _no_wait(type_, payload):
             await self.flush()
 
@@ -263,17 +284,59 @@ class EventJournal:
                 )
 
     async def flush(self) -> None:
+        """One post of what waits. A batch the API did not take (a 5xx, no answer) goes back in front of the
+        buffer and leaves with the next one; the API drops the `seq`s it knows. After a failure nothing is
+        posted for `JOURNAL_COOL_DOWN_S`, so a down API holds the agent up once per window, not per event."""
+        await self._send()
+        await self._journal_redactions()
+
+    async def drain(self) -> None:
+        """The step's last flush: tried again over `drain_delays`, whatever the cool-down says, so the batch
+        that carries `run.result` waits out a restart of the API. A refused batch ends it at once."""
+        for delay in (*self.drain_delays, None):
+            await self._send(patient=True)
+            await self._journal_redactions(patient=True)
+            if not self.buffer or delay is None:
+                return
+            await asyncio.sleep(delay)
+
+    async def _send(self, *, patient: bool = False) -> None:
+        if self.client is None:
+            self.buffer = []  # nobody to send to: a journal only on the local copy
+            return
+        if not patient and self.clock() < self._cool_down_until:
+            return
+        if not self.buffer:
+            return
+        if self._dropped:
+            self._append("journal.events_dropped", {"count": self._dropped})
+            self._dropped = 0
         # The batch leaves the buffer before the post: an event recorded while it is on its way (the
         # tool bridge records from its own requests, ADR 0122) waits for the next batch, instead of
         # being cleared with this one unsent.
         batch, self.buffer = self.buffer, []
-        if batch and self.client is not None:
-            # A lost journal must never make a run fail: the result takes precedence.
-            with contextlib.suppress(Exception):
-                await self.client.post_events(batch)
-        await self._journal_redactions()
+        try:
+            await self.client.post_events(batch)
+        except InternalApiError as exc:
+            if exc.status_code < 500:
+                return  # refused: it would never be accepted, and a lost journal must never fail a run
+            self._keep(batch)
+        except Exception:
+            self._keep(batch)
 
-    async def _journal_redactions(self) -> None:
+    def _keep(self, batch: list[dict[str, Any]]) -> None:
+        self.buffer = [*batch, *self.buffer]
+        self._cool_down_until = self.clock() + JOURNAL_COOL_DOWN_S
+        self._bound()
+
+    def _bound(self) -> None:
+        """At most `MAX_BUFFERED_EVENTS` unsent events in memory: the oldest go first (the local copy keeps
+        every one), and the next batch says how many."""
+        if (excess := len(self.buffer) - MAX_BUFFERED_EVENTS) > 0:
+            del self.buffer[:excess]
+            self._dropped += excess
+
+    async def _journal_redactions(self, *, patient: bool = False) -> None:
         """`subscription.token_redacted` (ADR 0264 §6): how many copies of its person's token the runner's
         client took out of what it sent since the last time, posted at once, and in the local copy too (a
         resumed run numbers on from it). A count only: its own post holds nothing to scrub, so it never calls
@@ -281,9 +344,19 @@ class EventJournal:
         if self.redactions is None or self.client is None or not (count := self.redactions()):
             return
         self._append(REDACTED_EVENT, {"count": count})
-        batch, self.buffer = self.buffer, []
-        with contextlib.suppress(Exception):
-            await self.client.post_events(batch)
+        await self._send(patient=patient)
+
+
+def _push_failed(result: StageResult, what: str) -> None:
+    """A push that failed for good (a refusal, or the whole retry schedule spent): a `done` step fails with
+    `PUSH_FAILED`. Another status keeps its own, with its reason: a question or `tests_failed` is not lost.
+    The note always ends the summary, whatever its length. The commits stay in the pod that ran them: a replay
+    starts from the work branch as the remote has it."""
+    if result.status is StageStatus.DONE:
+        result.status = StageStatus.FAILED
+        result.reason = PUSH_FAILED
+    note = f" ({what}; nothing of this attempt is on the remote)"
+    result.summary = f"{result.summary[: 4000 - len(note)]}{note}"
 
 
 async def _journal_update(journal: EventJournal, refusals: ShimRefusals, params: dict[str, Any]) -> None:
@@ -2332,6 +2405,7 @@ class Runner:
         its `read` members among the paths it must never write, and the project's checks run in each
         `write` member's directory."""
         await self._ask_for_git_token(client, journal, stage_input)
+        workspace.on_git_retry = functools.partial(journal.record, "git.retry")
         try:
             await workspace.prepare(
                 stage_input, token=self.git_token, tokens=self._member_tokens(stage_input)
@@ -2339,7 +2413,8 @@ class Runner:
         except Exception as exc:
             await journal.record("run.failed", {"phase": "clone", "error": str(exc)[:500]})
             await journal.flush()
-            return RunOutcome(Exit.CLONE_FAILED, detail=str(exc))
+            unreachable = isinstance(exc, CloneUnreachableError)
+            return RunOutcome(Exit.CLONE_UNREACHABLE if unreachable else Exit.CLONE_FAILED, detail=str(exc))
         self.check_members = [member.spec.path for member in workspace.members if member.writable]
         # A kept tree whose start was not known, dropped for the branch as it is (ADR 0315 §8).
         for name, discarded in [
@@ -2468,11 +2543,20 @@ class Runner:
                 )[:4000]
             else:
                 push = await workspace.push(repository.work_branch, token=self.git_token)
-                await journal.record("git.push", {"ok": push.ok, "output": push.output[-500:]})
+                await journal.record(
+                    "git.push",
+                    {
+                        "ok": push.ok,
+                        "attempts": push.attempts,
+                        "retryable": push.retryable,
+                        "output": push.output[-500:],
+                    },
+                )
                 if not push.ok:
-                    # A failed push is the costliest silent ending: the result says
-                    # "done", and the next step finds nothing.
-                    result.summary = f"{result.summary} (push refused: {push.output[-200:]})"
+                    # A failed push is the costliest silent ending: a result that says "done" while the
+                    # next step finds nothing. The commits it lists never left this pod.
+                    _push_failed(result, f"push failed: {push.output[-200:]}")
+                    result.artifacts.delivery = ResultDelivery(branch=branch, commits=[])
         return await self._post(client, journal, workspace, stage_input, result)
 
     async def _publish_scope(
@@ -2573,12 +2657,17 @@ class Runner:
             return False
         push = await own.push(member.spec.work_branch, token=self.git_tokens.get(member.name))
         await journal.record(
-            "git.push", {"repository": member.name, "ok": push.ok, "output": push.output[-500:]}
+            "git.push",
+            {
+                "repository": member.name,
+                "ok": push.ok,
+                "attempts": push.attempts,
+                "retryable": push.retryable,
+                "output": push.output[-500:],
+            },
         )
         if not push.ok:
-            result.summary = f"{result.summary} (push of `{member.name}` refused: {push.output[-200:]})"[
-                :4000
-            ]
+            _push_failed(result, f"push of `{member.name}` failed: {push.output[-200:]}")
         return push.ok
 
     async def _post(
@@ -2602,7 +2691,7 @@ class Runner:
                 "stage_result": result.model_dump(mode="json", by_alias=True),
             },
         )
-        await journal.flush()
+        await journal.drain()
         # No transcript URL is announced: nothing uploads `transcript.jsonl`, and a link that
         # leads nowhere is worse than none. The API serves the transcript from the journal it
         # already holds (S36-01).
@@ -2610,12 +2699,18 @@ class Runner:
         write_result(workspace.result_path(), result)
 
         try:
+            # Tried again over the delivery schedule by the client: the API records the first result and
+            # answers `already_recorded` to the others (ADR 0142), so a repeat has no second effect.
             await client.post_result(result)
+        except InternalApiError as exc:
+            # 409: the run is closed (an API older or newer than this runner), nothing is left to post.
+            if exc.status_code != 409:
+                await journal.record("result.post_failed", {"error": str(exc)[:300]})
         except Exception as exc:  # the orchestrator reads the result from the journal instead
             await journal.record("result.post_failed", {"error": str(exc)[:300]})
         # Sends what is left: the failure above, and what the result's own post had scrubbed (ADR 0264 §6).
         # Nothing at all for a gateway run whose result was posted.
-        await journal.flush()
+        await journal.drain()
         return result
 
 

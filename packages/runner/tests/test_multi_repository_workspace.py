@@ -592,7 +592,7 @@ async def test_a_scope_of_one_keeps_the_root_layout_byte_for_byte(
     assert [command for command in seen if command != SWEEP] == SINGLE_REPOSITORY_GIT
     assert seen.count(SWEEP) == 39, "every command but `config --unset core.worktree` is swept for drivers"
     assert client.git_token_calls == 1 and client.git_grants_calls == 0
-    assert [set(push) for push in _pushes(client)] == [{"ok", "output"}]
+    assert [set(push) for push in _pushes(client)] == [{"ok", "attempts", "retryable", "output"}]
     root = Path(runner_settings.workspace)
     assert (root / ".git").is_dir() and (root / "src" / "orders.py").is_file()
     posted = json.loads(client.results[0].model_dump_json(by_alias=True))

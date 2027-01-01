@@ -1531,6 +1531,29 @@ whether publishing the workflow installs it) or `unavailable` (it exists but a r
 start: draft, retired, expired, disabled; `reason` has the runtime's own words). One to 64
 `ref` parameters.
 
+### When the platform restarts during a step
+
+An agent runs in its own pod, so a rolling update of the platform does not stop it. The calls the runner makes at
+the start and at the end of a step go through the platform, and it waits them out
+([ADR 0402](adr/0402-a-step-waits-out-a-platform-restart-for-its-clone-its-push-and-its-result.md)):
+
+- **The clone, the fetches and the push** that the network cut (connection refused or reset, timeout, a proxy that
+  does not answer, a 5xx) are tried again for up to about five minutes. The run's journal shows each retry
+  (`git.retry`). A refusal of the forge (authentication, non-fast-forward, protected branch, a hook that declines,
+  repository not found) is never tried again.
+- **The result and the journal's last batch** are posted again until the API answers, for about two and a half
+  minutes. Posting twice has no second effect: the API records the first result and answers `already_recorded` to the
+  others.
+- **A clone the network cut for good** does not use up an attempt of the step: the run ends as a platform error, and the
+  step is given back (at most three times, then it counts).
+- **A push that failed for good ends the step `failed`** with the reason `push_failed`, never `done`. Its summary says
+  `nothing of this attempt is on the remote`. The next attempt starts from the work branch as the remote has it: the
+  earlier steps' work, and the repositories of a scope that did leave, not the commits of the attempt whose push failed
+  (except where the workspace's volume survived the pod). A step that failed or asked a question for its own reason
+  keeps that reason and status; the summary gets the note.
+- In a scope of several repositories every repository is still pushed, and the step fails if any did not leave; the
+  summary names each.
+
 ### Workflows outside software
 
 The same engine carries work that has no repository. Name your own roles, bring your own

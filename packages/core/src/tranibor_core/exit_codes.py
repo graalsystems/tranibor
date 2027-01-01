@@ -14,7 +14,8 @@ from __future__ import annotations
 from enum import IntEnum
 
 #: The reason of the result the orchestrator records for a run that ended `PLATFORM_UNAVAILABLE` (#3233): a
-#: platform error before the agent started, which gives its step's attempt back.
+#: platform error before the agent started, which gives its step's attempt back. A run that ended
+#: `CLONE_UNREACHABLE` is closed with it too.
 PLATFORM_ERROR = "platform_error"
 
 
@@ -30,6 +31,11 @@ class Exit(IntEnum):
     #: call (the egress token, the step's input) (#3233): the agent never started, and the orchestrator does
     #: not count the run as one of its step's attempts (`PLATFORM_ERROR`).
     PLATFORM_UNAVAILABLE = 35
+    #: The repository's host could not be reached (a cut connection, a timeout, a proxy that did not answer)
+    #: through every try of the clone or the fetch, so the agent never started: like `PLATFORM_UNAVAILABLE`,
+    #: the orchestrator gives the step's attempt back (`PLATFORM_ERROR`). A refusal of the forge
+    #: (authentication, no such repository) stays `CLONE_FAILED`, and counts.
+    CLONE_UNREACHABLE = 36
     INVALID_RESULT = 40
     #: A skill of the agent is missing, or does not have the digest the run expects (ADR 0033).
     SKILLS_INVALID = 50
@@ -82,6 +88,7 @@ class Exit(IntEnum):
             Exit.CLONE_FAILED: "could not clone the repository",
             Exit.AGENT_UNREACHABLE: "agent backend unreachable",
             Exit.PLATFORM_UNAVAILABLE: "the platform's internal API did not answer before the agent started",
+            Exit.CLONE_UNREACHABLE: "the repository's host could not be reached before the agent started",
             Exit.INVALID_RESULT: "invalid result after repair attempts",
             Exit.SKILLS_INVALID: "skill missing, or its digest does not match",
             Exit.INPUTS_INVALID: "an input artifact does not match its digest",

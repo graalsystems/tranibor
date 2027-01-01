@@ -19,7 +19,7 @@ import tempfile
 from collections.abc import Awaitable, Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, ClassVar
+from typing import Any, ClassVar, NoReturn
 from urllib.parse import urlsplit
 
 from tranibor_contracts import STAGE_RESULT_SCHEMA, ArtifactDisplay, ContextPack, StageInput
@@ -29,6 +29,15 @@ from tranibor_core.dsl.flow import MERGE_CONFLICT_DOCUMENT
 
 from . import lfs, run_dir, safe_files
 from .config import agent_base_environment
+from .git_retry import (
+    FETCH_BASE_RETRY_BUDGET_S,
+    FETCH_BASE_RETRY_DELAYS,
+    GIT_RETRY_BUDGET_S,
+    GIT_RETRY_DELAYS,
+    OnRetry,
+    Tried,
+    run_with_retries,
+)
 from .launcher import NOT_STARTED, Launcher, LauncherError
 
 # Files written by the runner in the workspace, under its run directory `.tranibor/`: they do not belong
@@ -234,6 +243,11 @@ class WorkspaceError(RuntimeError):
     """The workspace could not be prepared (clone, branch)."""
 
 
+class CloneUnreachableError(WorkspaceError):
+    """The repository's host could not be reached after every try of the schedule: the network's fault, not
+    the repository's. The run ends with exit 36 and the platform gives the attempt back (TRANIBOR-23)."""
+
+
 @dataclass(slots=True, frozen=True)
 class BaseMerge:
     """What merging the base branch into the work branch did (ADR 0315): `merged` when it is merged,
@@ -358,6 +372,15 @@ class CommandResult:
         return (self.stdout + ("\n" + self.stderr if self.stderr else "")).strip()
 
 
+@dataclass(slots=True)
+class PushResult(CommandResult):
+    """A push, and what the retries made of it: how many tries it took, and whether the network was the
+    reason it ended (every try of the schedule was cut) rather than a refusal of the forge."""
+
+    attempts: int = 1
+    retryable: bool = False
+
+
 async def run_command(
     command: list[str] | str,
     *,
@@ -451,6 +474,13 @@ class Workspace:
     #: Why `prepare` discarded the tree it kept and checked the work branch out fresh: its start was not
     #: known or could not be read (ADR 0315 §8); `None` otherwise. The runner journals it.
     kept_tree_discarded: str | None = None
+    #: Told of each retry of a clone or a fetch the network cut (`git.retry` in the journal); a member of a
+    #: scope tells it under its own name. The schedules are class attributes so that a test can shorten them.
+    on_git_retry: OnRetry | None = None
+    git_retry_delays: tuple[float, ...] = GIT_RETRY_DELAYS
+    git_retry_budget_s: float = GIT_RETRY_BUDGET_S
+    base_retry_delays: tuple[float, ...] = FETCH_BASE_RETRY_DELAYS
+    base_retry_budget_s: float = FETCH_BASE_RETRY_BUDGET_S
 
     def __init__(
         self,
@@ -491,6 +521,30 @@ class Workspace:
             *await self._driver_overrides(),
         ]
         return await run_command(["git", *flags, *args], cwd=self.path, timeout=timeout)
+
+    async def _fetching(
+        self,
+        phase: str,
+        token: str | None,
+        *args: str,
+        timeout: float = 300.0,
+        short: bool = False,
+    ) -> Tried:
+        """`git <args>` (a call that reaches the remote), tried again while the network cuts it. `short` is
+        the schedule of the tolerated fetch of the base (`fetch_base`)."""
+        delays, budget = (
+            (self.base_retry_delays, self.base_retry_budget_s)
+            if short
+            else (self.git_retry_delays, self.git_retry_budget_s)
+        )
+        return await run_with_retries(
+            lambda: self.git(*args, timeout=timeout),
+            phase=phase,
+            delays=delays,
+            budget_s=budget,
+            on_retry=self.on_git_retry,
+            redact=lambda text: _redact(text, token),
+        )
 
     async def _git_hardened(self, *args: str, timeout: float = 300.0) -> CommandResult:
         """The static overrides only, without the driver sweep: this is the git command the sweep
@@ -571,15 +625,27 @@ class Workspace:
             own = Workspace(
                 folder, self.user_name, self.user_email, git_dir=git_dir_for(folder, self.git_dir.parent)
             )
+            own.on_git_retry = self._told_for(str(spec.name))
             try:
                 await own._prepare_repository(spec, tokens.get(str(spec.name)))
             except WorkspaceError as exc:
-                raise WorkspaceError(f"`{spec.name}`: {exc}") from exc
+                raise type(exc)(f"`{spec.name}`: {exc}") from exc
             members.append(Member(spec, own))
             self.lfs.merge(own.lfs, f"{spec.path}/")
         self.members = members
         lead = section.repo.url if section.repo is not None else None
         self.lead = next(m.name for m in members if m.spec.url == lead)
+
+    def _told_for(self, member: str) -> OnRetry | None:
+        """What a retry of `member` tells the journal: the root's callback, under the member's name."""
+        told = self.on_git_retry
+        if told is None:
+            return None
+
+        async def under_its_name(event: dict[str, Any]) -> None:
+            await told({**event, "repository": member})
+
+        return under_its_name
 
     async def _prepare_repository(
         self, repo: Repository, token: str | None, *, merge_base: bool = False
@@ -606,18 +672,47 @@ class Workspace:
         await self.git("config", "commit.gpgsign", "false")
         await self.git("config", "advice.detachedHead", "false")
 
-        fetch = await self.git(
-            *auth, "fetch", "--depth", str(repo.clone_depth), "origin", repo.base_branch, timeout=600.0
+        fetched = await self._fetching(
+            "fetch",
+            token,
+            *auth,
+            "fetch",
+            "--depth",
+            str(repo.clone_depth),
+            "origin",
+            repo.base_branch,
+            timeout=600.0,
         )
-        if not fetch.ok:
-            raise WorkspaceError(f"fetch failed: {_redact(fetch.output, token)}")
+        if not fetched.result.ok:
+            _fail_the_clone(f"fetch failed: {_redact(fetched.result.output, token)}", fetched)
         await self.git("branch", "-f", repo.base_branch, "FETCH_HEAD")
         self.base_branch = repo.base_branch
 
         # Does the working branch already exist on the remote (replay, next step)?
-        remote = await self.git(*auth, "ls-remote", "--heads", "origin", repo.work_branch)
-        if remote.ok and repo.work_branch in remote.stdout:
-            await self.git(*auth, "fetch", "--depth", str(repo.clone_depth), "origin", repo.work_branch)
+        listed = await self._fetching(
+            "ls-remote", token, *auth, "ls-remote", "--heads", "origin", repo.work_branch
+        )
+        if not listed.result.ok:
+            # A listing that failed is not "the branch is not there": the run would start from the base.
+            _fail_the_clone(
+                f"cannot list the remote's branches: {_redact(listed.result.output, token)}", listed
+            )
+        remote = listed.result
+        if repo.work_branch in remote.stdout:
+            work = await self._fetching(
+                "fetch-work",
+                token,
+                *auth,
+                "fetch",
+                "--depth",
+                str(repo.clone_depth),
+                "origin",
+                repo.work_branch,
+            )
+            if not work.result.ok:
+                _fail_the_clone(
+                    f"fetch of {repo.work_branch} failed: {_redact(work.result.output, token)}", work
+                )
             target = "FETCH_HEAD"
         else:
             target = repo.base_branch
@@ -1311,9 +1406,11 @@ class Workspace:
         shallow = (await self.git("rev-parse", "--is-shallow-repository")).stdout.strip() == "true"
         # `--depth` only on a shallow history: on a whole one it would cut it short again.
         depth = ["--depth", str(repo.clone_depth)] if shallow else []
-        fetched = await self.git(*auth, "fetch", *depth, "origin", repo.base_branch, timeout=600.0)
-        if not fetched.ok:
-            return _redact(fetched.output, token)[:500]
+        again = await self._fetching(
+            "fetch-base", token, *auth, "fetch", *depth, "origin", repo.base_branch, timeout=600.0, short=True
+        )
+        if not again.result.ok:
+            return _redact(again.result.output, token)[:500]
         if shallow and not (await self.git("merge-base", "HEAD", f"origin/{repo.base_branch}")).ok:
             # The work branch's history too, when the remote has it (a first step's branch is not there yet).
             whole = await self.git(
@@ -1495,15 +1592,32 @@ class Workspace:
         base branch's, already on the remote, and neither the run's commits nor what its push carries."""
         return [f"^{self.merged_base}"] if self.merged_base else []
 
-    async def push(self, branch: str, token: str | None = None) -> CommandResult:
+    async def push(self, branch: str, token: str | None = None) -> PushResult:
+        """The branch pushed, tried again while the network cuts it. A try that reached the remote before
+        the cut leaves the next one nothing to push: it finds the branch up to date and succeeds."""
         # `--no-verify` on top of `core.hooksPath=/dev/null`: the `pre-push` hook is the one that
         # read the token through `GIT_CONFIG_PARAMETERS` (#1345), so it must not run under any
         # circumstance while the push carries `-c http.extraHeader` (S22-07).
         self._one_repository("push")
-        outcome = await self.git(
-            *_auth_header(token), "push", "--no-verify", "--set-upstream", "origin", branch, timeout=300.0
+        tried = await self._fetching(
+            "push",
+            token,
+            *_auth_header(token),
+            "push",
+            "--no-verify",
+            "--set-upstream",
+            "origin",
+            branch,
+            timeout=300.0,
         )
-        return CommandResult(outcome.code, _redact(outcome.stdout, token), _redact(outcome.stderr, token))
+        outcome = tried.result
+        return PushResult(
+            outcome.code,
+            _redact(outcome.stdout, token),
+            _redact(outcome.stderr, token),
+            attempts=tried.attempts,
+            retryable=tried.retryable,
+        )
 
 
 def _object_id(algorithm: str, content: bytes) -> str:
@@ -1545,6 +1659,12 @@ def _with_token(url: str, token: str | None) -> str:
 
 def _redact(text: str, token: str | None) -> str:
     return text.replace(token, "***") if token else text
+
+
+def _fail_the_clone(message: str, tried: Tried) -> NoReturn:
+    """The clone's failure: `CloneUnreachableError` when every try of the schedule was cut by the network,
+    `WorkspaceError` otherwise."""
+    raise (CloneUnreachableError if tried.retryable else WorkspaceError)(message)
 
 
 def _repositories_lines(stage_input: StageInput) -> list[str]:
