@@ -3344,6 +3344,25 @@ ServiceAccount `tranibor-api` of the release's namespace:
 
 `tests/charts/test_plugin_servers_chart.py` holds this table to the template's rules.
 
+## Public and private repositories in one project ([TRANIBOR-1](adr/TRANIBOR-1-a-change-set-never-carries-private-content-into-a-public-pull-request.md))
+
+A work item may change several repositories (ADR 0275), and `delivery.work_item_scope` still defaults to `all`.
+When a change set has two repositories or more, the platform asks each forge whether the repository is public
+(`public`, `private`, or `unknown` when the forge fails, stalls for more than 5 s or the adapter cannot say;
+`internal` on GitLab counts as private). A pull request that anyone may read (public or unknown) while another
+member of the set is not known public carries only the tracker key as its title, and a body of the key, a
+notice and the console link, with no link to the other pull requests. A private pull request, a set that is
+public or private throughout, and a work item on one repository keep the text they always had.
+
+- **Unknown is treated as possibly private**: a project whose forge calls fail gets the short text on every
+  pull request, never the specification. A rise in `repo_visibility_unknown` log lines points at the forge or
+  its token.
+- **A project that mixes public and private repositories, or whose visibility the forge does not report,
+  should know** that only the pull request's title, body and links are covered so far: commit messages,
+  comments, check runs and review requests are not redacted, and a title already published is not rewritten.
+  Until those follow, narrowing a mixed project's work items to one repository (`work_item_scope: primary`)
+  remains the stronger choice.
+
 ## Multi-tenant installations
 
 For a tenant that may not create cluster-scoped resources:
