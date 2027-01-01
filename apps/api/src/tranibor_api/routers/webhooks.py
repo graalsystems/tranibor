@@ -41,6 +41,7 @@ from ..services import (
     tickets,
 )
 from ..services.decision_ledger import ended_issue_reopened, observe_reopening
+from ..services.default_responsible import give_by_default
 from ..services.initiator import initiator
 from ..services.linked_accounts import commenter_link
 from ..services.recurrence import restart_work_item, says_back_to_work
@@ -663,7 +664,8 @@ async def _responsible_from_the_tracker(
     apply (someone accepted, or the offer came from elsewhere) is journaled beside the event's own row."""
     assignees = ForgeAssignees.of_payload(event.payload or {})
     if created:
-        await offer_tracker_assignee(session, project, item, assignees)
+        if await offer_tracker_assignee(session, project, item, assignees) is None:
+            await give_by_default(session, project, item)
         return
     if await follow_tracker_assignees(session, project, item, assignees) == Followed.NOT_APPLIED:
         received_events.record(session, project, event, "responsible_not_applied", item)

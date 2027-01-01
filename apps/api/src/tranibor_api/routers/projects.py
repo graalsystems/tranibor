@@ -77,6 +77,7 @@ from ..schemas import (
 from ..services import first_pass_merge_rates, notice_routes, persist_event, project_dto
 from ..services.catalogue_rights import CONNECTORS_ENABLING_SETTING, connectors_enabling_of
 from ..services.connector_discovery import ORG_SETTING
+from ..services.default_responsible import refuse_tech_lead, rule_of
 from ..services.organisations import organisation_by_slug
 from ..services.project_creation import create_project_as
 from ..services.project_erasure import erase_project
@@ -614,6 +615,9 @@ async def update_project(ctx: ProjectCtx, body: ProjectUpdate, session: Db) -> P
                 f"and lowering or clearing it (it is `{floor_before}`) is decided by the administrator of "
                 f"{ctx.org_slug}"
             )
+        lead = body.config.responsibility.tech_lead
+        if lead is not None and lead != rule_of(ctx.project).tech_lead:
+            await refuse_tech_lead(session, ctx.project, lead)
         routed = notice_routes.routing_of_project(ctx.project)
         await notice_routes.require_valid(
             session, ctx.project.org_id, ctx.project, body.config.notify, before=routed

@@ -373,6 +373,33 @@ class SandboxConfig(Strict):
         return self
 
 
+#: How long an offer waits before the work item goes to the project's tech lead (ADR 0403).
+ACCEPT_WITHIN_HOURS_DEFAULT = 24
+ACCEPT_WITHIN_HOURS_CEILING = 720
+
+
+class ResponsibilityConfig(Strict):
+    """Who answers for the project's open work items when nobody is named (ADR 0403).
+
+    An open work item of a shared project always has a responsible person. `rule` says who is offered one
+    that names nobody: the project's tech lead, or its maintainers (`project_owner` and `approver`) in turn.
+    What is refused, released, left by someone who leaves, or not accepted in time goes to the tech lead.
+
+        responsibility:
+          tech_lead: ada@example.org   # optional: the longest-standing project_owner otherwise
+          rule: maintainers_in_turn    # tech_lead by default
+          accept_within_hours: 48      # 24 by default
+    """
+
+    #: The e-mail of a `project_owner` of the project, or of an `org_admin`. Absent, or naming someone who no
+    #: longer is one: the longest-standing `project_owner`, else the longest-standing `org_admin`.
+    tech_lead: str | None = Field(default=None, min_length=3, max_length=254, pattern=r"^[^@\s]+@[^@\s]+$")
+    rule: Literal["tech_lead", "maintainers_in_turn"] = "tech_lead"
+    accept_within_hours: int = Field(
+        default=ACCEPT_WITHIN_HOURS_DEFAULT, ge=1, le=ACCEPT_WITHIN_HOURS_CEILING
+    )
+
+
 class ProjectConfig(Strict):
     slug: Slug
     org: Slug
@@ -419,6 +446,8 @@ class ProjectConfig(Strict):
     a2a: A2aConfig = Field(default_factory=A2aConfig)
     #: The services the project's steps need beside them, a database for its integration tests (ADR 0312 §2).
     sandbox: SandboxConfig = Field(default_factory=SandboxConfig)
+    #: Who answers for an open work item when nobody is named (ADR 0403).
+    responsibility: ResponsibilityConfig = Field(default_factory=ResponsibilityConfig)
     labels: dict[str, str] = Field(default_factory=dict)
     #: The `software-delivery` plugin's section (ADR 0181 C2): the repositories and the GitOps. **Absent**
     #: for a project without software: a trade that processes case files, qualifies profiles or drafts

@@ -2284,7 +2284,8 @@ paths:
           in: query
           description: >-
             Who holds the work items listed (ADR 0247 §11): `me`, what the caller holds or is offered; `none`, what
-            nobody holds; or a user's id. The board's Mine, Unheld and All.
+            is free to take: held by nobody, or only given by the project's rule and not accepted yet (ADR 0403);
+            or a user's id. The board's Mine, Unheld and All.
           schema: { type: string, minLength: 1, maxLength: 64 }
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/WorkItemPage" } } } }
@@ -2498,13 +2499,14 @@ paths:
     post:
       tags: [work-items]
       operationId: claimWorkItem
-      summary: Take charge of a work item nobody holds
+      summary: Take charge of a work item nobody took yet
       description: >-
         The caller becomes the work item's holder (ADR 0247 §4) if they may hold it (§3: a person who is a member of
         the organisation, holds `item:control` in the item's project and reads the item; in a personal space, its
         owner and nobody else), otherwise 422 `cannot_hold`. From a person session (a console cookie, an embedded
         frame's token or a developer surface's session) with an authentication less than 10 minutes old (401
-        `step_up_required` otherwise) the claim is `accepted`; from a token it is only `offered` (§2). An item someone
+        `step_up_required` otherwise) the claim is `accepted`; from a token it is only `offered` (§2). An item the project's rule gave
+        someone who has not accepted it (`source: default`) is free to take (ADR 0403). Any other item someone
         holds is 409 `already_held`: taking it is that holder's hand-over or an assignment. A closed item is 409
         `work_item_closed`. A gesture is a compare-and-set on the holder and the state: of two claims one wins and
         the other is 409; repeated by its holder, it answers the current state and writes nothing (ADR 0008). Kept in
@@ -2566,14 +2568,15 @@ paths:
       operationId: refuseWorkItem
       summary: Refuse a work item offered to the caller
       description: >-
-        Only the person it is offered to: nobody holds the item afterwards (ADR 0247 §4). The reason is optional.
+        Only the person it is offered to: the item is then offered to the project's tech lead (ADR 0403), who
+        cannot refuse it and hands it over instead (409 `tech_lead_answers`). The reason is optional.
         Anyone else is 403; an item not offered to the caller, or closed, is 409. Audited
         `workitem.responsible.refuse`.
       requestBody:
         required: false
         content: { application/json: { schema: { $ref: "#/components/schemas/WorkItemResponsibilityReason" } } }
       responses:
-        "200": { description: The work item, held by nobody, content: { application/json: { schema: { $ref: "#/components/schemas/WorkItem" } } } }
+        "200": { description: "The work item, offered to the project's tech lead", content: { application/json: { schema: { $ref: "#/components/schemas/WorkItem" } } } }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
@@ -2585,14 +2588,14 @@ paths:
       summary: Release a work item
       description: >-
         By its holder, offered or accepted, or by a `project_owner` of the project or an `org_admin`, who give a
-        reason (422 without one when the release is not the holder's own): nobody holds the item afterwards (ADR
-        0247 §4). Anyone else is 403; a closed item is 409 `work_item_closed` and keeps its holder, the record of who
+        reason (422 without one when the release is not the holder's own): the item is then offered to the project's
+        tech lead (ADR 0403), who cannot release what they are only offered (409 `tech_lead_answers`). Anyone else is 403; a closed item is 409 `work_item_closed` and keeps its holder, the record of who
         carried it. Audited `workitem.responsible.release`.
       requestBody:
         required: false
         content: { application/json: { schema: { $ref: "#/components/schemas/WorkItemResponsibilityReason" } } }
       responses:
-        "200": { description: The work item, held by nobody, content: { application/json: { schema: { $ref: "#/components/schemas/WorkItem" } } } }
+        "200": { description: "The work item, offered to the project's tech lead", content: { application/json: { schema: { $ref: "#/components/schemas/WorkItem" } } } }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
@@ -21531,12 +21534,13 @@ components:
         since: { type: string, format: date-time, description: "Since when they hold it in that state." }
         source:
           type: string
-          enum: [door, claim, handover, assign, tracker, trigger, launch, event]
+          enum: [door, claim, handover, assign, tracker, trigger, launch, event, default]
           description: >-
             The door or the gesture that named them: `door` at birth through the console, REST, MCP or a
             personal space; `launch` and `event` for a confirmed launch or event proposal; `trigger` for an
             HTTP trigger's pointer; `tracker` for a forge assignee with a proven link; `claim`, `handover`
-            and `assign` for the gestures.
+            and `assign` for the gestures; `default` for the project's own rule when nobody was named (ADR 0403):
+            while it is not accepted, anyone who may hold the item can still take charge of it.
         can_hold:
           type: boolean
           description: >-
@@ -21568,18 +21572,18 @@ components:
           description: "The holder before the change; null when nobody held it."
         to:
           oneOf: [{ $ref: "#/components/schemas/ResponsibilityPerson" }, { type: "null" }]
-          description: "The holder after the change; null when nobody holds it (a refusal, a release)."
+          description: "The holder after the change; null when nobody holds it. In a shared project a refusal and a release give the item to the project's tech lead (ADR 0403)."
         state:
           type: [string, "null"]
           enum: [offered, accepted, null]
           description: "The state the change gave; null exactly when nobody holds the item after it. `accepted` is always the holder's own gesture, from their own session (§2)."
         gesture:
           type: string
-          enum: [birth, claim, handover, assign, accept, refuse, release]
-          description: "A gesture of §4, or `birth` when a door named the holder as the work item was created (§7, §8)."
+          enum: [birth, claim, handover, assign, accept, refuse, release, default, expire]
+          description: "A gesture of §4, or `birth` when a door named the holder as the work item was created (§7, §8); `default` when the project's rule gave an open item nobody held, `expire` when an offer was not accepted in time and went to the tech lead (ADR 0403)."
         source:
           type: [string, "null"]
-          enum: [door, claim, handover, assign, tracker, trigger, launch, event, null]
+          enum: [door, claim, handover, assign, tracker, trigger, launch, event, default, null]
           description: "The source the change gave the holder (`Responsible.source`); null when nobody holds the item after it."
         reason: { type: [string, "null"], description: "Why, in the words of whoever made the change; never in the event." }
         by:
@@ -21644,7 +21648,7 @@ components:
         outcome:
           type: string
           enum: [created_work_item, started, signalled, boarded, labels_updated, ignored_no_item_key, ignored_not_agent_ready, already_open, appended, refused, ignored, reopened, responsible_not_applied, responsible_not_offered, missed]
-          description: "`reopened`: an ended work item's ticket came back (reopened, its start label applied again, a trigger delivery for its key) and this event started its new pass (C1). `responsible_not_applied`: the tracker changed the work item's assignee after someone accepted it, or while an offer from elsewhere held it; the change is journaled, not applied, beside the event's own row (ADR 0247 §8). `responsible_not_offered`: a trigger opened the work item and its `responsible` address names nobody who may hold it, so nobody does (ADR 0247 §7)."
+          description: "`reopened`: an ended work item's ticket came back (reopened, its start label applied again, a trigger delivery for its key) and this event started its new pass (C1). `responsible_not_applied`: the tracker changed the work item's assignee after someone accepted it, or while an offer from elsewhere held it; the change is journaled, not applied, beside the event's own row (ADR 0247 §8). `responsible_not_offered`: a trigger opened the work item and its `responsible` address names nobody who may hold it, so the project's rule names its holder (ADR 0247 §7, ADR 0403)."
         work_item_key: { type: [string, "null"] }
         work_item_id: { type: [string, "null"] }
         summary: { type: string, description: "Built from typed fields only: key, label, from → to, PR number, conclusion." }
@@ -21681,7 +21685,7 @@ components:
       properties:
         accepted: { type: boolean }
         duplicate: { type: boolean, default: false }
-        outcome: { type: [string, "null"], enum: [created_work_item, already_open, appended, ignored, reopened, responsible_not_offered, null], description: "`appended`: the delivery joined the open work item of its key (`when_open: append`). `responsible_not_offered`: the work item was opened, and the trigger's `responsible` address names nobody who may hold it, so nobody does (ADR 0247 §7)." }
+        outcome: { type: [string, "null"], enum: [created_work_item, already_open, appended, ignored, reopened, responsible_not_offered, null], description: "`appended`: the delivery joined the open work item of its key (`when_open: append`). `responsible_not_offered`: the work item was opened, and the trigger's `responsible` address names nobody who may hold it, so the project's rule names its holder (ADR 0247 §7, ADR 0403)." }
         work_item_id: { type: [string, "null"] }
         work_item_key: { type: [string, "null"] }
         workflow: { type: [string, "null"] }

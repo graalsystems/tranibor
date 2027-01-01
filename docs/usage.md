@@ -659,6 +659,8 @@ vendor). `ready` is true when no item is `todo`.
 | `models` | a `profile:` named by an active workflow is defined nowhere | the pairing with the default backend has no eval (unless `allow_unvalidated`) |
 | `budgets` | | `budgets.ticket_usd` or `budgets.daily_project_usd` unset |
 | `people-owner` | nobody is `project_owner` | |
+| `people-tech-lead` | nobody may be the tech lead (no `project_owner`, no `org_admin`) | the person `responsibility.tech_lead` names is no longer an owner nor an administrator: the next one answers. Says who it is, and why ([ADR 0403](adr/0403-an-open-work-item-always-has-a-responsible-person.md)) |
+| `people-unheld` | | an open work item nobody holds: given within ten minutes, unless none of the people who may hold it reads a restricted base it names. Not listed at zero |
 | `people-group-<group>` | | a human actor's group was never carried by anyone at sign-in |
 | `notifications` | | findings or memory reviews announce and nothing is set, or the connector was never tested |
 | `object-store` | an active workflow declares a file output (`output_types` other than `markdown`/`json`) and a `HEAD` on the store's bucket fails: unreachable, credentials refused, bucket missing, no access key set. The probe writes nothing, waits 5 s at most and is cached for a minute. Not listed when no workflow writes a file. Not part of `/readyz`: an unreachable store does not take the API out of service | |
@@ -5273,14 +5275,31 @@ A work item may name a responsible person beside its initiator ([ADR 0247](adr/0
 §7). The door it comes through decides, once, at birth:
 
 - the console, the API and the MCP door take `responsible`: `me` (you: accepted from your own session, only
-  offered from a token or the MCP door) or a member's e-mail (offered to them); nothing leaves it unheld. An
+  offered from a token or the MCP door) or a member's e-mail (offered to them); nothing leaves it to the
+  project's rule. An
   address that names nobody who may hold the item is refused (`422 cannot_hold`) and nothing is created;
 - a launch or an event proposal you confirm makes you responsible, accepted;
 - an HTTP trigger's `responsible` offers it (below);
 - in a personal space, its owner's own session holds what it creates; a token, a schedule or a trigger offers
   nothing.
 
-Every other door leaves the item unheld, and `initiated_by` is untouched.
+Every other door leaves it to the project's rule, and `initiated_by` is untouched.
+
+**The project's rule** ([ADR 0403](adr/0403-an-open-work-item-always-has-a-responsible-person.md)) names someone whenever nobody
+is named: at birth, after a refusal, a release or a departure, and for the items already open (within ten minutes).
+It only **offers**: accepting stays that person's own gesture, and anyone else who may hold the item may still take
+charge of it. Each project sets it in its settings, under **People**, or in its configuration:
+
+```yaml
+responsibility:
+  tech_lead: ada@example.org       # optional; else the longest-standing project owner, else an administrator
+  rule: tech_lead                  # or maintainers_in_turn: the owners and approvers, fewest open items first
+  accept_within_hours: 24          # 1 to 720; then the item is offered to the tech lead
+```
+
+These are the defaults, `tech_lead` aside: a project that sets nothing follows them. The tech lead cannot refuse
+an item nor release one they are only offered (`409 tech_lead_answers`): they hand it over or assign it. A personal
+space's items are its owner's and follow no rule.
 
 ### A work item's size
 
@@ -5391,7 +5410,7 @@ triggers:
 
 `responsible` offers each work item to that member ([ADR 0247](adr/0247-a-work-item-has-a-responsible-person.md)
 §7). An address that names nobody who may hold the item (not a member, no `item:control`) still opens the item,
-which nobody holds, and the call's outcome, in the answer and in the project's received events, is
+which the project's rule then gives, and the call's outcome, in the answer and in the project's received events, is
 `responsible_not_offered`.
 
 #### A trigger fed by a chat event
