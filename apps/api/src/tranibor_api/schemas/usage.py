@@ -63,7 +63,8 @@ class UsageFigures(Dto):
     resumed_runs: int = 0
     work: UsageWork = Field(default_factory=UsageWork)
     spend_usd: float = 0.0
-    #: The people of installed apps active in the month, and the installed apps; absent until S112-47 counts
+    #: The people of installed apps who came in the month, apart from `active_people` (S112-47), and the
+    #: installed apps (S112-67); absent in a month closed before they were counted.
     app_people: int | None = Field(default=None, exclude_if=lambda value: value is None)
     installed_apps: int | None = Field(default=None, exclude_if=lambda value: value is None)
 

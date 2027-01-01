@@ -290,12 +290,21 @@ the usual failures mean, with this platform's webhook and callback addresses fil
 by the organisation's administrator (*Connectors → Installed*, `POST /orgs/{org}/connectors`),
 named, and shared by its projects. It is born with the operations its type declares — a read
 `allowed`, a write `approval` (a governed action, [ADR 0035](adr/0035-governed-actions-in-the-core.md)) —
-and each operation carries its **policy** (`allowed`, `approval`, `forbidden`), the **project
+and each operation carries its **policy** (`allowed` *Runs by itself*, `after_person` *Runs once a person
+decided on the step before*, `approval` *Waits for an approval*, `forbidden` *Closed*; see below), the **project
 groups** it opens to (none: every project) and a price. Only the administrator decides them
 (`tools:grant`). A project sees the operations its groups open (`GET /projects/{id}/operations`, paged by the server and filterable by `q` and `connector`, ADR 0206)
 and may only **tighten** one: `PUT /projects/{id}/operations/{connector}/{operation}` refuses an
 `approval` turned into `allowed` (`422`); `DELETE` returns to the organisation's policy, which a
 later hardening by the organisation always overrides.
+
+**`after_person`** (ADR 0391) is read by one thing only: the governed action of a workflow's system transition.
+It is born approved when a person's approval or completed task has just moved the work item into the step, once
+per decision, with the values and output versions they saw still in place; the action names them. After any
+other way in (a timeout, an escalation, an agent or a gate between, a retry, a tracker move, a migration) it
+waits for an approval and says "No person decided right before this step". An agent's tool, Ask, an automation
+and a planned effect wait for an approval as under `approval`. A decision taken with an API token releases
+nothing. Values of the work item that are not in the step's form are not compared.
 
 **An MCP server** is a connector of type `mcp`: its URL, and its key by reference
 (`secret_refs: {"token": "env:CONNECTOR_SUPPLIER_KEY"}`); the token is sent as a Bearer by default, or as
@@ -5184,8 +5193,12 @@ curl -s -H "Authorization: Bearer $TRANIBOR_TOKEN" "$TRANIBOR_URL/api/v1/orgs/ac
   created, launched or replayed, a code session. Reading, approving, deciding and signing in do not count, nor do
   service accounts, schedules, triggers and automations. Each person counts once.
 - **By door** says through what: `console`, `embed` (an assistant embedded in another site), `cli`, `editor`,
-  `code_session`, `api` (a personal token) and `mcp`. A person who used two is in both, so the doors do not add up to
-  the total. A message written in a chat channel is not counted: the platform does not know who wrote it.
+  `code_session`, `api` (a personal token), `mcp` and `app` (an app a partner ships). A person who used two is in both,
+  so the doors do not add up to the total. The people of apps are the partner's customers: they are shown at their door
+  and are not among the active people, unless they were also active by another one. A message written in a chat channel
+  is not counted: the platform does not know who wrote it.
+- **`app_people`** counts those people of apps apart: who opened an app, or did something in it, in the month. Whether
+  they count for a licence is not decided by these figures, which give both numbers.
 - **By department** names only the departments of five active people or more. The others are one `other` line, which
   is withheld (`other_withheld`) when it is itself under five.
 - **`peak_agents`** is the most agents that held a runner slot at the same instant, and `peak_agents_at` when it was
@@ -5195,6 +5208,22 @@ curl -s -H "Authorization: Bearer $TRANIBOR_TOKEN" "$TRANIBOR_URL/api/v1/orgs/ac
 - **`work`** is the work items delivered, declined and cancelled by where they came from, as on
   [a project's health](adr/0347-a-project-s-health-is-measured-week-by-week-by-the-platform.md), and **`spend_usd`** what
   models cost.
+
+### What each customer of an app uses and costs
+
+The list of customers (**Administration → Apps**) shows who came and what each cost in the current month, and marks a
+customer whose app nobody opened for 14 days. A customer's page adds the six months before. **Download the month
+(CSV)**, or `GET /orgs/{org}/app-usage?month=2026-12`, gives one line per customer (`;` as separator): the people who
+came, the decisions taken, the work items opened (by a person, a phone, a mailbox, a schedule or otherwise), the model
+cost in the organisation's display currency, the agent run minutes and the messages phones sent. An organisation
+administrator reads them for every customer, without a role on any: counts and sums, never a title or a text.
+
+- A figure is computed when it is read and says `as_of` when: a cost can be booked after its month ended. Nothing is
+  frozen, so what is purged, erased or deleted later leaves the figures.
+- A customer removed since is not in the file, and what only its project cost is nobody's line.
+- The people of a month older than the retention of names (25 months by default) are left empty, not zero. A person
+  invited by several customers is counted for those whose app a session of theirs was open on that month, and for all
+  of theirs when no session says which.
 
 A month's `state` is `open` (the current one), `closing` (over, still computed for two days), `closed` (final: no
 purge or deletion changes it) or `unknown`: it ended before the platform recorded activity, and it has no `figures`.
@@ -5207,7 +5236,8 @@ A project can open work items by itself (S38-11):
 ```yaml
 schedules:
   - name: weekly
-    cron: "0 6 * * mon"          # five fields, UTC
+    cron: "0 6 * * mon"          # five fields
+    time_zone: Europe/Paris      # optional, IANA; the cron is read in it, in UTC without one
     title: Weekly campaign
     fields: { symbols: [SPY.US, QQQ.US], start: "2018-01-01", oos_start: "2024-01-01", end: "{window}" }
     workflow: campaign           # optional; the project's routing otherwise
@@ -5220,8 +5250,12 @@ The reconciliation pass opens the work item of the current window, keyed by the 
 (`RESEARCH-weekly-20261019T0600Z`), then starts it. Two passes in the same window find the key and
 open nothing more. `{window}` in a text field becomes the window's date. A window missed by more than an
 hour — the workers were down — is skipped, not run late, and the project's received events say so (`missed`,
-with the latest window skipped), for a schedule that has fired at least once. Cron expressions are read in
-UTC: a schedule has no time zone, so a local hour moves with daylight saving time. With the reconciliation loop off
+with the latest window skipped), for a schedule that has fired at least once. A cron is read in the schedule's
+`time_zone`, or in UTC without one (a local hour then moves with daylight saving time). In a zone, a cron that names
+hours of the day runs a time the clock jumps over at the next minute that exists, and a time shown twice the first
+time only. A cron whose hours are every hour (`*`, `0-23`) follows elapsed time instead: it runs through both passes
+of the repeated hour and makes up nothing for the skipped one. The key stays in UTC; the title, `{window}` and the missed window are said
+in the zone. An unknown zone is refused when the project is saved. With the reconciliation loop off
 (`reconcile_interval_seconds: 0`), nothing fires. Fields the workflow refuses are logged and the
 pass reports the schedule under `refused`; the other schedules still fire.
 
@@ -5270,7 +5304,7 @@ space's items are its owner's and follow no rule.
 under **Accept in advance**, to accept what is offered to them later: for one project or all those they maintain,
 for the items they, a maintainer or any member opened, up to a number of open items (10, at most 50) and for 90
 days at most. They end it there at once. Only an item *a person* opened is accepted: one from a tracker, a
-trigger, a schedule, a finding or another agent waits for them, and so does one whose workflow excludes its
+trigger, a schedule, a finding, another agent or an app waits for them, and so does one whose workflow excludes its
 responsible person from an approval. The project's `standing_acceptance` narrows it, `none` turns it off.
 
 An item accepted this way uses the person's lent subscription when they or a maintainer opened it. It uses neither
@@ -5434,7 +5468,8 @@ The work item starts in `workflow`, or in the workflow the project's routing pic
 (`trigger:<name>` and the rendered ones), or in the default. A sender that can only set a URL passes
 `?token=`; `X-Tranibor-Token` works too. A replayed delivery (same `Idempotency-Key`, else, for a
 GitHub-signed one, the same `X-GitHub-Delivery`, else the same body) answers `duplicate`; with `key`, a second call for the same value answers `already_open` and
-starts nothing while that work item runs. Once it has ended, the same value answers `reopened`: the
+starts nothing while that work item runs. A trigger with `when_open: append` answers `appended` instead and keeps the call's title and body on that work item, where the next step that starts reads them as data
+([a trigger of its own](site/integrate/triggers.md#keep-what-a-second-call-says)). Once it has ended, the same value answers `reopened`: the
 work item starts a new pass (see *A ticket that comes back*, below). A payload without the key, or fields the workflow refuses, answers 422 with the
 reason. `GET /projects/{id}/triggers` lists them a page at a time, in the order the configuration declares them (`q` reads the name, title and workflow). `POST /projects/{id}/triggers/{name}/fire` runs the same trigger with a payload you type, to
 try it before handing the URL out. With an external tracker, a trigger answers 409: use the
@@ -5956,7 +5991,7 @@ is recorded `reopened`. Not seen by the catch-up: GitLab and plugin trackers. Gi
 start label, not by a state change, since it names no status category.
 
 **Received events.** The project's *Received events* card lists every webhook event, trigger call
-and schedule firing that reached it, and what the platform did: `created_work_item`, `already_open`,
+and schedule firing that reached it, and what the platform did: `created_work_item`, `already_open`, `appended`,
 `reopened`, `ignored`, `refused` (with the platform's reason, never the payload), and the tracker outcomes.
 
 ### One child work item per element, then a join

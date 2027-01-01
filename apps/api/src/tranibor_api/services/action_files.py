@@ -93,6 +93,13 @@ def references(value: Any) -> set[str]:
     return found
 
 
+def versions_read(call: Any) -> dict[str, int]:
+    """The version of each output an action carries as a file, by reference: what a person's decision must
+    have named to release them (`decision_permits.take`)."""
+    named = [_REFERENCE.fullmatch(text) for text in references(call)]
+    return {file["name"]: int(file["version"]) for file in named if file is not None}
+
+
 def refuse_in_text(title: str, justification: str | None) -> None:
     """The title and the reason are read, not sent: a file has no place there."""
     for text in (title, justification or ""):

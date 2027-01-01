@@ -1,8 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """The data model, by domain (docs/plan/01 §1.3, S47-31): every submodule imported, every name re-exported."""
 
-from __future__ import annotations
-
 from datetime import datetime
 from typing import Any
 
@@ -37,6 +35,7 @@ from .agents import (
     HostedBuildRecord,
     ProjectAgent,
 )
+from .apps import *  # noqa: F403 - the tables of apps, named in their `__all__`
 from .artifact_records import ArtifactDataRecord, ArtifactPageOpening
 from .artifact_sharing import ArtifactGrant, ArtifactRead, ArtifactSchedule, OutputPublication
 from .assistant_launches import AssistantLaunchBinding

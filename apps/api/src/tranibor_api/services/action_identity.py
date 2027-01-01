@@ -39,6 +39,7 @@ __all__ = [
     "called_as_the_approver",
     "person_only",
     "refuse_without_an_account",
+    "released_by_permit",
     "releasing_approver",
 ]
 
@@ -137,13 +138,24 @@ async def refuse_without_an_account(
     )
 
 
+def _releasing(action: Action) -> dict[str, Any] | None:
+    for decision in reversed(since_the_last_change(list(action.decisions or []))):
+        if decision.get("decision") == "approve" and decision.get("by") != _POLICY:
+            return dict(decision)
+    return None
+
+
 def releasing_approver(action: Action) -> str | None:
     """The address of the person whose approval released the action: the last one given to the call as it now
     stands. None when the policy approved it, or nobody has."""
-    for decision in reversed(since_the_last_change(list(action.decisions or []))):
-        if decision.get("decision") == "approve" and decision.get("by") != _POLICY:
-            return str(decision.get("by") or "") or None
-    return None
+    decision = _releasing(action)
+    return str(decision.get("by") or "") or None if decision is not None else None
+
+
+def released_by_permit(action: Action) -> bool:
+    """Whether what released the action is a decision on the step before it (ADR 0391 point 7), by somebody
+    who therefore did not read the action itself."""
+    return "permit" in (_releasing(action) or {})
 
 
 async def acting_of_approver(session: AsyncSession, action: Action, connector: OrgConnector) -> Acting | None:

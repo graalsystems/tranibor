@@ -40,6 +40,10 @@ rather than the first:
   memories have a resolver, its tasks read only, and the files it names are present — and ship with the
   plugin: an assistant's knowledge seeds, task workflows and eval suites are declared files.
 
+- each app file (`contents.apps`, ADR 0391) against `app.schema.json`, then with the workflows of its
+  template (`tranibor_core.plugins.apps`): screens that show something, choices somebody can take, forms
+  that can be sent, its icon and its custom pages — which ship with the plugin, as declared files.
+
 Loading also WARNS, without refusing (`Plugin.warnings`): an agent that reads a knowledge base
 (`spec.knowledge`) no template of the plugin ships (`defaults.knowledge`) runs only in an organisation
 that has that base and serves it to the project — the run stops otherwise (ADR 0117).
@@ -60,7 +64,7 @@ import tarfile
 import tempfile
 from collections.abc import Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path, PurePosixPath
 from typing import Any
 
@@ -72,6 +76,7 @@ from tranibor_contracts.wire import API_VERSION
 
 from ..errors import TraniborError
 from ..paths import PathOutsideError, files_under, inside, symlinks_under
+from . import apps as _app_rules
 from . import assistants as _assistant_rules
 from . import profiles as _profiles
 
@@ -136,6 +141,8 @@ class Plugin:
     assistants: dict[str, dict[str, Any]] = field(default_factory=dict)
     #: its profiles (`contents.profiles`, ADR 0224): `<plugin>/<name>@<version>` -> the profile document
     profiles: dict[str, dict[str, Any]] = field(default_factory=dict)
+    #: its apps (`contents.apps`, ADR 0391): `metadata.name` -> the app document
+    apps: dict[str, dict[str, Any]] = field(default_factory=dict)
 
     @property
     def name(self) -> str:
@@ -253,9 +260,20 @@ def _check_server(path: Path, ref: str, problems: list[str]) -> dict[str, Any] |
                     f"{ref}: `{tool}` is a {expected} of the tracker profile, declared `{access[tool]}`"
                 )
     declared = set((doc.get("config_schema") or {}).get("properties") or {})
-    for name in (doc.get("egress") or {}).get("from_fields") or []:
+    egress = doc.get("egress") or {}
+    for name in [*(egress.get("from_fields") or []), *(egress.get("mail_fields") or [])]:
         if name not in declared:
-            problems.append(f"{ref}: egress field `{name}` is not in config_schema")
+            problems.append(
+                f"{ref}: egress field `{name}` is not in config_schema: "
+                "declare it in `config_schema.properties`"
+            )
+    reads = {str(op["name"]) for op in doc["operations"] if op["access"] == "read"}
+    for key, name in (doc.get("messages") or {}).items():
+        if name not in reads:
+            problems.append(
+                f"{ref}: `messages.{key}` names `{name}`: name an operation of this server declared "
+                "with `access: read`"
+            )
     _check_member_secrets(doc, ref, problems)
     _check_fake(doc, ref, problems)
     return doc
@@ -514,6 +532,20 @@ def _assistant_named(root: Path, contents: dict[str, list[str]]) -> tuple[list[s
     return files, directories
 
 
+def _app_named(root: Path, contents: dict[str, list[str]]) -> list[str]:
+    """The icons and pages the plugin's apps name (ADR 0391): they ship with the plugin. An app file that
+    is a link or cannot be read names nothing here; its own checks say why."""
+    files: list[str] = []
+    for ref in contents.get("apps", []):
+        if _link_on(root, ref) is not None:
+            continue
+        try:
+            files.extend(_app_rules.named_files(_app_rules.read_app(root, ref)))
+        except _app_rules.AppFileError:
+            continue
+    return files
+
+
 def _declared_refs(root: Path, contents: dict[str, list[str]]) -> list[str]:
     refs = [MANIFEST, *(n for n in ROOT_FILES if (root / n).is_symlink() or (root / n).is_file())]
     for kind in (
@@ -525,10 +557,11 @@ def _declared_refs(root: Path, contents: dict[str, list[str]]) -> list[str]:
         "matrix_cases",
         "assistants",
         "profiles",
+        "apps",
     ):
         refs.extend(contents.get(kind, []))
     named, seeds = _assistant_named(root, contents)
-    refs.extend([*named, *seeds])
+    refs.extend([*named, *seeds, *_app_named(root, contents)])
     for pattern in contents.get("procedures", []):
         if "*" in pattern:
             refs.extend(sorted(p.relative_to(root).as_posix() for p in root.glob(pattern)))
@@ -857,6 +890,26 @@ def _assistants(
     return found
 
 
+def _apps(plugin: Plugin, problems: list[str]) -> tuple[dict[str, dict[str, Any]], list[str]]:
+    """Each app file, checked against the plugin it ships in; the apps by name, and the warnings."""
+    found: dict[str, dict[str, Any]] = {}
+    warnings: list[str] = []
+    for ref in plugin.manifest["contents"].get("apps", []):
+        try:
+            doc = _app_rules.read_app(plugin.root, ref)
+        except _app_rules.AppFileError as exc:
+            problems.extend(exc.problems)
+            continue
+        before = len(problems)
+        warnings.extend(_app_rules.check(doc, ref, plugin, plugin.root, problems))
+        if len(problems) == before:
+            name = str(doc["metadata"]["name"])
+            if name in found:
+                problems.append(f"{ref}:metadata/name: app `{name}` is shipped twice")
+            found[name] = doc
+    return found, warnings
+
+
 def load_directory(root: Path) -> Plugin:
     """Validate a plugin directory; `PluginError` lists every problem found. Only what the manifest
     declares is read."""
@@ -880,8 +933,6 @@ def load_directory(root: Path) -> Plugin:
     assistants = _assistants(root, contents.get("assistants", []), agents, problems)
     profiles = _profiles_of(root, contents.get("profiles", []), name, problems)
 
-    if problems:
-        raise PluginError(problems)
     plugin = Plugin(
         root,
         manifest,
@@ -891,10 +942,20 @@ def load_directory(root: Path) -> Plugin:
         tuple(procedures),
         matrix,
         tuple(files),
-        tuple(_knowledge_warnings(agents, shipped)),
+        (),
         assistants,
         profiles,
     )
+    apps, app_warnings = _apps(plugin, problems)
+    if problems:
+        raise PluginError(problems)
+    packed = [
+        f"{ref}: example data is for `tranibor app preview` only: take it out of what the plugin ships"
+        for ref in files
+        if ref.startswith("examples/apps/")
+    ]
+    warnings = (*_knowledge_warnings(agents, shipped), *app_warnings, *packed)
+    plugin = replace(plugin, apps=apps, warnings=warnings)
     if conformance := conformance_problems(plugin):
         raise PluginError(conformance)
     return plugin

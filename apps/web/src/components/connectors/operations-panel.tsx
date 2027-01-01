@@ -20,21 +20,23 @@ import { deliveryOf, deliveryPatch, statementRefusals, type DeliveryDraft } from
 import { useMessages, type MessageKey } from "@/lib/i18n";
 import type { ConnectorOperation, OperationPatch } from "@/lib/types";
 
-export const POLICIES = ["allowed", "approval", "forbidden"] as const;
+export const POLICIES = ["allowed", "after_person", "approval", "forbidden"] as const;
 export type Policy = (typeof POLICIES)[number];
 const LABEL: Record<Policy, MessageKey> = {
-  allowed: "admin.connectors.panel.allowed",
-  approval: "admin.connectors.panel.approval",
-  forbidden: "admin.connectors.panel.forbidden",
+  allowed: "admin.connectors.policy.allowed",
+  after_person: "admin.connectors.policy.afterPerson",
+  approval: "admin.connectors.policy.approval",
+  forbidden: "admin.connectors.policy.forbidden",
 };
 /** From the loosest to the strictest: moving to a lower rank loosens, and is confirmed (S23-07). */
-const STRICTNESS: Record<Policy, number> = { allowed: 0, approval: 1, forbidden: 2 };
+const STRICTNESS: Record<Policy, number> = { allowed: 0, after_person: 1, approval: 2, forbidden: 3 };
 const WHAT_IT_ALLOWS: Record<Policy, MessageKey> = {
   allowed: "admin.connectors.allows.allowed",
+  after_person: "admin.connectors.allows.afterPerson",
   approval: "admin.connectors.allows.approval",
   forbidden: "admin.connectors.allows.forbidden",
 };
-const TONE = { allowed: "ok", approval: "warn", forbidden: "danger" } as const;
+const TONE = { allowed: "ok", after_person: "warn", approval: "warn", forbidden: "danger" } as const;
 
 const policyOf = (operation: ConnectorOperation): Policy =>
   (POLICIES as readonly string[]).includes(operation.policy) ? (operation.policy as Policy) : "forbidden";
@@ -46,7 +48,7 @@ export function isCustomised(operation: ConnectorOperation): boolean {
 
 /** How many operations sit at each policy, for the summary that also filters. */
 export function countByPolicy(operations: ConnectorOperation[]): Record<Policy, number> {
-  const counts: Record<Policy, number> = { allowed: 0, approval: 0, forbidden: 0 };
+  const counts: Record<Policy, number> = { allowed: 0, after_person: 0, approval: 0, forbidden: 0 };
   for (const operation of operations) counts[policyOf(operation)] += 1;
   return counts;
 }
@@ -77,8 +79,9 @@ export function operationsSummary(
     }),
   ];
   if (counts.allowed) parts.push(t("admin.connectors.panel.allowedCount", { count: counts.allowed }));
+  if (counts.after_person) parts.push(t("admin.connectors.panel.afterPersonCount", { count: counts.after_person }));
   if (counts.approval) parts.push(t("admin.connectors.panel.approvalCount", { count: counts.approval }));
-  if (counts.allowed + counts.approval === 0 && operations.length > 0) parts.push(t("admin.connectors.panel.allClosed"));
+  if (counts.allowed + counts.after_person + counts.approval === 0 && operations.length > 0) parts.push(t("admin.connectors.panel.allClosed"));
   return parts.join(" · ");
 }
 
@@ -162,6 +165,7 @@ export function OperationsPanel({
       <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t("admin.connectors.panel.byPolicy")}>
         {chip("all", t("admin.connectors.panel.all"), operations.length)}
         {chip("allowed", t("admin.connectors.panel.allowed"), counts.allowed)}
+        {chip("after_person", t("admin.connectors.panel.afterPerson"), counts.after_person)}
         {chip("approval", t("admin.connectors.panel.onApproval"), counts.approval)}
         {chip("forbidden", t("admin.connectors.panel.forbidden"), counts.forbidden)}
         <span className="mx-1 h-4 w-px bg-line" aria-hidden />
@@ -194,7 +198,7 @@ export function OperationsPanel({
           onChange={(event) => setFilter({ ...filter, text: event.target.value })}
         />
       </div>
-      {(forbiddenReads.length > 0 || forbiddenWrites.length > 0) && counts.allowed + counts.approval === 0 && (
+      {(forbiddenReads.length > 0 || forbiddenWrites.length > 0) && counts.allowed + counts.after_person + counts.approval === 0 && (
         <p className="text-xs text-ink-muted" data-testid={`suggestion-${connector}`}>
           {t("admin.connectors.panel.allBornClosed")}{" "}
           {forbiddenReads.length > 0 && (
@@ -238,9 +242,11 @@ export function OperationsPanel({
               {t(
                 policy === "allowed"
                   ? "admin.connectors.panel.allow"
-                  : policy === "approval"
-                    ? "admin.connectors.panel.putOnApproval"
-                    : "admin.connectors.panel.forbid",
+                  : policy === "after_person"
+                    ? "admin.connectors.panel.putAfterPerson"
+                    : policy === "approval"
+                      ? "admin.connectors.panel.putOnApproval"
+                      : "admin.connectors.panel.forbid",
               )}
             </Button>
           ))}
@@ -318,7 +324,7 @@ export function PolicyControl({
             value === policy
               ? policy === "allowed"
                 ? "bg-ok/15 font-medium text-ink"
-                : policy === "approval"
+                : policy === "approval" || policy === "after_person"
                   ? "bg-waiting-soft font-medium text-waiting-ink"
                   : "bg-danger/15 font-medium text-ink"
               : "text-ink-muted"
@@ -459,7 +465,7 @@ function OperationRow({
             question={
               t("admin.connectors.loosen", {
                 name: operation.name,
-                policy: loosen,
+                policy: t(LABEL[loosen]),
                 allows: t(WHAT_IT_ALLOWS[loosen]),
               }) +
               // ADR 0253 §5: a write that is destructive, external or exports data is suggested on approval.
@@ -467,7 +473,7 @@ function OperationRow({
                 ? ` ${t("admin.connectors.suggestApproval")}`
                 : "")
             }
-            confirmer={t("admin.connectors.setPolicy", { policy: loosen })}
+            confirmer={t("admin.connectors.setPolicy", { policy: t(LABEL[loosen]) })}
             action={async () => {
               setRefused(null);
               try {
@@ -537,7 +543,7 @@ function OperationSettings({
             testId={`condition-${connector}-${operation.name}`}
           />
         )}
-        {policyOf(operation) === "allowed" ? (
+        {policyOf(operation) === "allowed" || policyOf(operation) === "after_person" ? (
           <ConditionEditor
             id={`condition-editor-${connector}-${operation.name}`}
             name={operation.name}

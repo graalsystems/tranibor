@@ -63,7 +63,7 @@ from .catalogue_rights import (
     serves,
 )
 from .connected_accounts import NOT_CONNECTED, AccountNotConnected, connect_url, consented_token
-from .connectors import declared_operation, held_back, human_floor, stricter
+from .connectors import declared_operation, held_back, human_floor, outside_a_transition, stricter
 from .identity_exchange import (
     UNAVAILABLE,
     USER_CONSENT,
@@ -553,8 +553,11 @@ async def _tools_of_connectors(  # noqa: PLR0913 - one selection, as `tools_of_s
                 continue
             effective = "allowed"
         else:
-            effective = human_floor(
-                connector, operation.name, stricter(operation.policy, tightened.get(operation.id))
+            # A run's tool is no transition's action: `after_person` asks a person (ADR 0391 point 7).
+            effective = outside_a_transition(
+                human_floor(
+                    connector, operation.name, stricter(operation.policy, tightened.get(operation.id))
+                )
             )
         if effective == "forbidden":
             skipped[name] = _why_forbidden(operation, tightened.get(operation.id))
@@ -1130,11 +1133,29 @@ class ArgumentsOutsideGrant(ArgumentsRefused):
         self.path = path
 
 
+def refuse_a_file(tool: BrokerTool, arguments: dict[str, Any]) -> None:
+    """A file of a work item is attached by a workflow's action, which a person approves (ADR 0395 point 5):
+    an agent that calls such an operation itself gives nothing under that argument."""
+    from ..effects import EffectRefused
+    from .action_outputs import file_arguments
+
+    try:
+        declared = file_arguments(tool.operation.input_schema)
+    except EffectRefused as refused:
+        raise ArgumentsRefused(f"{tool.name}: {refused}") from refused
+    if given := sorted(set(declared) & set(arguments)):
+        raise ArgumentsRefused(
+            f"`{given[0]}` of {tool.name} takes a file of a work item: an agent cannot attach one in this "
+            "version, a workflow's action does"
+        )
+
+
 def check_arguments(tool: BrokerTool, arguments: dict[str, Any]) -> None:
     """The announced schema is applied BEFORE the call: a paying provider does not receive a
     malformed call, and the registry does not count it. Then each level's constraint (S60-06): a call
     the schema accepts may still leave what the agent, the organisation or the project grants. The connector's
     confirm argument is the platform's (ADR 0290): checked as the platform will send it, false."""
+    refuse_a_file(tool, arguments)
     confirms = two_step_argument(tool)
     if confirms is not None:
         arguments = {**arguments, confirms: False}
@@ -1162,6 +1183,7 @@ async def call(
     run: Run | None = None,
     project: Project | None = None,
     acting: Acting | None = None,
+    whole: bool = False,
 ) -> tuple[int, dict[str, Any]]:
     """`tools/call` on the server, with the connector's key resolved HERE, never in the pod.
 
@@ -1173,15 +1195,20 @@ async def call(
     are read FIRST, so a host its ceiling refuses (403) or that the organisation already called too
     often this minute (429) never receives the call; then every request runs under the
     organisation's egress allowlist (S39-22, ADR 0066), so a host it has not opened is a tool error
-    that says so, not a timeout."""
+    that says so, not a timeout.
+
+    `whole`: the platform reads the answer itself, never a model (a mailbox's messages, S112-63): neither
+    masked nor cut, and whoever asks bounds and masks what it keeps."""
     from ..call_durations import connector_call
     from .egress import egress_scope_for_org
 
     connector = tool.connector
-    origin = "run" if run is not None else "ask"
+    origin = "run" if run is not None else "platform" if whole else "ask"
     with connector_call(connector.name, tool.operation.name, origin) as outcome:
         async with egress_scope_for_org(session, connector.org_id, "api", f"mcp:{connector.name}"):
-            code, body = await _call(session, tool, arguments, run=run, project=project, acting=acting)
+            code, body = await _call(
+                session, tool, arguments, run=run, project=project, acting=acting, whole=whole
+            )
         outcome.answered(code, body)
     return code, body
 
@@ -1401,6 +1428,7 @@ async def _call(
     run: Run | None = None,
     project: Project | None = None,
     acting: Acting | None = None,
+    whole: bool = False,
 ) -> tuple[int, dict[str, Any]]:
     import httpx
     from tranibor_adapters.errors import AdapterError
@@ -1412,6 +1440,10 @@ async def _call(
     _MEMBER_FIELDS_SENT.set(())
     _IDENTITY_USED.set(None)
     _WHOLE_RESULT.set(None)
+    try:
+        refuse_a_file(tool, arguments)  # whatever door the call came by
+    except ArgumentsRefused as refused:
+        return 400, {"error": str(refused), "type": "invalid_arguments"}
     # ADR 0105, ADR 0149: how the connector is reached is decided first; a refusal of the route (the
     # gateway's, an outpost's) leaves nothing behind.
     try:
@@ -1473,13 +1505,22 @@ async def _call(
         return 422, {"error": redact(str(adapter_refusal))}
     except (SecretNotFound, httpx.HTTPError) as failure:
         return 502, {"error": redact(f"{instance.name} unreachable: {failure}")}
+    return _answered(tool, result, run=run, whole=whole)
+
+
+def _answered(
+    tool: BrokerTool, result: dict[str, Any], *, run: Run | None, whole: bool
+) -> tuple[int, dict[str, Any]]:
+    """What the caller is given of a server's answer."""
     refusal = output_refusal(tool, result)
     if refusal is not None:
         return 422, {"error": refusal, "type": "output_schema"}
+    if whole:
+        return (200 if not result.get("isError") else 422), result
     # A job (ADR 0056) has no model to protect: a snapshot's seven years of bars are its input, and a
     # cut answer is no bars at all. It is masked, never cut (S40-13b).
     job = run is not None and run.backend == "job"
-    if interfaces_on(instance):
+    if interfaces_on(tool.connector):
         _WHOLE_RESULT.set(_masked(result))
     return (200 if not result.get("isError") else 422), bounded_result(
         result, tool.operation.result_max_bytes, cut=not job

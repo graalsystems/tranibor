@@ -14,7 +14,8 @@ The plugin arrives already loaded and validated by `tranibor_core.plugins` (S43-
   `plugin:<plugin>/<slug>@<catalogue version>` for an agent and `plugin:<plugin>/<skill>@<plugin version>`
   for a skill. An object of that name the organisation already has, and that the plugin did not
   install, wins and is left untouched (ADR 0040 §4);
-- keeps the files the platform serves again (templates with their files, eval suites, procedures, since
+- keeps the files the platform serves again (its manifest and apps with their icons and pages, ADR 0393,
+  templates with their files, eval suites, procedures, since
   S43-09 its agents and skills, which the organisation's agent catalogue reads, and since #1372 its matrix
   cases, which the live eval matrix reads and nothing plays at install) in
   `org_plugin_files`, under the plugin's content digest and the organisation's RLS; an external client's
@@ -24,9 +25,12 @@ The plugin arrives already loaded and validated by `tranibor_core.plugins` (S43-
 
 An upgrade follows ADR 0040: an agent the organisation changed (a version not written by this plugin)
 is OFFERED the update, never overwritten; the others get the next version only when their text
-changed; project pins do not move. Uninstalling removes what the plugin installed and nobody changed
-or pins; it keeps the rest, which loses its plugin provenance (its scope becomes `org`), and says so in
-the audit trail.
+changed; project pins do not move. The files of the version before, and of the one before that, stay, and
+those an app installation pins for as long as it does (`apps/versions.py`).
+
+Uninstalling removes what the plugin installed and nobody changed or pins; it keeps the rest, which loses
+its plugin provenance (its scope becomes `org`), and says so in the audit trail. It is refused while a
+customer uses an app of the plugin.
 """
 
 from __future__ import annotations
@@ -45,6 +49,7 @@ from tranibor_core.agent_catalogue import CatalogueEntry, entry_of
 from tranibor_core.agent_catalogue.evals import evaluate
 from tranibor_core.paths import PathOutsideError, SymlinkRefusedError, files_under, inside
 from tranibor_core.plugins import Plugin, conformance_problems, foreign_profile_names
+from tranibor_core.plugins import apps as app_files
 from tranibor_core.plugins.assistants import named_files as assistant_named_files
 from tranibor_core.plugins.profiles import PROFILE_NAME
 from tranibor_core.plugins.profiles import conformance_problems as server_problems
@@ -74,6 +79,8 @@ from .agent_catalogue import DIVERGE, kept_knowledge, kept_note
 from .agent_evals import evaluate as evaluate_cases
 from .agent_releases import after_publish
 from .agents import digest, require_complete, version_errors
+from .apps import versions
+from .confidential import unnamed_to
 from .hosted_images import pin_hosted_runtime
 from .installation import install_skills_and_agents
 from .network import check_agent_network
@@ -246,6 +253,7 @@ async def _prepare(
     """Everything checked against this organisation, nothing written: a refusal leaves no trace."""
     prepared = _Prepared(plugin)
     root, contents = plugin.root, _contents(plugin)
+    _app_files_of(prepared, contents.get("apps", []))
 
     for required in (plugin.manifest.get("requires") or {}).get("plugins") or []:
         name = str(required.get("name") if isinstance(required, dict) else required)
@@ -315,6 +323,16 @@ async def _prepare(
         session, org_id, plugin, settings, replacing=replacing.name if replacing is not None else None
     )
     return prepared
+
+
+def _app_files_of(prepared: _Prepared, refs: list[str]) -> None:
+    """What an app is read from after the install (ADR 0393): the manifest that names it, its file, its
+    icon and pages. The template it names is kept whole with the plugin's other templates."""
+    root = prepared.plugin.root
+    prepared.files[versions.MANIFEST] = inside(root, versions.MANIFEST).read_bytes()
+    for ref in refs:
+        for name in [ref, *app_files.named_files(app_files.read_app(root, ref))]:
+            prepared.files[name] = inside(root, name).read_bytes()
 
 
 def _evals(prepared: _Prepared, refs: list[str]) -> None:
@@ -395,12 +413,13 @@ async def installed_one(session: AsyncSession, org_id: str, name: str) -> OrgPlu
 
 
 async def _store_files(session: AsyncSession, org_id: str, digest: str, files: dict[str, bytes]) -> None:
+    # Locked: a removal of this digest under way is waited for, and what it removed is written again.
     present = set(
         (
             await session.execute(
-                select(OrgPluginFile.path).where(
-                    OrgPluginFile.org_id == org_id, OrgPluginFile.digest == digest
-                )
+                select(OrgPluginFile.path)
+                .where(OrgPluginFile.org_id == org_id, OrgPluginFile.digest == digest)
+                .with_for_update(read=True)
             )
         ).scalars()
     )
@@ -408,12 +427,6 @@ async def _store_files(session: AsyncSession, org_id: str, digest: str, files: d
         if path not in present:
             session.add(OrgPluginFile(org_id=org_id, digest=digest, path=path, content=content))
     await session.flush()
-
-
-async def _drop_files(session: AsyncSession, org_id: str, digest: str) -> None:
-    await session.execute(
-        delete(OrgPluginFile).where(OrgPluginFile.org_id == org_id, OrgPluginFile.digest == digest)
-    )
 
 
 def _servers_and_status(plugin: Plugin) -> tuple[dict[str, Any], str]:
@@ -663,6 +676,7 @@ async def _write(
         evals=sorted(prepared.evals),
         procedures=sorted(prepared.procedures),
         servers=sorted(servers),
+        apps=sorted(prepared.plugin.apps),
     )
     details = {
         "templates": prepared.templates,
@@ -852,7 +866,6 @@ async def upgrade(
         if not await _remove_skill(session, org_id, row.name, name, in_use):
             kept["skills"].append(name)
 
-    await _drop_files(session, org_id, previous_digest)
     await plugin_servers.provision(session, org_id, plugin, principal, settings)
     servers, status = _servers_and_status(plugin)
     contents = PluginContents(
@@ -862,9 +875,13 @@ async def upgrade(
         evals=sorted(prepared.evals),
         procedures=sorted(prepared.procedures),
         servers=sorted(servers),
+        apps=sorted(plugin.apps),
     )
     row.contents = contents.model_dump()
+    earlier = list((row.details or {}).get(versions.PREVIOUS) or [])
+    before = [d for d in dict.fromkeys([previous_digest, *earlier]) if d != plugin.digest]
     row.details = {
+        versions.PREVIOUS: before[: versions.KEPT_BEFORE],
         "templates": prepared.templates,
         "procedures": prepared.procedures,
         "servers": servers,
@@ -874,6 +891,7 @@ async def upgrade(
     }
     row.status, row.installed_by, row.installed_at = status, principal.email, utcnow()
     await session.flush()
+    await versions.drop_unnamed(session, org_id, before[versions.KEPT_BEFORE :])
     knowledge = await _projects_receive_template_knowledge(session, org_id, row.name)
     from .offered_knowledge import upgrade_plugin
 
@@ -975,6 +993,11 @@ async def uninstall(
             f"the connectors {named} are said to implement a profile of `{row.name}`: take it back from them "
             "first"
         )
+    # Held until the end: no install pins a version of this plugin between the count and the removal.
+    digests = [row.digest, *((row.details or {}).get(versions.PREVIOUS) or [])]
+    await versions.lock(session, org_id, digests)
+    slug = (await session.execute(select(Organization.slug).where(Organization.id == org_id))).scalar_one()
+    await versions.refuse_if_in_use(session, org_id, row.name, unnamed_to(principal, slug))
     contents = PluginContents.model_validate(row.contents or {})
     removed: dict[str, list[str]] = {"agents": [], "skills": []}
     kept: dict[str, list[str]] = {"agents": [], "skills": []}
@@ -986,7 +1009,6 @@ async def uninstall(
         (removed if await _remove_skill(session, org_id, row.name, name, in_use) else kept)["skills"].append(
             name
         )
-    await _drop_files(session, org_id, row.digest)
     # Its assistants stop (ADR 0133): what belongs to their users stays, nobody can converse on them.
     await session.execute(
         update(AssistantInstallation)
@@ -996,6 +1018,7 @@ async def uninstall(
     await plugin_servers.deprovision(session, org_id, row.name, principal, settings or get_settings())
     await session.delete(row)
     await session.flush()
+    await versions.drop_unnamed(session, org_id, digests)
     outcome = {"removed": removed, "kept": kept, "servers": contents.servers}
     await record(session, principal, "plugin.uninstall", org_id=org_id, target_type="plugin",
                  target_id=row.name, version=row.version, **outcome)  # fmt: skip

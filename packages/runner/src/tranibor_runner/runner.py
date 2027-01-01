@@ -17,7 +17,7 @@ import shlex
 import sys
 import tempfile
 import time
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Collection, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, cast
@@ -108,6 +108,7 @@ from .loopback.mcp import McpProxy
 from .loopback.model import ModelProxy
 from .mcp_probe import HANDSHAKE, UNAUTHORIZED, without_unanswering_servers
 from .outputs import expected_files, outputs_markdown, store_outputs
+from .photos import Image, Reach, is_photo, lay_out_photos
 from .previous_run import previous_run_markdown
 from .prompt import run_prompt
 from .refusal_shims import EVENT as SHIM_REFUSED
@@ -426,6 +427,8 @@ class Runner:
         self.started = time.monotonic()
         #: The skills index that a backend does not read itself, added to the prompt.
         self.skills_index = ""
+        #: The mounted inputs that are photos (S112-36), shown to the step once its backend is known.
+        self.photos: list[dict[str, Any]] = []
         #: Where the knowledge bases lie in the workspace (ADR 0051), added to the prompt.
         self.knowledge_index = ""
         #: The skill files the run placed (text ones), whose paragraphs the context breakdown registers.
@@ -736,13 +739,9 @@ class Runner:
             ) as agent:
                 meter.tally.reloaded = agent.reloaded
                 # 7. premier tour
-                prompt = _under_the_recap(
-                    recap_text,
-                    self._prompt(
-                        stage_input, workspace.path, playbook_in_system=_carries_playbook(plan, workspace)
-                    ),
+                prompt, images = await self._first_prompt(
+                    agent, journal, stage_input, workspace, plan, recap_text
                 )
-                await self._record_tool_instructions(journal, prompt)
                 budget_seconds = stage_input.budget.max_minutes * 60
                 # A key the gateway refuses for budget refuses every further turn too: no DoD
                 # retry, no reminder, no repair — each would only be refused again (S27-01). So does a
@@ -755,7 +754,9 @@ class Runner:
                     probe,
                     subscription=signed_in,
                     place=self.settings.run_place,
+                    images=images,
                 )
+                _keep_photos_given(workspace.path, agent, images)
 
                 # 8. boucle DoD
                 max_iterations = max(0, stage_input.permissions.dod_iterations)
@@ -1618,6 +1619,8 @@ class Runner:
         assert stage_input.remote is not None
         remote = stage_input.remote
         token = self.settings.remote_token
+        reach = Reach.SENT if remote.input == "text+files" else Reach.NONE
+        await self._show_photos(journal, stage_input, workspace.path, reach)
         outcome = await run_remote(
             stage_input,
             workspace.path,
@@ -1689,6 +1692,7 @@ class Runner:
         guards = GuardRails(
             stage_input.permissions, list(stage_input.allowed_paths), workspace=str(workspace.path)
         )
+        images = await self._show_photos(journal, stage_input, workspace.path, Reach.NONE, takes_images=True)
         step = await run_prompt(
             stage_input,
             workspace.path,
@@ -1699,6 +1703,7 @@ class Runner:
             mcp_transport=self.mcp_transport,
             timeout_s=stage_input.budget.max_minutes * 60,
             hints=self._context_hints(stage_input, workspace.path),
+            images=images,
         )
         report = await self._checks(stage_input, workspace.path)
         outcome = step.outcome
@@ -1755,6 +1760,9 @@ class Runner:
             stage_input.permissions, list(stage_input.allowed_paths), workspace=str(workspace.path)
         )
         shared = self.settings.hosted_workspace
+        await self._show_photos(
+            journal, stage_input, workspace.path, Reach.NONE if hosted.workspace == "none" else Reach.VIEW
+        )
         if hosted.workspace != "none":
             try:
                 copied = await asyncio.to_thread(export_tree, workspace.path, shared)
@@ -1932,12 +1940,59 @@ class Runner:
             await journal.record("inputs.mounted", {"ok": False, "error": str(exc)[:300]})
             return None
         await journal.record("inputs.mounted", {"ok": True, "inputs": [m["path"] for m in mounted]})
-        if mounted:
+        self.photos = [entry for entry in mounted if is_photo(entry)]
+        if others := [entry for entry in mounted if not is_photo(entry)]:
             try:
-                safe_files.write_text(workspace.path, task, inputs_markdown(mounted), append=True)
+                safe_files.write_text(workspace.path, task, inputs_markdown(others), append=True)
             except safe_files.LinkRefusedError as exc:
                 return await self._refuse_tree_write(journal, "inputs", exc)
         return None
+
+    async def _show_photos(
+        self,
+        journal: Any,
+        stage_input: StageInput,
+        workspace: Path,
+        reach: Reach,
+        *,
+        takes_images: bool = False,
+        given: Collection[str] = (),
+    ) -> list[Image]:
+        """Adds the photos' section to `task.md` and returns those to put in the message (S112-36): none
+        unless the backend takes image parts and the model reads images."""
+        attach = takes_images and "image" in stage_input.model.input_modalities
+        section, images = lay_out_photos(workspace, self.photos, attach=attach, reach=reach, given=given)
+        if not section:
+            return []
+        try:
+            safe_files.write_text(workspace, run_dir.path("task.md"), section, append=True)
+        except safe_files.LinkRefusedError as exc:
+            # The step goes on: its task stands without the section, and nothing is written through a link.
+            await journal.record("photos.refused", {"error": str(exc)[:300]})
+            return []
+        await journal.record("photos.shown", {"photos": len(self.photos), "attached": len(images)})
+        return images
+
+    async def _first_prompt(
+        self,
+        agent: AcpClient,
+        journal: EventJournal,
+        stage_input: StageInput,
+        workspace: Workspace,
+        plan: LaunchPlan,
+        recap: list[str],
+    ) -> tuple[str, list[Image]]:
+        """The first turn's text and photos. The photos are laid out only now: what the agent takes is
+        known once its session is open, and a reloaded conversation already holds those it was given."""
+        given = _photos_given(workspace.path) if agent.reloaded else set()
+        images = await self._show_photos(
+            journal, stage_input, workspace.path, Reach.VIEW, takes_images=agent.takes_images, given=given
+        )
+        playbook_in_system = _carries_playbook(plan, workspace)
+        prompt = self._prompt(stage_input, workspace.path, playbook_in_system=playbook_in_system)
+        prompt = _under_the_recap(recap, prompt)
+        await self._record_tool_instructions(journal, prompt)
+        return prompt, images
 
     @staticmethod
     async def _request_fields(client: Any, journal: Any) -> dict[str, Any]:
@@ -2679,12 +2734,13 @@ async def _turn(
     *,
     subscription: SubscriptionProvider | None = None,
     place: str = "",
+    images: Sequence[Image] = (),
 ) -> _Refusal | None:
     """One prompt turn; then the gateway's budget refusal, if the agent met one (S27-01). A turn that
     ended in an error naming none asks the gateway itself (S65-35): an agent may drop the refusal. On its
     person's `subscription` the CLI signed out, then its plan at its limit, come first: the run has no
     gateway (ADR 0264 §3, §8)."""
-    await agent.prompt(text, timeout=timeout)
+    await agent.prompt(text, timeout=timeout, images=images)
     if (
         subscription is not None
         and (stopped := _subscription_stopped(agent, subscription, place)) is not None
@@ -2892,6 +2948,23 @@ async def _recap_of_the_kept_journal(
             "truncated": recap.truncated,
         },
     )
+
+
+def _photos_given(workspace: Path) -> set[str]:
+    """The digests of the photos the saved conversation was given (S112-36)."""
+    kept = (_saved_session(workspace) or {}).get("images")
+    return {str(digest) for digest in kept} if isinstance(kept, list) else set()
+
+
+def _keep_photos_given(workspace: Path, agent: AcpClient, images: Sequence[Image]) -> None:
+    """The photos the agent's turn carried, kept beside the conversation's id for the run that reloads it;
+    a turn that failed is not said to have given them."""
+    if not images or agent.outcome.stop_reason == "error" or (saved := _saved_session(workspace)) is None:
+        return
+    digests = _photos_given(workspace) | {image.digest for image in images}
+    # A link in the file's place: nothing is written through it; a reload would give the photos again.
+    with contextlib.suppress(safe_files.LinkRefusedError):
+        safe_files.write_text(workspace, SAVED_SESSION, json.dumps({**saved, "images": sorted(digests)}))
 
 
 def _saved_session(workspace: Path) -> dict[str, Any] | None:

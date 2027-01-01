@@ -100,7 +100,8 @@ def declare_effect(name: str, execute: Execute, *, policy: str = "approval") -> 
     """Called by an extension when it loads. The same effect declared again passes; another one does not.
 
     `policy`: what a workflow action needs to play it: `approval` (a person decides, the default),
-    `allowed` (the transition is enough) or `forbidden`."""
+    `allowed` (the transition is enough), `after_person` (it leaves once a person decided on the step right
+    before it, else it waits: ADR 0391 point 7) or `forbidden`."""
     from tranibor_adapters import POLICIES
 
     if policy not in POLICIES:
@@ -168,12 +169,29 @@ def is_as_written(spec: dict[str, Any]) -> bool:
     return spec.get(AS_WRITTEN) is True
 
 
+#: Names the arguments of an EFFECT that hold a file the platform resolved when the action was proposed (ADR
+#: 0395): what is under them is data, and only a name listed here is ever given a content. The platform alone
+#: sets it (`action_outputs.resolve_files`); the API's and the workflow's schemas refuse it on an effect, and
+#: a compensation carries no file.
+FILES = "files"
+
+
 def sent_with(spec: dict[str, Any], context: dict[str, Any]) -> dict[str, Any]:
-    """An effect's `with` as it leaves: its templates filled in, or what it holds when it is data."""
+    """An effect's `with` as it leaves: its templates filled in, or what it holds when it is data. A resolved
+    file reference is data: a file's name is a stranger's, never a template."""
     from copy import deepcopy
 
     held = dict(spec.get("with") or {})
-    return deepcopy(held) if is_as_written(spec) else dict(render(held, context))
+    if is_as_written(spec):
+        return deepcopy(held)
+    names = spec.get(FILES)
+    if not names:
+        return dict(render(held, context))
+    arguments = dict(held.get("arguments") or {})
+    files = {name: arguments.pop(name) for name in names if name in arguments}
+    rendered = dict(render({**held, "arguments": arguments}, context))
+    rendered["arguments"].update(deepcopy(files))
+    return rendered
 
 
 async def _connector_call(ctx: EffectContext, params: dict[str, Any]) -> dict[str, Any]:
@@ -252,6 +270,7 @@ async def _deliver(
     the context's action, which leaves only as that action was released (`services/action_gate.py`)."""
     from .services.action_files import with_content
     from .services.action_gate import refuse_what_nobody_released
+    from .services.action_outputs import cannot_carry, carries_files, file_arguments, of_a_call
     from .services.catalogue_rights import BY_OWN_NAME, gone, instance_meant
 
     chosen = chosen_of(ctx)
@@ -270,20 +289,39 @@ async def _deliver(
     if row is None:
         raise EffectRefused(f"{name}/{operation} is forbidden to this project, or unknown")
     try:
+        # The mark alone says which arguments are files the platform resolved, and a compensation has none,
+        # whatever it holds.
+        undoing = str(ctx.key or "").endswith(":compensation")
+        marked = list((ctx.spec or {}).get(FILES) or []) if of_the_action and not undoing else []
+        declared = file_arguments(row.input_schema)
+        files = of_a_call(arguments, [*declared, *marked])
+        if unmarked := sorted(set(files) - set(marked)):
+            raise EffectRefused(
+                f"{name}/{operation}: `{unmarked[0]}` takes a file of the work item, which only the platform "
+                "writes when the action is proposed: nothing is sent"
+            )
+        if gone_since := sorted(set(files) - set(declared)):
+            raise EffectRefused(f"{name}/{operation} no longer takes a file in `{gone_since[0]}`")
         if of_the_action:
             await refuse_what_nobody_released(
-                ctx.session, ctx.project, ctx.action, name, operation, arguments, instance=instance
-            )
-        delivery, files = await _decided(ctx, instance, row, arguments)
-        # The files last: what decides the call, and its `action_key`, read the references approved.
-        arguments = await with_content(arguments, files)
+                ctx.session, ctx.project, ctx.action, name, operation, arguments,
+                instance=instance, files=files,
+            )  # fmt: skip
+        delivery, written = await _decided(ctx, instance, row, arguments)
+        if files and (not carries_files(instance) or delivery is not None):
+            raise EffectRefused(cannot_carry(instance))
+        # The files last: what decides the call, and its `action_key`, read the references approved. Those of
+        # ADR 0397 here, a text each; those of ADR 0395 once the server is about to be called.
+        arguments = await with_content(arguments, written)
     except EffectRefused as refused:
         await _unless_a_delivery_is_out(ctx, instance, row, refused)
         raise
     from .call_durations import connector_call
 
     with connector_call(instance.name, row.name, "action") as outcome:
-        result = await _reach_the_server(ctx, instance, row, arguments, delivery)
+        result = await _reach_the_server(
+            ctx, instance, row, arguments, delivery, of_a_call(arguments, list(files))
+        )
         outcome.said = "ok"
     return result
 
@@ -412,9 +450,14 @@ async def _reach_the_server(
     row: ConnectorOperation,
     arguments: dict[str, Any],
     delivery: Any,
+    files: dict[str, Any],
 ) -> dict[str, Any]:
     """The call itself, once everything that decides it is decided, and what each way it can fail is
-    for the action: a final refusal, a failure Temporal retries, or a doubt."""
+    for the action: a final refusal, a failure Temporal retries, or a doubt.
+
+    `files`: the call's file references. Their content is put in place here, after everything else, in a copy
+    that goes to the server alone. From then on nothing the server says is kept or raised: it may repeat
+    what it was sent."""
     import httpx
     from tranibor_adapters.errors import AdapterError, UpstreamError
     from tranibor_adapters.mcp import McpError, calling_with
@@ -453,15 +496,21 @@ async def _reach_the_server(
             )
         if hasattr(client, "call_tool"):
             with calling_with(_carried_with_the_call(ctx, instance, row)):
-                result = await client.call_tool(operation, arguments)
+                if files:
+                    result, contents = await _call_with_files(ctx, client, operation, arguments, files)
+                else:
+                    result = await client.call_tool(operation, arguments)
             if result.get("isError"):
-                _unless_the_server_is_in_doubt(instance, operation, arguments, result)
-                detail = _error_detail(result)
+                _unless_the_server_is_in_doubt(instance, operation, arguments, result, quote=not files)
+                detail = (
+                    " (what it said is not kept: the call carried a file)" if files else _error_detail(result)
+                )
                 raise EffectRefused(f"{name}/{operation}: the server answered with an error{detail}")
             # What the tool STRUCTURED, when it does: a following effect cites `effects[0].serial`
             # as for a typed connector, not the protocol's envelope (S20-07).
             structure = result.get("structuredContent")
-            return dict(structure) if isinstance(structure, dict) else dict(result)
+            answer = dict(structure) if isinstance(structure, dict) else dict(result)
+            return _without_the_files(answer, contents) if files else answer
         return dict(await client.execute(operation, arguments))
     except OutpostInDoubt as doubt:
         from .services.outpost_writes import sent
@@ -498,8 +547,99 @@ async def _reach_the_server(
         raise EffectRefused(f"{name}/{operation} : {refusal}") from refusal
 
 
+async def _call_with_files(
+    ctx: EffectContext,
+    client: Any,
+    operation: str,
+    arguments: dict[str, Any],
+    files: dict[str, Any],
+) -> tuple[dict[str, Any], list[bytes]]:
+    """`tools/call` with each file's content in place of its reference. A failure comes out as one of the same
+    kind, without the server's words and without the exception that held them."""
+    from .services.action_outputs import with_content
+
+    sent, contents = await with_content(ctx.session, ctx.action, arguments, files)
+    failed: Exception | None = None
+    try:
+        result = await client.call_tool(operation, sent)
+    except Exception as failure:
+        failed = _without_what_was_said(failure)
+    finally:
+        del sent
+    if failed is not None:
+        raise failed
+    return dict(result), contents
+
+
+def _without_what_was_said(failure: Exception) -> Exception:
+    """The same kind of failure, so that it is retried or refused as it would be, saying nothing the server
+    said: a server that repeats its arguments in an error would put the file in the action's record."""
+    import httpx
+    from tranibor_adapters.errors import AdapterError, UpstreamError
+    from tranibor_adapters.mcp import McpError
+    from tranibor_core.egress import EgressRefusedError
+
+    said = f"{type(failure).__name__}: what was said is not kept, the call carried a file"
+    if isinstance(failure, EgressRefusedError):
+        return failure  # raised before the request leaves: it names a host
+    if isinstance(failure, McpError):
+        return McpError(said, failure.code)
+    if isinstance(failure, UpstreamError):
+        return UpstreamError(failure.service, said, status_code=failure.status_code)
+    if isinstance(failure, AdapterError):
+        return AdapterError(said)
+    if isinstance(failure, httpx.HTTPError):
+        return httpx.TransportError(said)
+    return RuntimeError(said)
+
+
+#: What is kept of what a server answers to a call that carried a file: short values (an identifier, a date),
+#: none of them a piece of the file.
+_KEPT_CHARS = 200
+_KEPT_ITEMS = 100
+_PIECE = 16
+_REMOVED = "(not kept: the call carried a file)"
+
+
+def _without_the_files(answer: dict[str, Any], contents: list[bytes]) -> dict[str, Any]:
+    """The answer of a call that carried files, cut to what cannot hold them: it is stored, cited by the
+    effects that follow and returned to Temporal. A long text, a long list and a text that shares a piece with
+    a file, as sent or decoded, are removed."""
+    import base64
+
+    haystacks = [*contents, *(base64.b64encode(content) for content in contents)]
+
+    def holds_a_piece(text: str) -> bool:
+        raw = text.encode("utf-8", errors="replace")
+        if len(raw) < _PIECE:
+            return False
+        starts = [*range(0, len(raw) - _PIECE, _PIECE // 2), len(raw) - _PIECE]
+        return any(raw[start : start + _PIECE] in held for start in starts for held in haystacks)
+
+    def clean(value: Any, depth: int) -> Any:
+        if isinstance(value, str):
+            return _REMOVED if len(value) > _KEPT_CHARS or holds_a_piece(value) else value
+        if value is None or isinstance(value, bool | int | float):
+            return value
+        if depth >= 4:
+            return _REMOVED
+        if isinstance(value, dict):
+            kept = list(value.items())[:_KEPT_ITEMS]
+            return {k: clean(v, depth + 1) for k, v in kept if clean(k, depth) == k and k != "content_base64"}
+        if isinstance(value, list):
+            return [clean(v, depth + 1) for v in value[:_KEPT_ITEMS]]
+        return _REMOVED
+
+    return dict(clean(answer, 0))
+
+
 def _unless_the_server_is_in_doubt(
-    instance: OrgConnector, operation: str, arguments: dict[str, Any], result: dict[str, Any]
+    instance: OrgConnector,
+    operation: str,
+    arguments: dict[str, Any],
+    result: dict[str, Any],
+    *,
+    quote: bool = True,
 ) -> None:
     """A server the platform runs from a plugin (ADR 0096) may answer that it cannot tell whether the
     write was made: `isError` with `structuredContent.in_doubt: {reason}` (ADR 0395 §6). Its word is taken
@@ -512,6 +652,8 @@ def _unless_the_server_is_in_doubt(
 
     stated = str(doubt.get("reason") or "") if isinstance(doubt, dict) else ""
     reason = " ".join(stated.split())[:240] or "it gave no reason"
+    if not quote:
+        reason = "what it said is not kept: the call carried a file"
     raise EffectInDoubt(
         f"{instance.name}/{operation}: the server cannot tell whether it was done: {reason}",
         sent={

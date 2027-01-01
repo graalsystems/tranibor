@@ -39,7 +39,7 @@ from ..schemas import (
     WorkItemUpdate,
 )
 from ..schemas.person_artifacts import MyArtifactShare, PageAddress, WorkItemArtifactPage
-from ..schemas.tickets import WorkItemComment, WorkItemCommentCreate
+from ..schemas.tickets import AppReceivedMessage, WorkItemComment, WorkItemCommentCreate
 from ..services import (
     active_workflow_named,
     artifact_exports,
@@ -51,6 +51,7 @@ from ..services import (
     record_reroute,
     work_item_dto,
     work_item_dtos,
+    work_item_messages,
     work_item_workflow,
     workflow_model,
 )
@@ -213,7 +214,20 @@ async def get_work_item(id: str, session: Db, principal: Me) -> WorkItemDto:
     _, org_slug = await resolve_project(session, project.id)
     if not principal.can(Permission.PROJECT_READ, org_slug, project.slug):
         raise forbidden()
-    return await work_item_dto(session, item, project, with_temporal=True)
+    return await _read_alone(session, item, project)
+
+
+async def _read_alone(session: Db, item: WorkItem, project: Project) -> WorkItemDto:
+    """One work item read alone: with what arrived on it since it was opened (S112-64), which no list
+    carries."""
+    dto = await work_item_dto(session, item, project, with_temporal=True)
+    rows = await work_item_messages.of_item(session, item)
+    if not rows:
+        return dto
+    received = [
+        AppReceivedMessage(at=row.at, text=row.text, via=row.via, sender=row.sender or None) for row in rows
+    ]
+    return dto.model_copy(update={"received_messages": received})
 
 
 @router.patch("/work-items/{id}", response_model=WorkItemDto, operation_id="updateWorkItem")
@@ -256,7 +270,7 @@ async def update_work_item(id: str, body: WorkItemUpdate, session: Db, principal
         item.size = body.size
     if body.fields is not None:
         await _change_fields(session, principal, project, item, body.fields)
-    return await work_item_dto(session, item, project, with_temporal=True)
+    return await _read_alone(session, item, project)
 
 
 async def _change_fields(

@@ -19,6 +19,8 @@ ACTIVITIES = ROOT / "apps" / "orchestrator" / "src" / "tranibor_orchestrator" / 
 #: French names (S34-02). The release train's sixteen were deleted with it (ADR 0302, S58-30d), which
 #: `plugins/software-delivery/tests/test_train_code_is_gone.py` pins.
 RECORDED_ACTIVITY_NAMES = {
+    "plan_app_rollout_wave",
+    "move_app_customer",
     "ask_for_a_place",
     "submit_audit_batch",
     "record_audit",
@@ -79,6 +81,7 @@ RECORDED_ACTIVITY_NAMES = {
     "publish_distillation",
     "publish_matrix",
     "publish_step_output",
+    "poll_mailboxes",
     "reconcile_tracker",
     "record_hosted_build",
     "record_output_not_published",

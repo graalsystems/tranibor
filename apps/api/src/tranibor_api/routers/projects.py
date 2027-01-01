@@ -81,7 +81,6 @@ from ..services.project_creation import create_project_as
 from ..services.project_erasure import erase_project
 from ..services.projects import config_revision
 from ..services.spaces import ensure_for_membership, listed
-from ..services.unserved_config import refuse_unserved
 from ..services.work_item_dependencies import detach_from_other_projects
 from ..sse import EventStream
 from ..temporal import (
@@ -591,7 +590,6 @@ async def update_project(ctx: ProjectCtx, body: ProjectUpdate, session: Db) -> P
     if body.name is not None:
         ctx.project.name = body.name
     if body.config is not None:
-        refuse_unserved(body.config)
         groups_before = sorted({str(g) for g in ((ctx.project.config or {}).get("groups") or [])})
         groups_after = sorted(set(body.config.groups))
         if groups_after != groups_before:

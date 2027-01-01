@@ -882,7 +882,7 @@ async def update_operation(
     _accept_definition(op_row, body, f"{name}/{operation}")
     if "access" in body.model_fields_set or "effects" in body.model_fields_set:
         _classify(instance, op_row, f"{name}/{operation}", body, principal)
-    if body.policy == "allowed":
+    if body.policy in ("allowed", "after_person"):
         declared = declared_operation(instance, operation)
         if declared is not None and declared.human_approval:
             raise unprocessable(

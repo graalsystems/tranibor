@@ -14,12 +14,12 @@ from tranibor_contracts import ProjectConfig, Role
 
 from ..audit import record
 from ..config import get_settings
-from ..db.models import ErasedProject, Membership, Project
-from ..errors import conflict, forbidden, unprocessable
+from ..db.models import ErasedProject, Organization, Project
+from ..errors import ApiError, conflict, forbidden, unprocessable
 from ..extensions import GestureRequest, check_gesture
 from ..rbac import Permission, Principal
 from ..schemas import ProjectCreate, ProjectDto
-from . import notice_routes
+from . import notice_routes, project_roles
 from .confidential import ALL_PROJECTS
 from .definitions import ensure_defaults, require_active_workflows
 from .organisations import organisation_by_slug
@@ -27,7 +27,6 @@ from .project_connectors import connect_repositories
 from .projects import project_dto
 from .spaces import is_reserved_slug
 from .templates import apply_template_start_rules
-from .unserved_config import refuse_unserved
 
 
 def with_deployment_defaults(config: ProjectConfig) -> dict[str, Any]:
@@ -54,10 +53,17 @@ def with_deployment_defaults(config: ProjectConfig) -> dict[str, Any]:
 
 
 async def create_project_as(
-    session: AsyncSession, principal: Principal, org: str, body: ProjectCreate
+    session: AsyncSession,
+    principal: Principal,
+    org: str,
+    body: ProjectCreate,
+    *,
+    customer: bool = False,
 ) -> ProjectDto:
     """Creates the project (status `draft`) in `org` as `principal`: its administrator, or a
-    member when it lets its members create (ADR 0382). Whoever creates it owns it."""
+    member when it lets its members create (ADR 0382). Whoever creates it owns it, unless an extension's
+    check refuses that role: the project is then born without it, and the audit says why (S112-67).
+    `customer`: the project is made for a customer of an app, whose installation is written after it."""
     organization = await organisation_by_slug(session, org)
     if not principal.can(Permission.PROJECT_CREATE, org):
         raise forbidden(
@@ -91,7 +97,6 @@ async def create_project_as(
             f"`{body.slug}` named a project erased on {erased.date().isoformat()}; it is not given again, "
             "choose another slug"
         )
-    refuse_unserved(body.config)
     await check_gesture(session, GestureRequest("project.create", org, principal, {"slug": body.slug}))
     project = Project(
         org_id=organization.id,
@@ -119,14 +124,7 @@ async def create_project_as(
     from .plugin_tracker import wire_template_tracker
 
     await wire_template_tracker(session, project)
-    session.add(
-        Membership(
-            user_id=principal.user_id,
-            org_id=organization.id,
-            project_id=project.id,
-            role=str(Role.PROJECT_OWNER),
-        )
-    )
+    await _own(session, principal, organization, project, customer=customer)
     await record(
         session,
         principal,
@@ -139,3 +137,41 @@ async def create_project_as(
     # The repositories are declared: the connector that reaches them is not asked for again (ADR 0298).
     await connect_repositories(session, project, org, principal)
     return await project_dto(session, project, org)
+
+
+async def _own(
+    session: AsyncSession,
+    principal: Principal,
+    organisation: Organization,
+    project: Project,
+    *,
+    customer: bool,
+) -> None:
+    """The creator's role. A refusal keeps the project and withholds the role (403 and 409): adding oneself
+    afterwards answers with the check's sentence, which says how to get it. A demand to sign in again (401)
+    refuses the whole request, which is then made again; so does a check that fails."""
+    try:
+        await project_roles.give(
+            session,
+            principal,
+            organisation,
+            project,
+            user_id=principal.user_id,
+            address=principal.email,
+            role=str(Role.PROJECT_OWNER),
+            reason="created",
+            customer=customer,
+        )
+    except ApiError as refused:
+        if refused.status_code not in (403, 409):
+            raise
+        await record(
+            session,
+            principal,
+            "project.role.refused",
+            org_id=project.org_id,
+            target_type="project",
+            target_id=project.id,
+            role=str(Role.PROJECT_OWNER),
+            refusal=refused.detail,
+        )

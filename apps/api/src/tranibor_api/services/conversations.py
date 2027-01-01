@@ -235,18 +235,40 @@ async def converse(  # noqa: PLR0913 - a turn's terms, one by one
     images the person's message attaches (S63-93), shown to the model with it; `mentions`: what it names
     (S63-170), kept with it."""
     turn_drain.refuse_if_draining()
+    _refuse_an_app_s(record)
     task = asyncio.ensure_future(
         _turn(session, record, text, on_delta, emit, wants, replace_last, images, mentions)
     )
     register_turn(record.id, task)
     # A cancel may reach another replica: it leaves a flag on the row, which this one polls (S63-23).
-    watcher = None if get_settings().is_sqlite else asyncio.ensure_future(watch_cancel(record.id, task))
+    # A person of an app has no stop button, and the poller reads outside their wall.
+    unwatched = get_settings().is_sqlite or record.app_installation_id is not None
+    watcher = None if unwatched else asyncio.ensure_future(watch_cancel(record.id, task))
     try:
         return await task
     finally:
         forget_turn(record.id, task)
         if watcher is not None:
             watcher.cancel()
+
+
+def _refuse_an_app_s(record: AgentSessionRecord) -> None:
+    """An app's discussion takes a turn from the app's service only: elsewhere, its person's rights and tools
+    would be the console's."""
+    from .apps.conversations import TURN
+
+    if record.app_installation_id is not None and TURN.get() is None:
+        raise conflict("this discussion goes on in its application", extra={"code": "conversation_closed"})
+
+
+async def _no_account(*_args: Any, **_kwargs: Any) -> None:
+    return None
+
+
+def _feed_the_search(record: AgentSessionRecord, text: str, answer: AgentResponse) -> None:
+    """S63-55: the person's words and the answer, when it completed. An app's are kept for its screen only."""
+    if record.app_installation_id is None:
+        feed_search(record, text, answer)
 
 
 def _cancelled_error(conversation_id: str) -> AgentResponseError:
@@ -328,7 +350,9 @@ async def _turn(  # noqa: PLR0913, PLR0915 - a turn's terms and steps, in order
     await refuse_by_data_class(session, record, project, resolved.spec)
     # S89-97: the person's own AI account answers when they chose so and nothing in the turn needs the
     # gateway. It costs the organisation nothing, so no budget is asked (ADR 0307).
-    if account := await account_for(session, record, project, resolved.spec, images=bool(images)):
+    # A person of an app is answered by the organisation's gateway, always.
+    lending = account_for if record.app_installation_id is None else _no_account
+    if account := await lending(session, record, project, resolved.spec, images=bool(images)):
         read = _Read(on_delta, emit)
         if own := await _on_their_account(
             session, record, project, text, read, replace_last, wants, account, mentions
@@ -347,10 +371,10 @@ async def _turn(  # noqa: PLR0913, PLR0915 - a turn's terms and steps, in order
         )
     # ADR 0389: before the installation's lock, since the gateway is asked what it lists.
     await reduce(session, record, project, resolved.spec, text, images=bool(images))
-    if record.installation_id is not None:
+    if assistant := record.installation_id or record.app_installation_id:
         # Two turns of one installation read its month and reserve from it one after the other: the lock
         # is held until the turn's key is written (below), so the second sees the first's reservation.
-        await lock_budget_scopes(session, [f"assistant:{record.installation_id}"])
+        await lock_budget_scopes(session, [f"assistant:{assistant}"])
     reservation = await reserve_budget(
         session,
         record.org_id,
@@ -422,7 +446,7 @@ async def _turn(  # noqa: PLR0913, PLR0915 - a turn's terms and steps, in order
             mentions=mentions,
         )
         answer = answer.model_copy(update={"memory_updated": await memory_written_of(session, record.id)})
-        feed_search(record, text, answer)  # S63-55: the person's words and the answer, when it completed
+        _feed_the_search(record, text, answer)  # S63-55: the person's words and the answer, when it completed
         if first and answer.status == "completed" and record.title is None:
             # The same model, on the turn's key: its cost is the turn's. The cut message stands in.
             # A mentioned title is not the discussion's: the title is written from the person's words.
@@ -710,6 +734,7 @@ async def _settle_when_written(
     count is booked, marked `estimated`. The key is revoked after, not before. Failures are logged: the key
     dies at its TTL."""
     from ..db.session import ALL_ORGS, session_scope
+    from .apps.conversations import TURN, settlement_session
 
     settings = get_settings()
     step = max(settings.turn_spend_readback_step_s, 0.01)
@@ -722,7 +747,9 @@ async def _settle_when_written(
             spend = await _read_spend(gateway, key_id) or spend
         for attempt in range(3):  # the journal's number can meet the next turn's: book again, once settled
             try:
-                async with session_scope(orgs=ALL_ORGS) as session:
+                # An app's turn is booked behind its wall: the task copied the turn's context.
+                scope = settlement_session() if TURN.get() else session_scope(orgs=ALL_ORGS)
+                async with scope as session:
                     record = await session.get(AgentSessionRecord, conversation_id)
                     if record is None:  # the conversation was erased meanwhile: the key dies at its TTL
                         return
@@ -783,6 +810,7 @@ async def _book_turn(  # noqa: PLR0913 - the turn's settlement, field by field
 ) -> AgentTurnUsage | None:
     """One turn's ledger line, once: the gateway's spend when it shows the turn, else the loop's count
     marked `estimated`; then the key is revoked, and `turn.ended` and `turn.usage` are journaled."""
+    from .assistant_conversations import APP_BACKEND
     from .budget_alerts import watch_installation_month
     from .costs import record_cost, subject_project_of
     from .model_catalogue import listed_cost, priced_spend, provider_model_of
@@ -818,7 +846,7 @@ async def _book_turn(  # noqa: PLR0913 - the turn's settlement, field by field
             run_id=None,
             provider=spend.models_used[0].split("/")[0] if spend.models_used else "",
             model=record.model,
-            backend="prompt",
+            backend=APP_BACKEND if record.app_installation_id else "prompt",
             stage_role=None,
             size=None,
             tokens_in=spend.tokens_in,

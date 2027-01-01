@@ -13,19 +13,16 @@
 import Link from "next/link";
 import {
   createContext,
-  forwardRef,
   useContext,
   useId,
   type ElementType,
   type HTMLAttributes,
-  type InputHTMLAttributes,
   type ReactNode,
-  type SelectHTMLAttributes,
   type TdHTMLAttributes,
-  type TextareaHTMLAttributes,
   type ThHTMLAttributes,
 } from "react";
 import { cn } from "@/lib/cn";
+import { cardClasses } from "@/components/ui-base";
 import type { LucideIcon } from "lucide-react";
 import { HUE_CLASSES, type Hue } from "@/lib/workflow-hue";
 import { InfoTip } from "@/components/info-tip";
@@ -41,6 +38,18 @@ import {
 import { useMessages, type MessageKey } from "@/lib/i18n";
 import { statusKind } from "@/lib/activity";
 import { projectStatusWord, runStatusWord } from "@/lib/statuses";
+
+export {
+  Button,
+  buttonClasses,
+  cardClasses,
+  FIELD,
+  Input,
+  Select,
+  Textarea,
+  type ButtonSize,
+  type ButtonVariant,
+} from "@/components/ui-base";
 
 // ───────────────────────────── tons ─────────────────────────────
 
@@ -419,53 +428,6 @@ export function Stat({
 
 // ───────────────────────────── boutons et onglets ─────────────────────────────
 
-export type ButtonVariant =
-  | "primary"
-  | "secondary"
-  | "ghost"
-  | "accent"
-  | "danger";
-export type ButtonSize = "sm" | "md" | "lg";
-
-const VARIANTES: Record<ButtonVariant, string> = {
-  // The action: iris, one per view; the inverted fill (white in dark) no longer exists.
-  primary:
-    "border-inverse bg-inverse text-inverse-ink hover:border-inverse-hover hover:bg-inverse-hover",
-  accent:
-    "border-primary bg-primary text-primary-foreground hover:border-primary-hover hover:bg-primary-hover",
-  secondary: "border-line-strong bg-raised text-ink hover:bg-surface-muted",
-  ghost:
-    "border-transparent bg-transparent text-ink-muted hover:bg-surface-muted hover:text-ink",
-  // Destroying is said in red, with no fill: a red background on hover made the text unreadable.
-  danger:
-    "border-failed-line bg-transparent text-failed-ink hover:bg-failed-soft",
-};
-
-const TAILLES: Record<ButtonSize, string> = {
-  sm: "h-7 gap-1.5 px-2.5 text-xs",
-  md: "h-8 gap-2 px-3 text-[13px]",
-  lg: "h-10 gap-2 px-4 text-sm",
-};
-
-/**
- * A button's classes, to dress something other than a `<button>` — a Next `Link`, typically. In
- * sans, with 4 px corners (ADR 0048). For a finger, 44 px high at least (WCAG 2.5.8, S23-11).
- */
-export function buttonClasses(
-  variant: ButtonVariant = "secondary",
-  size: ButtonSize = "md",
-  className?: string,
-) {
-  return cn(
-    "inline-flex shrink-0 items-center justify-center rounded border font-medium no-underline whitespace-nowrap",
-    "transition-colors duration-200 ease-standard pointer-coarse:min-h-11",
-    "disabled:cursor-not-allowed disabled:opacity-40 aria-disabled:pointer-events-none aria-disabled:opacity-40",
-    VARIANTES[variant],
-    TAILLES[size],
-    className,
-  );
-}
-
 /** A tab's classes: the active one carries the accent's stroke, plus the ink's. */
 export function tabClasses(active: boolean, className?: string) {
   return cn(
@@ -478,41 +440,6 @@ export function tabClasses(active: boolean, className?: string) {
 }
 
 // ───────────────────────────── champs ─────────────────────────────
-
-/** A field's look: 32 px, a control border (3:1), 4 px corners, the accent on focus. */
-export const FIELD =
-  "w-full rounded border border-line-strong bg-surface px-2.5 text-[13px] text-ink transition-colors duration-200 ease-standard " +
-  "hover:border-ink-subtle focus:border-primary focus:outline-none pointer-coarse:min-h-11 " +
-  "disabled:cursor-not-allowed disabled:bg-surface-sunken disabled:text-ink-subtle aria-invalid:border-danger";
-
-export const Input = forwardRef<
-  HTMLInputElement,
-  InputHTMLAttributes<HTMLInputElement>
->(function Input({ className, ...props }, ref) {
-  return <input ref={ref} className={cn(FIELD, "h-8", className)} {...props} />;
-});
-
-export const Textarea = forwardRef<
-  HTMLTextAreaElement,
-  TextareaHTMLAttributes<HTMLTextAreaElement>
->(function Textarea({ className, ...props }, ref) {
-  return (
-    <textarea
-      ref={ref}
-      className={cn(FIELD, "min-h-24 py-2 leading-relaxed", className)}
-      {...props}
-    />
-  );
-});
-
-export const Select = forwardRef<
-  HTMLSelectElement,
-  SelectHTMLAttributes<HTMLSelectElement>
->(function Select({ className, ...props }, ref) {
-  return (
-    <select ref={ref} className={cn(FIELD, "h-8 pr-7", className)} {...props} />
-  );
-});
 
 /**
  * A complete field: label, control, help or error, all tied to the control (`htmlFor`,
@@ -774,8 +701,6 @@ export interface CardProps extends Omit<HTMLAttributes<HTMLElement>, "title"> {
   info?: ReactNode;
 }
 
-const CARD_PADDINGS = { none: "", sm: "p-4", md: "p-5", lg: "p-8" } as const;
-
 /**
  * A card: a raised surface, a 1 px hairline, 6 px corners (ADR 0048). Its title is a level-2 heading
  * (S23-05): under a page's `h1`, an `h3` was a skipped level for axe (`heading-order`) on 23 pages
@@ -800,13 +725,7 @@ export function Card({
   const hasHeader = title != null || eyebrow != null || action != null;
   return (
     <section
-      className={cn(
-        "raised rounded-md border border-line",
-        interactive &&
-          "transition-colors duration-200 ease-standard hover:border-line-strong",
-        CARD_PADDINGS[padding],
-        className,
-      )}
+      className={cardClasses({ padding, interactive, className })}
       {...props}
     >
       {hasHeader && (
@@ -1137,56 +1056,6 @@ export function Wordmark({
         {theme.product_name}
       </span>
     </span>
-  );
-}
-
-const TONE_TO_VARIANT = {
-  default: "secondary",
-  primary: "primary",
-  accent: "accent",
-  danger: "danger",
-} as const;
-
-export function Button({
-  children,
-  onClick,
-  tone = "default",
-  disabled,
-  type = "button",
-  title,
-  size = "md",
-  "aria-describedby": decritPar,
-  "aria-label": etiquette,
-}: {
-  children: ReactNode;
-  onClick?: () => void;
-  /** A name for a button whose text alone is not enough (an arrow, a bare "Remove" in a list). */
-  "aria-label"?: string;
-  /** What explains the button: why it waits, what it will do. */
-  "aria-describedby"?: string;
-  /**
-   * `primary`: a human's decision (approve), iris, one per view.
-   * `accent`: what triggers a machine (launch, provision), iris too.
-   */
-  tone?: keyof typeof TONE_TO_VARIANT;
-  disabled?: boolean;
-  type?: "button" | "submit";
-  title?: string;
-  size?: "sm" | "md";
-}) {
-  return (
-    <button
-      type={type}
-      onClick={onClick}
-      disabled={disabled}
-      title={title}
-      aria-describedby={decritPar}
-      aria-label={etiquette}
-      // For a finger, at least 44 px high (WCAG 2.5.8, S23-11): `buttonClasses` carries them.
-      className={buttonClasses(TONE_TO_VARIANT[tone], size)}
-    >
-      {children}
-    </button>
   );
 }
 

@@ -54,6 +54,14 @@ import type {
 
 const part = encodeURIComponent;
 
+/**
+ * The calls of a person of an app, and those made before there is a session: a 401 there is the app's own
+ * sign-in to show, never a way to the console's.
+ */
+const ask = <T>(path: string, init?: RequestInit) =>
+  request<T>(path, init, { signedOut: "caller" });
+const bytesAt = (path: string) => fileAt(path, { signedOut: "caller" });
+
 const json = (method: string, body?: unknown, key?: string): RequestInit => ({
   method,
   ...(body === undefined ? {} : { body: JSON.stringify(body) }),
@@ -82,9 +90,9 @@ export type AppSource = { screen: string; block: string };
 /** A person of an app, in the app. */
 export const appApi = {
   me: (org: string, app: string) =>
-    request<MyApp>(`/me/apps/${part(org)}/${part(app)}`),
+    ask<MyApp>(`/me/apps/${part(org)}/${part(app)}`),
   screen: (org: string, app: string, screen: string) =>
-    request<AppScreen>(
+    ask<AppScreen>(
       `/me/apps/${part(org)}/${part(app)}/screens/${part(screen)}`,
     ),
   block: (
@@ -94,11 +102,11 @@ export const appApi = {
     block: string,
     cursor?: string,
   ) =>
-    request<AppBlock>(
+    ask<AppBlock>(
       `/me/apps/${part(org)}/${part(app)}/screens/${part(screen)}/blocks/${part(block)}${query({ cursor })}`,
     ),
   item: (org: string, app: string, item: string, from: AppSource) =>
-    request<AppCard>(
+    ask<AppCard>(
       `/me/apps/${part(org)}/${part(app)}/items/${part(item)}${query(from)}`,
     ),
   itemFile: (
@@ -108,7 +116,7 @@ export const appApi = {
     file: string,
     from: AppSource,
   ) =>
-    fileAt(
+    bytesAt(
       `/me/apps/${part(org)}/${part(app)}/items/${part(item)}/files/${part(file)}${query(from)}`,
     ),
   decide: (
@@ -118,22 +126,22 @@ export const appApi = {
     body: AppDecision,
     key: string,
   ) =>
-    request<AppDecisionReceipt>(
+    ask<AppDecisionReceipt>(
       `/me/apps/${part(org)}/${part(app)}/items/${part(item)}/decisions`,
       json("POST", body, key),
     ),
   start: (org: string, app: string, body: AppStart, key: string) =>
-    request<AppStarted>(
+    ask<AppStarted>(
       `/me/apps/${part(org)}/${part(app)}/starts`,
       json("POST", body, key),
     ),
   upload: (org: string, app: string, file: Blob, name: string) =>
-    request<AppUpload>(
+    ask<AppUpload>(
       `/me/apps/${part(org)}/${part(app)}/uploads`,
       form(file, name),
     ),
   transcribe: (org: string, app: string, file: Blob, name: string) =>
-    request<AppTranscription>(
+    ask<AppTranscription>(
       `/me/apps/${part(org)}/${part(app)}/transcriptions`,
       form(file, name),
     ),
@@ -141,13 +149,13 @@ export const appApi = {
   streamUrl: (org: string, app: string) =>
     `${API_BASE}/me/apps/${part(org)}/${part(app)}/events/stream`,
   openPage: (org: string, app: string, screen: string) =>
-    request<AppPageAddress>(
+    ask<AppPageAddress>(
       `/me/apps/${part(org)}/${part(app)}/screens/${part(screen)}/page`,
       json("POST"),
     ),
 
   pushSubscriptions: (org: string, app: string) =>
-    request<AppPushSubscriptions>(
+    ask<AppPushSubscriptions>(
       `/me/apps/${part(org)}/${part(app)}/push-subscriptions`,
     ),
   registerPushSubscription: (
@@ -155,53 +163,53 @@ export const appApi = {
     app: string,
     body: PushSubscriptionCreate,
   ) =>
-    request<PushSubscriptionDevice>(
+    ask<PushSubscriptionDevice>(
       `/me/apps/${part(org)}/${part(app)}/push-subscriptions`,
       json("POST", body),
     ),
   deletePushSubscription: (org: string, app: string, id: string) =>
-    request<void>(
+    ask<void>(
       `/me/apps/${part(org)}/${part(app)}/push-subscriptions/${part(id)}`,
       json("DELETE"),
     ),
 
   account: (org: string, app: string) =>
-    request<MyAppAccount>(`/me/apps/${part(org)}/${part(app)}/account`),
+    ask<MyAppAccount>(`/me/apps/${part(org)}/${part(app)}/account`),
   questions: (org: string, app: string) =>
-    request<AppQuestionList>(`/me/apps/${part(org)}/${part(app)}/questions`),
+    ask<AppQuestionList>(`/me/apps/${part(org)}/${part(app)}/questions`),
   answerQuestion: (
     org: string,
     app: string,
     id: string,
     body: AppQuestionAnswer,
   ) =>
-    request<void>(
+    ask<void>(
       `/me/apps/${part(org)}/${part(app)}/questions/${part(id)}`,
       json("POST", body),
     ),
   endSession: (org: string, app: string, id: string) =>
-    request<void>(
+    ask<void>(
       `/me/apps/${part(org)}/${part(app)}/sessions/${part(id)}`,
       json("DELETE"),
     ),
   signOut: (org: string, app: string) =>
-    request<void>(
+    ask<void>(
       `/me/apps/${part(org)}/${part(app)}/sign-out`,
       json("POST"),
     ),
 
   registerDevice: (org: string, app: string, body: AppDeviceUpdate) =>
-    request<AppDevice>(
+    ask<AppDevice>(
       `/me/apps/${part(org)}/${part(app)}/device`,
       json("PUT", body),
     ),
   reportPhoneEvents: (org: string, app: string, body: AppPhoneEvents) =>
-    request<AppPhoneEventReceipts>(
+    ask<AppPhoneEventReceipts>(
       `/me/apps/${part(org)}/${part(app)}/device/events`,
       json("POST", body),
     ),
   claimPhoneMessages: (org: string, app: string) =>
-    request<AppPhoneMessages>(
+    ask<AppPhoneMessages>(
       `/me/apps/${part(org)}/${part(app)}/device/outbox/claims`,
       json("POST"),
     ),
@@ -211,22 +219,22 @@ export const appApi = {
     message: string,
     body: AppPhoneMessageReport,
   ) =>
-    request<void>(
+    ask<void>(
       `/me/apps/${part(org)}/${part(app)}/device/outbox/${part(message)}/report`,
       json("POST", body),
     ),
 
   startConversation: (org: string, app: string, body: AppConversationStart) =>
-    request<AppConversation>(
+    ask<AppConversation>(
       `/me/apps/${part(org)}/${part(app)}/conversations`,
       json("POST", body),
     ),
   conversation: (org: string, app: string, id: string) =>
-    request<AppConversation>(
+    ask<AppConversation>(
       `/me/apps/${part(org)}/${part(app)}/conversations/${part(id)}`,
     ),
   sendMessage: (org: string, app: string, id: string, body: AppMessage) =>
-    request<AppConversation>(
+    ask<AppConversation>(
       `/me/apps/${part(org)}/${part(app)}/conversations/${part(id)}/messages`,
       json("POST", body),
     ),
@@ -235,23 +243,23 @@ export const appApi = {
 /** Coming into an app, before there is a session. */
 export const publicAppApi = {
   app: (org: string, app: string) =>
-    request<PublicApp>(`/public/apps/${part(org)}/${part(app)}`),
+    ask<PublicApp>(`/public/apps/${part(org)}/${part(app)}`),
   manifestUrl: (org: string, app: string) =>
     `${API_BASE}/public/apps/${part(org)}/${part(app)}/manifest`,
   iconUrl: (org: string, app: string) =>
     `${API_BASE}/public/apps/${part(org)}/${part(app)}/icon`,
   join: (org: string, app: string, body: AppJoin) =>
-    request<AppSignedIn>(
+    ask<AppSignedIn>(
       `/public/apps/${part(org)}/${part(app)}/join`,
       json("POST", body),
     ),
   askSignInCode: (org: string, app: string, body: AppCodeRequest) =>
-    request<void>(
+    ask<void>(
       `/public/apps/${part(org)}/${part(app)}/sign-in-codes`,
       json("POST", body),
     ),
   signIn: (org: string, app: string, body: AppSignIn) =>
-    request<AppSignedIn>(
+    ask<AppSignedIn>(
       `/public/apps/${part(org)}/${part(app)}/sign-in`,
       json("POST", body),
     ),

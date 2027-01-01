@@ -12,9 +12,12 @@ from typing import Any
 
 import structlog
 from sqlalchemy import select
-from tranibor_api.db.models import BackendRegistryRow, Run
+from tranibor_api.db.models import BackendRegistryRow, ModelCatalogueRow, Run
+from tranibor_api.services.artifacts import handed_artifacts
 from tranibor_contracts import (
+    ATTACHMENTS_INPUT,
     HostedCall,
+    ModelRef,
     PromptCall,
     StageRole,
 )
@@ -26,7 +29,13 @@ from tranibor_core import (
 from tranibor_core.cross_review import reviewer_candidates
 from tranibor_core.domain import AgentContainer
 from tranibor_core.effort import inherit as inherit_effort
-from tranibor_core.models import BY_SIZE, ModelPolicy, SubscriptionResolver
+from tranibor_core.models import (
+    BY_SIZE,
+    IMAGE_MEDIA_TYPES,
+    ModelPolicy,
+    SubscriptionResolver,
+    reads_images,
+)
 from tranibor_core.placement import provider_of
 
 from .placement import StepAsks
@@ -391,3 +400,36 @@ def pulled_from_mirror(container: AgentContainer | None, mirrors: Mapping[str, s
     if container is None or not mirrors:
         return container
     return container.model_copy(update={"image": mirrored(container.image, dict(mirrors))})
+
+
+async def _handed(session: Any, item: Any, plan: StagePlan) -> list[Any]:
+    """The files handed to the work item, for a step that reads them (`attachments`)."""
+    return await handed_artifacts(session, item.id) if ATTACHMENTS_INPUT in (plan.inputs or []) else []
+
+
+async def model_ref(
+    session: Any, org_id: str, resolver: ModelResolver, resolved: Any, handed: list[Any]
+) -> ModelRef:
+    """The model of the stage as the runner is told it, with what it reads when that matters (S112-36):
+    only when a file handed to the step is an image and the model reads images. A runner built before
+    `input_modalities` refuses a field it does not know."""
+    ref: ModelRef = resolved.to_ref()
+    if not any(row.media_type in IMAGE_MEDIA_TYPES for row in handed):
+        return ref
+    # What the organisation's catalogue last read of the model, as a discussion reads it; a model it has no
+    # row for is asked of the gateway's own list.
+    facts = (
+        await session.execute(
+            select(ModelCatalogueRow.gateway_facts).where(
+                ModelCatalogueRow.org_id == org_id, ModelCatalogueRow.model_name == ref.litellm_model
+            )
+        )
+    ).scalar_one_or_none()
+    if facts is None:
+        facts = next(
+            (m.model_dump() for m in resolver.gateway_models if m.model_name == ref.litellm_model), {}
+        )
+    if not reads_images(facts):
+        return ref
+    modalities = [str(kind) for kind in facts.get("input_modalities") or []] or ["text"]
+    return ref.model_copy(update={"input_modalities": sorted({*modalities, "image"})})

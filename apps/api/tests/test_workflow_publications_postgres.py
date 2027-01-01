@@ -239,7 +239,8 @@ async def test_the_migration_goes_down_and_up_again_over_a_publication(
         await _step(ids, "one")
         assert await _fetch("SELECT workflow, version FROM output_publications") == [("monthly-report", 1)]
         named = [("output_publications_org_isolation",), ("output_publications_owner_only",)]
-        assert await _fetch(policies) == named
+        walled = [named[0], named[1], ("output_publications_project_wall",)]  # S112-11, at the head
+        assert await _fetch(policies) == walled
 
         await asyncio.to_thread(command.downgrade, config, BEFORE)
         assert await _fetch(table) == [(False,)]

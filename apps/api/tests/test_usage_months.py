@@ -535,12 +535,12 @@ async def test_the_csv_has_a_line_per_month_and_empty_cells_for_the_unknown(
     assert answer.content.startswith(b"\xef\xbb\xbf")
     header, *lines = csv.reader(io.StringIO(answer.content.decode("utf-8-sig")), delimiter=";")
     assert header[:4] == ["month", "state", "people_partial", "active_people"]
-    assert header[4:11] == [f"active_{door}" for door in DOORS]
-    assert header[11:15] == ["peak_agents", "peak_agents_at", "agent_hours", "resumed_runs"]
-    assert header[15:18] == ["delivered_finding", "delivered_digest", "delivered_person"]
-    assert header[-1] == "spend_usd" and {len(line) for line in lines} == {len(header)} == {34}
+    assert header[4:12] == [f"active_{door}" for door in DOORS]
+    assert header[12:16] == ["peak_agents", "peak_agents_at", "agent_hours", "resumed_runs"]
+    assert header[16:19] == ["delivered_finding", "delivered_digest", "delivered_person"]
+    assert header[-1] == "spend_usd" and {len(line) for line in lines} == {len(header)} == {35}
     assert [line[0] for line in lines] == [f"{month:%Y-%m}" for month in last_months(now, 3)]
-    assert lines[0][1:] == ["unknown", "false", *[""] * 31]
+    assert lines[0][1:] == ["unknown", "false", *[""] * 32]
     assert lines[-1][1:5] == ["open", "true", "1", "1"]
 
     everyone = await client.get(f"{PLATFORM}.csv", params={"months": 1})

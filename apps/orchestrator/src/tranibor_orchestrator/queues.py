@@ -84,7 +84,11 @@ ACTIVITIES_BY_QUEUE: dict[str, tuple[str, ...]] = {
         "evaluate_gates",
         "triage_finding",
         "reconcile_tracker",
+        "poll_mailboxes",
         "fire_schedules",
+        # A rollout of an app writes the database, one customer a transaction, and nothing else (S112-43).
+        "plan_app_rollout_wave",
+        "move_app_customer",
     ),
     "memory": (
         "ingest_sources",

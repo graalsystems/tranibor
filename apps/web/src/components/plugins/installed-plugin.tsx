@@ -5,6 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   BadgeCheck,
   BookOpen,
+  AppWindow,
   Bot,
   ScrollText,
   ServerCog,
@@ -37,6 +38,7 @@ import { api } from "@/lib/api";
 import {
   configureHref,
   CONTENT_KINDS,
+  contentsOf,
   type ContentKind,
   contentKindLabel,
   implementedBy,
@@ -102,6 +104,7 @@ const KIND_ICONS: Record<ContentKind, LucideIcon> = {
   evals: BadgeCheck,
   procedures: ScrollText,
   servers: ServerCog,
+  apps: AppWindow,
 };
 
 /** The agents an upgrade left on their previous version, each with what its conversation suites refused. */
@@ -534,7 +537,7 @@ export function InstalledCard({
  */
 function Contents({ contents }: { contents: PluginContents }) {
   const { t } = useMessages();
-  const kinds = CONTENT_KINDS.filter(({ key }) => contents[key].length > 0);
+  const kinds = CONTENT_KINDS.filter(({ key }) => contentsOf(contents, key).length > 0);
   if (kinds.length === 0)
     return (
       <p className="text-xs text-ink-muted">
@@ -572,7 +575,7 @@ function Contents({ contents }: { contents: PluginContents }) {
             ) : (
               <span>
                 <span className="text-ink-muted">{label}:</span>{" "}
-                <span data-verbatim>{contents[key].join(", ")}</span>
+                <span data-verbatim>{contentsOf(contents, key).join(", ")}</span>
               </span>
             )}
           </li>

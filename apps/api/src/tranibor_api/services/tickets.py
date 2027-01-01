@@ -14,10 +14,11 @@ from pydantic import ValidationError
 from sqlalchemy import func, literal, select, text, union_all
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_adapters.errors import AdapterError
-from tranibor_contracts import CHANGE_REQUEST, EventType, HumanRequestKind, StateOutcome, Workflow, wire
+from tranibor_contracts import CHANGE_REQUEST, EventType, HumanRequestKind, Workflow, wire
 from tranibor_contracts.open_lists import STORED
 from tranibor_core.domain import PARENT, TRACKER_FIELD, NewItem
 from tranibor_core.errors import ValidationError as DocumentInvalid
+from tranibor_core.plugins import app_cards
 from tranibor_core.restricted import RESTRICTED_TITLE, WITHHELD, mark
 from tranibor_core.secrets import SecretNotFound
 from tranibor_core.temporal_connection import organisation_scope
@@ -423,21 +424,13 @@ def _responsible(
     )
 
 
-#: What a work item stopped outside a terminal state reads as (ADR 0308 §6): its workflow declares no state to
-#: end it in (`WorkflowEngine.stopped_state`), so the state it stopped in stays, and the work item says it
-#: ended.
-STOPPED_DISPLAY = "Stopped"
+STOPPED_DISPLAY = app_cards.STOPPED_DISPLAY
 
 
 def state_read(item: WorkItem, state: Any) -> tuple[str, str | None]:
-    """How a work item's state reads: its display, and its outcome when it ended (`success`, `declined`,
-    `cancelled`). A work item closed outside a terminal state was stopped (ADR 0308 §6): it reads `Stopped`,
-    `cancelled`, not as the step it waited in. A demonstration import (ADR 0216) reads as it was written."""
-    if state is not None and state.terminal:
-        return state.display, str(state.outcome)
-    if item.closed_at is not None and not item.imported:
-        return STOPPED_DISPLAY, StateOutcome.CANCELLED.value
-    return (state.display if state else item.state), None
+    """How a work item's state reads (`app_cards.state_read`, which `tranibor app preview` shares)."""
+    closed = item.closed_at is not None
+    return app_cards.state_read(item.state, state, closed=closed, imported=item.imported)
 
 
 async def workflow_states(session: AsyncSession, rows: Sequence[WorkItem]) -> dict[str, dict[str, Any]]:

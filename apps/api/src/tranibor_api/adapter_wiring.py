@@ -82,6 +82,16 @@ def attach_outposts() -> None:
     register("runtime", "outpost")(_outpost_runs)
 
 
+def attach_platform() -> None:
+    """Everything above, and the effect `phone.message` (S112-52, ADR 0394), which the API proposes and the
+    workers play: what a process of the platform plugs in at its start."""
+    from .services.apps import phone_effect
+
+    attach_lexical_memory()
+    attach_outposts()
+    phone_effect.declare()
+
+
 def attach_lexical_memory() -> None:
     """Registers the memory fallback, under its name and under its former name.
 

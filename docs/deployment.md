@@ -3979,7 +3979,8 @@ How long calls take is counted in each API process, and starts again from zero w
 - `tranibor_http_request_seconds{method,route}`: a request the API received, by its route's template (`unmatched`
   when none matched). A stream counts up to its first byte.
 - `tranibor_connector_call_seconds{connector,tool,origin,outcome}`: a tool call to a connector. `origin` is `run`,
-  `ask` (a discussion or its tasks) or `action` (a call an action or a rule plays); `outcome` is `ok`, `error`,
+  `ask` (a discussion or its tasks), `action` (a call an action or a rule plays) or `platform` (what the platform
+  reads by itself, such as a mailbox); `outcome` is `ok`, `error`,
   `cancelled` or `refused` (it reached no server: a network rule, a rate, an account not connected). Past 400 tools
   a process counts the next ones as `other`. Two organisations' connectors of one name are counted together.
 - `tranibor_mcp_tool_seconds{tool,outcome}`: a tool called through the platform's own MCP server (`/mcp`).

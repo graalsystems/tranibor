@@ -25,6 +25,10 @@ class PushSubscription(Base, PkMixin, TimestampMixin):
     session_id: Mapped[str | None] = mapped_column(
         ForeignKey("user_sessions.id", ondelete="CASCADE"), nullable=True, index=True
     )
+    #: The installation of an app it was registered from; null for the console's.
+    installation_id: Mapped[str | None] = mapped_column(
+        ForeignKey("app_installations.id", ondelete="CASCADE"), nullable=True, index=True
+    )
     endpoint: Mapped[str] = mapped_column(String(2048))
     #: SHA-256 of the endpoint: one endpoint belongs to one person.
     endpoint_hash: Mapped[str] = mapped_column(String(64))

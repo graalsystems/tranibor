@@ -250,7 +250,7 @@ class TemplateUpsert(Dto):
 
 # ───────────── organisation connectors and policy per operation (ADR 0034) ─────────────
 
-OperationPolicy = Literal["allowed", "approval", "forbidden"]
+OperationPolicy = Literal["allowed", "after_person", "approval", "forbidden"]
 #: An argument the platform fills, never the agent: the list a plugin server's operation declares
 #: (`plugin-server.schema.json`), and the one an organisation's rule states for a discovered tool.
 PlatformArgument = Literal["action_key", "work_item_key"]
@@ -558,13 +558,6 @@ class ProjectOrgConnectorPage(Dto):
 OperationEffect = Literal["destructive", "external", "exports_data"]
 
 
-def _not_after_person(value: Any) -> Any:
-    """The contract declares `after_person` before anything honours it: refused until S112-66 serves it."""
-    if value == "after_person":
-        raise ValueError("the policy `after_person` is not served yet (S112-66)")
-    return value
-
-
 class OperationPatch(Dto):
     policy: OperationPolicy | None = None
     #: The organisation's classification of what the operation does (ADR 0253 §2): a plugin's or a type's
@@ -593,8 +586,6 @@ class OperationPatch(Dto):
     in_doubt_accepted: bool | None = None
     #: the class of data this operation serves; null (sent) clears it and its connector's applies (ADR 0351)
     data_class: DataClassName | None = None
-
-    _policy_served = field_validator("policy", mode="before")(_not_after_person)
 
     @field_validator("platform_arguments")
     @classmethod
@@ -634,8 +625,6 @@ class ProjectOperationPut(Dto):
     #: when a call of this project needs a person, on top of the organisation's condition; absent clears
     #: (ADR 0250). Refused with a policy that already needs a person or refuses the call.
     approval_when: dict[str, Any] | None = None
-
-    _policy_served = field_validator("policy", mode="before")(_not_after_person)
 
 
 class ConnectorDiscovery(Dto):

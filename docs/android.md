@@ -13,7 +13,7 @@ Android 10 or later (API 29). No Google services are required.
 |:--|:--|
 | `:shared` | A library for both applications: the transport to an instance, the sealed storage of a credential, the server-sent events. The typed calls stay in each application. |
 | `:app` | The application this page describes, `systems.graal.tranibor`. |
-| `:phone` | The application of the people of apps ([ADR 0394](adr/0394-a-phone-reports-and-sends-for-an-app-and-decides-nothing.md)), `systems.graal.tranibor.phone`: built and signed, **empty** for now. Its `store` build asks for no message or call permission, its `direct` build is where those will be. |
+| `:phone` | The application of the people of apps ([ADR 0394](adr/0394-a-phone-reports-and-sends-for-an-app-and-decides-nothing.md)), `systems.graal.tranibor.phone`: it opens an app from its invitation ([below](#the-application-of-the-people-of-apps)). Its `store` build asks for no message or call permission, its `direct` build is where those will be. |
 
 ## Install
 
@@ -69,6 +69,49 @@ session's configuration).
 - If the link drops, the app resumes the same session within 30 seconds, from the last event it read.
 - When the session's spending cap or the agent's time limit is reached, the app says so in words ("The
   spending limit of this voice session is reached.") instead of a close code.
+
+## The application of the people of apps
+
+`:phone` shows the web screens of an app (`/a/{org}/{app}`) in a web view and gives the page what a browser
+would. It holds the session itself.
+
+### Open an app
+
+- **A link of a named host.** The build names the hosts whose links open the application
+  (`-Ptranibor.appHosts=apps.example.com,…` or `TRANIBOR_PHONE_HOSTS`). Each of those hosts serves
+  `/.well-known/assetlinks.json`: give the console `TRANIBOR_PHONE_CERT_SHA256`, the SHA-256 of the certificate
+  the APK is signed with (`apksigner verify --print-certs`; several separated by commas; in the chart,
+  `web.phoneCertSha256`). Without it the address is a 404 and the links open in the browser.
+- **Any other host.** *Scan a code* reads a QR code of the invitation's link; the link can also be pasted. With
+  one app on the phone the application opens it at once: a long press on its icon, *My apps*, leads to the list
+  and to *Add an app*. A long press on an app of the list removes it from the phone.
+
+Before anything is sent to a host a link named, the application shows the host and what it says it is. It then
+joins with `client: phone`, keeps the `cha_` credential sealed by a key of the Android Keystore, and sets it
+as the cookie of the web view for that app's routes only. It follows no redirect with it.
+
+### What the web view may do
+
+- Load the instance's origin only; any other address is handed to the phone (browser, mail, dialer).
+- No file or content access, no mixed content, no third-party cookie, no debugging in a release build.
+- Camera and microphone for that origin only, after the system's permission, asked at first use. A photo in a
+  form is taken or picked through the system's own screens.
+- `window.traniborPhone` (`apps/web/src/lib/apps/native.ts`), given with `addWebMessageListener` to that
+  origin and heard from the main frame only. On a web view too old for it there is no bridge: the page then
+  signs in as in a browser, and the account screen shows nothing of the phone.
+
+### Notifications
+
+No Google service. The application looks every 15 minutes (Android may delay it when saving battery) and says
+that something waits, never what. Where a [UnifiedPush](https://unifiedpush.org) distributor application is
+installed, it registers a web push subscription as a browser does, and the notice arrives as it is sent. The
+person turns notifications on from the app's account screen.
+
+### Not verified
+
+The rules of the web view, the bridge, the sessions and the calls are unit tests on a JVM (Robolectric). No
+emulator or phone ran the application: see the row of S112-54 in `docs/plan/status/S112.md` for the gestures
+to make on a real one.
 
 ## Build
 

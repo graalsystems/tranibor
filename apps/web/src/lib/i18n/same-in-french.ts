@@ -270,4 +270,8 @@ export const SAME_IN_FRENCH: ReadonlySet<string> = new Set<string>([
   "partsB.libraryModels.modality.image",
   "partsB.libraryModels.modality.audio",
   "partsB.libraryModels.detail.can.vision",
+  "appsAdmin.col.version",
+  "appsRollouts.col.version",
+  "appsAdmin.customer.version",
+  "appsAdmin.export.title",
 ]);

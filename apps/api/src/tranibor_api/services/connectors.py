@@ -22,6 +22,11 @@ def stricter(a: str, b: str | None) -> str:
     return a if b is None or RANK[a] >= RANK[b] else b
 
 
+def outside_a_transition(policy: str) -> str:
+    """`after_person` (ADR 0391 point 7) as everything but a transition's action reads it: `approval`."""
+    return "approval" if policy == "after_person" else policy
+
+
 def declared_operation(connector: OrgConnector, operation: str) -> OperationSpec | None:
     """What is declared of one operation of this connector: by its plugin's server (ADR 0096), else
     by its type (ADR 0052); `None` for a discovered MCP tool."""
@@ -283,6 +288,7 @@ async def policy_for_project(
     *,
     as_ask: bool = False,
     chosen: str | None = None,
+    by_transition: bool = False,
 ) -> str:
     """The policy of an operation for THIS project (ADR 0034): the organisation's, tightened by
     the project. An unknown operation, or one whose groups do not meet the project's, is
@@ -290,7 +296,14 @@ async def policy_for_project(
     for a read Ask makes (ADR 0282, ADR 0356 §1): availability by project and the operation's groups, which
     Ask lifts for a person's own space, do not count."""
     policy, _why = await policy_for_call(
-        session, project, connector, operation, None, as_ask=as_ask, chosen=chosen
+        session,
+        project,
+        connector,
+        operation,
+        None,
+        as_ask=as_ask,
+        chosen=chosen,
+        by_transition=by_transition,
     )
     return policy
 
@@ -304,10 +317,14 @@ async def policy_for_call(
     *,
     as_ask: bool = False,
     chosen: str | None = None,
+    by_transition: bool = False,
 ) -> tuple[str, dict[str, str] | None]:
     """The policy of ONE call of an operation for this project (ADR 0250 §4): `policy_for_project`'s, raised
     to `approval` when a level's condition — the plugin's or the type's floor, the organisation's rule, the
-    project's — matches `arguments`, with why (`{level, path}`). `None` arguments: the operation's policy."""
+    project's — matches `arguments`, with why (`{level, path}`). `None` arguments: the operation's policy.
+
+    `after_person` is answered to a transition's action alone (`by_transition`, ADR 0391 point 7): for
+    everything else, an agent's tool, Ask, an automation, a batch, a planned effect, it is `approval`."""
     from tranibor_core.argument_grants import conditional_policy, interpolate
 
     instance = await instance_meant(session, project, connector, chosen)
@@ -341,6 +358,8 @@ async def policy_for_call(
     policy = human_floor(
         instance, operation, stricter(found.policy, rule.policy if rule is not None else None)
     )
+    if not by_transition:
+        policy = outside_a_transition(policy)
     if arguments is None:
         return policy, None
     declared = declared_operation(instance, operation)

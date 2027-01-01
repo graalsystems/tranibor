@@ -22,6 +22,7 @@ from tranibor_api.services import (
     proposed_actions,
     task_instruction_values,
     unclaimed_owners,
+    work_item_messages,
 )
 from tranibor_api.services.artifacts import producing_runs
 from tranibor_api.services.hosted_builds import builds_for
@@ -115,12 +116,14 @@ from .stage_backend import (
     _backend_row,
     _code_runtime,
     _fixed_backend,
+    _handed,
     _hosted_call,
     _hosted_image,
     _prompt_call,
     _require_backend_allowed,
     _require_backend_enabled,
     _reviewer_backend,
+    model_ref,
 )
 from .stage_context import MemoryReads, _context_pack, held_inputs
 from .stage_findings import offered_finding_types
@@ -371,7 +374,7 @@ async def _prepared(plan: StagePlan) -> dict[str, Any]:
         resolved_memories, context_pack = await _memories_and_pack(
             session, bundle, item, plan, agent, remote=remote_runtime is not None, workspace=workspace
         )
-        await guard_against_injection(session, bundle, item, run_id, plan, context_pack, agent)
+        said = await guard_against_injection(session, bundle, item, run_id, plan, context_pack, agent)
         # A task run of an assistant's installation (ADR 0137) renders its `config` and its subscriber's
         # `preferences`, never the publication samples (#1784).
         # The finding types its workflow declares, told to the agent with the others (ADR 0217, amended).
@@ -414,7 +417,8 @@ async def _prepared(plan: StagePlan) -> dict[str, Any]:
                 key=item.tracker_key,
                 title=outside.title_for_a_model(item),
                 # Fenced here when it came from outside (S112-06): a runner built before shows it as text.
-                body=outside.body_for_a_model(item) or "",
+                # What arrived since the request follows it, fenced as data (S112-64).
+                body=work_item_messages.with_messages(outside.body_for_a_model(item) or "", said),
                 url=item.url,
                 size=item.size,
                 risk=item.risk,
@@ -447,7 +451,12 @@ async def _prepared(plan: StagePlan) -> dict[str, Any]:
                 launch=LaunchSpec(command=list(code_runtime.command)) if code_runtime else LaunchSpec(),
                 image=agent_image,
             ),
-            model=resolved.to_ref() if resolved is not None else NO_MODEL,
+            # What the model reads, for a work item with an image (S112-36); a remote agent brings its own.
+            model=await model_ref(
+                session, bundle.project.org_id, resolver, resolved, await _handed(session, item, plan)
+            )
+            if resolved is not None
+            else NO_MODEL,
             remote=remote_call(remote_runtime, agent.agent.slug, budget)
             if remote_runtime is not None
             else None,

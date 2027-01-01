@@ -32,7 +32,7 @@ from tranibor_core.temporal_connection import refuse_clear_payloads
 
 from . import __version__, call_durations
 from .a2a.push import push_loop
-from .adapter_wiring import attach_lexical_memory, attach_outposts
+from .adapter_wiring import attach_platform
 from .audit_export.destinations import destinations_loop
 from .audit_export.exporter import Exporter, export_loop
 from .audit_retention import Pruner
@@ -71,6 +71,7 @@ from .routers import (
     agent_sessions,
     agent_social,
     agents,
+    apps,
     artifact_records,
     ask_skills,
     ask_sources,
@@ -181,6 +182,7 @@ from .security import check_session_secret
 from .services import artifact_pages, turn_drain
 from .services import chat_socket as chat_socket_service
 from .services.action_relay import relay_loop
+from .services.apps.passes import apps_loop
 from .services.assistant_retention import retention_loop
 from .services.assistant_tasks import task_loop
 from .services.connector_discovery import discovery_loop
@@ -370,6 +372,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:  # noqa: PLR0915 - the 
             *_housekeeping(settings),
             usage_loop(settings.usage_interval_s),
             product_docs_loop(settings),
+            # What apps leave to a pass of every minute (S112-12): one replica at a time does it.
+            apps_loop(settings),
         )
     ]
     yield
@@ -609,8 +613,7 @@ def _check_the_settings(settings: Settings) -> None:
 
 def create_app() -> FastAPI:
     settings = get_settings()
-    attach_lexical_memory()
-    attach_outposts()
+    attach_platform()
     # The extensions installed alongside (enterprise edition, house connectors) register
     # themselves. A declared extension that does not load stops the startup, on purpose.
     load_extensions()
@@ -811,6 +814,7 @@ def create_app() -> FastAPI:
         received_events.router,
         machine_accounts.router,
         triggers.router,
+        *apps.routers,
         internal.router,
     )
     for router in core_routers:

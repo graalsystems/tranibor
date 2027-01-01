@@ -12,6 +12,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import PluginPage from "@/app/library/plugins/[name]/page";
 import InstalledPluginAlias from "@/app/library/plugins/installed/page";
 import { ApiError } from "@/lib/api";
+import { reasonText } from "@/lib/plugins";
 import type { McpRequest, MeDto, PluginApproval } from "@/lib/types";
 import { proceduresApi } from "@/mocks/procedures";
 import {
@@ -157,6 +158,33 @@ describe("a plugin's page", () => {
     expect(
       within(line).getByRole("link", { name: "Configure" }),
     ).toHaveAttribute("href", "/connectors/installed/servicenow?settings=open");
+  });
+
+  it("draws the page of a plugin stored without `apps`, and lists the apps of one that has some", async () => {
+    // Rows installed before apps have no `apps` key (S112-21).
+    await pluginPage("servicenow");
+    const card = await screen.findByTestId("installed-servicenow");
+    expect(within(card).getByTestId("contents-templates")).toBeInTheDocument();
+    expect(within(card).queryByTestId("contents-apps")).toBeNull();
+  });
+
+  it("lists the apps a plugin ships", async () => {
+    api.plugins.mockResolvedValue({
+      items: [
+        { ...SERVICENOW, contents: { ...SERVICENOW.contents, apps: ["field-desk"] } },
+      ],
+    });
+    await pluginPage("servicenow");
+    const card = await screen.findByTestId("installed-servicenow");
+    expect(within(card).getByTestId("contents-apps")).toHaveTextContent(
+      "Apps: field-desk",
+    );
+  });
+
+  it("says in the reader's language why a page of an app waits", () => {
+    expect(
+      reasonText({ kind: "app_page", name: "field-desk", detail: "apps/x.html" }),
+    ).toBe("its app field-desk ships a page of its own (apps/x.html)");
   });
 
   it("says what each source offers of an installed plugin, with no second install", async () => {

@@ -85,6 +85,7 @@ READERS = {
     ),
     "apps/api/src/tranibor_api/routers/internal.py": "fenced",
     "apps/api/src/tranibor_api/schemas/tickets.py": "not a model, because: the console's page",
+    "apps/api/src/tranibor_api/services/apps/exports.py": "not a model, because: a person's export",
     "apps/api/src/tranibor_api/services/named_objects/work_item.py": "fenced",
     "apps/api/src/tranibor_api/services/routing.py": "not a model, because: it writes the column",
     "apps/api/src/tranibor_api/services/space_automations.py": "not a model, because: it defers the column",

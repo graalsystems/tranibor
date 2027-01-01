@@ -4646,6 +4646,19 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
   const method = (init.method ?? "GET").toUpperCase();
   await new Promise((resolve) => setTimeout(resolve, 40));
   const body: unknown = typeof init.body === "string" ? JSON.parse(init.body) : undefined;
+  // A test of an app's path (S112-35) is told the console's calls too: its pages must make none.
+  if (typeof window !== "undefined" && !/^\/(me|public)\/apps\//.test(path))
+    void (window as unknown as { __appWire?: (call: object) => unknown }).__appWire?.({ method, path, body: null, key: null });
+  // The apps' own routes and their public ones (S112-12), in a module of their own.
+  if (/^\/(me|public)\/apps\//.test(path)) {
+    const { mockAppApi } = await import("./apps");
+    return mockAppApi<T>(method, path, body, init.headers);
+  }
+  // The partner's page of customers (S112-34).
+  if (/^\/orgs\/[^/]+\/(apps|app-catalogue|app-rollouts)(\/|\?|$)/.test(path)) {
+    const { mockOrgAppApi } = await import("./apps");
+    return mockOrgAppApi<T>(method, path, body);
+  }
   // `@` and `/` in the box of a discussion (ADR 0362): reads sent as a POST, what is typed in the body.
   const offered = /^\/orgs\/[^/]+\/(mentionables|usable-skills)$/.exec(path);
   if (method === "POST" && offered) return (offered[1] === "mentionables" ? mockMentionables(body ?? {}) : mockUsableSkills(body ?? {})) as T;
@@ -6292,7 +6305,7 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
     [/^\/platform\/github-app$/, platformGitHubApp],
     [/^\/edition$/, {
         edition: "community",
-        features: [],
+        features: ["app_fleet"],
         version: "0.13.1",
         publisher: null,
         edition_version: null,

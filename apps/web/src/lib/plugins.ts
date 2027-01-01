@@ -30,6 +30,8 @@ export function reasonText(reason: PluginGateReason): string {
     return tl("lib.plugins.reason.server", { name: reason.name, image: reason.detail });
   if (reason.kind === "skill_risk")
     return tl("lib.plugins.reason.skillRisk", { name: reason.name, findings: reason.detail });
+  if (reason.kind === "app_page")
+    return tl("lib.plugins.reason.appPage", { name: reason.name, page: reason.detail });
   if (reason.kind === "git_source")
     return tl("lib.plugins.reason.gitSource", { url: reason.detail });
   return reason.detail;
@@ -96,7 +98,7 @@ export function trustLabel(trust: PluginTrust): string {
   return tl("lib.plugins.trust.offline");
 }
 
-export type ContentKind = Exclude<keyof PluginContents, "apps">; // `apps` is listed by S112-21
+export type ContentKind = keyof PluginContents;
 
 /** The kinds of what a plugin brings, in the order the manifest lists them. English: `contentKindLabel(key)` follows the locale. */
 export const CONTENT_KINDS: { key: ContentKind; label: string }[] = [
@@ -106,6 +108,7 @@ export const CONTENT_KINDS: { key: ContentKind; label: string }[] = [
   { key: "evals", label: "Evals" },
   { key: "procedures", label: "Procedures" },
   { key: "servers", label: "Servers" },
+  { key: "apps", label: "Apps" },
 ];
 
 /** The kinds whose label differs in French; "Agents" is the same word in both. */
@@ -201,16 +204,21 @@ export function profileHref(profile: string): string {
   return `/library/plugins/profile?name=${encodeURIComponent(profile)}`;
 }
 
+/** What a plugin brought of one kind: a row stored before a kind existed has no list of it. */
+export function contentsOf(contents: PluginContents, kind: ContentKind): string[] {
+  return contents[kind] ?? [];
+}
+
 /** How many of each kind a plugin brought, as a person reads it: "Agents 2 · Skills 1". */
 export function contentsSummary(contents: PluginContents): string {
-  return CONTENT_KINDS.filter(({ key }) => contents[key].length > 0)
-    .map(({ key }) => `${contentKindLabel(key)} ${contents[key].length}`)
+  return CONTENT_KINDS.filter(({ key }) => contentsOf(contents, key).length > 0)
+    .map(({ key }) => `${contentKindLabel(key)} ${contentsOf(contents, key).length}`)
     .join(" · ");
 }
 
 /** How many things a plugin brought, all kinds together. */
 export function contentsCount(contents: PluginContents): number {
-  return CONTENT_KINDS.reduce((n, { key }) => n + contents[key].length, 0);
+  return CONTENT_KINDS.reduce((n, { key }) => n + contentsOf(contents, key).length, 0);
 }
 
 /** A source's offer of a plugin: the source it comes from and its entry in that index. */

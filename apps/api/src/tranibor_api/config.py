@@ -263,6 +263,11 @@ class Settings(BaseSettings):
     #: every `device_poll_interval_s`.
     surface_session_idle_s: int = 7 * 24 * 3600
     surface_session_max_age_s: int = 30 * 24 * 3600
+    #: A session of one app of one customer (ADR 0392, `TRANIBOR_APP_SESSION_IDLE_DAYS` and
+    #: `TRANIBOR_APP_SESSION_MAX_DAYS`): it ends after this many days without a request, and in any case
+    #: this many days after it was opened.
+    app_session_idle_days: int = Field(default=30, ge=1)
+    app_session_max_days: int = Field(default=180, ge=1)
     device_code_ttl_s: int = 600
     device_poll_interval_s: int = 5
     #: Routes that still accept an API token where ADR 0154 §7 asks for the person's own session, for ONE

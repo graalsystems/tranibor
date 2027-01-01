@@ -26,20 +26,22 @@ from tranibor_adapters import (
 )
 from tranibor_adapters.project_repository import with_project_repository
 from tranibor_adapters.registry import default_memory_type
-from tranibor_api.adapter_wiring import attach_dependencies, attach_lexical_memory, attach_outposts
+from tranibor_api.adapter_wiring import attach_dependencies, attach_platform
 from tranibor_api.db.models import Connector, Organization, OrgConnector, PolicyDef, Project, WorkItem
 from tranibor_api.db.session import ALL_ORGS, session_scope, wait_for_a_connection_up_to
 from tranibor_api.secret_store import resolve_store_fields
 from tranibor_api.services import (
+    app_fleet,
     default_workflow,
+    definitions,
     internal_work_item_key,
+    mail_requests,
     org_base_url,
     place_notices,
     policy_model,
     run_input_secrets,
     workflow_model,
 )
-from tranibor_api.services import work_item_workflow as _workflow_du_ticket
 from tranibor_api.services.definitions import ceiling_of
 from tranibor_api.services.github_app import pin_for_runtime
 from tranibor_api.services.memory_access import project_keys
@@ -62,10 +64,13 @@ from ..queues import WAIT_QUEUE, WAITS_ON
 
 logger = structlog.get_logger("choregos.activities.base")
 
-# The orchestrator owns the same tables as the API: it plugs in the same lexical fallback.
-attach_lexical_memory()
-# ... and the same rendezvous: a governed action's effect may call a connector at an outpost (ADR 0149).
-attach_outposts()
+#: The rollouts' passes (S112-43), read here by `activities/app_rollout.py` and `worker.py`.
+rollout_passes = app_fleet
+
+# The orchestrator owns the same tables as the API: it plugs in the same lexical fallback, the same
+# rendezvous (a governed action's effect may call a connector at an outpost, ADR 0149) and the same effect a
+# person's phone plays (S112-52).
+attach_platform()
 # ... and the extensions declared outside the tree, as the API does.
 load_extensions()
 
@@ -129,6 +134,12 @@ async def db() -> AsyncIterator[AsyncSession]:
     """
     async with session_scope(orgs="*") as session:
         yield session
+
+
+async def read_mail(project_id: str) -> dict[str, Any]:
+    """The mail pass of one project (S112-63), here so that the orchestrator's imports of the API, which are
+    capped (ADR 0099), gain no statement."""
+    return await mail_requests.poll(project_id)
 
 
 def followed_on_its_queue() -> dict[str, str]:
@@ -374,7 +385,7 @@ async def internal_ticket_key(session: AsyncSession, bundle: ProjectBundle) -> s
 
 async def work_item_workflow(session: AsyncSession, item: WorkItem) -> Workflow:
     """The workflow the work item was born in, at its version (ADR 0031); failing that, the project's."""
-    return workflow_model(await _workflow_du_ticket(session, item))
+    return workflow_model(await definitions.work_item_workflow(session, item))
 
 
 async def declared_artifact_displays(

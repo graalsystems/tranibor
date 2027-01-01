@@ -24,6 +24,9 @@ from .rbac import Principal
 
 #: What proved the identity, for a gesture that is the person's: see `Principal.credential`.
 PERSON_CREDENTIALS: Final = frozenset({"cookie", "frame", "surface"})
+#: The credential of an app's session (ADR 0392). It is not one of `PERSON_CREDENTIALS`: the console's
+#: gestures ask for those, an app's ask `app_sessions.AppCtx`.
+APP_CREDENTIAL: Final = "app"
 CODE: Final = "decision_requires_session"
 #: The routes a deployment may reopen for one minor version, by the name the setting gives them.
 POST_DECISION: Final = "post_decision"

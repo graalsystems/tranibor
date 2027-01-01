@@ -109,6 +109,7 @@ from ..services import (
     verification_fetch,
     web_fetch,
     web_search,
+    work_item_messages,
 )
 from ..services.agent_hosted_sessions import session_network
 from ..services.agent_reach import spec_of_run, tool_reach
@@ -1055,6 +1056,15 @@ async def search_memory(
     return [RunMemoryHit.model_validate(hit) for hit in hits]
 
 
+def _body_given(run: Run, item: WorkItem) -> str:
+    """The body as the step was given it when it started with messages received since the request
+    (S112-64): what arrives while it runs was read by no guard, and is not served to it."""
+    given = str(((run.stage_input or {}).get("work_item") or {}).get("body") or "")
+    if work_item_messages.HEADING in given:
+        return given
+    return body_for_a_model(item) or ""
+
+
 @router.get("/runs/{id}/ticket", response_model=RunTicket, operation_id="getRunTicket")
 async def get_ticket(id: str, session: Db, claims: OpenRunAuth) -> RunTicket:
     """The work item as the run sees it. `spec_markdown` and `plan_markdown` are earlier steps'
@@ -1077,7 +1087,7 @@ async def get_ticket(id: str, session: Db, claims: OpenRunAuth) -> RunTicket:
     return RunTicket(
         key=item.tracker_key,
         title=title_for_a_model(item),
-        body=body_for_a_model(item) or "",
+        body=_body_given(run, item),
         fields=dict(item.fields or {}),
         url=item.url,
         spec_markdown=served.get("spec_markdown"),

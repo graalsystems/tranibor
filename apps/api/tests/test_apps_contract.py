@@ -5,10 +5,7 @@ from __future__ import annotations
 
 from typing import Any
 
-import pytest
 from httpx import AsyncClient
-from pydantic import ValidationError
-from tranibor_api.schemas.projects import OperationPatch, ProjectOperationPut
 from tranibor_api.schemas.push import PushSubscriptionCreate
 from tranibor_api.schemas.usage import UsageDepartments, UsageDoors, UsageFigures
 from tranibor_core.app_settings import app_pages_of, apps_transcription_model_of
@@ -18,30 +15,31 @@ from .conftest import login
 ORG = "/api/v1/orgs"
 
 
-@pytest.mark.parametrize("model", [OperationPatch, ProjectOperationPut])
-def test_after_person_is_refused_until_it_is_served(model: type[Any]) -> None:
-    with pytest.raises(ValidationError, match="S112-66"):
-        model.model_validate({"policy": "after_person"})
-    assert model.model_validate({"policy": "approval"}).policy == "approval"
-
-
-@pytest.mark.parametrize(
-    ("added", "story"),
-    [
-        ({"schedules": [{"name": "morning", "cron": "0 8 * * *", "time_zone": "Europe/Paris",
-                         "title": "x"}]}, "S112-28"),
-        ({"triggers": [{"name": "mail", "workflow": "default-simple", "title": "x",
-                       "when_open": "append"}]}, "S112-64"),
-    ],
-)  # fmt: skip
-async def test_a_project_setting_nothing_honours_yet_is_refused(
-    client: AsyncClient, project: dict[str, Any], added: dict[str, Any], story: str
+async def test_a_trigger_that_appends_is_accepted_and_kept(
+    client: AsyncClient, project: dict[str, Any]
 ) -> None:
+    trigger = {"name": "mail", "workflow": "default-simple", "title": "x", "when_open": "append"}
     address = f"/api/v1/projects/{project['id']}"
     config = (await client.get(address)).json()["config"]
-    refused = await client.patch(address, json={"config": {**config, **added}})
+    saved = await client.patch(address, json={"config": {**config, "triggers": [trigger]}})
+    assert saved.status_code == 200, saved.text
+    (kept,) = (await client.get(address)).json()["config"]["triggers"]
+    assert kept["when_open"] == "append"
+
+
+async def test_a_schedule_s_time_zone_is_accepted_and_kept(
+    client: AsyncClient, project: dict[str, Any]
+) -> None:
+    schedule = {"name": "morning", "cron": "0 8 * * *", "time_zone": "Europe/Paris", "title": "x"}
+    address = f"/api/v1/projects/{project['id']}"
+    config = (await client.get(address)).json()["config"]
+    saved = await client.patch(address, json={"config": {**config, "schedules": [schedule]}})
+    assert saved.status_code == 200, saved.text
+    (kept,) = (await client.get(address)).json()["config"]["schedules"]
+    assert kept["time_zone"] == "Europe/Paris"
+    unknown = {**schedule, "time_zone": "Mars/Olympus"}
+    refused = await client.patch(address, json={"config": {**config, "schedules": [unknown]}})
     assert refused.status_code == 422, refused.text
-    assert story in refused.text
 
 
 async def test_the_organisation_s_settings_for_apps(client: AsyncClient, admin: str) -> None:

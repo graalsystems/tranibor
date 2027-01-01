@@ -453,6 +453,7 @@ class WorkflowInterpreter(
         self.prompt_documents_declared: bool = False
         #: The human transition a person took among those offered (#2110); `None` when only one was.
         self.human_choice: Any = None
+        self.decided_request = self.entered_by = None  # ADR 0391 point 7 (`base.py`)
         #: The unreachable service the work item waits for, and how many activities wait (`outage`).
         self.waiting_on: str | None = None
         self.outage_waits: int = 0
@@ -636,7 +637,7 @@ class WorkflowInterpreter(
                     continue
                 if moved is None:
                     break
-                self.state = moved
+                self.state, self.entered_by = moved, None
                 await self._mirror(params, "external event")
                 continue
 
@@ -669,7 +670,7 @@ class WorkflowInterpreter(
             if workflow.info().get_current_history_length() > params.history_threshold:
                 workflow.continue_as_new(
                     {
-                        **payload,
+                        **{k: v for k, v in payload.items() if k != "carried"},  # never the last one
                         "resume_from": self.state,
                         "attempts": dict(self.attempts),
                         "cost_usd": self.cost_usd,

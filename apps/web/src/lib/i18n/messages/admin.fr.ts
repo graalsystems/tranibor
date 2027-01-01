@@ -1317,6 +1317,7 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.gateway.rotate": "Renouveler la clé", // lang: fr-ok
   "admin.connectors.allows.allowed":
     "les agents l'exécutent sans rien demander à personne", // lang: fr-ok
+  "admin.connectors.allows.afterPerson": "l'étape d'un workflow l'exécute quand une personne a décidé à l'étape juste avant ; tout le reste attend une approbation", // lang: fr-ok
   "admin.connectors.allows.approval":
     "les agents l'exécutent une fois qu'une personne a approuvé", // lang: fr-ok
   "admin.connectors.allows.forbidden": "personne ne l'exécute", // lang: fr-ok
@@ -1361,8 +1362,8 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.connectors.saveSettings": "Enregistrer les réglages", // lang: fr-ok
   "admin.connectors.policyOf": "Politique de {name}", // lang: fr-ok
   "admin.connectors.loosen":
-    "Assouplir {name} en {policy} ? {allows}, dans chaque projet concerné.", // lang: fr-ok
-  "admin.connectors.setPolicy": "Passer en {policy}", // lang: fr-ok
+    "Assouplir {name} en « {policy} » ? {allows}, dans chaque projet concerné.", // lang: fr-ok
+  "admin.connectors.setPolicy": "Passer en « {policy} »", // lang: fr-ok
   "admin.connectors.groupsOf": "Groupes de projets de {name}", // lang: fr-ok
   "admin.connectors.everyProject": "Tous les projets", // lang: fr-ok
   "admin.connectors.approverOf": "Groupe d'approbation de {name}", // lang: fr-ok
@@ -1410,6 +1411,13 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.connectors.panel.allowed": "Autorisé", // lang: fr-ok
   "admin.connectors.panel.approval": "Approbation", // lang: fr-ok
   "admin.connectors.panel.forbidden": "Interdit", // lang: fr-ok
+  "admin.connectors.policy.allowed": "S'exécute seule", // lang: fr-ok
+  "admin.connectors.policy.afterPerson": "S'exécute quand une personne a décidé à l'étape précédente", // lang: fr-ok
+  "admin.connectors.policy.approval": "Attend une approbation", // lang: fr-ok
+  "admin.connectors.policy.forbidden": "Fermée", // lang: fr-ok
+  "admin.connectors.panel.afterPerson": "Après une personne", // lang: fr-ok
+  "admin.connectors.panel.afterPersonCount": "après une personne : {count}", // lang: fr-ok
+  "admin.connectors.panel.putAfterPerson": "Exécuter après une personne", // lang: fr-ok
   "admin.connectors.panel.toolCount": "Outils : {count}", // lang: fr-ok
   "admin.connectors.panel.operationCount": "Opérations : {count}", // lang: fr-ok
   "admin.connectors.panel.allowedCount": "autorisés : {count}", // lang: fr-ok
@@ -1443,8 +1451,8 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.connectors.panel.outpostOwnRow":
     "Une écriture sur un avant-poste se règle sur sa propre ligne, avec ses déclarations.", // lang: fr-ok
   "admin.connectors.panel.bulkQuestion":
-    "Passer {what} en {policy} ? {allows}, dans chaque projet concerné.", // lang: fr-ok
-  "admin.connectors.panel.bulkConfirm": "Passer {count} en {policy}", // lang: fr-ok
+    "Passer {what} en « {policy} » ? {allows}, dans chaque projet concerné.", // lang: fr-ok
+  "admin.connectors.panel.bulkConfirm": "Passer {count} en « {policy} »", // lang: fr-ok
   "admin.connectors.panel.noMatch": "Aucun outil ne correspond.", // lang: fr-ok
   "admin.connectors.panel.select": "Sélectionner {name}", // lang: fr-ok
   "admin.connectors.panel.customised": "personnalisé", // lang: fr-ok
@@ -1515,8 +1523,7 @@ export const admin: Record<keyof typeof english, string> = {
     "Cette opération n'a pas cet argument. Elle prend : {names}.", // lang: fr-ok
   "admin.connectors.condition.problem.number": "Écrivez un nombre.", // lang: fr-ok
   "admin.connectors.condition.clear": "Retirer la condition", // lang: fr-ok
-  "admin.connectors.condition.onlyAllowed":
-    "Une condition ne s'écrit que sur une opération autorisée : en approbation ou interdite, chaque appel attend déjà ou est refusé.", // lang: fr-ok
+  "admin.connectors.condition.onlyAllowed": "Une condition ne s'écrit que sur une opération qui peut s'exécuter sans approbation : en approbation ou fermée, chaque appel attend déjà ou est refusé.", // lang: fr-ok
   "admin.connectors.condition.level.plugin": "serveur du plugin", // lang: fr-ok
   "admin.connectors.condition.level.organisation": "organisation", // lang: fr-ok
   "admin.connectors.condition.level.project": "projet", // lang: fr-ok
@@ -2061,6 +2068,7 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.home.about.ask": "Qui peut l'utiliser, et ses sources", // lang: fr-ok
   "admin.home.about.automations": "Ce que les recettes planifiées peuvent faire", // lang: fr-ok
   "admin.home.about.spaces": "Les espaces des membres : ce qu'ils peuvent dépenser et joindre", // lang: fr-ok
+  "admin.home.about.apps": "Les clients d'un partenaire et les applications qu'ils ouvrent", // lang: fr-ok
   "admin.home.about.codeSessions": "Coder depuis un poste ou un éditeur", // lang: fr-ok
   "admin.home.about.artifacts": "Partage et pages publiées", // lang: fr-ok
   "admin.home.about.notifications": "Canaux et règles d'envoi", // lang: fr-ok
@@ -2106,6 +2114,8 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.usage.noAgent": "Aucun agent n'a travaillé", // lang: fr-ok
   "admin.usage.hours": "Heures d'agent", // lang: fr-ok
   "admin.usage.spend": "Dépenses de modèles", // lang: fr-ok
+  "admin.usage.appPeople": "Personnes des applications", // lang: fr-ok
+  "admin.usage.appPeopleHint": "les personnes des clients, à part des personnes actives", // lang: fr-ok
   "admin.usage.doors": "Personnes actives par porte d'entrée", // lang: fr-ok
   "admin.usage.doorsNoteOne":
     "Une personne passée par deux portes compte dans les deux : leur somme ne fait pas le total de {n} personne active. Les messages écrits dans un canal de discussion ne sont pas comptés.", // lang: fr-ok

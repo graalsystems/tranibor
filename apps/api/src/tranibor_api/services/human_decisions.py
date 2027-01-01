@@ -10,6 +10,7 @@ stands for it on the caller's door). A route that skips one lets a reader, or a 
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any, Literal
 
 from fastapi import status
@@ -18,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_contracts import Control, EventType, HumanDecision, HumanRequestKind, Workflow
 from tranibor_core import utcnow
 from tranibor_core.dsl.groups import group_for
+from tranibor_core.plugins import app_cards
 
 from ..audit import record
 from ..config import Settings
@@ -29,6 +31,7 @@ from ..personal_installation import decided_alone, decides_alone, require_fresh_
 from ..rbac import Principal
 from ..schemas import DecisionRequest
 from ..temporal import InterpreterNotRunningError, deliver_control, deliver_decision, get_temporal
+from . import decision_permits
 from .capabilities import GRANTED, REFUSED, grant
 from .decision_drafts import compared
 from .definitions import work_item_workflow, workflow_model
@@ -74,13 +77,15 @@ async def decide(  # noqa: PLR0913 — who decides, on what, and the two things 
     settings: Settings,
     channel: Channel = "web",
     answers_for: frozenset[str] | None = None,
+    audit_extra: Mapping[str, Any] | None = None,
 ) -> HumanRequest:
     """Record the decision, pass it to the workflow, and close the human request, which is returned.
 
     The caller has made the three checks (see the module): this function makes none of them. `answers_for`
     `None` is the step's own rule (`step_verdict`); a set stands for the person's groups (ADR 0392 point 6),
     entries as a manifest writes them (`owner`, `{project}-owner`): no override, no sole member, and a step
-    addressed to nobody is refused. `settings` is the door's: no rule below reads it yet."""
+    addressed to nobody is refused. `settings` is the door's: no rule below reads it yet. `audit_extra` is
+    what the door adds to the `workitem.decision` row (an app: who drew the screen)."""
     workflow = workflow_model(await work_item_workflow(session, item))
     request_row = await _request_to_decide(session, item, workflow, body.request_id)
     assignee, met_alone = await _who_answers(
@@ -161,7 +166,14 @@ async def decide(  # noqa: PLR0913 — who decides, on what, and the two things 
     request_row.decided_at = utcnow()
     request_row.decided_by = principal.email
     # The interpreter receives the decision as the contract writes it; the row keeps the mark beside it.
-    request_row.decision = {**decision.model_dump(mode="json"), **decided_alone(met_alone)}
+    request_row.decision = {
+        **decision.model_dump(mode="json"),
+        **decided_alone(met_alone),
+        **decision_permits.signed(principal),
+    }
+    # Written, and its row locked, before the interpreter hears of it: `close_human_request` waits for this
+    # transaction instead of writing what the signal carries over it.
+    await session.flush()
 
     # A work item a demonstration history imported has no workflow (ADR 0216): its decision is recorded
     # and audited, and passed to nothing — no interpreter is signalled, so no agent runs and nothing is
@@ -217,6 +229,7 @@ async def decide(  # noqa: PLR0913 — who decides, on what, and the two things 
         ),
         **imported,
         **decided_alone(met_alone),
+        **(audit_extra or {}),
     )
     return request_row
 
@@ -241,7 +254,7 @@ async def _who_answers(
     assignee = await assignee_of_the_request(session, item, request_row)
     after_sla = sla_passed(request_row)
     if answers_for is not None:
-        _require_answers_for(principal, assignee, answers_for, project, after_sla=after_sla)
+        require_answers_for(principal, assignee, answers_for, project, after_sla=after_sla)
         return assignee, []
     verdict, met_alone = await step_verdict(
         session, principal, org_slug, project.org_id, assignee, after_sla=after_sla
@@ -266,7 +279,7 @@ async def _who_answers(
     return assignee, met_alone
 
 
-def _require_answers_for(
+def require_answers_for(
     principal: Principal,
     assignee: StepAssignee | None,
     answers_for: frozenset[str],
@@ -279,10 +292,13 @@ def _require_answers_for(
     SLA (ADR 0153)."""
     if assignee is None:
         raise forbidden("this step is addressed to nobody: a role answers only a step of one of its groups")
-    if assignee.user and (principal.email or "").strip().lower() == assignee.user:
-        return
-    group_may_answer = assignee.group is not None and (assignee.user is None or after_sla)
-    if group_may_answer and assignee.group in {group_for(group, project.slug) for group in answers_for}:
+    if app_cards.may_answer(
+        assignee.user,
+        assignee.group,
+        email=principal.email,
+        answers_for={group_for(group, project.slug) for group in answers_for},
+        after_sla=after_sla,
+    ):
         return
     raise forbidden(refusal(assignee, after_sla=after_sla))
 
@@ -351,6 +367,16 @@ async def _request_to_decide(
         row = await pending_request(session, item, workflow)
     if row is None:
         raise conflict("no human request is pending on this work item")
+    # Locked, and read again: of two decisions taken at once, from two doors or by two people, the second
+    # waits, then reads that the request is decided. One decision reaches the workflow.
+    row = (
+        await session.execute(
+            select(HumanRequest)
+            .where(HumanRequest.id == row.id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    ).scalar_one()
     if row.decided_at is not None:
         raise conflict("this request has already been decided", extra={"code": ALREADY_DECIDED})
     if (earlier := await already_answered_here(session, workflow, item, row)) is not None:
