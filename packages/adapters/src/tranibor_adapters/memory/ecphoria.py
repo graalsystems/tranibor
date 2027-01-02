@@ -172,10 +172,20 @@ class EcphoriaMemory:
             return ContextPack.empty(query)
 
     async def checked_context_pack(
-        self, project: str, query: str, paths: list[str], budget_tokens: int, kinds: list[str] | None = None
+        self,
+        project: str,
+        query: str,
+        paths: list[str],
+        budget_tokens: int,
+        kinds: list[str] | None = None,
+        *,
+        timeout_s: float | None = None,
     ) -> ContextPack:
         """`context_pack`, which says why a read failed instead of answering an empty pack (#3544): the stage
-        still goes on without memory, but the project's memory health records the failure."""
+        still goes on without memory, but the project's memory health records the failure. `timeout_s`, when
+        given, replaces the connection's `read_timeout_ms` for this read: a stage's bound is longer than the
+        client's, which would otherwise give up first."""
+        wait = self.read_timeout if timeout_s is None else timeout_s
         if budget_tokens <= 0:
             return ContextPack.empty(query)
         if self._circuit_open():
@@ -186,7 +196,7 @@ class EcphoriaMemory:
                     "POST",
                     "/api/v1/context-pack",
                     project=project,
-                    timeout=self.read_timeout,
+                    timeout=wait,
                     json={
                         "query": query,
                         "paths": paths,
@@ -195,14 +205,14 @@ class EcphoriaMemory:
                         "k": 20,
                     },
                 ),
-                timeout=self.read_timeout * 2,
+                timeout=wait * 2,
             )
         except (TimeoutError, httpx.TimeoutException) as failure:
             # A timeout's own message is empty ("ReadTimeout: "): say what was waited for instead.
             self._trip()
+            bound = "the connection's read_timeout_ms bounds it" if timeout_s is None else "the stage's bound"
             raise MemoryReadError(
-                f"no answer within {self.read_timeout:g} s ({type(failure).__name__}); "
-                "the connection's read_timeout_ms bounds it"
+                f"no answer within {wait:g} s ({type(failure).__name__}); {bound}"
             ) from failure
         except (UpstreamError, httpx.HTTPError) as failure:
             self._trip()

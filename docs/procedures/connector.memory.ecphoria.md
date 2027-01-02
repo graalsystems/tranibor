@@ -45,8 +45,11 @@ Press **Test**: it calls Ecphoria's `/health` for the tenant and shows its statu
 
 - `ok: false` with an error: the address is unreachable from the API, or the token is refused.
 - Runs start with an empty memory (the project's memory page counts the runs it fed): the read hit the
-  timeout; raise `read_timeout_ms` (or `TRANIBOR_MEMORY_READ_TIMEOUT_MS`) if Ecphoria is
-  healthy but slow.
+  timeout. A step waits for its memory at least 10 s (the policy's `memory.read_timeout_ms` x 10 when
+  that is longer) and asks a second time before it goes on without it, so runs that start together and
+  queue behind each other's reads still get theirs; a failure recorded after that is a slow or down
+  Ecphoria, not a burst. The connection's `read_timeout_ms` (or `TRANIBOR_MEMORY_READ_TIMEOUT_MS`) bounds
+  the other reads.
 - `401` on writes: the token lacks write rights.
 
 ## Fields

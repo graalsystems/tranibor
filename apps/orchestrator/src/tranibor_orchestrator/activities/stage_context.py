@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import asyncio
+import inspect
 from dataclasses import dataclass, field
 from typing import Any, cast
 
@@ -23,10 +24,44 @@ class MemoryReads:
     failures: list[str] = field(default_factory=list)
 
 
+#: The least a stage waits for one attempt at its memory. The policy's `memory.read_timeout_ms` (300 ms by
+#: default) x 10 gave 3 s, and on 2027-01-02 five projects' stages started without memory on "no answer within
+#: 3 s" while the same memories answered minutes later: runs that start together read together, and Ecphoria
+#: answers them one after another (dev, six reads at once: 0.9 to 2.3 s each, twelve: up to 3.8 s, against
+#: 0.2 to 0.8 s alone, the embedding itself staying under 0.7 s). A stage that starts a few seconds later
+#: costs little; one that runs without what its project learnt costs the run. Ask keeps its short bound.
+STAGE_READ_FLOOR_S = 10.0
+
+#: How many times a stage asks a memory that did not answer before it goes on without it.
+STAGE_READ_ATTEMPTS = 2
+
+#: The pause before the second attempt, so that it does not queue behind the same burst of reads.
+STAGE_READ_RETRY_PAUSE_S = 1.0
+
+
+def stage_read_bound(read_timeout_ms: int) -> float:
+    """The seconds one attempt at a stage's memory read may take: the policy's `memory.read_timeout_ms` x 10,
+    and never less than `STAGE_READ_FLOOR_S`."""
+    return max(read_timeout_ms / 1000 * 10, STAGE_READ_FLOOR_S)
+
+
 def _why(failure: BaseException, timeout: float) -> str:
     if isinstance(failure, TimeoutError):
-        return f"no answer within {timeout:g} s (the stage's bound: the policy's memory.read_timeout_ms x 10)"
+        return (
+            f"no answer within {timeout:g} s (the stage's bound: the policy's memory.read_timeout_ms x 10, "
+            f"at least {STAGE_READ_FLOOR_S:g} s)"
+        )
     return f"{type(failure).__name__}: {failure}"[:300]
+
+
+def _takes_timeout(ask: Any) -> bool:
+    """Whether the adapter's read takes the stage's bound for its own wait (Ecphoria's
+    `checked_context_pack`): its client otherwise gives up at its own `read_timeout_ms` (2 s) before the
+    stage's bound is reached."""
+    try:
+        return "timeout_s" in inspect.signature(ask).parameters
+    except (TypeError, ValueError):
+        return False
 
 
 async def _context_pack(
@@ -38,6 +73,8 @@ async def _context_pack(
     reads: MemoryReads | None = None,
 ) -> ContextPack:
     """Memory bounded by role; a failure yields an empty pack rather than blocking the stage.
+
+    Each memory is asked up to `STAGE_READ_ATTEMPTS` times, each attempt within `stage_read_bound`.
 
     Every memory the run reads is queried concurrently (a failing one contributes nothing, the others
     still do) and the packs are merged by precedence (S40-11); a run with the single legacy memory
@@ -56,7 +93,7 @@ async def _context_pack(
         "verify": ["flaky_test", "run_lesson"],
     }
     query = f"{item.title}\n{(item.documents or {}).get('spec_markdown', '')}"[:2000]
-    timeout = bundle.policy.memory.read_timeout_ms / 1000 * 10
+    timeout = stage_read_bound(bundle.policy.memory.read_timeout_ms)
 
     async def read(memory: StageMemory) -> ContextPack:
         adapter = (
@@ -65,12 +102,15 @@ async def _context_pack(
         # An adapter that can say why a read failed is asked that way; any other still fails by raising.
         ask = getattr(adapter, "checked_context_pack", None) or adapter.context_pack
         kinds = kinds_by_role.get(plan.role)
+        own_wait = {"timeout_s": timeout} if _takes_timeout(ask) else {}
 
         async def ask_for(wanted: list[str] | None) -> ContextPack:
             # The adapter is typed Any (a plugin's or the bundle's): what it answers is a ContextPack.
             return cast(
                 ContextPack,
-                await ask(memory.namespace, query, list(item.allowed_paths or []), budget_tokens, wanted),
+                await ask(
+                    memory.namespace, query, list(item.allowed_paths or []), budget_tokens, wanted, **own_wait
+                ),
             )
 
         async def ask_by_kind() -> ContextPack:
@@ -82,12 +122,18 @@ async def _context_pack(
                 return await ask_for(None)
             return pack
 
-        try:
-            return await asyncio.wait_for(ask_by_kind(), timeout=timeout)
-        except Exception as failure:
-            if reads is not None:
-                reads.failures.append(_why(failure, timeout))
-            return ContextPack.empty(query)
+        why: list[str] = []
+        for attempt in range(STAGE_READ_ATTEMPTS):
+            if attempt:
+                await asyncio.sleep(STAGE_READ_RETRY_PAUSE_S)
+            try:
+                return await asyncio.wait_for(ask_by_kind(), timeout=timeout)
+            except Exception as failure:
+                why.append(_why(failure, timeout))
+        # Only a read that failed every attempt is recorded: a second attempt that answered fed the stage.
+        if reads is not None:
+            reads.failures.append(why[0] if len(set(why)) == 1 else " then ".join(why))
+        return ContextPack.empty(query)
 
     if reads is not None:
         reads.attempted = True
