@@ -214,6 +214,14 @@ def step_environment(services: Sequence[SandboxService]) -> dict[str, str]:
     return env
 
 
+def service_variables(environ: Mapping[str, str]) -> dict[str, str]:
+    """The variables of `environ` that tell a step where a service of its pod is, each at the exact value the
+    catalogue gives it: fixed addresses on the pod's loopback, which steer nothing elsewhere. A variable of
+    the same name with another value is left out."""
+    known = {pair for service in CATALOGUE.values() for pair in service.step_env}
+    return {name: value for name, value in environ.items() if (name, value) in known}
+
+
 def sidecar(service: SandboxService) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     """The service's container, a native sidecar (an init container with `restartPolicy: Always`, Kubernetes
     >= 1.29) started before the runner and ready once its probe succeeds, and the volumes it writes.

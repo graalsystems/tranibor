@@ -207,3 +207,14 @@ checks out too since the amendment of 2026-12-24 to
 - Opening the change request earlier so that a test step run before it has a CI to read.
 - A sign-in through a browser flow or an OpenID Connect grant; more than one account per project; other catalogue
   services (Redis, a message broker).
+
+## Amendment (2027-01-02, S99-03, S99-06): a run on its person's subscription is told where its services are
+
+The first step that declared a browser on a real cluster ran on the subscription its person had lent. Its pod
+started the browser, the runner held `BROWSER_CDP_URL`, and the agent read it empty: the vendor's CLI of a
+subscription run starts from a short list of the runner's variables (ADR 0264 §4-5), and the services' were not on
+it. The same held for a declared database. That list gains the catalogue's variables
+(`tranibor_core.sandbox_services.service_variables`), each only at the exact value the catalogue gives it: fixed
+addresses on the pod's loopback, with no secret, that steer the CLI nowhere. The same name with another value is
+left out. That run also showed the sidecar start under gVisor and answer its probe; a page captured there by an
+agent is not proven yet.

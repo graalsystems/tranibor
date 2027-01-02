@@ -289,6 +289,53 @@ def test_the_vendor_cli_takes_a_few_names_from_the_runner() -> None:
     }
 
 
+#: Where the services of a step's pod are, as the executor gives it to the runner (ADR 0312).
+POD_SERVICES = {
+    "BROWSER_CDP_URL": "http://127.0.0.1:9222",
+    "TEST_DATABASE_URL": "postgresql://postgres@127.0.0.1:5432/postgres",
+    "PGHOST": "127.0.0.1",
+}
+
+
+@pytest.mark.asyncio
+async def test_the_vendor_cli_is_told_where_the_services_of_its_pod_are(
+    stage_input: StageInput, runner_settings: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A step that declares a browser or a database finds it on a subscription run too: the agent reads the
+    addresses the executor gave the runner, and the confinement leaves the browser's port open."""
+    monkeypatch.setenv(TOKEN_VARIABLE, TOKEN)
+    monkeypatch.setenv("HTTPS_PROXY", RUNNERS_PROXY)
+    for name, value in POD_SERVICES.items():
+        monkeypatch.setenv(name, value)
+    stage = _claude_code(stage_input, tmp_path / "prompts.json")
+    seen = _spy_agent_env(monkeypatch)
+
+    outcome, client = await _execute(
+        stage, _subscription(runner_settings), {"turns": [{"messages": ["done"], "result": valid_result()}]}
+    )
+
+    assert outcome.exit_code.name == "OK", outcome.detail
+    [env] = seen
+    assert {name: env.get(name) for name in POD_SERVICES} == POD_SERVICES
+    [confined] = [event["payload"] for event in client.events if event["type"] == "agent.confinement"]
+    assert 9222 in confined["connect_ports"]
+
+
+def test_a_service_address_elsewhere_never_reaches_the_vendor_cli() -> None:
+    """Only the catalogue's own loopback addresses pass: the same names with another value are left out."""
+    from tranibor_runner.subscription import vendor_cli_base
+
+    elsewhere = {
+        "BROWSER_CDP_URL": "http://browser.elsewhere.example:9222",
+        "TEST_DATABASE_URL": "postgresql://someone:secret@db.elsewhere.example/prod",
+        "PGHOST": "db.elsewhere.example",
+        "PGPASSWORD": "secret",
+    }
+
+    assert vendor_cli_base(elsewhere) == {"TMPDIR": tempfile.gettempdir()}
+    assert vendor_cli_base({**elsewhere, **POD_SERVICES}) == {"TMPDIR": tempfile.gettempdir(), **POD_SERVICES}
+
+
 #: What a step's launch files would steer the vendor's CLI with, were they written (ADR 0264 §5): Claude Code
 #: applies a project settings file's `env` to its own process (`NODE_TLS_REJECT_UNAUTHORIZED`, a proxy
 #: elsewhere, `ANTHROPIC_BASE_URL`, which the runner takes out of its environment), runs its hooks and its

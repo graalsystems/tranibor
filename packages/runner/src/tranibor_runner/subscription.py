@@ -59,6 +59,7 @@ from urllib.parse import quote, quote_plus
 import httpx
 from tranibor_contracts.enums import SubscriptionProvider
 from tranibor_core.offer_environment import NO_PROXY_VARIABLE, PROXY_VARIABLES, offer_variable_problem
+from tranibor_core.sandbox_services import service_variables
 from tranibor_core.subscription_credentials import SCRUBBED, SUBSCRIPTION_VARIABLES, scrub, shapes_in
 from tranibor_core.subscription_stop import LEND_AGAIN, LENT_SIGNED_OUT, SIGN_IN
 
@@ -185,6 +186,9 @@ def vendor_cli_base(environ: Mapping[str, str] | None = None) -> dict[str, str]:
     - `HTTPS_PROXY` and `HTTP_PROXY` when they name a proxy on the runner's own loopback, with no credential,
       and the loopback hosts of `NO_PROXY`: the egress proxy the daemon may give the run, under the rules its
       offer is held to (`tranibor_core.offer_environment`);
+    - where the services of the step's pod are (`BROWSER_CDP_URL`, `TEST_DATABASE_URL`), at the catalogue's
+      own loopback addresses and no other value (`sandbox_services.service_variables`, ADR 0312): without
+      them, a step that declares a browser or a database does not know it has one;
 
     and `TMPDIR` is the runner's own temporary directory, the one the confinement lets the agent write.
     Nothing else: not the runner's `HOME` (the run's is set), not its shell or its user, not a run's
@@ -209,6 +213,7 @@ def vendor_cli_base(environ: Mapping[str, str] | None = None) -> dict[str, str]:
     ]
     if around:
         base[NO_PROXY_VARIABLE] = ",".join(around)
+    base.update(service_variables(values))
     base["TMPDIR"] = tempfile.gettempdir()
     return base
 
