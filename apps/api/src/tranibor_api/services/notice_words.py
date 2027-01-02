@@ -60,6 +60,18 @@ PUSH_TITLES_FR: Final = {
     "phone_outbox": "Des messages attendent d'être envoyés depuis votre téléphone",  # lang: fr-ok
     "test": "Notification d'essai",  # lang: fr-ok
 }
+#: What a step asks (`notice_steps.ASKS`), the words before it in a reminder, and its facts' labels.
+ASKS_FR: Final = {
+    "move": "À approuver : le passage à {state}",  # lang: fr-ok
+    "task": "À faire : {task}",  # lang: fr-ok
+    "choice": "À choisir : la suite à donner",  # lang: fr-ok
+    "blocked": "À débloquer : une étape attend votre décision",  # lang: fr-ok
+    "question": "À répondre : la question d'un agent",  # lang: fr-ok
+    "scope": "À approuver : des changements dans d'autres fichiers",  # lang: fr-ok
+    "capability": "À approuver : un outil qui manque à un agent",  # lang: fr-ok
+}
+STILL_FR: Final = "Toujours en attente · {ask}"  # lang: fr-ok
+FACTS_FR: Final = {"item": "Ticket", "due": "Réponse attendue avant"}  # lang: fr-ok
 #: A title that differs from its kind's, by the key its line carries in `words`.
 KEY_TITLES_FR: Final = {
     "version_ready_unread": "Une nouvelle version est prête",  # lang: fr-ok
@@ -164,10 +176,15 @@ def translated(
     if line is None and words.get("key") in TEMPLATES_FR:
         line = TEMPLATES_FR[words["key"]].format(**words.get("params", {}))
     title = KEY_TITLES_FR.get(str(words.get("key"))) or titles.get(str(payload.get("kind")))
+    ask = payload.get("ask")
+    if ask:
+        title = ASKS_FR[ask["key"]].format(**ask["params"])
+        title = STILL_FR.format(ask=title) if ask["reminder"] else title
     return {
         **payload,
         "title": title or payload.get("title"),
         "line": line if line is not None else payload.get("line"),
+        **({"labels": FACTS_FR} if payload.get("facts") else {}),
     }
 
 

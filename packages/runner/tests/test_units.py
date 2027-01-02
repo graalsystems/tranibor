@@ -151,6 +151,39 @@ def test_measured_evidence_overwrites_declared_evidence() -> None:
     assert completed.reason == "tests"
 
 
+@pytest.mark.parametrize(
+    ("declared", "measured", "status"),
+    [
+        # A reviewer without the toolchain: no test ran, and nobody measured any.
+        ({"tests_passed": False, "tests_run": 0}, {"lint": "ok"}, StageStatus.DONE),
+        # The agent ran tests and says they are red.
+        ({"tests_passed": False, "tests_run": 4}, {"lint": "ok"}, StageStatus.FAILED),
+        # Red, and the agent does not say how many ran.
+        ({"tests_passed": False}, {"lint": "ok"}, StageStatus.FAILED),
+        # The project's own command failed before it could count a test: measured, so red.
+        ({"tests_passed": False, "tests_run": 0}, {"tests_passed": False}, StageStatus.FAILED),
+    ],
+)
+def test_tests_that_did_not_run_are_not_red_tests(
+    declared: dict[str, bool | int], measured: dict[str, bool | str], status: StageStatus
+) -> None:
+    completed = complete_result(
+        StageResult(
+            status=StageStatus.DONE,
+            summary="read the change",
+            evidence=Evidence.model_validate({"facts": declared}),
+        ),
+        measured=Evidence.model_validate({"facts": measured}),
+        artifacts=Artifacts(),
+        diagnostics=Diagnostics(),
+    )
+    assert completed.status is status
+    assert completed.evidence.value("tests_passed") is False, "the evidence stays as it was given"
+    red = status is StageStatus.FAILED
+    assert completed.reason == ("tests" if red else None)
+    assert ("the repository's tests fail" in completed.summary) is red
+
+
 def test_out_of_scope_files_that_cannot_be_reverted_block() -> None:
     completed = complete_result(
         StageResult(

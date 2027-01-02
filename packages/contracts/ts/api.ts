@@ -7542,6 +7542,8 @@ export type Org = {
   project_creation?: "admins" | "members";
   /** whether a member installs an app with their own account (ADR 0401): `on` (the default) or `off`, which also stops the installed ones. Its administrator changes it. */
   personal_apps?: "on" | "off";
+  /** how many writes a person may make in 24 hours through the MCP and A2A doors, all their clients together (ADR 0030, amended); past it a write is refused with `budget_exhausted` and the time of the next one. A machine account has its own budget (ADR 0131). Its administrator changes it. */
+  mcp_writes_per_day?: number;
   /** how long a code session lasts at most, in hours, whatever its heartbeats (ADR 0344) */
   code_session_max_hours?: number;
   /** the language the console speaks to a person of the organisation who chose none (ADR 0241); null follows each person's browser. A person's own choice always wins. */
@@ -7593,6 +7595,8 @@ export type OrgUpdate = {
   project_creation?: "admins" | "members" | null;
   /** whether members install apps with their own account (ADR 0401); org_admin only (403 otherwise). Absent: unchanged; `on` or `off`: the choice; null: back to the default, `on`. Audited in `org.update`. */
   personal_apps?: "on" | "off" | null;
+  /** how many writes a person may make in 24 hours through the MCP and A2A doors (ADR 0030, amended); org_admin only (403 otherwise). Absent: unchanged; null: back to the default, 500. Audited in `org.update`. */
+  mcp_writes_per_day?: number | null;
   /** how long a code session lasts at most, in hours (ADR 0344); org_admin only (403 otherwise). Absent: unchanged; null: back to the default, 8. Audited in `org.update`. */
   code_session_max_hours?: number | null;
   /** the console's language for a person who chose none (ADR 0241). Absent: unchanged; `en` or `fr`: the organisation's choice; null: back to each person's browser. Audited in `org.update`. */
@@ -9203,6 +9207,8 @@ export type Responsible = {
   source: "door" | "claim" | "handover" | "assign" | "tracker" | "trigger" | "launch" | "event" | "default";
   /** When the holder gave the agreement that accepted the item for them (ADR 0404). Absent when they accepted it themself. Accepted in advance, the item lends neither their rights nor their machine: they lend both by accepting it on its page. */
   agreed_in_advance_at?: string;
+  /** True when they accepted it through their API token, as their assistant does at the MCP door (ADR 0405): it lends their subscription, and neither their rights nor their machine until they accept it on its page. Absent otherwise. */
+  accepted_by_token?: boolean;
   /** False when the holder no longer meets the conditions of ADR 0247 §3 (a person who is a member, holds `item:control` in the project and reads the item; in a personal space, its owner): they count as nobody until the item is released or reassigned, and the item page says "held by <person>, who can no longer hold it". Absent where it is not read. */
   can_hold?: boolean;
 };

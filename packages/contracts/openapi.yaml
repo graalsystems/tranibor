@@ -2549,11 +2549,13 @@ paths:
       operationId: acceptWorkItem
       summary: Accept a work item offered to the caller
       description: >-
-        Only the person it is offered to, from their own person session (403 `decision_requires_session` from any
-        token) with an authentication less than 10 minutes old (401 `step_up_required`): the holder becomes
+        Only the person it is offered to, from their own person session with an authentication less than 10 minutes
+        old (401 `step_up_required`). A token is refused (403 `decision_requires_session`), unless the deployment
+        lets a person's own API token accept (`TRANIBOR_TOKENS_MAY_ACCEPT_WORK_ITEMS`, ADR 0405), which lends their
+        subscription only (`accepted_by_token`). The holder becomes
         `accepted` (ADR 0247 §2), the gesture under which, once ADR 0248 lands, runs act for that person. Anyone else
         is 403; an item not offered to the caller, or closed (`work_item_closed`), is 409; repeated by its holder, it
-        answers the current state and writes nothing. Neither the MCP door nor a chat accepts. Audited
+        answers the current state and writes nothing. A chat never accepts. Audited
         `workitem.responsible.accept`.
       responses:
         "200": { description: The work item and its holder, content: { application/json: { schema: { $ref: "#/components/schemas/WorkItem" } } } }
@@ -19896,6 +19898,7 @@ components:
         connectors_enabling: { type: string, enum: [owners, administrators], default: owners, description: "who turns an organisation connector on for a project (ADR 0393): `owners` (the default), its owners and the administrators; `administrators`, the administrators only. Its administrator changes it." }
         project_creation: { type: string, enum: [admins, members], default: admins, description: "who creates a project (ADR 0382): `admins` (the default), its administrators; `members`, every person of the organisation, who owns what they create. Its administrator changes it." }
         personal_apps: { type: string, enum: ["on", "off"], default: "on", description: "whether a member installs an app with their own account (ADR 0401): `on` (the default) or `off`, which also stops the installed ones. Its administrator changes it." }
+        mcp_writes_per_day: { type: integer, minimum: 1, maximum: 10000, default: 500, description: "how many writes a person may make in 24 hours through the MCP and A2A doors, all their clients together (ADR 0030, amended); past it a write is refused with `budget_exhausted` and the time of the next one. A machine account has its own budget (ADR 0131). Its administrator changes it." }
         code_session_max_hours: { type: integer, minimum: 1, maximum: 12, default: 8, description: "how long a code session lasts at most, in hours, whatever its heartbeats (ADR 0344)" }
         language: { type: [string, "null"], enum: [en, fr, null], default: null, description: "the language the console speaks to a person of the organisation who chose none (ADR 0241); null follows each person's browser. A person's own choice always wins." }
         connector_discovery_interval_s: { type: [integer, "null"], default: null, description: "how often the organisation's MCP connectors are discovered again without a person, in seconds, when it chose longer than the deployment (ADR 0254 §4); null follows the deployment's `TRANIBOR_CONNECTOR_DISCOVERY_INTERVAL_S`." }
@@ -19928,6 +19931,7 @@ components:
         connectors_enabling: { type: [string, "null"], enum: [owners, administrators, null], description: "who turns an organisation connector on for a project (ADR 0393); org_admin only (403 otherwise). Absent: unchanged; `owners` or `administrators`: the choice; null: back to the default, `owners`. Audited in `org.update`." }
         project_creation: { type: [string, "null"], enum: [admins, members, null], description: "who creates a project (ADR 0382); org_admin only (403 otherwise). Absent: unchanged; `admins` or `members`: the choice; null: back to the default, `admins`. Audited in `org.update`." }
         personal_apps: { type: [string, "null"], enum: ["on", "off", null], description: "whether members install apps with their own account (ADR 0401); org_admin only (403 otherwise). Absent: unchanged; `on` or `off`: the choice; null: back to the default, `on`. Audited in `org.update`." }
+        mcp_writes_per_day: { type: [integer, "null"], minimum: 1, maximum: 10000, description: "how many writes a person may make in 24 hours through the MCP and A2A doors (ADR 0030, amended); org_admin only (403 otherwise). Absent: unchanged; null: back to the default, 500. Audited in `org.update`." }
         code_session_max_hours: { type: [integer, "null"], minimum: 1, maximum: 12, description: "how long a code session lasts at most, in hours (ADR 0344); org_admin only (403 otherwise). Absent: unchanged; null: back to the default, 8. Audited in `org.update`." }
         language: { type: [string, "null"], enum: [en, fr, null], description: "the console's language for a person who chose none (ADR 0241). Absent: unchanged; `en` or `fr`: the organisation's choice; null: back to each person's browser. Audited in `org.update`." }
         connector_discovery_interval_s: { type: [integer, "null"], minimum: 900, description: "how often its MCP connectors are discovered again without a person, in seconds (ADR 0254 §4); org_admin only (403 otherwise). Shorter than the deployment's interval changes nothing: the deployment's holds. Absent: unchanged; null: back to the deployment's. Audited in `org.update`." }
@@ -21587,6 +21591,12 @@ components:
             When the holder gave the agreement that accepted the item for them (ADR 0404). Absent when they accepted
             it themself. Accepted in advance, the item lends neither their rights nor their machine: they lend
             both by accepting it on its page.
+        accepted_by_token:
+          type: boolean
+          description: >-
+            True when they accepted it through their API token, as their assistant does at the MCP door (ADR 0405):
+            it lends their subscription, and neither their rights nor their machine until they accept it on its
+            page. Absent otherwise.
         can_hold:
           type: boolean
           description: >-

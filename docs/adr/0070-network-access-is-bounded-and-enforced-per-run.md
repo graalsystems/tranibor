@@ -51,6 +51,10 @@ host *name*. No scheme, port, path or user-info. **IP literals are refused** in 
 nothing, so a deny list keyed on names cannot be bypassed with an address. A deny always wins.
 `pattern_within(inner, outer)` decides "may only narrow".
 
+*Amended 2027-01-01*: for a run, an allowed `*` leaves out the suffixes of private networks (`internal`,
+`local`, `svc`, `lan`…), which a policy allows by writing them. The platform's own calls keep them: its
+services are in the cluster. A denied entry the runner cannot read as a host denies every host.
+
 **Egress is always closed.** An empty list means no internet, for a run whose `permissions.egress` is
 `listed` (set by the orchestrator, S40-01b). `deny_by_default: false` was accepted and ignored; it now
 raises a `policy.network_deny_by_default_not_enforced` warning telling the author to write

@@ -406,3 +406,4 @@ def test_the_mcp_door_s_limits_are_the_pages() -> None:
         assert f"{limits.CALLS_PER_MINUTE} calls a minute" in text
         assert f"{limits.MAX_SIZE:,} characters" in text or page == "reference/errors.md"
     assert f"{limits.WRITES_PER_DAY} writes a day" in _page("integrate/mcp.md")
+    assert f"{limits.WRITES_PER_DAY} writes a day" in _page("reference/errors.md")

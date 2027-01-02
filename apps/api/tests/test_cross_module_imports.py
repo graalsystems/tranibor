@@ -37,6 +37,7 @@ ALLOWED_SOURCES = frozenset(
         # S112-27: what an app is told reuses the scene of the screens' tests.
         # S106-45: a discussion's granted models reuse the cheaper model tests' and the run grants' scenes.
         # S89-99: the agreements to accept in advance reuse the project rule tests' births and gestures.
+        # S106: opening a model with a token reuses the model requests' catalogue entries and their reader.
         "test_a2a_guide",
         "test_a2a_inbound",
         "test_a2a_push",
@@ -81,6 +82,7 @@ ALLOWED_SOURCES = frozenset(
         "test_member_secrets",
         "test_migrations",
         "test_model_grants_run",
+        "test_model_requests",
         "test_network_policy_api",
         "test_org_slug_aliases",
         "test_outbound_proxy",
@@ -95,6 +97,7 @@ ALLOWED_SOURCES = frozenset(
         "test_run_transcript",
         "test_skill_catalogue",
         "test_skills_from_git",
+        "test_standing_acceptances",
         "test_tool_offers",
         "test_tracker_assignee_responsible",
         "test_tracker_controls",

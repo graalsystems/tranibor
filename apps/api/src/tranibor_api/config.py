@@ -280,6 +280,15 @@ class Settings(BaseSettings):
     #: authorised
     #: administrator, person or token, install and upgrade any plugin alone, each time audited as waived.
     plugin_second_approval: bool = True
+    #: ADR 0384: opening a model (enabling it, granting it to a project, adding it enabled, lifting the
+    #: curated mode, deleting a disabled entry) is a person's gesture, as approving a request for it is. True
+    #: (`TRANIBOR_TOKENS_MAY_OPEN_MODELS=true`) lets an administrator's API token do it, for a deployment
+    #: that sets its catalogue with a script. Approving a request stays a person's in both cases.
+    tokens_may_open_models: bool = False
+    #: ADR 0405: accepting a work item is the person's gesture, from their own session. True
+    #: (`TRANIBOR_TOKENS_MAY_ACCEPT_WORK_ITEMS=true`) lets a person's own API token accept what is offered to
+    #: them, and the MCP door offers `accept_work_item`. Such an acceptance lends their subscription only.
+    tokens_may_accept_work_items: bool = False
     #: Development sign-in (`/auth/login?as=<email>`): OFF by default. It used to be on by default
     #: and never set by the chart: a production installation accepted `?code=dev:admin@x` and
     #: returned ORG_ADMIN on all organisations (inventory of 2026-09-24). The validator below

@@ -56,7 +56,7 @@ async def test_installing_an_agent_installs_its_skills_first(client: AsyncClient
     installed = await client.post(f"{ORG}/agent-catalogue/architect/install")
     assert installed.status_code == 201, installed.text
     agent = installed.json()
-    assert agent["versions"][0]["created_by"] == "plugin:software-delivery/architect@4"
+    assert agent["versions"][0]["created_by"] == "plugin:software-delivery/architect@6"
     assert agent["versions"][0]["spec"]["skills"] == [
         {"slug": "primary-sources", "version": None},
         {"slug": "madr-4", "version": None},
@@ -146,7 +146,7 @@ async def test_publishing_a_workflow_that_names_a_catalogue_agent_installs_it(
     )
     assert published.status_code == 200, published.text
     agent = (await client.get(f"{ORG}/agents/developer")).json()
-    assert agent["versions"][0]["created_by"] == "plugin:software-delivery/developer@3"
+    assert agent["versions"][0]["created_by"] == "plugin:software-delivery/developer@6"
 
 
 @pytest.fixture
@@ -310,7 +310,7 @@ async def test_a_catalogue_agent_installed_by_a_template_carries_the_same_proven
 ) -> None:
     await _project_of_the_template(client, templates)
     agent = (await client.get(f"{ORG}/agents/reviewer")).json()
-    assert agent["versions"][0]["created_by"] == "plugin:software-delivery/reviewer@3"
+    assert agent["versions"][0]["created_by"] == "plugin:software-delivery/reviewer@5"
     assert agent["scope"] == "platform"
     listed_entry = next(
         e

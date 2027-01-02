@@ -245,3 +245,36 @@ def test_the_repository_host_satisfies_an_agent_that_names_it() -> None:
         == []
     )
     assert unsatisfied(AgentNet(domains=["git.example.com"]), Net(), None) != []
+
+
+def test_a_star_allows_the_names_of_the_internet_only_and_denies_every_name() -> None:
+    for host in ("localhost", "metadata", "127.1", "2130706433", "0x7f000001", "1.0x7f"):
+        assert allowed(host, ["*"]) == (False, "not_allowed"), host
+        assert allowed(host, ["*"], ["*"]) == (False, "denied:*"), host
+    assert allowed("example.xn--p1ai", ["*"]) == (True, "allowed:*")
+    assert allowed("metadata", ["metadata"]) == (True, "allowed:metadata")
+
+
+@pytest.mark.parametrize(
+    "host",
+    [
+        "metadata.google.internal",
+        "kubernetes.default.svc",
+        "kubernetes.default.svc.cluster.local",
+        "vault.corp",
+        "nas.home.arpa",
+        "printer.lan",
+        "app.localhost",
+        "Vault.Corp.Internal.",
+    ],
+)
+def test_a_star_does_not_allow_a_private_name_until_it_is_written(host: str) -> None:
+    assert allowed(host, ["*"]) == (False, "not_allowed")
+    assert allowed(host, ["*"], ["*"]) == (False, "denied:*")
+    written = validate_pattern(host)
+    assert allowed(host, ["*", written]) == (True, f"allowed:{written}")
+
+
+def test_a_private_suffix_is_a_whole_label() -> None:
+    for host in ("notinternal.example", "internal.example.com", "local.example.com", "my-svc.example"):
+        assert allowed(host, ["*"]) == (True, "allowed:*"), host

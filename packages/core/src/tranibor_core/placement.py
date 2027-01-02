@@ -458,8 +458,9 @@ def _obstacles(
         found.append(
             (
                 ACCEPTED_IN_ADVANCE,
-                f"{owner_name} accepted this work item in advance, which does not lend their machine: they "
-                "accept it themself on its page, and the stage is rerun (ADR 0404 §4)",
+                f"{owner_name} accepted this work item in advance or through a token, which does not lend "
+                "their machine: they accept it themself on its page, and the stage is rerun (ADR 0404 §4, "
+                "ADR 0405)",
             )
         )
     elif work_owner is not None and (runner is None or runner.status == OutpostStatus.REVOKED.value):

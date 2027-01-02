@@ -28,6 +28,7 @@ actors:
 states:
   inbox: { display: To triage }
   triaged: { display: Triaged }
+  awaiting_spec_approval: { display: Specification to approve, kind: wait }
   spec_ok: { display: Specified }
   reviewed: { display: Reviewed }
   secured: { display: Secured }
@@ -36,7 +37,18 @@ states:
   integrated: { display: Merged, terminal: true }
 transitions:
   - { id: t-triage, from: inbox, to: triaged, by: triager, outputs: [size, risk] }
-  - { id: t-approve-spec, from: triaged, to: spec_ok, by: product_owners }
+  - id: t-review-spec
+    from: triaged
+    to: awaiting_spec_approval
+    by: reviewer
+    outputs: [spec_review_markdown, spec_verdict]
+  - id: t-second-review
+    from: triaged
+    to: awaiting_spec_approval
+    by: reviewer
+    when: { risk: high }
+    outputs: [spec_review_markdown, spec_verdict]
+  - { id: t-approve-spec, from: awaiting_spec_approval, to: spec_ok, by: product_owners }
   - { id: t-review, from: spec_ok, to: reviewed, by: reviewer, outputs: [review_markdown, verdict] }
   - id: t-security-review
     from: reviewed
@@ -80,8 +92,9 @@ def test_only_the_step_after_an_opened_pull_request_approves_one() -> None:
     assert not approves_a_pull_request(workflow, None)
 
 
-async def _scene(setup: Fixture) -> None:
-    """The workflow pinned, and what its steps wrote: a triage, a review in two rounds, a security review."""
+async def _scene(setup: Fixture, *, specified: str | None = None) -> None:
+    """The workflow pinned, and what its steps wrote: a triage, a review in two rounds, a security review.
+    `specified`: the specification was judged too, held back first, then given this verdict."""
     from tranibor_api.db.models import ArtifactRecord, Project, Run, WorkItem
     from tranibor_api.db.session import session_scope
     from tranibor_api.rbac import SYSTEM
@@ -131,6 +144,14 @@ async def _scene(setup: Fixture) -> None:
                 await session.flush()
 
         await wrote("t-triage", "triager", {"risk": "low", "size": "S"})
+        if specified:
+            first = {"spec_verdict": "changes_requested", "spec_review_markdown": "## Suggestions\n\nOld."}
+            await wrote("t-review-spec", "spec-reviewer", first)
+            second = {
+                "spec_verdict": specified,
+                "spec_review_markdown": "**Non-blocking remarks**\n\n- Say it.",
+            }
+            await wrote("t-second-review", "spec-reviewer", second)
         await wrote("t-review", "reviewer", {"verdict": "changes_requested", "review_markdown": "# Fix it"})
         await wrote("t-review", "reviewer", {"verdict": "approve", "review_markdown": REVIEW})
         await wrote(
@@ -182,9 +203,45 @@ async def test_a_pull_request_approval_carries_the_brief(setup: Fixture) -> None
     assert comments and not any("retry constant" in body for body in comments), "the tracker gets no review"
 
 
-async def test_another_approval_carries_none(setup: Fixture) -> None:
+async def test_a_pull_request_approval_says_what_its_reviewers_recommend(setup: Fixture) -> None:
+    """Every reviewer lets it through: approve, in the words of the last one. What the first look at the
+    specification had asked for is settled, and a person answered the specification's verdict already."""
+    await _scene(setup, specified="changes_requested")
+    brief = (await _request(setup, "t-approve-pr", kind="task"))[BRIEF_KEY]
+    assert brief["recommendation"] == {
+        "decision": "approve",
+        "by": "security-reviewer",
+        "step": "t-security-review",
+        "reason": "t-security-review",  # the summary of its run
+    }
+    assert [(v["step"], v["value"]) for v in brief["verdicts"]] == [
+        ("t-second-review", "changes_requested"),
+        ("t-review", "approve"),
+        ("t-security-review", "approve"),
+    ], "one verdict per thing judged: the second look replaces the first"
+
+
+async def test_a_specification_s_approval_says_what_its_reviewer_recommends(setup: Fixture) -> None:
+    """2027-01-01: four specifications a reviewer had approved waited, and their cards did not say it."""
+    await _scene(setup, specified="approve")
+    brief = (await _request(setup, "t-approve-spec", kind="task"))[BRIEF_KEY]
+    assert (brief["risk"], brief["size"]) == ("low", "S")
+    advice = brief["recommendation"]
+    assert (advice["decision"], advice["by"]) == ("approve", "spec-reviewer")
+    assert [(v["step"], v["value"]) for v in brief["verdicts"]] == [("t-second-review", "approve")]
+    assert [s["text"] for s in brief["suggestions"]] == ["- Say it."], "the specification's review alone"
+
+
+async def test_a_specification_its_reviewer_still_holds_back_is_to_send_back(setup: Fixture) -> None:
+    await _scene(setup, specified="changes_requested")
+    brief = (await _request(setup, "t-approve-spec"))[BRIEF_KEY]
+    assert brief["recommendation"]["decision"] == "send_back"
+
+
+async def test_an_approval_nobody_judged_for_carries_the_levels_alone(setup: Fixture) -> None:
+    """A specification no step has reviewed: nothing to recommend from, so nothing is recommended."""
     await _scene(setup)
-    assert BRIEF_KEY not in await _request(setup, "t-approve-spec")
+    assert (await _request(setup, "t-approve-spec"))[BRIEF_KEY] == {"risk": "low", "size": "S"}
 
 
 async def test_a_pull_request_approval_asked_as_a_task_carries_the_brief(setup: Fixture) -> None:

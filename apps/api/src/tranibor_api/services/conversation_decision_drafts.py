@@ -17,7 +17,7 @@ page, so an API token cannot take it (`decision_requires_session`).
 The draft is announced to the console by a `turn.draft` row of the discussion's journal (ids only), which
 `GET /me/conversations/{id}` reads back as the answer's `decisions`.
 
-Drafts are capped like the door's writes: `WRITES_PER_DAY` per person and per day, counted on the audit.
+Drafts are capped: `DRAFTS_PER_DAY` per person and per day, counted on the audit.
 """
 
 from __future__ import annotations
@@ -32,7 +32,6 @@ from tranibor_core.prompt_loop import LoopTool
 
 from ..audit import record as audit
 from ..db.models import AgentSessionRecord, AuditLog
-from ..mcp.limits import WRITES_PER_DAY
 from .agent_sessions import journal
 from .conversation_launches import person_of
 from .decision_drafts import DraftRefused, OwnRequest, deposit, draft_of, own_requests
@@ -43,6 +42,8 @@ JOURNAL_DRAFT: Final = "turn.draft"
 AUDIT_ACTION: Final = "workitem.decision.draft"
 #: The requests the tool's description names, so a long inbox does not fill the prompt.
 LISTED = 10
+#: Drafts a model leaves a person in a day, all their discussions together.
+DRAFTS_PER_DAY = 50
 _NOT_DRAFTED = (
     "not drafted: no request of that work item waits for the person (or they may not answer it). "
     "Tell them so; nothing was drafted."
@@ -147,9 +148,9 @@ async def call(session: AsyncSession, record: AgentSessionRecord, arguments: dic
     own = await _own(session, record, reference.strip())
     if person is None or own is None:
         return _NOT_DRAFTED
-    if await drafts_today(session, person.user_id) >= WRITES_PER_DAY:
+    if await drafts_today(session, person.user_id) >= DRAFTS_PER_DAY:
         return (
-            f"not drafted: {WRITES_PER_DAY} drafts a day is the limit. Tell the person; nothing was drafted."
+            f"not drafted: {DRAFTS_PER_DAY} drafts a day is the limit. Tell the person; nothing was drafted."
         )
     via = {"door": "ask", "client": record.id, "agent": None, "user_agent": None}
     try:

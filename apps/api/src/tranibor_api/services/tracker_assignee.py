@@ -66,6 +66,7 @@ _HOLDER_COLUMNS: Final = (
     "responsible_since",
     "responsible_source",
     "responsible_agreement_id",
+    "responsible_by_token",
 )
 
 
@@ -280,6 +281,7 @@ async def _change(
             responsible_since=now if to is not None else None,
             responsible_source=SOURCE if to is not None else None,
             responsible_agreement_id=None,
+            responsible_by_token=False,
         )
         .execution_options(synchronize_session=False)
     )
