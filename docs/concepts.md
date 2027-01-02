@@ -441,8 +441,9 @@ checks, review and scans count only when its head is that commit (otherwise they
 read again), and each verdict is journaled with it (`head_sha`); `tranibor/scope` and
 `tranibor/evidence` are published on it. `does: merge_pr` then merges the pull request **at the commit
 its transition's gates judged**: a head that has moved since is refused by the forge, nothing is
-merged, and the work item's workflow stops with that reason — started again (the `mark_agent_ready`
-action), its gates judge the new head. A merge transition without gates names the head it reads when it
+merged, and the work item escalates with that reason (`head_moved`; `merge_unpinned` when no commit can be
+named, [ADR TRANIBOR-11](adr/TRANIBOR-11-a-refused-merge-escalates-the-work-item.md)) — a person replays the stage
+(`rerun_stage`, not `mark_agent_ready`) and its gates judge the new head. A merge transition without gates names the head it reads when it
 merges. A guarantee therefore
 holds on what is merged when the merge transition carries it: one judged at an earlier step holds on
 the commit it judged, and a commit may land before the merge transition is entered. The guarantees

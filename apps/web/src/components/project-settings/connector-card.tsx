@@ -18,7 +18,14 @@ import type { SecretDraft } from "@/components/secret-field";
 import { Badge, Button, Drawer } from "@/components/ui";
 import { WritesAs } from "@/components/who-writes";
 import { connectorState } from "@/lib/connector-state";
-import { usedConfig, type ProjectConfigLike } from "@/lib/connector-repository";
+import { useRepositoryAccess } from "@/components/project-settings/repository-access";
+import {
+  coveredRepositories,
+  repositoryFromProject,
+  usedConfig,
+  type ProjectConfigLike,
+} from "@/lib/connector-repository";
+import type { JsonSchema } from "@/components/schema-form";
 import { kindTitle } from "@/lib/connector-kinds";
 import type {
   ConnectorDto,
@@ -95,6 +102,106 @@ function GitHubVia({ repo }: { repo: string }) {
   );
 }
 
+/** Above this many repositories the card shows the first ones and folds the rest behind "and N more". */
+const SHOWN = 3;
+
+/**
+ * Every repository the connector covers, the primary first and marked, each with what the App does with it.
+ * Above `SHOWN`, the ones with a problem come first, so that none is hidden behind the fold.
+ */
+function CoveredRepositories({
+  repositories,
+  github,
+}: {
+  repositories: string[];
+  github: boolean;
+}) {
+  const { t } = useMessages();
+  const [all, setAll] = useState(false);
+  const access = useRepositoryAccess(github ? repositories : []);
+  const primary = repositories[0] as string;
+  const problem = (name: string) => {
+    const state = access(name);
+    return state === "hidden" || state === "notInstalled";
+  };
+  const ordered =
+    repositories.length > SHOWN
+      ? [
+          ...repositories.filter(problem),
+          ...repositories.filter((name) => !problem(name)),
+        ]
+      : repositories;
+  const shown = all ? ordered : ordered.slice(0, SHOWN);
+  const more = ordered.length - shown.length;
+  const attention = repositories.filter(problem).length;
+  return (
+    <div className="space-y-1" data-testid="covered-repositories-block">
+      <ul
+        aria-label={t("project.connectorCard.repositories")}
+        className="space-y-1"
+        data-testid="covered-repositories"
+      >
+        {shown.map((name) => {
+          const state = access(name);
+          return (
+            <li
+              key={name.toLowerCase()}
+              className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-ink-muted"
+            >
+              <span className="font-mono break-all">{name}</span>
+              {name === primary && (
+                <Badge tone="neutral" dot={false}>
+                  {t("project.connectorCard.primary")}
+                </Badge>
+              )}
+              {state === "visible" && (
+                <span className="text-ok">
+                  {t("project.connectorForm.repoVisible")}
+                </span>
+              )}
+              {state === "hidden" && (
+                <span className="text-warn">
+                  {t("project.connectorForm.repoHidden")}
+                </span>
+              )}
+              {state === "notInstalled" && (
+                <span className="flex flex-wrap items-center gap-2 text-warn">
+                  {t("partsA.githubRepo.notInstalledOn", {
+                    owner: ownerOf(name),
+                  })}
+                  <InstallOnGitHub />
+                </span>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      {(more > 0 || all) && (
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <button
+            type="button"
+            className="underline"
+            aria-expanded={all}
+            onClick={() => setAll(!all)}
+          >
+            {all
+              ? t("project.connectorCard.showFewer")
+              : t("project.connectorCard.andMore", { count: more })}
+          </button>
+          {!all && attention > 0 && (
+            <span className="text-warn">
+              {t("project.connectorCard.needAttention", { count: attention })}
+            </span>
+          )}
+        </div>
+      )}
+      {github && access(primary) !== "notInstalled" && (
+        <GitHubVia repo={primary} />
+      )}
+    </div>
+  );
+}
+
 export function ConnectorCard({
   kind,
   exigence,
@@ -136,6 +243,17 @@ export function ConnectorCard({
         project?.config,
       )
     : undefined;
+  const covered = actuel
+    ? coveredRepositories(
+        repositoryFromProject(
+          types.find((candidate) => candidate.type === actuel.type)
+            ?.config_schema as JsonSchema | undefined,
+          project?.config,
+        ),
+        actuel.config,
+      )
+    : [];
+  const several = covered.length > 1;
   const reglage = configurationEnClair(config);
   const raisons = exigence?.reasons ?? [];
   const workflows = workflowsQuiExigent(raisons);
@@ -165,12 +283,18 @@ export function ConnectorCard({
               {typeName}
             </p>
           )}
-          {reglage && (
+          {several && actuel && (
+            <CoveredRepositories
+              repositories={covered}
+              github={githubRepoOf(actuel.type, config) !== null}
+            />
+          )}
+          {!several && reglage && (
             <p className="font-mono text-xs break-all text-ink-muted">
               {reglage}
             </p>
           )}
-          {actuel && githubRepoOf(actuel.type, config) && (
+          {!several && actuel && githubRepoOf(actuel.type, config) && (
             <GitHubVia repo={githubRepoOf(actuel.type, config) as string} />
           )}
           {/* Who the bookkeeping's writes act as (ADR 0107 point 4). */}

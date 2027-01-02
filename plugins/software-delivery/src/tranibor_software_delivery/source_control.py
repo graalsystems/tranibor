@@ -38,7 +38,7 @@ from tranibor_core.domain import DiffFile, DiffSummary, PrRef
 from tranibor_core.dsl.flow import MERGE_CONFLICT_DOCUMENT, PULL_REQUEST_SECTIONS
 from tranibor_core.repositories import Target, in_every_member
 from tranibor_core.restricted import WITHHELD, is_marked
-from tranibor_core.step_effects import MERGE_CONFLICT, PARTIALLY_MERGED
+from tranibor_core.step_effects import HEAD_MOVED, MERGE_CONFLICT, MERGE_UNPINNED, PARTIALLY_MERGED
 from tranibor_orchestrator.activities.base import (
     ProjectBundle,
     adapters_override,
@@ -98,15 +98,6 @@ VISIBILITY_TIMEOUT_S = 5.0
 #: from (S22-46): the implementation changed nothing, so nothing was pushed. Non-retryable — a retry
 #: finds the same absent branch — and the interpreter escalates the work item on it.
 NO_BRANCH = "NoBranch"
-#: The error type `enqueue_merge` raises when the pull request's head is not the commit the merge
-#: names (ADR 0171): nothing was merged. Non-retryable — the same merge would be refused the same
-#: way — so the work item's workflow stops on it with this reason, and its gates judge the new head
-#: when it is started again.
-HEAD_MOVED = "HeadMoved"
-#: The error type `enqueue_merge` raises when the merge cannot name a commit (ADR 0171): the SCM
-#: connector declares no `merge_at_commit`, or the forge gives the pull request no head. The platform
-#: does not merge a head it cannot name. Non-retryable.
-MERGE_UNPINNED = "MergeUnpinned"
 
 
 def _target(bundle: Any, item: Any) -> Any:
@@ -437,8 +428,7 @@ async def enqueue_merge(payload: dict[str, Any]) -> dict[str, Any]:
             now = f"is now at {moved.actual[:12]}" if moved.actual else "has moved"
             raise ApplicationError(
                 f"the pull request {item.pr_url} moved: {named} {sha[:12]} and its head {now}. Nothing "
-                "was merged. Start the work item again (`mark_agent_ready`): its gates will judge the "
-                "new head",
+                "was merged. Replay the stage: its gates will judge the new head",
                 type=HEAD_MOVED,
                 non_retryable=True,
             ) from moved
@@ -649,8 +639,8 @@ def _stopped(
     )
     if not merged:
         return ApplicationError(
-            f"`{row.repository}`: {cause}. Nothing was merged. Start the work item again "
-            "(`mark_agent_ready`): its gates will judge the new head",
+            f"`{row.repository}`: {cause}. Nothing was merged. Replay the stage: "
+            "its gates will judge the new head",
             type=kind,
             non_retryable=True,
         )
