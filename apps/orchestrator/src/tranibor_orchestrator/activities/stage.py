@@ -10,7 +10,6 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from functools import partial
-from hashlib import sha256
 from typing import Any
 
 import structlog
@@ -130,7 +129,7 @@ from .stage_context import MemoryReads, _context_pack, held_inputs
 from .stage_findings import offered_finding_types
 from .stage_gates import checks_unread, gate_rules
 from .stage_placement import _callback_url, place_stage
-from .stage_playbook import _body_with_its_reporter, _render_playbook_text  # noqa: F401 - re-exported
+from .stage_playbook import _body_with_its_reporter, _playbook_ref, _render_playbook_text  # noqa: F401 - re-exported
 from .stage_refusals import (
     _admettre,
     _daily_budget,
@@ -691,15 +690,6 @@ async def _ref_and_shown_prompt(
     ref = _playbook_ref(plan, agent, prompt)
     recap = await recap_of_the_run_that_asked(session, item, plan.transition_id, run_id)
     return ref, f"{recap}\n\n---\n\n{prompt}" if recap else prompt
-
-
-def _playbook_ref(plan: StagePlan, agent: Any, prompt: str) -> str:
-    """`agent:<slug>@<version>` (or the playbook, or the role) pinned by the prompt's digest."""
-    digest = sha256(prompt.encode()).hexdigest()[:12]
-    source = (
-        f"agent:{agent.agent.slug}@{agent.version}" if agent is not None else (plan.playbook or plan.role)
-    )
-    return f"{source}@sha256:{digest}"
 
 
 async def _memories_and_pack(

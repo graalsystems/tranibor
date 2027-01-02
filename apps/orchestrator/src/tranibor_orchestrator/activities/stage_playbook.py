@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Mapping, Sequence
+from hashlib import sha256
 from typing import Any
 
 from tranibor_contracts import ContextPack, FindingTypeOffer
@@ -129,3 +130,12 @@ def _body_with_its_reporter(item: Any) -> str:
     if reporter:
         body = f"Filed by: {reporter}\n\n{body}" if body else f"Filed by: {reporter}"
     return outside.as_data(body) if outside.item_is_outside(item) else body
+
+
+def _playbook_ref(plan: StagePlan, agent: Any, prompt: str) -> str:
+    """`agent:<slug>@<version>` (or the playbook, or the role) pinned by the prompt's digest."""
+    digest = sha256(prompt.encode()).hexdigest()[:12]
+    source = (
+        f"agent:{agent.agent.slug}@{agent.version}" if agent is not None else (plan.playbook or plan.role)
+    )
+    return f"{source}@sha256:{digest}"
