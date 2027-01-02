@@ -78,6 +78,24 @@ async def _ask(
 
 
 async def _answer(client: AsyncClient, item_id: str, request_id: str, approve: bool) -> None:
+    from tranibor_api.db.models import HumanRequest, Project
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services.capabilities import grant
+    from tranibor_core import utcnow
+
+    if approve:
+        # The grant a person's approval gives the run, written as it was before an approved exact host also
+        # opened the host in the project's policy (TRANIBOR-48): through the API, an agent whose own
+        # `network.domains` leaves the host out is refused (AC12), which is what these tests are not about.
+        async with session_scope(orgs="*") as session:
+            row = await session.get(HumanRequest, request_id)
+            assert row is not None
+            owner = await session.get(Project, row.project_id)
+            assert owner is not None
+            row.decided_at, row.decided_by = utcnow(), "admin@northwind.dev"
+            row.decision = {"approved": True}
+            await grant(session, row, owner, "admin@northwind.dev")
+        return
     body: dict[str, Any] = {"kind": "approve" if approve else "reject", "request_id": request_id}
     if not approve:
         body["reason"] = "not for this agent"
@@ -195,7 +213,7 @@ async def test_a_request_pending_when_its_run_ends_expires(
     from tranibor_api.services.capabilities import expire_pending
 
     await _agent(client)
-    request, _ = await _ask(client, project, "host", "late.example.com", "x")
+    request, _ = await _ask(client, project, "host", "*.late.example.com", "x")
     async with session_scope() as session:
         row = await session.get(HumanRequest, request)
         assert row is not None
@@ -211,7 +229,7 @@ async def test_a_request_pending_when_its_run_ends_expires(
         )
         assert [e.target_id for e in events] == [run.id]
     listed = (await client.get(f"{AGENT}/capability-requests")).json()["items"]
-    late = {c["name"]: c for c in listed}["late.example.com"]
+    late = {c["name"]: c for c in listed}["*.late.example.com"]
     assert late["status"] == "refused" and "run ended" in late["refused_reason"]
 
 

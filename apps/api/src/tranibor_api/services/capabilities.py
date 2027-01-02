@@ -9,6 +9,8 @@ by the readers (S91-19). Every answer leaves an audit event."""
 
 from __future__ import annotations
 
+import ipaddress
+import re
 from fnmatch import fnmatchcase
 from typing import Any
 
@@ -36,6 +38,34 @@ EXPIRED = "capability.expired"
 REFUSED = "capability.refused"
 #: The kind of the human request a capability creates.
 CAPABILITY_KIND = "capability"
+#: Who closes a request for a run or a work item that ended, as rows written before `superseded` say it.
+LEGACY_CLOSERS = frozenset({"system:run-ended", "the platform"})
+_DNS_LABEL = re.compile(r"[a-z0-9]([a-z0-9-]*[a-z0-9])?")
+
+
+def is_exact_host(name: str) -> bool:
+    """A plain DNS name: no `*`, no IP literal, no port, no path (TRANIBOR-48). Only such a host is kept
+    open for a person after its run, and opened in the project's policy when approved."""
+    host = name.strip()
+    if not host or host != host.lower() or host.endswith("."):
+        return False
+    try:
+        ipaddress.ip_address(host.strip("[]"))
+    except ValueError:
+        pass
+    else:
+        return False
+    labels = host.split(".")
+    return all(_DNS_LABEL.fullmatch(label) for label in labels) and not labels[-1].isdigit()
+
+
+def asks_for_exact_host(payload: dict[str, Any]) -> bool:
+    return payload.get("kind") == "host" and is_exact_host(str(payload.get("name") or ""))
+
+
+def was_closed_by_the_platform(row: HumanRequest) -> bool:
+    """A request closed because its run or its work item ended, not because a person answered it."""
+    return bool((row.decision or {}).get("superseded")) or row.decided_by in LEGACY_CLOSERS
 
 
 def _denied_by(permissions: Permissions | None, request: CapabilityRequest) -> str | None:
@@ -85,8 +115,15 @@ def _forbidden(
     return None
 
 
-async def _earlier_requests(session: AsyncSession, run: Run) -> list[HumanRequest]:
-    rows = (
+def forbidden_by_deny(
+    request: CapabilityRequest, levels: list[tuple[str, Permissions | None]]
+) -> tuple[str, str] | None:
+    """The level and the `deny` rule that forbid the capability, if any: no person can grant it."""
+    return _forbidden(request, levels)
+
+
+async def _work_item_requests(session: AsyncSession, run: Run) -> list[HumanRequest]:
+    return list(
         (
             await session.execute(
                 select(HumanRequest).where(
@@ -97,6 +134,10 @@ async def _earlier_requests(session: AsyncSession, run: Run) -> list[HumanReques
         .scalars()
         .all()
     )
+
+
+async def _earlier_requests(session: AsyncSession, run: Run) -> list[HumanRequest]:
+    rows = await _work_item_requests(session, run)
     return [row for row in rows if (row.payload or {}).get("run_id") == run.id]
 
 
@@ -156,15 +197,19 @@ async def judge(
     if granted is not None:
         return CapabilityDecision(decision="granted", reason="already granted to this run", expires="run")
 
-    earlier = await _earlier_requests(session, run)
-    for row in earlier:
+    of_the_item = await _work_item_requests(session, run)
+    earlier = [row for row in of_the_item if (row.payload or {}).get("run_id") == run.id]
+    exact = request.kind == "host" and is_exact_host(request.name)
+    # An exact host outlives its run: a later run of the work item finds the request open, and a host a
+    # person refused stays refused for all of them. An expired row is never a refusal.
+    for row in of_the_item if exact else earlier:
         if not _same(row, request):
             continue
         if row.decided_at is None:
             return CapabilityDecision(
                 decision="pending", reason="already sent to a person", request_id=row.id
             )
-        if not (row.decision or {}).get("approved"):
+        if not (row.decision or {}).get("approved") and not was_closed_by_the_platform(row):
             return await _answer(
                 session,
                 run,
@@ -180,7 +225,12 @@ async def judge(
         return await _answer(
             session, run, project, request, CapabilityDecision(decision="refused", reason=limit), REFUSED
         )
-    if sum(1 for row in earlier if row.decided_at is None) >= MAX_PENDING_CAPABILITY_REQUESTS:
+    open_hosts = sum(
+        1 for row in of_the_item if row.decided_at is None and asks_for_exact_host(row.payload or {})
+    )
+    if sum(1 for row in earlier if row.decided_at is None) >= MAX_PENDING_CAPABILITY_REQUESTS or (
+        exact and open_hosts >= MAX_PENDING_CAPABILITY_REQUESTS
+    ):
         wait = f"{MAX_PENDING_CAPABILITY_REQUESTS} requests wait for a person: wait for an answer first"
         return await _answer(
             session, run, project, request, CapabilityDecision(decision="refused", reason=wait), REFUSED
@@ -251,7 +301,8 @@ async def grant(
 
 async def expire_pending(session: AsyncSession, run: Run, project: Project) -> int:
     """A run that ends leaves no request waiting for it (ADR 0256 §3): each one still pending is closed as
-    refused ("the run ended"), `capability.expired` is recorded, and the count is returned."""
+    superseded ("the run ended", never a refusal), `capability.expired` is recorded, and the count is
+    returned. A request for an exact host stays open for a person (TRANIBOR-48)."""
     rows = (
         (
             await session.execute(
@@ -268,11 +319,13 @@ async def expire_pending(session: AsyncSession, run: Run, project: Project) -> i
     count = 0
     for row in rows:
         payload = row.payload or {}
-        if payload.get("run_id") != run.id:
+        if payload.get("run_id") != run.id or asks_for_exact_host(payload):
             continue
         row.decided_at = utcnow()
         row.decided_by = "system:run-ended"
-        row.decision = {"approved": False, "reason": "the run ended before a person answered"}
+        why = "the run ended before a person answered"
+        # `reason` stays for the agent's access page, which reads it until it has a status of its own.
+        row.decision = {"approved": False, "reason": why, "superseded": why}
         await record(
             session,
             None,

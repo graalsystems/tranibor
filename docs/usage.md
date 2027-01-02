@@ -5018,6 +5018,28 @@ tranibor items list billing-api
 tranibor runs tail <run-id>        # live ACP log over SSE
 ```
 
+### An agent asks for a host
+
+When a step needs a host its project's network does not allow, the agent asks for it (`request_capability`,
+kind `host`). The request stays on the work item for as long as it waits, **after the run that filed it has
+ended**, and is listed in `open_requests` of the work item: the host, the agent's reason (plain text, cut at
+500 characters), the step that waits, and what approving opens.
+
+- **Approve** adds the host to the project's `sandbox.network.allow_domains` (every run of the project, not
+  only this step: the page says so), and, when the work item is parked by the step that asked, runs that
+  step again with the host. It needs what editing the policy needs (`policy:write` on the project); someone
+  without it is told which roles hold it. A deny, the organisation's ceiling, the project's `deny_domains`,
+  the agent version's own list or the organisation's egress allowlist that would still keep the host from a
+  run answers 422 and names the layer: nothing is written and the request stays open, so it can still be
+  refused.
+- **Refuse** closes it. The agent is told a person refused it, and the later runs of the work item are told
+  so too.
+
+Only a plain DNS name is opened this way; a wildcard, an address, a `host:port` or a path keeps the run
+grant and is not kept open. A request that nobody answered before its work item ended is closed as
+superseded, never as a refusal. Answering the agent's free-text question opens nothing by itself. The
+abandon request of a parked work item ends with "Hosts asked for and waiting: …".
+
 ### My AI accounts
 
 Where the deployment serves it ([Deployment](deployment.md), `global.lentSubscriptions`), **My account**, **My AI

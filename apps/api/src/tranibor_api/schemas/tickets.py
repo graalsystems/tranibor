@@ -318,6 +318,10 @@ class WorkItemDto(Dto):
     pending_migration: PendingMigrationDto | None = Field(default=None, exclude_if=absent)
     current_run: RunSummary | None = None
     pending_request: HumanRequestDto | None = None
+    #: Every open request of the work item, oldest first: the default request above, and the ones a decision
+    #: answers only by naming them (`request_id`), such as an agent's request for a host (TRANIBOR-48). An
+    #: additive field.
+    open_requests: list[HumanRequestDto] = Field(default_factory=list)
     #: Where its work can be seen, by relation: `change_request` for the change it proposes (ADR 0181 C1).
     links: list[LinkDto] = Field(default_factory=list)
     #: The workspace it works on (ADR 0124, ADR 0181 C1), the lead of its scope (ADR 0275): the primary

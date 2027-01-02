@@ -287,6 +287,19 @@ guard and the proxy read as the name and its subdomains. The proxy is rendered w
 provisioned: a host opened later reaches the guard at the next run and the proxy at the next
 provisioning render. A project whose own list is empty gets exactly what its organisation opened.
 
+### Who opens a host an agent asked for (TRANIBOR-48)
+
+An agent chooses the host name and writes the reason, so both are untrusted. Approving its request for an
+exact host adds that host to the **project's** allowlist with the right and the checks of
+`PUT /projects/{id}/policy` (`policy:write`; in a space, the space's rule), through the same function. The
+deny lists and the ceiling are judged again at the moment of the approval and are never bypassed: a host a
+deny, the ceiling, the project's `deny_domains`, the agent version's list or the organisation's egress
+allowlist would keep out answers 422 and writes nothing. A wildcard, an address or a port is never opened
+this way. What approving opens is a sentence the server builds; the agent's reason is shown as escaped data.
+The policy version, the decision and the audit (`policy.put`, `capability.granted` with `opens: project`) are
+committed before the replay is sent. The opening is project-wide, and a run already running keeps the list
+it started with (a resumed run reads the current one, #4074).
+
 ## Who curates a knowledge base
 
 A knowledge base is what agents read as reference: whoever feeds it steers them, so curating is

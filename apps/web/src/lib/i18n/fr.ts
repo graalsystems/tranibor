@@ -650,6 +650,12 @@ export const fr: Messages = {
   "decision.sendBack": "Renvoyer", // lang: fr-ok
   "decision.parkedWhy": "L'étape « {stage} » a échoué : le dossier attend ici au lieu d'avancer.", // lang: fr-ok
   "decision.parkedFailure": "Ce qui a échoué :", // lang: fr-ok
+  "hostRequest.title": "Un agent demande un hôte", // lang: fr-ok
+  "hostRequest.asks": "L'agent demande à joindre {host}.", // lang: fr-ok
+  "hostRequest.reason": "Pourquoi :", // lang: fr-ok
+  "hostRequest.step": "L'étape en attente : {step}", // lang: fr-ok
+  "hostRequest.approve": "Approuver et relancer l'étape", // lang: fr-ok
+  "hostRequest.refuse": "Refuser", // lang: fr-ok
   "decision.replayStage": "Rejouer l'étape", // lang: fr-ok
   "decision.replayReason": "Consigne pour l'agent (facultatif)", // lang: fr-ok
   "decision.replayPlaceholder": "Ce que l'agent doit savoir en reprenant", // lang: fr-ok

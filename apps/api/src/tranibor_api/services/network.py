@@ -365,3 +365,56 @@ async def _journal_first_denial(
         reason=reason,
         layer=layer,
     )
+
+
+async def layer_refusing_host(
+    session: AsyncSession, project: Project, host: str, agent_net: AgentNetwork | None
+) -> str | None:
+    """Which layer would still keep `host` from a run of `project` once the project's policy allows it, in
+    the words a person reads; None when none does (TRANIBOR-48). The policy is read as it stands: the caller
+    has added the host to it. Every deny and ceiling is judged again here, at the moment of an approval."""
+    from fnmatch import fnmatchcase
+
+    from tranibor_contracts.permissions import CapabilityRequest
+    from tranibor_core.network import covered, outside
+
+    from ..db.models import OrgEgressRule
+    from .capabilities import forbidden_by_deny
+    from .egress import LIVE, mode_of
+
+    policy = await effective_policy(session, project.id)
+    organisation = await session.get(Organization, project.org_id)
+    ceiling = ceiling_of(organisation)
+    asked = CapabilityRequest(kind="host", name=host, reason="approval")
+    if found := forbidden_by_deny(
+        asked, [("ceiling", ceiling.permissions if ceiling else None), ("policy", policy.permissions)]
+    ):
+        level, rule = found
+        return f"the {level} forbids it (`deny: {rule}`)"
+    deny = [*instance_deny(), *await _gateway_deny(session, project.org_id)]
+    if ceiling is not None and ceiling.network is not None:
+        deny += ceiling.network.deny_domains
+    if (hit := covered(host, deny)) is not None:
+        return f"the organisation or the instance denies it (`network.deny_domains`: `{hit}`)"
+    cap = ceiling.network.allow_domains if ceiling is not None and ceiling.network is not None else None
+    if cap is not None and outside([host], cap):
+        return "the organisation's ceiling does not allow it (`network.allow_domains`)"
+    if (hit := covered(host, policy.sandbox.network.deny_domains)) is not None:
+        return f"the project's `sandbox.network.deny_domains` denies it (`{hit}`)"
+    if agent_net is not None and agent_net.domains is not None and covered(host, agent_net.domains) is None:
+        return "the agent version's own `network.domains` does not list it"
+    if mode_of(get_settings()) == "enforce":
+        rules = (
+            (
+                await session.execute(
+                    select(OrgEgressRule).where(
+                        OrgEgressRule.org_id == project.org_id, OrgEgressRule.status.in_(LIVE)
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+        if not any(r.status == "allowed" and (fnmatchcase(host, r.host) or r.host == host) for r in rules):
+            return "the organisation's egress allowlist does not allow it (Administration > Egress)"
+    return None

@@ -17,13 +17,14 @@ from fastapi import status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_contracts import Control, EventType, HumanDecision, HumanRequestKind, Workflow
-from tranibor_core import utcnow
+from tranibor_core import WorkflowEngine, utcnow
 from tranibor_core.dsl.groups import group_for
 from tranibor_core.plugins import app_cards
+from tranibor_core.run_closure import run_is_closed
 
 from ..audit import record
 from ..config import Settings
-from ..db.models import HumanRequest, Project, WorkItem
+from ..db.models import HumanRequest, Project, Run, WorkItem
 from ..errors import ApiError, conflict, forbidden, unprocessable
 from ..extensions import GestureRequest, check_gesture
 from ..logging import get_logger
@@ -32,7 +33,7 @@ from ..rbac import Principal
 from ..schemas import DecisionRequest
 from ..temporal import InterpreterNotRunningError, deliver_control, deliver_decision, get_temporal
 from . import decision_permits
-from .capabilities import GRANTED, REFUSED, grant
+from .capabilities import GRANTED, REFUSED, asks_for_exact_host, grant
 from .decision_drafts import compared
 from .definitions import work_item_workflow, workflow_model
 from .events import persist_event
@@ -47,10 +48,12 @@ from .pending_requests import (
     ParkedStage,
     already_answered_here,
     is_parking_request,
+    parked_stage,
     pending_request,
     sends_back_to_the_parked_stage,
     supersede_parking_requests,
 )
+from .project_policy_hosts import add_host, require_policy_write
 from .routing import refuse_reserved_fields, validate_fields
 from .scope_grants import grant_approved_scope_change
 from .work_item_controls import grant_top_up
@@ -124,6 +127,10 @@ async def decide(  # noqa: PLR0913 — who decides, on what, and the two things 
     is_capability = request_row.kind == HumanRequestKind.CAPABILITY.value
     if is_capability and body.kind not in {"approve", "reject"}:
         raise unprocessable("a capability request is approved or rejected (`approve`, `reject`)")
+    opens_a_host = is_capability and body.kind == "approve" and asks_for_exact_host(request_row.payload or {})
+    if opens_a_host:
+        # Approving opens the host in the policy: the right that edits it, before anything is written.
+        await require_policy_write(session, principal, project, org_slug)
     if body.kind == "complete" and not is_task:
         raise unprocessable("only a task is completed (`complete`); here: approve, reject or answer")
     if is_task and body.kind not in {"complete", "reject"}:
@@ -180,8 +187,11 @@ async def decide(  # noqa: PLR0913 — who decides, on what, and the two things 
     # written outside the platform. The column is the import's alone to set; a payload is not trusted.
     imported = {"imported": True} if item.imported else {}
     if is_capability:
-        # No stage waits on it: the run went on, told `pending`. The approval is a grant for that run.
-        await _decide_capability(session, principal, project, request_row, decision)
+        # No stage waits on it: the run went on, told `pending`. The approval is a grant for that run, and
+        # for an exact host it also opens the host in the project's policy and replays the parked step.
+        await _decide_capability(
+            session, principal, project, item, request_row, decision, workflow, opens_a_host=opens_a_host
+        )
     elif not item.imported:
         try:
             if sent_back_to is not None:
@@ -479,15 +489,42 @@ def _decided_kind(request_row: HumanRequest, is_task: bool, mapped: HumanRequest
 
 
 async def _decide_capability(
-    session: Any,
-    principal: Any,
+    session: AsyncSession,
+    principal: Principal,
     project: Project,
+    item: WorkItem,
     request_row: HumanRequest,
     decision: HumanDecision,
+    workflow: Workflow,
+    *,
+    opens_a_host: bool,
 ) -> None:
-    """A person's answer to a capability request: a grant for the run, or a refusal; audited either way."""
+    """A person's answer to a capability request: a grant for the run, or a refusal; audited either way.
+
+    An exact host approved is also opened in the project's policy (TRANIBOR-48) and, when the step that
+    asked is the one the work item is parked by, that step runs again."""
     payload = request_row.payload or {}
-    if decision.approved:
+    opened: dict[str, Any] | None = None
+    replay = False
+    if opens_a_host:
+        replay = await _waits_for_this_request(session, item, request_row, workflow)
+        if replay:
+            # Read-only: a spent budget answers 409 before anything is written, not after the host is open.
+            await grant_top_up(session, principal, project, item, None)
+        run_id = payload.get("run_id")
+        run = await session.get(Run, str(run_id)) if run_id else None
+        host = str(payload["name"])
+        result = await add_host(session, principal, project, host, run=run, request_id=request_row.id)
+        opened = {
+            "scope": "project",
+            "host": host,
+            "policy_version": result.policy_version,
+            "already_open": result.already_open,
+        }
+        request_row.decision = {**(request_row.decision or {}), "opened": opened, "replayed": replay}
+        if run is not None and not run_is_closed(run):
+            await grant(session, request_row, project, principal.email)
+    elif decision.approved:
         await grant(session, request_row, project, principal.email)
     await record(
         session,
@@ -499,8 +536,63 @@ async def _decide_capability(
         kind=payload.get("kind"),
         name=payload.get("name"),
         request_id=request_row.id,
+        **({"opens": "project"} if opened else {}),
         **({"reason": decision.reason} if decision.reason else {}),
     )
+    if replay and opened is not None:
+        await _replay_with_the_host(session, principal, project, item, request_row, str(opened["host"]))
+
+
+async def _waits_for_this_request(
+    session: AsyncSession, item: WorkItem, request_row: HumanRequest, workflow: Workflow
+) -> bool:
+    """The work item stands parked by the very step that asked: replaying it is what the person wants."""
+    if item.imported or item.state != WorkflowEngine(workflow).question_state():
+        return False
+    parked = await parked_stage(session, item, workflow)
+    return parked is not None and parked.transition == request_row.transition_id
+
+
+async def _replay_with_the_host(
+    session: AsyncSession,
+    principal: Principal,
+    project: Project,
+    item: WorkItem,
+    request_row: HumanRequest,
+    host: str,
+) -> None:
+    """The host is open: tell the agent that replays, close the question of the parked step, commit, and only
+    then deliver `rerun_stage`. The replayed run prepares in its own session: it must read the policy version
+    written here, which an open transaction would hide from it (TRANIBOR-48, AC13). The abandon step's request
+    is left to the interpreter, which closes it when it handles the replay."""
+    documents = dict(item.documents or {})
+    documents["human_answer"] = (
+        f"A person opened the host `{host}` for this project's network after your request: the step runs "
+        "again and can reach it."
+    )
+    documents["human_answer_by"] = (
+        f"Approved by {principal.email} at {utcnow().isoformat(timespec='seconds')}"
+    )
+    item.documents = documents
+    await supersede_parking_requests(session, item, principal.email)
+    await session.commit()
+    try:
+        await deliver_control(
+            item, project, Control(action="rerun_stage", reason="the host was opened", by=principal.email)
+        )
+    except InterpreterNotRunningError as gone:
+        # The host stays open and the request stays decided: the person approved it, and a policy version is
+        # restored by `PUT` or an earlier version. Only the replay did not happen, and the answer says so.
+        request_row.decision = {**(request_row.decision or {}), "replayed": False}
+        await session.commit()
+        error = await interpreter_not_running(gone, "the replay of the step")
+        detail = f"{error.detail}; the host is open: replay the stage when it runs"
+        raise ApiError(
+            error.status_code,
+            error.title,
+            detail,
+            errors=[{"code": "interpreter_not_running", "msg": detail}],
+        ) from gone
 
 
 async def interpreter_not_running(gone: InterpreterNotRunningError, what: str) -> ApiError:

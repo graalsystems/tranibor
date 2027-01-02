@@ -21410,6 +21410,7 @@ components:
             while it is not paused, in a redacted entry, and when the log no longer holds the pause.
         current_run: { oneOf: [{ $ref: "#/components/schemas/RunSummary" }, { type: "null" }] }
         pending_request: { oneOf: [{ $ref: "#/components/schemas/HumanRequest" }, { type: "null" }] }
+        open_requests: { type: array, items: { $ref: "#/components/schemas/HumanRequest" }, description: "every open request of the work item, oldest first: the default request above, and those a decision answers only by naming them (`request_id`), such as an agent's request for a host, whose payload carries `name`, `reason`, `step` and `opens` (TRANIBOR-48)" }
         links:
           type: array
           items: { $ref: "#/components/schemas/Link" }

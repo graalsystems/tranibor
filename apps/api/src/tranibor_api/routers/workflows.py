@@ -11,16 +11,15 @@ from pydantic import ValidationError as PydanticValidationError
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_contracts import Role
-from tranibor_core import parse_policy, parse_workflow, to_graph, to_process, utcnow
+from tranibor_core import parse_workflow, to_graph, to_process, utcnow
 from tranibor_core.calibration import DEFAULT_TARGET
 from tranibor_core.dsl import TEMPLATE_NAMES, load_template, template_yaml
 from tranibor_core.permissions import silent_rules
-from tranibor_core.policy import unenforced_governance
-from tranibor_core.policy_ceiling import PolicyCeiling, ceiling_preset, widenings
+from tranibor_core.policy_ceiling import PolicyCeiling, ceiling_preset
 
 from ..audit import record
 from ..config import get_settings
-from ..db.models import Organization, PolicyDef, Project, WorkflowDef, WorkItem
+from ..db.models import Organization, Project, WorkflowDef, WorkItem
 from ..deps import Db, Me, Pagination, ProjectCtx, SpaceCapableProjectCtx, current_principal
 from ..errors import conflict, forbidden, not_found, unprocessable
 from ..keyset import keyset_page
@@ -58,22 +57,19 @@ from ..services import (
     effective_policy_and_clamps,
     ensure_defaults,
     publish_workflow,
-    report_unenforced_policy,
     require_active_workflows,
 )
 from ..services.decision_ledger import routing_calibration as measure_routing
 from ..services.decision_ledger import step_calibration as measure_step
-from ..services.definitions import CEILING_KEY, ceiling_of, policy_engine, policy_model
+from ..services.definitions import CEILING_KEY, policy_engine, policy_model
 from ..services.llm_routing import book
 from ..services.memory_policy import (
-    active_workflows_of,
-    log_memory_disabled_warnings,
     memory_disabled_warnings,
 )
 from ..services.network import project_effective_network
 from ..services.organisations import organisation_by_slug
+from ..services.project_policy_hosts import require_policy_write, write_policy
 from ..services.routing import WorkItemBirth, route
-from ..services.spaces import is_space, may_edit_policy
 from ..services.step_models import resolve_agent_steps
 
 router = APIRouter(tags=["workflows"])
@@ -707,68 +703,8 @@ async def get_project_network(ctx: ProjectCtx, session: Db) -> ProjectNetwork:
 
 @router.put("/projects/{id}/policy", response_model=PolicyDto, operation_id="putPolicy")
 async def put_policy(ctx: SpaceCapableProjectCtx, body: PolicyPut, session: Db) -> PolicyDto:
-    if not is_space(ctx.project):
-        ctx.require(Permission.POLICY_WRITE)
-    elif not await may_edit_policy(session, ctx.project, ctx.principal.user_id):
-        # The space's owner holds no `policy:write` (ADR 0348 §4): a personal installation's owner alone
-        # edits their space's policy (ADR 0242); elsewhere the organisation governs it (§6).
-        raise forbidden("a space's policy is the organisation's: its owner does not edit it")
-    policy = parse_policy(body.yaml)
-    # A guard nobody applies is refused when written, not warned about (ADR 0101).
-    refused = unenforced_governance(policy)
-    if refused:
-        raise unprocessable(
-            "the policy declares guards Tranibor does not enforce (ADR 0101): "
-            + "; ".join(i.message for i in refused),
-            [
-                {"loc": ["policy", *(i.path or "").split(".")], "msg": i.message, "code": i.code}
-                for i in refused
-            ],
-        )
-    # Below the organisation's ceiling a project chooses; above it, it does not (S27-05).
-    widened = widenings(policy, ceiling_of(await session.get(Organization, ctx.project.org_id)))
-    if widened:
-        raise unprocessable(
-            "the policy is wider than the organisation's ceiling: " + "; ".join(widened),
-            [{"loc": ["policy", *w.split(":", 1)[0].split(".")], "msg": w} for w in widened],
-        )
-    # The network warnings stay logged: they are not refused.
-    report_unenforced_policy(policy, ctx.project.slug)
-    # Turning memory off under workflows whose agents ask for it: said, never refused (S51-01).
-    log_memory_disabled_warnings(
-        await memory_disabled_warnings(
-            session,
-            ctx.project.org_id,
-            await active_workflows_of(session, ctx.id),
-            memory_enabled=policy.memory.enabled,
-        ),
-        ctx.project.slug,
-    )
-    current = await active_policy(session, ctx.id)
-    version = policy.metadata.version
-    if current is not None and current.version >= version:
-        version = current.version + 1
-    if body.activate and current is not None:
-        current.is_active = False
-    row = PolicyDef(
-        project_id=ctx.id,
-        name=policy.metadata.name,
-        version=version,
-        yaml=body.yaml,
-        json_doc=policy.model_dump(mode="json", exclude_none=True),
-        is_active=body.activate,
-    )
-    session.add(row)
-    await session.flush()
-    await record(
-        session,
-        ctx.principal,
-        "policy.put",
-        org_id=ctx.project.org_id,
-        target_type="policy",
-        target_id=row.id,
-        name=row.name,
-    )
+    await require_policy_write(session, ctx.principal, ctx.project, ctx.org_slug)
+    row, policy = await write_policy(session, ctx.principal, ctx.project, body.yaml, activate=body.activate)
     return PolicyDto(
         id=row.id,
         name=row.name,

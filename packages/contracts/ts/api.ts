@@ -9119,6 +9119,8 @@ export type WorkItem = {
   pause?: WorkItemPause | null;
   current_run?: RunSummary | null;
   pending_request?: HumanRequest | null;
+  /** every open request of the work item, oldest first: the default request above, and those a decision answers only by naming them (`request_id`), such as an agent's request for a host, whose payload carries `name`, `reason`, `step` and `opens` (TRANIBOR-48) */
+  open_requests?: Array<HumanRequest>;
   /** Where the work item's work can be seen, by relation: `change_request` for the change it proposes (ADR 0181 C1). */
   links?: Array<Link>;
   /** The workspace the work item works on (ADR 0124, ADR 0181 C1): the repository it is fixed to, else its `fields.repository`, else the project's primary; null for a project without one. */

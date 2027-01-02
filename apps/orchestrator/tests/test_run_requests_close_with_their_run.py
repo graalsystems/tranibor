@@ -106,8 +106,10 @@ async def test_a_run_that_ends_closes_what_it_asked_and_nothing_else(setup: Fixt
     ended = await _prepare_and_start(setup)
     mine = [
         await _file(setup, "scope_change", "t-refine", ended, "README.md"),
-        await _file(setup, "capability", "t-refine", ended, "example.com"),
+        await _file(setup, "capability", "t-refine", ended, "*.example.com"),
     ]
+    # An exact host outlives its run (TRANIBOR-48): a person still answers it.
+    outlives = await _file(setup, "capability", "t-refine", ended, "example.com")
     other = await _waiting_run(setup)
     others = [
         await _file(setup, "scope_change", "t-verify", other, "docs/a.md"),
@@ -128,6 +130,7 @@ async def test_a_run_that_ends_closes_what_it_asked_and_nothing_else(setup: Fixt
     assert all(rows[i].decided_at is not None for i in mine)
     assert all(rows[i].decision["approved"] is False for i in mine)
     assert all(rows[i].decided_at is None for i in others), "that run still waits for its answers"
+    assert rows[outlives].decided_at is None, "an exact host stays open for a person"
 
     closed_at = [rows[i].decided_at for i in mine]
     await _end(setup, ended, how)

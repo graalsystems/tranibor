@@ -45,7 +45,7 @@ from tranibor_core import WorkflowEngine, matches_any, utcnow
 from tranibor_core.run_closure import run_is_closed
 
 from ..db.models import Event, HumanRequest, Project, Run, WorkItem
-from .capabilities import expire_pending
+from .capabilities import asks_for_exact_host, expire_pending
 from .definitions import work_item_workflow, workflow_model
 
 #: What a step that parks its work item asks: its question, or an approval that says why it escalated.
@@ -149,7 +149,9 @@ async def supersede_at_parking(session: AsyncSession, item: WorkItem, workflow: 
         return
     rows = await open_requests(session, item.id)
     for row in rows:
-        if row.kind not in RUN_KINDS:
+        if row.kind not in RUN_KINDS or (
+            row.kind == HumanRequestKind.CAPABILITY.value and asks_for_exact_host(row.payload or {})
+        ):
             continue
         run_id = (row.payload or {}).get("run_id")
         run = await session.get(Run, str(run_id)) if run_id else None
@@ -249,6 +251,12 @@ def _step_name(workflow: Workflow, transition: Transition) -> str:
     return f"{name(transition.from_)} → {name(transition.to)}"
 
 
+def step_display(workflow: Workflow, transition_id: str | None) -> str:
+    """A step as a person reads it (`_step_name`); the id when the workflow no longer has it."""
+    transition = _transition(workflow, transition_id)
+    return _step_name(workflow, transition) if transition is not None else str(transition_id or "")
+
+
 def abandons_where_it_is_parked(workflow: Workflow, item: WorkItem, transition_id: str | None) -> bool:
     """The transition is the abandon step that waits where the work item stands."""
     abandon = WorkflowEngine(workflow).abandon_state()
@@ -290,8 +298,50 @@ def by_default(workflow: Workflow, newest_first: Sequence[HumanRequest]) -> Huma
     for row in newest_first:
         oldest[(row.transition_id, str(row.kind))] = row
     rows = [row for row in newest_first if oldest[(row.transition_id, str(row.kind))] is row]
+    # A capability request is decided by its own `request_id` (`open_requests` of the work item): it is
+    # never the default, which a decision without one would answer by writing a project's policy.
+    rows = [row for row in rows if row.kind != HumanRequestKind.CAPABILITY.value]
     others = (row for row in rows if not leads_to_abandon(workflow, row))
     return next(others, rows[0] if rows else None)
+
+
+#: How the abandon step's `parked.summary` introduces the hosts an agent asked for and nobody answered.
+HOSTS_WAITING = "Hosts asked for and waiting: "
+
+
+def waiting_hosts(rows: Sequence[HumanRequest]) -> list[str]:
+    """The exact hosts the open capability requests in `rows` ask for, oldest request first."""
+    asked = [
+        row
+        for row in rows
+        if row.kind == HumanRequestKind.CAPABILITY.value and asks_for_exact_host(row.payload or {})
+    ]
+    names = (str((row.payload or {})["name"]) for row in sorted(asked, key=lambda r: (r.requested_at, r.id)))
+    return list(dict.fromkeys(names))
+
+
+async def abandon_payloads(
+    session: AsyncSession, item: WorkItem, workflow: Workflow, rows: Sequence[HumanRequest]
+) -> dict[str, dict[str, Any]]:
+    """The payload the abandon step shows when a host waits: `parked.summary` ends with the hosts asked for
+    (TRANIBOR-48) and `parked.stage` names the step, so that it is never read as the only request nor as a
+    move with no reason. Keyed by request id; empty when no host waits."""
+    hosts = waiting_hosts(rows)
+    if not hosts:
+        return {}
+    out: dict[str, dict[str, Any]] = {}
+    for row in rows:
+        if not leads_to_abandon(workflow, row):
+            continue
+        payload = dict(row.payload or {})
+        parked = dict(payload.get("parked") or {})
+        if not parked.get("stage") and (stage := await parked_stage(session, item, workflow)) is not None:
+            parked = {**stage.payload(), **parked}
+        said = str(parked.get("summary") or "").split(HOSTS_WAITING, maxsplit=1)[0].rstrip()
+        parked["summary"] = f"{said}\n\n{HOSTS_WAITING}{', '.join(hosts)}".strip()
+        payload["parked"] = parked
+        out[row.id] = payload
+    return out
 
 
 async def pending_request(session: AsyncSession, item: WorkItem, workflow: Workflow) -> HumanRequest | None:

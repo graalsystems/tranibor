@@ -77,6 +77,7 @@ from ..temporal import (
     new_interpreter_id,
     organisation_slug_of,
 )
+from .capabilities import asks_for_exact_host
 from .change_requests import change_set_state, change_sets
 from .code_session_holds import held_by_items
 from .costs import estimate_costs
@@ -86,7 +87,7 @@ from .events import persist_event
 from .handed_files import refuse_start_without_files
 from .human_assignee import StepAssignee, actor_of_the_step, assignee_from_actor, assignee_of_row
 from .initiator import of_principal
-from .pending_requests import by_default
+from .pending_requests import abandon_payloads, by_default, step_display
 from .responsibility import Birth, birth_holder, record_birth
 from .routing import WorkItemBirth, new_work_item, verify_birth
 from .run_phases import phases_dto
@@ -246,21 +247,66 @@ def task_defaults(row: HumanRequest, fields: dict[str, Any] | None) -> dict[str,
     return {name: fields[name] for name in properties if fields.get(name) is not None}
 
 
+#: How much of an agent's reason a screen carries.
+REASON_CHARS = 500
+
+
+def _request_dto(
+    row: HumanRequest,
+    item: WorkItem,
+    project: Project,
+    workflow: Workflow,
+    responsible: ResponsibleDto | None,
+    payloads: dict[str, dict[str, Any]],
+) -> HumanRequestDto:
+    """One open request as the work item shows it. An agent's request for an exact host carries what a
+    person decides on: the step that waits, and what approving opens, a sentence the SERVER builds (the
+    agent writes only `reason`, cut and shown as data)."""
+    payload = payloads.get(row.id)
+    if row.kind == HumanRequestKind.CAPABILITY.value and asks_for_exact_host(row.payload or {}):
+        host = str((row.payload or {})["name"])
+        payload = {
+            **(row.payload or {}),
+            "reason": str((row.payload or {}).get("reason") or "")[:REASON_CHARS],
+            "step": step_display(workflow, row.transition_id),
+            "opens": (
+                f"Adds `{host}` to the network allowlist of project {project.slug}: "
+                "every run of the project, not only this step"
+            ),
+        }
+    return human_request_dto(
+        row,
+        assignee_from_actor(
+            actor_of_the_step(workflow, row.transition_id),
+            project.slug,
+            holder=responsible.email if responsible and responsible.state == "accepted" else None,
+        ),
+        fields=item.fields,
+        payload=payload,
+    )
+
+
 def human_request_dto(
-    row: HumanRequest, assignee: StepAssignee | None = None, *, fields: dict[str, Any] | None = None
+    row: HumanRequest,
+    assignee: StepAssignee | None = None,
+    *,
+    fields: dict[str, Any] | None = None,
+    payload: dict[str, Any] | None = None,
 ) -> HumanRequestDto:
     """The request as the API shows it; `assignee` is who the workflow addresses it to, replaced by an
     administrator's reassignment when the row carries one (ADR 0153). Given the work item's `fields`, an
     open task's payload carries what its form starts from (`defaults`, `task_defaults`), read now: a field
-    written after the task was asked is in it too. The stored payload is not changed."""
+    written after the task was asked is in it too. The stored payload is not changed; `payload` stands in
+    for it when the caller read more than the row holds (the hosts waiting, `abandon_payloads`)."""
     who = assignee_of_row(row) or assignee
     defaults = task_defaults(row, fields)
+    payload = row.payload if payload is None else payload
     return HumanRequestDto(
         id=row.id,
         work_item_id=row.work_item_id,
         transition_id=row.transition_id,
         kind=row.kind,
-        payload={**row.payload, TASK_DEFAULTS: defaults} if defaults else row.payload,
+        payload={**payload, TASK_DEFAULTS: defaults} if defaults else payload,
         requested_at=row.requested_at,
         due_at=row.due_at,
         decided_by=row.decided_by,
@@ -343,6 +389,7 @@ async def work_item_dtos(
     for item in items:
         row = definitions[item.id]
         workflow = models[row.id if row is not None else None]
+        said = await abandon_payloads(session, item, workflow, waiting.get(item.id, []))
         dtos.append(
             _work_item_dto(
                 item,
@@ -351,6 +398,8 @@ async def work_item_dtos(
                 workflow,
                 current=current.get(item.id),
                 pending=by_default(workflow, waiting.get(item.id, [])),
+                pending_payloads=said,
+                open_rows=waiting.get(item.id, []),
                 booked=booked.get(item.id, (None, None)),
                 repository=repositories[item.id],
                 estimate=estimates[item.id],
@@ -495,6 +544,8 @@ def _work_item_dto(  # noqa: PLR0913 - the facts of one work item, read for its 
     *,
     current: Run | None,
     pending: HumanRequest | None,
+    pending_payloads: dict[str, dict[str, Any]],
+    open_rows: Sequence[HumanRequest],
     booked: tuple[Any, Any],
     repository: RepositoryView,
     estimate: CostEstimate | None,
@@ -532,19 +583,14 @@ def _work_item_dto(  # noqa: PLR0913 - the facts of one work item, read for its 
         pause=pause if item.paused else None,
         pending_migration=_pending_migration(item),
         current_run=run_summary(current) if current else None,
-        pending_request=(
-            human_request_dto(
-                pending,
-                assignee_from_actor(
-                    actor_of_the_step(workflow, pending.transition_id),
-                    project.slug,
-                    holder=responsible.email if responsible and responsible.state == "accepted" else None,
-                ),
-                fields=item.fields,
-            )
-            if pending
-            else None
-        ),
+        pending_request=_request_dto(pending, item, project, workflow, responsible, pending_payloads)
+        if pending
+        else None,
+        # Every open request, oldest first, the agent's requests for a host among them (TRANIBOR-48).
+        open_requests=[
+            _request_dto(row, item, project, workflow, responsible, pending_payloads)
+            for row in reversed(open_rows)
+        ],
         # One link per pull request of the change set (ADR 0275 §5), the lead's first; as before without one.
         links=[
             LinkDto(rel=CHANGE_REQUEST, url=url)
