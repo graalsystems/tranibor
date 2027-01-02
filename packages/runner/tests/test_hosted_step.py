@@ -333,6 +333,17 @@ async def test_a_listed_network_refuses_a_host_outside_its_list(
         (["*"], ["example.com"], "assets.example.com", "denied"),
         (["*"], ["Example.COM."], "assets.example.com", "denied"),
         (["*"], ["*"], "localhost", "denied"),
+        (["*"], [], "metadata.google.internal", "not_allowed"),
+        (["*"], [], "kubernetes.default.svc.cluster.local", "not_allowed"),
+        (["*", "vault.corp.internal"], [], "vault.corp.internal", None),
+        (["*"], ["bücher.example"], "xn--bcher-kva.example", "denied"),
+        (["*"], ["*.bücher.example"], "www.xn--bcher-kva.example", "denied"),
+        (["bücher.example"], [], "xn--bcher-kva.example", None),
+        (["*"], ["https://evil.example"], "evil.example", "denied"),
+        (["*"], ["evil.example:443"], "other.example", "denied"),
+        (["*"], ["10.0.0.1"], "other.example", None),
+        (["*"], ["10.0.0.1"], "10.0.0.1", "denied"),
+        (["https://good.example"], [], "good.example", "not_allowed"),
     ],
 )
 async def test_the_steps_network_reads_a_pattern_as_the_policy_does(
@@ -356,6 +367,17 @@ async def test_the_steps_network_reads_a_pattern_as_the_policy_does(
     else:
         with pytest.raises(EgressRefusedError):
             policy.check(host)
+
+
+async def test_a_denied_address_is_refused_where_the_network_is_not_a_list(stage_input: StageInput) -> None:
+    async def record(_: str, __: dict[str, Any]) -> None: ...
+
+    permissions = stage_input.permissions.model_copy(
+        update={"allow_domains": [], "deny_domains": ["10.0.0.1"], "egress": None}
+    )
+    proxy = ConnectProxy(_hosted(stage_input, permissions=permissions), record)
+    assert proxy.refusal("10.0.0.1") == "denied"
+    assert proxy.refusal("anything.example") is None
 
 
 async def test_a_host_refused_again_and_again_is_journaled_once_with_its_count(
