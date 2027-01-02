@@ -4033,8 +4033,9 @@ public host); `deny_domains` always wins, for projects, agents and every run; th
 a run may open per minute (per host, and in all); `builtin_web_tools: deny` switches the agent CLI's
 own `WebFetch` and `WebSearch` off; `user_agent_contact` is written into the User-Agent of what the
 platform fetches for the organisation. Patterns: `example.com` (the host and its subdomains),
-`*.example.com` (subdomains only), `*`; no scheme, port, path or IP address (a bad one is a 422 naming
-it). A project policy above it is refused (`network.allow_domains: `api.stripe.com` is outside the
+`*.example.com` (subdomains only), `*` (for a run, any name of the internet; a private name such as
+`vault.corp.internal` or `api.tools.svc.cluster.local` is reached only when it is written); no scheme, port,
+path or IP address (a bad one is a 422 naming it). A project policy above it is refused (`network.allow_domains: `api.stripe.com` is outside the
 organisation's allowed hosts`), a stored one is clamped when it runs, and the ceiling's deny list is
 merged into every project's.
 

@@ -767,7 +767,10 @@ class Workspace:
         if not conflicts:
             await self.git("merge", "--abort")
             raise WorkspaceError(f"merging `{repo.base_branch}` failed: {merge.output[:500]}")
-        await self.git("add", "-A")
+        # `-u`: what the merge brought is in the index already, the conflicts alone are left to stage. `-A`
+        # also took the untracked files of the run directory (the runner's journal, its start commit), which
+        # are excluded later than this, and the pull request then carried them.
+        await self.git("add", "-u")
         committed = await self.git(
             "commit",
             "--no-verify",

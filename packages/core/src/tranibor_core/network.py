@@ -10,7 +10,8 @@ Patterns
   of the Squid `dstdomain` rule);
 - `*.example.com` the subdomains only, not the apex;
 - `*`             any public host NAME: to allow, a name of several labels, the last one not a number
-  (`localhost` and `127.1` are not); to deny, every name.
+  (`localhost` and `127.1` are not) nor a suffix of private networks (`*.internal`, `*.svc`,
+  `*.cluster.local`); to deny, every name. A private name is allowed by writing it.
 
 An IP literal is never matched by anything: a deny list keyed on names must not be bypassed with an
 address.
@@ -25,12 +26,27 @@ from __future__ import annotations
 
 import ipaddress
 import re
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from typing import Protocol
 from urllib.parse import urlsplit
 
 _LABEL_CHARS = frozenset("abcdefghijklmnopqrstuvwxyz0123456789-_")
+#: Last labels no public name carries: reserved (RFC 6761, RFC 6762, RFC 8375, ICANN's `internal`), or in
+#: common use on private networks (`svc`: the short names of a Kubernetes service).
+_PRIVATE_SUFFIXES = (
+    "corp",
+    "home",
+    "home.arpa",
+    "internal",
+    "intranet",
+    "lan",
+    "local",
+    "localdomain",
+    "localhost",
+    "private",
+    "svc",
+)
 
 
 def _is_ip(value: str) -> bool:
@@ -90,16 +106,25 @@ def host_matches(host: str, pattern: str) -> bool:
     return name == pattern or name.endswith("." + pattern)
 
 
-def is_public_name(host: str) -> bool:
-    """Whether a host is written as a name of the internet: several labels, the last one not a number. A
-    resolver reads `127.1`, `2130706433` and `0x7f000001` as addresses, and `metadata` as a machine nearby."""
+def _is_dotted_name(host: str) -> bool:
+    """Whether a host is written as a full name: several labels, the last one not a number. A resolver reads
+    `127.1`, `2130706433` and `0x7f000001` as addresses, and `metadata` as a machine nearby."""
     name = normalise_host(host)
     return not _is_ip(name) and "." in name and name.rpartition(".")[2][:1].isalpha()
 
 
-def allowed(host: str, allow: Iterable[str], deny: Iterable[str] = ()) -> tuple[bool, str]:
-    """Whether a host may be reached, and why: `denied:<p>`, `not_allowed`, `ip_literal` or
-    `allowed:<p>`. The deny list is read first."""
+def is_public_name(host: str) -> bool:
+    """Whether a host is written as a name of the internet: a full name, outside the suffixes of private
+    networks (`metadata.google.internal`, `kubernetes.default.svc`). It reads the name only: a public name
+    may still resolve to a private address, which the egress proxy checks."""
+    name = normalise_host(host)
+    return _is_dotted_name(name) and not name.endswith(tuple(f".{suffix}" for suffix in _PRIVATE_SUFFIXES))
+
+
+def _decide(
+    host: str, allow: Iterable[str], deny: Iterable[str], star: Callable[[str], bool]
+) -> tuple[bool, str]:
+    """`allowed()`, where `star` says which names an allowed `*` covers."""
     name = normalise_host(host)
     if _is_ip(name):
         return False, "ip_literal"
@@ -107,9 +132,15 @@ def allowed(host: str, allow: Iterable[str], deny: Iterable[str] = ()) -> tuple[
         if host_matches(name, pattern):
             return False, f"denied:{pattern}"
     for pattern in allow:
-        if host_matches(name, pattern) and (pattern != "*" or is_public_name(name)):
+        if host_matches(name, pattern) and (pattern != "*" or star(name)):
             return True, f"allowed:{pattern}"
     return False, "not_allowed"
+
+
+def allowed(host: str, allow: Iterable[str], deny: Iterable[str] = ()) -> tuple[bool, str]:
+    """Whether a host may be reached, and why: `denied:<p>`, `not_allowed`, `ip_literal` or
+    `allowed:<p>`. The deny list is read first."""
+    return _decide(host, allow, deny, is_public_name)
 
 
 def is_internal(host: str) -> bool:
@@ -124,12 +155,13 @@ def platform_allowed(host: str, allow: Sequence[str] | None, deny: Iterable[str]
     ceiling's `allow_domains`, `None` = no cap, and the deny lists), and why. An internal host is
     not subject to the allowed set (the bounds govern the internet); only a deny entry that names it
     refuses it. Used by the API's declaration and call checks and by the guarded transport of every
-    platform client (ADR 0070, amended: one decision for a platform call)."""
+    platform client (ADR 0070, amended: one decision for a platform call). No cap, or a cap of `*`, covers
+    the private names too: the platform calls services of its own cluster (`mcp.tools.svc.cluster.local`)."""
     name = normalise_host(host)
     deny = list(deny)
     if is_internal(name):
         return (False, "denied") if any(name == p for p in deny) else (True, "internal")
-    return allowed(name, ["*"] if allow is None else allow, deny)
+    return _decide(name, ["*"] if allow is None else allow, deny, _is_dotted_name)
 
 
 def pattern_within(inner: str, outer: str) -> bool:
