@@ -40,11 +40,11 @@ from tranibor_contracts.delivery import (
     Commands,
     MemberBranch,
     ResultDelivery,
+    StageDelivery,
     branch_of,
     changed_kinds,
     commits_of,
     repository_of,
-    without_commands,
 )
 from tranibor_contracts.enums import RunCredential, SubscriptionProvider
 from tranibor_contracts.wire import run_relative
@@ -82,7 +82,7 @@ from .budget import (
 )
 from .client import GitGrant, InternalApiError, InternalClient, platform_unavailable
 from .config import RunnerSettings, agent_base_environment, get_settings
-from .dod import CheckOutcome, DodReport, run_checks, with_code_checks
+from .dod import NO_COMMAND, CheckOutcome, DodReport, run_checks, with_code_checks
 from .egress import AUTH_VARIABLE as EGRESS_AUTH_VARIABLE
 from .egress import authenticate_proxy_env
 from .exits import Exit
@@ -375,17 +375,18 @@ def file_system_guard(guards: GuardRails) -> WriteGuard:
 
 def _without_code_commands(stage_input: StageInput) -> StageInput:
     """The same stage input with no test, lint or typecheck command, the ones each repository of a scope of
-    several declares for itself included (ADR 0275 §3): `without_commands` blanks the stage's only."""
-    blank: StageInput = without_commands(stage_input)
-    section = blank.delivery
-    if section is None or not section.repositories:
-        return blank
-    none = Commands(test="", lint="", typecheck="")
+    several declares for itself included (ADR 0275 §3).
+
+    Each is `NO_COMMAND`, never the empty string: in a cloned repository an empty command falls back to the
+    language's own (`make test`), which ran the whole suite of a step that was to run nothing."""
+    section = stage_input.delivery or StageDelivery()
+    none = Commands(test=NO_COMMAND, lint=NO_COMMAND, typecheck=NO_COMMAND)
     members = [
         member.model_copy(update={"commands": none}) if member.commands is not None else member
-        for member in section.repositories
+        for member in section.repositories or []
     ]
-    return blank.model_copy(update={"delivery": section.model_copy(update={"repositories": members})})
+    update = {"commands": none, **({"repositories": members} if members else {})}
+    return stage_input.model_copy(update={"delivery": section.model_copy(update=update)})
 
 
 async def _changed(stage_input: StageInput, workspace: Any, start_ref: str) -> list[str]:
@@ -1451,7 +1452,7 @@ class Runner:
         the agent wrote (ADR 0146 §6). A step that cloned nothing (`workspace: none`, ADR 0119) runs its
         fact commands only: the project's test, lint and typecheck commands would fail in an empty folder."""
         if repository_of(stage_input) is None:
-            stage_input = without_commands(stage_input)
+            stage_input = _without_code_commands(stage_input)
         env = (
             {"HOME": str(agent_home(stage_input)), **self.agent_proxy_env}
             if self.launcher is not None
@@ -1658,7 +1659,7 @@ class Runner:
         )
         # No repository was cloned: the project's test, lint and typecheck commands would run in an
         # empty folder and fail the step for nothing. Only its fact commands (`dod.facts`) can run.
-        report = await self._checks(without_commands(stage_input), workspace.path)
+        report = await self._checks(_without_code_commands(stage_input), workspace.path)
         final = complete_result(
             result,
             measured=report.evidence(),
@@ -1892,7 +1893,7 @@ class Runner:
                     for name in ("tests", "lint", "typecheck")
                 ]
             )
-        return await self._checks(without_commands(stage_input), workspace.path)
+        return await self._checks(_without_code_commands(stage_input), workspace.path)
 
     async def _place_skills(
         self, client: Any, journal: Any, stage_input: StageInput, backend: Any, workspace: Any
