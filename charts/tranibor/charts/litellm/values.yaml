@@ -1,7 +1,7 @@
 image:
   # `litellm-database`: the variant that can hold virtual keys (hence a database).
   repository: ghcr.io/berriai/litellm-database
-  tag: "v1.108.12"
+  tag: "v1.108.36"
 # The aliases Tranibor asks for (`profile:*` → `platform/*`), and what they become in
 # upstream. Two possible shapes:
 #   - upstream = another gateway (the platform's own): api_base + virtual key;

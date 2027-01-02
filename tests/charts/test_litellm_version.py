@@ -1,6 +1,7 @@
-"""S40-16g: the LiteLLM the product ships is out of GHSA-7hp6-4w63-5g45, in both installs.
+"""S40-16g: the LiteLLM the product ships is out of its known critical advisories, in both installs.
 
-1.91.0 up to 1.100.4 lets an `internal_user` become `proxy_admin`, then run code (critical). The
+GHSA-7hp6-4w63-5g45 (fixed in 1.100.4), then GHSA-pr9m-xfj5-j534 (1.108.21) and GHSA-6g5v-v6mm-qqfv
+(1.108.33); GHSA-w3rf-r5cc-8jcg (high) is fixed in 1.108.33 too. The
 local install (`compose.yaml`) and the chart pin their own tag: both are read, and they must agree,
 so that what the local install proves is what the chart deploys.
 """
@@ -18,8 +19,8 @@ COMPOSE = ROOT / "compose.yaml"
 LIVE_OTEL_COMPOSE = ROOT / "tests" / "live" / "otel" / "compose.yaml"
 CHART_VALUES = ROOT / "charts" / "tranibor" / "charts" / "litellm" / "values.yaml"
 REPOSITORY = "ghcr.io/berriai/litellm-database"
-# The first release out of GHSA-7hp6-4w63-5g45 on the main line (also fixed: 1.101.3, 1.102.2, 1.103.1).
-FIRST_FIXED = (1, 100, 4)
+# The first release of the 1.108 LTS line out of all of them.
+FIRST_FIXED = (1, 108, 33)
 # The first release checked to ship filelock >= 4.2.1 (S40-16j): 1.108.12, the LTS line, ships 4.2.4.
 # Up to 1.106.x LiteLLM requires `filelock<4.0`, so 3.32.7 (CVE-2026-112940, High, and its two
 # siblings) stays in the image whatever the scan says.
@@ -47,11 +48,11 @@ def _chart_tag() -> str:
 
 
 def test_the_local_install_runs_a_litellm_out_of_the_critical_advisory() -> None:
-    assert _version(_compose_tag()) >= FIRST_FIXED, "GHSA-7hp6-4w63-5g45: LiteLLM >= 1.100.4"
+    assert _version(_compose_tag()) >= FIRST_FIXED, "GHSA-6g5v-v6mm-qqfv: LiteLLM >= 1.108.33"
 
 
 def test_the_chart_runs_a_litellm_out_of_the_critical_advisory() -> None:
-    assert _version(_chart_tag()) >= FIRST_FIXED, "GHSA-7hp6-4w63-5g45: LiteLLM >= 1.100.4"
+    assert _version(_chart_tag()) >= FIRST_FIXED, "GHSA-6g5v-v6mm-qqfv: LiteLLM >= 1.108.33"
 
 
 def test_the_chart_runs_a_litellm_whose_filelock_is_out_of_cve_2026_112940() -> None:
