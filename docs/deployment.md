@@ -3346,15 +3346,21 @@ ServiceAccount `tranibor-api` of the release's namespace:
 
 ## Public and private repositories in one project ([TRANIBOR-1](adr/TRANIBOR-1-a-change-set-never-carries-private-content-into-a-public-pull-request.md))
 
-A work item may change several repositories (ADR 0275), and `delivery.work_item_scope` still defaults to `all`.
-When a change set has two repositories or more, the platform asks each forge whether the repository is public
-(`public`, `private`, or `unknown` when the forge fails, stalls for more than 5 s or the adapter cannot say;
-`internal` on GitLab counts as private). A pull request that anyone may read (public or unknown) while another
-member of the set is not known public carries only the tracker key as its title, and a body of the key, a
-notice and the console link, with no link to the other pull requests. A private pull request, a set that is
-public or private throughout, and a work item on one repository keep the text they always had.
+Before it opens a pull request, the platform asks the forge whether the repository is public (`public`,
+`private`, or `unknown` when the forge fails, stalls for more than 5 s or the adapter cannot say; `internal` on
+GitLab counts as private). Only a repository known to be private gets the work item's documents (specification,
+plan, reviews) in the pull request. Anywhere else the body is the work item's key, a one-line summary of the
+change and the console link.
 
-- **Unknown is treated as possibly private**: a project whose forge calls fail gets the short text on every
+A work item may also change several repositories (ADR 0275), and `delivery.work_item_scope` still defaults to
+`all`. A pull request that anyone may read (public or unknown) while another member of the set is not known
+public says less still: the tracker key as its title, a notice and the console link, with no summary and no link
+to the other pull requests.
+
+A description that a person wrote, by opening the pull request or by rewriting it, is left as it is. The
+platform recognises its own by their first line, `Work item: <key>`.
+
+- **Unknown is never taken for private**: a project whose forge calls fail gets the short text on every
   pull request, never the specification. A rise in `repo_visibility_unknown` log lines points at the forge or
   its token.
 - **A project that mixes public and private repositories, or whose visibility the forge does not report,

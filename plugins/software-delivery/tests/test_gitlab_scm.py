@@ -130,6 +130,18 @@ async def test_branch_exists_distinguishes_absence_from_failure() -> None:
 
 
 @respx.mock
+@pytest.mark.parametrize(("description", "found"), [("By a person.", "By a person."), (None, "")])
+async def test_opening_an_open_merge_request_tells_its_description(
+    description: str | None, found: str
+) -> None:
+    respx.get(f"{BASE}/merge_requests").mock(
+        return_value=httpx.Response(200, json=[{"iid": 7, "description": description}])
+    )
+    ref = await adapter().open_pr("northwind/billing-api", "feat/x", "main", "Add x", "body", True)
+    assert (ref.number, ref.found_body) == (7, found)
+
+
+@respx.mock
 async def test_open_pr_then_auto_merge() -> None:
     respx.get(f"{BASE}/merge_requests").mock(return_value=httpx.Response(200, json=[]))
     created = respx.post(f"{BASE}/merge_requests").mock(

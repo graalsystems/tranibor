@@ -85,7 +85,8 @@ async def test_open_pr_is_idempotent_and_update_comment_work(server: FakeAzureDe
     await scm.ensure_branch("r", "tranibor/12-fix", "main")
     first = await scm.open_pr("r", "tranibor/12-fix", "main", "Fix", "body", draft=True)
     again = await scm.open_pr("r", "tranibor/12-fix", "main", "Fix", "body", draft=True)
-    assert first == again and first.number == 1
+    assert first.number == again.number == 1
+    assert (first.found_body, again.found_body) == (None, "body")
     assert first.url == f"{BASE}/Billing/_git/billing-api/pullrequest/1"
     assert server.prs[1]["isDraft"] is True
     await scm.update_pr(first, body="new body", draft=False)

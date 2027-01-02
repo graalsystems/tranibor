@@ -116,7 +116,8 @@ async def test_scm_commit_files_and_pr_are_idempotent() -> None:
     assert len(scm.commits) == 1  # type: ignore[attr-defined]
     first = await scm.open_pr("acme/infra", "choregos/p-1", "main", "fix", "body", False)
     second = await scm.open_pr("acme/infra", "choregos/p-1", "main", "fix", "body", False)
-    assert second == first
+    assert second.number == first.number
+    assert (first.found_body, second.found_body) == (None, "body")
 
 
 async def test_the_fake_scm_answers_a_scripted_visibility() -> None:

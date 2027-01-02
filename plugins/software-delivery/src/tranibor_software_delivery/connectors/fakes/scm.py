@@ -221,7 +221,7 @@ class FakeScm:
         # Like GitHub (`GitHubScm.open_pr`): a PR already open on the same branch is reused.
         for pr in self.prs.values():
             if pr.ref.repo == repo and pr.ref.head == head and not pr.merged:
-                return pr.ref
+                return pr.ref.model_copy(update={"found_body": pr.body})
         number = self._next_number
         self._next_number += 1
         ref = PrRef(

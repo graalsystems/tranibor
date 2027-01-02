@@ -249,7 +249,9 @@ class GitLabScm:
         )
         if isinstance(existing, list) and existing:
             mr = existing[0]
+            found_body = str(mr.get("description") or "")
         else:
+            found_body = None
             mr = await self.client.request(
                 "POST",
                 f"{self._base}/merge_requests",
@@ -260,7 +262,14 @@ class GitLabScm:
                     "description": body,
                 },
             )
-        return PrRef(repo=self.project, number=int(mr["iid"]), url=mr.get("web_url"), head=head, base=base)
+        return PrRef(
+            repo=self.project,
+            number=int(mr["iid"]),
+            url=mr.get("web_url"),
+            head=head,
+            base=base,
+            found_body=found_body,
+        )
 
     async def update_pr(self, ref: PrRef, body: str | None, draft: bool | None) -> None:
         payload: dict[str, Any] = {}

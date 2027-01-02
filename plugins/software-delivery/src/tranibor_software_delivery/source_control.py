@@ -14,9 +14,11 @@ from __future__ import annotations
 import asyncio
 import json
 from dataclasses import dataclass
-from typing import Any
+from textwrap import shorten
+from typing import Any, Literal
 
 import structlog
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from temporalio import activity
 from temporalio.exceptions import ApplicationError
@@ -32,7 +34,7 @@ from tranibor_api.services.change_requests import (
     record_opened,
 )
 from tranibor_api.services.github_app import pin_for_runtime
-from tranibor_contracts import StageResult
+from tranibor_contracts import RunStatus, StageResult, StageRole
 from tranibor_core import matches_any
 from tranibor_core.domain import DiffFile, DiffSummary, PrRef
 from tranibor_core.dsl.flow import MERGE_CONFLICT_DOCUMENT, PULL_REQUEST_SECTIONS
@@ -93,6 +95,9 @@ async def scm_for(session: AsyncSession, bundle: ProjectBundle, repository_url: 
 #: How long `open_pull_request` waits for a forge to say whether a repository is public (TRANIBOR-1): a forge
 #: that stalls leaves the member `unknown`, which is redacted, and the activity goes on.
 VISIBILITY_TIMEOUT_S = 5.0
+
+#: The longest summary a pull request that anyone may read carries (#4087).
+SUMMARY_LENGTH = 300
 
 #: The error type `open_pull_request` raises when the work item has no branch to open a pull request
 #: from (S22-46): the implementation changed nothing, so nothing was pushed. Non-retryable — a retry
@@ -159,19 +164,21 @@ async def open_pull_request(payload: dict[str, Any]) -> dict[str, Any]:
         fix(bundle, item, members[0])
         documents = item.documents or {}
         # A marked work item's documents stay in the console; the code is still delivered (ADR 0114, C).
-        body = (
-            _withheld_pr_body(item, bundle.slug, await console_base(bundle))
+        console = await console_base(bundle)
+        withheld = _withheld_pr_body(item, bundle.slug, console)
+        bodies = {
+            "full": withheld if is_marked(item) else _pr_body(item, documents),
+            "short": withheld
             if is_marked(item)
-            else _pr_body(item, documents)
-        )
+            else _short_pr_body(item, bundle.slug, console, await _coding_summary(session, item.id)),
+            "minimal": withheld,
+        }
         # `pull_request: {draft: true}` on the transition (S51-11): the pull request is born a draft,
         # and one already open on the branch keeps its state (a person may have marked it ready).
         # Without it, as before: ready for review, and marked so.
         draft = bool(payload.get("draft", False))
-        # A change set of several asks the forge which members anyone may read (TRANIBOR-1); one repository
-        # asks nothing and keeps its title and body as they always were.
-        visibilities = await _visibilities(session, bundle, members) if several else {}
-        minimal = _withheld_pr_body(item, bundle.slug, await console_base(bundle)) if visibilities else ""
+        # The forge says which members anyone may read (TRANIBOR-1, #4087): those never get the documents.
+        visibilities = await _visibilities(session, bundle, members)
         pushed = pushed_branches(documents) if several else {}
         known = {row.repository: row for row in await change_set(session, item.id)} if several else {}
         opened: list[_Opened] = []
@@ -194,13 +201,13 @@ async def open_pull_request(payload: dict[str, Any]) -> dict[str, Any]:
             if not await scm.branch_exists(repo, branch):
                 absent.append((repo, branch))
                 continue
-            exposed = _exposed(visibilities, member.name)
+            wording = _wording(visibilities, member.name)
             ref = await scm.open_pr(
                 repo,
                 branch,
                 member.repo.default_branch,
-                item.tracker_key if exposed else item.title,
-                minimal if exposed else body,
+                item.tracker_key if wording == "minimal" else item.title,
+                bodies[wording],
                 draft=draft,
             )
             await record_opened(
@@ -223,10 +230,11 @@ async def open_pull_request(payload: dict[str, Any]) -> dict[str, Any]:
             raise ApplicationError(_no_branch(absent), type=NO_BRANCH, non_retryable=True)
         rows = await change_set(session, item.id)
         for each in opened:
-            exposed = _exposed(visibilities, each.member.name)
+            wording = _wording(visibilities, each.member.name)
+            links = "" if wording == "minimal" else _cross_links(members, rows, each.member.name)
             await each.scm.update_pr(
                 each.ref,
-                body=minimal if exposed else body + _cross_links(members, rows, each.member.name),
+                body=None if _written_by_someone_else(each.ref, item) else bodies[wording] + links,
                 draft=None if draft else False,
             )
         lead = _lead(bundle, rows, opened)
@@ -275,14 +283,25 @@ async def _visibilities(session: Any, bundle: Any, members: list[Target]) -> dic
     return {m.name: a for m, a in zip(members, answers, strict=True)}
 
 
-def _exposed(visibilities: dict[str, RepoVisibility], name: str) -> bool:
-    """Whether the pull request of member `name` carries only the minimal title and body, no links
-    (TRANIBOR-1): the change set has several members, this one may be read by anyone (public or unknown),
-    and another is not known public, so it may hold what must not reach this one. Every member counts,
-    whatever its state. A member known private keeps its full text: it is not readable by anyone."""
-    if len(visibilities) < 2 or visibilities[name] == "private":
-        return False
-    return any(v != "public" for other, v in visibilities.items() if other != name)
+def _wording(visibilities: dict[str, RepoVisibility], name: str) -> Literal["full", "short", "minimal"]:
+    """What the pull request of member `name` may say.
+
+    `full`, the work item's documents: only where the forge says the repository is private.
+    `minimal`, its key for a title, no summary and no links (TRANIBOR-1): anyone may read this member
+    (public or unknown) and another is not known public, so a word about that one could leak here. Every
+    member counts, whatever its state.
+    `short`, the title and a summary of the change (#4087): anyone may read it, nothing else is at stake."""
+    if visibilities[name] == "private":
+        return "full"
+    others_public = all(v == "public" for other, v in visibilities.items() if other != name)
+    return "short" if others_public else "minimal"
+
+
+def _written_by_someone_else(ref: PrRef, item: Any) -> bool:
+    """Whether the pull request was already open with a description that is not the platform's (#4087): a
+    person opened it, or rewrote it, and their text stays. Every body written here starts alike."""
+    found = (ref.found_body or "").strip()
+    return bool(found) and not found.startswith(_first_line(item))
 
 
 async def _merged_on_the_forge(session: Any, bundle: Any, member: Target, row: ChangeRequest) -> bool:
@@ -351,16 +370,51 @@ def _cross_links(members: list[Target], rows: list[ChangeRequest], this: str) ->
     return "\n".join(lines)
 
 
+def _first_line(item: Any) -> str:
+    """How every body the platform writes starts; `_written_by_someone_else` recognises it."""
+    return f"Work item: {item.tracker_key}"
+
+
+def _console_link(item: Any, project_slug: str, console: str) -> str:
+    return f"{console}/p/{project_slug}/items/{item.id}"
+
+
 def _withheld_pr_body(item: Any, project_slug: str, console: str) -> str:
     """The body of a marked work item's pull request: its key and the link, nothing it read."""
-    link = f"{console}/p/{project_slug}/items/{item.id}"
-    return "\n".join([f"Work item: {item.tracker_key}", "", WITHHELD, "", link])
+    return "\n".join([_first_line(item), "", WITHHELD, "", _console_link(item, project_slug, console)])
+
+
+def _short_pr_body(item: Any, project_slug: str, console: str, summary: str) -> str:
+    """The body where anyone may read it (#4087): what the change does, and where its documents are. The
+    specification was written for the people who approve it; publishing it is nobody's decision here."""
+    link = _console_link(item, project_slug, console)
+    parts = [_first_line(item), *(["", summary] if summary else [])]
+    parts += ["", "---", f"_Opened by Tranibor; the documents and the evidence are on {link}_"]
+    return "\n".join(parts)
+
+
+async def _coding_summary(session: AsyncSession, work_item_id: str) -> str:
+    """What the first coding step that succeeded said it did, on one line, or nothing. The later ones tell
+    what they corrected. The start of that line is the subject of the commit it pushed: the branch already
+    shows it to whoever reads the repository."""
+    result = await session.scalar(
+        select(Run.result)
+        .where(
+            Run.work_item_id == work_item_id,
+            Run.stage_role == str(StageRole.IMPLEMENT),
+            Run.status == RunStatus.SUCCEEDED.value,
+        )
+        .order_by(Run.started_at, Run.id)
+        .limit(1)
+    )
+    said = str((result or {}).get("summary") or "").strip()
+    return shorten(said.splitlines()[0], SUMMARY_LENGTH, placeholder=" …") if said else ""
 
 
 def _pr_body(item: Any, documents: dict[str, Any]) -> str:
     """The PR body, in English (ADR 0039): GitHub shows it. The release notes that a `release_notes`
     agent wrote appear in it; they were read nowhere (S21-22)."""
-    parts = [f"Work item: {item.tracker_key}"]
+    parts = [_first_line(item)]
     for name, title in PULL_REQUEST_SECTIONS:
         if title is None:
             # The bare text that heads the body; the work item's own body stands in for a missing spec.
