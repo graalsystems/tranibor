@@ -200,7 +200,7 @@ icons:
   digitalocean:
     file: digitalocean.svg
     sha256: 45cc794d591f7d59a5775272fd90cd0a229d73cecc1c22f181662c4500e5325d
-    source: https://www.digitalocean.com/_do-www-marketing/9de6d707/_next/static/media/favicon.91372345.svg
+    source: https://www.digitalocean.com/_do-www-marketing/78f64190/_next/static/media/favicon.91372345.svg
   docker-hub:
     file: docker-hub.png
     sha256: 6c323ea65f22e5b00ec97b85ea832988712768a6e28103267abf7b4aee1949ab
@@ -307,7 +307,7 @@ icons:
     source: https://www.granola.ai/favicon/favicon.ico
   heroku:
     file: heroku.png
-    sha256: 972c809814b0023490ecf7b94670f9cc256326647fc650845dfb0d6ca1a1a6a2
+    sha256: 0c92dcb3bef5701690f1b1ecd76e76f7cd9e0b9d5df9d382b113511bff726c57
     source: https://www.heroku.com/wp-content/uploads/2025/01/apple-touch-icon-180x180-1.png?w=180
   honeycomb:
     file: honeycomb.png
@@ -451,7 +451,7 @@ icons:
     source: https://www.notion.com/front-static/shared/logos/block-sticker-v3.svg
   nvidia-cuda-docs:
     file: nvidia-cuda-docs.png
-    sha256: ff88c7a5e6b6172cf668a5a85c0a9a16ed06a55c66a251dd3601fb016a9a676e
+    sha256: 98d2552d774f6138f2ed30d9e3d0e68cd9f90a4232fdb0b8d415a8d129e79397
     source: https://nvidia.com/favicon.ico
   openalex:
     file: openalex.svg
@@ -564,7 +564,7 @@ icons:
   render:
     file: render.svg
     sha256: 6cf5f191283c02fdc425362524ca49cbd1070aedcb69845ea2e448ada878b329
-    source: https://render.com/icon.svg?icon.00d01gt742wgb.svg?dpl=c3f22ca8c8af
+    source: https://render.com/icon.svg?icon.00d01gt742wgb.svg?dpl=3792e47acded
   resend:
     file: resend.png
     sha256: 6fe4a222d46950f92131764c4760f4dc4aadbe114044e81027aac64e9b0e0358
