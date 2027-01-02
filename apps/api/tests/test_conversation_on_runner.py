@@ -956,8 +956,20 @@ async def test_the_events_route_follows_a_runner_turn_from_the_journal_on_anothe
     (offer,) = await _claimed(daemon, client)
     assert (await _delta(runner_http, offer, 1, 1, "far ")).status_code == 200
     turn_follow._RUNS.clear()  # another replica holds the request that waits
+    # The answer prunes the deltas: it is posted once the follower has read the first, however long
+    # its request takes to get there.
+    has_read = asyncio.Event()
+    read_journal = turn_follow._runner_turn_state
+
+    async def seen(followed: str) -> tuple[list[tuple[int, str]], bool]:
+        deltas, running = await read_journal(followed)
+        if deltas:
+            has_read.set()
+        return deltas, running
+
+    monkeypatch.setattr(turn_follow, "_runner_turn_state", seen)
     attached = asyncio.ensure_future(client.get(f"{ME}/{conversation}/events"))
-    await asyncio.sleep(0.2)
+    await asyncio.wait_for(has_read.wait(), timeout=30)
     assert (await _delta(runner_http, offer, 1, 2, "away")).status_code == 200
     assert (await _result(runner_http, offer, 1, text="far away")).status_code == 200
     answer = await asyncio.wait_for(attached, timeout=15)
