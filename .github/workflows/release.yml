@@ -1024,7 +1024,7 @@ jobs:
           RELEASE_EMERGENCY: ${{ needs.gate.outputs.emergency }}
           RELEASE_CI_STATE: ${{ needs.gate.outputs.ci-state }}
         run: python3 tools/release_gate.py note release-notes.md
-      - uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
+      - uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
         with:
           body_path: release-notes.md
           # GitHub's own list only from an earlier release that is an ancestor: from a rewritten
@@ -1090,7 +1090,7 @@ jobs:
         with:
           name: phone-dist
           path: dist
-      - uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
+      - uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
         with:
           body_path: dist/phone-release.md
           append_body: true
@@ -1321,7 +1321,7 @@ jobs:
           for file in SHA256SUMS SHA256SUMS.sigstore.json; do
             if [ -e "$file" ]; then mv "$file" "Tranibor-desktop-$file"; fi
           done
-      - uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
+      - uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
         with:
           files: dist/desktop/*
       - name: the notes say what an unsigned installer costs
