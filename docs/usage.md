@@ -749,7 +749,11 @@ first writes the effect down.
 **What is merged is what the merge transition's gates judged.** `does: merge_pr` merges the pull
 request at the commit the transition's own gates ruled on ([ADR 0171](adr/0171-what-is-merged-is-what-was-judged.md)).
 A gate on an earlier step ruled on the branch as it stood then, and a commit may land before the merge:
-declare on the merge transition the guarantees that must hold on what is merged.
+declare on the merge transition the guarantees that must hold on what is merged. A head that moved since,
+or a connector that cannot name a commit, merges nothing and does not fail the work item: it escalates
+(`head_moved` / `merge_unpinned`, [ADR TRANIBOR-11](adr/TRANIBOR-11-a-refused-merge-escalates-the-work-item.md)), and a
+person resumes it with "Replay the stage" (`rerun_stage`), not `mark_agent_ready`: the gates then judge the
+head as it stands.
 
 ```yaml
   - id: t-merge

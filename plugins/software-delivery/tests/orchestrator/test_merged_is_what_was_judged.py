@@ -13,6 +13,8 @@ keeps the diff it was pushed with, and a merge on a stale commit is refused.
 from __future__ import annotations
 
 import asyncio
+import json
+import pathlib
 from typing import Any
 
 import pytest
@@ -21,11 +23,13 @@ from tranibor_testkit.interpreter import pr_ref as _pr_ref
 from tranibor_testkit.interpreter import scripted, start
 from tranibor_testkit.interpreter import ticket as _ticket
 from tranibor_testkit.interpreter import wait_state as _wait_state
-from tranibor_testkit.orchestrator import Fixture, stage_result
+from tranibor_testkit.interpreter import wait_until as _wait_until
+from tranibor_testkit.orchestrator import Fixture, recording_history, stage_result
 from tranibor_testkit.workers import worker_with
 
 pytestmark = pytest.mark.asyncio
 
+HISTORIES = pathlib.Path(__file__).resolve().parents[4] / "tests" / "replay" / "histories"
 REPOSITORY = "northwind/billing-api"
 BRANCH = "tranibor/123"
 #: What the fixture's branch holds: inside the work item's allowed paths.
@@ -270,6 +274,7 @@ async def test_a_commit_that_lands_after_the_gates_is_not_merged(setup: Fixture)
         assert refused.value.type == HEAD_MOVED and refused.value.non_retryable
         assert judged[:12] in str(refused.value) and unjudged[:12] in str(refused.value)
         assert "Nothing was merged" in str(refused.value)
+        assert "Replay the stage" in str(refused.value) and "mark_agent_ready" not in str(refused.value)
     assert scm.merge_queue == [] and scm.merged_at == {}, "nothing unjudged was merged"
 
     # Judged again, the new head is refused by the guarantee that reads it, and is still not merged.
@@ -421,6 +426,7 @@ async def test_a_merge_transition_without_gates_names_the_head_it_reads(setup: F
     with pytest.raises(ApplicationError) as refused:
         await enqueue_merge(_ids(setup))
     assert refused.value.type == HEAD_MOVED, "a push that races the merge is refused here too"
+    assert "Replay the stage" in str(refused.value) and "mark_agent_ready" not in str(refused.value)
     assert scm.merge_queue == []
 
     scm.before_merge.clear()
@@ -433,15 +439,18 @@ async def test_a_merge_transition_without_gates_names_the_head_it_reads(setup: F
 # ───────────────────────── end to end, with a real interpreter ─────────────────────────
 
 
-async def test_an_extra_commit_after_the_gates_stops_the_work_item_and_nothing_is_merged(
+async def test_an_extra_commit_after_the_gates_escalates_the_work_item_and_nothing_is_merged(
     setup: Fixture, temporal_env: Any
 ) -> None:
     """`default-simple` up to its merge: the gates pass, then a commit lands before the merge is asked.
-    The work item's workflow stops with the reason, nothing is merged, the work item is not `merged`;
-    started again, its gates judge the new head and the merge names that one."""
+    Nothing is merged and the interpreter does not fail: the work item escalates with a request
+    (ADR TRANIBOR-11).
+    "Replay the stage" on that same interpreter judges the head as it stands and merges that one."""
     from temporalio import activity
-    from temporalio.client import WorkflowFailureError
+    from temporalio.worker import Replayer
+    from tranibor_orchestrator.extension_parts import all_workflows
     from tranibor_software_delivery.source_control import enqueue_merge
+    from tranibor_testkit.escalation import requests_of
 
     scm = setup.adapters.scm
     landed: list[str] = []
@@ -479,21 +488,35 @@ async def test_an_extra_commit_after_the_gates_stops_the_work_item_and_nothing_i
                 "inbound",
                 {"type": event, "source": "github", "delivery_id": f"d{number}", "payload": payload},
             )
-        with pytest.raises(WorkflowFailureError):
-            # Bounded: a work item that merged would end instead of failing.
-            await asyncio.wait_for(handle.result(), timeout=120)
+        await _wait_state(handle, "needs_human")
+        await _wait_until(handle, "the work item waits for a person", lambda s: s["pending_request"])
 
+        description = await handle.describe()
+        assert description.status is not None and description.status.name == "RUNNING", "not failed: parked"
         assert len(asked) == 1, "the merge is not retried on a head that moved"
         assert scm.merge_queue == [] and scm.merged_at == {}, "nothing unjudged was merged"
         item = await _ticket(setup)
-        assert item.state == "pr_open", "the work item never became `merged`"
-        assert item.failure is not None and item.failure["activity"] == "enqueue_merge"
-        assert "Nothing was merged" in item.failure["message"]
-        assert judged[:12] in item.failure["message"] and landed[0][:12] in item.failure["message"]
+        assert item.state == "needs_human" and item.failure is None
+        refused = [r for r in await requests_of(setup) if (r.payload or {}).get("reason") == "head_moved"]
+        assert len(refused) == 1 and refused[0].kind == "approval", await requests_of(setup)
+        question = refused[0].payload["question"]
+        assert "`t-merge`" in question and "Nothing was merged" in question
+        assert judged[:12] in question and landed[0][:12] in question
+        assert "Replay the stage" in question and "mark_agent_ready" not in question
 
-        # Started again from where it stopped, the gates judge the head as it stands now.
-        scm.push(REPOSITORY, BRANCH, IN_SCOPE)  # the stray file is taken back
+        # The stray commit is taken back; the same interpreter replays the stage: no stop, no second one.
+        scm.push(REPOSITORY, BRANCH, IN_SCOPE)
         current = await scm.head_of(REPOSITORY, BRANCH)
-        restarted = await start(temporal_env, setup)
-        assert (await restarted.result())["state"] == "merged"
+        await handle.signal("control", {"action": "rerun_stage"})
+        assert (await asyncio.wait_for(handle.result(), timeout=120))["state"] == "merged"
+
+        assert len(asked) == 2, "the replayed stage merges once more"
         assert scm.merged_at == {(REPOSITORY, _pr_ref(setup).number): current}
+        closed = next(r for r in await requests_of(setup) if r.id == refused[0].id)
+        assert closed.decision is not None and "superseded" in closed.decision
+        history = await handle.fetch_history()
+
+    await Replayer(workflows=all_workflows()).replay_workflow(history)
+    if recording_history():
+        target = HISTORIES / "wi-merge-head-moved-escalates-TRANIBOR-11.json"
+        target.write_text(json.dumps(json.loads(history.to_json()), indent=1) + "\n", encoding="utf-8")
