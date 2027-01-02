@@ -14,6 +14,10 @@
   [ADR 0315](0315-a-merge-refused-on-a-conflict-follows-the-workflow-and-the-next-step-resolves-it.md) (a step
   input the platform prepares).
 
+> **Amended by [ADR TRANIBOR-18](TRANIBOR-18-fresh-context-true-means-a-fresh-context.md)**: a step whose actor declares
+> `fresh_context: true` gets no `previous_run` outputs and no `previous_run_head` (only a refusing guarantee's
+> verdicts); any other step is also told which declared inputs changed (`previous_run.changed_inputs`).
+
 ## Context
 
 A production project's development workflow reviews a change after it is coded, tested and documented. A

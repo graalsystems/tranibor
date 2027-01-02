@@ -417,6 +417,11 @@ enough" before it ends. When a step ended `done` and a gate refused it, the next
 verdict's `detail` and annotations under "Your previous run" (`previous_run.gate_failures`), instead of a
 blind retry.
 
+**`fresh_context: true` is a fresh context.** A step whose actor declares it is given none of its former outputs,
+no commit to diff from and no advice to start from its earlier conclusion (only the verdicts above and what a
+person refused); any other step that runs again is also told which of its declared inputs changed since its
+previous run (`previous_run.changed_inputs`, [ADR TRANIBOR-18](adr/TRANIBOR-18-fresh-context-true-means-a-fresh-context.md)).
+
 `already_fixed_proven` closes a ticket whose fix is already on the default branch, on measured
 evidence only. It guards a `system` transition from the state an agent step starts from — the
 platform's "already fixed" exit — and the interpreter takes that exit only after the step **measured

@@ -10,7 +10,6 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from functools import partial
-from hashlib import sha256
 from typing import Any
 
 import structlog
@@ -103,7 +102,7 @@ from .neighbours import with_neighbours
 from .outcome import collect_spend, record_run_outcome
 from .placement import StepAsks, hold_the_holder, record_placement, subscription_resolver
 from .plan import StagePlan
-from .previous_run import with_previous_run
+from .previous_run import DIGESTS_KEY, input_digests, with_previous_run
 from .remote import A2A_BACKEND, a2a_runtime, check_remote_agent, remote_budget, remote_call
 from .repositories import refuse_unclaimed_owners, scope_urls
 from .run_key import reserve_key
@@ -130,7 +129,7 @@ from .stage_context import MemoryReads, _context_pack, held_inputs
 from .stage_findings import offered_finding_types
 from .stage_gates import checks_unread, gate_rules
 from .stage_placement import _callback_url, place_stage
-from .stage_playbook import _body_with_its_reporter, _render_playbook_text  # noqa: F401 - re-exported
+from .stage_playbook import _body_with_its_reporter, _playbook_ref, _render_playbook_text  # noqa: F401 - re-exported
 from .stage_refusals import (
     _admettre,
     _daily_budget,
@@ -399,7 +398,15 @@ async def _prepared(plan: StagePlan) -> dict[str, Any]:
             bundle, item, plan, workspace, members, remote=remote_runtime is not None, hosted=hosted
         )
         earlier, delivery = await with_previous_run(  # diff bound for the size; the previous run (ADR 0329)
-            session, Run, item, run_id, plan, await with_diff_bound(session, bundle, item, plan, delivery)
+            session,
+            Run,
+            item,
+            run_id,
+            plan,
+            await with_diff_bound(session, bundle, item, plan, delivery),
+            digests := input_digests(
+                held_inputs(plan.inputs or [], item.documents or {}), item.documents or {}
+            ),
         )
         stage_input = StageInput(
             run_id=run_id,
@@ -550,7 +557,10 @@ async def _prepared(plan: StagePlan) -> dict[str, Any]:
         run = existing or Run(id=run_id, work_item_id=item.id, project_id=bundle.project.id)
         named(run, plan, shown)
         run.status = "queued"
-        run.stage_input = without_secrets(payload, keep_gateway_key=False)  # MCP credentials sealed
+        # Hashes of the inputs, for the step's next run to tell what changed (ADR TRANIBOR-18): in the stored
+        # dict only, neither in the model nor in what the activity returns, so no runner and no history holds
+        # them. MCP credentials sealed.
+        run.stage_input = without_secrets({**payload, DIGESTS_KEY: digests}, keep_gateway_key=False)
         run.context_pack = context_pack.model_dump(mode="json", by_alias=True)
         run.context_pack_url = stage_input.context_pack_url
         run.playbook_checksum = stage_input.playbook.ref
@@ -680,15 +690,6 @@ async def _ref_and_shown_prompt(
     ref = _playbook_ref(plan, agent, prompt)
     recap = await recap_of_the_run_that_asked(session, item, plan.transition_id, run_id)
     return ref, f"{recap}\n\n---\n\n{prompt}" if recap else prompt
-
-
-def _playbook_ref(plan: StagePlan, agent: Any, prompt: str) -> str:
-    """`agent:<slug>@<version>` (or the playbook, or the role) pinned by the prompt's digest."""
-    digest = sha256(prompt.encode()).hexdigest()[:12]
-    source = (
-        f"agent:{agent.agent.slug}@{agent.version}" if agent is not None else (plan.playbook or plan.role)
-    )
-    return f"{source}@sha256:{digest}"
 
 
 async def _memories_and_pack(

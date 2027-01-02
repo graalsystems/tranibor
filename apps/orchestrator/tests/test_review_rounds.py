@@ -224,6 +224,75 @@ async def test_a_reviewer_run_again_is_given_its_previous_run_and_the_commit_it_
     assert address.previous_run is None
 
 
+def _spec_round(*, fresh: bool) -> str:
+    """The review round where the reviewer reads `spec_markdown`, the developer writes it and the responder
+    rewrites it (ADR TRANIBOR-18); `fresh` declares `fresh_context` on the reviewer."""
+    flag = ", fresh_context: true" if fresh else ""
+    return (
+        REVIEW_ROUND.replace(
+            'reviewer: { type: agent, role: review, model: "profile:standard" }',
+            f'reviewer: {{ type: agent, role: review, model: "profile:standard"{flag} }}',
+        )
+        .replace(
+            "  - { id: t-develop, from: inbox, to: implemented, by: developer }",
+            "  - { id: t-develop, from: inbox, to: implemented, by: developer, outputs: [spec_markdown] }",
+        )
+        .replace(
+            "    outputs: [review_markdown, verdict]\n",
+            "    inputs: [spec_markdown]\n    outputs: [review_markdown, verdict]\n",
+        )
+        .replace(
+            "    inputs: [review_markdown, human_feedback]\n",
+            "    inputs: [review_markdown, human_feedback]\n    outputs: [spec_markdown]\n",
+        )
+    )
+
+
+async def _spec_review_round(setup: Fixture, temporal_env: Any, worker_factory: Any, fresh: bool) -> Script:
+    script = Script(
+        {
+            "t-develop": [stage_result("specified", outputs={"spec_markdown": "spec v1"})],
+            "t-review": [_review("request_changes", "Name the null case."), _review("approve", "Good.")],
+            "t-address": [
+                stage_result(
+                    "rewritten",
+                    outputs={"spec_markdown": "spec v2"},
+                    evidence=_measured(code=False, tests=False, docs=True),
+                )
+            ],
+        }
+    )
+    await use_workflow(setup, _spec_round(fresh=fresh))
+    setup.adapters.executor.handler = script
+    with temporal_env.auto_time_skipping_disabled():
+        async with worker_factory():
+            handle = await start(temporal_env, setup)
+            await asyncio.wait_for(handle.result(), timeout=60)
+    return script
+
+
+async def test_a_fresh_reviewer_run_again_is_given_its_refusal_and_no_former_answer(
+    setup: Fixture, temporal_env: Any, worker_factory: Any
+) -> None:
+    script = await _spec_review_round(setup, temporal_env, worker_factory, fresh=True)
+    first, second = script.inputs_of("t-review")
+    assert first.previous_run is None
+    # The verdicts of the guarantee that refused the first pass travel; the former answer does not.
+    assert second.previous_run is not None and second.previous_run.gate_failures
+    assert not second.previous_run.outputs, "fresh_context: true hands no former answer (ADR TRANIBOR-18)"
+    assert second.delivery is None or second.delivery.previous_run_head is None
+
+
+async def test_a_reviewer_run_again_is_told_which_declared_input_was_rewritten(
+    setup: Fixture, temporal_env: Any, worker_factory: Any
+) -> None:
+    script = await _spec_review_round(setup, temporal_env, worker_factory, fresh=False)
+    _, second = script.inputs_of("t-review")
+    assert second.previous_run is not None
+    assert second.previous_run.outputs["verdict"] == "request_changes"
+    assert second.previous_run.changed_inputs == ["spec_markdown"]
+
+
 async def test_a_work_item_whose_reviews_ran_out_is_sent_back_to_fixing(
     setup: Fixture, temporal_env: Any, worker_factory: Any
 ) -> None:

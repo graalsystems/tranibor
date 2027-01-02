@@ -1,6 +1,6 @@
 {
  "workflow_name": "dev-complex",
- "workflow_version": 6,
+ "workflow_version": 7,
  "initial": "inbox",
  "graph": {
   "nodes": [

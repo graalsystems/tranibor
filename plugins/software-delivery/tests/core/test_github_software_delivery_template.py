@@ -20,11 +20,11 @@ def _doc(path: Path) -> dict[str, Any]:
     return dict(yaml.safe_load(path.read_text(encoding="utf-8")))
 
 
-def test_dev_complex_validates_strictly_in_version_6() -> None:
+def test_dev_complex_validates_strictly_in_version_7() -> None:
     workflow, report = parse_workflow(COMPLEX.read_text(encoding="utf-8"), strict=True)
     assert report.valid, [e.format() for e in report.errors]
     assert not report.warnings, [w.format() for w in report.warnings]
-    assert workflow.metadata.version == 6
+    assert workflow.metadata.version == 7
 
 
 def test_the_happy_path_goes_through_the_documentation_step() -> None:

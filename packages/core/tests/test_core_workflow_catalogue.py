@@ -37,3 +37,31 @@ def test_every_agent_a_core_workflow_names_is_in_the_built_in_catalogue(name: st
     workflow = load_template(name)
     named = {a.agent.split("@")[0] for a in workflow.actors.values() if isinstance(a, AgentActor) and a.agent}
     assert named <= shipped, f"{name} names agents the core does not ship: {sorted(named - shipped)}"
+
+
+#: The code `reviewer` of each core workflow, with the version that dropped its `fresh_context` (ADR
+#: TRANIBOR-18): a second pass on a small diff keeps the delta of ADR 0329, which a fresh actor no longer
+#: receives.
+CODE_REVIEWERS = {
+    "dev-feature": 6,
+    "dev-fix": 4,
+    "hotfix": 4,
+    "refactoring": 4,
+    "advanced": 7,
+    "full-auto": 5,
+}
+
+
+@pytest.mark.parametrize(("name", "version"), CODE_REVIEWERS.items())
+def test_a_code_reviewer_keeps_the_review_round_delta_of_adr_0329(name: str, version: int) -> None:
+    workflow = load_template(name)
+    reviewer = workflow.actors["reviewer"]
+    assert isinstance(reviewer, AgentActor) and not reviewer.fresh_context
+    assert workflow.metadata.version >= version, "a changed template is a new version"
+
+
+def test_the_judges_of_a_document_still_start_fresh() -> None:
+    workflow = load_template("dev-feature")
+    for name in ("spec_reviewer", "spec_second_reviewer", "security_reviewer"):
+        actor = workflow.actors[name]
+        assert isinstance(actor, AgentActor) and actor.fresh_context, name

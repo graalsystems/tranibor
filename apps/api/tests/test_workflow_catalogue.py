@@ -214,3 +214,23 @@ def test_renaming_keeps_every_other_byte() -> None:
     source = template_yaml("default-request")
     out = renamed(source, "requests")
     assert out.replace("name: requests", "name: default-request", 1) == source
+
+
+@pytest.mark.parametrize(("name", "version"), [("dev-simple", 5), ("dev-complex", 7)])
+def test_a_shipped_code_reviewer_keeps_the_review_round_delta_and_the_document_judges_start_fresh(
+    name: str, version: int
+) -> None:
+    """ADR TRANIBOR-18: a `reviewer` of a code diff drops `fresh_context` (ADR 0329's second pass), a judge of
+    a document keeps it, and the changed template is a new version."""
+    import yaml
+
+    root = (
+        pathlib.Path(__file__).resolve().parents[3] / "templates" / "github-software-delivery" / "workflows"
+    )
+    document = yaml.safe_load((root / f"{name}.yaml").read_text(encoding="utf-8"))
+    actors = document["actors"]
+    assert not actors["reviewer"].get("fresh_context")
+    judges = [n for n in ("spec_reviewer", "spec_second_reviewer", "security_reviewer") if n in actors]
+    assert bool(judges) == (name == "dev-complex")
+    assert all(actors[n].get("fresh_context") is True for n in judges)
+    assert document["metadata"]["version"] >= version

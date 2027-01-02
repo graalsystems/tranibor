@@ -5,7 +5,7 @@ apiVersion: tranibor/v1
 kind: Workflow
 metadata:
   name: hotfix
-  version: 3
+  version: 4
   catalogue:
     title: Hotfix to production
     summary: "An urgent fix of something broken in production: implementation test first, tests, one agent review, a pull request a maintainer approves within two hours, a deployment with Argo CD started by a release captain within one hour and approved on its plan, and a production check."
@@ -15,7 +15,7 @@ initial: inbox
 actors:
   developer: { type: agent, role: implement, agent: developer, model: "profile:standard", needs: [scm] }
   tester: { type: agent, role: verify, agent: tester, model: "profile:standard" }
-  reviewer: { type: agent, role: review, agent: reviewer, model: "profile:standard", fresh_context: true, needs: [scm] }
+  reviewer: { type: agent, role: review, agent: reviewer, model: "profile:standard", needs: [scm] }
   responder: { type: agent, role: address_review, agent: review-responder, model: "profile:standard", needs: [scm] }
   ci_fixer: { type: agent, role: fix_ci, agent: ci-fixer, model: "profile:standard", needs: [scm] }
   prod_verifier: { type: agent, role: verify_prod, agent: prod-verifier, model: "profile:standard" }
