@@ -93,4 +93,11 @@ class GitHubChanges:
                 repo=repo,
                 json={"title": title, "head": head, "base": base, "body": body, "draft": draft},
             )
-        return PrRef(repo=repo, number=int(pr["number"]), url=pr.get("html_url"), head=head, base=base)
+        return PrRef(
+            repo=repo,
+            number=int(pr["number"]),
+            url=pr.get("html_url"),
+            head=head,
+            base=base,
+            found_body=str(pr.get("body") or "") if existing else None,
+        )

@@ -335,7 +335,14 @@ class AzureReposScm:
             )
         )
         number = int(pr["pullRequestId"])
-        return PrRef(repo=self.repository, number=number, url=self.web_url(number), head=head, base=base)
+        return PrRef(
+            repo=self.repository,
+            number=number,
+            url=self.web_url(number),
+            head=head,
+            base=base,
+            found_body=str(pr.get("description") or "") if found else None,
+        )
 
     async def update_pr(self, ref: PrRef, body: str | None, draft: bool | None) -> None:
         payload: dict[str, Any] = {}

@@ -158,6 +158,8 @@ class PrRef(Model):
     url: str | None = None
     head: str | None = None
     base: str | None = None
+    #: What `open_pr` read on a pull request already open on the branch; `None` when the call opened it.
+    found_body: str | None = None
 
 
 class ReviewState(Model):

@@ -1,6 +1,6 @@
 # TRANIBOR-1 — A change set never carries private content into a public pull request
 
-- **Status**: proposed, 2027-01-01 (TRANIBOR-1)
+- **Status**: proposed, 2027-01-01 (TRANIBOR-1); amended 2027-01-02 by point 7 (#4087)
 - **Concerns**: `open_pull_request` (`plugins/software-delivery/.../source_control.py`), `ScmAdapter`
   (`connectors/base.py`) and its GitHub, GitLab, Azure Repos and fake adapters; extends
   [ADR 0275](0275-a-work-item-changes-any-of-its-projects-repositories.md) (decision 10 is revisited in point 4)
@@ -116,6 +116,29 @@ it* (defeats multi-repository work), *trust the agent* (ADR 0010: a guarantee is
 One `repo_visibility` call per member per run, concurrent, each bounded by a 5 s timeout
 (`VISIBILITY_TIMEOUT_S`); a timeout or any exception is `unknown`, and the activity completes. No cache across
 runs: a repository can change visibility. A one-member set makes no call.
+
+### 7. Amendment of 2027-01-02: no public repository gets the documents (#4087)
+
+Decided by the product owner. Point 2 protected a private peer only: a work item on one public repository still
+published its whole specification, which was written for the people who approve it. Found in production, where
+it also replaced the description a person had written.
+
+| The repository | Title | Body |
+|:--|:--|:--|
+| known private | the work item's | the documents, and the links (as before) |
+| public or unknown, every other member known public, or no other member | the work item's | the key, a summary, the console link, and the links to the other pull requests |
+| public or unknown, another member not known public | the key | the minimal text of point 2 |
+
+- **The summary** is the first line of what the first successful coding step said it did, 300 characters at most.
+  Its start is already the subject of the commit pushed to the same branch. Without one, the body has none.
+- **Somebody else's description stays.** Every body the platform writes starts with `Work item: <key>`. A pull
+  request found open with another text, because a person opened it or rewrote it, keeps that text; the other
+  effects of the step (ready for review, reviewers) still apply. An empty description is filled.
+- So a set of one now makes one `repo_visibility` call, and points 2 and 6 no longer exempt it.
+
+Rejected: *a project setting for the full text on a public repository* (nobody asked for it; it can come later),
+*the release notes as the summary* (most workflows write none before the merge), *no summary* (a reader of the
+repository would learn nothing from the pull request).
 
 ## Consequences
 

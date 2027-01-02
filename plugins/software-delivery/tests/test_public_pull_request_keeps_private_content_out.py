@@ -4,13 +4,16 @@ The scene's project holds its primary, `billing-api`, a second repository it may
 read-only `handbook`. The fake forge answers each repository's visibility as the test scripts it (private
 when it does not). A member that anyone may read (public, or unknown) while another member is not known
 public gets only the tracker key as its title and a body of the key, the withheld notice and the console
-link, with no cross-links, from the very call that opens the pull request. A member known private, a set
-of one, and a set with nothing private in it keep today's text.
+link, with no cross-links, from the very call that opens the pull request. A member known private keeps the
+documents. Where anyone may read it and nothing else is at stake (a set of one, a set public throughout) the
+pull request has its title and a summary, never the documents (#4087). A description that somebody else
+wrote stays.
 """
 
 from __future__ import annotations
 
 import asyncio
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
@@ -105,6 +108,33 @@ def _is_minimal(pr: Any) -> None:
 def _is_today(pr: Any, title: str) -> None:
     assert pr.title == title
     assert SECRET in pr.body and "## Change set" in pr.body
+
+
+def _is_short(pr: Any, title: str) -> None:
+    """The title and a summary, never the documents (#4087)."""
+    assert pr.title == title
+    assert pr.body.startswith(f"Work item: {KEY}\n") and "/items/" in pr.body
+    assert SECRET not in pr.body
+
+
+async def _ran(setup: Fixture, *runs: tuple[str, str, str]) -> None:
+    """The work item's runs so far, oldest first: `(role, status, summary)`."""
+    from tranibor_api.db.models import Run
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope() as session:
+        for n, (role, status, summary) in enumerate(runs):
+            session.add(
+                Run(
+                    id=f"run-{n}",
+                    work_item_id=setup.work_item_id,
+                    project_id=setup.project_id,
+                    stage_role=role,
+                    status=status,
+                    started_at=datetime(2027, 1, 1, 9, n, tzinfo=UTC),
+                    result={"summary": summary},
+                )
+            )
 
 
 async def _title(setup: Fixture) -> str:
@@ -246,7 +276,7 @@ async def test_a_set_of_unknown_members_is_minimal_on_every_pull_request(setup: 
     _is_minimal(_pr(scm, CLIENT))
 
 
-async def test_an_unknown_member_next_to_a_public_one_keeps_today_s_text(setup: Fixture) -> None:
+async def test_an_unknown_member_next_to_a_public_one_keeps_its_title_and_links(setup: Fixture) -> None:
     from tranibor_software_delivery.source_control import open_pull_request
 
     await _scene(setup, [CLIENT_MEMBER])
@@ -256,7 +286,8 @@ async def test_an_unknown_member_next_to_a_public_one_keeps_today_s_text(setup: 
     await open_pull_request(_ids(setup))
 
     _is_minimal(_pr(scm, PRIMARY))  # its peer may be private
-    _is_today(_pr(scm, CLIENT), await _title(setup))  # its only peer is public
+    _is_short(_pr(scm, CLIENT), await _title(setup))  # its only peer is public
+    assert "## Change set" in _pr(scm, CLIENT).body
 
 
 async def test_all_known_private_is_today(setup: Fixture) -> None:
@@ -273,8 +304,7 @@ async def test_all_known_private_is_today(setup: Fixture) -> None:
     _is_today(_pr(scm, CLIENT), title)
 
 
-async def test_all_known_public_is_today(setup: Fixture) -> None:
-    """Nothing private to protect: the redaction must not touch a set that is public throughout."""
+async def test_all_known_public_keeps_titles_and_links_without_the_documents(setup: Fixture) -> None:
     from tranibor_software_delivery.source_control import open_pull_request
 
     await _scene(setup)
@@ -284,25 +314,120 @@ async def test_all_known_public_is_today(setup: Fixture) -> None:
     await open_pull_request(_ids(setup))
 
     title = await _title(setup)
-    _is_today(_pr(scm, PRIMARY), title)
-    _is_today(_pr(scm, CLIENT), title)
+    for repo in (PRIMARY, CLIENT):
+        _is_short(_pr(scm, repo), title)
+        assert "## Change set" in _pr(scm, repo).body
 
 
-@pytest.mark.parametrize("answer", ["public", "private", RuntimeError("forge down")])
-async def test_a_work_item_on_one_repository_asks_nothing_and_is_as_before(
-    setup: Fixture, answer: Any
-) -> None:
+# ───────────────────────── one repository (#4087) ─────────────────────────
+
+
+async def test_one_private_repository_is_as_before(setup: Fixture) -> None:
     from tranibor_software_delivery.source_control import open_pull_request
 
     await _scene(setup, [])
     scm = setup.adapters.scm
-    _visible(scm, primary=answer)
+    _visible(scm, primary="private")
 
     await open_pull_request(_ids(setup))
 
     (pr,) = scm.prs.values()
     assert pr.title == await _title(setup) and SECRET in pr.body and "## Change set" not in pr.body
-    assert scm.visibility_asked == []
+    assert scm.visibility_asked == [PRIMARY]
+
+
+@pytest.mark.parametrize("answer", ["public", "unknown", RuntimeError("forge down")])
+async def test_one_repository_not_known_private_never_gets_the_documents(
+    setup: Fixture, monkeypatch: pytest.MonkeyPatch, answer: Any
+) -> None:
+    from tranibor_software_delivery.source_control import open_pull_request
+
+    await _scene(setup, [])
+    await _ran(
+        setup,
+        ("plan", "succeeded", "Planned the ledger"),
+        ("implement", "failed", "Stopped half way"),
+        ("implement", "succeeded", "Deduct the credits from the total.\nA second line."),
+        ("implement", "succeeded", "Reworded a comment."),
+    )
+    scm = setup.adapters.scm
+    _visible(scm, primary=answer)
+    seen = _published(scm, monkeypatch)
+
+    await open_pull_request(_ids(setup))
+    await open_pull_request(_ids(setup))  # the work item comes back to the step
+
+    (pr,) = scm.prs.values()
+    _is_short(pr, await _title(setup))
+    assert "\n\nDeduct the credits from the total.\n\n" in pr.body
+    for other in ("second line", "Reworded", "half way", "Planned"):
+        assert other not in pr.body
+    assert len(seen) == 4 and all(SECRET not in body for _, _, body in seen)
+
+
+async def test_a_long_summary_is_cut_between_two_words(setup: Fixture) -> None:
+    from tranibor_software_delivery.source_control import SUMMARY_LENGTH, open_pull_request
+
+    await _scene(setup, [])
+    await _ran(setup, ("implement", "succeeded", "credit " * 200))
+    scm = setup.adapters.scm
+    _visible(scm, primary="public")
+
+    await open_pull_request(_ids(setup))
+
+    (pr,) = scm.prs.values()
+    summary = pr.body.splitlines()[2]
+    assert len(summary) <= SUMMARY_LENGTH and summary.endswith("credit …")
+
+
+@pytest.mark.parametrize("answer", ["public", "private"])
+async def test_a_description_somebody_wrote_stays(setup: Fixture, answer: str) -> None:
+    from tranibor_software_delivery.source_control import open_pull_request
+
+    await _scene(setup, [])
+    scm = setup.adapters.scm
+    _visible(scm, primary=answer)
+    # A person opens the pull request of the branch before the platform gets there.
+    await scm.open_pr(PRIMARY, BRANCH, "main", "fix: the credits", "Deducts them from the total.", True)
+
+    await open_pull_request(_ids(setup))
+    await open_pull_request(_ids(setup))
+
+    (pr,) = scm.prs.values()
+    assert (pr.title, pr.body) == ("fix: the credits", "Deducts them from the total.")
+    assert pr.draft is False, "the rest of the step still applies"
+
+
+async def test_a_description_rewritten_by_hand_stays_and_the_platform_s_is_refreshed(setup: Fixture) -> None:
+    from tranibor_software_delivery.source_control import open_pull_request
+
+    await _scene(setup, [])
+    scm = setup.adapters.scm
+    _visible(scm, primary="private")
+    await open_pull_request(_ids(setup))
+    (pr,) = scm.prs.values()
+
+    _visible(scm, primary="public")  # the repository was opened meanwhile
+    await open_pull_request(_ids(setup))
+    _is_short(pr, await _title(setup))
+
+    pr.body = "Written again by a person."
+    await open_pull_request(_ids(setup))
+    assert pr.body == "Written again by a person."
+
+
+async def test_an_empty_description_is_filled(setup: Fixture) -> None:
+    from tranibor_software_delivery.source_control import open_pull_request
+
+    await _scene(setup, [])
+    scm = setup.adapters.scm
+    _visible(scm, primary="private")
+    await scm.open_pr(PRIMARY, BRANCH, "main", "fix: the credits", "", False)
+
+    await open_pull_request(_ids(setup))
+
+    (pr,) = scm.prs.values()
+    assert SECRET in pr.body
 
 
 # ───────────────────────── every member counts ─────────────────────────

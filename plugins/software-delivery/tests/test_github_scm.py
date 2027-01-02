@@ -67,10 +67,13 @@ async def test_an_outage_reading_the_branch_is_not_an_absence() -> None:
             await scm(wire).branch_exists(REPO, "x")
 
 
-async def test_opening_a_pr_reuses_the_existing_one() -> None:
-    wire = Wire({("GET", f"/repos/{REPO}/pulls"): (200, [{"number": 7, "html_url": "https://gh/pr/7"}])})
+@pytest.mark.parametrize(("body", "found"), [("By a person.", "By a person."), (None, "")])
+async def test_opening_a_pr_reuses_the_existing_one(body: str | None, found: str) -> None:
+    wire = Wire(
+        {("GET", f"/repos/{REPO}/pulls"): (200, [{"number": 7, "html_url": "https://gh/pr/7", "body": body}])}
+    )
     ref = await scm(wire).open_pr(REPO, "tranibor/12-x", "main", "titre", "request_body", draft=True)
-    assert ref.number == 7 and ref.url == "https://gh/pr/7"
+    assert ref.number == 7 and ref.url == "https://gh/pr/7" and ref.found_body == found
     assert wire.requests[0].url.params["head"] == "northwind:tranibor/12-x"
     assert wire.sent("POST") == []
 
@@ -80,7 +83,7 @@ async def test_opening_a_draft_pr_when_there_is_none() -> None:
         {("GET", f"/repos/{REPO}/pulls"): (200, []), ("POST", f"/repos/{REPO}/pulls"): (201, {"number": 8})}
     )
     ref = await scm(wire).open_pr(REPO, "h", "main", "titre", "request_body", draft=True)
-    assert ref.number == 8 and wire.body(-1)["draft"] is True
+    assert ref.number == 8 and wire.body(-1)["draft"] is True and ref.found_body is None
 
 
 async def test_leaving_draft_goes_through_graphql() -> None:
