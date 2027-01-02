@@ -13,8 +13,8 @@ import { useMessages } from "@/lib/i18n";
 import { RISK_LEVELS, SIZE_LEVELS } from "@/lib/levels";
 
 /**
- * What a maintainer reads before approving a pull request (S101-06, ADR 0331 §5): the risk and the size the
- * triage gave, each step's verdict, and what the reviews suggest without blocking. Above the decision, so the
+ * What a person reads before approving a pull request or a reviewed specification (S101-06, ADR 0331 §5): what
+ * the reviewers recommend and why, the risk and the size, each step's verdict, and what the reviews suggest. Above the decision, so the
  * person decides on it instead of opening each step.
  */
 export function ChangeBrief({ brief }: { brief: Brief }) {
@@ -25,6 +25,21 @@ export function ChangeBrief({ brief }: { brief: Brief }) {
       aria-label={t("project.item.brief.title")}
       data-testid="change-brief"
     >
+      {brief.recommendation && (
+        <div data-testid="brief-recommendation">
+          <p className="font-medium">
+            {t(
+              brief.recommendation.decision === "approve"
+                ? "project.item.brief.approve"
+                : "project.item.brief.sendBack",
+              { who: whoSaid(brief.recommendation) },
+            )}
+          </p>
+          <p className="break-words text-ink-muted">
+            {t("decision.recommendedWhy")} {brief.recommendation.reason}
+          </p>
+        </div>
+      )}
       <dl className="flex flex-wrap items-center gap-x-4 gap-y-1">
         {brief.risk && (
           <div className="flex items-center gap-1">

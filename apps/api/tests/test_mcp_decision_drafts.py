@@ -134,6 +134,42 @@ async def test_a_person_reads_only_their_own_waiting_requests(
     ].replace("NOPE-1", "X"), "another person's request answers like one that does not exist"
 
 
+async def test_a_person_s_assistant_reads_what_the_platform_recommends(
+    client: AsyncClient, project: dict[str, Any], app: Any
+) -> None:
+    """2027-01-01: the assistant read neither the options of a question nor the verdict of a review, redid the
+    analysis, and gave as its own the advice the platform already had."""
+    from tranibor_api.db.models import HumanRequest
+    from tranibor_api.db.session import session_scope
+
+    _, key, request_id = (await _setup(client, project))["mine"]
+    token = await _token(app, PERSON, "mcp:read")
+    brief = {
+        "recommendation": {
+            "decision": "approve",
+            "by": "spec-reviewer",
+            "step": "t",
+            "reason": "Nothing blocks.",
+        }
+    }
+    asked = {"options": ["Grant it", "Refuse"], "recommended": "Grant it", "reason": "The smallest change."}
+
+    async def read(kind: str, **more: Any) -> tuple[dict[str, Any], str]:
+        async with session_scope() as session:
+            row = await session.get(HumanRequest, request_id)
+            assert row is not None
+            row.kind, row.payload = kind, {"summary": "Approve the specification", **more}
+        answer = await _tool(app, token, "get_pending_decision", work_item=key)
+        return answer["structuredContent"], answer["content"][0]["text"]
+
+    found, text = await read("approval", change_brief=brief)
+    assert found["brief"] == brief and "Nothing blocks." in text
+    assert (found["options"], found["recommended"], found["reason"]) == ([], None, None)
+    found, text = await read("question", change_brief=brief, **asked)
+    assert {k: found[k] for k in asked} == asked and "The smallest change." in text
+    assert found["brief"] is None, "a question judges nothing"
+
+
 async def test_an_older_question_left_open_never_hides_the_one_the_console_shows(
     client: AsyncClient, project: dict[str, Any], app: Any
 ) -> None:

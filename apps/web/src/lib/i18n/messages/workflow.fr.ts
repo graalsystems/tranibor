@@ -900,6 +900,7 @@ export const workflow: Record<keyof typeof english, string> = {
   "workflow.responsible.heldBy": "{name}", // lang: fr-ok
   "workflow.responsible.offeredTo": "{name} (proposé, pas encore accepté)", // lang: fr-ok
   "workflow.responsible.inAdvance": "{name} (accepté automatiquement, par son accord du {when})", // lang: fr-ok
+  "workflow.responsible.byToken": "{name} (accepté par son assistant ou un jeton d'API)", // lang: fr-ok
   "workflow.responsible.acceptMyself": "L'accepter moi-même", // lang: fr-ok
   "workflow.responsible.byDefault": "{name} (par défaut, pas encore accepté)", // lang: fr-ok
   "workflow.responsible.cannotHold": "{name}, qui ne peut plus le porter", // lang: fr-ok

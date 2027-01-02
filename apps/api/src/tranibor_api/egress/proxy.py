@@ -166,6 +166,9 @@ class EgressProxy:
         self.tunnels: Counter[str] = Counter()
         self._server: asyncio.AbstractServer | None = None
         self._connections: set[asyncio.Task[None]] = set()
+        #: Set when the proxy is told to stop: no connection is admitted from then on.
+        self.draining = False
+        self._refused_draining = 0
 
     # ───────────────────────── serving ─────────────────────────
 
@@ -186,6 +189,35 @@ class EgressProxy:
         if self._server is not None:
             await self._server.wait_closed()
 
+    async def shutdown(self, drain_seconds: float) -> None:
+        """Let open connections finish for at most `drain_seconds`, then close what is left.
+
+        From the first line on, a connection whose head is read gets a 503 and nothing else: no
+        rights are looked at, so a drain never admits. The listener stays open during the drain so
+        a straggler is told 503 rather than refused at TCP. With a bound of 0 this is `close()`."""
+        self.draining = True
+        if drain_seconds <= 0 and self._server is not None:
+            self._server.close()
+        at_signal = set(self._connections)
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + drain_seconds
+        # Only what was open at the signal is waited for: a straggler is refused within milliseconds (or
+        # cancelled by `close()`) and must not hold the pod for the whole bound.
+        while open_now := at_signal & self._connections:
+            remaining = deadline - loop.time()
+            if remaining <= 0:
+                break
+            await asyncio.wait(open_now, timeout=remaining)
+        left = at_signal & self._connections
+        await self.close()
+        log.info(
+            "egress drained",
+            closed=len(left),
+            finished=len(at_signal - left),
+            refused=self._refused_draining,
+            drain_seconds=drain_seconds,
+        )
+
     # ───────────────────────── one client ─────────────────────────
 
     async def handle(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
@@ -199,10 +231,14 @@ class EgressProxy:
         except Exception:  # a bug here must cost one connection, never the proxy
             log.exception("egress proxy error")
         finally:
-            if task is not None:
-                self._connections.discard(task)
-            with contextlib.suppress(Exception):
-                writer.close()
+            try:
+                with contextlib.suppress(Exception):
+                    writer.close()
+                    # The client must see the end before the process can exit under it.
+                    await asyncio.wait_for(writer.wait_closed(), 1)
+            finally:
+                if task is not None:
+                    self._connections.discard(task)
 
     async def _refuse(
         self,
@@ -223,6 +259,15 @@ class EgressProxy:
     async def _serve(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         request = await self._read_request(reader, writer)
         if request is None:
+            return
+        if self.draining:
+            self._refused_draining += 1
+            await self._refuse(
+                writer,
+                503,
+                "tranibor-egress: this proxy is being replaced and takes no new connection; try again",
+                extra={"Retry-After": "1"},
+            )
             return
         creds = credentials(request)
         if creds is None:
@@ -459,13 +504,27 @@ class EgressProxy:
                 sink.close()
 
 
-async def serve_health(port: int, host: str = "0.0.0.0") -> asyncio.AbstractServer:  # noqa: S104
-    """`/healthz` for the pod's probes: the process answers."""
+async def serve_health(
+    port: int,
+    host: str = "0.0.0.0",  # noqa: S104
+    ready: Callable[[], bool] = lambda: True,
+) -> asyncio.AbstractServer:
+    """The pod's probes. `/readyz` answers 503 once `ready()` is false (the proxy was told to stop);
+    every other path, `/healthz` included, answers 200 while the process lives. A status code and
+    no data: the path is the only thing read."""
 
     async def answer(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         with contextlib.suppress(Exception):
-            await asyncio.wait_for(reader.readuntil(b"\r\n\r\n"), 5)
-            writer.write(b"HTTP/1.1 200 OK\r\nContent-Length: 3\r\nConnection: close\r\n\r\nok\n")
+            head = await asyncio.wait_for(reader.readuntil(b"\r\n\r\n"), 5)
+            parts = head.split(b"\r\n", 1)[0].split(b" ")
+            path = parts[1].split(b"?", 1)[0] if len(parts) >= 3 else b""
+            if path == b"/readyz" and not ready():
+                writer.write(
+                    b"HTTP/1.1 503 Service Unavailable\r\nContent-Length: 9\r\n"
+                    b"Connection: close\r\n\r\nstopping\n"
+                )
+            else:
+                writer.write(b"HTTP/1.1 200 OK\r\nContent-Length: 3\r\nConnection: close\r\n\r\nok\n")
             await writer.drain()
         with contextlib.suppress(Exception):
             writer.close()

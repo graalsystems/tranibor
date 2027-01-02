@@ -877,6 +877,12 @@ after `open_pr` carries `change_brief` in its payload: the risk, the size, each 
 `## Suggestions`, read from the work item's artifacts, which the console shows above the buttons. It does so for an
 approval and for a task alike: a human step with a form (and an attestation) is asked as a task.
 
+The approval of any other work a step judged carries it too: when a step that leads to the state the person decides in
+declares a verdict (`spec_verdict`), its brief holds that step's answers. **The brief says what the judging steps
+recommend**, `approve` or `send_back`, with the reason of the one that decides (its run's summary); a second look at the
+same thing replaces the first. Nothing is recommended without a reason, without a verdict, or on a verdict that is
+neither a pass (`approve`) nor a refusal (`changes_requested`). It decides nothing and ticks no attestation.
+
 Validation codes are English (ADR 0046). The window in which `workflow.implicit_effect` and
 `gate.nothing_to_check` also carried their former spellings ended in S45-02. The last one, for
 `role.playbook_not_found`, ended with 0.23.0: since 0.24.0 an issue carries no `deprecated_code`;
@@ -5344,6 +5350,10 @@ their rights nor their runner: the run keeps its initiator's rights, and a proje
 person's runner answers `accepted_in_advance` until they accept the item themself on its page. The routes are
 `GET` and `POST /me/standing-acceptances?org=` and `DELETE /me/standing-acceptances/{agreement_id}?org=`; giving
 and ending take the person's own session, never a token.
+
+**Accepting through your assistant** ([ADR 0405](adr/0405-a-person-s-own-token-may-accept-what-they-are-offered-and-lends-their-subscription-only.md)). Where the deployment allows it, an assistant connected
+to the MCP door accepts a work item offered to you with `accept_work_item`, when you ask it to. It lends your
+subscription and nothing else; the item page says so and offers **Accept it myself**, which lends the rest.
 
 ### A work item's size
 

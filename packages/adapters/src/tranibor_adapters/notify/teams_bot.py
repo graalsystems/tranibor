@@ -145,8 +145,10 @@ class TeamsBotNotifier:
             raise UpstreamError(
                 "teams", "a person is named by their Entra object id, a channel by its id 19:…@thread.tacv2"
             )
-        # `summary` is what the Teams notification shows: without it a card reads "sent a card".
-        activity = {**card(message), "summary": message.title[:300]}
+        # `summary` is what the Teams notification shows: without it a card reads "sent a card". It says the
+        # body's first line too: a person reads it on a locked phone, without opening the card.
+        summary = " — ".join(part for part in (message.title, message.body.partition("\n")[0]) if part)
+        activity = {**card(message), "summary": summary[:300]}
         async with httpx.AsyncClient(
             transport=guarded(self._transport), timeout=self._timeout_s, follow_redirects=False
         ) as http:
