@@ -588,3 +588,4 @@ async def test_a_item_marked_after_queueing_is_withheld_at_delivery(
     _channels(slack=slack)
     await _deliver()
     assert len(slack.sent) == 1 and slack.sent[0]["line"] == WITHHELD
+    assert "Ship 1.2" in str(row.payload) and "Ship 1.2" not in str(slack.sent)

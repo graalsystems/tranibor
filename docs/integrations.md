@@ -57,6 +57,7 @@ and `2025-03-26`.
 | `comment_work_item` | `createWorkItemComment`: a markdown comment through the project's tracker, on an open or an **ended** work item (to leave evidence without reopening it), signed with your address, public to whoever reads the tracker, on the work item's timeline; with the internal tracker the timeline holds it. A line starting `/word` is refused for a tracker outside, which may run it as a command. The same text of yours on the same work item is posted once (`idempotency_key`, the text by default), so a call whose answer was lost is sent again as it was | `mcp:write` and the right to control work items |
 | `draft_decision` | Deposits a draft of the decision of a request waiting for you; it decides nothing (see below) | `mcp:write` and the right to decide work items |
 | `take_decision` | Takes the decision of a request waiting for you, through the decision route itself; offered only where the deployment's `TRANIBOR_LEGACY_DECISION_ROUTES` names `post_decision` (ADR 0336). A task's attestation is sent only when the client passes `attested`, on the person's word | `mcp:write` and the right to decide work items |
+| `accept_work_item` | `acceptWorkItem`: accepts a work item offered to you, so that the subscription you lend may serve its next steps; neither your rights nor your machine until you accept it on its page. It starts nothing. Offered only where the deployment sets `tranibor-api.tokensMayAcceptWorkItems` ([ADR 0405](adr/0405-a-person-s-own-token-may-accept-what-they-are-offered-and-lends-their-subscription-only.md)) | `mcp:write` and the right to control work items |
 | `admin_*` (16 tools) | Administration for an organisation's administrator: reads of plugins, connectors, members, policy ceiling and audit; plugin install/upgrade/uninstall, server instances, a connector's non-secret configuration, the policy ceiling and a member's role (see below, ADR 0271) | `mcp:admin` and `org_admin` of the organisation |
 | `docs_search` | Searches this platform's user documentation: ranked pages with title, slug, public URL and a snippet | `mcp:read` |
 | `docs_read` | One documentation page as Markdown, by slug, or one of its sections by heading anchor; a long page comes in parts (`offset`) | `mcp:read` |
@@ -1200,6 +1201,13 @@ with the deployment.
   `base_url`, an empty one, or the deployment's own gets it. A connector with another `base_url` brings its own
   secret (`token`, `master_key`, `api_key`); without one it is built with none, and the remote end answers
   with its own authentication error. An empty secret sets nothing.
+  The API resolves a `memory` connector's own references (`secret_refs`, the legacy `secret_ref`: `store:` or
+  `env:`) the way a run does, for a project's memory and for an organisation's global memories, so the review
+  queue, the overview, the global memory routes and a run's memory search carry the connector's own secret.
+  A reference that cannot be read (a cleared or never-set `store:` value, an unset `env:` variable, a store
+  without a key) answers 502 (`upstream/memory`) naming the reference, never a value, and never falls back to
+  the deployment's credential. In the overview that project alone is `failing`; a run's memory search skips
+  that memory.
 
 ## Limits
 

@@ -25,15 +25,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column, relationship, synonym
 
 from ..base import Base, Json, PkMixin, TimestampMixin, utcnow, uuid7
-from .responsible_values import RESPONSIBILITY_GESTURES, RESPONSIBLE_SOURCES, RESPONSIBLE_STATES
-
-#: The credentials of a person's own session (`PERSON_CREDENTIALS` of `decision_session.py`): the only ones
-#: an acceptance is made through (ADR 0247 §2).
-PERSON_SESSION_CREDENTIALS = ("cookie", "frame", "surface")
-#: The audit action of each gesture (ADR 0247 §5): `workitem.responsible.<gesture>`.
-RESPONSIBILITY_AUDIT_ACTIONS = {
-    gesture: f"workitem.responsible.{gesture}" for gesture in RESPONSIBILITY_GESTURES
-}
+from .responsible_values import ACCEPTING_CREDENTIALS, RESPONSIBLE_SOURCES, RESPONSIBLE_STATES
 
 
 def _one_of(column: str, values: tuple[str, ...]) -> str:
@@ -62,6 +54,11 @@ class WorkItem(Base, PkMixin, TimestampMixin):
         CheckConstraint(_one_of("responsible_source", RESPONSIBLE_SOURCES), name="responsible_source"),
         CheckConstraint(
             "responsible_agreement_id IS NULL OR responsible_state = 'accepted'", name="responsible_agreement"
+        ),
+        CheckConstraint(
+            "NOT responsible_by_token OR (coalesce(responsible_state, '') = 'accepted'"
+            " AND responsible_agreement_id IS NULL)",
+            name="responsible_by_token",
         ),
     )
 
@@ -144,6 +141,8 @@ class WorkItem(Base, PkMixin, TimestampMixin):
     responsible_agreement_id: Mapped[str | None] = mapped_column(
         ForeignKey("standing_acceptances.id"), nullable=True
     )
+    #: The holder accepted it through their API token (ADR 0405): it lends their subscription only.
+    responsible_by_token: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     #: The door or the gesture that named the holder (`RESPONSIBLE_SOURCES`).
     responsible_source: Mapped[str | None] = mapped_column(String(16), nullable=True)
 
@@ -154,7 +153,8 @@ class WorkItemResponsibility(Base, PkMixin):
     """One change of a work item's holder (ADR 0247 §5): from whom, to whom, the state and the source it
     gave, the gesture, the reason, who made it and through which credential (`via`: `cookie`, `frame`,
     `surface`, a token's kind, or `system` for a door or a membership change), and when. A row that gives
-    `accepted` was made by the person who holds the item after it, from their own session (ADR 0247 §2).
+    `accepted` was made by the person who holds the item after it, from their own session (ADR 0247 §2) or
+    their own API token (ADR 0405), or names their agreement (ADR 0404).
 
     Only ever added to, on PostgreSQL: the API's role holds a policy to read and one to insert, under forced
     row-level security keyed on the project as `work_items` is, and a row's project must be its work item's;
@@ -170,7 +170,7 @@ class WorkItemResponsibility(Base, PkMixin):
         CheckConstraint(_one_of("source", RESPONSIBLE_SOURCES), name="source"),
         CheckConstraint(
             "(coalesce(state, '') <> 'accepted' OR (by_user_id IS NOT NULL AND by_user_id = to_user_id"
-            f" AND {_one_of('via', PERSON_SESSION_CREDENTIALS)}))"
+            f" AND {_one_of('via', ACCEPTING_CREDENTIALS)}))"
             " OR (agreement_id IS NOT NULL AND by_user_id IS NULL AND via = 'system')",
             name="accepted_by_self",
         ),

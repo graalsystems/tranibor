@@ -46,7 +46,7 @@ async def test_the_person_gets_one_card_with_the_link_and_a_readable_toast() -> 
         await _bot(fake).send(LEA.upper(), NOTICE)
     ((to, activity),) = fake.sent
     assert to == LEA
-    assert activity["summary"] == "A step is waiting for you"
+    assert activity["summary"] == "A step is waiting for you — billing-api · BIL-1"
     card = activity["attachments"][0]["content"]
     assert card["actions"] == [
         {"type": "Action.OpenUrl", "title": "Open in Tranibor", "url": "https://c.example/i/1"}
@@ -152,7 +152,7 @@ async def test_a_channel_gets_one_new_post_with_the_card_in_a_single_call() -> N
     with use_policy(_open()):
         await _bot(fake).send(CHANNEL, NOTICE)
     ((to, activity),) = fake.sent
-    assert to == CHANNEL and activity["summary"] == "A step is waiting for you"
+    assert to == CHANNEL and activity["summary"] == "A step is waiting for you — billing-api · BIL-1"
     _, opened = fake.requests
     body = json.loads(opened.content)
     assert body["isGroup"] is True and "members" not in body

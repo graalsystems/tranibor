@@ -99,6 +99,10 @@ corsOrigins: []
 # for it does (ADR 0384). `true` (`TRANIBOR_TOKENS_MAY_OPEN_MODELS`) lets an administrator's API token do it,
 # for a deployment that sets its catalogue with a script.
 tokensMayOpenModels: false
+# Accepting a work item takes the person's session (ADR 0247). `true` (`TRANIBOR_TOKENS_MAY_ACCEPT_WORK_ITEMS`)
+# lets a person's own API token, and their assistant at the MCP door, accept what is offered to them: it lends
+# their subscription only, never their rights nor their machine (ADR 0405).
+tokensMayAcceptWorkItems: false
 resources:
   requests: { cpu: 200m, memory: 512Mi }
   limits: { cpu: "1", memory: 1Gi }

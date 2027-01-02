@@ -10,10 +10,10 @@ agreement of theirs covers it *now*: in force, whose person is still a maintaine
 maintainers of ADR 0403), for an item opened by someone the agreement and the project both admit, under its
 number of open items. Anything else leaves the offer as it is.
 
-**What it lends is less than an acceptance by hand** (`by_hand`): the run keeps its initiator's rights and
-never goes to the person's machine. Their lent subscription serves it when a maintainer opened the item
-(`who_carries`), which is what the product owner decided on 2026-12-31. Accepting by hand, later, lends the
-rest.
+**What it lends is less than an acceptance by hand** (`responsibility.by_hand`): the run keeps its
+initiator's rights and never goes to the person's machine. Their lent subscription serves it when a maintainer
+opened the item (`who_carries`), which is what the product owner decided on 2026-12-31. Accepting by hand,
+later, lends the rest.
 """
 
 from __future__ import annotations
@@ -56,12 +56,6 @@ _RESPONSIBLE: Final = "work_item.responsible"
 
 def aware(at: datetime) -> datetime:
     return at if at.tzinfo is not None else at.replace(tzinfo=UTC)
-
-
-def by_hand(item: WorkItem) -> bool:
-    """The person accepted the work item themself, not through an agreement: what their rights and their
-    machine are lent on."""
-    return item.responsible_state == "accepted" and item.responsible_agreement_id is None
 
 
 # ───────────────────────────── what an agreement covers ─────────────────────────────
@@ -219,17 +213,21 @@ async def _why_not(
 
 
 async def who_carries(session: AsyncSession, project: Project, item: WorkItem) -> User | None:
-    """The person who holds `item` through an agreement and whose lent subscription may serve it: they still
-    may hold it, and they or a maintainer of the project opened it, as the memberships are now. `None` for an
-    item accepted by hand: `accepted_holder` answers for it."""
-    from .responsibility import why_not_hold
+    """The person who holds `item` through an agreement or a token and whose lent subscription may serve it:
+    they still may hold it and, under an agreement, they or a maintainer of the project opened it, as the
+    memberships are now; through a token they named the item themself (ADR 0405). `None` for an item accepted
+    by hand: `accepted_holder` answers for it."""
+    from .responsibility import by_hand, why_not_hold
 
     who = item.responsible_user_id
     if who is None or item.responsible_state != "accepted" or by_hand(item):
         return None
     if await why_not_hold(session, project, item, who) is not None:
         return None
-    if await opener_of(session, project, item, who) not in SUBSCRIPTION_SERVES:
+    if (
+        not item.responsible_by_token
+        and await opener_of(session, project, item, who) not in SUBSCRIPTION_SERVES
+    ):
         return None
     return await session.get(User, who)
 

@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from urllib.parse import quote, urlsplit, urlunsplit
 
 from tranibor_contracts import StageInput
-from tranibor_core.egress import AllowedRule, EgressPolicy, NetworkBounds, host_port_of
+from tranibor_core.egress import AllowedRule, EgressPolicy, NetworkBounds, host_port_of, is_ip, normalize_host
 from tranibor_core.network import allowed, validate_pattern
 
 PROXY_VARIABLES = ("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy")
@@ -48,16 +48,33 @@ def authenticate_proxy_env(env: Mapping[str, str], run_id: str, token: str) -> d
     return changes
 
 
+def _spelling(pattern: str) -> str | None:
+    """A pattern in the spelling hosts are compared in (lower case, IDNA), or `None`: it names no host."""
+    try:
+        return validate_pattern(pattern)
+    except ValueError:
+        pass
+    try:
+        return validate_pattern(normalize_host(pattern, allow_wildcard=True))
+    except ValueError:
+        return None
+
+
 def host_patterns(raw: Iterable[str]) -> list[str]:
-    """A step's host patterns in the spelling they are compared in. One the grammar refuses is kept, lower
-    case: dropping it would silently lift a deny."""
+    """A step's allowed host patterns in the spelling they are compared in. One that names no host is kept as
+    written: it matches nothing, and a list that holds only such entries must not read as no list."""
+    return [_spelling(pattern) or pattern.strip().lower() for pattern in raw if pattern.strip()]
+
+
+def denied_patterns(raw: Iterable[str]) -> list[str]:
+    """A step's denied host patterns. An IP address is kept (compared as written); any other entry that names
+    no host (`https://example.com`) denies every host, since nobody can tell which one it meant to close."""
     out: list[str] = []
     for pattern in raw:
-        try:
-            out.append(validate_pattern(pattern))
-        except ValueError:
-            out.append(pattern.strip().lower().rstrip("."))
-    return [pattern for pattern in out if pattern]
+        if not (text := pattern.strip().lower()):
+            continue
+        out.append(_spelling(text) or (text.strip("[]") if is_ip(text) else "*"))
+    return out
 
 
 @dataclass(frozen=True, slots=True)
@@ -79,5 +96,5 @@ def step_policy(stage_input: StageInput) -> EgressPolicy:
     return EgressPolicy(
         rules=tuple(rules),
         mode="enforce",
-        bounds=NetworkBounds(deny=tuple(host_patterns(stage_input.permissions.deny_domains))),
+        bounds=NetworkBounds(deny=tuple(denied_patterns(stage_input.permissions.deny_domains))),
     )

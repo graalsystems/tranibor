@@ -1,17 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
-import { useQueries } from "@tanstack/react-query";
 import Link from "next/link";
-import {
-  hasInstallationOn,
-  InstallOnGitHub,
-  ownerOf,
-  useGitHubStatus,
-} from "@/components/github-repo-field";
-import { api } from "@/lib/api";
+import { InstallOnGitHub, ownerOf } from "@/components/github-repo-field";
+import { useRepositoryAccess } from "@/components/project-settings/repository-access";
 import { useMessages } from "@/lib/i18n";
-import { useSession } from "@/lib/session";
 
 /**
  * The repositories a connector takes from its project (ADR 0298), and whether the Tranibor App sees each.
@@ -27,29 +20,8 @@ export function ProjectRepositories({
   slug?: string;
   onOverride: () => void;
 }) {
-  const { org } = useSession();
   const { t } = useMessages();
-  const status = useGitHubStatus();
-  const configured = status.data?.configured === true;
-  const seen = useQueries({
-    queries: repositories.map((name) => ({
-      queryKey: ["github-repositories", org, name],
-      queryFn: () => api.githubRepositories(org, name),
-      enabled: configured,
-      retry: false,
-    })),
-  });
-
-  /** What the App can do with a repository; null while it is not known. */
-  function access(name: string, index: number) {
-    if (!configured) return null;
-    if (!hasInstallationOn(status.data, ownerOf(name))) return "notInstalled";
-    const items = seen[index]?.data?.items;
-    if (!items) return null;
-    return items.some((r) => r.full_name.toLowerCase() === name.toLowerCase())
-      ? "visible"
-      : "hidden";
-  }
+  const access = useRepositoryAccess(repositories);
 
   return (
     <div className="space-y-2" data-testid="project-repositories">
@@ -57,8 +29,8 @@ export function ProjectRepositories({
         {t("project.connectorForm.fromProject")}
       </p>
       <ul className="divide-y divide-line rounded-md border border-line">
-        {repositories.map((name, index) => {
-          const state = access(name, index);
+        {repositories.map((name) => {
+          const state = access(name);
           return (
             <li
               key={name}

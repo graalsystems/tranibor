@@ -28,6 +28,10 @@ class EgressSettings(BaseSettings):
     #: Seconds a client has to send its request head.
     head_timeout_s: float = Field(default=30, gt=0)
     connect_timeout_s: float = Field(default=10, gt=0)
+    #: How long open connections may finish once the proxy is told to stop (`TRANIBOR_EGRESS_DRAIN_SECONDS`).
+    #: 0 closes them at once. The code default is not 300: the personal-install bundles run this image
+    #: with no env and a 10 s Compose grace; the chart always passes its own value (ADR TRANIBOR-24).
+    drain_seconds: float = Field(default=0, ge=0)
     #: The proxy's own key, sent with every report (ADR 0145, `TRANIBOR_EGRESS_REPORT_KEY`): the
     #: API's copy of it, never a run's pod.
     report_key: str = ""

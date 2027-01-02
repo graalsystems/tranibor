@@ -36,3 +36,13 @@ RESPONSIBILITY_GESTURES = (
     "default",
     "expire",
 )
+#: The credentials of a person's own session (`PERSON_CREDENTIALS` of `decision_session.py`): the only ones
+#: an acceptance is made through (ADR 0247 §2).
+PERSON_SESSION_CREDENTIALS = ("cookie", "frame", "surface")
+#: What an acceptance by the person is made through: their session, or their own API token where the
+#: deployment lets it (ADR 0405), which lends less (`WorkItem.responsible_by_token`).
+ACCEPTING_CREDENTIALS = (*PERSON_SESSION_CREDENTIALS, "api_token")
+#: The audit action of each gesture (ADR 0247 §5): `workitem.responsible.<gesture>`.
+RESPONSIBILITY_AUDIT_ACTIONS = {
+    gesture: f"workitem.responsible.{gesture}" for gesture in RESPONSIBILITY_GESTURES
+}

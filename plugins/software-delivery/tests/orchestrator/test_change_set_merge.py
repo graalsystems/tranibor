@@ -284,8 +284,8 @@ async def test_a_retry_after_a_partial_merge_never_merges_the_first_member_again
 
 
 async def test_a_refusal_on_the_first_member_is_the_one_of_a_single_repository(setup: Fixture) -> None:
-    """Nothing merged: the change set is not partially merged, and the work item stops as a work item of
-    one repository does on a moved head (ADR 0171), naming the member."""
+    """Nothing merged: the change set is not partially merged, and the refusal is the one a work item of
+    one repository gets on a moved head (ADR 0171), naming the member."""
     from tranibor_software_delivery.source_control import HEAD_MOVED, enqueue_merge
 
     prs = await _change_set(setup)
@@ -299,6 +299,7 @@ async def test_a_refusal_on_the_first_member_is_the_one_of_a_single_repository(s
     assert refused.value.type == HEAD_MOVED and refused.value.non_retryable
     assert "`client`" in str(refused.value) and prs[CLIENT].url in str(refused.value)
     assert "Nothing was merged" in str(refused.value)
+    assert "Replay the stage" in str(refused.value) and "mark_agent_ready" not in str(refused.value)
     assert scm.merged_at == {} and await _set_state(setup) == "open"
 
 
@@ -479,6 +480,38 @@ async def test_a_change_stopped_after_its_first_member_escalates_naming_both_the
     assert asked_again == [PRIMARY], "the client, merged, is skipped"
     assert [ref.repo for ref in scm.merge_queue] == [CLIENT, PRIMARY]
     assert await _set_state(setup) == "merged"
+
+
+async def test_a_head_that_moved_on_the_first_member_escalates_with_nothing_merged(
+    setup: Fixture, temporal_env: Any, worker_factory: Any
+) -> None:
+    """`default-simple` from `pr_open`: a commit lands on the client's branch, the first member, before its
+    merge. Nothing merged, so it is not `partially_merged`: the work item escalates as a work item of one
+    repository does (ADR TRANIBOR-11), the question names the member, and no member is merged."""
+    await _change_set(setup)
+    scm = setup.adapters.scm
+    landed: list[str] = []
+
+    def a_commit_lands_on_the_client(ref: Any) -> None:
+        if ref.repo == CLIENT and not landed:
+            landed.append(scm.push(CLIENT, BRANCH))
+
+    scm.before_merge.append(a_commit_lands_on_the_client)
+    async with worker_factory():
+        handle = await start(temporal_env, setup)
+        await _wait_state(handle, "needs_human")
+        await _wait_until(handle, "the work item waits for a person", lambda s: s["pending_request"])
+        requests = await requests_of(setup)
+        assert not [d for d in requests if (d.payload or {}).get("reason") == "partially_merged"], requests
+        asked = [d for d in requests if (d.payload or {}).get("reason") == "head_moved"]
+        assert len(asked) == 1, requests
+        question = asked[0].payload["question"]
+        assert "`client`" in question and "Nothing was merged" in question
+        assert "Replay the stage" in question and "mark_agent_ready" not in question
+        assert scm.merge_queue == [] and scm.merged_at == {}, "no member is merged"
+        assert set((await _rows(setup)).values()) == {("open", None)}
+        await handle.signal("control", {"action": "stop"})
+        await handle.result()
 
 
 async def test_a_member_held_by_the_merge_queue_is_polled_until_it_lands(
