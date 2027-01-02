@@ -989,7 +989,7 @@ while that fits the executor's limit (63 characters; 32 on `aca`) and the id is 
 and single dashes. Otherwise the name keeps the start of the id and ends with a 12-digit digest of the whole id,
 so two runs never share a name, whatever their transition ids. A run in flight keeps the name it was given: the
 stored `executor_ref` is never recomputed. A run id above 63 characters is still refused on `k8s_job`, `tekton`
-and `agent_sandbox`, because the id is a label value ([ADR 0402](adr/0402-two-runs-never-share-an-executor-name.md)).
+and `agent_sandbox`, because the id is a label value ([ADR TRANIBOR-14](adr/TRANIBOR-14-two-runs-never-share-an-executor-name.md)).
 
 `maxActive` is the knob that keeps a burst of tickets from becoming a burst of pods. It is a
 **soft** cap: two runs can admit themselves in the same window and exceed it by one. See

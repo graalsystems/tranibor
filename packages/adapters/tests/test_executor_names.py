@@ -1,4 +1,4 @@
-"""The name of a run's object: one function for every executor, and what it promises (ADR 0402)."""
+"""The name of a run's object: one function for every executor, and what it promises (ADR TRANIBOR-14)."""
 
 from __future__ import annotations
 

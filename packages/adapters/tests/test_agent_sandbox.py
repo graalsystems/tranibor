@@ -883,7 +883,7 @@ async def test_a_sandbox_still_starting_is_not_read_further_in_its_first_minute(
     assert not [path for _, path in cluster.calls if "/pods/" in path], "no pod read before a minute"
 
 
-# ───────────────── two runs never share a name (ADR 0402) ─────────────────
+# ───────────────── two runs never share a name (ADR TRANIBOR-14) ─────────────────
 
 WORK_ITEM = "0a1b2c3d-4e5f-6789-abcd-ef0123456789"
 LONG_STEP = f"{WORK_ITEM}-t-check-corrected-spec"

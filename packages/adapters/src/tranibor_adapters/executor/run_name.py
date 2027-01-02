@@ -5,7 +5,7 @@ A run id is `<work item id>-<transition id>-<attempt>`: what tells two runs apar
 that cuts the id loses it. A name is `prefix + id` while that fits and the id is already a plain DNS label
 (lowercase letters and digits joined by single dashes): every run that never collided keeps its name. Any
 other id takes `prefix + head + "-" + digest`, the digest being taken from the id as it is, so that two ids
-the lowering or the cut would merge still get two names (ADR 0402)."""
+the lowering or the cut would merge still get two names (ADR TRANIBOR-14)."""
 
 from __future__ import annotations
 

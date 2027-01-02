@@ -1,4 +1,4 @@
-# 0402 — Two runs never share an executor name
+# TRANIBOR-14 — Two runs never share an executor name
 
 - **Status**: accepted, 2026-12-31 (TRANIBOR-14)
 - **Concerns**: `tranibor_adapters.executor.run_name`, and the `start` of `agent_sandbox`, `k8s_job`, `tekton`, `aca`
