@@ -5,7 +5,7 @@
 #   2. **pinned versions** — the ACP agents come from `versions.lock`, Renovate proposes the
 #      bumps, the conformance suite validates them;
 #   3. **non-root, no capability** — the cluster's sandbox does the rest.
-FROM python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64 AS builder
+FROM python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2 AS builder
 ENV UV_LINK_MODE=copy UV_COMPILE_BYTECODE=1 UV_PYTHON_DOWNLOADS=never
 COPY --from=ghcr.io/astral-sh/uv:0.5.11@sha256:0ac957607303916420297a4c9c213bb33fbd3c888f9cd7f4f7273596ebf42b85 /uv /usr/local/bin/uv
 WORKDIR /app
@@ -30,7 +30,7 @@ RUN mkdir -p apps/api/src apps/orchestrator/src \
 # arm64 under QEMU. So arm64 is cross-compiled against bookworm's glibc. The runtime stage below
 # runs the result. BuildKit sets `BUILDPLATFORM`. The legacy builder (no buildx) does not, and
 # falls back to an amd64 build host.
-FROM --platform=${BUILDPLATFORM:-linux/amd64} rust:1.100-slim-bookworm@sha256:bb875b0f8ce726053e259034848c471840e96bfe591fd52556178ae9a05e6126 AS rtk
+FROM --platform=${BUILDPLATFORM:-linux/amd64} rust:1.100-slim-bookworm@sha256:47145dcd375f5f2a29b245a79009b5a341c6001cf42e9bff5f5e5ab9f4abf16a AS rtk
 ARG TARGETARCH
 COPY packages/runner/src/tranibor_runner/backends/versions.lock /tmp/versions.lock
 WORKDIR /src
@@ -65,7 +65,7 @@ RUN set -eux; \
 # CVE-2026-56857 (CRITICAL, fixed in Go 1.26.9 and 1.27.2) that the images job's Trivy gate refuses
 # (S41-14c). The tag is checked against its commit; the modules are fetched by the pinned Go and
 # checked against the tag's `go.sum` (`-mod=readonly`). Cross-compiled on the build platform.
-FROM --platform=${BUILDPLATFORM:-linux/amd64} golang:1.27.5-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f AS gitleaks
+FROM --platform=${BUILDPLATFORM:-linux/amd64} golang:1.27.5-bookworm@sha256:d545147393d9f53226bb60624f0f53a6173493c9d3eb456ec800e15b9152036e AS gitleaks
 ARG GITLEAKS_VERSION=v8.30.1
 ARG GITLEAKS_COMMIT=83d9cd684c87d95d656c1458ef04895a7f1cbd8e
 ARG TARGETARCH
@@ -81,7 +81,7 @@ RUN git clone --quiet --depth 1 --branch "${GITLEAKS_VERSION}" https://github.co
 # chart could not render it before pushing, and only the project's CI told it the chart was broken. Built
 # from its tag like gitleaks, so the Go that links it is the pinned one (CVE-2026-56857, S41-14c); the
 # modules are checked against the tag's `go.sum` (`-mod=readonly`). Cross-compiled on the build platform.
-FROM --platform=${BUILDPLATFORM:-linux/amd64} golang:1.27.5-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f AS helm
+FROM --platform=${BUILDPLATFORM:-linux/amd64} golang:1.27.5-bookworm@sha256:d545147393d9f53226bb60624f0f53a6173493c9d3eb456ec800e15b9152036e AS helm
 ARG HELM_VERSION=v4.3.3
 ARG HELM_COMMIT=cd79a8946f4c14b5c153fe988f14d0b2fe32f11c
 ARG TARGETARCH
@@ -97,7 +97,7 @@ RUN git clone --quiet --depth 1 --branch "${HELM_VERSION}" https://github.com/he
 # never meets the runner's. `--require-hashes` checks every wheel against
 # `docker/headroom/requirements.txt` (`make headroom-lock`). The Kompress model is fetched here, at
 # the revision headroom pins, then loaded again with the network forbidden: a run never downloads it.
-FROM python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64 AS headroom
+FROM python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2 AS headroom
 COPY --from=ghcr.io/astral-sh/uv:0.5.11@sha256:0ac957607303916420297a4c9c213bb33fbd3c888f9cd7f4f7273596ebf42b85 /uv /usr/local/bin/uv
 ENV UV_PYTHON_DOWNLOADS=never UV_COMPILE_BYTECODE=1 HF_HOME=/opt/headroom/models
 COPY docker/headroom/requirements.txt /tmp/headroom-requirements.txt
@@ -109,7 +109,7 @@ RUN set -eux; \
     /opt/headroom/bin/python -c "$warm" online; \
     HEADROOM_OFFLINE=1 HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 /opt/headroom/bin/python -c "$warm" offline
 
-FROM python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64 AS runtime
+FROM python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2 AS runtime
 ARG NODE_VERSION=22
 # npm and pnpm at exact versions, never `@latest` (S80-04): the image another day must be the same
 # image. npm is raised above the one Node ships with for the CVE in its `tar` (see below).
