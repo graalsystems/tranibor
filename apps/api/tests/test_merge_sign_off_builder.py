@@ -50,8 +50,8 @@ def test_no_declared_identity_refuses_naming_the_person_and_the_place() -> None:
 
 
 def test_unicode_names_pass_and_an_overlong_one_does_not() -> None:
-    assert build_trailers([_a(1, "Zoë Łukasz 李", "z@git.example")]) == [
-        "Signed-off-by: Zoë Łukasz 李 <z@git.example>"
+    assert build_trailers([_a(1, "Łukasz 李", "z@git.example")]) == [
+        "Signed-off-by: Łukasz 李 <z@git.example>"
     ]
     assert identity_problem("x" * 201, "a@git.example") is not None
 

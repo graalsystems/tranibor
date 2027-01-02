@@ -23,6 +23,7 @@ const EXCEPTIONS: Record<string, string> = {
   'components/catalogue/custom-server.tsx: availability === "selected_projects"': "the same switch",
   'components/catalogue/custom-server.tsx: availability === "all_projects"': "the same switch",
   "app/login/page.tsx: email": "nobody is signed in: there is no directory to read",
+  "app/me/git-identity/page.tsx: shownEmail": "the address the person signs off with, their own: it may be no account's",
   "components/apps/shell/sign-in.tsx: email": "a person of an app types their own address: there is no directory to read",
   "components/admin/people-accounts.tsx: email": "the new address typed for a person already picked, not a choice of person",
   "components/admin/mcp-gateway.tsx: tokenAudience": "a token's audience, not people",
