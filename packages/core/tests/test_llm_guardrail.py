@@ -5,9 +5,12 @@ ADR 0084.
 
 from __future__ import annotations
 
+import itertools
 import json
 import pathlib
+import random
 import re
+import sys
 from collections.abc import AsyncIterator
 from types import SimpleNamespace
 from typing import Any
@@ -873,3 +876,125 @@ async def test_a_streamed_gemini_answer_is_masked_across_its_chunks() -> None:
     masked = await _streamed(stream(), {GUARD_METADATA_KEY: GUARD_REDACT})
     assert read(masked) == (_MASKED_ANSWER, _MASKED_ANSWER, REDACTED)
     assert await _streamed(stream(), None) == stream()
+
+
+class _Rejoining(llm_guardrail._Channel):
+    """The reference: the held text is joined from the carry and every slot, and searched whole, at each
+    delta. What goes out, and when, is this."""
+
+    def __init__(self) -> None:
+        self.slots = []
+        self.masked = 0
+        self.carry = ""
+
+    def add(self, slot: Any) -> None:
+        self.slots.append(slot)
+        text = self.carry + "".join(held.text for held in self.slots)
+        cut = text.rfind("\n") + 1
+        if not cut and len(text) > llm_guardrail.HOLD_MAX:
+            cut = max(text.rfind(" "), text.rfind("\t")) + 1
+        if not cut or (cut < len(text) and len(self.slots) < 2):
+            return
+        self.carry = text[cut:]
+        self._release(text[:cut], keep_last=bool(self.carry))
+
+    def close(self) -> None:
+        if self.slots:
+            text = self.carry + "".join(held.text for held in self.slots)
+            self.carry = ""
+            self._release(text, keep_last=False)
+
+
+def _random_deltas(seed: int) -> list[tuple[str, str, str | None]]:
+    """A stream of (content, reasoning, finish_reason) cut at random, secrets included; the seed decides
+    how often the text holds a line break or a blank, down to never."""
+    random_ = random.Random(seed)
+    words = ["ab", "x.y-z", "Bearer", "https://bot:", "@host/", _AWS, _GH, _ANT, _BEARER_VALUE, _PASSWORD]
+    blanks = random_.choice([[""], [" "], ["\t"], ["\n"], ["", "", "", " ", "\t", "\n", "\r\n"]])
+    often = random_.choice([0.02, 0.2, 0.7])
+
+    def text() -> str:
+        parts = []
+        for _ in range(random_.randint(0, 80)):
+            parts.append(random_.choice(words))
+            if random_.random() < often:
+                parts.append(random_.choice(blanks))
+        return "".join(parts)
+
+    def cut(whole: str) -> list[str]:
+        size = random_.choice([1, 3, 12, 60])
+        pieces = []
+        while whole:
+            at = random_.randint(1, size)
+            pieces.append(whole[:at])
+            whole = whole[at:]
+        return pieces
+
+    deltas = list(itertools.zip_longest(cut(text()), cut(text()), fillvalue=""))
+    return [(c, r, "stop" if random_.random() < 0.01 else None) for c, r in deltas]
+
+
+def _released(deltas: list[tuple[str, str, str | None]]) -> tuple[list[Any], int]:
+    """What each delta lets out, step by step, then the end of the stream, and how much was masked."""
+    guard = llm_guardrail.StreamGuard()
+    steps = []
+
+    def read(chunks: list[Any]) -> list[tuple[str, str]]:
+        return [(c.choices[0].delta.content, c.choices[0].delta.reasoning_content) for c in chunks]
+
+    for content, reasoning, finish in deltas:
+        delta = SimpleNamespace(content=content, reasoning_content=reasoning)
+        guard.feed(SimpleNamespace(choices=[SimpleNamespace(index=0, delta=delta, finish_reason=finish)]))
+        steps.append(read(guard.ready()))
+    steps.append(read(guard.finish()))
+    return steps, guard.masked
+
+
+@pytest.mark.parametrize("hold_max", [1, 16, 200, llm_guardrail.HOLD_MAX])
+def test_holding_pieces_lets_out_what_joining_them_at_each_delta_did(
+    monkeypatch: pytest.MonkeyPatch, hold_max: int
+) -> None:
+    monkeypatch.setattr(llm_guardrail, "HOLD_MAX", hold_max)
+    streams = [_random_deltas(seed) for seed in range(300)]
+    now = [_released(stream) for stream in streams]
+    monkeypatch.setattr(llm_guardrail, "_Channel", _Rejoining)
+    for seed, stream in enumerate(streams):
+        assert _released(stream) == now[seed], f"seed {seed}"
+
+
+def test_held_text_is_read_and_searched_once_not_again_at_each_delta(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A text with no space is held to its end: joining and searching all of it again at each delta cost
+    seconds of CPU on the gateway's event loop for a text of a megabyte."""
+    read = searched = 0
+
+    class Counted(llm_guardrail._Slot):
+        @property
+        def text(self) -> str:
+            nonlocal read
+            read += len(self._text)
+            return self._text
+
+        @text.setter
+        def text(self, new: str) -> None:
+            self._text = new
+
+    def count(frame: Any, event: str, called: Any) -> None:
+        nonlocal searched
+        if event == "c_call" and called.__name__ == "rfind":
+            searched += len(called.__self__)
+
+    monkeypatch.setattr(llm_guardrail, "_Slot", Counted)
+    guard = llm_guardrail.StreamGuard()
+    deltas, size = 2000, 16
+    previous = sys.getprofile()
+    sys.setprofile(count)
+    try:
+        for _ in range(deltas):
+            delta = SimpleNamespace(content="a" * size)
+            guard.feed(SimpleNamespace(choices=[SimpleNamespace(index=0, delta=delta, finish_reason=None)]))
+            assert guard.ready() == []
+    finally:
+        sys.setprofile(previous)
+    assert read <= deltas * size
+    assert searched <= 3 * deltas * size  # one search each for a line break, a space, a tab
+    assert "".join(c.choices[0].delta.content for c in guard.finish()) == "a" * deltas * size
