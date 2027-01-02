@@ -687,6 +687,8 @@ gets no recap; with an agent that does not, the runner builds the recap from the
 A stage replayed in a new run (the sandbox was deleted past `suspend_max_hours`, or the executor cannot
 suspend) has no conversation to reload: the orchestrator builds the recap from the journal of the run
 that asked. The answer is third-party text: it goes through the injection guard before the run goes on.
+A resumed run reads its network again: a host opened to answer its question is reachable, and one closed
+during the wait no longer is.
 
 A run resumed in its kept sandbox starts from its work branch as the remote has it then, which may have
 moved while it waited (a branch never pushed starts from `main`, which merged other work meanwhile). The

@@ -62,7 +62,9 @@ export function ResponsibleRow({ slug, item }: { slug: string; item: WorkItemDto
               name: holderName(holder),
               when: shortDate(holder.agreed_in_advance_at),
             })
-          : t("workflow.responsible.heldBy", { name: holderName(holder) });
+          : holder.accepted_by_token
+            ? t("workflow.responsible.byToken", { name: holderName(holder) })
+            : t("workflow.responsible.heldBy", { name: holderName(holder) });
 
   return (
     <>
@@ -92,7 +94,7 @@ export function ResponsibleRow({ slug, item }: { slug: string; item: WorkItemDto
                 </ConfirmedGesture>
               </>
             )}
-            {mine && holder?.agreed_in_advance_at && (
+            {mine && (holder?.agreed_in_advance_at || holder?.accepted_by_token) && (
               <Button size="sm" onClick={run(() => api.acceptWorkItem(item.id))}>
                 {t("workflow.responsible.acceptMyself")}
               </Button>

@@ -127,6 +127,17 @@ describe("who carries a work item, and what the caller may do (ADR 0247 §11)", 
     expect(buttons()).not.toContain("Accept it myself");
   });
 
+  it("says an item was accepted through an assistant, and lets its person accept it themself (ADR 0405)", async () => {
+    const lent = { accepted_by_token: true };
+    await show(ada, item({ responsible: holder("accepted", "u1", lent) }));
+    expect(screen.getByTestId("responsible").textContent).toContain("accepted through their assistant or an API token");
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Accept it myself" })));
+    expect(api.acceptWorkItem).toHaveBeenCalledWith("w1");
+    document.body.innerHTML = "";
+    await show(boss, item({ responsible: holder("accepted", "u9", lent) }));
+    expect(buttons()).not.toContain("Accept it myself");
+  });
+
   it("makes an administrator give a reason to release, and sends it; the holder may release without one", async () => {
     await show(boss, item({ responsible: holder("accepted", "u9") }));
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Release" })));

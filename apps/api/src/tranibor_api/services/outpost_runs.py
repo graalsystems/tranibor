@@ -286,18 +286,22 @@ async def _still_holds(session: AsyncSession, work_item_id: str, owner: str) -> 
     row = (
         await session.execute(
             select(
-                WorkItem.responsible_user_id, WorkItem.responsible_state, WorkItem.responsible_agreement_id
+                WorkItem.responsible_user_id,
+                WorkItem.responsible_state,
+                WorkItem.responsible_agreement_id,
+                WorkItem.responsible_by_token,
             )
             .where(WorkItem.id == work_item_id)
             .with_for_update(read=True)
         )
     ).one_or_none()
-    # An agreement made in advance does not lend their machine (ADR 0404 §4).
+    # Neither an agreement made in advance nor a token lends their machine (ADR 0404 §4, ADR 0405).
     return (
         row is not None
         and row.responsible_user_id == owner
         and row.responsible_state == "accepted"
         and row.responsible_agreement_id is None
+        and not row.responsible_by_token
     )
 
 
