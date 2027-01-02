@@ -688,6 +688,8 @@ gets no recap; with an agent that does not, the runner builds the recap from the
 A stage replayed in a new run (the sandbox was deleted past `suspend_max_hours`, or the executor cannot
 suspend) has no conversation to reload: the orchestrator builds the recap from the journal of the run
 that asked. The answer is third-party text: it goes through the injection guard before the run goes on.
+Under `sandbox.prompt_injection: block`, an answer or a reason the guard's patterns flag is refused when it
+is given (422): nothing is recorded, the request stays open and the person rewords it.
 A resumed run reads its network again: a host opened to answer its question is reachable, and one closed
 during the wait no longer is.
 
