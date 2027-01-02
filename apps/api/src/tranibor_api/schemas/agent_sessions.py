@@ -180,6 +180,22 @@ class AgentReach(Dto):
     web_pages: int = 0
 
 
+class UsageNotice(Dto):
+    """A usage rule of the organisation, as the person reads it (ADR 0406)."""
+
+    rule: str
+    version: int = 1
+    says: str
+
+
+class UsageAck(Dto):
+    """The person goes on past a usage rule (ADR 0406 §3)."""
+
+    #: `usage.ack` of the 409 `usage_confirm`, for the same message in the same discussion.
+    ack: str = Field(min_length=1, max_length=2000)
+    reason: Literal["for_work", "agreed", "one_time"] | None = None
+
+
 class AgentResponse(Dto):
     """The Responses API's shape, the part a client reads."""
 
@@ -206,6 +222,8 @@ class AgentResponse(Dto):
     #: S63-161: what the turn cost, on the answer of a turn that ended without a result (a failure, an empty
     #: text) once its spend is booked; null otherwise, and when the gateway had not written the spend yet.
     turn_usage: AgentTurnUsage | None = None
+    #: What a usage rule says beside the answer (ADR 0406); null when none spoke. Not kept with the message.
+    usage_notice: UsageNotice | None = None
     #: What the loop summed from its calls' `usage`, cache keys included (ADR 0289): never on the wire, kept
     #: for the settlement of a turn whose gateway has not written its spend yet.
     _measured: dict[str, int] = PrivateAttr(default_factory=dict)
@@ -507,6 +525,9 @@ class ConversationMessageCreate(Dto):
     #: What the message is about (S63-170, ADR 0361 §4), each read as the person. Absent with `replace_last`:
     #: those of the replaced message are kept; `[]`: none.
     mentions: list[ConversationMention] | None = Field(default=None, max_length=10)
+    #: Goes on past a usage rule that asked to confirm (409 `usage_confirm`, ADR 0406): the person's session
+    #: only.
+    usage_ack: UsageAck | None = None
     #: Sets the conversation's reasoning effort from this turn on (ADR 0255); absent leaves it as it is.
     effort: Effort | None = None
     #: Sets the conversation's model from this turn on (S63-92, ADR 0327), as `PATCH` does: `null` goes back

@@ -112,6 +112,18 @@ export const fr: Messages = {
   "ask.slash.failed": "Les compétences n'ont pas pu être lues. Les gestes restent disponibles.", // lang: fr-ok
   "ask.mention.full": "Un message nomme dix objets au plus.", // lang: fr-ok
   "ask.error.mention_unreadable": "Un des objets nommés avec @ n'est plus lisible. Retirez-le du message et renvoyez-le.", // lang: fr-ok
+  "ask.error.usage_confirm": "Votre organisation vous demande de confirmer cet usage avant que l'assistant lise le message.", // lang: fr-ok
+  "ask.error.usage_stopped": "Votre organisation n'autorise pas cet usage de l'assistant. Rien n'a été envoyé.", // lang: fr-ok
+  "ask.usage.notice": "De votre organisation : {says}", // lang: fr-ok
+  "ask.usage.stopped": "Votre organisation n'autorise pas cet usage. {says} Rien n'a été envoyé : votre message est revenu dans la zone de saisie.", // lang: fr-ok
+  "ask.usage.title": "Vérifiez ce message avant l'envoi", // lang: fr-ok
+  "ask.usage.why": "Pourquoi l'envoyer ? (facultatif)", // lang: fr-ok
+  "ask.usage.reason.for_work": "C'est pour mon travail", // lang: fr-ok
+  "ask.usage.reason.agreed": "C'est convenu", // lang: fr-ok
+  "ask.usage.reason.one_time": "Juste cette fois", // lang: fr-ok
+  "ask.usage.goOn": "Envoyer quand même", // lang: fr-ok
+  "ask.usage.takeBack": "Modifier mon message", // lang: fr-ok
+  "ask.usage.private": "L'assistant ne l'a pas encore lu. Si vous l'envoyez, votre nom n'est pas gardé avec ce choix.", // lang: fr-ok
   "ask.slash.group": "Gestes", // lang: fr-ok
   "ask.slash.research": "recherche", // lang: fr-ok
   "ask.slash.research.text": "Activer l'option Recherche", // lang: fr-ok

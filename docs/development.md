@@ -1080,6 +1080,37 @@ The nature picks the answer: `forbidden` → 403, `conflict` → 409, `reauth` �
 `/api/v1/auth/login?reauth=1`. A check can only refuse more than the core; an exception other
 than `GestureRefused` propagates. `apps/api/tests/test_gesture_checks.py` proves the three routes.
 
+## What may speak before a discussion's turn
+
+[ADR 0406](adr/0406-a-usage-rule-may-stop-a-message-before-the-model-and-the-person-may-go-on.md): an extension may
+read a message before the model does, and say what its organisation thinks of that use. The core has the point and
+no rule: without an extension nothing is called.
+
+```python
+from tranibor_api.turn_checks import TurnMessage, TurnVerdict, declare_turn_check
+
+async def usage_rule(message: TurnMessage) -> TurnVerdict | None:   # None: pass
+    if await classify(message.text, message.title) != "personal":
+        return None
+    return TurnVerdict("confirm", rule="work-only", version=3, says="This assistant is for work questions.")
+
+def register_extension() -> None:
+    declare_turn_check("usage", usage_rule, went_on=count)   # count(org_id, rule, version, reason)
+```
+
+| Verdict | What the person gets |
+|:--|:--|
+| `inform` | the answer, with the rule's words beside it (`usage_notice`) |
+| `confirm` | 409 `usage_confirm`; they send it anyway (`usage_ack`) or change it |
+| `stop` | 403 `usage_stopped`, and their message back |
+
+The strictest verdict wins. All the checks have two seconds together; one that is late or raises lets the message
+through, so a rule that must refuse when it cannot judge answers `stop` itself, in time. `says` is shown as written.
+The acknowledgement holds ten minutes, for the same person, discussion and message, and only from the person's own
+session: another client is told the address of the discussion. The check is given no database session, and the core
+writes nothing about who was stopped or went on: an extension that counts keeps no name. A discussion held by an
+app's own customers is not read. `apps/api/tests/test_turn_checks.py` proves each line of this.
+
 ## What an extension adds around apps
 
 [ADR 0396](adr/0396-the-community-edition-has-the-whole-app-and-an-edition-adds-what-many-customers-need.md):

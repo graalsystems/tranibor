@@ -37,6 +37,7 @@ CONVERSATION_SOURCES = (
     API / "routers" / "conversations.py",
     API / "routers" / "assistant_conversations.py",
     API / "schemas" / "agent_sessions.py",
+    API / "turn_checks.py",
 )
 
 #: Codes of a conversation that name a refusal of one action on an item, a proposal or a file (not why a turn

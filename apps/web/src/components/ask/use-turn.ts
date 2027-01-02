@@ -16,6 +16,9 @@ import {
   type ConversationAction,
   type ConversationMessage,
   type TurnHandlers,
+  type UsageReason,
+  type UsageRefusal,
+  usageRefusalOf,
 } from "@/lib/assistants-api";
 import { askErrorCodeOf, askErrorKey, isBudgetRefusal, refusedCapOf } from "@/lib/ask-errors";
 import { useMessages } from "@/lib/i18n";
@@ -89,6 +92,18 @@ export interface TurnView {
   /** S102-28: the error is the turn's budget; `cap` is the one the server named, if it named one. */
   budget: { cap: string | null } | null;
   missing: ConnectLink[];
+  /** A usage rule stopped this message before the model (ADR 0406); with `confirm`, it waits for the person. */
+  usage: { text: string; says: string; confirm: boolean } | null;
+  /** What a usage rule says beside the last answer. */
+  notice: string | null;
+}
+
+interface SendOptions {
+  replaceLast?: boolean;
+  files?: string[];
+  images?: string[];
+  mentions?: Mention[];
+  usageAck?: { ack: string; reason?: UsageReason };
 }
 
 /** The budget refusal behind a code, kept so the thread can say which cap and what to do. */
@@ -110,6 +125,8 @@ const IDLE: TurnView = {
   error: null,
   budget: null,
   missing: [],
+  usage: null,
+  notice: null,
 };
 
 /**
@@ -128,8 +145,13 @@ export function useTurn(
   id: string,
   onEnd?: (ok: boolean) => void,
 ): TurnView & {
-  /** Resolves to false when the turn was refused before it started (nothing was said to the model). */
-  send: (text: string, options?: { replaceLast?: boolean; files?: string[]; images?: string[]; mentions?: Mention[] }) => Promise<boolean>;
+  /**
+   * Resolves to false when the turn was refused before it started (nothing was said to the model). A message a
+   * usage rule asks to confirm resolves once the person has chosen: `goOn` sends it, `takeBack` gives it back.
+   */
+  send: (text: string, options?: SendOptions) => Promise<boolean>;
+  goOn: (reason?: UsageReason) => void;
+  takeBack: () => void;
   stop: () => Promise<void>;
   follow: () => Promise<void>;
 } {
@@ -142,6 +164,9 @@ export function useTurn(
   const settling = useRef<Promise<void> | null>(null);
   // The turn under way failed (said by the stream or by the API), or the person stopped it.
   const bad = useRef(false);
+  // The usage rule that stopped the message being sent, and what the person's choice about it does.
+  const ruled = useRef<UsageRefusal | null>(null);
+  const choice = useRef<((goOn: boolean, reason?: UsageReason) => void) | null>(null);
   const shown = useRef({ id, onEnd });
   useEffect(() => {
     shown.current = { id, onEnd };
@@ -204,10 +229,12 @@ export function useTurn(
           budget: why === null ? v.budget : budgetOf(answer.error?.code),
           reach: answer.reach ?? null,
           missing: connectLinksOf(acc.text || answer.output_text || "", answer.missing_accounts ?? []),
+          notice: answer.usage_notice?.says ?? null,
         }));
       },
-      onError: (_message, code, cap) => {
+      onError: (_message, code, cap, usage) => {
         bad.current = true;
+        ruled.current = usage ?? null;
         setView((v) => ({ ...v, error: t(askErrorKey(code)), budget: budgetOf(code, cap) }));
       },
       // What streamed before a tool was called is the model's working, not its answer: the stored conversation
@@ -222,10 +249,10 @@ export function useTurn(
     [client, id, t, locale],
   );
 
-  const send = useCallback(
-    async (text: string, { images = [], ...options }: { replaceLast?: boolean; files?: string[]; images?: string[]; mentions?: Mention[] } = {}) => {
-      if (running.current) return false;
+  const sendOnce = useCallback(
+    async (text: string, { images = [], ...options }: SendOptions) => {
       running.current = true;
+      ruled.current = null;
       const controller = new AbortController();
       abort.current = controller;
       bad.current = false;
@@ -237,6 +264,7 @@ export function useTurn(
       } catch (cause) {
         if (!(cause instanceof DOMException && cause.name === "AbortError")) {
           const code = askErrorCodeOf(cause);
+          if (cause instanceof ApiError) ruled.current = usageRefusalOf((cause.problem as { usage?: unknown }).usage) ?? null;
           setView((v) => ({ ...v, error: t(askErrorKey(code)), budget: budgetOf(code, refusedCapOf(cause)) }));
         }
         // An answer the API refused (4xx) never started: the message may be given back to the box.
@@ -245,7 +273,8 @@ export function useTurn(
         return !refused;
       } finally {
         running.current = false;
-        setView((v) => ({ ...IDLE, error: v.error, budget: v.budget, missing: v.missing }));
+        const usage = ruled.current && { text, says: ruled.current.says, confirm: !!ruled.current.ack };
+        setView((v) => ({ ...IDLE, error: v.error, budget: v.budget, missing: v.missing, notice: v.notice, usage }));
         settling.current = settle();
         await settling.current;
         settling.current = null;
@@ -254,6 +283,36 @@ export function useTurn(
     },
     [client, handlers, id, report, settle, t],
   );
+
+  const send = useCallback(
+    async (text: string, options: SendOptions = {}): Promise<boolean> => {
+      if (running.current) return false;
+      // Another message: the one that waited for a choice is given up.
+      choice.current = null;
+      let terms = options;
+      for (;;) {
+        const started = await sendOnce(text, terms);
+        const rule = ruled.current as UsageRefusal | null;
+        if (!rule) return started;
+        const { ack } = rule;
+        if (!ack) return false;
+        const chosen = await new Promise<{ goOn: boolean; reason?: UsageReason }>((resolve) => {
+          choice.current = (goOn, reason) => resolve({ goOn, reason });
+        });
+        choice.current = null;
+        if (!chosen.goOn) {
+          setView((v) => ({ ...v, usage: null, error: null }));
+          return false;
+        }
+        terms = { ...options, usageAck: { ack, ...(chosen.reason ? { reason: chosen.reason } : {}) } };
+      }
+    },
+    [sendOnce],
+  );
+  const goOn = useCallback((reason?: UsageReason) => {
+    if (!running.current) choice.current?.(true, reason);
+  }, []);
+  const takeBack = useCallback(() => choice.current?.(false), []);
 
   const poll = useCallback(
     async (signal: AbortSignal) => {
@@ -314,5 +373,5 @@ export function useTurn(
     }
   }, [id]);
 
-  return { ...view, send, stop, follow };
+  return { ...view, send, goOn, takeBack, stop, follow };
 }

@@ -29,6 +29,8 @@ from typing import Any
 from fastapi import APIRouter
 from fastapi.routing import APIRoute, APIWebSocketRoute
 
+from .turn_checks import withdraw_turn_checks
+
 _ROUTERS: list[APIRouter] = []
 
 
@@ -83,6 +85,7 @@ def reset() -> None:
     _NOTICE_KINDS.clear()
     _APP_QUESTIONS.clear()
     reset_gesture_checks()
+    withdraw_turn_checks()
 
 
 # ───────────────────────────── administration sections ─────────────────────────────

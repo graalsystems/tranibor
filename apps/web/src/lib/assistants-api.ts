@@ -197,6 +197,24 @@ const post = (body?: unknown): RequestInit => ({
 });
 
 /** What the streamed turn tells its reader. */
+/** The usage rule that stopped a message before the model: its words, and what goes on past it, if the rule lets
+ * the person (ADR 0406). */
+export interface UsageRefusal {
+  says: string;
+  ack?: string;
+}
+
+/** The `usage` of a problem or of the stream's `error` event. */
+export function usageRefusalOf(value: unknown): UsageRefusal | undefined {
+  const usage = value as { says?: unknown; ack?: unknown } | null | undefined;
+  if (typeof usage?.says !== "string") return undefined;
+  return { says: usage.says, ...(typeof usage.ack === "string" ? { ack: usage.ack } : {}) };
+}
+
+/** Why the person goes on past a usage rule, if they say it. */
+export const USAGE_REASONS = ["for_work", "agreed", "one_time"] as const;
+export type UsageReason = (typeof USAGE_REASONS)[number];
+
 export interface TurnHandlers {
   onDelta: (text: string) => void;
   onDone: (answer: {
@@ -208,10 +226,13 @@ export interface TurnHandlers {
     error?: { code?: string; message?: string };
     /** S63-161: what a turn that ended without a result cost, when its spend was booked before the answer. */
     turn_usage?: { without_result?: boolean; cost_usd?: number | null; credential?: string | null } | null;
+    /** What a usage rule of the organisation says beside the answer (ADR 0406). */
+    usage_notice?: { says: string } | null;
   }) => void;
   /** `code` is the stable reason the server gave, when it gave one (see `lib/ask-errors.ts`); `cap`, the cap a
-   * budget refusal names (S102-28: `conversation`, `person_month`, `installation_month`). */
-  onError: (message: string, code?: string, cap?: string) => void;
+   * budget refusal names (S102-28: `conversation`, `person_month`, `installation_month`); `usage`, the usage rule that
+   * stopped the message (ADR 0406). */
+  onError: (message: string, code?: string, cap?: string, usage?: UsageRefusal) => void;
   /** Asking for these is the opt-in: the server sends `step`, `source` and `proposal` events only then. */
   onStep?: (step: AgentStep) => void;
   onSource?: (source: AgentSource) => void;
@@ -236,13 +257,16 @@ export function dispatchEvent(event: string, payload: Record<string, unknown>, h
     case "response.output_text.delta":
       handlers.onDelta(String(payload.delta ?? ""));
       break;
-    case "error":
+    case "error": {
+      const usage = usageRefusalOf(payload.usage);
       handlers.onError(
         String(payload.detail ?? "the turn failed"),
         typeof payload.code === "string" ? payload.code : undefined,
         typeof payload.cap === "string" ? payload.cap : undefined,
+        ...(usage ? [usage] : []),
       );
       break;
+    }
     case "response.completed":
     case "response.failed":
       handlers.onDone(payload as Parameters<TurnHandlers["onDone"]>[0]);
@@ -289,7 +313,7 @@ export async function streamTurn(
   input: string,
   handlers: TurnHandlers,
   signal?: AbortSignal,
-  options: { replaceLast?: boolean; detach?: boolean; files?: string[]; mentions?: { kind: string; ref: string }[] } = {},
+  options: { replaceLast?: boolean; detach?: boolean; files?: string[]; mentions?: { kind: string; ref: string }[]; usageAck?: { ack: string; reason?: UsageReason } } = {},
 ): Promise<void> {
   const response = await fetch(`${API_BASE}/me/conversations/${enc(conversationId)}/messages`, {
     method: "POST",
@@ -307,6 +331,8 @@ export async function streamTurn(
       ...(options.files?.length ? { files: options.files } : {}),
       // What the message names with `@` (ADR 0361 §4). `[]` counts on a replacement: left out keeps the former ones.
       ...(options.mentions ? { mentions: options.mentions.map(({ kind, ref }) => ({ kind, ref })) } : {}),
+      // The person goes on past a usage rule that asked them (ADR 0406).
+      ...(options.usageAck ? { usage_ack: options.usageAck } : {}),
     }),
     signal,
   });
