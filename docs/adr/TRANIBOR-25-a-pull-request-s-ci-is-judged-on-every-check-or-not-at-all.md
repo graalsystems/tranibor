@@ -1,4 +1,4 @@
-# 0402 — A pull request's CI is judged on every check, or not at all
+# TRANIBOR-25 — A pull request's CI is judged on every check, or not at all
 
 - **Status**: accepted, 2026-12-31
 - **Concerns**: `GitHubScm.get_pr` and `GitHubScm._commit_statuses`, `GitHubClient.paginate_object`, the
