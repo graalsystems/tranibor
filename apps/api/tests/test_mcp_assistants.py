@@ -192,6 +192,56 @@ async def test_a_person_of_the_audience_converses_through_the_door(
     assert again["status"] == "completed" and again["text"] == "Because of the rate decision."
 
 
+async def _second_installation() -> None:
+    """A second ready assistant for the same audience, beside the investment assistant."""
+    from sqlalchemy import select
+    from tranibor_api.db.models import AssistantInstallation
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope(orgs="*") as session:
+        first = (await session.execute(select(AssistantInstallation))).scalar_one()
+        copied = {
+            column.key: getattr(first, column.key)
+            for column in AssistantInstallation.__table__.columns
+            if column.key not in {"id", "slug", "created_at", "updated_at"}
+        }
+        session.add(AssistantInstallation(**copied, slug="second-assistant"))
+
+
+async def test_a_discussion_goes_on_without_naming_its_assistant_again(
+    client: AsyncClient,
+    installed: str,
+    upstream: Upstream,  # noqa: F811
+) -> None:
+    await _second_installation()
+    upstream.model.say("First answer.").say("Second answer.")
+    first = await _call(
+        client,
+        installed,
+        "ask_assistant",
+        {"assistant": "northwind:investment-assistant", "message": "Why up?"},
+    )
+    assert first["status"] == "completed", first
+
+    async def ask(token: str, arguments: dict[str, str]) -> dict[str, Any]:
+        called = await _rpc(client, token, "tools/call", {"name": "ask_assistant", "arguments": arguments})
+        return dict(called.json()["result"])
+
+    going_on = {"message": "And why?", "conversation_id": first["conversation_id"]}
+    second = await ask(installed, going_on)
+    assert not second.get("isError"), second
+    assert second["structuredContent"]["conversation_id"] == first["conversation_id"]
+    assert second["structuredContent"]["text"] == "Second answer."
+
+    # A new discussion still has to say which assistant it is with.
+    new = await ask(installed, {"message": "Hello"})
+    assert new["isError"] and "name one in `assistant`" in new["content"][0]["text"]
+    # Someone else of the same audience finds nothing behind the id.
+    other = await _person(client, "omar@northwind.dev", [INVESTORS])
+    theirs = await ask(other, going_on)
+    assert theirs["isError"] and "not found" in theirs["content"][0]["text"]
+
+
 async def test_a_turn_longer_than_the_wait_answers_working_then_the_answer(
     client: AsyncClient,
     installed: str,

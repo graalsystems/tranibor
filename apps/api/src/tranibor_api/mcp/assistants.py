@@ -525,6 +525,13 @@ async def assistant_tools(ctx: Context) -> list[Tool]:
         from .tools import ToolRefused
 
         reference = a.get("assistant")
+        if reference is None and a.get("conversation_id") is not None:
+            # A discussion already belongs to an assistant: its door, if it is still open to the person.
+            record = await _owned(c, a["conversation_id"], None, continuing=True)
+            held = next((d for d in found if d.installation.id == record.installation_id), None)
+            if held is None:
+                raise ToolRefused(f"conversation `{record.id}` not found")
+            return await _ask(c, held, a)
         if reference is None:
             # Without a name, the only assistant open to the person (the house assistant's default is S63-51).
             if len(found) != 1:
@@ -558,7 +565,8 @@ async def assistant_tools(ctx: Context) -> list[Tool]:
                 {
                     "assistant": {
                         "type": "string",
-                        "description": "The assistant, as `org:slug`; optional when only one is open to you.",
+                        "description": "The assistant, as `org:slug`; optional when only one is open to you, "
+                        "or when `conversation_id` continues a discussion.",
                     },
                     "message": {"type": "string", "minLength": 1},
                     "conversation_id": {
