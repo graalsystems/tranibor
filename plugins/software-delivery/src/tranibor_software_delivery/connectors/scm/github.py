@@ -214,17 +214,15 @@ class GitHubScm(GitHubChanges):
         rather than the Checks API — Tekton's `github-app-status`, Jenkins, most CIs outside GitHub
         Actions — was invisible: `ci_green` saw no check and waited for one forever. GitHub's combined
         status keeps the latest status of each context; `pending` is a check still running, `error` and
-        `failure` a failed one."""
-        try:
-            combined = await self.client.request("GET", f"/repos/{repo}/commits/{sha}/status", repo=repo)
-        except UpstreamError as exc:
-            # 404: no endpoint; 403: an App installed without `statuses: read`. Either way the PR's
-            # check runs still decide, as before this read existed.
-            if exc.status_code in (403, 404):
-                return []
-            raise
+        `failure` a failed one. Every page is read; a read short of the announced count adds a check in
+        progress (`_unread`), so that the CI is not judged on part of the statuses."""
+        # 404: no endpoint; 403: an App installed without `statuses: read`. Either way the PR's check
+        # runs still decide, as before this read existed (page 1 only: a later failure is raised).
+        statuses, total = await self.client.paginate_object(
+            f"/repos/{repo}/commits/{sha}/status", "statuses", repo=repo, first_page_tolerates=(403, 404)
+        )
         checks: list[CheckRun] = []
-        for status in (combined or {}).get("statuses", []):
+        for status in statuses:
             state = status.get("state")
             checks.append(
                 CheckRun(
@@ -236,13 +234,13 @@ class GitHubScm(GitHubChanges):
                     url=status.get("target_url"),
                 )
             )
-        return checks
+        return checks + _unread(len(statuses), total, "statuses")
 
     async def get_pr(self, ref: PrRef) -> PrState:
         pr = await self.client.request("GET", f"/repos/{ref.repo}/pulls/{ref.number}", repo=ref.repo)
         sha = pr["head"]["sha"]
-        checks_payload = await self.client.request(
-            "GET", f"/repos/{ref.repo}/commits/{sha}/check-runs", repo=ref.repo
+        check_runs, announced = await self.client.paginate_object(
+            f"/repos/{ref.repo}/commits/{sha}/check-runs", "check_runs", repo=ref.repo
         )
         statuses = await self._commit_statuses(ref.repo, sha)
         reviews = await self.client.paginate(f"/repos/{ref.repo}/pulls/{ref.number}/reviews", repo=ref.repo)
@@ -268,8 +266,9 @@ class GitHubScm(GitHubChanges):
                     conclusion=check.get("conclusion"),
                     url=check.get("html_url"),
                 )
-                for check in (checks_payload or {}).get("check_runs", [])
+                for check in check_runs
             ]
+            + _unread(len(check_runs), announced, "check runs")
             + statuses,
             reviews=[
                 ReviewState(
@@ -440,6 +439,19 @@ class GitHubScm(GitHubChanges):
     async def test(self) -> dict[str, Any]:
         repo = await self.client.request("GET", f"/repos/{self.default_repo}", repo=self.default_repo)
         return {"ok": True, "repo": repo.get("full_name"), "default_branch": repo.get("default_branch")}
+
+
+#: The name of the check that holds a pull request's CI pending when a list could not be read in full. It does
+#: not start with the platform's own prefix, so it counts as the project's CI.
+UNREAD_CHECK = "checks not fully read"
+
+
+def _unread(read: int, announced: int | None, what: str) -> list[CheckRun]:
+    """One check in progress when fewer items were read than the server announced, else nothing: the CI is
+    judged on every check or not at all."""
+    if announced is None or read >= announced:
+        return []
+    return [CheckRun(name=UNREAD_CHECK, status="in_progress", details=f"read {read} of {announced} {what}")]
 
 
 def _map_status(status: str) -> str:

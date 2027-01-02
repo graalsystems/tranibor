@@ -17,6 +17,8 @@ from .auth import DEFAULT_PERMISSIONS, GitHubAppAuth
 GITHUB_API = "https://api.github.com"
 GRAPHQL = "https://api.github.com/graphql"
 MAX_RETRIES = 4
+PAGE_SIZE = 100
+MAX_PAGES = 50
 
 
 @dataclass
@@ -167,3 +169,44 @@ class GitHubClient:
                 break
             page += 1
         return out
+
+    async def paginate_object(
+        self,
+        path: str,
+        key: str,
+        *,
+        repo: str | None = None,
+        params: dict[str, Any] | None = None,
+        first_page_tolerates: tuple[int, ...] = (),
+    ) -> tuple[list[Any], int | None]:
+        """The items of `key` in an answer that is an object holding the list (`check_runs`, `statuses`),
+        page after page, and the last `total_count` the server announced (`None` when it announced none).
+
+        With a count announced, paging goes on until that many items are read, an empty page comes, or
+        `MAX_PAGES` pages are read: a short page does not stop it, a server may serve fewer than asked.
+        With none announced, the first short page ends it. A status of `first_page_tolerates` on page 1 gives
+        `([], None)`; on a later page it is raised."""
+        out: list[Any] = []
+        total: int | None = None
+        for page in range(1, MAX_PAGES + 1):
+            try:
+                answer = await self.request(
+                    "GET", path, repo=repo, params={**(params or {}), "per_page": PAGE_SIZE, "page": page}
+                )
+            except UpstreamError as exc:
+                if page == 1 and exc.status_code in first_page_tolerates:
+                    return [], None
+                raise
+            answer = answer or {}
+            batch = answer.get(key) or []
+            if answer.get("total_count") is not None:
+                total = int(answer["total_count"])
+            if not batch:
+                break
+            out.extend(batch)
+            if total is None:
+                if len(batch) < PAGE_SIZE:
+                    break
+            elif len(out) >= total:
+                break
+        return out, total
