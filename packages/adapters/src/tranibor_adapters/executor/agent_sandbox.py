@@ -102,7 +102,7 @@ from ..errors import ConfigurationError, UpstreamError
 from ..sealing import key_from_log, seal
 from . import egress_gate
 from .isolation import refuse_unless_separate
-from .label_value import label_values, refuse_a_long_run_id
+from .label_value import label_value, label_values, refuse_a_long_run_id
 from .namespace_room import namespace_room
 from .queue_order import (
     admission_order,
@@ -112,6 +112,7 @@ from .queue_order import (
     queue_labels,
     slot_label,
 )
+from .run_name import run_name
 from .tekton import (
     CORE_API,
     GATEWAY_KEY_FIELD,
@@ -218,7 +219,7 @@ class AgentSandboxExecutor:
         self.http = http or httpx.AsyncClient(timeout=10.0)
 
     def _name(self, run_id: str) -> str:
-        return f"run-{run_id}"[:63].lower()
+        return run_name(run_id, prefix="run-", limit=63)
 
     def _ref(self, name: str, namespace: str, run_id: str) -> ExecRef:
         return ExecRef(kind=self.kind, name=name, namespace=namespace, run_id=run_id)
@@ -266,12 +267,15 @@ class AgentSandboxExecutor:
         name = self._name(spec.run_id)
         ref = self._ref(name, spec.namespace, spec.run_id)
         claim = await self.client.request("GET", f"{self._claims(spec.namespace)}/{name}")
+        existing = await self.client.request("GET", f"{self._secrets(spec.namespace)}/{name}")
+        # Before anything is created, patched or overwritten: an object of another run is never adopted.
+        _refuse_another_run(spec.run_id, "claim", name, claim)
+        _refuse_another_run(spec.run_id, "Secret", name, existing)
         if claim is not None:
             # A REPLAYED start: the claim was made, and what failed may have been handing it
             # the Secret. Without this the Secret stays ownerless and outlives the run.
             await self._own(spec.namespace, name, claim)
             return ref
-        existing = await self.client.request("GET", f"{self._secrets(spec.namespace)}/{name}")
         if _labels(existing).get(QUEUED) == "true":
             return ref
         await self._write_secret(spec, name, existing)
@@ -964,6 +968,20 @@ def _b64(text: str) -> str:
 
 def _labels(obj: Any) -> dict[str, str]:
     return dict(((obj or {}).get("metadata") or {}).get("labels") or {}) if isinstance(obj, dict) else {}
+
+
+def _refuse_another_run(run_id: str, kind: str, name: str, obj: Any) -> None:
+    """Names are unique per run id: an object of this name that carries another run's id is a digest clash
+    or a hand-made object, and adopting it would hand this run another's sandbox, or overwrite its token.
+    No label (an object of an older version), or the same id, is adopted: `start` stays replayable. A claim's
+    label went through `label_value`, a Secret's did not: both sides do."""
+    found = _labels(obj).get(RUN_ID)
+    if found is not None and label_value(found) != label_value(run_id):
+        raise ConfigurationError(
+            f"the {kind} `{name}` belongs to run `{found}`, not to run `{run_id}`: two runs would share "
+            "one executor name (a digest clash, or an object made by hand), so it is refused, not adopted; "
+            "delete the object if it is a leftover"
+        )
 
 
 def _annotations(obj: Any) -> dict[str, str]:

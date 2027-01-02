@@ -984,6 +984,13 @@ tranibor-orchestrator:
     envFromSecrets: [agent-credentials]   # mounted by reference into each agent pod
 ```
 
+**Names of a run's objects.** A run's Job, PipelineRun, claim, Secret, job or container is named `run-<run id>`
+while that fits the executor's limit (63 characters; 32 on `aca`) and the id is plain lowercase letters, digits
+and single dashes. Otherwise the name keeps the start of the id and ends with a 12-digit digest of the whole id,
+so two runs never share a name, whatever their transition ids. A run in flight keeps the name it was given: the
+stored `executor_ref` is never recomputed. A run id above 63 characters is still refused on `k8s_job`, `tekton`
+and `agent_sandbox`, because the id is a label value ([ADR TRANIBOR-14](adr/TRANIBOR-14-two-runs-never-share-an-executor-name.md)).
+
 `maxActive` is the knob that keeps a burst of tickets from becoming a burst of pods. It is a
 **soft** cap: two runs can admit themselves in the same window and exceed it by one. See
 [ADR 0013](adr/0013-agent-task-density.md) for the density reasoning (its "no warm pool" is
@@ -1407,6 +1414,9 @@ versions (Argo CD and `helm install` pass them) and fails, naming the operator a
 `sandbox.storage × (maxActive + warmPool.size + runs finished within the volume's lifetime +
 sandboxes suspended while a person answers)`: a suspended sandbox takes no slot of `maxActive`, but keeps
 its volume (#3298).
+
+A claim or a Secret of this executor's name that carries another run's id is refused, not adopted: the run fails with a
+`ConfigurationError` naming both runs (a digest clash or an object made by hand; delete it if it is a leftover).
 
 1. **The operator**, pinned to v1.0.6 (API `agents.x-k8s.io/v1beta1` and
    `extensions.agents.x-k8s.io/v1beta1`): `infra/bootstrap/agent-sandbox.yaml` is the Argo CD

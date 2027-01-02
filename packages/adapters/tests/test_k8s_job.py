@@ -660,3 +660,20 @@ async def test_a_pod_stuck_on_its_image_says_so(status: dict[str, Any], expected
     executor = KubernetesJobExecutor(client=_Pods())  # type: ignore[arg-type]
     ref = ExecRef(kind=ExecutorKind.K8S_JOB, name="run-r-1", namespace="tranibor", run_id="r-1")
     assert await executor.image_wait(ref) == expected
+
+
+async def test_two_attempts_of_a_step_with_a_long_name_get_two_jobs() -> None:
+    client = _RecordingClient()
+    executor = KubernetesJobExecutor(client=client)  # type: ignore[arg-type]
+    work_item = "0a1b2c3d-4e5f-6789-abcd-ef0123456789"
+    refs = [
+        await executor.start(_spec().model_copy(update={"run_id": f"{work_item}-t-check-corrected-spec-{n}"}))
+        for n in (1, 2)
+    ]
+    assert refs[0].name != refs[1].name and all(len(ref.name) <= 63 for ref in refs)
+    jobs = [
+        body["metadata"]["name"]
+        for method, path, body in client.calls
+        if method == "POST" and path.endswith("/jobs")
+    ]
+    assert jobs == [ref.name for ref in refs]

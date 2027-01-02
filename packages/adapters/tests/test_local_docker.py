@@ -37,7 +37,7 @@ def executor_for(docker: _Docker) -> LocalDockerExecutor:
 
 def spec() -> StageJobSpec:
     return StageJobSpec(
-        run_id="R-1",
+        run_id="r-1",
         project_slug="billing",
         namespace="local",
         runner_image="runner:dev",
@@ -312,3 +312,13 @@ async def test_pruning_a_finished_run_removes_its_workspace_volume_too() -> None
         "choregos-run-10-tree",
         "choregos-run-10-exchange",
     ] in docker.calls
+
+
+async def test_two_attempts_of_a_step_with_a_long_name_get_two_containers() -> None:
+    work_item = "0a1b2c3d-4e5f-6789-abcd-ef0123456789"
+    refs = []
+    for attempt in (1, 2):
+        docker = _Docker(inspect=(1, "", "no such container"))
+        long = spec().model_copy(update={"run_id": f"{work_item}-t-check-a-very-long-step-name-{attempt}"})
+        refs.append(await executor_for(docker).start(long))
+    assert refs[0].name != refs[1].name and all(len(ref.name) <= 60 for ref in refs)

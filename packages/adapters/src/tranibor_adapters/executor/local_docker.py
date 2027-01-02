@@ -21,6 +21,7 @@ from tranibor_core.hosted import SHARED_WORKSPACE_AGENT, SHARED_WORKSPACE_RUNNER
 from ..errors import UpstreamError
 from . import separate_agent
 from .isolation import refuse_unless_separate
+from .run_name import run_name
 
 #: Where the runner leaves the step's result: `.tranibor/result.json` (the former `.choregos/` is not read
 #: since 0.34.0, ADR 0226 R9a).
@@ -31,6 +32,8 @@ PULL_TIMEOUT_S = 900.0
 KEEP_FINISHED = 10
 #: The label every run's container carries, its value the run's id.
 RUN_LABEL = "choregos.run-id"
+#: What a run's container name starts with; the rest is `run_name` of the run's id.
+NAME_PREFIX = "choregos-run-"
 
 
 class LocalDockerExecutor:
@@ -52,7 +55,7 @@ class LocalDockerExecutor:
         self.containers: dict[str, str] = {}
 
     def _name(self, run_id: str) -> str:
-        return f"choregos-run-{run_id}"[:60].lower()
+        return run_name(run_id, prefix=NAME_PREFIX, limit=60)
 
     async def _run_raw(
         self, *args: str, timeout: float = 120.0, env: dict[str, str] | None = None
