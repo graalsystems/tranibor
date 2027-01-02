@@ -27,6 +27,13 @@ def test_every_kind_has_its_french_title() -> None:
     assert set(notice_words.PUSH_TITLES_FR) == set(web_push.TITLES)
 
 
+def test_every_ask_and_fact_of_a_step_has_its_french() -> None:
+    from tranibor_api.services import notice_steps, notice_words
+
+    assert set(notice_words.ASKS_FR) == set(notice_steps.ASKS)
+    assert set(notice_words.FACTS_FR) == set(notice_steps.FACTS)
+
+
 def test_the_fixed_lines_are_the_ones_the_notices_say() -> None:
     from tranibor_api.services import notice_words, personal_notices, web_push
 

@@ -44,7 +44,7 @@ from ..tenant_host import org_base_url, request_base_url
 from . import resources
 from .assistants import prompt_get, prompt_list, resolve_connector
 from .caller import Caller, Refusal, identify
-from .limits import RATE_LIMITER, WRITES_PER_DAY, truncate, writes_today
+from .limits import RATE_LIMITER, budget_refusal, truncate
 from .oauth import metadata
 from .tools import (
     Context,
@@ -279,9 +279,9 @@ async def _call(ctx: Context, request_id: Any, params: dict[str, Any], request: 
 async def _executed(ctx: Context, tool: Any, arguments: dict[str, Any]) -> tuple[dict[str, Any], str]:
     """The tool's result, and `ok` or `refused`."""
     try:
-        if tool.write and await writes_today(ctx.session, ctx.caller.principal.user_id) >= WRITES_PER_DAY:
-            # Every write counts: a work item opened, an action proposed (ADR 0030).
-            raise ToolRefused(f"budget_exhausted: {WRITES_PER_DAY} writes a day through MCP")
+        # Every write counts: a work item opened, an action proposed (ADR 0030).
+        if tool.write and (spent := await budget_refusal(ctx.session, ctx.caller, ctx.org)):
+            raise ToolRefused(spent)
         text, structure = await tool.execute(ctx, arguments)
         return text_result(truncate(text), structured=structure), "ok"
     except ToolRefused as refusal:

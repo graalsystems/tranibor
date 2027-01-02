@@ -2,25 +2,18 @@
 import type { Metadata, Viewport } from "next";
 import { cookies, headers } from "next/headers";
 import type { ReactNode } from "react";
-import {
-  OrganisationTheme,
-  ServedThemeProvider,
-  THEME_STYLE_ID,
-} from "@/components/served-theme";
+import { APP_MODE_SCRIPT } from "@/components/apps/shell/mode-script";
 import {
   loadCatalogue,
   LOCALE_KEY,
   localeFromCookie,
   translate,
 } from "@/lib/i18n/core";
-import { LocaleProvider } from "@/lib/i18n/locale-provider";
 import { SCRIPT_DES_PREFERENCES } from "@/lib/preferences";
-import { themeCss } from "@/lib/served-theme";
+import { THEME_STYLE_ID, themeCss } from "@/lib/served-theme";
 import { servedLook } from "@/lib/served-theme-server";
 import "./globals.css";
-import { ConsoleShell } from "./console-shell";
-import { Providers } from "./providers";
-import { DocumentTitle } from "./document-title";
+import { LazyConsoleRoot } from "./console-root-lazy";
 
 // A nonce per request (CSP, `src/proxy.ts`) requires a render per request.
 export const dynamic = "force-dynamic";
@@ -46,6 +39,21 @@ export default async function RootLayout({
   // nonce (`src/proxy.ts`), without which the CSP would block it without a word.
   const requestHeaders = await headers();
   const nonce = requestHeaders.get("x-nonce") ?? undefined;
+  // A page of an app (ADR 0391): none of what follows. No provider, no console theme, favicon or manifest,
+  // and nothing read for the person. Its language is set by the page, from what the app says.
+  if (requestHeaders.get("x-app") === "1")
+    return (
+      <html lang="en" suppressHydrationWarning>
+        <head>
+          <script
+            nonce={nonce}
+            suppressHydrationWarning
+            dangerouslySetInnerHTML={{ __html: APP_MODE_SCRIPT }}
+          />
+        </head>
+        <body>{children}</body>
+      </html>
+    );
   // The embedded component (S63-12) is framed by a host application: no navigation, no footer.
   const embedded = requestHeaders.get("x-embed") === "1";
   // The look the API serves, read before anything is drawn (ADR 0064); the default on any failure.
@@ -74,27 +82,16 @@ export default async function RootLayout({
         />
       </head>
       <body>
-        <ServedThemeProvider initial={theme} hostOrg={hostOrg}>
-          <LocaleProvider initial={locale}>
-            <Providers>
-              <OrganisationTheme />
-              <DocumentTitle />
-              {embedded ? (
-                <main id="content" className="min-h-screen">
-                  {children}
-                </main>
-              ) : (
-                // The console's chrome, or, on a sign-in page, a standalone page without it (`ConsoleShell`).
-                <ConsoleShell
-                  demo={demo}
-                  skipToContent={translate(locale, "common.skipToContent")}
-                >
-                  {children}
-                </ConsoleShell>
-              )}
-            </Providers>
-          </LocaleProvider>
-        </ServedThemeProvider>
+        <LazyConsoleRoot
+          theme={theme}
+          hostOrg={hostOrg}
+          locale={locale}
+          demo={demo}
+          embedded={embedded}
+          skipToContent={translate(locale, "common.skipToContent")}
+        >
+          {children}
+        </LazyConsoleRoot>
       </body>
     </html>
   );

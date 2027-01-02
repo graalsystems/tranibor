@@ -28,6 +28,7 @@ from collections.abc import Awaitable, Callable, Mapping
 from typing import Any
 from urllib.parse import quote, urlsplit
 
+import httpx
 import structlog
 from tranibor_adapters.azure_devops import SHA, ZERO_SHA, segment
 from tranibor_adapters.azure_devops_events import parse_azure_devops_event
@@ -46,7 +47,7 @@ from tranibor_core.domain import (
     ReviewState,
 )
 
-from ..base import MergeMessageRefusedError
+from ..base import MergeMessageRefusedError, RepoVisibility, visibility_of
 from ..builds import (
     Conclusion,
     build_name_of,
@@ -176,6 +177,15 @@ class AzureReposScm:
                     raise UpstreamError("azure-repos", f"the branch `{branch}` names no commit")
                 return sha
         return None
+
+    async def repo_visibility(self, repo: str) -> RepoVisibility:
+        """Whether the repository's project is public (TRANIBOR-1). `unknown` on any error."""
+        try:
+            found = await self.client.request("GET", self._git)
+        except (UpstreamError, httpx.HTTPError):
+            return "unknown"
+        project = (found or {}).get("project") if isinstance(found, dict) else None
+        return visibility_of((project or {}).get("visibility")) if isinstance(project, dict) else "unknown"
 
     async def branch_exists(self, repo: str, name: str) -> bool:
         return await self.head_of(repo, name) is not None

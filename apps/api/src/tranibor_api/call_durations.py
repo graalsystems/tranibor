@@ -102,8 +102,9 @@ def _timed(histogram: Histogram, *labels: str) -> Iterator[Outcome]:
 
 
 def connector_call(connector: str, tool: str, origin: str) -> Any:
-    """Times one call to a connector. `origin`: `run`, `ask` (a discussion or its tasks) or `action` (an
-    action's call, or one its project's policy lets leave without a person)."""
+    """Times one call to a connector. `origin`: `run`, `ask` (a discussion or its tasks), `action`
+    (an action's call, or one its project's policy lets leave without a person) or `platform` (what the
+    platform reads by itself: a mailbox)."""
     return _timed(connector_seconds, connector, _named(connector, tool), origin)
 
 

@@ -18,6 +18,7 @@ from uuid import uuid4
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_core import WorkflowEngine
 from tranibor_core.domain import REPOSITORY_FIELD, TRACKER_FIELD
+from tranibor_core.outside import MARK, from_outside, one_line
 
 from ..db.models import Project, WorkflowDef, WorkItem
 from ..errors import unprocessable
@@ -43,6 +44,8 @@ class WorkItemBirth:
     created_by: str | None = None
     #: Who filed it, as its tracker names them (#1179); a person in the console is their e-mail.
     reporter: str | None = None
+    #: The text was copied from a work item that came from outside (S112-06): marked at birth.
+    outside: bool = False
     #: Who started it, `<kind>:<subject>` (`services/initiator.py`, ADR 0077 §2).
     initiated_by: str | None = None
     #: The workflow asked for explicitly; otherwise the routing, otherwise the default.
@@ -101,10 +104,12 @@ async def route(session: AsyncSession, project: Project, birth: WorkItemBirth) -
                     return Routed(target, "rule", f"routing rule {index + 1}")
     if strategy == "labels":
         return Routed(await default_workflow(session, project.id), "default")
+    stranger = birth.outside or from_outside(birth.initiated_by)
+    title = one_line(birth.title) if stranger else birth.title
     decision = await ask_the_model(
         session,
         project,
-        Item(birth.title, birth.body, tuple(birth.labels), birth.item_type),
+        Item(title, birth.body, tuple(birth.labels), birth.item_type, stranger),
     )
     if decision.workflow is not None:
         target = await active_workflow_named(session, project.id, decision.workflow)
@@ -261,6 +266,8 @@ async def new_work_item(session: AsyncSession, project: Project, birth: WorkItem
     )
     if birth.item_id is not None:
         item.id = birth.item_id
+    if birth.outside:
+        item.documents = {**(item.documents or {}), MARK: True}
     if birth.labels:
         record_labels(item, birth.labels)
     if routed.decision is not None:

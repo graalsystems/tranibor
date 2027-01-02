@@ -24,6 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_core import utcnow
 
 from ..db.models import Organization, Project, Run
+from ..errors import ApiError
 from ..rbac import Permission, Principal
 from ..schemas import ProjectMemorySummary
 from .definitions import effective_policy
@@ -102,20 +103,24 @@ async def summaries(
             )
         ).scalars()
     }
-    prepared: list[tuple[Project, bool, Any, Feeding]] = []
+    prepared: list[tuple[Project, bool, Any, Feeding, str]] = []
     for project in projects:
         policy = await effective_policy(session, project.id)
-        adapter = (
-            await project_adapter(session, project.id, project.slug, organisation.slug)
-            if policy.memory.enabled
-            else None
+        adapter = None
+        build_error = ""
+        if policy.memory.enabled:
+            try:
+                adapter = await project_adapter(session, project, organisation.slug)
+            except ApiError as error:  # one project's unreadable secret fails that project, not the page
+                build_error = error.detail or error.title
+        prepared.append(
+            (project, policy.memory.enabled, adapter, await _feeding(session, project.id, since), build_error)
         )
-        prepared.append((project, policy.memory.enabled, adapter, await _feeding(session, project.id, since)))
 
     gate = asyncio.Semaphore(CONCURRENCY)
 
     async def one(
-        project: Project, enabled: bool, adapter: Any, feeding: tuple[int, int, datetime | None]
+        project: Project, enabled: bool, adapter: Any, feeding: Feeding, build_error: str
     ) -> ProjectMemorySummary:
         runs, fed, last_fed = feeding
         ingestion = ingestions.get(project.id)
@@ -123,6 +128,9 @@ async def summaries(
         failing = ingestion_failing(ingestion)
         error = (ingestion.last_error or "") if ingestion else ""
         reads_failing = read_failing(ingestion)
+        detail = _detail(ingestion, failing, reads_failing)
+        if build_error:
+            detail = "; ".join(part for part in (build_error, detail) if part)
         summary = ProjectMemorySummary(
             project=project.slug,
             name=project.name,
@@ -130,8 +138,8 @@ async def summaries(
             can_manage=manage,
             # What the loop last did, not a search: a memory whose cycle failed does not learn.
             # A memory the runs cannot read fails as surely as one that does not learn (#3544).
-            health=("failing" if failing or reads_failing else "ok") if enabled else "off",
-            health_detail=_detail(ingestion, failing, reads_failing)[:200] if manage and enabled else "",
+            health=("failing" if failing or reads_failing or build_error else "ok") if enabled else "off",
+            health_detail=detail[:200] if manage and enabled else "",
             runs=runs,
             runs_fed=fed,
             last_fed_at=last_fed,

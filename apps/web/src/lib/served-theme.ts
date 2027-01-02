@@ -16,6 +16,9 @@ import { normaliseLegacy, toCss, toCssVariables, type ResolvedTheme } from "@gra
 import { OVERRIDABLE_ROLES } from "@graalsystems/tokens";
 import type { Theme } from "@tranibor/contracts/api";
 
+/** The id of the `<style>` the layout renders: the organisation swap rewrites its text. */
+export const THEME_STYLE_ID = "tranibor-theme";
+
 export type ServedTheme = Theme;
 
 export const DEFAULT_SERVED_THEME: ServedTheme = {

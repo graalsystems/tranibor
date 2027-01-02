@@ -1,0 +1,33 @@
+# Example data for `tranibor app preview`. It is not part of the plugin: nothing packs it.
+customer: Dupont Plumbing
+partner: Northwind
+time_zone: Europe/Paris
+colour: "#1d4ed8"
+settings:
+  trade_name: Dupont *Plumbing*
+  vat_rate: 10
+items:
+  - workflow: reminder
+    state: drafted
+    fields: { client: Camille, amount: 480, due_on: "2026-12-28", message: A first reminder. }
+    outputs: { message: "A kind reminder." }
+    files: { invoice: pdf }
+  - workflow: reminder
+    state: drafted
+    fields: { client: Morgan, amount: 120.5, due_on: "2026-12-12" }
+    outputs: { message: "Just a word about the invoice." }
+    files: { invoice: pdf }
+  - workflow: reminder
+    state: dropped
+    fields: { client: Sam, amount: 60, due_on: "2027-01-15" }
+  - workflow: request
+    state: open
+    fields: { name: Alex, town: Lyon, number: "+33 6 00 00 00 01", text: The boiler leaks. }
+    photos: [leak.jpg, boiler.png]
+  - workflow: request
+    state: handled
+    fields: { name: Robin, number: "+33 6 00 00 00 02" }
+  - workflow: quote
+    state: drafted
+    fields: { client: Charlie, notes: A new radiator. }
+    outputs: { quote: { total: 900 } }

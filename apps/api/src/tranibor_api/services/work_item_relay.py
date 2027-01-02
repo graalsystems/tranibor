@@ -54,7 +54,7 @@ async def start_unstarted_work_items(
 
     Returns the work items whose start Temporal accepted or already had. One that fails is tried again
     at the next pass, while it is in the window."""
-    from ..temporal import get_temporal
+    from ..temporal import get_temporal, in_former_format, interpreter_of
     from .agent_lifecycle import TRIAL_STATE
     from .tickets import interpreter_payload
 
@@ -80,10 +80,19 @@ async def start_unstarted_work_items(
                 .limit(batch)
             )
         ).all()
-        candidates = [
-            (item.id, str(item.temporal_wf_id), project.org_id, interpreter_payload(project, item))
-            for item, project in rows
-        ]
+        candidates = []
+        for item, project in rows:
+            workflow_id = str(item.temporal_wf_id)
+            if in_former_format(workflow_id):
+                try:
+                    workflow_id = await interpreter_of(item, project)
+                except Exception as error:  # Temporal away: whose name it is is asked at the next pass
+                    logger.warning("work_item.relay.failed", work_item=item.id, error=str(error)[:300])
+                    continue
+                if item.temporal_wf_id is None:  # another organisation's: left for a person to start
+                    continue
+                item.temporal_wf_id = workflow_id
+            candidates.append((item.id, workflow_id, project.org_id, interpreter_payload(project, item)))
     started: list[str] = []
     for item_id, workflow_id, org_id, payload in candidates:
         try:

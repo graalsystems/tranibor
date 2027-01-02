@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import ipaddress
 import os
+import re
 from collections.abc import Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar, Token
@@ -52,7 +53,7 @@ def normalize_host(raw: str, *, allow_wildcard: bool = False) -> str:
         if not allow_wildcard:
             raise ValueError(f"`{raw}`: a wildcard is not allowed here")
         host = host[2:]
-    if _is_ip(host):
+    if is_ip(host):
         if wildcard:
             raise ValueError(f"`{raw}`: a wildcard does not apply to an IP address")
         return host
@@ -65,7 +66,8 @@ def normalize_host(raw: str, *, allow_wildcard: bool = False) -> str:
     return f"*.{encoded}" if wildcard else encoded
 
 
-def _is_ip(host: str) -> bool:
+def is_ip(host: str) -> bool:
+    """Whether a host is written as an IP address, brackets or not."""
     try:
         ipaddress.ip_address(host.strip("[]"))
     except ValueError:
@@ -391,6 +393,46 @@ def host_port_of(url: object) -> tuple[str, int] | None:
         return None
     if parts.scheme not in ("http", "https"):
         return None
+    return host, port
+
+
+#: The mail protocols a server's `egress.mail_fields` may name (ADR 0395), each with its one port.
+MAIL_SCHEMES: Mapping[str, int] = {"imaps": 993, "smtps": 465, "smtp": 587}
+#: The ports of mail. A field meant for HTTPS never opens one, and nothing ever opens 25.
+MAIL_PORTS: frozenset[int] = frozenset({25, *MAIL_SCHEMES.values()})
+_MAIL_ADDRESS = re.compile(r"(imaps|smtps|smtp)://(\[[0-9a-f:.]+\]|[a-z0-9.-]+)(?::([0-9]+))?")
+_MAIL_LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
+_MAIL_REFUSAL = (
+    "a mail server's address is `imaps://host[:993]`, `smtps://host[:465]` or `smtp://host:587`, "
+    "in lower case (an international name in its `xn--` form), with no user, password or path"
+)
+
+
+def mail_host_port_of(value: object) -> tuple[str, int]:
+    """The `(host, port)` of a mail server's address, an IPv6 one without its brackets.
+
+    Only the plain form is read: what the network rule opens must be what the server connects to. Raises
+    `ValueError` with the three forms on anything else, and never repeats the value, which may hold a
+    password."""
+    found = _MAIL_ADDRESS.fullmatch(value) if isinstance(value, str) else None
+    if found is None:
+        raise ValueError(_MAIL_REFUSAL)
+    scheme, host, written = found.groups()
+    port = MAIL_SCHEMES[scheme]
+    # `smtp://` without a port means 25 by custom, which stays closed: 587 is written out.
+    if (written is None and scheme == "smtp") or (written is not None and written != str(port)):
+        raise ValueError(_MAIL_REFUSAL)
+    if host.startswith("["):
+        host = host[1:-1]
+        try:
+            ipaddress.IPv6Address(host)
+        except ValueError:
+            raise ValueError(_MAIL_REFUSAL) from None
+    elif not is_ip(host):
+        labels = host.split(".")
+        # A last label that starts with a digit is no name: `127.1` or `0x7f000001` resolve to addresses.
+        if len(host) > 253 or not all(map(_MAIL_LABEL.fullmatch, labels)) or not labels[-1][0].isalpha():
+            raise ValueError(_MAIL_REFUSAL)
     return host, port
 
 

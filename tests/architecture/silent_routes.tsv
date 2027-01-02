@@ -19,6 +19,7 @@ PUT	/api/v1/internal/runs/{id}/outputs/{name}	internal door of a run (its own to
 POST	/api/v1/internal/runs/{id}/question	internal door of a run (its own token): the question is a human request on the item; its answer records `workitem.decision`
 POST	/api/v1/internal/runs/{id}/result	internal door of a run (its own token): the outcome is kept on the run and in its events; the workflow moves the item
 POST	/api/v1/internal/runs/{id}/scope-change	internal door of a run (its own token): the request is kept in the run events; a person deciding it records
+POST	/api/v1/me/apps/{org}/{app}/screens/{screen}/page	mints a short-lived link to a page of an app the caller already opens
 POST	/api/v1/me/assistants/{org}/{slug}/embed-token	finding: mints a short-lived token for the person's own embedded assistant and leaves no row
 POST	/api/v1/me/connected-accounts/{connector}/connect	starts the OAuth consent; `GET /me/connected-accounts/callback` records the connection
 POST	/api/v1/me/conversations/{conversation_id}/feedback	a person's rating of one answer of their own discussion: per message, and kept as a row of its own
@@ -40,6 +41,7 @@ POST	/api/v1/orgs/{org}/search	a read, POST for its body
 POST	/api/v1/orgs/{org}/usable-skills	a read, POST so that what is typed after `/` is in no address (ADR 0362)
 POST	/api/v1/platform/github-app/manifest	builds the manifest the browser posts to GitHub; `GET /github/manifest/callback` records the App
 POST	/api/v1/projects/{id}/workflows/validate	validation only
+POST	/api/v1/public/apps/{org}/{app}/sign-in-codes	anybody asks, and the answer says nothing of who exists; a code is mailed only to a person of the app, and the sign-in it opens records `app.sign_in` or `app.sign_in_refused`
 POST	/api/v1/webhooks/alertmanager	a machine event, not a person gesture: kept in the received events (`services/received_events.py`)
 POST	/api/v1/work-items/{id}/artifacts/{ref}/page	mints a short-lived link to read an artifact the caller may already read
 POST	/api/v1/workflows/edit	computes an edited document and returns it; `PUT …/workflows/{name}` saves it and records

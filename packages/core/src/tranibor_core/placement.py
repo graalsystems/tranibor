@@ -91,6 +91,7 @@ ISOLATION_OF_MODE: Final = {DOCKER: "container", NATIVE: "process"}
 
 #: Why placement refused (`PlacementRefused.code`).
 NO_WORK_OWNER: Final = "no_work_owner"
+ACCEPTED_IN_ADVANCE: Final = "accepted_in_advance"
 NO_PERSONAL_RUNNER: Final = "no_personal_runner"
 NOT_FOR_A_RUNNER: Final = "not_for_a_runner"
 PROJECT_SUBSCRIPTIONS_OFF: Final = "project_subscriptions_off"
@@ -220,6 +221,9 @@ class RunFacts:
     #: A deterministic job step (ADR 0056): no model, no vendor CLI, no credential. It runs on the platform
     #: whatever the policy lists, since it uses no subscription (ADR 0262 §7).
     job: bool = False
+    #: The work owner accepted the work item through an agreement made in advance (ADR 0404 §4): their lent
+    #: subscription may serve the run, their machine does not take it.
+    accepted_in_advance: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -450,7 +454,16 @@ def _obstacles(
                 "organisation's switch `project_subscriptions`, which is off (ADR 0264 §2, ADR 0248 §6)",
             )
         )
-    if work_owner is not None and (runner is None or runner.status == OutpostStatus.REVOKED.value):
+    if work_owner is not None and facts.accepted_in_advance:
+        found.append(
+            (
+                ACCEPTED_IN_ADVANCE,
+                f"{owner_name} accepted this work item in advance or through a token, which does not lend "
+                "their machine: they accept it themself on its page, and the stage is rerun (ADR 0404 §4, "
+                "ADR 0405)",
+            )
+        )
+    elif work_owner is not None and (runner is None or runner.status == OutpostStatus.REVOKED.value):
         revoked = " (it was revoked)" if runner is not None else ""
         found.append(
             (
@@ -859,6 +872,7 @@ def refusal_at_start(
 
 
 __all__ = [
+    "ACCEPTED_IN_ADVANCE",
     "A_JOB_HAS_NO_PLATFORM_EXECUTOR",
     "BACKEND_PROVIDERS",
     "DOCKER",

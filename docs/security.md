@@ -63,10 +63,10 @@ organisations must assume **a member of one will try to read another**.
 | an outside agent driving a workflow, or deciding in a person's place | the A2A door (ADR 0078) serves only the workflows that opted in (`a2a:`), to a token with the `a2a` scope (a `*` token is refused, and an `a2a` token is refused by the REST API); the caller acts with its person's rights, a resent message is the same work item (id derived from organisation, client and `messageId`), a waiting decision is answered `input-required` with the console's `decision_url` and a reply to a task is refused; every call is audited (`a2a.call`), rate-limited per token, counted in the daily write budget shared with the MCP door, and a message is capped (20 parts, 100,000 characters; file parts within the project's `a2a.max_file_bytes`, 10 MiB by default, each and together, in a media type the skill lists, never fetched by `uri`, stored as input artefacts before the work item exists and audited as `workitem.input_file`; the body the door reads is bounded by the organisation's largest project limit) | `a2a/door.py`, `mcp/appelant.py`, `apps/api/tests/test_a2a_inbound.py` |
 | an application acting under a person's name, or outliving its purpose | a machine account (ADR 0131) belongs to one project and is a `kind: machine` principal, which every gate asking for a person refuses; its tokens open the A2A door only, are bound to the project and expire within 365 days; it has no group, so no approval rule can name it, and the door takes no decision; the OAuth path refuses it; removing it ends its tokens at once | what the application does with a token it holds: a stolen token acts within the project's opted-in workflows until it is revoked or expires |
 | a process that outlives its run (a cancel that failed, a pod slow to die, a queued pod that starts late) writing as that run | when the orchestrator stops waiting it closes the run's row first — a terminal status, the end date and the result the workflow is told, committed before the executor is asked to cancel, whatever the cancel then does; a closed run's API answers 409 `run_closed` on every route but its two append-only journals (`events`, `network/decisions`) and `POST …/result`, whose idempotent answer changes neither the run nor its work item; a closed run has no network, and the runner refused at its first call exits with 0 ([ADR 0143](adr/0143-a-run-that-ended-stays-ended.md)) | `tranibor_core/run_closure.py`, `activities/execution.py`, `deps.py` (`OpenRunAuth`), `apps/api/tests/test_run_closed.py`, `apps/api/tests/test_run_closed_postgres.py`, `apps/orchestrator/tests/test_run_closed_when_the_wait_ends.py` |
-| a project's connector using what belongs to the deployment's memory and gateway | a project's `memory` connector works in the project's own tenant (`tenant` is refused when saved, and not read from a stored row), and the deployment's credential is sent to the deployment's address only: a connector with its own `base_url` brings its own secret, or is built with none ([TRANIBOR-9](adr/TRANIBOR-9-a-project-connector-does-not-set-the-deployments-tenant-or-credential.md)) | `registry.refuse_project_deployment_fields`, `builtins._address_and_credential` |
+| a project's connector using what belongs to the deployment's memory and gateway | a project's `memory` connector works in the project's own tenant (`tenant` is refused when saved, and not read from a stored row), and the deployment's credential is sent to the deployment's address only: a connector with its own `base_url` brings its own secret, or is built with none ([TRANIBOR-9](adr/TRANIBOR-9-a-project-connector-does-not-set-the-deployments-tenant-or-credential.md)); the API resolves that own secret (`store:`, `env:`, legacy `secret_ref`) with the organisation's id taken from the project's or organisation's row, and a secret that cannot be read answers 502 `upstream/memory` naming the reference only, with no fallback to the deployment's credential (TRANIBOR-10) | `registry.refuse_project_deployment_fields`, `builtins._address_and_credential`, `services/memory_access._build`, `apps/api/tests/test_memory_connector_secrets.py` |
 | a project reaching objects of the cluster that are not its own | which cluster the platform talks to (`kubernetes`) and what a run's pod is given from it (`env_from_secrets`, `image_pull_secrets`, `service_account`) are the deployment's to set ([ADR 0172](adr/0172-a-connector-never-sets-what-the-deployment-sets.md)): a `runtime` connector's configuration that sets one is refused when it is declared (422) and again when a stored one is built, the factories take the pod's Secrets, pull secrets and account from the deployment alone, and the pod's service-account token is sent to its own cluster's API server only | `registry.refuse_deployment_fields`, `builtins._register_runtimes`, `executor/tekton.is_own_cluster` |
 | an agent passing off the pod's files as its deliverables | nothing in `.tranibor/outputs` is followed, and neither is the folder: the run directory and `outputs` are opened one component at a time with `O_NOFOLLOW`, each file is read the same way, and a symbolic link in place of the folder or of a file is refused, when it is listed and again when it is read (S65-04b's `safe_files`, held to this case by S65-06) | `runner/outputs.py`, `runner/safe_files.py`, `packages/runner/tests/test_outputs_follow_no_link.py` |
-| merging a commit the gates did not judge | a gate evaluation reads the head of the work item's branch once and judges that commit: the diff and the run's scope are compared at its SHA, a pull request's checks count only when its head is that commit, and each verdict and check-run is recorded on it; the merge then names it (`sha` on GitHub's and GitLab's merge, `expectedHeadOid` on GitHub's auto-merge, `lastMergeSourceCommit` on an Azure Repos completion), so a pull request whose head has moved is refused — a typed `HeadMoved`, not retried, nothing merged — and its gates judge the new head when the work item is started again; a connector that cannot name a commit is never asked to merge ([ADR 0171](adr/0171-what-is-merged-is-what-was-judged.md)) | `activities/gates.py`, `activities/judged.py`, the `software-delivery` plugin's `source_control.py` and `connectors/scm/` (`github.py`, `gitlab.py`, `azure_repos.py`), `plugins/software-delivery/tests/orchestrator/test_merged_is_what_was_judged.py` |
+| merging a commit the gates did not judge | a gate evaluation reads the head of the work item's branch once and judges that commit: the diff and the run's scope are compared at its SHA, a pull request's checks count only when its head is that commit, and each verdict and check-run is recorded on it; the merge then names it (`sha` on GitHub's and GitLab's merge, `expectedHeadOid` on GitHub's auto-merge, `lastMergeSourceCommit` on an Azure Repos completion), so a pull request whose head has moved is refused — a typed `HeadMoved`, not retried, nothing merged — and the work item escalates (`head_moved`, or `merge_unpinned` when no commit can be named) instead of failing, until a person replays the stage (`rerun_stage`, not `mark_agent_ready`) and its gates judge the new head ([ADR TRANIBOR-11](adr/TRANIBOR-11-a-refused-merge-escalates-the-work-item.md)); a connector that cannot name a commit is never asked to merge ([ADR 0171](adr/0171-what-is-merged-is-what-was-judged.md)) | `activities/gates.py`, `activities/judged.py`, the `software-delivery` plugin's `source_control.py` and `connectors/scm/` (`github.py`, `gitlab.py`, `azure_repos.py`), `plugins/software-delivery/tests/orchestrator/test_merged_is_what_was_judged.py` |
 | a run writing its own verdicts in the journal a person reads | a run's journal has two authors, told apart by the type of a line ([ADR 0173](adr/0173-a-run-does-not-write-the-platform-s-lines-of-its-journal.md)): what the platform writes there — the verdict of each guarantee (`gate.outcome`), the memories it left out (`memory.skipped`) — lives in namespaces reserved whole (`gate.`, `memory.`), and the run's own door (`POST /internal/runs/{id}/events`) refuses a batch that carries one, entirely, for a closed run too. The console's guarantees panel therefore shows the platform's verdicts and no one else's. The gateway's count of an ACP CLI's context (`context.breakdown`, a type both write) is told apart by its source: the door refuses a breakdown that says `source: gateway` (S65-08b), so the console's context panel shows as the gateway's what the gateway counted | `tranibor_core/run_journal.py`, `routers/internal.py`, `services/context_breakdown.py`, `activities/gates.py`, `activities/stage.py`, `apps/api/tests/test_run_journal_authors.py`, `apps/api/tests/test_gateway_lines_of_a_run_journal.py`, `tests/architecture/test_run_journal_authors.py` |
 
 ## What a coding agent can run
@@ -696,6 +696,37 @@ of nesting, an aggregate only in a measure, no constant in a measure) hold; who 
 of every read (ADR 0295 §8) and the address is the person's, the session's and the revision's; and the decimal
 formatting writes the value `resolve_report` computed, rounded half up, never a float's.
 
+## Apps: one customer against another ([ADR 0392](adr/0392-a-person-of-an-app-holds-no-membership-but-a-grant-and-a-session-that-opens-the-app-s-routes-only.md), [ADR 0393](adr/0393-a-partner-s-customer-is-a-project-of-its-own-and-its-app-pins-a-version.md))
+
+A person of an [app](apps.md) is not a member of anything. Two walls keep them in their own customer, and both
+must pass.
+
+- **The routes.** Their session opens a closed list of operations; every other route answers 403, and a new
+  route is closed until it is added to the list. Their principal carries no role: each route reads the person's
+  grant for one installation and acts in that customer's project only.
+- **The database.** For an app session the transaction states the project, and restrictive PostgreSQL policies
+  refuse the rows of any other. Every table of the schema has a written verdict, and a test refuses one that has
+  none. A query with a mistake in it then answers nothing instead of another customer's work. Three reads lift
+  the wall by name: who administers the organisation, which models it allows, and the month's spend against its
+  cap. This wall is PostgreSQL's, under the application's role: **SQLite has none**, and there the routes' own
+  checks are the only one.
+
+A customer is a project, not an organisation: the organisation's administrators reach all their customers, and
+whoever runs the server reads everything ([what to tell a customer](app-customer.md#data-protection-to-give-to-your-customer)).
+
+The campaign that tries to cross these walls, what it found and what it did not try (a browser, a real model,
+mail or identity provider, timing, races, floods) is in
+[security testing](security-testing.md#one-customer-of-an-app-against-another-s112-71).
+
+**A page of a partner's own** runs in a frame with an opaque origin and no network access by the page's
+policy: only the scripts whose digests the platform listed run, it gets the blocks of its own screen, and a
+gesture it asks for is confirmed by the person on a sheet it cannot press. One thing is not prevented, in plain
+words: **a script that runs in a browser can still pass on what it is shown**, for instance through a WebRTC
+connection or a name lookup. The script is the partner's, who already reads the same data; what remains is a
+partner whose publishing chain is taken over. It is answered by the plugin's signature, by a second
+administrator who must approve a plugin whose app has a page, and by turning pages off for an organisation
+(**Settings for apps**).
+
 ## Agents written in code
 
 A code agent ([ADR 0063](adr/0063-agents-written-in-code.md)) runs in the run's pod, in the sandbox,
@@ -1120,6 +1151,27 @@ own offer; when someone accepted the item or another door offered it, the change
 (`received_events` outcome `responsible_not_applied`) and not applied. Nothing is written back to the tracker
 (`apps/api/tests/test_tracker_assignee_responsible.py`).
 
+When nobody is named, the project's rule names its tech lead or one of its maintainers, source `default`
+([ADR 0403](adr/0403-an-open-work-item-always-has-a-responsible-person.md)). It is an offer and nothing more: it lends
+no right, no runner and no subscription, the database still refuses an acceptance the person did not make
+themself, and until they accept it excludes nobody from an approval. Each naming is a history row `via: system`
+with its audit row (`apps/api/tests/test_default_responsible.py`).
+
+A person may agree in advance to accept what they are given
+([ADR 0404](adr/0404-a-person-may-agree-in-advance-to-the-work-items-they-are-given.md)): from their own session signed in less than ten minutes
+ago, for 90 days and 50 open items at most, only for what an authenticated person opened. What such an acceptance
+lends is less than one made by hand: their lent subscription, for what they or a maintainer opened; never their
+rights, never their runner, so that a text they have not read reaches neither. An acceptance nobody signed is
+refused by the database unless it names an agreement, and on PostgreSQL a trigger refuses one that is another
+person's, revoked, expired or for another project (`apps/api/tests/test_standing_acceptances.py`). Nothing opened
+from an app is accepted in advance: under the wall by project an agreement is read, never locked nor written
+(`apps/api/tests/test_rls_postgres.py`).
+
+A person's own API token accepts nothing, unless the deployment sets `tranibor-api.tokensMayAcceptWorkItems`
+([ADR 0405](adr/0405-a-person-s-own-token-may-accept-what-they-are-offered-and-lends-their-subscription-only.md)). It then accepts only what is offered to that person, and lends their subscription, never their
+rights nor their runner: a stolen token can spend the subscription, and reaches neither
+(`apps/api/tests/test_accepting_through_a_token.py`).
+
 A step reads an earlier step's artefact only through its declared inputs: `GET
 /internal/runs/{id}/inputs/{name}` answers 404 for any other name, and leaves no read receipt. The spec and the
 plan follow the same rule: `GET /internal/runs/{id}/ticket` serves them only to a step that declares them (#890),
@@ -1128,7 +1180,7 @@ and the prompt the orchestrator renders holds them only then (#909); a work item
 step still runs with the platform's identity; acting on behalf of the initiator (token exchange,
 ADR 0077 §3) is not implemented (#756).
 
-## The merge commit's sign-off: personal data in a public history (TRANIBOR-3, [ADR 0402](adr/0402-the-merge-commit-carries-the-sign-off-of-the-approver.md))
+## The merge commit's sign-off: personal data in a public history (TRANIBOR-3, [ADR TRANIBOR-3](adr/TRANIBOR-3-the-merge-commit-carries-the-sign-off-of-the-approver.md))
 
 With `sign_off_merge` on, a person's name and e-mail cross from Tranibor into a commit message on a forge, and a
 repository may be public and its history irrevocable.

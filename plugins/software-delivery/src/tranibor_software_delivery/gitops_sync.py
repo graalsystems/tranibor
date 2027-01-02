@@ -48,23 +48,12 @@ _LISTED = 12
 
 async def _provider_connector(ctx: Any, named: str) -> str:
     """The connector to deploy through: the one named, else the only one this project may sync with."""
-    from sqlalchemy import select
-    from tranibor_api.db.models import OrgConnector
     from tranibor_api.effects import EffectRefused
+    from tranibor_api.services.broker import implementers_in
     from tranibor_api.services.connectors import policy_for_project
 
-    rows = (
-        (
-            await ctx.session.execute(
-                select(OrgConnector)
-                .where(OrgConnector.org_id == ctx.project.org_id)
-                .order_by(OrgConnector.name)
-            )
-        )
-        .scalars()
-        .all()
-    )
-    providers = [c.name for c in rows if PROFILE in ((c.plugin_server or {}).get("implements") or [])]
+    # What this project calls them (ADR 0393): never a provider reserved to another project.
+    providers = sorted(await implementers_in(ctx.session, ctx.project, PROFILE))
     if named:
         if named not in providers:
             known = ", ".join(providers) or "none"
@@ -231,9 +220,10 @@ async def read_synced_applications(request: ProviderRequest) -> Mapping[str, Any
     if since.tzinfo is None:  # SQLite hands back naive times
         since = since.replace(tzinfo=UTC)
     project = await session.get(Project, request.project_id)
-    ctx = EffectContext(session=session, action=action, project=project)
     seen: list[dict[str, Any]] = []
-    for connector, arguments in calls:
+    for connector, arguments, effect in calls:
+        # Read back from the instance the sync went to (ADR 0393).
+        ctx = EffectContext(session=session, action=action, project=project, spec=effect)
         name = str(arguments.get("name") or "")
         entry: dict[str, Any] = {"name": name, "asked": arguments.get("revision")}
         try:
@@ -261,13 +251,13 @@ async def read_synced_applications(request: ProviderRequest) -> Mapping[str, Any
     }
 
 
-def _syncs(effects: Any) -> list[tuple[str, dict[str, Any]]]:
-    """The `(connector, arguments)` of every sync among an action's effects."""
+def _syncs(effects: Any) -> list[tuple[str, dict[str, Any], dict[str, Any]]]:
+    """The `(connector, arguments, effect)` of every sync among an action's effects."""
     found = []
     for spec in effects or []:
         call = spec.get("with") or {}
         if spec.get("effect") == "connector.call" and call.get("operation") == SYNC:
-            found.append((str(call.get("connector") or ""), dict(call.get("arguments") or {})))
+            found.append((str(call.get("connector") or ""), dict(call.get("arguments") or {}), dict(spec)))
     return found
 
 

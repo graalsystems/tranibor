@@ -101,4 +101,8 @@ regexes = [
   '''xapp-1-A0-1-topsecret''',
   '''secret_vt_0123456789abcdef''',
   '''eyJhbGciOiJFZERTQSJ9\.eyJzdWIiOiJ0dXJuLTMifQ\.(T{86})?''',
+  # Stream S112 (commit 3691a7305c): the test of an app's installation searches every answer and journal for the
+  # words a person typed in a setting, to prove that they leave nowhere. Made-up words, no one's secret. The CI scans
+  # the history, so the comment on the line does not reach that commit (2026-12-30). This value only.
+  '''zebra-umbrella-4417''',
 ]

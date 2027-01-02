@@ -160,12 +160,14 @@ async def acts_for(
 
 
 async def accepted_holder(session: AsyncSession, project: Project, item: WorkItem) -> User | None:
-    """The person who accepted the work item and may still hold it (ADR 0247 §2, §3), else None: an offer is
-    not consent, and a holder who lost `item:control`, membership or the right to read the item counts as
-    nobody until the item is released or reassigned."""
-    from ..services.responsibility import why_not_hold  # reads the memberships; imports this package
+    """The person who accepted the work item themself and may still hold it (ADR 0247 §2, §3), else None: an
+    offer is not consent, an acceptance through an agreement made in advance or through a token lends neither
+    their rights nor their machine (ADR 0404 §4, ADR 0405, `standing_acceptances.who_carries`), and a holder
+    who lost `item:control`, membership or the right to read the item counts as nobody until the item is
+    released or reassigned."""
+    from ..services.responsibility import by_hand, why_not_hold  # reads the memberships; imports this package
 
-    if item.responsible_user_id is None or item.responsible_state != "accepted":
+    if item.responsible_user_id is None or not by_hand(item):
         return None
     if await why_not_hold(session, project, item, item.responsible_user_id) is not None:
         return None
@@ -262,7 +264,7 @@ async def _principal_of(session: AsyncSession, org_id: str, user: User) -> Princ
         org_roles=org_roles,
         project_roles=project_roles,
         spaces=await held_by(session, user, member_of),
-        confidential=await confidential.marked(session, member_of),
+        **await confidential.of_projects(session, member_of),
         groups=await groups_of(session, user),
     )
 

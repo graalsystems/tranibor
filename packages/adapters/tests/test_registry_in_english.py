@@ -120,7 +120,7 @@ def test_the_board_keeps_its_former_french_names_as_data() -> None:
 def test_the_registry_names_are_english() -> None:
     from tranibor_adapters import POLICIES, registry
 
-    assert POLICIES is registry.POLICIES == ("allowed", "approval", "forbidden")
+    assert POLICIES is registry.POLICIES == ("allowed", "after_person", "approval", "forbidden")
     assert registry.DEFAULT_TYPES["tracker"] == "internal"
 
 

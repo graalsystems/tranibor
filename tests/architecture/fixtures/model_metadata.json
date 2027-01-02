@@ -1716,6 +1716,20 @@
    },
    {
     "default": null,
+    "name": "app_installation_id",
+    "nullable": true,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": null,
+    "name": "app_digest",
+    "nullable": true,
+    "server_default": null,
+    "type": "String(length=80)"
+   },
+   {
+    "default": null,
     "name": "effort",
     "nullable": true,
     "server_default": null,
@@ -1914,6 +1928,17 @@
   "foreign_keys": [
    [
     [
+     "app_installation_id"
+    ],
+    [
+     "app_installations.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_agent_sessions_app_installation_id_app_installations"
+   ],
+   [
+    [
      "org_id"
     ],
     [
@@ -1936,6 +1961,13 @@
    ]
   ],
   "indexes": [
+   [
+    "ix_agent_sessions_app_installation_id",
+    [
+     "agent_sessions.app_installation_id"
+    ],
+    false
+   ],
    [
     "ix_agent_sessions_installation_id",
     [
@@ -9555,6 +9587,13 @@
     "type": "Json()"
    },
    {
+    "default": null,
+    "name": "spent_by",
+    "nullable": true,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
     "default": "<function uuid7>",
     "name": "id",
     "nullable": false,
@@ -14126,6 +14165,20 @@
     "server_default": "<sqlalchemy.sql.elements.False_ object>"
    },
    {
+    "name": "exclusive_project_id",
+    "type": "String(length=36)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "serves_as",
+    "type": "String(length=64)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
     "name": "id",
     "type": "String(length=36)",
     "nullable": false,
@@ -14175,6 +14228,13 @@
    ]
   ],
   "uniques": [
+   [
+    "uq_org_connectors_exclusive_serves_as",
+    [
+     "exclusive_project_id",
+     "serves_as"
+    ]
+   ],
    [
     "uq_org_connectors_org_name",
     [
@@ -17640,6 +17700,13 @@
     "type": "String(length=64)"
    },
    {
+    "default": "<function _own_memory_tenant>",
+    "name": "memory_tenant",
+    "nullable": true,
+    "server_default": null,
+    "type": "String(length=200)"
+   },
+   {
     "default": null,
     "name": "name",
     "nullable": false,
@@ -17680,6 +17747,20 @@
     "nullable": false,
     "server_default": "<sqlalchemy.sql.elements.False_ object>",
     "type": "Boolean()"
+   },
+   {
+    "default": null,
+    "name": "app_person_id",
+    "nullable": true,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": null,
+    "name": "app_agreed",
+    "nullable": true,
+    "server_default": null,
+    "type": "Json()"
    },
    {
     "default": null,
@@ -17993,6 +18074,13 @@
     "server_default": null
    },
    {
+    "default": null,
+    "name": "installation_id",
+    "nullable": true,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
     "name": "endpoint",
     "type": "String(length=2048)",
     "nullable": false,
@@ -18104,6 +18192,17 @@
   "foreign_keys": [
    [
     [
+     "installation_id"
+    ],
+    [
+     "app_installations.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_push_subscriptions_installation_id_app_installations"
+   ],
+   [
+    [
      "session_id"
     ],
     [
@@ -18135,6 +18234,13 @@
   ],
   "checks": [],
   "indexes": [
+   [
+    "ix_push_subscriptions_installation_id",
+    [
+     "push_subscriptions.installation_id"
+    ],
+    false
+   ],
    [
     "ix_push_subscriptions_session_id",
     [
@@ -19556,6 +19662,183 @@
    ]
   ]
  },
+ "standing_acceptances": {
+  "checks": [
+   [
+    "ck_standing_acceptances_ends",
+    "expires_at > given_at"
+   ],
+   [
+    "ck_standing_acceptances_given_in_a_session",
+    "via IN ('cookie', 'frame', 'surface')"
+   ],
+   [
+    "ck_standing_acceptances_max_open",
+    "max_open >= 1 AND max_open <= 50"
+   ],
+   [
+    "ck_standing_acceptances_openers",
+    "openers IN ('mine', 'maintainers', 'members')"
+   ]
+  ],
+  "columns": [
+   {
+    "default": null,
+    "name": "org_id",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": null,
+    "name": "user_id",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": null,
+    "name": "project_id",
+    "nullable": true,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": null,
+    "name": "openers",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=16)"
+   },
+   {
+    "default": null,
+    "name": "max_open",
+    "nullable": false,
+    "server_default": null,
+    "type": "Integer()"
+   },
+   {
+    "default": null,
+    "name": "via",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=32)"
+   },
+   {
+    "default": null,
+    "name": "given_at",
+    "nullable": false,
+    "server_default": null,
+    "type": "DateTime(timezone=True)"
+   },
+   {
+    "default": null,
+    "name": "expires_at",
+    "nullable": false,
+    "server_default": null,
+    "type": "DateTime(timezone=True)"
+   },
+   {
+    "default": null,
+    "name": "revoked_at",
+    "nullable": true,
+    "server_default": null,
+    "type": "DateTime(timezone=True)"
+   },
+   {
+    "default": "<function uuid7>",
+    "name": "id",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": "<function utcnow>",
+    "name": "created_at",
+    "nullable": false,
+    "server_default": "<sqlalchemy.sql.functions.now; now>",
+    "type": "DateTime(timezone=True)"
+   },
+   {
+    "default": "<function utcnow>",
+    "name": "updated_at",
+    "nullable": false,
+    "server_default": "<sqlalchemy.sql.functions.now; now>",
+    "type": "DateTime(timezone=True)"
+   }
+  ],
+  "foreign_keys": [
+   [
+    [
+     "org_id"
+    ],
+    [
+     "organizations.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_standing_acceptances_org_id_organizations"
+   ],
+   [
+    [
+     "project_id"
+    ],
+    [
+     "projects.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_standing_acceptances_project_id_projects"
+   ],
+   [
+    [
+     "user_id"
+    ],
+    [
+     "users.id"
+    ],
+    "RESTRICT",
+    null,
+    "fk_standing_acceptances_user_id_users"
+   ]
+  ],
+  "indexes": [
+   [
+    "ix_standing_acceptances_org_id",
+    [
+     "standing_acceptances.org_id"
+    ],
+    false
+   ],
+   [
+    "ix_standing_acceptances_project_id",
+    [
+     "standing_acceptances.project_id"
+    ],
+    false
+   ],
+   [
+    "ix_standing_acceptances_user_id",
+    [
+     "standing_acceptances.user_id"
+    ],
+    false
+   ],
+   [
+    "uq_standing_acceptances_in_force",
+    [
+     "standing_acceptances.org_id",
+     "standing_acceptances.user_id",
+     "coalesce(project_id, '')"
+    ],
+    true
+   ]
+  ],
+  "primary_key": [
+   "id"
+  ],
+  "uniques": []
+ },
  "task_events": {
   "checks": [],
   "columns": [
@@ -20361,6 +20644,20 @@
     "type": "String(length=36)"
    },
    {
+    "default": null,
+    "name": "app_installation_id",
+    "nullable": true,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": null,
+    "name": "client",
+    "nullable": true,
+    "server_default": null,
+    "type": "String(length=16)"
+   },
+   {
     "default": "<function uuid7>",
     "name": "id",
     "nullable": false,
@@ -20383,6 +20680,17 @@
    }
   ],
   "foreign_keys": [
+   [
+    [
+     "app_installation_id"
+    ],
+    [
+     "app_installations.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_user_sessions_app_installation_id_app_installations"
+   ],
    [
     [
      "passkey_id"
@@ -20429,6 +20737,13 @@
    ]
   ],
   "indexes": [
+   [
+    "ix_user_sessions_app_installation_id",
+    [
+     "user_sessions.app_installation_id"
+    ],
+    false
+   ],
    [
     "ix_user_sessions_passkey_id",
     [
@@ -20817,7 +21132,11 @@
   "checks": [
    [
     "ck_work_item_responsibility_accepted_by_self",
-    "coalesce(state, '') <> 'accepted' OR (by_user_id IS NOT NULL AND by_user_id = to_user_id AND via IN ('cookie', 'frame', 'surface'))"
+    "(coalesce(state, '') <> 'accepted' OR (by_user_id IS NOT NULL AND by_user_id = to_user_id AND via IN ('cookie', 'frame', 'surface', 'api_token'))) OR (agreement_id IS NOT NULL AND by_user_id IS NULL AND via = 'system')"
+   ],
+   [
+    "ck_work_item_responsibility_agreement",
+    "agreement_id IS NULL OR (state = 'accepted' AND by_user_id IS NULL AND via = 'system')"
    ],
    [
     "ck_work_item_responsibility_named_source",
@@ -20829,7 +21148,7 @@
    ],
    [
     "ck_work_item_responsibility_source",
-    "source IN ('door', 'claim', 'handover', 'assign', 'tracker', 'trigger', 'launch', 'event')"
+    "source IN ('door', 'claim', 'handover', 'assign', 'tracker', 'trigger', 'launch', 'event', 'default')"
    ],
    [
     "ck_work_item_responsibility_state",
@@ -20908,6 +21227,13 @@
     "type": "String(length=32)"
    },
    {
+    "default": null,
+    "name": "agreement_id",
+    "nullable": true,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
     "default": "<function utcnow>",
     "name": "at",
     "nullable": false,
@@ -20923,6 +21249,17 @@
    }
   ],
   "foreign_keys": [
+   [
+    [
+     "agreement_id"
+    ],
+    [
+     "standing_acceptances.id"
+    ],
+    null,
+    null,
+    "fk_work_item_responsibility_agreement_id_standing_acceptances"
+   ],
    [
     [
      "by_user_id"
@@ -21004,12 +21341,20 @@
  "work_items": {
   "checks": [
    [
+    "ck_work_items_responsible_agreement",
+    "responsible_agreement_id IS NULL OR responsible_state = 'accepted'"
+   ],
+   [
+    "ck_work_items_responsible_by_token",
+    "NOT responsible_by_token OR (coalesce(responsible_state, '') = 'accepted' AND responsible_agreement_id IS NULL)"
+   ],
+   [
     "ck_work_items_responsible_named",
     "(responsible_user_id IS NULL) = (responsible_state IS NULL) AND (responsible_user_id IS NULL) = (responsible_since IS NULL) AND (responsible_user_id IS NULL) = (responsible_source IS NULL)"
    ],
    [
     "ck_work_items_responsible_source",
-    "responsible_source IN ('door', 'claim', 'handover', 'assign', 'tracker', 'trigger', 'launch', 'event')"
+    "responsible_source IN ('door', 'claim', 'handover', 'assign', 'tracker', 'trigger', 'launch', 'event', 'default')"
    ],
    [
     "ck_work_items_responsible_state",
@@ -21137,6 +21482,13 @@
     "type": "Json()"
    },
    {
+    "default": null,
+    "name": "app_person_id",
+    "nullable": true,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
     "default": "False",
     "name": "start_held",
     "nullable": false,
@@ -21257,6 +21609,20 @@
    },
    {
     "default": null,
+    "name": "responsible_agreement_id",
+    "nullable": true,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": "False",
+    "name": "responsible_by_token",
+    "nullable": false,
+    "server_default": "<sqlalchemy.sql.elements.False_ object>",
+    "type": "Boolean()"
+   },
+   {
+    "default": null,
     "name": "responsible_source",
     "nullable": true,
     "server_default": null,
@@ -21277,11 +21643,11 @@
     "type": "DateTime(timezone=True)"
    },
    {
-    "name": "updated_at",
-    "type": "DateTime(timezone=True)",
-    "nullable": false,
     "default": "<function utcnow>",
-    "server_default": "<sqlalchemy.sql.functions.now; now>"
+    "name": "updated_at",
+    "nullable": false,
+    "server_default": "<sqlalchemy.sql.functions.now; now>",
+    "type": "DateTime(timezone=True)"
    }
   ],
   "foreign_keys": [
@@ -21306,6 +21672,17 @@
     "CASCADE",
     null,
     "fk_work_items_project_id_projects"
+   ],
+   [
+    [
+     "responsible_agreement_id"
+    ],
+    [
+     "standing_acceptances.id"
+    ],
+    null,
+    null,
+    "fk_work_items_responsible_agreement_id_standing_acceptances"
    ],
    [
     [
@@ -24089,6 +24466,2294 @@
   "uniques": [],
   "checks": [],
   "indexes": []
+ },
+ "app_devices": {
+  "checks": [],
+  "columns": [
+   {
+    "default": null,
+    "name": "org_id",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": null,
+    "name": "installation_id",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": null,
+    "name": "user_id",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": null,
+    "name": "session_id",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": null,
+    "name": "name",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=80)"
+   },
+   {
+    "default": "False",
+    "name": "messages",
+    "nullable": false,
+    "server_default": null,
+    "type": "Boolean()"
+   },
+   {
+    "default": "False",
+    "name": "missed_calls",
+    "nullable": false,
+    "server_default": null,
+    "type": "Boolean()"
+   },
+   {
+    "default": "False",
+    "name": "sends",
+    "nullable": false,
+    "server_default": null,
+    "type": "Boolean()"
+   },
+   {
+    "default": null,
+    "name": "app_version",
+    "nullable": true,
+    "server_default": null,
+    "type": "String(length=32)"
+   },
+   {
+    "default": null,
+    "name": "last_seen_at",
+    "nullable": true,
+    "server_default": null,
+    "type": "DateTime(timezone=True)"
+   },
+   {
+    "default": null,
+    "name": "events_hour",
+    "nullable": true,
+    "server_default": null,
+    "type": "DateTime(timezone=True)"
+   },
+   {
+    "default": "0",
+    "name": "events_this_hour",
+    "nullable": false,
+    "server_default": "'0'",
+    "type": "Integer()"
+   },
+   {
+    "default": "<function uuid7>",
+    "name": "id",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": "<function utcnow>",
+    "name": "created_at",
+    "nullable": false,
+    "server_default": "<sqlalchemy.sql.functions.now; now>",
+    "type": "DateTime(timezone=True)"
+   },
+   {
+    "default": "<function utcnow>",
+    "name": "updated_at",
+    "nullable": false,
+    "server_default": "<sqlalchemy.sql.functions.now; now>",
+    "type": "DateTime(timezone=True)"
+   }
+  ],
+  "foreign_keys": [
+   [
+    [
+     "installation_id"
+    ],
+    [
+     "app_installations.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_app_devices_installation_id_app_installations"
+   ],
+   [
+    [
+     "org_id"
+    ],
+    [
+     "organizations.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_app_devices_org_id_organizations"
+   ],
+   [
+    [
+     "session_id"
+    ],
+    [
+     "user_sessions.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_app_devices_session_id_user_sessions"
+   ],
+   [
+    [
+     "user_id"
+    ],
+    [
+     "users.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_app_devices_user_id_users"
+   ]
+  ],
+  "indexes": [
+   [
+    "ix_app_devices_installation_id",
+    [
+     "app_devices.installation_id"
+    ],
+    false
+   ],
+   [
+    "ix_app_devices_org_id",
+    [
+     "app_devices.org_id"
+    ],
+    false
+   ],
+   [
+    "ix_app_devices_user_id",
+    [
+     "app_devices.user_id"
+    ],
+    false
+   ]
+  ],
+  "primary_key": [
+   "id"
+  ],
+  "uniques": [
+   [
+    "uq_app_devices_session_id",
+    [
+     "session_id"
+    ]
+   ]
+  ]
+ },
+ "app_exports": {
+  "checks": [
+   [
+    "ck_app_exports_status",
+    "status IN ('preparing', 'ready', 'failed', 'expired')"
+   ]
+  ],
+  "columns": [
+   {
+    "default": null,
+    "name": "org_id",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": null,
+    "name": "installation_id",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": "'preparing'",
+    "name": "status",
+    "nullable": false,
+    "server_default": "'preparing'",
+    "type": "String(length=16)"
+   },
+   {
+    "default": null,
+    "name": "asked_by",
+    "nullable": true,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": null,
+    "name": "asked_at",
+    "nullable": false,
+    "server_default": null,
+    "type": "DateTime(timezone=True)"
+   },
+   {
+    "default": null,
+    "name": "expires_at",
+    "nullable": true,
+    "server_default": null,
+    "type": "DateTime(timezone=True)"
+   },
+   {
+    "default": null,
+    "name": "bytes",
+    "nullable": true,
+    "server_default": null,
+    "type": "BigInteger()"
+   },
+   {
+    "default": null,
+    "name": "storage_key",
+    "nullable": true,
+    "server_default": null,
+    "type": "String(length=500)"
+   },
+   {
+    "default": null,
+    "name": "lease_until",
+    "nullable": true,
+    "server_default": null,
+    "type": "DateTime(timezone=True)"
+   },
+   {
+    "default": "<function uuid7>",
+    "name": "id",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": "<function utcnow>",
+    "name": "created_at",
+    "nullable": false,
+    "server_default": "<sqlalchemy.sql.functions.now; now>",
+    "type": "DateTime(timezone=True)"
+   },
+   {
+    "default": "<function utcnow>",
+    "name": "updated_at",
+    "nullable": false,
+    "server_default": "<sqlalchemy.sql.functions.now; now>",
+    "type": "DateTime(timezone=True)"
+   }
+  ],
+  "foreign_keys": [
+   [
+    [
+     "asked_by"
+    ],
+    [
+     "users.id"
+    ],
+    "SET NULL",
+    null,
+    "fk_app_exports_asked_by_users"
+   ],
+   [
+    [
+     "installation_id"
+    ],
+    [
+     "app_installations.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_app_exports_installation_id_app_installations"
+   ],
+   [
+    [
+     "org_id"
+    ],
+    [
+     "organizations.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_app_exports_org_id_organizations"
+   ]
+  ],
+  "indexes": [
+   [
+    "ix_app_exports_asked_by",
+    [
+     "app_exports.asked_by"
+    ],
+    false
+   ],
+   [
+    "ix_app_exports_installation_id",
+    [
+     "app_exports.installation_id"
+    ],
+    false
+   ],
+   [
+    "ix_app_exports_org_id",
+    [
+     "app_exports.org_id"
+    ],
+    false
+   ]
+  ],
+  "primary_key": [
+   "id"
+  ],
+  "uniques": []
+ },
+ "app_grants": {
+  "checks": [],
+  "columns": [
+   {
+    "default": null,
+    "name": "org_id",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": null,
+    "name": "installation_id",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": null,
+    "name": "user_id",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": null,
+    "name": "role",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=64)"
+   },
+   {
+    "default": null,
+    "name": "granted_by",
+    "nullable": true,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": null,
+    "name": "ended_at",
+    "nullable": true,
+    "server_default": null,
+    "type": "DateTime(timezone=True)"
+   },
+   {
+    "default": "<function uuid7>",
+    "name": "id",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": "<function utcnow>",
+    "name": "created_at",
+    "nullable": false,
+    "server_default": "<sqlalchemy.sql.functions.now; now>",
+    "type": "DateTime(timezone=True)"
+   },
+   {
+    "default": "<function utcnow>",
+    "name": "updated_at",
+    "nullable": false,
+    "server_default": "<sqlalchemy.sql.functions.now; now>",
+    "type": "DateTime(timezone=True)"
+   }
+  ],
+  "foreign_keys": [
+   [
+    [
+     "granted_by"
+    ],
+    [
+     "users.id"
+    ],
+    "SET NULL",
+    null,
+    "fk_app_grants_granted_by_users"
+   ],
+   [
+    [
+     "installation_id"
+    ],
+    [
+     "app_installations.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_app_grants_installation_id_app_installations"
+   ],
+   [
+    [
+     "org_id"
+    ],
+    [
+     "organizations.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_app_grants_org_id_organizations"
+   ],
+   [
+    [
+     "user_id"
+    ],
+    [
+     "users.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_app_grants_user_id_users"
+   ]
+  ],
+  "indexes": [
+   [
+    "ix_app_grants_granted_by",
+    [
+     "app_grants.granted_by"
+    ],
+    false
+   ],
+   [
+    "ix_app_grants_installation_id",
+    [
+     "app_grants.installation_id"
+    ],
+    false
+   ],
+   [
+    "ix_app_grants_org_id",
+    [
+     "app_grants.org_id"
+    ],
+    false
+   ],
+   [
+    "ix_app_grants_user_id",
+    [
+     "app_grants.user_id"
+    ],
+    false
+   ],
+   [
+    "uq_app_grants_live",
+    [
+     "app_grants.installation_id",
+     "app_grants.user_id"
+    ],
+    true
+   ]
+  ],
+  "primary_key": [
+   "id"
+  ],
+  "uniques": []
+ },
+ "app_installations": {
+  "checks": [
+   [
+    "ck_app_installations_status",
+    "status IN ('incomplete', 'ready')"
+   ]
+  ],
+  "columns": [
+   {
+    "default": null,
+    "name": "org_id",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": null,
+    "name": "project_id",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": null,
+    "name": "slug",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=63)"
+   },
+   {
+    "default": null,
+    "name": "plugin",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=64)"
+   },
+   {
+    "default": null,
+    "name": "app_name",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=64)"
+   },
+   {
+    "default": null,
+    "name": "plugin_version",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=128)"
+   },
+   {
+    "default": null,
+    "name": "plugin_digest",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=80)"
+   },
+   {
+    "default": "<function dict>",
+    "name": "pins",
+    "nullable": false,
+    "server_default": null,
+    "type": "Json()"
+   },
+   {
+    "default": null,
+    "name": "customer",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=120)"
+   },
+   {
+    "default": null,
+    "name": "reference",
+    "nullable": true,
+    "server_default": null,
+    "type": "String(length=120)"
+   },
+   {
+    "default": "<function dict>",
+    "name": "settings",
+    "nullable": false,
+    "server_default": null,
+    "type": "Json()"
+   },
+   {
+    "default": null,
+    "name": "look",
+    "nullable": true,
+    "server_default": null,
+    "type": "Json()"
+   },
+   {
+    "default": "'en'",
+    "name": "language",
+    "nullable": false,
+    "server_default": "'en'",
+    "type": "String(length=8)"
+   },
+   {
+    "default": "'UTC'",
+    "name": "time_zone",
+    "nullable": false,
+    "server_default": "'UTC'",
+    "type": "String(length=64)"
+   },
+   {
+    "default": "'incomplete'",
+    "name": "status",
+    "nullable": false,
+    "server_default": "'incomplete'",
+    "type": "String(length=16)"
+   },
+   {
+    "default": "<function list>",
+    "name": "missing",
+    "nullable": false,
+    "server_default": null,
+    "type": "Json()"
+   },
+   {
+    "default": null,
+    "name": "suspended_at",
+    "nullable": true,
+    "server_default": null,
+    "type": "DateTime(timezone=True)"
+   },
+   {
+    "default": null,
+    "name": "phone_messages_monthly",
+    "nullable": true,
+    "server_default": null,
+    "type": "Integer()"
+   },
+   {
+    "default": null,
+    "name": "events_day",
+    "nullable": true,
+    "server_default": null,
+    "type": "Date()"
+   },
+   {
+    "default": "0",
+    "name": "events_today",
+    "nullable": false,
+    "server_default": "'0'",
+    "type": "Integer()"
+   },
+   {
+    "default": null,
+    "name": "created_by",
+    "nullable": true,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": null,
+    "name": "request_key",
+    "nullable": true,
+    "server_default": null,
+    "type": "String(length=80)"
+   },
+   {
+    "default": null,
+    "name": "request_digest",
+    "nullable": true,
+    "server_default": null,
+    "type": "String(length=80)"
+   },
+   {
+    "default": "<function uuid7>",
+    "name": "id",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": "<function utcnow>",
+    "name": "created_at",
+    "nullable": false,
+    "server_default": "<sqlalchemy.sql.functions.now; now>",
+    "type": "DateTime(timezone=True)"
+   },
+   {
+    "default": "<function utcnow>",
+    "name": "updated_at",
+    "nullable": false,
+    "server_default": "<sqlalchemy.sql.functions.now; now>",
+    "type": "DateTime(timezone=True)"
+   }
+  ],
+  "foreign_keys": [
+   [
+    [
+     "created_by"
+    ],
+    [
+     "users.id"
+    ],
+    "SET NULL",
+    null,
+    "fk_app_installations_created_by_users"
+   ],
+   [
+    [
+     "org_id"
+    ],
+    [
+     "organizations.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_app_installations_org_id_organizations"
+   ],
+   [
+    [
+     "project_id"
+    ],
+    [
+     "projects.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_app_installations_project_id_projects"
+   ]
+  ],
+  "indexes": [
+   [
+    "ix_app_installations_created_by",
+    [
+     "app_installations.created_by"
+    ],
+    false
+   ],
+   [
+    "ix_app_installations_org_id",
+    [
+     "app_installations.org_id"
+    ],
+    false
+   ]
+  ],
+  "primary_key": [
+   "id"
+  ],
+  "uniques": [
+   [
+    "uq_app_installations_org_id",
+    [
+     "org_id",
+     "slug"
+    ]
+   ],
+   [
+    "uq_app_installations_project_id",
+    [
+     "project_id"
+    ]
+   ],
+   [
+    "uq_app_installations_request",
+    [
+     "org_id",
+     "request_key"
+    ]
+   ]
+  ]
+ },
+ "app_invitations": {
+  "checks": [],
+  "columns": [
+   {
+    "default": null,
+    "name": "org_id",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": null,
+    "name": "installation_id",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": null,
+    "name": "email",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=254)"
+   },
+   {
+    "default": null,
+    "name": "display_name",
+    "nullable": true,
+    "server_default": null,
+    "type": "String(length=120)"
+   },
+   {
+    "default": null,
+    "name": "role",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=64)"
+   },
+   {
+    "default": null,
+    "name": "token_sha256",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=64)"
+   },
+   {
+    "default": null,
+    "name": "expires_at",
+    "nullable": false,
+    "server_default": null,
+    "type": "DateTime(timezone=True)"
+   },
+   {
+    "default": null,
+    "name": "accepted_at",
+    "nullable": true,
+    "server_default": null,
+    "type": "DateTime(timezone=True)"
+   },
+   {
+    "default": null,
+    "name": "accepted_by",
+    "nullable": true,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": null,
+    "name": "revoked_at",
+    "nullable": true,
+    "server_default": null,
+    "type": "DateTime(timezone=True)"
+   },
+   {
+    "default": null,
+    "name": "invited_by",
+    "nullable": true,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": "<function uuid7>",
+    "name": "id",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": "<function utcnow>",
+    "name": "created_at",
+    "nullable": false,
+    "server_default": "<sqlalchemy.sql.functions.now; now>",
+    "type": "DateTime(timezone=True)"
+   },
+   {
+    "default": "<function utcnow>",
+    "name": "updated_at",
+    "nullable": false,
+    "server_default": "<sqlalchemy.sql.functions.now; now>",
+    "type": "DateTime(timezone=True)"
+   }
+  ],
+  "foreign_keys": [
+   [
+    [
+     "accepted_by"
+    ],
+    [
+     "users.id"
+    ],
+    "SET NULL",
+    null,
+    "fk_app_invitations_accepted_by_users"
+   ],
+   [
+    [
+     "installation_id"
+    ],
+    [
+     "app_installations.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_app_invitations_installation_id_app_installations"
+   ],
+   [
+    [
+     "invited_by"
+    ],
+    [
+     "users.id"
+    ],
+    "SET NULL",
+    null,
+    "fk_app_invitations_invited_by_users"
+   ],
+   [
+    [
+     "org_id"
+    ],
+    [
+     "organizations.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_app_invitations_org_id_organizations"
+   ]
+  ],
+  "indexes": [
+   [
+    "ix_app_invitations_accepted_by",
+    [
+     "app_invitations.accepted_by"
+    ],
+    false
+   ],
+   [
+    "ix_app_invitations_installation_id",
+    [
+     "app_invitations.installation_id"
+    ],
+    false
+   ],
+   [
+    "ix_app_invitations_invited_by",
+    [
+     "app_invitations.invited_by"
+    ],
+    false
+   ],
+   [
+    "ix_app_invitations_org_id",
+    [
+     "app_invitations.org_id"
+    ],
+    false
+   ]
+  ],
+  "primary_key": [
+   "id"
+  ],
+  "uniques": [
+   [
+    "uq_app_invitations_token_sha256",
+    [
+     "token_sha256"
+    ]
+   ]
+  ]
+ },
+ "app_phone_messages": {
+  "checks": [
+   [
+    "ck_app_phone_messages_status",
+    "status IN ('queued', 'claimed', 'sent', 'failed', 'in_doubt', 'expired')"
+   ]
+  ],
+  "columns": [
+   {
+    "default": null,
+    "name": "org_id",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": null,
+    "name": "project_id",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": null,
+    "name": "installation_id",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": null,
+    "name": "action_id",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": null,
+    "name": "position",
+    "nullable": false,
+    "server_default": null,
+    "type": "Integer()"
+   },
+   {
+    "default": null,
+    "name": "effect_key",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=200)"
+   },
+   {
+    "default": null,
+    "name": "decided_by",
+    "nullable": true,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": null,
+    "name": "to",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=32)"
+   },
+   {
+    "default": null,
+    "name": "text",
+    "nullable": false,
+    "server_default": null,
+    "type": "Text()"
+   },
+   {
+    "default": "'queued'",
+    "name": "status",
+    "nullable": false,
+    "server_default": "'queued'",
+    "type": "String(length=16)"
+   },
+   {
+    "default": null,
+    "name": "device_id",
+    "nullable": true,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": null,
+    "name": "lease_until",
+    "nullable": true,
+    "server_default": null,
+    "type": "DateTime(timezone=True)"
+   },
+   {
+    "default": null,
+    "name": "expires_at",
+    "nullable": false,
+    "server_default": null,
+    "type": "DateTime(timezone=True)"
+   },
+   {
+    "default": null,
+    "name": "reported_at",
+    "nullable": true,
+    "server_default": null,
+    "type": "DateTime(timezone=True)"
+   },
+   {
+    "default": null,
+    "name": "detail",
+    "nullable": true,
+    "server_default": null,
+    "type": "String(length=200)"
+   },
+   {
+    "default": "<function uuid7>",
+    "name": "id",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": "<function utcnow>",
+    "name": "created_at",
+    "nullable": false,
+    "server_default": "<sqlalchemy.sql.functions.now; now>",
+    "type": "DateTime(timezone=True)"
+   },
+   {
+    "default": "<function utcnow>",
+    "name": "updated_at",
+    "nullable": false,
+    "server_default": "<sqlalchemy.sql.functions.now; now>",
+    "type": "DateTime(timezone=True)"
+   }
+  ],
+  "foreign_keys": [
+   [
+    [
+     "action_id"
+    ],
+    [
+     "actions.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_app_phone_messages_action_id_actions"
+   ],
+   [
+    [
+     "decided_by"
+    ],
+    [
+     "users.id"
+    ],
+    "SET NULL",
+    null,
+    "fk_app_phone_messages_decided_by_users"
+   ],
+   [
+    [
+     "device_id"
+    ],
+    [
+     "app_devices.id"
+    ],
+    "SET NULL",
+    null,
+    "fk_app_phone_messages_device_id_app_devices"
+   ],
+   [
+    [
+     "installation_id"
+    ],
+    [
+     "app_installations.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_app_phone_messages_installation_id_app_installations"
+   ],
+   [
+    [
+     "org_id"
+    ],
+    [
+     "organizations.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_app_phone_messages_org_id_organizations"
+   ],
+   [
+    [
+     "project_id"
+    ],
+    [
+     "projects.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_app_phone_messages_project_id_projects"
+   ]
+  ],
+  "indexes": [
+   [
+    "ix_app_phone_messages_action_id",
+    [
+     "app_phone_messages.action_id"
+    ],
+    false
+   ],
+   [
+    "ix_app_phone_messages_decided_by",
+    [
+     "app_phone_messages.decided_by"
+    ],
+    false
+   ],
+   [
+    "ix_app_phone_messages_device_id",
+    [
+     "app_phone_messages.device_id"
+    ],
+    false
+   ],
+   [
+    "ix_app_phone_messages_installation_id",
+    [
+     "app_phone_messages.installation_id"
+    ],
+    false
+   ],
+   [
+    "ix_app_phone_messages_org_id",
+    [
+     "app_phone_messages.org_id"
+    ],
+    false
+   ],
+   [
+    "ix_app_phone_messages_project_id",
+    [
+     "app_phone_messages.project_id"
+    ],
+    false
+   ],
+   [
+    "ix_app_phone_messages_queue",
+    [
+     "app_phone_messages.installation_id",
+     "app_phone_messages.status"
+    ],
+    false
+   ]
+  ],
+  "primary_key": [
+   "id"
+  ],
+  "uniques": [
+   [
+    "uq_app_phone_messages_effect_key",
+    [
+     "effect_key"
+    ]
+   ]
+  ]
+ },
+ "app_requests": {
+  "checks": [],
+  "columns": [
+   {
+    "default": null,
+    "name": "org_id",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": null,
+    "name": "installation_id",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": null,
+    "name": "user_id",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": null,
+    "name": "key",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=80)"
+   },
+   {
+    "default": null,
+    "name": "digest",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=80)"
+   },
+   {
+    "default": null,
+    "name": "answer",
+    "nullable": true,
+    "server_default": null,
+    "type": "Json()"
+   },
+   {
+    "default": "<function uuid7>",
+    "name": "id",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": "<function utcnow>",
+    "name": "created_at",
+    "nullable": false,
+    "server_default": "<sqlalchemy.sql.functions.now; now>",
+    "type": "DateTime(timezone=True)"
+   },
+   {
+    "default": "<function utcnow>",
+    "name": "updated_at",
+    "nullable": false,
+    "server_default": "<sqlalchemy.sql.functions.now; now>",
+    "type": "DateTime(timezone=True)"
+   }
+  ],
+  "foreign_keys": [
+   [
+    [
+     "installation_id"
+    ],
+    [
+     "app_installations.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_app_requests_installation_id_app_installations"
+   ],
+   [
+    [
+     "org_id"
+    ],
+    [
+     "organizations.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_app_requests_org_id_organizations"
+   ],
+   [
+    [
+     "user_id"
+    ],
+    [
+     "users.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_app_requests_user_id_users"
+   ]
+  ],
+  "indexes": [
+   [
+    "ix_app_requests_installation_id",
+    [
+     "app_requests.installation_id"
+    ],
+    false
+   ],
+   [
+    "ix_app_requests_org_id",
+    [
+     "app_requests.org_id"
+    ],
+    false
+   ],
+   [
+    "ix_app_requests_user_id",
+    [
+     "app_requests.user_id"
+    ],
+    false
+   ]
+  ],
+  "primary_key": [
+   "id"
+  ],
+  "uniques": [
+   [
+    "uq_app_requests_installation_id",
+    [
+     "installation_id",
+     "user_id",
+     "key"
+    ]
+   ]
+  ]
+ },
+ "app_rollout_steps": {
+  "checks": [
+   [
+    "ck_app_rollout_steps_status",
+    "status IN ('planned', 'running', 'done', 'unchanged', 'failed', 'skipped')"
+   ]
+  ],
+  "columns": [
+   {
+    "default": null,
+    "name": "org_id",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": null,
+    "name": "rollout_id",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": null,
+    "name": "installation_id",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": null,
+    "name": "position",
+    "nullable": false,
+    "server_default": null,
+    "type": "Integer()"
+   },
+   {
+    "default": "False",
+    "name": "first",
+    "nullable": false,
+    "server_default": null,
+    "type": "Boolean()"
+   },
+   {
+    "default": null,
+    "name": "from_version",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=128)"
+   },
+   {
+    "default": "'planned'",
+    "name": "status",
+    "nullable": false,
+    "server_default": "'planned'",
+    "type": "String(length=16)"
+   },
+   {
+    "default": "<function list>",
+    "name": "changes",
+    "nullable": false,
+    "server_default": null,
+    "type": "Json()"
+   },
+   {
+    "default": "<function list>",
+    "name": "blocked_by",
+    "nullable": false,
+    "server_default": null,
+    "type": "Json()"
+   },
+   {
+    "default": "<function list>",
+    "name": "missing",
+    "nullable": false,
+    "server_default": null,
+    "type": "Json()"
+   },
+   {
+    "default": null,
+    "name": "code",
+    "nullable": true,
+    "server_default": null,
+    "type": "String(length=32)"
+   },
+   {
+    "default": null,
+    "name": "detail",
+    "nullable": true,
+    "server_default": null,
+    "type": "Text()"
+   },
+   {
+    "default": "<function uuid7>",
+    "name": "id",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": "<function utcnow>",
+    "name": "created_at",
+    "nullable": false,
+    "server_default": "<sqlalchemy.sql.functions.now; now>",
+    "type": "DateTime(timezone=True)"
+   },
+   {
+    "default": "<function utcnow>",
+    "name": "updated_at",
+    "nullable": false,
+    "server_default": "<sqlalchemy.sql.functions.now; now>",
+    "type": "DateTime(timezone=True)"
+   }
+  ],
+  "foreign_keys": [
+   [
+    [
+     "installation_id"
+    ],
+    [
+     "app_installations.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_app_rollout_steps_installation_id_app_installations"
+   ],
+   [
+    [
+     "org_id"
+    ],
+    [
+     "organizations.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_app_rollout_steps_org_id_organizations"
+   ],
+   [
+    [
+     "rollout_id"
+    ],
+    [
+     "app_rollouts.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_app_rollout_steps_rollout_id_app_rollouts"
+   ]
+  ],
+  "indexes": [
+   [
+    "ix_app_rollout_steps_installation_id",
+    [
+     "app_rollout_steps.installation_id"
+    ],
+    false
+   ],
+   [
+    "ix_app_rollout_steps_org_id",
+    [
+     "app_rollout_steps.org_id"
+    ],
+    false
+   ],
+   [
+    "ix_app_rollout_steps_rollout_id",
+    [
+     "app_rollout_steps.rollout_id"
+    ],
+    false
+   ]
+  ],
+  "primary_key": [
+   "id"
+  ],
+  "uniques": [
+   [
+    "uq_app_rollout_steps_rollout_id",
+    [
+     "rollout_id",
+     "installation_id"
+    ]
+   ]
+  ]
+ },
+ "app_rollouts": {
+  "checks": [
+   [
+    "ck_app_rollouts_status",
+    "status IN ('planned', 'running', 'waiting', 'stopped', 'done')"
+   ]
+  ],
+  "columns": [
+   {
+    "default": null,
+    "name": "org_id",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": null,
+    "name": "app",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=129)"
+   },
+   {
+    "default": null,
+    "name": "to_version",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=128)"
+   },
+   {
+    "default": null,
+    "name": "to_digest",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=80)"
+   },
+   {
+    "default": "'planned'",
+    "name": "status",
+    "nullable": false,
+    "server_default": "'planned'",
+    "type": "String(length=16)"
+   },
+   {
+    "default": "<function list>",
+    "name": "first",
+    "nullable": false,
+    "server_default": null,
+    "type": "Json()"
+   },
+   {
+    "default": null,
+    "name": "started_by",
+    "nullable": true,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": null,
+    "name": "started_at",
+    "nullable": false,
+    "server_default": null,
+    "type": "DateTime(timezone=True)"
+   },
+   {
+    "default": null,
+    "name": "ended_at",
+    "nullable": true,
+    "server_default": null,
+    "type": "DateTime(timezone=True)"
+   },
+   {
+    "default": "<function uuid7>",
+    "name": "id",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": "<function utcnow>",
+    "name": "created_at",
+    "nullable": false,
+    "server_default": "<sqlalchemy.sql.functions.now; now>",
+    "type": "DateTime(timezone=True)"
+   },
+   {
+    "default": "<function utcnow>",
+    "name": "updated_at",
+    "nullable": false,
+    "server_default": "<sqlalchemy.sql.functions.now; now>",
+    "type": "DateTime(timezone=True)"
+   }
+  ],
+  "foreign_keys": [
+   [
+    [
+     "org_id"
+    ],
+    [
+     "organizations.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_app_rollouts_org_id_organizations"
+   ],
+   [
+    [
+     "started_by"
+    ],
+    [
+     "users.id"
+    ],
+    "SET NULL",
+    null,
+    "fk_app_rollouts_started_by_users"
+   ]
+  ],
+  "indexes": [
+   [
+    "ix_app_rollouts_org_id",
+    [
+     "app_rollouts.org_id"
+    ],
+    false
+   ],
+   [
+    "ix_app_rollouts_started_by",
+    [
+     "app_rollouts.started_by"
+    ],
+    false
+   ],
+   [
+    "uq_app_rollouts_live",
+    [
+     "app_rollouts.org_id",
+     "app_rollouts.app"
+    ],
+    true
+   ]
+  ],
+  "primary_key": [
+   "id"
+  ],
+  "uniques": []
+ },
+ "app_sign_in_codes": {
+  "checks": [],
+  "columns": [
+   {
+    "default": null,
+    "name": "org_id",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": null,
+    "name": "installation_id",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": null,
+    "name": "user_id",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": null,
+    "name": "code_sha256",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=64)"
+   },
+   {
+    "default": null,
+    "name": "expires_at",
+    "nullable": false,
+    "server_default": null,
+    "type": "DateTime(timezone=True)"
+   },
+   {
+    "default": "0",
+    "name": "tries",
+    "nullable": false,
+    "server_default": "'0'",
+    "type": "Integer()"
+   },
+   {
+    "default": null,
+    "name": "used_at",
+    "nullable": true,
+    "server_default": null,
+    "type": "DateTime(timezone=True)"
+   },
+   {
+    "default": "<function uuid7>",
+    "name": "id",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": "<function utcnow>",
+    "name": "created_at",
+    "nullable": false,
+    "server_default": "<sqlalchemy.sql.functions.now; now>",
+    "type": "DateTime(timezone=True)"
+   },
+   {
+    "default": "<function utcnow>",
+    "name": "updated_at",
+    "nullable": false,
+    "server_default": "<sqlalchemy.sql.functions.now; now>",
+    "type": "DateTime(timezone=True)"
+   }
+  ],
+  "foreign_keys": [
+   [
+    [
+     "installation_id"
+    ],
+    [
+     "app_installations.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_app_sign_in_codes_installation_id_app_installations"
+   ],
+   [
+    [
+     "org_id"
+    ],
+    [
+     "organizations.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_app_sign_in_codes_org_id_organizations"
+   ],
+   [
+    [
+     "user_id"
+    ],
+    [
+     "users.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_app_sign_in_codes_user_id_users"
+   ]
+  ],
+  "indexes": [
+   [
+    "ix_app_sign_in_codes_installation_id",
+    [
+     "app_sign_in_codes.installation_id"
+    ],
+    false
+   ],
+   [
+    "ix_app_sign_in_codes_org_id",
+    [
+     "app_sign_in_codes.org_id"
+    ],
+    false
+   ],
+   [
+    "ix_app_sign_in_codes_user_id",
+    [
+     "app_sign_in_codes.user_id"
+    ],
+    false
+   ]
+  ],
+  "primary_key": [
+   "id"
+  ],
+  "uniques": []
+ },
+ "app_uploads": {
+  "checks": [],
+  "columns": [
+   {
+    "default": null,
+    "name": "org_id",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": null,
+    "name": "installation_id",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": null,
+    "name": "user_id",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": null,
+    "name": "name",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=255)"
+   },
+   {
+    "default": null,
+    "name": "type",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=127)"
+   },
+   {
+    "default": null,
+    "name": "digest",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=80)"
+   },
+   {
+    "default": null,
+    "name": "bytes",
+    "nullable": false,
+    "server_default": null,
+    "type": "BigInteger()"
+   },
+   {
+    "default": null,
+    "name": "storage_key",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=500)"
+   },
+   {
+    "default": null,
+    "name": "expires_at",
+    "nullable": false,
+    "server_default": null,
+    "type": "DateTime(timezone=True)"
+   },
+   {
+    "default": null,
+    "name": "used_by",
+    "nullable": true,
+    "server_default": null,
+    "type": "String(length=120)"
+   },
+   {
+    "default": "<function uuid7>",
+    "name": "id",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": "<function utcnow>",
+    "name": "created_at",
+    "nullable": false,
+    "server_default": "<sqlalchemy.sql.functions.now; now>",
+    "type": "DateTime(timezone=True)"
+   },
+   {
+    "default": "<function utcnow>",
+    "name": "updated_at",
+    "nullable": false,
+    "server_default": "<sqlalchemy.sql.functions.now; now>",
+    "type": "DateTime(timezone=True)"
+   }
+  ],
+  "foreign_keys": [
+   [
+    [
+     "installation_id"
+    ],
+    [
+     "app_installations.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_app_uploads_installation_id_app_installations"
+   ],
+   [
+    [
+     "org_id"
+    ],
+    [
+     "organizations.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_app_uploads_org_id_organizations"
+   ],
+   [
+    [
+     "user_id"
+    ],
+    [
+     "users.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_app_uploads_user_id_users"
+   ]
+  ],
+  "indexes": [
+   [
+    "ix_app_uploads_installation_id",
+    [
+     "app_uploads.installation_id"
+    ],
+    false
+   ],
+   [
+    "ix_app_uploads_org_id",
+    [
+     "app_uploads.org_id"
+    ],
+    false
+   ],
+   [
+    "ix_app_uploads_user_id",
+    [
+     "app_uploads.user_id"
+    ],
+    false
+   ]
+  ],
+  "primary_key": [
+   "id"
+  ],
+  "uniques": []
+ },
+ "mail_cursors": {
+  "checks": [],
+  "columns": [
+   {
+    "default": null,
+    "name": "org_id",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": null,
+    "name": "project_id",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": null,
+    "name": "trigger",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=128)"
+   },
+   {
+    "default": null,
+    "name": "connector_id",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": null,
+    "name": "uid_validity",
+    "nullable": true,
+    "server_default": null,
+    "type": "BigInteger()"
+   },
+   {
+    "default": null,
+    "name": "last_uid",
+    "nullable": true,
+    "server_default": null,
+    "type": "BigInteger()"
+   },
+   {
+    "default": null,
+    "name": "failing_since",
+    "nullable": true,
+    "server_default": null,
+    "type": "DateTime(timezone=True)"
+   },
+   {
+    "default": null,
+    "name": "next_at",
+    "nullable": true,
+    "server_default": null,
+    "type": "DateTime(timezone=True)"
+   },
+   {
+    "default": "<function uuid7>",
+    "name": "id",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": "<function utcnow>",
+    "name": "created_at",
+    "nullable": false,
+    "server_default": "<sqlalchemy.sql.functions.now; now>",
+    "type": "DateTime(timezone=True)"
+   },
+   {
+    "default": "<function utcnow>",
+    "name": "updated_at",
+    "nullable": false,
+    "server_default": "<sqlalchemy.sql.functions.now; now>",
+    "type": "DateTime(timezone=True)"
+   }
+  ],
+  "foreign_keys": [
+   [
+    [
+     "connector_id"
+    ],
+    [
+     "org_connectors.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_mail_cursors_connector_id_org_connectors"
+   ],
+   [
+    [
+     "org_id"
+    ],
+    [
+     "organizations.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_mail_cursors_org_id_organizations"
+   ],
+   [
+    [
+     "project_id"
+    ],
+    [
+     "projects.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_mail_cursors_project_id_projects"
+   ]
+  ],
+  "indexes": [
+   [
+    "ix_mail_cursors_connector_id",
+    [
+     "mail_cursors.connector_id"
+    ],
+    false
+   ],
+   [
+    "ix_mail_cursors_org_id",
+    [
+     "mail_cursors.org_id"
+    ],
+    false
+   ]
+  ],
+  "primary_key": [
+   "id"
+  ],
+  "uniques": [
+   [
+    "uq_mail_cursors_project_id",
+    [
+     "project_id",
+     "trigger"
+    ]
+   ]
+  ]
+ },
+ "work_item_messages": {
+  "checks": [
+   [
+    "ck_work_item_messages_via",
+    "via IN ('message', 'call', 'mail', 'event')"
+   ]
+  ],
+  "columns": [
+   {
+    "default": null,
+    "name": "org_id",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": null,
+    "name": "project_id",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": null,
+    "name": "work_item_id",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": null,
+    "name": "via",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=16)"
+   },
+   {
+    "default": null,
+    "name": "source_id",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=255)"
+   },
+   {
+    "default": null,
+    "name": "sender",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=320)"
+   },
+   {
+    "default": "''",
+    "name": "text",
+    "nullable": false,
+    "server_default": null,
+    "type": "Text()"
+   },
+   {
+    "default": null,
+    "name": "at",
+    "nullable": false,
+    "server_default": null,
+    "type": "DateTime(timezone=True)"
+   },
+   {
+    "default": "<function uuid7>",
+    "name": "id",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": "<function utcnow>",
+    "name": "created_at",
+    "nullable": false,
+    "server_default": "<sqlalchemy.sql.functions.now; now>",
+    "type": "DateTime(timezone=True)"
+   },
+   {
+    "default": "<function utcnow>",
+    "name": "updated_at",
+    "nullable": false,
+    "server_default": "<sqlalchemy.sql.functions.now; now>",
+    "type": "DateTime(timezone=True)"
+   }
+  ],
+  "foreign_keys": [
+   [
+    [
+     "org_id"
+    ],
+    [
+     "organizations.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_work_item_messages_org_id_organizations"
+   ],
+   [
+    [
+     "project_id"
+    ],
+    [
+     "projects.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_work_item_messages_project_id_projects"
+   ],
+   [
+    [
+     "work_item_id"
+    ],
+    [
+     "work_items.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_work_item_messages_work_item_id_work_items"
+   ]
+  ],
+  "indexes": [
+   [
+    "ix_work_item_messages_item_at",
+    [
+     "work_item_messages.work_item_id",
+     "work_item_messages.at"
+    ],
+    false
+   ],
+   [
+    "ix_work_item_messages_org_id",
+    [
+     "work_item_messages.org_id"
+    ],
+    false
+   ]
+  ],
+  "primary_key": [
+   "id"
+  ],
+  "uniques": [
+   [
+    "uq_work_item_messages_project_id",
+    [
+     "project_id",
+     "source_id"
+    ]
+   ]
+  ]
  },
  "model_requests": {
   "columns": [

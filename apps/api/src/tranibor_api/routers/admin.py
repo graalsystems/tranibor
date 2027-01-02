@@ -51,7 +51,7 @@ from ..schemas import (
     SecretsRewrap,
 )
 from ..schemas.network import NetworkActivity, NetworkActivityRow
-from ..services import audit_download, confidential
+from ..services import audit_download, confidential, project_roles
 from ..services.audit_reading import AuditFilters, audit_access, entry_detail, entry_of, page_of
 from ..services.capacity import platform_capacity
 from ..services.memberships import after_membership_ended, after_membership_started, after_role_changed
@@ -413,13 +413,24 @@ async def add_member(org: str, body: MembershipUpsert, session: Db, principal: M
     ).scalar_one_or_none()
     stored = body.role
     lowered = existing is not None and existing.role != str(stored)
-    if existing is None:
-        existing = Membership(
+    if project is not None:
+        new = existing is None
+        existing = await project_roles.give(
+            session,
+            principal,
+            organization,
+            project,
             user_id=user.id,
-            org_id=organization.id,
-            project_id=project.id if project else None,
+            address=user.email,
             role=str(stored),
+            reason="invited" if new else "changed",
+            held=existing,
         )
+        if new:
+            await session.flush()
+            await after_membership_started(session, organization, user)
+    elif existing is None:
+        existing = Membership(user_id=user.id, org_id=organization.id, project_id=None, role=str(stored))
         session.add(existing)
         await session.flush()
         # A member's space comes with the membership, on the organisation or on one of its projects, in the

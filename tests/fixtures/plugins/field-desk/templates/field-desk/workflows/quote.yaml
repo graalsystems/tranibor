@@ -1,0 +1,29 @@
+apiVersion: tranibor/v1
+kind: Workflow
+metadata:
+  name: quote
+  version: 1
+  inputs:
+    type: object
+    required: [client]
+    properties:
+      client: { type: string, title: Client }
+      notes: { type: string, title: Notes }
+  attachments:
+    accept: [jpeg, png]
+    max: 10
+actors:
+  writer: { type: agent, role: brief }
+  owner: { type: human, group: owner }
+states:
+  new: { display: New }
+  drafted: { display: Drafted, kind: wait }
+  done: { display: Done, terminal: true }
+transitions:
+  - id: t-draft
+    from: new
+    to: drafted
+    by: writer
+    inputs: [attachments]
+    outputs: [quote]
+  - { id: t-keep, from: drafted, to: done, by: owner }

@@ -1064,6 +1064,10 @@ async def _case_connectors(
                 )
             )
         ).scalar_one_or_none()
+        if row is not None and row.exclusive_project_id is not None:
+            return (
+                f"the connector `{wanted.name}` is reserved to a project: the case is not played against it"
+            )
         if wanted.plugin:
             refusal = await _case_plugin_server(session, project, case, wanted, row, approval)
             if refusal:
@@ -1217,7 +1221,8 @@ async def _case_web(session: Any, project: Project, case: dict[str, Any]) -> str
         session.add(row)
         await session.flush()
     elif not (
-        row.kind == wanted.kind
+        row.exclusive_project_id is None
+        and row.kind == wanted.kind
         and row.type == wanted.type
         and (row.config or {}).get(FAKE_SCENE_FIELD) == WEB_SCENE
         and not row.secret_refs

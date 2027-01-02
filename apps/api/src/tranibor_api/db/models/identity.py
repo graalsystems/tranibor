@@ -251,6 +251,12 @@ class UserSession(Base, PkMixin, TimestampMixin):
         ForeignKey("organizations.id", ondelete="CASCADE"), nullable=True
     )
     runner_enrolment_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    #: An `app` session is of one installation and ends with it (ADR 0392); `client` says what holds it,
+    #: `browser` or `phone`.
+    app_installation_id: Mapped[str | None] = mapped_column(
+        ForeignKey("app_installations.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    client: Mapped[str | None] = mapped_column(String(16), nullable=True)
 
 
 class DeviceAuthorization(Base, PkMixin, TimestampMixin):

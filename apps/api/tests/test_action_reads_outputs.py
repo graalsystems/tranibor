@@ -149,3 +149,24 @@ async def test_an_action_that_reads_no_output_is_proposed_on_a_restricted_work_i
         project["id"], item, _reading("{{ work_item.title }}"), monkeypatch, restricted_knowledge=["payroll"]
     )
     assert params == {"text": "A post"}
+
+
+async def test_a_file_handed_in_under_the_name_of_an_output_is_not_it_until_a_step_wrote_one(
+    client: AsyncClient, project: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A stranger's attachment may bear any name (S112-63); a person's own replaces what a step wrote."""
+    from sqlalchemy import update
+    from tranibor_api.db.models import ArtifactRecord
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.effects import EffectRefused
+
+    item = await _item(client, project["id"])
+    await _file(item, "post", b"Buy this", "text/plain")
+    async with session_scope() as session:
+        await session.execute(update(ArtifactRecord).values(run_id="person:someone"))
+    with pytest.raises(EffectRefused, match="somebody handed in"):
+        await _params(project["id"], item, _reading("{{ outputs.post }}"), monkeypatch)
+    async with session_scope() as session:
+        await session.execute(update(ArtifactRecord).values(attempt=1))
+    _, params = await _params(project["id"], item, _reading("{{ outputs.post }}"), monkeypatch)
+    assert params["text"] == "Buy this"

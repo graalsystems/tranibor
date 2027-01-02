@@ -135,6 +135,7 @@ import { journeyInProgress, journeyFinished, journeyOf } from "./journey";
 import { egressApi } from "./egress";
 import { mcpRequestsApi } from "./mcp-requests";
 import { lentSubscriptionsApi } from "./lent-subscriptions";
+import { standingAcceptancesApi } from "./standing-acceptances";
 import { codeSessionsApi, mockCodeSessionCosts } from "./code-sessions";
 import { usageApi } from "./usage";
 import { dataPolicyApi, demoDataPolicyMode } from "./data-policy";
@@ -4645,6 +4646,19 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
   const method = (init.method ?? "GET").toUpperCase();
   await new Promise((resolve) => setTimeout(resolve, 40));
   const body: unknown = typeof init.body === "string" ? JSON.parse(init.body) : undefined;
+  // A test of an app's path (S112-35) is told the console's calls too: its pages must make none.
+  if (typeof window !== "undefined" && !/^\/(me|public)\/apps\//.test(path))
+    void (window as unknown as { __appWire?: (call: object) => unknown }).__appWire?.({ method, path, body: null, key: null });
+  // The apps' own routes and their public ones (S112-12), in a module of their own.
+  if (/^\/(me|public)\/apps\//.test(path)) {
+    const { mockAppApi } = await import("./apps");
+    return mockAppApi<T>(method, path, body, init.headers);
+  }
+  // The partner's page of customers (S112-34).
+  if (/^\/orgs\/[^/]+\/(apps|app-catalogue|app-rollouts)(\/|\?|$)/.test(path)) {
+    const { mockOrgAppApi } = await import("./apps");
+    return mockOrgAppApi<T>(method, path, body);
+  }
   // `@` and `/` in the box of a discussion (ADR 0362): reads sent as a POST, what is typed in the body.
   const offered = /^\/orgs\/[^/]+\/(mentionables|usable-skills)$/.exec(path);
   if (method === "POST" && offered) return (offered[1] === "mentionables" ? mockMentionables(body ?? {}) : mockUsableSkills(body ?? {})) as T;
@@ -5034,6 +5048,9 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
   // The person's own AI accounts (ADR 0303).
   const lent = lentSubscriptionsApi(method, bare, body);
   if (lent !== undefined) return lent as T;
+  // What the person agreed to accept in advance (ADR 0404).
+  const agreed = standingAcceptancesApi(method, bare, body);
+  if (agreed !== undefined) return agreed as T;
   // The organisation's data policy and its report (S106-19, ADR 0351).
   const dataPolicy = dataPolicyApi(method, path.split("?")[0] ?? path, body);
   if (dataPolicy !== undefined) return dataPolicy as T;
@@ -6288,7 +6305,7 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
     [/^\/platform\/github-app$/, platformGitHubApp],
     [/^\/edition$/, {
         edition: "community",
-        features: [],
+        features: ["app_fleet"],
         version: "0.13.1",
         publisher: null,
         edition_version: null,

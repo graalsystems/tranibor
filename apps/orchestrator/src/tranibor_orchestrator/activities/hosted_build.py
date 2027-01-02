@@ -13,6 +13,8 @@ from typing import Any
 
 from temporalio import activity
 from temporalio.exceptions import ApplicationError
+from tranibor_api.db.session import ALL_ORGS, session_scope
+from tranibor_api.services.hosted_builds import build_row, image_builder, spec_of_build
 
 #: A build that fails on its inputs: the same inputs fail the same way, so it is not retried.
 BUILD_FAILED = "hosted_build_failed"
@@ -27,9 +29,6 @@ async def claim_hosted_build(payload: dict[str, Any]) -> dict[str, Any]:
     """`building` when this attempt is the one to run, `ready` or `superseded` when there is
     nothing to do. A row not there yet is retried: the publication that started the workflow may
     not have committed."""
-    from tranibor_api.db.session import ALL_ORGS, session_scope
-    from tranibor_api.services.hosted_builds import build_row
-
     org, key, attempt = _key(payload)
     async with session_scope(orgs=ALL_ORGS) as session:
         row = await build_row(session, org, key)
@@ -49,10 +48,8 @@ async def build_hosted_image(payload: dict[str, Any]) -> dict[str, Any]:
     checked against the key, and the zip from the object store as the context."""
     from tranibor_adapters.oci import BuildError, BuildRequest
     from tranibor_api.config import get_settings
-    from tranibor_api.db.session import ALL_ORGS, session_scope
     from tranibor_api.object_store import object_store
     from tranibor_api.schemas import AgentSpec, HostedRuntime
-    from tranibor_api.services.hosted_builds import image_builder, spec_of_build
     from tranibor_api.services.hosted_sources import SourceRefused, build_key, dockerfile, load_source_bytes
 
     org, key, _ = _key(payload)
@@ -93,9 +90,7 @@ async def build_hosted_image(payload: dict[str, Any]) -> dict[str, Any]:
 @activity.defn(name="record_hosted_build")
 async def record_hosted_build(payload: dict[str, Any]) -> dict[str, Any]:
     """Writes the outcome of this attempt, once; a ready image releases the deferred moves."""
-    from tranibor_api.db.session import ALL_ORGS, session_scope
     from tranibor_api.services.agent_releases import release_built
-    from tranibor_api.services.hosted_builds import build_row
     from tranibor_core import utcnow
 
     org, key, attempt = _key(payload)

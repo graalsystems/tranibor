@@ -36,8 +36,11 @@ EDITOR: Final = "editor"
 CODE_SESSION: Final = "code_session"
 API: Final = "api"
 MCP: Final = "mcp"
+#: An app a partner ships (ADR 0391). Its people are the partner's customers: counted at this door and not
+#: among the active people (`usage_months.members_among`).
+APP: Final = "app"
 #: Every door a person acts through, in the order the reports show them.
-DOORS: Final = (CONSOLE, EMBED, CLI, EDITOR, CODE_SESSION, API, MCP)
+DOORS: Final = (CONSOLE, EMBED, CLI, EDITOR, CODE_SESSION, API, MCP, APP)
 
 #: Initiators (`services.initiator`) under which a person started the work item themselves.
 STARTED_BY_THE_PERSON: Final = frozenset({"person", "mcp"})
@@ -92,6 +95,22 @@ async def record_activity(
         )
     )
     return True
+
+
+async def record_app_visit(session: AsyncSession, org_id: str, user_id: str) -> None:
+    """A person of an app opened it: they came in this month (S112-47). No action is counted. It is read
+    first, so that a person is written once a month and not at each of their requests. The people of apps are
+    in no count of the organisation's active people, so ADR 0383's "a reader is not active" stands."""
+    month = month_of(utcnow())
+    if await session.get(UsageActivity, (org_id, month, user_id, APP)) is not None:
+        return
+    now = utcnow()
+    insert: Any = postgresql.insert if session.get_bind().dialect.name == "postgresql" else sqlite.insert
+    await session.execute(
+        insert(UsageActivity)
+        .values(org_id=org_id, month=month, user_id=user_id, door=APP, first_at=now, last_at=now, actions=0)
+        .on_conflict_do_nothing(index_elements=["org_id", "month", "user_id", "door"])
+    )
 
 
 async def record_started_work(

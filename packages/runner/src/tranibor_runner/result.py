@@ -282,6 +282,13 @@ def fallback_result(reason: str, summary: str) -> StageResult:
     return StageResult(status=StageStatus.FAILED, summary=summary, reason=reason)
 
 
+def _declares_no_test_ran(evidence: Evidence) -> bool:
+    """Whether the agent alone says so: a measured red stays red, even when no test could be counted."""
+    return evidence.value("tests_run") == 0 and not (
+        evidence.is_measured("tests_passed") or evidence.is_measured("tests_run")
+    )
+
+
 def complete_result(
     result: StageResult,
     *,
@@ -295,6 +302,10 @@ def complete_result(
 
     Red tests fail the step, except a `read_only` one (ADR 0119): it could not change the tree they ran
     on. The evidence still says they are red, and the transition's guarantees judge it.
+
+    Tests that did not run are not red tests: an agent that declares `tests_passed: false` with `tests_run: 0`
+    while the platform measured neither says it ran none (a reviewer in a sandbox without the toolchain). The
+    step keeps its status, the evidence stays as declared, and `evidence_present` still refuses it.
 
     Measured evidence overrides declared evidence: this is the mechanism that prevents
     an agent from claiming the tests pass when they fail.
@@ -327,6 +338,7 @@ def complete_result(
     elif (
         completed.status is StageStatus.DONE
         and completed.evidence.value("tests_passed") is False
+        and not _declares_no_test_ran(completed.evidence)
         and not read_only
     ):
         completed.status = StageStatus.FAILED

@@ -91,7 +91,7 @@ async def start_interpreter(env: Any, setup: Fixture, project_id: str, item_id: 
     return await env.client.start_workflow(
         "WorkflowInterpreter",
         {"project_id": project_id, "project_slug": "dev", "work_item_id": item_id, "tracker_key": key},
-        id=interpreter_id("dev", key),
+        id=interpreter_id("northwind", "dev", key),
         task_queue="test",
     )
 
@@ -201,6 +201,31 @@ async def create_ticket(setup: Fixture, project_id: str, number: int, workflow: 
 
 def verdict_result(name: str, verdict: str = "approve", **outputs_extra: Any) -> Callable[[], Any]:
     return lambda: stage_result(f"{name}: {verdict}", outputs={"verdict": verdict, **outputs_extra})
+
+
+def spec_loop(*readings: str) -> dict[str, Callable[[], Any]]:
+    """What the steps around a specification return: what is open, what code measured, what the readers
+    say. `readings`: the first reader's verdict, then the second's when the first asks for a correction."""
+    first, second = (*readings, "approve", "approve")[:2]
+
+    def read(verdict: str) -> Callable[[], Any]:
+        return lambda: stage_result(
+            f"specification: {verdict}",
+            outputs={"spec_review_markdown": f"The reader says {verdict}.", "spec_verdict": verdict},
+        )
+
+    def measured() -> Any:
+        return stage_result("measured", outputs={"spec_findings": "- Nothing found."})
+
+    return {
+        "t-survey": lambda: stage_result(
+            "surveyed", outputs={"work_in_progress": "Nothing open.", "open_pull_requests": "{}"}
+        ),
+        "t-check-spec": measured,
+        "t-recheck-spec": measured,
+        "t-review-spec": read(first),
+        "t-second-review": read(second),
+    }
 
 
 def prod_verifier_result() -> Any:

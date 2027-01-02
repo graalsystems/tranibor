@@ -23,7 +23,7 @@ from tranibor_core.domain import (
 )
 
 from ...names import DeliveryEvent
-from ..base import MergeMessageRefusedError
+from ..base import MergeMessageRefusedError, RepoVisibility
 
 
 class FakeScm:
@@ -66,6 +66,11 @@ class FakeScm:
         self._diffs: dict[tuple[str, str, str], DiffSummary] = {}
         self.check_runs: list[dict[str, Any]] = []
         self.comments: list[tuple[str, int, str]] = []
+        #: repository → what `repo_visibility` answers: a visibility, an exception to raise, or a future-like
+        #: awaitable factory (`Callable`) to stall on. A repository not scripted is private.
+        self.visibilities: dict[str, Any] = {}
+        #: The repositories `repo_visibility` was asked about, in order.
+        self.visibility_asked: list[str] = []
         #: (repository, branch) → {path: content} written by `commit_files`, and the commits in order.
         self.files: dict[tuple[str, str], dict[str, str]] = {}
         self.commits: list[tuple[str, str, str, list[str]]] = []
@@ -239,6 +244,17 @@ class FakeScm:
             pr.body = body
         if draft is not None:
             pr.draft = draft
+
+    async def repo_visibility(self, repo: str) -> RepoVisibility:
+        """Scripted by `visibilities`: a value, an exception instance (raised), or a callable whose
+        awaited result is the answer (a call that never answers). Private by default."""
+        self.visibility_asked.append(repo)
+        scripted = self.visibilities.get(repo, "private")
+        if isinstance(scripted, BaseException):
+            raise scripted
+        if callable(scripted):
+            scripted = await scripted()
+        return scripted  # type: ignore[no-any-return]
 
     async def comment_pr(self, ref: PrRef, body: str) -> str:
         self.comments.append((ref.repo, ref.number, body))

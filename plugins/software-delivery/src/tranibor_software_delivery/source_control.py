@@ -11,6 +11,7 @@ picks the adapter that reaches a work item's target repository.
 
 from __future__ import annotations
 
+import asyncio
 import json
 from dataclasses import dataclass
 from typing import Any
@@ -38,7 +39,7 @@ from tranibor_core.domain import DiffFile, DiffSummary, PrRef
 from tranibor_core.dsl.flow import MERGE_CONFLICT_DOCUMENT, PULL_REQUEST_SECTIONS
 from tranibor_core.repositories import Target, in_every_member
 from tranibor_core.restricted import WITHHELD, is_marked
-from tranibor_core.step_effects import MERGE_CONFLICT, PARTIALLY_MERGED
+from tranibor_core.step_effects import HEAD_MOVED, MERGE_CONFLICT, MERGE_UNPINNED, PARTIALLY_MERGED
 from tranibor_orchestrator.activities.base import (
     ProjectBundle,
     adapters_override,
@@ -58,7 +59,7 @@ from tranibor_orchestrator.activities.repositories import (
 )
 
 from .connectors import scm_of
-from .connectors.base import MergeMessageRefusedError, merge_at_commit_refusal
+from .connectors.base import MergeMessageRefusedError, RepoVisibility, merge_at_commit_refusal
 
 log = structlog.get_logger(__name__)
 
@@ -90,19 +91,14 @@ async def scm_for(session: AsyncSession, bundle: ProjectBundle, repository_url: 
     )
 
 
+#: How long `open_pull_request` waits for a forge to say whether a repository is public (TRANIBOR-1): a forge
+#: that stalls leaves the member `unknown`, which is redacted, and the activity goes on.
+VISIBILITY_TIMEOUT_S = 5.0
+
 #: The error type `open_pull_request` raises when the work item has no branch to open a pull request
 #: from (S22-46): the implementation changed nothing, so nothing was pushed. Non-retryable — a retry
 #: finds the same absent branch — and the interpreter escalates the work item on it.
 NO_BRANCH = "NoBranch"
-#: The error type `enqueue_merge` raises when the pull request's head is not the commit the merge
-#: names (ADR 0171): nothing was merged. Non-retryable — the same merge would be refused the same
-#: way — so the work item's workflow stops on it with this reason, and its gates judge the new head
-#: when it is started again.
-HEAD_MOVED = "HeadMoved"
-#: The error type `enqueue_merge` raises when the merge cannot name a commit (ADR 0171): the SCM
-#: connector declares no `merge_at_commit`, or the forge gives the pull request no head. The platform
-#: does not merge a head it cannot name. Non-retryable.
-MERGE_UNPINNED = "MergeUnpinned"
 #: The error type `enqueue_merge` raises when the repository's merge is signed off by the approvers
 #: and no person's approval is bound to the commit the merge names, or an approver's identity cannot be signed
 #: off: nothing was merged, and approving again (or declaring the identity) is what changes it. Non-retryable.
@@ -180,6 +176,10 @@ async def open_pull_request(payload: dict[str, Any]) -> dict[str, Any]:
         # and one already open on the branch keeps its state (a person may have marked it ready).
         # Without it, as before: ready for review, and marked so.
         draft = bool(payload.get("draft", False))
+        # A change set of several asks the forge which members anyone may read (TRANIBOR-1); one repository
+        # asks nothing and keeps its title and body as they always were.
+        visibilities = await _visibilities(session, bundle, members) if several else {}
+        minimal = _withheld_pr_body(item, bundle.slug, await console_base(bundle)) if visibilities else ""
         pushed = pushed_branches(documents) if several else {}
         known = {row.repository: row for row in await change_set(session, item.id)} if several else {}
         opened: list[_Opened] = []
@@ -202,7 +202,15 @@ async def open_pull_request(payload: dict[str, Any]) -> dict[str, Any]:
             if not await scm.branch_exists(repo, branch):
                 absent.append((repo, branch))
                 continue
-            ref = await scm.open_pr(repo, branch, member.repo.default_branch, item.title, body, draft=draft)
+            exposed = _exposed(visibilities, member.name)
+            ref = await scm.open_pr(
+                repo,
+                branch,
+                member.repo.default_branch,
+                item.tracker_key if exposed else item.title,
+                minimal if exposed else body,
+                draft=draft,
+            )
             await record_opened(
                 session,
                 org_id=bundle.project.org_id,
@@ -223,9 +231,10 @@ async def open_pull_request(payload: dict[str, Any]) -> dict[str, Any]:
             raise ApplicationError(_no_branch(absent), type=NO_BRANCH, non_retryable=True)
         rows = await change_set(session, item.id)
         for each in opened:
+            exposed = _exposed(visibilities, each.member.name)
             await each.scm.update_pr(
                 each.ref,
-                body=body + _cross_links(members, rows, each.member.name),
+                body=minimal if exposed else body + _cross_links(members, rows, each.member.name),
                 draft=None if draft else False,
             )
         lead = _lead(bundle, rows, opened)
@@ -244,6 +253,44 @@ async def open_pull_request(payload: dict[str, Any]) -> dict[str, Any]:
                 {"repository": r.repository, "pr_url": r.pr_url, "number": r.pr_number} for r in rows
             ]
         return answer
+
+
+async def _visibilities(session: Any, bundle: Any, members: list[Target]) -> dict[str, RepoVisibility]:
+    """Each member's visibility, asked of its forge once, concurrently, each call bounded (TRANIBOR-1).
+
+    Anything but a plain answer — a forge that fails, stalls or refuses, an adapter without the call — is
+    `unknown`: never assumed private, and never a failure of the activity. Not cached: a repository may
+    change visibility between two runs."""
+    scms: list[Any] = []
+    for member in members:
+        try:
+            scms.append(await scm_for(session, bundle, member.repo.url))
+        except Exception:  # a member whose forge cannot be reached is `unknown`
+            scms.append(None)
+
+    async def ask(member: Target, scm: Any) -> RepoVisibility:
+        ask_forge = getattr(scm, "repo_visibility", None)
+        if ask_forge is None:
+            return "unknown"
+        try:
+            answer = await asyncio.wait_for(ask_forge(repo_slug(member.repo.url)), VISIBILITY_TIMEOUT_S)
+        except Exception as exc:  # a timeout or any error is `unknown`
+            log.warning("repo_visibility_unknown", repository=member.name, error=type(exc).__name__)
+            return "unknown"
+        return answer if answer in {"public", "private"} else "unknown"
+
+    answers = await asyncio.gather(*(ask(m, s) for m, s in zip(members, scms, strict=True)))
+    return {m.name: a for m, a in zip(members, answers, strict=True)}
+
+
+def _exposed(visibilities: dict[str, RepoVisibility], name: str) -> bool:
+    """Whether the pull request of member `name` carries only the minimal title and body, no links
+    (TRANIBOR-1): the change set has several members, this one may be read by anyone (public or unknown),
+    and another is not known public, so it may hold what must not reach this one. Every member counts,
+    whatever its state. A member known private keeps its full text: it is not readable by anyone."""
+    if len(visibilities) < 2 or visibilities[name] == "private":
+        return False
+    return any(v != "public" for other, v in visibilities.items() if other != name)
 
 
 async def _merged_on_the_forge(session: Any, bundle: Any, member: Target, row: ChangeRequest) -> bool:
@@ -424,8 +471,7 @@ async def enqueue_merge(payload: dict[str, Any]) -> dict[str, Any]:
             now = f"is now at {moved.actual[:12]}" if moved.actual else "has moved"
             raise ApplicationError(
                 f"the pull request {item.pr_url} moved: {named} {sha[:12]} and its head {now}. Nothing "
-                "was merged. Start the work item again (`mark_agent_ready`): its gates will judge the "
-                "new head",
+                "was merged. Replay the stage: its gates will judge the new head",
                 type=HEAD_MOVED,
                 non_retryable=True,
             ) from moved
@@ -636,8 +682,8 @@ def _stopped(
     )
     if not merged:
         return ApplicationError(
-            f"`{row.repository}`: {cause}. Nothing was merged. Start the work item again "
-            "(`mark_agent_ready`): its gates will judge the new head",
+            f"`{row.repository}`: {cause}. Nothing was merged. Replay the stage: "
+            "its gates will judge the new head",
             type=kind,
             non_retryable=True,
         )

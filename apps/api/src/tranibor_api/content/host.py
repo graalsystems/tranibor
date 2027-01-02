@@ -45,6 +45,7 @@ from starlette.datastructures import Headers
 from starlette.responses import Response
 from starlette.types import ASGIApp, Receive, Scope, Send
 from starlette.websockets import WebSocketClose
+from tranibor_core.page_policy import PageScripts, app_page_headers
 
 from ..config import Settings, get_settings
 from ..internal_api_guard import hostname
@@ -76,13 +77,15 @@ class ContentPage:
     report's page loads (S97-06): such a page is served under `headers.report_headers`, which runs that script
     and nothing else. `inert` is a page refused only for its sources (ADR 0338 §5): its shell's frame and its
     own policy (`headers.inert_headers`) run no script. `interface` is the page of an MCP server's own
-    interface (ADR 0353), with the domains it was granted: its shell carries its messages to the console."""
+    interface (ADR 0353), with the domains it was granted: its shell carries its messages to the console.
+    `app` is a partner's page of an app (S112-40), with the scripts its policy names one by one."""
 
     console_origin: str
     document: Callable[[Mode | None], Awaitable[bytes | None]]
     renderer: str | None = None
     inert: bool = False
     interface: InterfaceSources | None = None
+    app: PageScripts | None = None
 
 
 #: A token to what it opens, `None` for anything it does not open. It is given the token and nothing else of
@@ -230,6 +233,10 @@ class ContentHost:
         document = await page.document(mode)
         if document is None:
             return None
+        if page.app is not None:
+            return document, app_page_headers(
+                origin.value, page.console_origin, page.app.digests, page.app.libraries
+            )
         if page.interface is not None:
             return document, policy.interface_headers(origin.value, page.console_origin, page.interface)
         if page.renderer is not None:

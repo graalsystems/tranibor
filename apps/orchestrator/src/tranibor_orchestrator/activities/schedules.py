@@ -6,6 +6,12 @@ opens the work item of the current window if it does not exist yet. The window i
 cron matched, looked for over the past `CATCH_UP`: a loop that was late by a few passes still opens
 the window it missed, a loop down for longer skips it rather than open it late.
 
+A cron is read in its schedule's `time_zone`, or in UTC without one (S112-28). In a zone, a cron that names
+times of day runs a minute that does not exist (the clock jumps over it) at the next one that does, and a
+minute that happens twice the first time only. A cron whose hours are every hour follows elapsed time: both
+passes of a repeated hour fire, and what the clock jumped over is not made up. A window is an instant: it is
+kept and keyed in UTC. What a run is told (its title, the dates of its fields and body) is the zone's.
+
 The key of the work item is the window (`RESEARCH-weekly-20261019T0600Z`), so two firings of the same
 window — a retried activity, two passes inside the same hour — find the same key and open one work
 item; the `(project_id, tracker_key)` constraint holds even if two ran at once. The work item is
@@ -25,7 +31,9 @@ With an external tracker the issue is created there and gives the work item its 
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from functools import lru_cache
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -45,28 +53,66 @@ CATCH_UP = timedelta(minutes=60)
 MISSED_LOOKBACK = timedelta(days=35)
 
 
-def window_start(cron: str, now: datetime) -> datetime | None:
-    """The last minute, within `CATCH_UP` of `now`, at which `cron` matched."""
+def window_start(cron: str, now: datetime, time_zone: str | None = None) -> datetime | None:
+    """The last minute, within `CATCH_UP` of `now`, at which `cron` fired, in UTC."""
     minute = now.astimezone(UTC).replace(second=0, microsecond=0)
+    zone = ZoneInfo(time_zone) if time_zone else None
     for back in range(int(CATCH_UP.total_seconds() // 60) + 1):
         candidate = minute - timedelta(minutes=back)
-        if cron_due(cron, candidate):
+        if _fires(cron, candidate, zone):
             return candidate
     return None
 
 
-def last_missed(cron: str, served: datetime, now: datetime) -> datetime | None:
-    """The latest minute `cron` matched after `served` that is too old to be opened any more."""
+def _wall(instant: datetime, zone: ZoneInfo) -> datetime:
+    return instant.astimezone(zone).replace(tzinfo=None)
+
+
+@lru_cache(maxsize=256)
+def _every_hour(hours: str) -> bool:
+    """Whether this hour field matches all 24 hours, however it is written (`*`, `*/1`, `0-23`)."""
+    return all(cron_due(f"* {hours} * * *", datetime(2000, 1, 1, hour)) for hour in range(24))
+
+
+def _fires(cron: str, instant: datetime, zone: ZoneInfo | None) -> bool:
+    """Whether `cron` fires at this UTC minute, read in `zone` (None: UTC)."""
+    if zone is None:
+        return cron_due(cron, instant)
+    local = instant.astimezone(zone)
+    wall = local.replace(tzinfo=None)
+    if _every_hour(cron.split()[1]):  # a cadence, not a time of day: every minute that passes counts
+        return cron_due(cron, wall)
+    if local.fold:  # the second time this wall clock is shown
+        return False
+    # The minutes the clock jumped over to get here run now.
+    skipped = _wall(instant - timedelta(minutes=1), zone) + timedelta(minutes=1)
+    while skipped < wall:
+        if cron_due(cron, skipped):
+            return True
+        skipped += timedelta(minutes=1)
+    return cron_due(cron, wall)
+
+
+def last_missed(cron: str, served: datetime, now: datetime, time_zone: str | None = None) -> datetime | None:
+    """The latest minute `cron` fired after `served` that is too old to be opened any more, in UTC."""
+    zone = ZoneInfo(time_zone) if time_zone else None
     newest = now.astimezone(UTC).replace(second=0, microsecond=0) - CATCH_UP - timedelta(minutes=1)
     oldest = max(served, newest - MISSED_LOOKBACK)
     day = " ".join(["*", "*", *cron.split()[2:]])
     candidate = newest
     while candidate > oldest:
-        if not cron_due(day, candidate):
+        wall = candidate if zone is None else _wall(candidate, zone)
+        if not cron_due(day, wall):
             # Not a day of this cron: on to the previous day's last minute.
-            candidate = candidate.replace(hour=0, minute=0) - timedelta(minutes=1)
-            continue
-        if cron_due(cron, candidate):
+            midnight = wall.replace(hour=0, minute=0)
+            if zone is None:
+                candidate = midnight - timedelta(minutes=1)
+                continue
+            # The day's first minute is looked at: it may hold what the clock jumped over the day before.
+            candidate = min(candidate, midnight.replace(tzinfo=zone).astimezone(UTC))
+            if candidate <= oldest:
+                break
+        if _fires(cron, candidate, zone):
             return candidate
         candidate -= timedelta(minutes=1)
     return None
@@ -86,6 +132,11 @@ def schedule_key(prefix: str, name: str, start: datetime) -> str:
     return f"{prefix}-{name}-{start:%Y%m%dT%H%M}Z"
 
 
+def local_time(instant: datetime, time_zone: str | None) -> datetime:
+    """A window's instant as its schedule reads it: what a run is told."""
+    return instant.astimezone(ZoneInfo(time_zone) if time_zone else UTC)
+
+
 def window_fields(fields: dict[str, Any], start: datetime) -> dict[str, Any]:
     """The schedule's fields, `{window}` in a text value replaced by the window's date: a weekly
     campaign moves its `end` with the week instead of repeating the same test."""
@@ -94,9 +145,9 @@ def window_fields(fields: dict[str, Any], start: datetime) -> dict[str, Any]:
 
 
 def cron_due(schedule: str, now: datetime) -> bool:
-    """5-field cron, minute resolution: enough for a schedule's cadence (a draining release train, the
-    `software-delivery` plugin's, reads it too). Unlike `tranibor_core.cron`, a day matches when BOTH its day
-    of month and its day of week do."""
+    """Whether `now`, read as its own wall clock, is a minute of this cron. Five fields, minute resolution:
+    enough for a schedule's cadence (a draining release train, the `software-delivery` plugin's, reads it
+    too). Unlike `tranibor_core.cron`, a day matches when BOTH its day of month and its day of week do."""
     try:
         minute, hour, dom, month, dow = schedule.split()
     except ValueError:
@@ -160,7 +211,7 @@ async def fire_schedules(payload: dict[str, Any]) -> dict[str, Any]:
         for schedule in bundle.config.schedules:
             # Before this pass's own row, which would hide what came between the two.
             await _say_what_was_missed(session, received_events, bundle.project, schedule, prefix, now)
-            start = window_start(schedule.cron, now)
+            start = window_start(schedule.cron, now, schedule.time_zone)
             if start is None:
                 continue
             key = schedule_key(prefix, schedule.name, start)
@@ -236,10 +287,11 @@ async def fire_schedules(payload: dict[str, Any]) -> dict[str, Any]:
 def _request(schedule: Any, start: datetime) -> dict[str, Any]:
     """The work item a window opens. Never started by its creation: the internal tracker's is started by the
     catch-up of the same pass, an external one's once its row is committed."""
+    local = local_time(start, schedule.time_zone)
     return {
-        "title": f"{schedule.title} — {start:%Y-%m-%d %H:%M} UTC",
-        "body": schedule.body.replace("{window}", start.date().isoformat()),
-        "fields": window_fields(schedule.fields, start),
+        "title": f"{schedule.title} — {local:%Y-%m-%d %H:%M} {schedule.time_zone or 'UTC'}",
+        "body": schedule.body.replace("{window}", local.date().isoformat()),
+        "fields": window_fields(schedule.fields, local),
         "workflow": schedule.workflow,
         "labels": [*dict.fromkeys([f"schedule:{schedule.name}", *schedule.labels])],
         "start": False,
@@ -295,7 +347,7 @@ async def _say_what_was_missed(
         )
     ).scalar_one_or_none()
     served = window_of(latest) if latest else None
-    missed = last_missed(schedule.cron, served, now) if served else None
+    missed = last_missed(schedule.cron, served, now, schedule.time_zone) if served else None
     if missed is None:
         return
     logger.warning("schedule missed", project=project.slug, schedule=schedule.name, window=missed.isoformat())
@@ -306,7 +358,8 @@ async def _say_what_was_missed(
         schedule.name,
         schedule_key(prefix, schedule.name, missed),
         "missed",
-        f"missed: due {missed:%Y-%m-%d %H:%M} UTC and not run, nor any earlier one since the last",
+        f"missed: due {local_time(missed, schedule.time_zone):%Y-%m-%d %H:%M} {schedule.time_zone or 'UTC'}"
+        " and not run, nor any earlier one since the last",
     )
 
 

@@ -24,7 +24,7 @@ async def _orphan(client: AsyncClient, project: dict[str, Any]) -> str:
     )
     assert created.status_code == 201, created.text
     item = created.json()
-    workflow_id = interpreter_id(project["slug"], item["tracker_key"])
+    workflow_id = interpreter_id("northwind", project["slug"], item["tracker_key"])
     async with session_scope() as session:
         row = await session.get(WorkItem, item["id"])
         assert row is not None

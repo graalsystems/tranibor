@@ -102,7 +102,7 @@ describe("effects and the server's suggestion (ADR 0253)", () => {
     expect(suggestedPolicy({ access: "read", effects: ["exports_data"] })).toBe("allowed");
     const panel = show([refund]);
     const policy = within(panel).getByRole("radiogroup", { name: "Policy of refund" });
-    fireEvent.click(within(policy).getByRole("radio", { name: "Allowed" }));
+    fireEvent.click(within(policy).getByRole("radio", { name: "Runs by itself" }));
     expect(await screen.findByTestId("confirmation")).toHaveTextContent("suggest putting it on approval instead");
   });
 });
@@ -252,7 +252,7 @@ describe("the organisation's approval condition (ADR 0250)", () => {
     );
     openSettings(panel, "refund");
     expect(within(panel).queryByTestId("condition-editor-ledger-refund")).toBeNull();
-    expect(within(panel).getByTestId("operation-refund")).toHaveTextContent("A condition is written on an allowed operation only");
+    expect(within(panel).getByTestId("operation-refund")).toHaveTextContent("A condition is written on an operation that may run without an approval");
   });
 });
 

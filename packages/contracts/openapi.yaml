@@ -38,6 +38,7 @@ tags:
   - { name: skills-of-ask }
   - { name: groups }
   - { name: internal }
+  - { name: apps, description: "The screens a partner ships to its customers (ADR 0391 to 0396)" }
 paths:
   /me:
     get:
@@ -1280,7 +1281,7 @@ paths:
     put:
       tags: [connectors]
       operationId: enableOrgConnector
-      description: Turns an organisation connector on for this project (idempotent). Only for a connector whose availability is `selected_projects` (409 otherwise). The project's owner or the organisation's administrator (ADR 0074).
+      description: Turns an organisation connector on for this project (idempotent). Only for a connector whose availability is `selected_projects` (409 otherwise). The project's owner or the organisation's administrator (ADR 0074); the administrator alone when `Org.connectors_enabling` is `administrators` (403). 409 `connector_exclusive` for a connector reserved to another project, to anyone (ADR 0393).
       responses:
         "200": { description: On, content: { application/json: { schema: { $ref: "#/components/schemas/ProjectOrgConnector" } } } }
         "403": { $ref: "#/components/responses/Forbidden" }
@@ -2283,7 +2284,8 @@ paths:
           in: query
           description: >-
             Who holds the work items listed (ADR 0247 §11): `me`, what the caller holds or is offered; `none`, what
-            nobody holds; or a user's id. The board's Mine, Unheld and All.
+            is free to take: held by nobody, or only given by the project's rule and not accepted yet (ADR 0403);
+            or a user's id. The board's Mine, Unheld and All.
           schema: { type: string, minLength: 1, maxLength: 64 }
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/WorkItemPage" } } } }
@@ -2497,13 +2499,14 @@ paths:
     post:
       tags: [work-items]
       operationId: claimWorkItem
-      summary: Take charge of a work item nobody holds
+      summary: Take charge of a work item nobody took yet
       description: >-
         The caller becomes the work item's holder (ADR 0247 §4) if they may hold it (§3: a person who is a member of
         the organisation, holds `item:control` in the item's project and reads the item; in a personal space, its
         owner and nobody else), otherwise 422 `cannot_hold`. From a person session (a console cookie, an embedded
         frame's token or a developer surface's session) with an authentication less than 10 minutes old (401
-        `step_up_required` otherwise) the claim is `accepted`; from a token it is only `offered` (§2). An item someone
+        `step_up_required` otherwise) the claim is `accepted`; from a token it is only `offered` (§2). An item the project's rule gave
+        someone who has not accepted it (`source: default`) is free to take (ADR 0403). Any other item someone
         holds is 409 `already_held`: taking it is that holder's hand-over or an assignment. A closed item is 409
         `work_item_closed`. A gesture is a compare-and-set on the holder and the state: of two claims one wins and
         the other is 409; repeated by its holder, it answers the current state and writes nothing (ADR 0008). Kept in
@@ -2546,11 +2549,13 @@ paths:
       operationId: acceptWorkItem
       summary: Accept a work item offered to the caller
       description: >-
-        Only the person it is offered to, from their own person session (403 `decision_requires_session` from any
-        token) with an authentication less than 10 minutes old (401 `step_up_required`): the holder becomes
+        Only the person it is offered to, from their own person session with an authentication less than 10 minutes
+        old (401 `step_up_required`). A token is refused (403 `decision_requires_session`), unless the deployment
+        lets a person's own API token accept (`TRANIBOR_TOKENS_MAY_ACCEPT_WORK_ITEMS`, ADR 0405), which lends their
+        subscription only (`accepted_by_token`). The holder becomes
         `accepted` (ADR 0247 §2), the gesture under which, once ADR 0248 lands, runs act for that person. Anyone else
         is 403; an item not offered to the caller, or closed (`work_item_closed`), is 409; repeated by its holder, it
-        answers the current state and writes nothing. Neither the MCP door nor a chat accepts. Audited
+        answers the current state and writes nothing. A chat never accepts. Audited
         `workitem.responsible.accept`.
       responses:
         "200": { description: The work item and its holder, content: { application/json: { schema: { $ref: "#/components/schemas/WorkItem" } } } }
@@ -2565,14 +2570,15 @@ paths:
       operationId: refuseWorkItem
       summary: Refuse a work item offered to the caller
       description: >-
-        Only the person it is offered to: nobody holds the item afterwards (ADR 0247 §4). The reason is optional.
+        Only the person it is offered to: the item is then offered to the project's tech lead (ADR 0403), who
+        cannot refuse it and hands it over instead (409 `tech_lead_answers`). The reason is optional.
         Anyone else is 403; an item not offered to the caller, or closed, is 409. Audited
         `workitem.responsible.refuse`.
       requestBody:
         required: false
         content: { application/json: { schema: { $ref: "#/components/schemas/WorkItemResponsibilityReason" } } }
       responses:
-        "200": { description: The work item, held by nobody, content: { application/json: { schema: { $ref: "#/components/schemas/WorkItem" } } } }
+        "200": { description: "The work item, offered to the project's tech lead", content: { application/json: { schema: { $ref: "#/components/schemas/WorkItem" } } } }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
@@ -2584,14 +2590,14 @@ paths:
       summary: Release a work item
       description: >-
         By its holder, offered or accepted, or by a `project_owner` of the project or an `org_admin`, who give a
-        reason (422 without one when the release is not the holder's own): nobody holds the item afterwards (ADR
-        0247 §4). Anyone else is 403; a closed item is 409 `work_item_closed` and keeps its holder, the record of who
+        reason (422 without one when the release is not the holder's own): the item is then offered to the project's
+        tech lead (ADR 0403), who cannot release what they are only offered (409 `tech_lead_answers`). Anyone else is 403; a closed item is 409 `work_item_closed` and keeps its holder, the record of who
         carried it. Audited `workitem.responsible.release`.
       requestBody:
         required: false
         content: { application/json: { schema: { $ref: "#/components/schemas/WorkItemResponsibilityReason" } } }
       responses:
-        "200": { description: The work item, held by nobody, content: { application/json: { schema: { $ref: "#/components/schemas/WorkItem" } } } }
+        "200": { description: "The work item, offered to the project's tech lead", content: { application/json: { schema: { $ref: "#/components/schemas/WorkItem" } } } }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
@@ -6954,6 +6960,45 @@ paths:
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/PendingList" } } } }
         "401": { $ref: "#/components/responses/Unauthorized" }
+  /me/standing-acceptances:
+    parameters:
+      - { name: org, in: query, required: true, schema: { type: string, minLength: 1, maxLength: 63 }, description: "the slug of an organisation the caller is a member of" }
+    get:
+      tags: [work-items]
+      operationId: listMyStandingAcceptances
+      description: "The agreements the caller gave to accept in advance the work items offered to them (ADR 0404), the latest first, the ones they revoked left out; the projects they may give one for, with what each project's settings admit; and how many open work items they hold this way. Theirs alone: nobody reads someone else's. 404 for an organisation the caller is not a member of."
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/StandingAcceptanceList" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+    post:
+      tags: [work-items]
+      operationId: giveMyStandingAcceptance
+      description: "The caller agrees to accept in advance the work items offered to them from now on (ADR 0404), in one project or in every one they are a maintainer of (a project owner, an approver, or an administrator of the organisation). It replaces the one in force for the same place. It is accepted for them when a person `openers` names opened the work item, the project's settings admit it, and they hold fewer than `max_open` this way; one that came from outside (a tracker, a trigger, a schedule, a finding) always waits for them. It lends their subscription, where they lent one, for what they or a maintainer opened; never their rights nor their machine. The person's own gesture: a console session, an embedded frame or a developer surface (403 `decision_requires_session` for an API token), authenticated less than ten minutes ago (401 `step_up_required`). 422 for a project they are not a maintainer of; 404 for an organisation they are not a member of. Audited as `responsibility.standing_acceptance.given`."
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/StandingAcceptanceRequest" } } }
+      responses:
+        "201": { description: Agreed, content: { application/json: { schema: { $ref: "#/components/schemas/StandingAcceptance" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /me/standing-acceptances/{agreement_id}:
+    parameters:
+      - { name: agreement_id, in: path, required: true, schema: { type: string, minLength: 1, maxLength: 36 } }
+      - { name: org, in: query, required: true, schema: { type: string, minLength: 1, maxLength: 63 }, description: "the slug of an organisation the caller is a member of" }
+    delete:
+      tags: [work-items]
+      operationId: revokeMyStandingAcceptance
+      description: "The caller ends an agreement of theirs, at once (ADR 0404): nothing more is accepted for them. The work items it accepted stay theirs, and each is released as any other. A person's session only (403 `decision_requires_session`); no fresh authentication, since it lends nothing more. 404 for an agreement that is not theirs or already ended by them. Audited as `responsibility.standing_acceptance.revoked`."
+      responses:
+        "204": { description: Ended }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
   /me/work-items:
     get:
       tags: [work-items]
@@ -9199,7 +9244,7 @@ paths:
         Adds a named instance of a server of an installed plugin (ADR 0224 §3): a new organisation connector of that
         name, `unconfigured`, with its own `_server_token`, its own `ConnectorOperation` rows at the floor of the
         server's declaration, and its own Deployment, Service, NetworkPolicy and Secret. Its tools are
-        `<name>__<operation>`. 409 when the organisation already has a connector of that name. The connector routes
+        `<name>__<operation>`. 409 when the organisation already has a connector of that name. A named instance is born `selected_projects`; `exclusive_project` reserves it (ADR 0393). The connector routes
         keep refusing to create a plugin's connector directly (ADR 0096 §4). Administrators of the organisation only,
         as for installing a plugin. Audited as `org.connector.create`.
       requestBody:
@@ -9608,6 +9653,7 @@ paths:
         "200": { description: Bound, content: { application/json: { schema: { $ref: "#/components/schemas/Assistant" } } } }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: "`connector_exclusive`: the connector is reserved to one project (ADR 0393)", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
         "422": { $ref: "#/components/responses/ValidationError" }
   /orgs/{org}/assistants/{slug}/bindings/{need}/operations:
     parameters:
@@ -10194,6 +10240,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: "`connector_exclusive`: the connector is reserved to one project (ADR 0393)", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
         "422": { description: "Not offerable (`code: not_offerable`), the server does not enforce identity (`code: identity_not_enforced`, with a `reason`), or the body is invalid (`accept_open_listing` without a `reason`)", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
         "502": { description: "The server could not be asked whether it enforces identity (`code: probe_failed`): network error, timeout or 5xx. Nothing is opened", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
     delete:
@@ -11889,11 +11936,762 @@ paths:
         "304": { description: Not modified }
   /readyz:
     get: { tags: [session], security: [], operationId: readyz, responses: { "200": { description: OK }, "503": { description: Not ready } } }
+  /me/apps/{org}/{app}:
+    parameters: [{ $ref: "#/components/parameters/Org" }, { $ref: "#/components/parameters/AppSlug" }]
+    get:
+      tags: [apps]
+      operationId: getMyApp
+      security: [{ appSession: [] }, { bearer: [] }, { session: [] }]
+      description: "The app as its shell draws it: names, look, language, the screens the caller's role opens (ids, titles, icons, how many decisions wait) and what the installation has (`transcription`, `phone`, `pages`). 404 without a live grant, whatever the caller's role in the organisation; 409 `app_suspended` when the partner suspended it, with the partner's name in `detail`."
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/MyApp" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /me/apps/{org}/{app}/screens/{screen}:
+    parameters: [{ $ref: "#/components/parameters/Org" }, { $ref: "#/components/parameters/AppSlug" }, { $ref: "#/components/parameters/AppScreenId" }]
+    get:
+      tags: [apps]
+      operationId: readAppScreen
+      security: [{ appSession: [] }, { bearer: [] }, { session: [] }]
+      description: "A screen: each block with its first cards. What a block reads is what the installed version of the app declares; the request names no workflow, state or filter."
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AppScreen" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /me/apps/{org}/{app}/screens/{screen}/blocks/{block}:
+    parameters: [{ $ref: "#/components/parameters/Org" }, { $ref: "#/components/parameters/AppSlug" }, { $ref: "#/components/parameters/AppScreenId" }, { $ref: "#/components/parameters/AppBlockId" }]
+    get:
+      tags: [apps]
+      operationId: readAppBlock
+      security: [{ appSession: [] }, { bearer: [] }, { session: [] }]
+      description: "One block, a page of 20 cards at a time."
+      parameters:
+        - { name: cursor, in: query, schema: { type: string } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AppBlock" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /me/apps/{org}/{app}/items/{item}:
+    parameters: [{ $ref: "#/components/parameters/Org" }, { $ref: "#/components/parameters/AppSlug" }, { $ref: "#/components/parameters/AppItemId" }]
+    get:
+      tags: [apps]
+      operationId: readAppItem
+      security: [{ appSession: [] }, { bearer: [] }, { session: [] }]
+      description: "One card, whole, as the block `block` of the screen `screen` declares it. 404 unless that block shows this work item now."
+      parameters:
+        - { name: screen, in: query, required: true, schema: { type: string, maxLength: 63 } }
+        - { name: block, in: query, required: true, schema: { type: string, maxLength: 63 } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AppCard" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /me/apps/{org}/{app}/items/{item}/files/{file}:
+    parameters: [{ $ref: "#/components/parameters/Org" }, { $ref: "#/components/parameters/AppSlug" }, { $ref: "#/components/parameters/AppItemId" }, { $ref: "#/components/parameters/AppFileId" }]
+    get:
+      tags: [apps]
+      operationId: readAppItemFile
+      security: [{ appSession: [] }, { bearer: [] }, { session: [] }]
+      description: "A document or a photo a card names, as its bytes (`Content-Disposition: attachment` unless it is an image or a PDF). 404 unless the card names it."
+      parameters:
+        - { name: screen, in: query, required: true, schema: { type: string, maxLength: 63 } }
+        - { name: block, in: query, required: true, schema: { type: string, maxLength: 63 } }
+      responses:
+        "200": { description: OK, content: { application/octet-stream: { schema: { type: string, format: binary } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /me/apps/{org}/{app}/items/{item}/decisions:
+    parameters: [{ $ref: "#/components/parameters/Org" }, { $ref: "#/components/parameters/AppSlug" }, { $ref: "#/components/parameters/AppItemId" }]
+    post:
+      tags: [apps]
+      operationId: decideInApp
+      security: [{ appSession: [] }, { bearer: [] }, { session: [] }]
+      description: "Takes one of the choices the block declares, as the person. `seen` is the card's: when the work item, its texts or its request changed since, 409 `changed_since` with the card as it is now, and nothing is decided. 401 `code_required`: the organisation asks for a recent sign-in for this step, so the person asks for a code again. The same `Idempotency-Key` answers the first answer again; with another body it is a 409 `key_reused`. 409 `phone_needed`: the choice sends a text message and none of the caller's phones sends."
+      parameters:
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, minLength: 8, maxLength: 100 } }
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/AppDecision" } } } }
+      responses:
+        "202": { description: Accepted, content: { application/json: { schema: { $ref: "#/components/schemas/AppDecisionReceipt" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: "`already_decided`, `changed_since` (with `card`), `key_reused`, `phone_needed` or `app_suspended`", content: { application/problem+json: { schema: { $ref: "#/components/schemas/AppDecisionConflict" } } } }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /me/apps/{org}/{app}/starts:
+    parameters: [{ $ref: "#/components/parameters/Org" }, { $ref: "#/components/parameters/AppSlug" }]
+    post:
+      tags: [apps]
+      operationId: startFromApp
+      security: [{ appSession: [] }, { bearer: [] }, { session: [] }]
+      description: "Starts the work a block of type `start` declares. The values are checked by the workflow's own inputs; `uploads` are the ids `uploadToApp` gave this person. The same `Idempotency-Key` opens one work item."
+      parameters:
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, minLength: 8, maxLength: 100 } }
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/AppStart" } } } }
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { $ref: "#/components/schemas/AppStarted" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /me/apps/{org}/{app}/uploads:
+    parameters: [{ $ref: "#/components/parameters/Org" }, { $ref: "#/components/parameters/AppSlug" }]
+    post:
+      tags: [apps]
+      operationId: uploadToApp
+      security: [{ appSession: [] }, { bearer: [] }, { session: [] }]
+      description: "Keeps one photo or file for an hour, for the caller's next `startFromApp`. PNG, JPEG, PDF; 10 MiB."
+      requestBody: { required: true, content: { multipart/form-data: { schema: { type: object, required: [file], properties: { file: { type: string, format: binary } } } } } }
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { $ref: "#/components/schemas/AppUpload" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /me/apps/{org}/{app}/transcriptions:
+    parameters: [{ $ref: "#/components/parameters/Org" }, { $ref: "#/components/parameters/AppSlug" }]
+    post:
+      tags: [apps]
+      operationId: transcribeInApp
+      security: [{ appSession: [] }, { bearer: [] }, { session: [] }]
+      description: "The words of a recording of five minutes at most. The recording is not kept. 409 `transcription_off` when the organisation chose no model for it."
+      requestBody: { required: true, content: { multipart/form-data: { schema: { type: object, required: [file], properties: { file: { type: string, format: binary } } } } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AppTranscription" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "429": { description: "Too many requests", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+  /me/apps/{org}/{app}/events/stream:
+    parameters: [{ $ref: "#/components/parameters/Org" }, { $ref: "#/components/parameters/AppSlug" }]
+    get:
+      tags: [apps]
+      operationId: streamAppEvents
+      security: [{ appSession: [] }, { bearer: [] }, { session: [] }]
+      description: "Server-sent signals: an event `changed` whose data is an `AppSignal`, at most one a second, and a comment line every 20 seconds. No content of a work item or a discussion. The stream ends with the session or the grant."
+      responses:
+        "200": { description: OK, content: { text/event-stream: { schema: { type: string, description: "server-sent events; the data of a `changed` event is an `AppSignal` as JSON" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /me/apps/{org}/{app}/screens/{screen}/page:
+    parameters: [{ $ref: "#/components/parameters/Org" }, { $ref: "#/components/parameters/AppSlug" }, { $ref: "#/components/parameters/AppScreenId" }]
+    post:
+      tags: [apps]
+      operationId: openAppPage
+      security: [{ appSession: [] }, { bearer: [] }, { session: [] }]
+      description: "The address the shell frames this screen's custom page at, for five minutes and this session. 409 `pages_off` when pages do not run here: the shell then draws the blocks itself."
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AppPageAddress" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "429": { description: "Too many requests", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+  /me/apps/{org}/{app}/push-subscriptions:
+    parameters: [{ $ref: "#/components/parameters/Org" }, { $ref: "#/components/parameters/AppSlug" }]
+    get:
+      tags: [apps]
+      operationId: listMyAppPushSubscriptions
+      security: [{ appSession: [] }, { bearer: [] }, { session: [] }]
+      description: "The caller's devices for this app, and the public key a browser subscribes with."
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AppPushSubscriptions" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    post:
+      tags: [apps]
+      operationId: registerMyAppPushSubscription
+      security: [{ appSession: [] }, { bearer: [] }, { session: [] }]
+      description: "Registers a device for this app, or confirms it. The rules of `registerMyPushSubscription`."
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/PushSubscriptionCreate" } } } }
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { $ref: "#/components/schemas/PushSubscriptionDevice" } } } }
+        "200": { description: Confirmed, content: { application/json: { schema: { $ref: "#/components/schemas/PushSubscriptionDevice" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /me/apps/{org}/{app}/push-subscriptions/{id}:
+    parameters: [{ $ref: "#/components/parameters/Org" }, { $ref: "#/components/parameters/AppSlug" }, { $ref: "#/components/parameters/Id" }]
+    delete:
+      tags: [apps]
+      operationId: deleteMyAppPushSubscription
+      security: [{ appSession: [] }, { bearer: [] }, { session: [] }]
+      description: "Ends one of the caller's devices."
+      responses:
+        "204": { description: Done }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /me/apps/{org}/{app}/account:
+    parameters: [{ $ref: "#/components/parameters/Org" }, { $ref: "#/components/parameters/AppSlug" }]
+    get:
+      tags: [apps]
+      operationId: readMyAppAccount
+      security: [{ appSession: [] }, { bearer: [] }, { session: [] }]
+      description: "Who the caller is in this app, their sessions, who else can read this customer's data (the partner's people and the others of the app) and who took a copy of it, by name."
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/MyAppAccount" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /me/apps/{org}/{app}/questions:
+    parameters: [{ $ref: "#/components/parameters/Org" }, { $ref: "#/components/parameters/AppSlug" }]
+    get:
+      tags: [apps]
+      operationId: listMyAppQuestions
+      security: [{ appSession: [] }, { bearer: [] }, { session: [] }]
+      description: "What an extension of the platform asks this installation's people. Empty without one."
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AppQuestionList" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /me/apps/{org}/{app}/questions/{id}:
+    parameters: [{ $ref: "#/components/parameters/Org" }, { $ref: "#/components/parameters/AppSlug" }, { $ref: "#/components/parameters/Id" }]
+    post:
+      tags: [apps]
+      operationId: answerMyAppQuestion
+      security: [{ appSession: [] }, { bearer: [] }, { session: [] }]
+      description: "The caller's answer, `yes` or `no`. The extension that asked judges it: a refusal is a 409 with its sentence."
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/AppQuestionAnswer" } } } }
+      responses:
+        "204": { description: Done }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /me/apps/{org}/{app}/sessions/{id}:
+    parameters: [{ $ref: "#/components/parameters/Org" }, { $ref: "#/components/parameters/AppSlug" }, { $ref: "#/components/parameters/Id" }]
+    delete:
+      tags: [apps]
+      operationId: endMyAppSession
+      security: [{ appSession: [] }, { bearer: [] }, { session: [] }]
+      description: "Ends one of the caller's app sessions, its device and its notifications with it."
+      responses:
+        "204": { description: Done }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /me/apps/{org}/{app}/sign-out:
+    parameters: [{ $ref: "#/components/parameters/Org" }, { $ref: "#/components/parameters/AppSlug" }]
+    post:
+      tags: [apps]
+      operationId: signOutOfApp
+      security: [{ appSession: [] }, { bearer: [] }, { session: [] }]
+      description: "Ends the app session this request came with and clears its cookie."
+      responses:
+        "204": { description: Done }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /me/apps/{org}/{app}/device:
+    parameters: [{ $ref: "#/components/parameters/Org" }, { $ref: "#/components/parameters/AppSlug" }]
+    put:
+      tags: [apps]
+      operationId: registerMyAppDevice
+      security: [{ appSession: [] }, { bearer: [] }, { session: [] }]
+      description: "Says what this phone does for the app: which events the person agreed to send, and whether it sends messages. Bound to the session, which was opened with `client: phone` and is presented as a bearer: 403 otherwise."
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/AppDeviceUpdate" } } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AppDevice" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /me/apps/{org}/{app}/device/events:
+    parameters: [{ $ref: "#/components/parameters/Org" }, { $ref: "#/components/parameters/AppSlug" }]
+    post:
+      tags: [apps]
+      operationId: reportPhoneEvents
+      security: [{ appSession: [] }, { bearer: [] }, { session: [] }]
+      description: "Up to 50 messages or missed calls, each with the id the phone gave it. One answer per event: `opened`, `appended`, `duplicate` or `refused`. A replay changes nothing."
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/AppPhoneEvents" } } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AppPhoneEventReceipts" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "429": { description: "Too many requests; `Retry-After` says when to try again", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+  /me/apps/{org}/{app}/device/outbox/claims:
+    parameters: [{ $ref: "#/components/parameters/Org" }, { $ref: "#/components/parameters/AppSlug" }]
+    post:
+      tags: [apps]
+      operationId: claimPhoneMessages
+      security: [{ appSession: [] }, { bearer: [] }, { session: [] }]
+      description: "The messages the caller approved, for this phone to send now, at most five. A claimed message is given to no other device; past its lease without a report it is `in_doubt`, never given again."
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AppPhoneMessages" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /me/apps/{org}/{app}/device/outbox/{message}/report:
+    parameters: [{ $ref: "#/components/parameters/Org" }, { $ref: "#/components/parameters/AppSlug" }, { $ref: "#/components/parameters/AppMessageId" }]
+    post:
+      tags: [apps]
+      operationId: reportPhoneMessage
+      security: [{ appSession: [] }, { bearer: [] }, { session: [] }]
+      description: "What became of a claimed message. Reported twice, the first report stands."
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/AppPhoneMessageReport" } } } }
+      responses:
+        "204": { description: Done }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "503": { description: "The action has not closed yet, so the report cannot be taken: keep it and give it again after `Retry-After`", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+  /me/apps/{org}/{app}/conversations:
+    parameters: [{ $ref: "#/components/parameters/Org" }, { $ref: "#/components/parameters/AppSlug" }]
+    post:
+      tags: [apps]
+      operationId: startAppConversation
+      security: [{ appSession: [] }, { bearer: [] }, { session: [] }]
+      description: "Opens a discussion with the assistant a block of type `conversation` declares."
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/AppConversationStart" } } } }
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { $ref: "#/components/schemas/AppConversation" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "429": { description: "Too many requests; `Retry-After` says when to try again", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+  /me/apps/{org}/{app}/conversations/{id}:
+    parameters: [{ $ref: "#/components/parameters/Org" }, { $ref: "#/components/parameters/AppSlug" }, { $ref: "#/components/parameters/Id" }]
+    get:
+      tags: [apps]
+      operationId: readAppConversation
+      security: [{ appSession: [] }, { bearer: [] }, { session: [] }]
+      description: "One of the caller's discussions in this app: its messages and the changes proposed."
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AppConversation" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /me/apps/{org}/{app}/conversations/{id}/messages:
+    parameters: [{ $ref: "#/components/parameters/Org" }, { $ref: "#/components/parameters/AppSlug" }, { $ref: "#/components/parameters/Id" }]
+    post:
+      tags: [apps]
+      operationId: sendAppMessage
+      security: [{ appSession: [] }, { bearer: [] }, { session: [] }]
+      description: "One more message. The answer comes by `streamAppEvents` then `readAppConversation`."
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/AppMessage" } } } }
+      responses:
+        "202": { description: Accepted, content: { application/json: { schema: { $ref: "#/components/schemas/AppConversation" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "429": { description: "Too many requests; `Retry-After` says when to try again", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+  /public/apps/{org}/{app}:
+    parameters: [{ $ref: "#/components/parameters/Org" }, { $ref: "#/components/parameters/AppSlug" }]
+    get:
+      tags: [apps]
+      operationId: readPublicApp
+      security: []
+      description: "What the sign-in page shows: the app's name, the customer's trade name, its look and its language. The same 404 for a suspended, a removed and an unknown app."
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/PublicApp" } } } }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /public/apps/{org}/{app}/manifest:
+    parameters: [{ $ref: "#/components/parameters/Org" }, { $ref: "#/components/parameters/AppSlug" }]
+    get:
+      tags: [apps]
+      operationId: readAppManifest
+      security: []
+      description: "The web application manifest of the app (`application/manifest+json`): public facts only, since a browser asks for it without credentials."
+      responses:
+        "200": { description: OK, content: { application/manifest+json: { schema: { type: object } } } }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /public/apps/{org}/{app}/icon:
+    parameters: [{ $ref: "#/components/parameters/Org" }, { $ref: "#/components/parameters/AppSlug" }]
+    get:
+      tags: [apps]
+      operationId: readAppIcon
+      security: []
+      description: "The app's icon: the square PNG its plugin ships, as it is, or the platform's. The manifest gives its real size."
+      responses:
+        "200": { description: OK, content: { application/octet-stream: { schema: { type: string, format: binary } } } }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /public/apps/{org}/{app}/join:
+    parameters: [{ $ref: "#/components/parameters/Org" }, { $ref: "#/components/parameters/AppSlug" }]
+    post:
+      tags: [apps]
+      operationId: joinApp
+      security: []
+      description: "Accepts an invitation. The token is used once; the answer sets the app cookie, or carries `credential` for `client: phone`. Every refusal is the same 422 `invitation_not_usable`."
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/AppJoin" } } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AppSignedIn" } } } }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "429": { description: "Too many requests", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+  /public/apps/{org}/{app}/sign-in-codes:
+    parameters: [{ $ref: "#/components/parameters/Org" }, { $ref: "#/components/parameters/AppSlug" }]
+    post:
+      tags: [apps]
+      operationId: askAppSignInCode
+      security: []
+      description: "Sends a six-digit code to a person of this app. Always 202, whoever is asked for."
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/AppCodeRequest" } } } }
+      responses:
+        "202": { description: Accepted }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "429": { description: "Too many requests", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+  /public/apps/{org}/{app}/sign-in:
+    parameters: [{ $ref: "#/components/parameters/Org" }, { $ref: "#/components/parameters/AppSlug" }]
+    post:
+      tags: [apps]
+      operationId: signInToApp
+      security: []
+      description: "Opens an app session with the code. Five tries per code; every refusal is the same 422 `code_not_usable`."
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/AppSignIn" } } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AppSignedIn" } } } }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "429": { description: "Too many requests", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+  /orgs/{org}/app-catalogue:
+    parameters: [{ $ref: "#/components/parameters/Org" }]
+    get:
+      tags: [apps]
+      operationId: listInstallableApps
+      description: "The apps of the plugins installed in the organisation, each with its settings schema, its needs and its roles."
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/InstallableAppList" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /orgs/{org}/apps:
+    parameters: [{ $ref: "#/components/parameters/Org" }]
+    get:
+      tags: [apps]
+      operationId: listAppInstallations
+      description: "The organisation's customers: one row per installation. `q` matches the customer's name; `app`, `version` and `status` filter."
+      parameters:
+        - { name: cursor, in: query, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+        - { name: q, in: query, schema: { type: string, maxLength: 200 } }
+        - { name: app, in: query, description: "`<plugin>/<app>`", schema: { type: string, maxLength: 128 } }
+        - { name: version, in: query, schema: { type: string, maxLength: 128 } }
+        - { name: status, in: query, schema: { $ref: "#/components/schemas/AppInstallationStatus" } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AppInstallationPage" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    post:
+      tags: [apps]
+      operationId: installApp
+      description: "Makes a customer: a confidential project from the app's template (or an existing one), the installation bound to it, and the first invitations. All or nothing. The same `Idempotency-Key` answers the same installation."
+      parameters:
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, minLength: 8, maxLength: 100 } }
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/AppInstall" } } } }
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { $ref: "#/components/schemas/AppInstallation" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /orgs/{org}/personal-apps:
+    parameters: [{ $ref: "#/components/parameters/Org" }]
+    get:
+      tags: [apps]
+      operationId: listPersonalApps
+      description: "For a member (ADR 0401): the apps they may install for themselves, each with what it will read and do, and their own installations. `enabled: false`: the organisation turned personal apps off; nothing is offered."
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AppPersonalList" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      tags: [apps]
+      operationId: installPersonalApp
+      description: "A member installs an app with a need `as: person` for themselves (ADR 0401): a new confidential project whose only reader they are. 403 unless the caller is a person in their own session and a member of the organisation, and `personal_apps_off` when the organisation turned them off; 409 `not_a_personal_app` for any other app."
+      parameters:
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, minLength: 8, maxLength: 100 } }
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/AppPersonalInstall" } } } }
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { $ref: "#/components/schemas/AppPersonal" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /orgs/{org}/personal-apps/{app}:
+    parameters: [{ $ref: "#/components/parameters/Org" }, { $ref: "#/components/parameters/AppSlug" }]
+    get:
+      tags: [apps]
+      operationId: getPersonalApp
+      description: "The caller's own app: what it lacks before it is `ready`, with the link that connects their account. 404 for any other."
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AppPersonal" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    patch:
+      tags: [apps]
+      operationId: updatePersonalApp
+      description: "The person changes the settings, the time zone or the language of their own app."
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/AppPersonalChange" } } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AppPersonal" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+    delete:
+      tags: [apps]
+      operationId: removePersonalApp
+      description: "The person removes their own app, as a customer is removed: the installation, their sessions and phone, the uploads, the exports and the app's knowledge go. The project stays, readable by them alone, and reaches no connector any more."
+      responses:
+        "204": { description: Done }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "502": { description: "The object store kept a file: nothing is removed; ask again" }
+  /orgs/{org}/personal-apps/{app}/version:
+    parameters: [{ $ref: "#/components/parameters/Org" }, { $ref: "#/components/parameters/AppSlug" }]
+    post:
+      tags: [apps]
+      operationId: updatePersonalAppVersion
+      description: "The person moves their own app to the version installed in the organisation, naming the one they were shown (`digest`): what it asks becomes what they agreed to. 409 `version_changed` when another version is installed now; 409 `no_newer_version`. Nobody else moves it: no rollout, no administrator."
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/AppPersonalVersion" } } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AppPersonal" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /orgs/{org}/personal-apps/{app}/phone-link:
+    parameters: [{ $ref: "#/components/parameters/Org" }, { $ref: "#/components/parameters/AppSlug" }]
+    post:
+      tags: [apps]
+      operationId: linkPersonalAppPhone
+      description: "A link that opens a session of the person's own app once, for that person, within 15 minutes: `joinApp` takes its token. The former one ends. Only the person, in their own session, makes it and sees it."
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { $ref: "#/components/schemas/AppPhoneLink" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /orgs/{org}/personal-apps/{app}/exports:
+    parameters: [{ $ref: "#/components/parameters/Org" }, { $ref: "#/components/parameters/AppSlug" }]
+    post:
+      tags: [apps]
+      operationId: exportPersonalApp
+      description: "The person asks for a copy of what their own app holds."
+      responses:
+        "202": { description: Accepted, content: { application/json: { schema: { $ref: "#/components/schemas/AppExport" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /orgs/{org}/personal-apps/{app}/exports/{id}:
+    parameters: [{ $ref: "#/components/parameters/Org" }, { $ref: "#/components/parameters/AppSlug" }, { $ref: "#/components/parameters/Id" }]
+    get:
+      tags: [apps]
+      operationId: getPersonalAppExport
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AppExport" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /orgs/{org}/personal-apps/{app}/exports/{id}/file:
+    parameters: [{ $ref: "#/components/parameters/Org" }, { $ref: "#/components/parameters/AppSlug" }, { $ref: "#/components/parameters/Id" }]
+    get:
+      tags: [apps]
+      operationId: downloadPersonalAppExport
+      responses:
+        "200": { description: The archive, content: { application/zip: { schema: { type: string, format: binary } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /orgs/{org}/apps/{app}:
+    parameters: [{ $ref: "#/components/parameters/Org" }, { $ref: "#/components/parameters/AppSlug" }]
+    get:
+      tags: [apps]
+      operationId: getAppInstallation
+      description: "One customer: settings, what is missing before it is `ready`, version, people, with `latest_export` and `usage_history`."
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AppInstallation" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    patch:
+      tags: [apps]
+      operationId: updateAppInstallation
+      description: "Changes the customer's name, reference, look, language, time zone or settings. `status: suspended` closes the app to its people at once and stops its phone events; `ready` opens it again."
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/AppInstallationUpdate" } } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AppInstallation" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+    delete:
+      tags: [apps]
+      operationId: removeAppInstallation
+      description: "Removes the installation, its grants, invitations, devices and sessions. Its uploads and exports are deleted from the object store. The project stays, with its work; erasing it is the project's own gesture."
+      responses:
+        "204": { description: Done }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "502": { description: "The object store kept a file of the customer: nothing is removed; ask again" }
+  /orgs/{org}/apps/{app}/people:
+    parameters: [{ $ref: "#/components/parameters/Org" }, { $ref: "#/components/parameters/AppSlug" }]
+    get:
+      tags: [apps]
+      operationId: listAppPeople
+      description: "Who opens the app, by role, and the invitations that wait."
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AppPeople" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /orgs/{org}/apps/{app}/invitations:
+    parameters: [{ $ref: "#/components/parameters/Org" }, { $ref: "#/components/parameters/AppSlug" }]
+    post:
+      tags: [apps]
+      operationId: inviteToApp
+      description: "Invites a person by e-mail address. `link` is given once, for the partner to send the way they like; it is mailed too when `send_mail` is true and the organisation can send mail. 409 `already_in_app` when this address already has access."
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/AppInvitationCreate" } } } }
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { $ref: "#/components/schemas/AppInvitationCreated" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /orgs/{org}/apps/{app}/invitations/{id}:
+    parameters: [{ $ref: "#/components/parameters/Org" }, { $ref: "#/components/parameters/AppSlug" }, { $ref: "#/components/parameters/Id" }]
+    delete:
+      tags: [apps]
+      operationId: revokeAppInvitation
+      description: "Ends an invitation that waits."
+      responses:
+        "204": { description: Done }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /orgs/{org}/apps/{app}/people/{id}:
+    parameters: [{ $ref: "#/components/parameters/Org" }, { $ref: "#/components/parameters/AppSlug" }, { $ref: "#/components/parameters/Id" }]
+    delete:
+      tags: [apps]
+      operationId: removeAppPerson
+      description: "Ends a person's grant, their sessions, their devices and their notifications in this app, in one transaction."
+      responses:
+        "204": { description: Done }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /orgs/{org}/app-rollouts:
+    parameters: [{ $ref: "#/components/parameters/Org" }]
+    get:
+      tags: [apps]
+      operationId: listAppRollouts
+      description: "The version changes of the organisation's customers, newest first."
+      parameters:
+        - { name: cursor, in: query, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AppRolloutPage" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    post:
+      tags: [apps]
+      operationId: startAppRollout
+      description: "Moves customers to a version of the app, the first `first` of them alone, then the others once a person continues. `dry_run` answers what each would change and changes nothing."
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/AppRolloutStart" } } } }
+      responses:
+        "202": { description: Accepted, content: { application/json: { schema: { $ref: "#/components/schemas/AppRollout" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /orgs/{org}/app-rollouts/{id}:
+    parameters: [{ $ref: "#/components/parameters/Org" }, { $ref: "#/components/parameters/Id" }]
+    get:
+      tags: [apps]
+      operationId: getAppRollout
+      description: "One rollout, customer by customer."
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AppRollout" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /orgs/{org}/app-rollouts/{id}/control:
+    parameters: [{ $ref: "#/components/parameters/Org" }, { $ref: "#/components/parameters/Id" }]
+    post:
+      tags: [apps]
+      operationId: controlAppRollout
+      description: "`continue` after the first customers, or `stop`: what is done stays done, what is not begun is not."
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/AppRolloutControl" } } } }
+      responses:
+        "202": { description: Accepted, content: { application/json: { schema: { $ref: "#/components/schemas/AppRollout" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /orgs/{org}/apps/{app}/exports:
+    parameters: [{ $ref: "#/components/parameters/Org" }, { $ref: "#/components/parameters/AppSlug" }]
+    post:
+      tags: [apps]
+      operationId: exportAppCustomer
+      description: "Prepares a ZIP of everything this customer's project holds, in open formats."
+      responses:
+        "202": { description: Accepted, content: { application/json: { schema: { $ref: "#/components/schemas/AppExport" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /orgs/{org}/apps/{app}/exports/{id}:
+    parameters: [{ $ref: "#/components/parameters/Org" }, { $ref: "#/components/parameters/AppSlug" }, { $ref: "#/components/parameters/Id" }]
+    get:
+      tags: [apps]
+      operationId: getAppExport
+      description: "An export: its state, its size and until when it is kept."
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AppExport" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /orgs/{org}/apps/{app}/exports/{id}/file:
+    parameters: [{ $ref: "#/components/parameters/Org" }, { $ref: "#/components/parameters/AppSlug" }, { $ref: "#/components/parameters/Id" }]
+    get:
+      tags: [apps]
+      operationId: downloadAppExport
+      description: "The ZIP of an export that is ready. 404 once it expired."
+      responses:
+        "200": { description: OK, content: { application/zip: { schema: { type: string, format: binary } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /orgs/{org}/app-usage:
+    parameters: [{ $ref: "#/components/parameters/Org" }]
+    get:
+      tags: [apps]
+      operationId: downloadAppUsage
+      description: "One line per customer for a month, as CSV: name, reference, people, decisions, work items, model cost, run minutes, phone messages."
+      parameters:
+        - { name: month, in: query, required: true, schema: { type: string, pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$" } }
+      responses:
+        "200": { description: OK, content: { text/csv: { schema: { type: string } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
 components:
   securitySchemes:
     session: { type: apiKey, in: cookie, name: tranibor_session, description: "The console's session (the former cookie name is not read since 0.34.0, ADR 0226)." }
     bearer: { type: http, scheme: bearer, bearerFormat: "choregos-api-token, or a developer-surface session (`POST /auth/device/token`, ADR 0154 §6)" }
     runToken: { type: http, scheme: bearer, bearerFormat: JWT, description: "Run JWT signed with ES256, aud=internal" }
+    appSession: { type: apiKey, in: cookie, name: tranibor_app, description: "A session of one app of one customer (ADR 0392), scoped to that app's path. A phone presents the same value as a bearer, prefixed `cha_`. It opens the routes under `/me/apps/{org}/{app}` and no other." }
     relayToken: { type: http, scheme: bearer, bearerFormat: JWT, description: "Relay JWT signed with ES256, aud=choregos-relay, sub=the organisation's slug, expiring (ADR 0091)" }
     egressToken: { type: http, scheme: bearer, bearerFormat: JWT, description: "Egress JWT signed with ES256, aud=choregos-egress, sub=the run, expiring with its run token (ADR 0115)" }
     egressReportKey: { type: apiKey, in: header, name: X-Tranibor-Egress-Key, description: "The egress proxy's own key, shared with the API and never given to a run's pod (ADR 0145)." }
@@ -11919,6 +12717,12 @@ components:
     SpaceAutomationId: { name: automation_id, in: path, required: true, schema: { type: string, pattern: "^(recipe|task|event_rule):[A-Za-z0-9._-]{1,128}$" }, description: "a `SpaceAutomation.id`: `<kind>:<row id>`" }
     Cursor: { name: cursor, in: query, schema: { type: string } }
     Limit: { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
+    AppSlug: { name: app, in: path, required: true, description: "the installation's slug, unique in its organisation", schema: { type: string, pattern: "^[a-z0-9][a-z0-9-]{0,62}$" } }
+    AppScreenId: { name: screen, in: path, required: true, schema: { type: string, pattern: "^[a-z0-9][a-z0-9-]{0,62}$" } }
+    AppBlockId: { name: block, in: path, required: true, schema: { type: string, pattern: "^[a-z0-9][a-z0-9-]{0,62}$" } }
+    AppItemId: { name: item, in: path, required: true, schema: { type: string, maxLength: 36 } }
+    AppFileId: { name: file, in: path, required: true, description: "the `id` of a file a card names", schema: { type: string, maxLength: 200 } }
+    AppMessageId: { name: message, in: path, required: true, schema: { type: string, maxLength: 36 } }
   responses:
     Unauthorized:
       description: Not authenticated
@@ -12843,7 +13647,7 @@ components:
       properties:
         name: { type: string }
         access: { type: string, enum: [read, write] }
-        policy: { type: string, enum: [allowed, approval, forbidden] }
+        policy: { type: string, enum: [allowed, after_person, approval, forbidden], description: "`allowed`: runs by itself; `after_person`: it runs once a person decided on the step right before it (S112-66); `approval`: waits for an approval; `forbidden`: closed" }
         groups: { type: array, items: { type: string }, description: "the project groups entitled to it; none: all of them" }
         price_usd: { type: [number, "null"] }
         schema_digest: { type: [string, "null"] }
@@ -12916,6 +13720,8 @@ components:
         operations: { type: array, items: { $ref: "#/components/schemas/ConnectorOperation" } }
         availability: { $ref: "#/components/schemas/ConnectorAvailability" }
         enabled_projects: { type: array, items: { type: string }, description: "the projects it is on for, among those the caller sees; empty with all_projects (ADR 0074)" }
+        exclusive_project: { type: [string, "null"], description: "the id of the only project this connector serves (ADR 0393); null: not reserved. Once that project is deleted it is null again and the connector stays `selected_projects` with no project: closed until an administrator opens it" }
+        serves_as: { type: [string, "null"], description: "the name the reserved project's workflows use for it" }
         available_in_spaces: { type: boolean, default: false, description: "whether its members' spaces reach it: their discussions, tasks and automations (ADR 0348 §6). It replaces turning it on for a space's hidden project; absent from an answer of a release before it is served (S105-05)" }
         server:
           description: "the plugin server this connector runs (ADR 0096): its configuration is the server's `config_schema` and `secret_fields`, not the `mcp` type's; null for any other connector (contract-change S43-08)"
@@ -13286,8 +14092,8 @@ components:
         device_name: { type: string, minLength: 1, maxLength: 80 }
         kinds:
           type: array
-          maxItems: 5
-          items: { type: string, enum: [human_step, governed_action, conversation_action, launch, runner_waiting] }
+          maxItems: 8
+          items: { type: string, enum: [human_step, governed_action, conversation_action, launch, event_proposal, runner_waiting, app_decisions, phone_outbox] }
           description: "What the device wants to be told; empty means all."
     PushSubscriptionDevice:
       type: object
@@ -13674,7 +14480,7 @@ components:
     OperationPatch:
       type: object
       properties:
-        policy: { type: [string, "null"], enum: [allowed, approval, forbidden, null] }
+        policy: { type: [string, "null"], enum: [allowed, after_person, approval, forbidden, null], description: "`after_person`: it runs once a person decided on the step right before it, and waits for an approval when none did" }
         access: { type: [string, "null"], enum: [read, write, null], description: "the organisation's classification (ADR 0253 §2). Refused (422) to lower what a plugin or a type declares; a write turned into a read asks for a fresh authentication (401 `step_up_required`). Once set, a discovery never overwrites it; absent leaves it" }
         effects: { type: [array, "null"], uniqueItems: true, items: { $ref: "#/components/schemas/OperationEffect" }, description: "the operation's effects (ADR 0253). Refused (422) to remove a declared one, and `destructive` or `external` on a read; null or empty clears the ones the organisation added; absent leaves them" }
         definition_digest: { type: [string, "null"], maxLength: 80, description: "accepts the held definition (`pending_definition`) by its digest, which then comes into force (ADR 0254 §3). Required to reopen (a policy other than `forbidden`) an operation whose server changed the tool: without it, or naming another digest, 409 `definition_held` with the held digest. With nothing held, a digest other than the one in force is a 409" }
@@ -13706,7 +14512,7 @@ components:
       type: object
       required: [policy]
       properties:
-        policy: { type: string, enum: [allowed, approval, forbidden] }
+        policy: { type: string, enum: [allowed, after_person, approval, forbidden], description: "`after_person`: it runs once a person decided on the step right before it, and waits for an approval when none did" }
         arguments: { type: [object, "null"], additionalProperties: true, description: "binds the call's arguments on top of the organisation's rule and the agent's grant (ADR 0128); same refusals as the organisation's; absent or null clears it" }
         approval_when: { type: [object, "null"], additionalProperties: true, description: "this project's approval condition (see `ConnectorOperation`), beside the organisation's; refused (422) when the effective policy already asks a person or forbids; absent or null clears it" }
     ActionEffectSpec:
@@ -14199,7 +15005,7 @@ components:
         budget: { $ref: "#/components/schemas/AgentBudget" }
         skills: { type: array, items: { type: object, required: [slug], properties: { slug: { type: string }, version: { type: [integer, "null"] } } } }
         mcp_servers: { type: array, items: { type: object, description: "exactly one of `connector` and `profile` is set (422 otherwise)", properties: { connector: { type: string }, profile: { type: string, pattern: "^[a-z0-9][a-z0-9-]{0,62}/[a-z][a-z0-9-]{0,31}@[1-9][0-9]{0,8}$", description: "a profile a plugin declares, `<plugin>/<name>@<version>` (ADR 0224): every organisation connector whose plugin server implements it and that the project may use, instead of one connector by name; the tools are tools of the profile" }, tools: { type: array, items: { oneOf: [ { type: string }, { $ref: "#/components/schemas/AgentToolGrant" } ] }, description: "operation names or `prefix_*` patterns; an object binds the call's arguments (ADR 0128)" } } } }
-        knowledge: { type: array, description: "the knowledge bases the agent reads (ADR 0051); each must be served to the run's project", items: { type: object, required: [slug], properties: { slug: { type: string, pattern: "^[a-z][a-z0-9-]{1,62}$" } } } }
+        knowledge: { type: array, description: "the knowledge bases the agent reads (ADR 0051); each must be served to the run's project. `{project}-<slug>` names the run's own project's base (a template's `per_project` one)", items: { type: object, required: [slug], properties: { slug: { type: string, pattern: "^(\\{project\\}-)?[a-z][a-z0-9-]{1,62}$" } } } }
         evals: { type: array, items: { $ref: "#/components/schemas/AgentEvalCase" }, description: "The agent's eval suite (S32-03): every case of the published version and of the new one must pass before the new one is published" }
         memory: { type: string, enum: [none, project, agent], default: project, description: "SUPERSEDED by `memories` (S40-11): read only when `memories` is absent. Whose memory a run reads and writes (S32-02): the project's shared memory, the agent's own within the project, or none" }
         memories:
@@ -18318,6 +19124,7 @@ components:
       description: What an installed plugin brought, by the identifier each item has in the organisation.
       required: [agents, skills, templates, evals, procedures, servers]
       properties:
+        apps: { type: array, items: { type: string }, default: [], description: "app files (ADR 0391)" }
         agents: { type: array, items: { type: string }, description: "agent slugs" }
         skills: { type: array, items: { type: string } }
         templates: { type: array, items: { type: string } }
@@ -18370,7 +19177,7 @@ components:
       description: "One reason a second administrator must approve, structured so a client says it in its own language (S102-20)."
       required: [kind, name, detail]
       properties:
-        kind: { type: string, enum: [server, skill_risk, git_source, other], description: "`server`: the plugin brings the server `name`, `detail` its image; `skill_risk`: the gate rates the skill `name` high, `detail` the findings; `git_source`: the plugin `name` comes from the git repository `detail`; `other`: `detail` is the sentence" }
+        kind: { type: string, enum: [server, skill_risk, git_source, app_page, other], description: "`server`: the plugin brings the server `name`, `detail` its image; `app_page`: the app `name` ships a page of its own, `detail` its file; `skill_risk`: the gate rates the skill `name` high, `detail` the findings; `git_source`: the plugin `name` comes from the git repository `detail`; `other`: `detail` is the sentence" }
         name: { type: string }
         detail: { type: string }
     PluginList:
@@ -18504,6 +19311,9 @@ components:
       required: [name]
       properties:
         name: { type: string, pattern: "^[a-z][a-z0-9-]{1,47}$", description: "the instance's connector name, unique among the organisation's connectors; its tools are `<name>__<operation>`" }
+        exclusive_project: { type: [string, "null"], description: "a project id (not a member's space): the instance is reserved to it, `selected_projects` with no project turned on, and no other project, assistant or person ever reaches it (ADR 0393)" }
+        serves_as: { type: [string, "null"], pattern: "^[a-z][a-z0-9-]{1,47}$", description: "the connector name the reserved project's workflows use for it (`mailbox`); only with `exclusive_project` (422 otherwise). Its tools are then `<serves_as>__<operation>`. 409 `connector_exclusive` when the project already has an instance answering to that name" }
+        availability: { oneOf: [{ $ref: "#/components/schemas/ConnectorAvailability" }, { type: "null" }], description: "absent: `selected_projects` for a named instance (born closed, ADR 0393). `all_projects` with `exclusive_project` is refused (422)" }
     PluginServerInstance:
       type: object
       additionalProperties: false
@@ -19121,12 +19931,17 @@ components:
         complete_agents: { type: [string, "null"], enum: [required, null], default: null, description: "whether a new version of an internal agent must inherit nothing from its project (S60-05, ADR 0127 §8): `required` refuses it with a 422 `agent_incomplete` naming the components it leaves out; null does not. A restore and a fork reproduce a version already accepted and are not judged." }
         start_workflows: { type: string, enum: [person, bound], default: person, description: "who a discussion may propose to start a workflow for (S63-60, ADR 0158 amended): `person` (the default) lets it propose any workflow its person may start (`item:control`) that is not `metadata.requestable: false`; `bound` only through a need bound to a workflow." }
         artifacts_sharing: { type: string, enum: [all, not_restricted, "off"], default: all, description: "which revisions of an artifact a person holds may be shared (S95-05, ADR 0295 §10), the organisation setting `artifacts.sharing`: `all` (the default), `not_restricted` (only a revision that is not restricted) or `off` (none). Read on every share, every publish and every read of a shared artifact (S95-06): turning it down stops what was shared before, and the grants stay." }
+        app_pages: { type: string, enum: ["on", "off"], default: "on", description: "whether an app may draw a screen with a page its partner wrote (ADR 0391), where the deployment declares a content origin; `off`: the platform draws the screen's blocks" }
+        apps_transcription_model: { type: [string, "null"], description: "the model that turns a note dictated in an app into text; null: apps offer no dictation" }
         artifacts_pages: { type: string, enum: [all, not_sourced, "off"], default: not_sourced, description: "which pages and diagrams a model wrote run in the console's frame, where the deployment declares a content origin (S95-15, ADR 0301 points 2 and 11), the organisation setting `artifacts.pages`: `not_sourced` (the default: only a version whose recorded provenance names no source outside the discussion; an output of a run counts as made from one; an `html` page refused only for that opens inert, its scripts not run, S102-14, ADR 0338 §5), `all` (those made from such sources as well: a page that runs can send out what it shows) or `off` (none: an `html` artifact is a download and a `mermaid` one is text). A restricted, tainted, handed or unrecorded one runs with none of them. Read when a page's address is asked for and at every request for the page: turning it down stops an address already given. A stored value that is none of the three is `off`." }
         artifacts_records: { type: string, enum: ["on", "off"], default: "off", description: "whether a page a model wrote reaches the records its manifest declares, through the console's relay (S97-09e, ADR 0314 §4 and §6), the organisation setting `artifacts.records`: `off` (the default: the console refuses the page's channel, and the page's library says that records are not available here) or `on`. What `on` leaves open is ADR 0301's finding 5: a page that runs can send what it holds, its readers' records included, out through a WebRTC data channel, which no browser engine blocks yet. A page made after a restricted or file read never runs, and a reader other than its owner gets a channel only once the owner has opened that version. Read each time a page's address is asked for. A stored value that is not `on` is `off`." }
         automations: { type: string, enum: ["on", "off"], default: "off", description: "whether the recipes of its members may name tools, the operations of their connectors their script calls through the tool bridge (S102-10, ADR 0334 §8), the organisation setting `automations`: `off` (the default: a make, a run again or a schedule whose recipe names `tools` is refused with 403 `automations_off` before anything starts, the house assistant is told not to propose one, and an administrator's automation grants take effect only once it is on) or `on`. A make without tools is the same either way. A stored value that is not `on` is `off`." }
         code_sessions: { type: string, enum: ["on", "off"], default: "off", description: "whether a person may open a code session on the organisation's projects (ADR 0344), the organisation setting `code_sessions`: `off` (the default: opening one is refused with 403 `code_sessions_off`) or `on`. A stored value that is not `on` is `off`." }
         code_session_budget_usd: { type: number, exclusiveMinimum: 0, maximum: 500, default: 20, description: "the cap, in USD, of the model key a code session mints (ADR 0344); the project's and the organisation's own caps still apply" }
+        connectors_enabling: { type: string, enum: [owners, administrators], default: owners, description: "who turns an organisation connector on for a project (ADR 0393): `owners` (the default), its owners and the administrators; `administrators`, the administrators only. Its administrator changes it." }
         project_creation: { type: string, enum: [admins, members], default: admins, description: "who creates a project (ADR 0382): `admins` (the default), its administrators; `members`, every person of the organisation, who owns what they create. Its administrator changes it." }
+        personal_apps: { type: string, enum: ["on", "off"], default: "on", description: "whether a member installs an app with their own account (ADR 0401): `on` (the default) or `off`, which also stops the installed ones. Its administrator changes it." }
+        mcp_writes_per_day: { type: integer, minimum: 1, maximum: 10000, default: 500, description: "how many writes a person may make in 24 hours through the MCP and A2A doors, all their clients together (ADR 0030, amended); past it a write is refused with `budget_exhausted` and the time of the next one. A machine account has its own budget (ADR 0131). Its administrator changes it." }
         code_session_max_hours: { type: integer, minimum: 1, maximum: 12, default: 8, description: "how long a code session lasts at most, in hours, whatever its heartbeats (ADR 0344)" }
         language: { type: [string, "null"], enum: [en, fr, null], default: null, description: "the language the console speaks to a person of the organisation who chose none (ADR 0241); null follows each person's browser. A person's own choice always wins." }
         connector_discovery_interval_s: { type: [integer, "null"], default: null, description: "how often the organisation's MCP connectors are discovered again without a person, in seconds, when it chose longer than the deployment (ADR 0254 §4); null follows the deployment's `TRANIBOR_CONNECTOR_DISCOVERY_INTERVAL_S`." }
@@ -19149,12 +19964,17 @@ components:
         complete_agents: { type: [string, "null"], enum: [required, null], description: "require complete agents (S60-05, ADR 0127 §8); org_admin only (403 otherwise). Absent: unchanged; `required`: required; null: no longer required. Audited in `org.update`." }
         start_workflows: { type: [string, "null"], enum: [person, bound, null], description: "who a discussion may propose to start a workflow for (S63-60); org_admin only (403 otherwise). Absent: unchanged; `person` or `bound`: the choice; null: back to the default, `person`. Audited in `org.update`." }
         artifacts_sharing: { type: [string, "null"], enum: [all, not_restricted, "off", null], description: "which revisions of a person's artifacts may be shared (S95-05, ADR 0295 §10); org_admin only (403 otherwise). Absent: unchanged; `all`, `not_restricted` or `off`: the choice; null: back to the default, `all`. Audited in `org.update`." }
+        app_pages: { type: [string, "null"], enum: ["on", "off", null], description: "whether partner pages run in apps; org_admin only (403 otherwise). Absent: unchanged; null: back to the default, `on`" }
+        apps_transcription_model: { type: [string, "null"], maxLength: 200, description: "the model dictated notes are transcribed with, one the organisation allows; org_admin only (403 otherwise). Absent: unchanged; null: no dictation" }
         artifacts_pages: { type: [string, "null"], enum: [all, not_sourced, "off", null], description: "which pages and diagrams run in the console's frame (S95-15, ADR 0301 point 11); org_admin only (403 otherwise). Absent: unchanged; `all`, `not_sourced` or `off`: the choice; null: back to the default, `not_sourced`. Audited in `org.update`." }
         artifacts_records: { type: [string, "null"], enum: ["on", "off", null], description: "whether a page reaches its records (S97-09e, ADR 0314 §6); org_admin only (403 otherwise). Absent: unchanged; `on` or `off`: the choice; null: back to the default, `off`. Audited in `org.update`." }
         automations: { type: [string, "null"], enum: ["on", "off", null], description: "whether a recipe may name tools (S102-10, ADR 0334 §8); org_admin only (403 otherwise). Absent: unchanged; `on` or `off`: the choice; null: back to the default, `off`. Audited in `org.update`." }
         code_sessions: { type: [string, "null"], enum: ["on", "off", null], description: "whether a person may open a code session (ADR 0344); org_admin only (403 otherwise). Absent: unchanged; `on` or `off`: the choice; null: back to the default, `off`. Audited in `org.update`." }
         code_session_budget_usd: { type: [number, "null"], exclusiveMinimum: 0, maximum: 500, description: "the cap of a code session's model key, in USD (ADR 0344); org_admin only (403 otherwise). Absent: unchanged; null: back to the default, 20. Audited in `org.update`." }
+        connectors_enabling: { type: [string, "null"], enum: [owners, administrators, null], description: "who turns an organisation connector on for a project (ADR 0393); org_admin only (403 otherwise). Absent: unchanged; `owners` or `administrators`: the choice; null: back to the default, `owners`. Audited in `org.update`." }
         project_creation: { type: [string, "null"], enum: [admins, members, null], description: "who creates a project (ADR 0382); org_admin only (403 otherwise). Absent: unchanged; `admins` or `members`: the choice; null: back to the default, `admins`. Audited in `org.update`." }
+        personal_apps: { type: [string, "null"], enum: ["on", "off", null], description: "whether members install apps with their own account (ADR 0401); org_admin only (403 otherwise). Absent: unchanged; `on` or `off`: the choice; null: back to the default, `on`. Audited in `org.update`." }
+        mcp_writes_per_day: { type: [integer, "null"], minimum: 1, maximum: 10000, description: "how many writes a person may make in 24 hours through the MCP and A2A doors (ADR 0030, amended); org_admin only (403 otherwise). Absent: unchanged; null: back to the default, 500. Audited in `org.update`." }
         code_session_max_hours: { type: [integer, "null"], minimum: 1, maximum: 12, description: "how long a code session lasts at most, in hours (ADR 0344); org_admin only (403 otherwise). Absent: unchanged; null: back to the default, 8. Audited in `org.update`." }
         language: { type: [string, "null"], enum: [en, fr, null], description: "the console's language for a person who chose none (ADR 0241). Absent: unchanged; `en` or `fr`: the organisation's choice; null: back to each person's browser. Audited in `org.update`." }
         connector_discovery_interval_s: { type: [integer, "null"], minimum: 900, description: "how often its MCP connectors are discovered again without a person, in seconds (ADR 0254 §4); org_admin only (403 otherwise). Shorter than the deployment's interval changes nothing: the deployment's holds. Absent: unchanged; null: back to the deployment's. Audited in `org.update`." }
@@ -20590,6 +21410,7 @@ components:
       type: object
       required: [id, project_slug, tracker_key, title, state, totals]
       properties:
+        received_messages: { type: array, items: { $ref: "#/components/schemas/AppReceivedMessage" }, description: "what arrived on it since it was opened (S112-64), the oldest first; on one work item read alone, never in a list" }
         fields: { type: object, additionalProperties: true, description: "The ticket's fields (ADR 0031)." }
         id: { type: string }
         project_slug: { type: string }
@@ -20799,12 +21620,26 @@ components:
         since: { type: string, format: date-time, description: "Since when they hold it in that state." }
         source:
           type: string
-          enum: [door, claim, handover, assign, tracker, trigger, launch, event]
+          enum: [door, claim, handover, assign, tracker, trigger, launch, event, default]
           description: >-
             The door or the gesture that named them: `door` at birth through the console, REST, MCP or a
             personal space; `launch` and `event` for a confirmed launch or event proposal; `trigger` for an
             HTTP trigger's pointer; `tracker` for a forge assignee with a proven link; `claim`, `handover`
-            and `assign` for the gestures.
+            and `assign` for the gestures; `default` for the project's own rule when nobody was named (ADR 0403):
+            while it is not accepted, anyone who may hold the item can still take charge of it.
+        agreed_in_advance_at:
+          type: string
+          format: date-time
+          description: >-
+            When the holder gave the agreement that accepted the item for them (ADR 0404). Absent when they accepted
+            it themself. Accepted in advance, the item lends neither their rights nor their machine: they lend
+            both by accepting it on its page.
+        accepted_by_token:
+          type: boolean
+          description: >-
+            True when they accepted it through their API token, as their assistant does at the MCP door (ADR 0405):
+            it lends their subscription, and neither their rights nor their machine until they accept it on its
+            page. Absent otherwise.
         can_hold:
           type: boolean
           description: >-
@@ -20812,6 +21647,41 @@ components:
             `item:control` in the project and reads the item; in a personal space, its owner): they count as nobody
             until the item is released or reassigned, and the item page says "held by <person>, who can no longer
             hold it". Absent where it is not read.
+    StandingAcceptanceRequest:
+      type: object
+      additionalProperties: false
+      description: "What a person agrees to accept in advance (ADR 0404)."
+      properties:
+        project: { type: [string, "null"], minLength: 1, maxLength: 63, description: "The slug of a project they are a maintainer of; absent: every one of them." }
+        openers: { type: string, enum: [mine, maintainers, members], default: maintainers, description: "Whose work items: their own, those a maintainer of the project opened as well, or those any member opened." }
+        max_open: { type: integer, minimum: 1, maximum: 50, default: 10, description: "How many open work items they hold this way at most, in the organisation; above it, an offer waits for them." }
+        days: { type: integer, minimum: 1, maximum: 90, default: 90 }
+    StandingAcceptance:
+      type: object
+      description: "An agreement to accept in advance the work items offered to a person (ADR 0404)."
+      required: [id, project, openers, max_open, given_at, expires_at, ended]
+      properties:
+        id: { type: string }
+        project: { type: [string, "null"], description: "The project's slug; null: every project they are a maintainer of." }
+        openers: { type: string, enum: [mine, maintainers, members] }
+        max_open: { type: integer }
+        given_at: { type: string, format: date-time }
+        expires_at: { type: string, format: date-time }
+        ended: { type: [string, "null"], enum: [expired, not_a_maintainer, null], description: "Why it accepts nothing any more; null while it is in force." }
+    StandingAcceptanceProject:
+      type: object
+      required: [slug, name, admits]
+      properties:
+        slug: { type: string }
+        name: { type: string }
+        admits: { type: string, enum: [none, mine, maintainers, members], description: "The widest choice the project's settings admit (`responsibility.standing_acceptance`)." }
+    StandingAcceptanceList:
+      type: object
+      required: [items, projects, open_items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/StandingAcceptance" } }
+        projects: { type: array, items: { $ref: "#/components/schemas/StandingAcceptanceProject" } }
+        open_items: { type: integer, description: "How many open work items they hold through an agreement, in the organisation." }
     ResponsibilityPerson:
       type: object
       description: "A person a change of holder names (ADR 0247 §5)."
@@ -20836,18 +21706,18 @@ components:
           description: "The holder before the change; null when nobody held it."
         to:
           oneOf: [{ $ref: "#/components/schemas/ResponsibilityPerson" }, { type: "null" }]
-          description: "The holder after the change; null when nobody holds it (a refusal, a release)."
+          description: "The holder after the change; null when nobody holds it. In a shared project a refusal and a release give the item to the project's tech lead (ADR 0403)."
         state:
           type: [string, "null"]
           enum: [offered, accepted, null]
           description: "The state the change gave; null exactly when nobody holds the item after it. `accepted` is always the holder's own gesture, from their own session (§2)."
         gesture:
           type: string
-          enum: [birth, claim, handover, assign, accept, refuse, release]
-          description: "A gesture of §4, or `birth` when a door named the holder as the work item was created (§7, §8)."
+          enum: [birth, claim, handover, assign, accept, refuse, release, default, expire]
+          description: "A gesture of §4, or `birth` when a door named the holder as the work item was created (§7, §8); `default` when the project's rule gave an open item nobody held, `expire` when an offer was not accepted in time and went to the tech lead (ADR 0403)."
         source:
           type: [string, "null"]
-          enum: [door, claim, handover, assign, tracker, trigger, launch, event, null]
+          enum: [door, claim, handover, assign, tracker, trigger, launch, event, default, null]
           description: "The source the change gave the holder (`Responsible.source`); null when nobody holds the item after it."
         reason: { type: [string, "null"], description: "Why, in the words of whoever made the change; never in the event." }
         by:
@@ -20911,8 +21781,8 @@ components:
         delivery_id: { type: [string, "null"] }
         outcome:
           type: string
-          enum: [created_work_item, started, signalled, boarded, labels_updated, ignored_no_item_key, ignored_not_agent_ready, already_open, refused, ignored, reopened, responsible_not_applied, responsible_not_offered, missed]
-          description: "`reopened`: an ended work item's ticket came back (reopened, its start label applied again, a trigger delivery for its key) and this event started its new pass (C1). `responsible_not_applied`: the tracker changed the work item's assignee after someone accepted it, or while an offer from elsewhere held it; the change is journaled, not applied, beside the event's own row (ADR 0247 §8). `responsible_not_offered`: a trigger opened the work item and its `responsible` address names nobody who may hold it, so nobody does (ADR 0247 §7)."
+          enum: [created_work_item, started, signalled, boarded, labels_updated, ignored_no_item_key, ignored_not_agent_ready, already_open, appended, refused, ignored, reopened, responsible_not_applied, responsible_not_offered, missed]
+          description: "`reopened`: an ended work item's ticket came back (reopened, its start label applied again, a trigger delivery for its key) and this event started its new pass (C1). `responsible_not_applied`: the tracker changed the work item's assignee after someone accepted it, or while an offer from elsewhere held it; the change is journaled, not applied, beside the event's own row (ADR 0247 §8). `responsible_not_offered`: a trigger opened the work item and its `responsible` address names nobody who may hold it, so the project's rule names its holder (ADR 0247 §7, ADR 0403)."
         work_item_key: { type: [string, "null"] }
         work_item_id: { type: [string, "null"] }
         summary: { type: string, description: "Built from typed fields only: key, label, from → to, PR number, conclusion." }
@@ -20949,7 +21819,7 @@ components:
       properties:
         accepted: { type: boolean }
         duplicate: { type: boolean, default: false }
-        outcome: { type: [string, "null"], enum: [created_work_item, already_open, ignored, reopened, responsible_not_offered, null], description: "`responsible_not_offered`: the work item was opened, and the trigger's `responsible` address names nobody who may hold it, so nobody does (ADR 0247 §7)." }
+        outcome: { type: [string, "null"], enum: [created_work_item, already_open, appended, ignored, reopened, responsible_not_offered, null], description: "`appended`: the delivery joined the open work item of its key (`when_open: append`). `responsible_not_offered`: the work item was opened, and the trigger's `responsible` address names nobody who may hold it, so the project's rule names its holder (ADR 0247 §7, ADR 0403)." }
         work_item_id: { type: [string, "null"] }
         work_item_key: { type: [string, "null"] }
         workflow: { type: [string, "null"] }
@@ -22802,6 +23672,7 @@ components:
         code_session: { type: integer, default: 0, description: "a code session they opened (ADR 0344)" }
         api: { type: integer, default: 0, description: "the REST API, with a personal API token" }
         mcp: { type: integer, default: 0, description: "the MCP door, from their own client" }
+        app: { type: integer, default: 0, description: "an app a partner ships (ADR 0391); its people are the partner's customers, counted in `app_people` and not in `active_people`" }
     UsageDepartment:
       type: object
       required: [department, people]
@@ -22840,6 +23711,8 @@ components:
         resumed_runs: { type: integer, default: 0, description: "among the runs counted, those resumed after a person's answer: the time their sandbox waited is not recorded, so it is counted in `peak_agents` and `agent_hours`, which are upper bounds when this is not 0" }
         work: { $ref: "#/components/schemas/UsageWork" }
         spend_usd: { type: number, default: 0, description: "what models cost, tool calls left out" }
+        app_people: { type: [integer, "null"], description: "the people of apps who came in the month, apart from `active_people`; absent or null: not counted then" }
+        installed_apps: { type: [integer, "null"], description: "the app installations of the organisation in the month; absent or null for a month closed before they were counted (S112-67)" }
     UsageMonth:
       type: object
       required: [month, start, end, state]
@@ -23842,6 +24715,7 @@ components:
         title: { type: string }
         body: { type: string }
         fields: { type: object, additionalProperties: true, description: "The ticket's fields (ADR 0031)." }
+        settings: { type: [object, "null"], additionalProperties: true, description: "What is set for the project (its template's inputs, secrets left out): a script step's run only, absent otherwise. Typed by people: data." }
         url: { type: [string, "null"] }
         spec_markdown: { type: [string, "null"] }
         plan_markdown: { type: [string, "null"] }
@@ -23897,7 +24771,7 @@ components:
     ProjectErasure:
       type: object
       description: What erasing a project removed, in numbers, and what it left outside the platform (ADR 0313).
-      required: [slug, work_items, runs, artifacts, cost_lines_kept, secrets, knowledge_grants, artifact_shares, event_rules_disabled, left_in_place]
+      required: [slug, work_items, runs, artifacts, cost_lines_kept, secrets, knowledge_grants, artifact_shares, event_rules_disabled, connectors, left_in_place]
       properties:
         slug: { type: string }
         work_items: { type: integer }
@@ -23908,6 +24782,7 @@ components:
         knowledge_grants: { type: integer }
         artifact_shares: { type: integer }
         event_rules_disabled: { type: integer }
+        connectors: { type: array, items: { type: string }, description: "The connector instances reserved to the project, removed with it." }
         left_in_place: { type: array, items: { type: string }, description: "What provisioning created outside the platform and nothing erased." }
     DemoHistoryRemoval:
       type: object
@@ -23924,3 +24799,437 @@ components:
     InboundEvent: { $ref: "./schemas/inbound-event.schema.json" }
     TraniborEvent: { $ref: "./schemas/event.schema.json" }
     HumanDecision: { $ref: "./schemas/human-decision.schema.json" }
+    AppInstallationStatus: { type: string, enum: [incomplete, ready, suspended] }
+    AppFormat: { type: string, enum: [text, number, money, date, datetime, phone, email] }
+    AppTone: { type: string, enum: [neutral, info, ok, warn, danger] }
+    AppLook:
+      type: object
+      additionalProperties: false
+      description: "The customer's look over the organisation's theme. A colour is checked for contrast where it is saved."
+      properties:
+        colour: { type: [string, "null"], pattern: "^#[0-9a-fA-F]{6}$" }
+        logo: { type: [string, "null"], description: "a PNG or an SVG as a data address, 64 KiB at most", maxLength: 90000 }
+    MyAppEntry:
+      type: object
+      required: [org, slug, name, customer]
+      properties: { org: { type: string }, slug: { type: string }, name: { type: string }, customer: { type: string }, look: { $ref: "#/components/schemas/AppLook" } }
+    MyApp:
+      type: object
+      required: [org, slug, name, customer, partner, language, currency, time_zone, version, digest, role, screens, features]
+      properties:
+        org: { type: string }
+        slug: { type: string }
+        name: { type: string }
+        customer: { type: string }
+        partner: { type: string, description: "the name of the organisation that runs this app for the customer" }
+        look: { $ref: "#/components/schemas/AppLook" }
+        language: { type: string, enum: [en, fr] }
+        currency: { type: string }
+        time_zone: { type: string }
+        version: { type: string }
+        digest: { type: string, description: "changes with what the shell must read again" }
+        role: { type: string }
+        screens: { type: array, items: { $ref: "#/components/schemas/MyAppScreen" } }
+        features: { type: array, items: { type: string, enum: [transcription, phone, pages, push] } }
+    MyAppScreen:
+      type: object
+      required: [id, title, tab, page, waiting]
+      properties:
+        id: { type: string }
+        title: { type: string }
+        icon: { type: [string, "null"] }
+        tab: { type: boolean }
+        page: { type: boolean, description: "drawn by a custom page where pages run" }
+        waiting: { type: integer, description: "how many cards wait for a decision of the caller, 99 at most" }
+    AppScreen:
+      type: object
+      required: [id, title, blocks, read_at]
+      properties:
+        id: { type: string }
+        title: { type: string }
+        read_at: { type: string, format: date-time }
+        blocks: { type: array, items: { $ref: "#/components/schemas/AppBlock" } }
+    AppBlock:
+      type: object
+      required: [id, type]
+      properties:
+        id: { type: string }
+        type: { type: string, enum: [text, total, decisions, list, agenda, start, conversation] }
+        title: { type: [string, "null"] }
+        help: { type: [string, "null"] }
+        empty: { type: [string, "null"] }
+        text: { type: [string, "null"] }
+        opens: { type: [string, "null"] }
+        value: { $ref: "#/components/schemas/AppValue" }
+        partial: { type: boolean, default: false, description: "the total leaves some out: more than 2,000 work items, or values that are not numbers" }
+        cards: { type: array, items: { $ref: "#/components/schemas/AppCard" } }
+        next_cursor: { type: [string, "null"] }
+        all_at_once: { type: boolean, default: false }
+        start: { $ref: "#/components/schemas/AppStartForm" }
+        assistant: { type: object, required: [name], properties: { name: { type: string }, welcome: { type: [string, "null"] } }, description: "type `conversation`" }
+        unavailable: { type: [string, "null"], description: "why this block shows nothing (`feature_off`, `workflow_missing`, `assistant_missing`), said by the shell in the person's language" }
+    AppValue:
+      type: object
+      required: [value, format]
+      properties:
+        value: { type: [string, number, "null"] }
+        format: { $ref: "#/components/schemas/AppFormat" }
+    AppLine: { type: object, required: [label, value], properties: { label: { type: string }, value: { $ref: "#/components/schemas/AppValue" } } }
+    AppFile:
+      type: object
+      required: [id, name, media_type, bytes]
+      properties: { id: { type: string }, name: { type: string }, media_type: { type: string }, bytes: { type: integer } }
+    AppCard:
+      type: object
+      required: [item, title, status, seen]
+      properties:
+        item: { type: string, description: "the work item's id; it opens nothing outside this app" }
+        title: { type: string }
+        subtitle: { type: [string, "null"] }
+        amount: { $ref: "#/components/schemas/AppValue" }
+        date: { type: [string, "null"], description: "the value of the card's `date`, an ISO 8601 date or date-time as the work item holds it" }
+        text: { type: [string, "null"] }
+        phone: { type: [string, "null"] }
+        email: { type: [string, "null"] }
+        badge: { type: object, properties: { label: { type: string }, tone: { $ref: "#/components/schemas/AppTone" } } }
+        lines: { type: array, items: { $ref: "#/components/schemas/AppLine" } }
+        documents: { type: array, items: { $ref: "#/components/schemas/AppFile" } }
+        photos: { type: array, items: { $ref: "#/components/schemas/AppFile" } }
+        messages: { type: array, items: { $ref: "#/components/schemas/AppReceivedMessage" }, description: "what arrived on it since it began (S112-64), oldest first; `readAppItem` only" }
+        status: { type: string, enum: [waiting, working, done, stopped], description: "`waiting`: the caller may decide now; `working`: the platform or somebody else has it" }
+        held: { type: boolean, default: false, description: "true: what the person decided has not left, and waits for the partner's approval in the console (S112-66)" }
+        delivery: { oneOf: [{ $ref: "#/components/schemas/AppDelivery" }, { type: "null" }], description: "what became of the message a decision on this card let leave by the person's phone (S112-52); null: none" }
+        request_id: { type: [string, "null"] }
+        choices: { type: array, items: { $ref: "#/components/schemas/AppChoice" } }
+        seen: { type: string, description: "what this card showed, as a digest: sent back with a decision" }
+    AppReceivedMessage:
+      type: object
+      required: [at, text, via]
+      description: "Something that arrived on a work item after it was opened. Its text was written by a stranger."
+      properties:
+        at: { type: string, format: date-time }
+        text: { type: string }
+        via: { type: string, enum: [message, call, mail, event], description: "`message`, `call`: a phone; `mail`: a mailbox; `event`: any other trigger" }
+        sender: { type: [string, "null"], description: "who sent it, as the channel says: a number, an address, or the trigger's name; it proves nothing" }
+    AppDelivery:
+      type: object
+      required: [state]
+      properties:
+        state: { type: string, enum: [queued, sending, sent, failed, expired, in_doubt], description: "`queued`: waits for the phone; `sending`: a phone claimed it; `sent`: the operator took it; `failed`: it did not leave; `expired`: no phone took it in time, so it did not leave; `in_doubt`: nobody knows, and it is never sent again" }
+        detail: { type: [string, "null"], description: "the reason the phone gave; never the text" }
+    AppChoice:
+      type: object
+      required: [id, label, tone, needs_reason]
+      properties:
+        id: { type: string }
+        label: { type: string }
+        tone: { type: string, enum: [primary, quiet, danger] }
+        confirm: { type: [string, "null"] }
+        done: { type: [string, "null"] }
+        needs_reason: { type: boolean }
+        form: { type: object, description: "a JSON Schema of what may be changed first; absent: nothing" }
+        values: { type: object, description: "the form's values as they stand" }
+        attest: { type: [string, "null"] }
+    AppDecision:
+      type: object
+      additionalProperties: false
+      required: [screen, block, choice, request_id, seen]
+      properties:
+        screen: { type: string }
+        block: { type: string }
+        choice: { type: string }
+        request_id: { type: string }
+        seen: { type: string }
+        values: { type: object, description: "of the choice's form only (422 otherwise)" }
+        reason: { type: string, maxLength: 2000 }
+        attested: { type: boolean, default: false }
+        drawn_by: { type: string, enum: [blocks, page], default: blocks, description: "who drew the screen the person pressed on; recorded" }
+    AppDecisionReceipt: { type: object, required: [card], properties: { card: { $ref: "#/components/schemas/AppCard" } } }
+    AppDecisionConflict:
+      type: object
+      required: [title, status, code]
+      properties: { type: { type: string }, title: { type: string }, status: { type: integer }, detail: { type: string }, code: { type: string, enum: [already_decided, changed_since, key_reused, phone_needed, app_suspended] }, card: { $ref: "#/components/schemas/AppCard" } }
+    AppStartForm:
+      type: object
+      required: [label, form, photos]
+      properties: { label: { type: string }, form: { type: object, description: "a JSON Schema, in the declared order (`x-order`)" }, dictate: { type: [string, "null"] }, photos: { type: integer }, done: { type: [string, "null"] } }
+    AppStart:
+      type: object
+      additionalProperties: false
+      required: [screen, block, values]
+      properties: { screen: { type: string }, block: { type: string }, values: { type: object }, uploads: { type: array, maxItems: 10, items: { type: string } } }
+    AppStarted: { type: object, required: [item], properties: { item: { type: string }, done: { type: [string, "null"] }, screen: { type: [string, "null"], description: "a screen of the caller's role where this work item appears; null: none" } } }
+    AppUpload: { type: object, required: [id, name, media_type, bytes, expires_at], properties: { id: { type: string }, name: { type: string }, media_type: { type: string }, bytes: { type: integer }, expires_at: { type: string, format: date-time } } }
+    AppSignal:
+      type: object
+      required: [screens]
+      description: "The data of a `changed` event of `streamAppEvents`."
+      properties:
+        screens: { type: array, items: { type: string }, description: "the ids of the screens to read again" }
+        conversation: { type: [string, "null"], description: "a discussion of the caller that was answered, to read again" }
+    AppTranscription: { type: object, required: [text], properties: { text: { type: string }, language: { type: [string, "null"] } } }
+    AppPageAddress: { type: object, required: [url, expires_at, library], properties: { url: { type: string }, expires_at: { type: string, format: date-time }, library: { type: string, description: "the version of the page library this page loads" } } }
+    AppPushSubscriptions: { type: object, required: [public_key, items], properties: { public_key: { type: [string, "null"], description: "null: notifications are off here" }, items: { type: array, items: { $ref: "#/components/schemas/PushSubscriptionDevice" } } } }
+    MyAppAccount:
+      type: object
+      required: [email, role, sessions, partner, others, copies]
+      properties:
+        email: { type: string }
+        display_name: { type: [string, "null"] }
+        role: { type: string }
+        sessions: { type: array, items: { type: object, required: [id, current, opened_at], properties: { id: { type: string }, current: { type: boolean }, name: { type: [string, "null"] }, opened_at: { type: string, format: date-time }, last_seen_at: { type: [string, "null"], format: date-time } } } }
+        partner: { type: object, required: [name, people], properties: { name: { type: string }, people: { type: array, items: { type: string }, description: "the names of those who hold a role on this customer's project, or administer the organisation" } } }
+        others:
+          type: array
+          description: "the other people of this app, those removed included, so that the customer sees who came in: names, never addresses (empty: the account has none)"
+          items: { type: object, required: [name, role, since], properties: { name: { type: string }, role: { type: string }, since: { type: string, format: date-time }, until: { type: [string, "null"], format: date-time, description: "when they were removed; null: they are still in" } } }
+        copies:
+          type: array
+          maxItems: 50
+          description: "the exports of this customer's data asked for in the console, the last ones first, so that the customer sees who took a copy: a name (empty: the account has none, or is gone), never an address"
+          items: { type: object, required: [name, at], properties: { name: { type: string }, at: { type: string, format: date-time } } }
+        attribution: { type: [string, "null"], description: "the line shown at the foot of the account screen (who makes the platform); null: none" }
+    AppQuestion: { type: object, required: [id, title, text, "yes", "no", asked_at], properties: { id: { type: string }, title: { type: string, maxLength: 120 }, text: { type: string, maxLength: 1000, description: "plain text" }, "yes": { type: string, maxLength: 60, description: "the words of the button" }, "no": { type: string, maxLength: 60, description: "the words of the button" }, asked_at: { type: string, format: date-time }, expires_at: { type: [string, "null"], format: date-time } } }
+    AppQuestionList: { type: object, required: [items], properties: { items: { type: array, maxItems: 20, items: { $ref: "#/components/schemas/AppQuestion" } } } }
+    AppQuestionAnswer: { type: object, additionalProperties: false, required: [choice], properties: { choice: { type: string, enum: ["yes", "no"] } } }
+    AppDeviceUpdate:
+      type: object
+      additionalProperties: false
+      required: [name, messages, missed_calls, sends]
+      properties: { name: { type: string, minLength: 1, maxLength: 80 }, messages: { type: boolean }, missed_calls: { type: boolean }, sends: { type: boolean }, app_version: { type: string, maxLength: 32 } }
+    AppDevice:
+      type: object
+      required: [id, name, messages, missed_calls, sends, asked]
+      properties: { id: { type: string }, name: { type: string }, messages: { type: boolean }, missed_calls: { type: boolean }, sends: { type: boolean }, asked: { type: array, items: { type: string, enum: [messages, missed_calls, sends] }, description: "what the installed version of the app declares, so what the phone may ask the person for" } }
+    AppPhoneEvents: { type: object, additionalProperties: false, required: [events], properties: { events: { type: array, minItems: 1, maxItems: 50, items: { $ref: "#/components/schemas/AppPhoneEvent" } } } }
+    AppPhoneEvent:
+      type: object
+      additionalProperties: false
+      required: [id, kind, number, at]
+      properties:
+        id: { type: string, minLength: 8, maxLength: 80, description: "made by the phone, the same at every try" }
+        kind: { type: string, enum: [message, missed_call] }
+        number: { type: string, pattern: "^\\+[1-9][0-9]{5,14}$", description: "E.164" }
+        name: { type: [string, "null"], maxLength: 120 }
+        text: { type: [string, "null"], maxLength: 4000 }
+        at: { type: string, format: date-time }
+    AppPhoneEventReceipts: { type: object, required: [items], properties: { items: { type: array, items: { type: object, required: [id, outcome], properties: { id: { type: string }, outcome: { type: string, enum: [opened, appended, duplicate, refused] }, reason: { type: [string, "null"] } } } } } }
+    AppPhoneMessages: { type: object, required: [items], properties: { items: { type: array, items: { type: object, required: [id, to, text, lease_until], properties: { id: { type: string }, to: { type: string }, text: { type: string }, lease_until: { type: string, format: date-time } } } } } }
+    AppPhoneMessageReport: { type: object, additionalProperties: false, required: [outcome], properties: { outcome: { type: string, enum: [sent, failed] }, detail: { type: string, maxLength: 200, description: "the system's reason; never the text" } } }
+    AppConversationStart: { type: object, additionalProperties: false, required: [screen, block], properties: { screen: { type: string }, block: { type: string } } }
+    AppMessage: { type: object, additionalProperties: false, required: [text], properties: { text: { type: string, minLength: 1, maxLength: 8000 } } }
+    AppConversation:
+      type: object
+      required: [id, messages, answering]
+      properties:
+        id: { type: string }
+        answering: { type: boolean }
+        messages: { type: array, items: { type: object, required: [role, text, at], properties: { role: { type: string, enum: [person, assistant] }, text: { type: string }, at: { type: string, format: date-time }, cards: { type: array, description: "gestures the assistant proposes, read again at each reading; a decision on one goes to its screen and block", items: { type: object, required: [screen, block, card], properties: { screen: { type: string }, block: { type: string }, card: { $ref: "#/components/schemas/AppCard" } } } } } } }
+    PublicApp: { type: object, required: [name, customer, partner, language], properties: { name: { type: string }, customer: { type: string }, partner: { type: string, description: "the name of the organisation that runs the app, so that an invited person sees who invites them" }, look: { $ref: "#/components/schemas/AppLook" }, language: { type: string, enum: [en, fr] }, phone: { type: object, required: [url, sha256, version], properties: { url: { type: string }, sha256: { type: string }, version: { type: string } }, description: "the phone application this deployment offers; absent: none" } } }
+    AppClient: { type: string, enum: [browser, phone], default: browser }
+    AppJoin: { type: object, additionalProperties: false, required: [token], properties: { token: { type: string, minLength: 20, maxLength: 200 }, client: { $ref: "#/components/schemas/AppClient" }, device_name: { type: string, maxLength: 80 } } }
+    AppCodeRequest: { type: object, additionalProperties: false, required: [email], properties: { email: { type: string, maxLength: 254 } } }
+    AppSignIn: { type: object, additionalProperties: false, required: [email, code], properties: { email: { type: string, maxLength: 254 }, code: { type: string, pattern: "^[0-9]{6}$" }, client: { $ref: "#/components/schemas/AppClient" }, device_name: { type: string, maxLength: 80 } } }
+    AppSignedIn: { type: object, required: [app], properties: { app: { $ref: "#/components/schemas/MyAppEntry" }, credential: { type: [string, "null"], description: "for `client: phone` only, given once" } } }
+    InstallableAppList: { type: object, required: [items], properties: { items: { type: array, items: { $ref: "#/components/schemas/InstallableApp" } } } }
+    AppNeeds:
+      type: object
+      description: "The `needs` of the app's file (app.schema.json)."
+      properties:
+        connectors: { type: array, items: { type: object, required: [name], properties: { name: { type: string }, server: { type: [string, "null"] }, profile: { type: [string, "null"] }, operations: { type: array, items: { type: string } }, why: { type: [string, "null"] }, optional: { type: boolean, default: false } } } }
+        features: { type: array, items: { type: string, enum: [transcription, phone, pages] } }
+    AppMissing:
+      type: object
+      required: [code, says]
+      description: "One thing an installation lacks before it is `ready`."
+      properties:
+        code: { type: string, enum: [setting, connector, connector_shared, operation_waits, sends_alone, workflow, group, transcription, mail_sender, person, account_not_connected], description: "`account_not_connected`: a personal app, whose person has not connected their account (ADR 0401); `setting`: a required one is empty; `connector`: absent or not connected; `connector_shared`: not reserved to this customer's project; `operation_waits`: an operation a person's decision should release waits for an approval; `sends_alone`: it runs with nobody deciding; `workflow`: absent or inactive; `group`: a role answers for nobody; `transcription`: no model chosen; `mail_sender`: no way to send codes; `person`: nobody invited" }
+        says: { type: string, description: "an English sentence; a client has its own words by `code`" }
+        name: { type: [string, "null"], description: "what is missing: a setting, a connector instance's exact name, a workflow, a role" }
+        operation: { type: [string, "null"], description: "for `operation_waits` and `sends_alone`: the operation of the connector `name`" }
+        server: { type: [string, "null"], description: "for `connector`: the `plugin:<plugin>/<server>` to make it from, when the app names a server" }
+        profile: { type: [string, "null"], description: "for `connector`: the `plugin:<plugin>/<profile>` its server must meet, when the app names a profile" }
+        connect_url: { type: string, description: "for `account_not_connected`: the console page that connects the account" }
+    AppPersonalInstall:
+      type: object
+      additionalProperties: false
+      required: [plugin, app, slug]
+      properties:
+        plugin: { type: string }
+        app: { type: string }
+        slug: { type: string, pattern: "^[a-z0-9][a-z0-9-]{0,62}$" }
+        language: { type: string, enum: [en, fr] }
+        time_zone: { type: string, maxLength: 64 }
+        settings: { type: object }
+    AppPersonal:
+      type: object
+      required: [slug, plugin, app, display, version, status, project, address, language, time_zone, settings, missing, settings_schema, agreed]
+      properties:
+        slug: { type: string }
+        plugin: { type: string }
+        app: { type: string }
+        display: { type: string, description: "the app's own name, as its version writes it" }
+        version: { type: string }
+        status: { $ref: "#/components/schemas/AppInstallationStatus" }
+        project: { type: object, required: [id, slug, name], properties: { id: { type: string }, slug: { type: string }, name: { type: string } } }
+        address: { type: string }
+        language: { type: string }
+        time_zone: { type: string }
+        settings: { type: object }
+        missing: { type: array, items: { $ref: "#/components/schemas/AppMissing" } }
+        settings_schema: { type: object, description: "the JSON Schema of the app's settings" }
+        agreed: { type: array, items: { $ref: "#/components/schemas/AppPersonalNeed" }, description: "what the person agreed the app may read and do (ADR 0401)" }
+        update: { anyOf: [{ $ref: "#/components/schemas/AppPersonalUpdate" }, { type: "null" }], description: "another version is installed in the organisation; null: the person has it" }
+        latest_export: { anyOf: [{ $ref: "#/components/schemas/AppExport" }, { type: "null" }] }
+    AppPersonalNeed:
+      type: object
+      required: [connector, as, reads, operations, unshown]
+      description: "one connector of a personal app: whose account, what is read, what is written after the person's press"
+      properties:
+        connector: { type: string }
+        as: { type: string, enum: [customer, person], description: "`person`: the person's own account; `customer`: the organisation's" }
+        why: { type: [string, "null"] }
+        reads: { type: array, items: { type: string } }
+        operations: { type: array, items: { type: string } }
+        unshown: { type: object, additionalProperties: { type: array, items: { type: string } }, description: "by write operation, the references the card does not show" }
+    AppPersonalUpdate:
+      type: object
+      required: [version, digest, adds, needs]
+      properties:
+        version: { type: string }
+        digest: { type: string, description: "what `updatePersonalAppVersion` names" }
+        adds: { type: array, items: { type: string }, description: "what it asks that the person has not agreed to; empty: nothing more" }
+        needs: { type: array, items: { $ref: "#/components/schemas/AppPersonalNeed" } }
+    AppPersonalOffer:
+      type: object
+      required: [plugin, app, display, version, settings, needs]
+      properties:
+        plugin: { type: string }
+        app: { type: string }
+        display: { type: string }
+        description: { type: [string, "null"] }
+        version: { type: string }
+        settings: { type: object, description: "the JSON Schema of the app's settings" }
+        needs: { type: array, items: { $ref: "#/components/schemas/AppPersonalNeed" } }
+    AppPersonalList:
+      type: object
+      required: [enabled, offers, items]
+      properties:
+        enabled: { type: boolean }
+        offers: { type: array, items: { $ref: "#/components/schemas/AppPersonalOffer" } }
+        items: { type: array, items: { $ref: "#/components/schemas/AppPersonal" } }
+    AppPersonalChange:
+      type: object
+      additionalProperties: false
+      properties:
+        settings: { type: object }
+        time_zone: { type: string, maxLength: 64 }
+        language: { type: string, enum: [en, fr] }
+    AppPersonalVersion:
+      type: object
+      additionalProperties: false
+      required: [digest]
+      properties:
+        digest: { type: string, maxLength: 80 }
+    AppPhoneLink:
+      type: object
+      required: [link, expires_at]
+      properties:
+        link: { type: string, description: "the token is after `#`: it reaches no server log" }
+        expires_at: { type: string, format: date-time }
+    InstallableApp:
+      type: object
+      required: [plugin, app, display, version, settings, roles, needs]
+      properties: { plugin: { type: string }, app: { type: string }, display: { type: string }, description: { type: [string, "null"] }, version: { type: string }, language: { type: string, enum: [en, fr] }, currency: { type: string }, settings: { type: object }, roles: { type: array, items: { type: object, required: [name, display], properties: { name: { type: string }, display: { type: string } } } }, needs: { $ref: "#/components/schemas/AppNeeds" } }
+    AppInstall:
+      type: object
+      additionalProperties: false
+      required: [plugin, app, slug, customer]
+      properties:
+        plugin: { type: string }
+        app: { type: string }
+        slug: { type: string, pattern: "^[a-z0-9][a-z0-9-]{0,62}$" }
+        customer: { type: string, minLength: 1, maxLength: 120 }
+        reference: { type: string, maxLength: 120, description: "the partner's own number for this customer" }
+        project: { type: string, description: "an existing project, made from this app's template; absent: a new one, confidential, of the same slug" }
+        settings: { type: object }
+        language: { type: string, enum: [en, fr] }
+        time_zone: { type: string, maxLength: 64 }
+        look: { $ref: "#/components/schemas/AppLook" }
+        people: { type: array, maxItems: 20, items: { $ref: "#/components/schemas/AppInvitationCreate" } }
+        team: { type: array, maxItems: 50, items: { type: object, additionalProperties: false, required: [user, role], properties: { user: { type: string }, role: { type: string, enum: [project_owner, contributor, approver, viewer] } } }, description: "who of the organisation may open this customer's project, one `project_owner` at least; absent: the caller, as its owner. A caller it does not name holds no role there" }
+    AppInstallation:
+      type: object
+      required: [slug, plugin, app, version, customer, status, may_open, project, language, time_zone, currency, settings, missing, people, held, created_at]
+      properties:
+        slug: { type: string }
+        plugin: { type: string }
+        app: { type: string }
+        version: { type: string }
+        available_version: { type: [string, "null"], description: "the organisation's installed version of the plugin, when it is another" }
+        customer: { type: string }
+        reference: { type: [string, "null"] }
+        status: { $ref: "#/components/schemas/AppInstallationStatus" }
+        project: { type: object, required: [id, slug, name], properties: { id: { type: string }, slug: { type: string }, name: { type: string } } }
+        language: { type: string }
+        time_zone: { type: string }
+        currency: { type: string }
+        look: { $ref: "#/components/schemas/AppLook" }
+        settings: { type: object }
+        missing: { type: array, items: { $ref: "#/components/schemas/AppMissing" } }
+        people: { type: integer }
+        last_seen_at: { type: [string, "null"], format: date-time }
+        waiting_since: { type: [string, "null"], format: date-time, description: "since when the oldest decision waits" }
+        held: { type: integer, description: "this customer's actions that wait for an approval in the console: each is a message somebody may believe gone" }
+        may_open: { type: boolean, description: "the caller holds a role on this customer's project" }
+        personal: { type: boolean, description: "true: one person's own app (ADR 0401). Nobody else reads it, invites to it or takes a copy, and its `settings` are empty for anybody else" }
+        usage: { $ref: "#/components/schemas/AppUsage" }
+        usage_history: { type: array, maxItems: 6, items: { $ref: "#/components/schemas/AppUsage" }, description: "the months before this one, the oldest first; in `getAppInstallation` only" }
+        latest_export: { oneOf: [{ $ref: "#/components/schemas/AppExport" }, { type: "null" }], description: "the last export asked for this customer; in `getAppInstallation` only" }
+        owners: { type: array, items: { type: string }, description: "the names of those who own this customer's project: whom to ask for access" }
+        address: { type: string, description: "the app's address, to give to its people" }
+        invitations: { type: array, items: { $ref: "#/components/schemas/AppInvitationCreated" }, description: "in the first answer of `installApp` only: the links are given once, and the same request again answers without them" }
+        created_at: { type: string, format: date-time }
+    AppUsage:
+      type: object
+      required: [month, people, decisions, work_items, cost, currency, run_minutes, phone_messages, as_of]
+      description: "one UTC month of one customer; the current one, so far"
+      properties: { month: { type: string }, people: { type: integer }, decisions: { type: integer }, work_items: { type: integer }, work_items_by: { type: object, description: "of `work_items`, how they were opened", properties: { person: { type: integer }, phone: { type: integer }, mail: { type: integer }, schedule: { type: integer }, other: { type: integer } } }, cost: { type: string, description: "a decimal, as text" }, currency: { type: string }, run_minutes: { type: integer }, phone_messages: { type: integer }, as_of: { type: string, format: date-time } }
+    AppVersionCount: { type: object, required: [app, version, installations], properties: { app: { type: string }, version: { type: string }, installations: { type: integer } } }
+    AppInstallationPage: { type: object, required: [items, meta, versions], properties: { items: { type: array, items: { $ref: "#/components/schemas/AppInstallation" } }, meta: { $ref: "#/components/schemas/PageMeta" }, versions: { type: array, items: { $ref: "#/components/schemas/AppVersionCount" }, description: "of all the customers, not of this page" } } }
+    AppInstallationUpdate:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties: { customer: { type: string, minLength: 1, maxLength: 120 }, reference: { type: [string, "null"], maxLength: 120 }, look: { $ref: "#/components/schemas/AppLook" }, language: { type: string, enum: [en, fr] }, time_zone: { type: string, maxLength: 64 }, settings: { type: object }, status: { type: string, enum: [ready, suspended] } }
+    AppPeople: { type: object, required: [people, invitations], properties: { people: { type: array, items: { $ref: "#/components/schemas/AppPerson" } }, invitations: { type: array, items: { $ref: "#/components/schemas/AppInvitation" } } } }
+    AppPerson: { type: object, required: [id, email, role, since], properties: { id: { type: string, description: "the grant's id" }, email: { type: string }, display_name: { type: [string, "null"] }, role: { type: string }, since: { type: string, format: date-time }, last_seen_at: { type: [string, "null"], format: date-time }, phone: { type: boolean, description: "a phone reports for them" } } }
+    AppInvitation: { type: object, required: [id, email, role, expires_at], properties: { id: { type: string }, email: { type: string }, role: { type: string }, expires_at: { type: string, format: date-time }, invited_by: { type: [string, "null"] } } }
+    AppInvitationCreate: { type: object, additionalProperties: false, required: [email, role], properties: { email: { type: string, maxLength: 254 }, display_name: { type: string, maxLength: 120 }, role: { type: string }, send_mail: { type: boolean, default: false } } }
+    AppInvitationCreated: { type: object, required: [invitation, link, mailed], properties: { invitation: { $ref: "#/components/schemas/AppInvitation" }, link: { type: string, description: "the token is after `#`: it reaches no server log" }, mailed: { type: boolean } } }
+    AppRolloutStart:
+      type: object
+      additionalProperties: false
+      required: [app, version]
+      properties: { app: { type: string, description: "`<plugin>/<app>`" }, version: { type: string }, installations: { type: array, maxItems: 500, items: { type: string }, description: "slugs; absent: every one on another version" }, first: { type: array, maxItems: 50, items: { type: string }, description: "slugs that go before the pass waits for a person; absent: the three with the least open work" }, dry_run: { type: boolean, default: false, description: "true: each step says what it would change, what would be missing and what blocks it; nothing moves" } }
+    AppRolloutControl: { type: object, additionalProperties: false, required: [action], properties: { action: { type: string, enum: [continue, stop] } } }
+    AppRolloutPage: { type: object, required: [items, meta], properties: { items: { type: array, items: { $ref: "#/components/schemas/AppRollout" } }, meta: { $ref: "#/components/schemas/PageMeta" } } }
+    AppRollout:
+      type: object
+      required: [id, app, to_version, status, started_by, started_at, counts, steps]
+      properties:
+        id: { type: [string, "null"], description: "null for a dry run: nothing is kept" }
+        dry_run: { type: boolean, default: false }
+        app: { type: string }
+        to_version: { type: string }
+        status: { type: string, enum: [planned, running, waiting, stopped, done] }
+        started_by: { type: [string, "null"] }
+        started_at: { type: [string, "null"], format: date-time, description: "null for a dry run" }
+        ended_at: { type: [string, "null"], format: date-time }
+        counts: { type: object, required: [planned, running, done, unchanged, failed, skipped], properties: { planned: { type: integer }, running: { type: integer }, done: { type: integer }, unchanged: { type: integer }, failed: { type: integer }, skipped: { type: integer } } }
+        steps: { type: array, maxItems: 500, items: { $ref: "#/components/schemas/AppRolloutStep" } }
+    AppRolloutStep:
+      type: object
+      required: [installation, project, customer, from_version, status]
+      properties: { installation: { type: string }, project: { type: string, description: "the project's slug" }, customer: { type: string }, from_version: { type: string }, status: { type: string, enum: [planned, running, done, unchanged, failed, skipped] }, changes: { type: array, items: { type: string } }, blocked_by: { type: array, items: { type: string }, description: "what was edited in this project and is never overwritten: a workflow by its name, a schedule or a trigger of the app as `schedule:<name>` or `trigger:<name>`" }, missing: { type: array, items: { $ref: "#/components/schemas/AppMissing" }, description: "what the customer would lack, or lacks, at the new version" }, code: { type: [string, "null"], enum: [workflow_edited, setting_invalid, version_changed, error, null], description: "why a step is `failed` or `skipped`, to say in the reader's language" }, detail: { type: [string, "null"], description: "the same in an English sentence" } }
+    AppExport: { type: object, required: [id, status, asked_at], properties: { id: { type: string }, status: { type: string, enum: [preparing, ready, failed, expired] }, asked_at: { type: string, format: date-time }, expires_at: { type: [string, "null"], format: date-time }, bytes: { type: [integer, "null"] } } }

@@ -39,7 +39,7 @@ and `2025-03-26`.
 | `whats_changed` | What happened since a moment (a date, a time or `24h`, `7d`; seven days by default), newest first: of one work item (its timeline), of one project, or of every project you read; bounded by `limit` | `mcp:read` |
 | `summarize_run` | One agent run: stage, backend, model, status, cost, summary | `mcp:read` |
 | `list_pending_decisions` | What waits for a person, a governed action to approve included, with the link where it is decided | `mcp:read` |
-| `get_pending_decision` | What waits for **your** decision: the list, or one request's full context (question, form, work item, existing draft, link); an action you may approve is listed with its page, and has nothing to draft | `mcp:read` |
+| `get_pending_decision` | What waits for **your** decision: the list, or one request's full context (question and options, what the platform recommends and why, form, work item, existing draft, link); an action you may approve is listed with its page, and has nothing to draft | `mcp:read` |
 | `create_work_item` | Opens a work item in a project (in its tracker first when external, ADR 0059), waiting for others of the project, or of another one the person can read, when `blocked_by` names them (ADR 0308, 0390); a field left out takes the default its workflow declares, and a refusal names the field | `mcp:write` and the right to control work items |
 | `create_project` | Creates a draft project you own, with its repositories and the internal tracker (ADR 0311, see below); on `/mcp` only; an external agent has it only when its version names it in full | `mcp:write` and `project:create` in the organisation (its administrator) |
 | `save_workflow` | Checks a workflow as `validate_workflow` does, then publishes it (`putNamedWorkflow`): `activate`, `create_only`, `base_version` (a version published since answers 409); with an error, nothing is saved and the errors are returned | `mcp:write` and the right to write workflows |
@@ -57,6 +57,7 @@ and `2025-03-26`.
 | `comment_work_item` | `createWorkItemComment`: a markdown comment through the project's tracker, on an open or an **ended** work item (to leave evidence without reopening it), signed with your address, public to whoever reads the tracker, on the work item's timeline; with the internal tracker the timeline holds it. A line starting `/word` is refused for a tracker outside, which may run it as a command. The same text of yours on the same work item is posted once (`idempotency_key`, the text by default), so a call whose answer was lost is sent again as it was | `mcp:write` and the right to control work items |
 | `draft_decision` | Deposits a draft of the decision of a request waiting for you; it decides nothing (see below) | `mcp:write` and the right to decide work items |
 | `take_decision` | Takes the decision of a request waiting for you, through the decision route itself; offered only where the deployment's `TRANIBOR_LEGACY_DECISION_ROUTES` names `post_decision` (ADR 0336). A task's attestation is sent only when the client passes `attested`, on the person's word | `mcp:write` and the right to decide work items |
+| `accept_work_item` | `acceptWorkItem`: accepts a work item offered to you, so that the subscription you lend may serve its next steps; neither your rights nor your machine until you accept it on its page. It starts nothing. Offered only where the deployment sets `tranibor-api.tokensMayAcceptWorkItems` ([ADR 0405](adr/0405-a-person-s-own-token-may-accept-what-they-are-offered-and-lends-their-subscription-only.md)) | `mcp:write` and the right to control work items |
 | `admin_*` (16 tools) | Administration for an organisation's administrator: reads of plugins, connectors, members, policy ceiling and audit; plugin install/upgrade/uninstall, server instances, a connector's non-secret configuration, the policy ceiling and a member's role (see below, ADR 0271) | `mcp:admin` and `org_admin` of the organisation |
 | `docs_search` | Searches this platform's user documentation: ranked pages with title, slug, public URL and a snippet | `mcp:read` |
 | `docs_read` | One documentation page as Markdown, by slug, or one of its sections by heading anchor; a long page comes in parts (`offset`) | `mcp:read` |
@@ -148,7 +149,7 @@ What your client may do is **prepare** the decisions that wait for you:
    agent it acts as) and its note; **Take** fills the decision's form — you still check it, tick the
    attestation and press the decision's button — and **Discard** removes it.
 
-Another person's request answers like a request that does not exist. A draft counts in your 50 writes a
+Another person's request answers like a request that does not exist. A draft counts in your writes a
 day and is audited (`workitem.decision.draft`; a discard `workitem.decision.draft.discard`); the decision's
 audit says whether it was the draft's (`draft: same` or `changed`).
 
@@ -1200,8 +1201,15 @@ with the deployment.
   `base_url`, an empty one, or the deployment's own gets it. A connector with another `base_url` brings its own
   secret (`token`, `master_key`, `api_key`); without one it is built with none, and the remote end answers
   with its own authentication error. An empty secret sets nothing.
+  The API resolves a `memory` connector's own references (`secret_refs`, the legacy `secret_ref`: `store:` or
+  `env:`) the way a run does, for a project's memory and for an organisation's global memories, so the review
+  queue, the overview, the global memory routes and a run's memory search carry the connector's own secret.
+  A reference that cannot be read (a cleared or never-set `store:` value, an unset `env:` variable, a store
+  without a key) answers 502 (`upstream/memory`) naming the reference, never a value, and never falls back to
+  the deployment's credential. In the overview that project alone is `failing`; a run's memory search skips
+  that memory.
 
-## The merge commit signed off by the approver (TRANIBOR-3, [ADR 0402](adr/0402-the-merge-commit-carries-the-sign-off-of-the-approver.md))
+## The merge commit signed off by the approver (TRANIBOR-3, [ADR TRANIBOR-3](adr/TRANIBOR-3-the-merge-commit-carries-the-sign-off-of-the-approver.md))
 
 Many repositories ask for the Developer Certificate of Origin (DCO). The runner's commits carry no sign-off and
 must not: a program cannot certify where a change comes from. The person who approves the pull request can.
@@ -1230,14 +1238,15 @@ must not: a program cannot certify where a change comes from. The person who app
 - **Connectors and methods.** GitHub only. GitLab and Azure Repos refuse the option when it is saved (422). On
   GitHub, `SQUASH` and `MERGE` carry the message; `REBASE` has no message and refuses the option, and so does
   `merge_queue: true`, because it is not established that GitHub's queue honours `commitHeadline` and `commitBody`
-  (ADR 0402, decision 7).
+  (ADR TRANIBOR-3, decision 7).
 - **Not proven.** The declaration is the person's own certification, audited with author and date; the platform
   does not verify that the identity is theirs.
 
 ## Limits
 
 - 120 calls a minute per token, per API replica (HTTP 429 with `Retry-After` beyond).
-- 50 writes a day per person through the door (`budget_exhausted`).
+- 500 writes a day per person through the doors by default (`budget_exhausted`); the organisation's
+  `mcp_writes_per_day` changes it, and a machine account has its own.
 - A result longer than 60 kB is truncated, and says so (`result_truncated`).
 - Every call is in the audit log (`mcp.call`), with the token and the client that made it.
 

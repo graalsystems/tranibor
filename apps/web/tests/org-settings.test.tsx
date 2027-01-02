@@ -75,6 +75,32 @@ describe("the organisation's settings", () => {
     await waitFor(() => expect(api.updateOrg).toHaveBeenCalledWith("northwind", { project_creation: "members" }));
   });
 
+  it("leaves turning connectors on to the administrators (ADR 0393)", async () => {
+    wrap();
+    const choice = (await screen.findByLabelText("Who turns connectors on")) as HTMLSelectElement;
+    expect(choice.value).toBe("owners");
+    await user.selectOptions(choice, "administrators");
+    await user.click(screen.getByRole("button", { name: "Save the settings" }));
+    await waitFor(() => expect(api.updateOrg).toHaveBeenCalledWith("northwind", { connectors_enabling: "administrators" }));
+  });
+
+  it("changes how much a person's assistants write a day, within its bounds (ADR 0030)", async () => {
+    wrap();
+    const limit = (await screen.findByLabelText("Writes a day by a person's assistants")) as HTMLInputElement;
+    const save = screen.getByRole("button", { name: "Save the settings" }) as HTMLButtonElement;
+    expect(limit.value).toBe("500");
+    for (const refused of ["0", "10001", "2.5"]) {
+      await user.clear(limit);
+      await user.type(limit, refused);
+      expect(save.disabled).toBe(true);
+      expect(screen.getByRole("alert").textContent).toContain("from 1 to 10,000");
+    }
+    await user.clear(limit);
+    await user.type(limit, "800");
+    await user.click(save);
+    await waitFor(() => expect(api.updateOrg).toHaveBeenCalledWith("northwind", { mcp_writes_per_day: 800 }));
+  });
+
   it("refuses an empty name without calling the API, and shows a refusal inline", async () => {
     wrap();
     const name = await screen.findByLabelText("Display name");

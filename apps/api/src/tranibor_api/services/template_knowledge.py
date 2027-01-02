@@ -23,6 +23,11 @@ A git source names its repository (`config.url`) or the template input that hold
 (`config.url_from_input`); a `github-repo` input left empty is the project's repository. The project's own
 GitHub repository is read through the deployment's GitHub App (`github_app: true`), with a token minted at
 each sync from the installation the organisation claimed (ADR 0073), `contents: read` only.
+
+A base marked `per_project` (ADR 0393) is each project's own: slug `{project}-<slug>`, owned by it and served
+to it alone, with or without a source. A base of that slug that is not this project's alone is left as it is,
+and no template ever serves one project's to another. It goes when the app's customer is removed
+(`drop_project_bases`) or the project erased.
 """
 
 from __future__ import annotations
@@ -32,20 +37,23 @@ from dataclasses import dataclass
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_core.temporal_connection import organisation_scope
 
 from ..audit import record
-from ..db.models import KnowledgeBase, KnowledgeSource, Organization, Project
+from ..db.models import KnowledgeBase, KnowledgeDocument, KnowledgeSource, Organization, Project
 from ..errors import unprocessable
 from ..knowledge.access import served_to_project
+from ..knowledge.serving import project_base_slug
 from ..logging import get_logger
 from ..rbac import SYSTEM
 
 logger = get_logger("choregos.template_knowledge")
 
 SLUG = r"^[a-z][a-z0-9-]{1,62}$"
+#: `created_by` of a `per_project` base: never `template:…`, so that no template serves it to another project.
+OWN_BASE = "own-template:"
 #: `owner/name`, as a `github-repo` input holds it.
 _OWNER_NAME = re.compile(r"^[\w.-]+/[\w.-]+$")
 _GITHUB_URL = re.compile(r"^https://github\.com/([\w.-]+)/([\w.-]+?)(?:\.git)?/?$", re.IGNORECASE)
@@ -109,6 +117,7 @@ class TemplateKnowledgeBase(_Strict):
     name: str = Field(min_length=1, max_length=200)
     description: str | None = Field(default=None, max_length=2000)
     serving_mode: Literal["files", "index"] = "files"
+    per_project: bool = False
     sources: list[TemplateKnowledgeSource] = Field(default_factory=list)
 
     @model_validator(mode="after")
@@ -249,17 +258,28 @@ async def install_template_knowledge(
         repo=str((((project.config or {}).get("delivery") or {}).get("repo") or {}).get("url") or ""),
     )
     for entry in bases:
+        slug = project_base_slug(project.slug, entry.slug) if entry.per_project else entry.slug
         base = (
             await session.execute(
                 select(KnowledgeBase).where(
-                    KnowledgeBase.org_id == project.org_id, KnowledgeBase.slug == entry.slug
+                    KnowledgeBase.org_id == project.org_id, KnowledgeBase.slug == slug
                 )
             )
         ).scalar_one_or_none()
+        own = base is not None and base.owner_project == project.slug
+        if (
+            entry.per_project
+            and base is not None
+            and not (own and set(base.projects or []) <= {project.slug})
+        ):
+            kept = f"the knowledge base `{slug}` exists and is not this project's alone: it is left as it is"
+            await _skip(session, project, slug, kept, author)
+            done["skipped"].append(slug)
+            continue
         if base is None:
             base = KnowledgeBase(
                 org_id=project.org_id,
-                slug=entry.slug,
+                slug=slug,
                 name=entry.name,
                 description=entry.description,
                 scope="projects",
@@ -269,34 +289,58 @@ async def install_template_knowledge(
                 serving_mode=entry.serving_mode,
                 restricted=False,
                 status="active",
-                created_by=author,
+                created_by=OWN_BASE + author.removeprefix("template:") if entry.per_project else author,
             )
             session.add(base)
             await session.flush()
             await record(session, SYSTEM, "knowledge.create", org_id=project.org_id,
                          target_type="knowledge_base", target_id=base.id, scope=base.scope,
                          owner_project=project.slug, via=author)  # fmt: skip
-            done["created"].append(entry.slug)
-        elif base.owner_project == project.slug:
-            done["completed"].append(entry.slug)
+            done["created"].append(slug)
+        elif own:
+            done["completed"].append(slug)
         elif served_to_project(base, project.slug):
-            done["reused"].append(entry.slug)
+            done["reused"].append(slug)
             continue
         else:
             reason = _why_not_served(base, entry, author)
             if reason is not None:
-                await _skip(session, project, entry.slug, reason, author)
-                done["skipped"].append(entry.slug)
+                await _skip(session, project, slug, reason, author)
+                done["skipped"].append(slug)
                 continue
             base.projects = sorted({*(base.projects or []), project.slug})
             await record(session, SYSTEM, "knowledge.update", org_id=project.org_id,
                          target_type="knowledge_base", target_id=base.id, projects=base.projects,
                          via=author)  # fmt: skip
-            done["served"].append(entry.slug)
+            done["served"].append(slug)
             continue
         await _add_missing_sources(session, birth, base, entry)
     await session.flush()
     return done
+
+
+async def drop_project_bases(session: AsyncSession, project: Project) -> list[str]:
+    """Removes the project's `per_project` bases, documents and sources with them; their slugs. A base
+    another project was given since stays."""
+    found = await session.execute(
+        select(KnowledgeBase)
+        .where(
+            KnowledgeBase.org_id == project.org_id,
+            KnowledgeBase.owner_project == project.slug,
+            KnowledgeBase.created_by.startswith(OWN_BASE, autoescape=True),
+        )
+        .order_by(KnowledgeBase.slug)
+    )
+    dropped = []
+    for base in list(found.scalars()):
+        if not set(base.projects or []) <= {project.slug}:
+            continue
+        # The database writes down the originals to delete as each document goes (ADR 0365).
+        await session.execute(delete(KnowledgeDocument).where(KnowledgeDocument.knowledge_base_id == base.id))
+        await session.delete(base)
+        dropped.append(base.slug)
+    await session.flush()
+    return dropped
 
 
 def _why_not_served(base: KnowledgeBase, entry: TemplateKnowledgeBase, author: str) -> str | None:
@@ -344,7 +388,7 @@ async def _add_missing_sources(
             continue
         url, reason = _source_url(spec, birth)
         if url is None:
-            await _skip(session, birth.project, entry.slug, f"source `{spec.name}`: {reason}", birth.author)
+            await _skip(session, birth.project, base.slug, f"source `{spec.name}`: {reason}", birth.author)
             continue
         source = KnowledgeSource(
             org_id=base.org_id,
@@ -387,6 +431,7 @@ def _sync_loop_starter(org: str, source_id: str, minutes: int, org_id: str | Non
 __all__ = [
     "TemplateKnowledgeBase",
     "TemplateKnowledgeSource",
+    "drop_project_bases",
     "github_repository",
     "install_template_knowledge",
     "parse_template_knowledge",

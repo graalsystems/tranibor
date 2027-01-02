@@ -9,6 +9,7 @@ from collections.abc import Mapping
 from typing import Any
 from urllib.parse import quote
 
+import httpx
 from tranibor_adapters.base import CodeNotIndexed
 from tranibor_adapters.errors import HeadMovedError, MergeConflictError, UpstreamError
 from tranibor_adapters.github.auth import RUNNER_PERMISSIONS
@@ -28,7 +29,7 @@ from tranibor_core.domain import (
     ReviewState,
 )
 
-from ..base import MergeMessageRefusedError, readable
+from ..base import MergeMessageRefusedError, RepoVisibility, readable, visibility_of
 
 MARK_READY = """
 mutation($id: ID!) { markPullRequestReadyForReview(input: {pullRequestId: $id}) { clientMutationId } }
@@ -217,6 +218,18 @@ class GitHubScm(GitHubChanges):
         if not sha:
             raise UpstreamError("github", f"the ref of `{branch}` names no commit")
         return str(sha)
+
+    async def repo_visibility(self, repo: str) -> RepoVisibility:
+        """Whether `repo` is public (TRANIBOR-1): `unknown` on any error, never raised."""
+        try:
+            found = await self.client.request("GET", f"/repos/{repo}", repo=repo)
+        except (UpstreamError, httpx.HTTPError):
+            return "unknown"
+        if not isinstance(found, dict):
+            return "unknown"
+        if isinstance(found.get("private"), bool):
+            return "private" if found["private"] else visibility_of(found.get("visibility") or "public")
+        return visibility_of(found.get("visibility"))
 
     async def update_pr(self, ref: PrRef, body: str | None, draft: bool | None) -> None:
         payload: dict[str, Any] = {}

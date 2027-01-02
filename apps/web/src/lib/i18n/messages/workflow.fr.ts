@@ -579,6 +579,12 @@ export const workflow: Record<keyof typeof english, string> = {
     "Incertain : cette écriture a été envoyée, et personne ne sait si elle a été faite", // lang: fr-ok
   "workflow.inDoubt.explain":
     "Une instance de l'avant-poste a pris l'écriture et sa réponse n'est jamais revenue. Tranibor ne la renvoie pas et n'a rien annulé : les effets déjà faits le restent, ceux d'après n'ont pas été exécutés.", // lang: fr-ok
+  "workflow.inDoubt.explainAwaited":
+    "C'est parti, et rien n'a confirmé que c'était fait. Tranibor ne le renvoie pas et n'a rien défait : les effets déjà faits le restent, les suivants n'ont pas été joués. Une preuve qui arrive plus tard tranche.", // lang: fr-ok
+  "workflow.inDoubt.explainServer":
+    "Le serveur a répondu qu'il ne peut pas dire s'il l'a fait. Tranibor ne le renvoie pas et n'a rien défait : les effets déjà faits le restent, les suivants n'ont pas été joués.", // lang: fr-ok
+  "workflow.inDoubt.nextElsewhere":
+    "Vérifiez là où c'était envoyé si c'est fait, puis enregistrez ci-dessous ce que vous avez trouvé. Fait, l'action reprend après cet effet ; pas fait, elle échoue et défait ce qu'elle avait fait avant. D'ici là elle reste incertaine, et un travail qui l'attend patiente.", // lang: fr-ok
   "workflow.inDoubt.where":
     "à l'avant-poste {outpost}, point d'accès {endpoint}", // lang: fr-ok
   "workflow.inDoubt.taken": "prise {when} par l'instance {instance}", // lang: fr-ok
@@ -893,14 +899,18 @@ export const workflow: Record<keyof typeof english, string> = {
   "workflow.responsible.nobody": "Personne", // lang: fr-ok
   "workflow.responsible.heldBy": "{name}", // lang: fr-ok
   "workflow.responsible.offeredTo": "{name} (proposé, pas encore accepté)", // lang: fr-ok
+  "workflow.responsible.inAdvance": "{name} (accepté automatiquement, par son accord du {when})", // lang: fr-ok
+  "workflow.responsible.byToken": "{name} (accepté par son assistant ou un jeton d'API)", // lang: fr-ok
+  "workflow.responsible.acceptMyself": "L'accepter moi-même", // lang: fr-ok
+  "workflow.responsible.byDefault": "{name} (par défaut, pas encore accepté)", // lang: fr-ok
   "workflow.responsible.cannotHold": "{name}, qui ne peut plus le porter", // lang: fr-ok
   "workflow.responsible.takeCharge": "Prendre en charge", // lang: fr-ok
   "workflow.responsible.accept": "Accepter", // lang: fr-ok
   "workflow.responsible.refuse": "Refuser", // lang: fr-ok
-  "workflow.responsible.refuseQuestion": "Refuser ce travail ? Il retourne à personne.", // lang: fr-ok
+  "workflow.responsible.refuseQuestion": "Refuser ce travail ? Il revient au responsable technique du projet.", // lang: fr-ok
   "workflow.responsible.refuseConfirm": "Refuser", // lang: fr-ok
   "workflow.responsible.release": "Lâcher", // lang: fr-ok
-  "workflow.responsible.releaseQuestion": "Lâcher ce travail ? Plus personne ne le portera.", // lang: fr-ok
+  "workflow.responsible.releaseQuestion": "Lâcher ce travail ? Il revient au responsable technique du projet.", // lang: fr-ok
   "workflow.responsible.releaseConfirm": "Lâcher", // lang: fr-ok
   "workflow.responsible.handOver": "Passer la main", // lang: fr-ok
   "workflow.responsible.assign": "Attribuer", // lang: fr-ok
@@ -911,7 +921,7 @@ export const workflow: Record<keyof typeof english, string> = {
   "workflow.responsible.reasonOptional": "Pourquoi (facultatif)", // lang: fr-ok
   "workflow.responsible.board.filter": "Les travaux de qui", // lang: fr-ok
   "workflow.responsible.board.mine": "Les miens", // lang: fr-ok
-  "workflow.responsible.board.unheld": "Sans responsable", // lang: fr-ok
+  "workflow.responsible.board.unheld": "À prendre", // lang: fr-ok
   "workflow.responsible.board.all": "Tous", // lang: fr-ok
   "workflow.responsible.board.heldBy": "Porté par {name}", // lang: fr-ok
   "workflow.responsible.board.offeredTo": "Proposé à {name}", // lang: fr-ok

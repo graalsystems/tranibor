@@ -166,8 +166,7 @@ async def _ask(setup: Fixture, kind: str = "approval", transition: str = "t-appr
 @pytest.fixture
 def forge(setup: Fixture, monkeypatch: pytest.MonkeyPatch) -> Any:
     """The API reads the head from the same fake forge the activity merges on; no interpreter is signalled."""
-    from tranibor_api.routers import workitems
-    from tranibor_api.services import merge_sign_off
+    from tranibor_api.services import human_decisions, merge_sign_off
 
     async def same_forge(session: Any, project: Any, repository: str) -> Any:
         return setup.adapters.scm
@@ -176,7 +175,7 @@ def forge(setup: Fixture, monkeypatch: pytest.MonkeyPatch) -> Any:
         return None
 
     monkeypatch.setattr(merge_sign_off, "scm_for_repository", same_forge)
-    monkeypatch.setattr(workitems, "deliver_decision", no_interpreter)
+    monkeypatch.setattr(human_decisions, "deliver_decision", no_interpreter)
     return setup.adapters.scm
 
 

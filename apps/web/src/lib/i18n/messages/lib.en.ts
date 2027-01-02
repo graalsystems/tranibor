@@ -67,6 +67,7 @@ export const lib = {
     "a terminal, or an A2A 1.0 client: the same URL, the 1.0 names (the header is optional)",
   "lib.plugins.reason.server": "it brings the server {name} ({image})",
   "lib.plugins.reason.skillRisk": "its skill {name} is high risk ({findings})",
+  "lib.plugins.reason.appPage": "its app {name} ships a page of its own ({page})",
   "lib.plugins.reason.gitSource":
     "it comes from the git repository {url}, which no source policy waives",
   "lib.plugins.reason.separator": "; ",

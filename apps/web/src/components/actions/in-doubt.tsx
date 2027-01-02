@@ -7,8 +7,16 @@ import { shortDate } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
 import type { Action } from "@/lib/types";
 
-/** One delivery of a write that was sent and never answered, as the effect's journal keeps it. */
+/**
+ * One thing sent and never confirmed, as the effect's journal keeps it: a delivery through an outpost;
+ * an effect that waited for its evidence (`awaited`); a write a plugin's server cannot tell about
+ * (`server`).
+ */
 interface Sent {
+  awaited?: boolean | null;
+  detail?: string | null;
+  server?: string | null;
+  reason?: string | null;
   outpost?: string | null;
   endpoint?: string | null;
   operation?: string | null;
@@ -33,19 +41,41 @@ export function sentInDoubt(action: Action): Sent[] {
 }
 
 /**
- * An action in doubt (ADR 0149): a write went through an outpost, an instance took it and its answer
- * never came back. Nobody knows whether it was made, so nothing replays it and nothing is undone. The
- * note says what was sent and what a person does next: settle it (`SettleInDoubt`, S65-26).
+ * An action in doubt (ADR 0149, ADR 0394 §6): something was sent and nobody knows whether it was done,
+ * so nothing replays it and nothing is undone. The note says what was sent and what a person does next:
+ * settle it (`SettleInDoubt`, S65-26).
  */
 export function InDoubt({ action }: { action: Action }) {
   const { t } = useMessages();
   if (action.status !== "in_doubt") return null;
   const sent = sentInDoubt(action);
+  const awaited = sent.some((entry) => entry.awaited);
+  const server = !awaited && sent.some((entry) => entry.server);
+  const outpost = !awaited && !server;
   return (
     <Alert tone="warn" title={t("workflow.inDoubt.title")}>
       <div className="space-y-2" data-testid="in-doubt">
-        <p>{t("workflow.inDoubt.explain")}</p>
-        {sent.length > 0 && (
+        <p>
+          {t(
+            awaited
+              ? "workflow.inDoubt.explainAwaited"
+              : server
+                ? "workflow.inDoubt.explainServer"
+                : "workflow.inDoubt.explain",
+          )}
+        </p>
+        {!outpost && (
+          <ul className="space-y-1 text-xs" data-testid="in-doubt-sent">
+            {sent.map((entry, index) => (
+              <li key={index} className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                {entry.operation && <Code>{entry.operation}</Code>}
+                {entry.server && <Code>{entry.server}</Code>}
+                <span>{entry.reason ?? entry.detail}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+        {outpost && sent.length > 0 && (
           <ul className="space-y-1 text-xs" data-testid="in-doubt-sent">
             {sent.map((delivery, index) => (
               <li
@@ -84,7 +114,7 @@ export function InDoubt({ action }: { action: Action }) {
         )}
         <p>
           <strong>{t("workflow.inDoubt.whatToDo")}</strong>{" "}
-          {t("workflow.inDoubt.next")}
+          {t(outpost ? "workflow.inDoubt.next" : "workflow.inDoubt.nextElsewhere")}
         </p>
       </div>
     </Alert>

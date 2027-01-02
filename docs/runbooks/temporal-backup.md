@@ -51,7 +51,9 @@ kubectl -n $NS scale deploy -l app.kubernetes.io/component=orchestrator --replic
 
 Restore: scale the Temporal deployment to zero, untar into the volume (a throwaway pod
 mounting the same PVC), scale back up. The workflow ids are deterministic
-(`wi-<project>-<key>`), so the API finds them again without any table to fix.
+(`wi-<organisation>/<project>/<key>`; a work item started by an older release keeps
+`wi-<project>-<key>`, and its row holds the name), so the API finds them again without any table
+to fix.
 
 ## External Temporal (production)
 

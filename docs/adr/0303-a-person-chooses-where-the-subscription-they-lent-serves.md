@@ -1,5 +1,8 @@
 # 0303 — A person chooses where the subscription they lent serves, and an organisation whether it serves projects
 
+> **Amended by [ADR 0404](0404-a-person-may-agree-in-advance-to-the-work-items-they-are-given.md)** (2026-12-31): §2. The subscription also serves a work item a maintainer opened and its person
+> accepted in advance: the product owner's decision, not a lawyer's opinion.
+
 - **Status**: accepted, 2026-12-15 (the product owner's decision of 2026-12-15, stream S89; amends
   [ADR 0297](0297-a-person-may-lend-their-own-subscription-to-the-platform-s-executors-for-their-own-runs.md) §1
   and §3, [ADR 0248](0248-a-responsible-person-s-step-runs-at-their-runner.md) §6 and §7, whose legal reading it

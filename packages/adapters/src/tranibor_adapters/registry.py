@@ -31,7 +31,7 @@ Factory = Callable[[dict[str, Any]], Any]
 
 
 #: From the most permissive to the strictest: a project can only go up in this order (ADR 0034).
-POLICIES = ("allowed", "approval", "forbidden")
+POLICIES = ("allowed", "after_person", "approval", "forbidden")
 
 
 @dataclass(frozen=True, slots=True)

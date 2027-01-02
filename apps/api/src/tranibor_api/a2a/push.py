@@ -38,7 +38,7 @@ from tranibor_core.egress import EgressRefusedError, host_port_of
 from tranibor_core.mcp import INVALID_PARAMS, METHOD_NOT_FOUND
 from tranibor_core.secrets import SecretNotFound
 
-from ..db.models import A2aPushConfig, ApiToken, Event, Organization
+from ..db.models import A2aPushConfig, ApiToken, Event, Organization, Project
 from ..db.session import ALL_ORGS, session_scope
 from ..logging import get_logger
 from ..mcp.caller import SCOPES_A2A, Refusal, caller_of_token
@@ -100,6 +100,9 @@ async def configure(door: Door, method: str, params: dict[str, Any]) -> Any:
 
 async def _set(door: Door, params: dict[str, Any]) -> dict[str, Any]:
     item, _ = await _task(door, params.get("taskId"))
+    project = await door.session.get(Project, item.project_id)
+    if project is not None and project.app_person_id is not None:
+        raise Fault(PUSH_NOT_SUPPORTED, "nothing of a person's own app is sent out: it has no push")
     asked = params.get("pushNotificationConfig")
     if not isinstance(asked, dict):
         raise Fault(INVALID_PARAMS, "`pushNotificationConfig` is an object")

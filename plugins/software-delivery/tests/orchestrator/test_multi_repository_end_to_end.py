@@ -479,7 +479,7 @@ class Scene:
                 "work_item_id": item["id"],
                 "tracker_key": item["tracker_key"],
             },
-            id=interpreter_id(str(PROJECT["slug"]), item["tracker_key"]),
+            id=interpreter_id("northwind", str(PROJECT["slug"]), item["tracker_key"]),
             task_queue="test",
         )
 

@@ -427,7 +427,10 @@ before anything is reserved, and it reads the policy's `sandbox.personal_runner`
 
 - **Whose runner.** The work owner's, never the initiator's (a teammate, a token, an automation): the owner
   of the personal space the run belongs to or, in any other project, the work item's accepted responsible
-  person (ADR 0248 §4). An item nobody accepted has no work owner and no runner takes its run. Such a
+  person (ADR 0248 §4). An item nobody accepted has no work owner and no runner takes its run. One accepted
+  through an agreement made in advance has a work owner for their lent subscription only: no runner takes its
+  run until they accept it themself (`accepted_in_advance`,
+  [ADR 0404](adr/0404-a-person-may-agree-in-advance-to-the-work-items-they-are-given.md) §4). Such a
   project places at a runner only where the organisation's switch `project_subscriptions` is on (off by
   default; its administrator turns it on in *Administration, Settings*,
   [ADR 0303](adr/0303-a-person-chooses-where-the-subscription-they-lent-serves.md) §3); while it is off `required` refuses
@@ -440,7 +443,7 @@ before anything is reserved, and it reads the policy's `sandbox.personal_runner`
   ceiling or the project's;
   [ADR 0264](adr/0264-a-person-s-own-subscription-is-used-only-by-the-vendor-cli-on-that-person-s-runner.md)
   §9) is refused before any model or money, with the code (`no_work_owner`, `no_personal_runner`,
-  `project_subscriptions_off`, `subscription_not_listed`, `not_for_a_runner`, `native_not_accepted`, `provider_host_denied`) and a sentence the work item's
+  `project_subscriptions_off`, `subscription_not_listed`, `accepted_in_advance`, `not_for_a_runner`, `native_not_accepted`, `provider_host_denied`) and a sentence the work item's
   escalation shows; it is never run on the platform instead. A runner that exists but is offline or paused
   is placed, and the offer waits for one of its machines.
 - **`preferred`** takes the runner when one of its machines polled lately and it can honour the step,

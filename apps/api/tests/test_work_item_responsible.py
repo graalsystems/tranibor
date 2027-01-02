@@ -83,7 +83,7 @@ async def test_a_work_item_shows_its_responsible_person(
     client: AsyncClient, admin: str, project: dict[str, Any]
 ) -> None:
     created = await _born(client, project, "Renew the lease")
-    assert created["responsible"] is None, "a work item nobody holds names nobody"
+    assert created["responsible"]["source"] == "default", "nobody was named: the project's rule did"
     ada = await _person("ada@northwind.dev", "Ada Lovelace")
 
     await _hold(created["id"], ada, "offered", "assign")
@@ -347,7 +347,9 @@ async def test_the_contract_names_what_the_api_serves(
     components = contracts.load_openapi()["components"]
     schemas = components["schemas"]
     work_item, responsible = schemas["WorkItem"], schemas["Responsible"]
-    assert set(WorkItemDto.model_fields) == set(work_item["properties"])
+    declared = set(work_item["properties"])
+    # `received_messages` is declared before the API serves it (S112-64, ADR 0001)
+    assert declared - {"received_messages"} <= set(WorkItemDto.model_fields) <= declared
     assert set(ResponsibleDto.model_fields) == set(responsible["properties"])
     assert "responsible" not in work_item["required"], "an addition is never required (ADR 0168 §2)"
     assert work_item["properties"]["responsible"]["oneOf"] == [
@@ -357,7 +359,7 @@ async def test_the_contract_names_what_the_api_serves(
     assert tuple(responsible["properties"]["state"]["enum"]) == RESPONSIBLE_STATES == ("offered", "accepted")
     assert tuple(responsible["properties"]["source"]["enum"]) == RESPONSIBLE_SOURCES
     assert set(RESPONSIBLE_SOURCES) == {
-        "door", "claim", "handover", "assign", "tracker", "trigger", "launch", "event"
+        "door", "claim", "handover", "assign", "tracker", "trigger", "launch", "event", "default"
     }  # fmt: skip
     # The DTO serves every value the columns hold: a source it did not list would answer 500.
     served = ResponsibleDto.model_fields
@@ -376,7 +378,9 @@ async def test_the_contract_names_what_the_api_serves(
     assert EVENT_TYPES.check(written) is EventType.WORKITEM_RESPONSIBLE_CHANGED
     event_schema = contracts.load_schema("event.schema.json")["properties"]["type"]
     assert EventType.WORKITEM_RESPONSIBLE_CHANGED.value in event_schema["description"]
-    assert RESPONSIBILITY_GESTURES == ("birth", "claim", "handover", "assign", "accept", "refuse", "release")
+    assert RESPONSIBILITY_GESTURES == (
+        "birth", "claim", "handover", "assign", "accept", "refuse", "release", "default", "expire"
+    )  # fmt: skip
     assert RESPONSIBILITY_AUDIT_ACTIONS == {
         "birth": "workitem.responsible.birth",
         "claim": "workitem.responsible.claim",
@@ -385,6 +389,8 @@ async def test_the_contract_names_what_the_api_serves(
         "accept": "workitem.responsible.accept",
         "refuse": "workitem.responsible.refuse",
         "release": "workitem.responsible.release",
+        "default": "workitem.responsible.default",
+        "expire": "workitem.responsible.expire",
     }, "the audit actions ADR 0247 §5 names, which an audit reader filters on"
 
 
@@ -538,7 +544,7 @@ HALF_HOLDERS: dict[str, dict[str, Any]] = {
 }
 #: Rows of the history the database refuses (ADR 0247 §2 and §5), each laid over a whole offer an
 #: administrator made: a holder named by halves, a value outside the lists, and an acceptance that is not
-#: the person's own gesture from their own session (`cookie`, `frame`, `surface`).
+#: the person's own gesture from their own session (`cookie`, `frame`, `surface`) or API token (ADR 0405).
 FORGED_CHANGES: dict[str, dict[str, Any]] = {
     "a holder without a state": {"state": None},
     "a state without a holder": {"to_user_id": None},
@@ -548,16 +554,17 @@ FORGED_CHANGES: dict[str, dict[str, Any]] = {
     "a source outside the list": {"source": "rumour"},
     "an acceptance for someone else": {"state": "accepted"},
     "an acceptance nobody made": {"state": "accepted", "by_user_id": None},
-    "an acceptance through an API token": {"state": "accepted", "by_user_id": "HOLDER", "via": "api_token"},
+    "an acceptance for someone else through a token": {"state": "accepted", "via": "api_token"},
+    "an acceptance through a run's token": {"state": "accepted", "by_user_id": "HOLDER", "via": "run"},
     "an acceptance the system made": {"state": "accepted", "by_user_id": "HOLDER", "via": "system"},
 }
-#: Rows the database keeps: an offer, the person's own acceptance from each session, a release.
+#: Rows the database keeps: an offer, the person's own acceptance from each credential, a release.
 KEPT_CHANGES: dict[str, dict[str, Any]] = {
     "an offer through a token": {"via": "api_token"},
     "an offer the system made": {"by_user_id": None, "via": "system"},
     **{
-        f"an acceptance from a {via} session": {"state": "accepted", "by_user_id": "HOLDER", "via": via}
-        for via in ("cookie", "frame", "surface")
+        f"an acceptance from a {via} credential": {"state": "accepted", "by_user_id": "HOLDER", "via": via}
+        for via in ("cookie", "frame", "surface", "api_token")
     },
     "a release": {"to_user_id": None, "state": None, "source": None, "gesture": "release"},
 }
@@ -626,7 +633,7 @@ async def test_the_database_keeps_a_holder_whole_and_an_acceptance_the_person_s_
     second run) refuses a holder named by halves, an unknown state or source, and an acceptance anyone but
     the person made, or made from a token (ADR 0247 §1, §2, §5): a gesture that tried would fail, never
     write a row the DTO answers 500 on or a history that says someone accepted for someone else."""
-    from tranibor_api.db.models import PERSON_SESSION_CREDENTIALS
+    from tranibor_api.db.models.responsible_values import PERSON_SESSION_CREDENTIALS
     from tranibor_api.decision_session import PERSON_CREDENTIALS
 
     assert set(PERSON_SESSION_CREDENTIALS) == PERSON_CREDENTIALS, (

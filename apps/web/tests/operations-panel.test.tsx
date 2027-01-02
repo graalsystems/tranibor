@@ -42,7 +42,7 @@ beforeEach(() => vi.mocked(api.updateConnectorOperation).mockClear());
 
 describe("the tools of a connector, readable at a glance", () => {
   it("counts, summarises and filters", () => {
-    expect(countByPolicy(TOOLS)).toEqual({ allowed: 1, approval: 1, forbidden: 3 });
+    expect(countByPolicy(TOOLS)).toEqual({ allowed: 1, after_person: 0, approval: 1, forbidden: 3 });
     const t = (key: MessageKey, values?: Record<string, string | number>) => translate("en", key, values);
     expect(operationsSummary(TOOLS, t)).toBe("Tools: 5 · allowed: 1 · on approval: 1");
     expect(operationsSummary([op("a", "read", "forbidden")], t, "operations")).toBe("Operations: 1 · all closed to agents");
@@ -70,13 +70,13 @@ describe("the tools of a connector, readable at a glance", () => {
   it("tightens at once, and confirms before loosening", async () => {
     const panel = show();
     const search = within(panel).getByRole("radiogroup", { name: "Policy of search" });
-    fireEvent.click(within(search).getByRole("radio", { name: "Forbidden" }));
+    fireEvent.click(within(search).getByRole("radio", { name: "Closed" }));
     await waitFor(() =>
       expect(api.updateConnectorOperation).toHaveBeenCalledWith("acme", "ada", "search", { policy: "forbidden" }),
     );
     const list = within(panel).getByRole("radiogroup", { name: "Policy of list_streams" });
-    fireEvent.click(within(list).getByRole("radio", { name: "Allowed" }));
-    expect(await screen.findByTestId("confirmation")).toHaveTextContent("Loosen list_streams to allowed?");
+    fireEvent.click(within(list).getByRole("radio", { name: "Runs by itself" }));
+    expect(await screen.findByTestId("confirmation")).toHaveTextContent("Loosen list_streams to “Runs by itself”?");
     expect(api.updateConnectorOperation).toHaveBeenCalledTimes(1);
   });
 
@@ -85,8 +85,8 @@ describe("the tools of a connector, readable at a glance", () => {
     const panel = show(closed);
     fireEvent.click(within(panel).getByRole("button", { name: "Allow the reads (2)" }));
     const confirmation = await screen.findByTestId("confirmation");
-    expect(confirmation).toHaveTextContent("Set the reads (2) to Allowed?");
-    fireEvent.click(within(confirmation).getByRole("button", { name: "Set 2 to Allowed" }));
+    expect(confirmation).toHaveTextContent("Set the reads (2) to “Runs by itself”?");
+    fireEvent.click(within(confirmation).getByRole("button", { name: "Set 2 to “Runs by itself”" }));
     await waitFor(() => expect(api.updateConnectorOperation).toHaveBeenCalledTimes(2));
     expect(api.updateConnectorOperation).toHaveBeenCalledWith("acme", "ada", "a_read", { policy: "allowed" });
     expect(api.updateConnectorOperation).not.toHaveBeenCalledWith("acme", "ada", "a_write", expect.anything());
@@ -106,6 +106,25 @@ describe("the tools of a connector, readable at a glance", () => {
   });
 });
 
+describe("the four policies (S112-66)", () => {
+  it("read as they are said, and `after_person` sits between running by itself and waiting", async () => {
+    const panel = show();
+    const choices = within(panel).getByRole("radiogroup", { name: "Policy of search" });
+    expect(within(choices).getAllByRole("radio").map((radio) => radio.closest("label")?.textContent)).toEqual([
+      "Runs by itself",
+      "Runs once a person decided on the step before",
+      "Waits for an approval",
+      "Closed",
+    ]);
+    fireEvent.click(within(choices).getByRole("radio", { name: "Runs once a person decided on the step before" }));
+    // From "runs by itself" it tightens: applied at once, nothing to confirm.
+    await waitFor(() =>
+      expect(api.updateConnectorOperation).toHaveBeenCalledWith("acme", "ada", "search", { policy: "after_person" }),
+    );
+    expect(screen.queryByTestId("confirmation")).toBeNull();
+  });
+});
+
 describe("the tools panel in French (ADR 0241)", () => {
   it("reads every word from the French catalogue", async () => {
     const { loadCatalogue, setLocale } = await import("@/lib/i18n");
@@ -114,7 +133,7 @@ describe("the tools panel in French (ADR 0241)", () => {
     try {
       const panel = show();
       expect(within(panel).getByRole("button", { name: "Interdit 3" })).toBeInTheDocument(); // lang: fr-ok
-      expect(within(panel).getByRole("radiogroup", { name: "Politique de search" }).textContent).toContain("Autorisé"); // lang: fr-ok
+      expect(within(panel).getByRole("radiogroup", { name: "Politique de search" }).textContent).toContain("S'exécute seule"); // lang: fr-ok
       expect(within(panel).getByRole("button", { name: "Réglages de search" })).toHaveTextContent("Réglages"); // lang: fr-ok
       expect(within(panel).getByRole("textbox", { name: "Chercher dans les outils de ada" })).toBeInTheDocument(); // lang: fr-ok
     } finally {

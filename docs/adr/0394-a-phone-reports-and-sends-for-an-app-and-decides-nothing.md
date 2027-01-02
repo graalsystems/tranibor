@@ -1,6 +1,6 @@
 # 0394 — A phone reports and sends for an app, and decides nothing
 
-- **Status**: proposed, 2026-12-28 (stream S112)
+- **Status**: accepted, 2026-12-30 (stream S112)
 - **Concerns**: `apps/android/phone`, `app_devices`, `app_phone_messages`, the effect `phone.message`, the routes under
   `/me/apps/{org}/{app}/device`; amends [ADR 0193](0193-the-phone-is-a-surface-of-the-platform.md) §1 ("runs nothing
   locally") and [ADR 0194](0194-a-person-s-devices-are-told-by-web-push.md)

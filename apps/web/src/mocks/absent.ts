@@ -20,3 +20,15 @@ export function liveScript(): never {
 export const flowScript = liveScript;
 
 export const demoFlowGraph = undefined;
+
+export function mockAppApi<T>(): Promise<T> {
+  return mockApi<T>();
+}
+
+export function mockAppFile(): Promise<Blob> {
+  return mockApi<Blob>();
+}
+
+export function mockOrgAppApi<T>(): Promise<T> {
+  return mockApi<T>();
+}

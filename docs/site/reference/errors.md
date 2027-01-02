@@ -60,7 +60,7 @@ list whose first element is a `google.rpc.ErrorInfo`; refused fields come in a `
 | HTTP `429` | more than 120 calls a minute on this token | wait for `Retry-After` |
 | `-32601` | an unknown method | |
 | `-32602`, *Unknown tool* | a tool that does not exist, or that your token or role may not use | use a token with `mcp:write`, or ask for the right |
-| a tool result with `isError`, `budget_exhausted` | 50 writes a day through the MCP and A2A doors | wait |
+| a tool result with `isError`, `budget_exhausted` | the limit of writes through the MCP and A2A doors (500 writes a day per person by default) | wait until the time the message gives, or have an organisation administrator raise the limit |
 | a tool result with `isError`, other text | a missing `project`, an unknown work item, no right to open one, invalid arguments | read the message |
 | `[result_truncated: …]` at the end of a result | the result was longer than 60,000 characters | narrow the search |
 
@@ -68,7 +68,7 @@ list whose first element is a `google.rpc.ErrorInfo`; refused fields come in a `
 
 | HTTP | Means |
 | --- | --- |
-| `202` | accepted: `outcome` is `created_work_item`, `already_open`, `reopened` or `ignored`; `duplicate: true` for a delivery received before |
+| `202` | accepted: `outcome` is `created_work_item`, `already_open`, `appended`, `reopened` or `ignored`; `duplicate: true` for a delivery received before |
 | `401` | an invalid trigger token, or a missing or wrong `X-Tranibor-Signature` |
 | `404` | no such organisation, project or trigger, or a trigger without a token yet |
 | `409` | the project's tracker is external |

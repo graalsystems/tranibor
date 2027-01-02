@@ -10,6 +10,7 @@ from . import (
     actions,
     agent_places,
     agent_session,
+    app_rollout,
     children,
     decision,
     evals,
@@ -19,6 +20,7 @@ from . import (
     hosted_build,
     knowledge,
     lent_account,
+    mailbox,
     memory,
     outcome,
     provisioning,
@@ -62,6 +64,8 @@ ALL_ACTIVITIES = [
     actions.action_state,
     actions.awaited_actions_of_run,
     actions.mark_awaiting_evidence,
+    actions.doubt_effect,
+    actions.settle_late_evidence,
     # The French names stay registered: recorded histories and workflows in flight use them
     # (S34-02). Same implementation.
     actions.charger_l_action,  # lang: fr-ok
@@ -96,6 +100,7 @@ ALL_ACTIVITIES = [
     tracker.notify,
     tracker.close_out,
     tracker.reconcile_tracker,
+    mailbox.poll_mailboxes,
     schedules.fire_schedules,
     children.spawn_children,
     children.children_state,
@@ -110,6 +115,8 @@ ALL_ACTIVITIES = [
     provisioning.load_template_steps,
     provisioning.run_provision_step,
     provisioning.finish_provisioning,
+    app_rollout.plan_app_rollout_wave,
+    app_rollout.move_app_customer,
     memory.ingest_sources,
     memory.ingest_alert,
     memory.write_run_lesson,

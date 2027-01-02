@@ -12,7 +12,15 @@ from tranibor_adapters import POLICIES, ConnectorTypeSpec, OperationSpec
 
 from ..db.models import ConnectorOperation, OrgConnector, Project, ProjectOperationPolicy
 from ..errors import unprocessable
-from .catalogue_rights import connector_enabled_for
+from .catalogue_rights import (
+    BY_OWN_NAME,
+    connector_enabled_for,
+    gone,
+    instance_meant,
+    refused_in,
+    serves,
+    waits_for_the_person,
+)
 
 #: The rank of each policy: a project can only go up (ADR 0034).
 RANK = {policy: rank for rank, policy in enumerate(POLICIES)}
@@ -20,6 +28,11 @@ RANK = {policy: rank for rank, policy in enumerate(POLICIES)}
 
 def stricter(a: str, b: str | None) -> str:
     return a if b is None or RANK[a] >= RANK[b] else b
+
+
+def outside_a_transition(policy: str) -> str:
+    """`after_person` (ADR 0391 point 7) as everything but a transition's action reads it: `approval`."""
+    return "approval" if policy == "after_person" else policy
 
 
 def declared_operation(connector: OrgConnector, operation: str) -> OperationSpec | None:
@@ -276,14 +289,30 @@ def verify_secrets(
 
 
 async def policy_for_project(
-    session: AsyncSession, project: Project, connector: str, operation: str, *, as_ask: bool = False
+    session: AsyncSession,
+    project: Project,
+    connector: str,
+    operation: str,
+    *,
+    as_ask: bool = False,
+    chosen: str | None = None,
+    by_transition: bool = False,
 ) -> str:
     """The policy of an operation for THIS project (ADR 0034): the organisation's, tightened by
     the project. An unknown operation, or one whose groups do not meet the project's, is
     forbidden: what the broker hides from a run, an action does not play either. `as_ask`: the policy alone,
     for a read Ask makes (ADR 0282, ADR 0356 §1): availability by project and the operation's groups, which
     Ask lifts for a person's own space, do not count."""
-    policy, _why = await policy_for_call(session, project, connector, operation, None, as_ask=as_ask)
+    policy, _why = await policy_for_call(
+        session,
+        project,
+        connector,
+        operation,
+        None,
+        as_ask=as_ask,
+        chosen=chosen,
+        by_transition=by_transition,
+    )
     return policy
 
 
@@ -295,26 +324,32 @@ async def policy_for_call(
     arguments: dict[str, Any] | None,
     *,
     as_ask: bool = False,
+    chosen: str | None = None,
+    by_transition: bool = False,
 ) -> tuple[str, dict[str, str] | None]:
     """The policy of ONE call of an operation for this project (ADR 0250 §4): `policy_for_project`'s, raised
     to `approval` when a level's condition — the plugin's or the type's floor, the organisation's rule, the
-    project's — matches `arguments`, with why (`{level, path}`). `None` arguments: the operation's policy."""
+    project's — matches `arguments`, with why (`{level, path}`). `None` arguments: the operation's policy.
+
+    `after_person` is answered to a transition's action alone (`by_transition`, ADR 0391 point 7): for
+    everything else, an agent's tool, Ask, an automation, a batch, a planned effect, it is `approval`."""
     from tranibor_core.argument_grants import conditional_policy, interpolate
 
-    found_row = (
+    instance = await instance_meant(session, project, connector, chosen)
+    if instance is None or not serves(instance, project):
+        return "forbidden", None
+    # A read Ask makes is a person's: a reserved instance is not one they are offered (ADR 0393).
+    if as_ask and instance.exclusive_project_id is not None:
+        return "forbidden", None
+    found = (
         await session.execute(
-            select(ConnectorOperation, OrgConnector)
-            .join(OrgConnector, OrgConnector.id == ConnectorOperation.connector_id)
-            .where(
-                OrgConnector.org_id == project.org_id,
-                OrgConnector.name == connector,
-                ConnectorOperation.name == operation,
+            select(ConnectorOperation).where(
+                ConnectorOperation.connector_id == instance.id, ConnectorOperation.name == operation
             )
         )
-    ).one_or_none()
-    if found_row is None:
+    ).scalar_one_or_none()
+    if found is None or refused_in(project, instance, operation):
         return "forbidden", None
-    found, instance = found_row
     if not as_ask and not await connector_enabled_for(session, instance, project):
         return "forbidden", None
     groups = {str(g) for g in ((project.config or {}).get("groups") or [])}
@@ -331,6 +366,11 @@ async def policy_for_call(
     policy = human_floor(
         instance, operation, stricter(found.policy, rule.policy if rule is not None else None)
     )
+    if not by_transition:
+        policy = outside_a_transition(policy)
+        # A transition's write is judged with its press (`services/apps/personal.py`).
+        if policy == "allowed" and waits_for_the_person(project, instance, operation):
+            policy = "approval"
     if arguments is None:
         return policy, None
     declared = declared_operation(instance, operation)
@@ -344,16 +384,19 @@ async def policy_for_call(
 
 
 async def why_forbidden(
-    session: AsyncSession, project: Project, connector: str, operation: str
+    session: AsyncSession, project: Project, connector: str, operation: str, *, chosen: str | None = None
 ) -> str | None:
     """Why `policy_for_project` answers `forbidden` for this operation, and who changes it, in one sentence a
     member can act on; `None` when it is not forbidden. The connectors named are the organisation's, which a
     member already lists: nothing another project holds is told."""
-    instance = (
-        await session.execute(
-            select(OrgConnector).where(OrgConnector.org_id == project.org_id, OrgConnector.name == connector)
+    instance = await instance_meant(session, project, connector, chosen)
+    if project.app_person_id is not None and (instance is None or refused_in(project, instance, operation)):
+        return (
+            f"`{connector}/{operation}` is not something the person of this app agreed to: a personal app "
+            "calls what it declares and nothing else"
         )
-    ).scalar_one_or_none()
+    if instance is None and chosen not in (None, BY_OWN_NAME):
+        return gone(connector)
     if instance is None:
         return (
             f"the organisation has no connector `{connector}`: an organisation administrator installs it "
@@ -376,7 +419,7 @@ async def why_forbidden(
     groups = {str(g) for g in ((project.config or {}).get("groups") or [])}
     if found.groups and not groups & set(found.groups):
         return f"`{connector}/{operation}` is reserved to groups this project does not carry"
-    if await policy_for_project(session, project, connector, operation) == "forbidden":
+    if await policy_for_project(session, project, connector, operation, chosen=chosen) == "forbidden":
         return f"the policy of the organisation or of this project forbids `{connector}/{operation}`"
     return None
 

@@ -357,7 +357,7 @@ async def _campaign(
         "WorkflowInterpreter",
         {"project_id": project["id"], "project_slug": "research", "work_item_id": item["id"],
          "tracker_key": item["key"]},
-        id=interpreter_id("research", item["key"]),
+        id=interpreter_id("northwind", "research", item["key"]),
         task_queue="e2e",
     )  # fmt: skip
     return item, handle
@@ -680,7 +680,7 @@ async def test_a_product_memo_created_by_hand_has_no_measured_numbers_to_quote(
             "WorkflowInterpreter",
             {"project_id": project["id"], "project_slug": "research", "work_item_id": item_id,
              "tracker_key": key},
-            id=interpreter_id("research", key),
+            id=interpreter_id("northwind", "research", key),
             task_queue="e2e",
         )  # fmt: skip
         await _state(client, item_id, "to_review", "a memo with no parent measures nothing")

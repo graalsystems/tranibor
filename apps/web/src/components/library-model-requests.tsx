@@ -104,6 +104,9 @@ export function ProjectPicker({ value, onChange }: { value: string; onChange: (p
   );
 }
 
+/** The API's own sentence, where it says more than the state: "on request" already says all of its own. */
+const reasonOf = (model: UsableModel) => stateOf(model) !== "on_request" && model.availability_reason;
+
 export function StateCell({ model }: { model: UsableModel }) {
   const { t } = useMessages();
   const state = stateOf(model);
@@ -112,7 +115,7 @@ export function StateCell({ model }: { model: UsableModel }) {
       <Badge tone={STATE_TONE[state]}>{t(STATE_LABEL[state])}</Badge>
       {model.granted && <span className="text-ink-muted">{t(key("granted"))}</span>}
       {model.pending_request_id && <span className="text-ink-muted">{t(key("asked"))}</span>}
-      {model.availability_reason && (
+      {reasonOf(model) && (
         <span className="max-w-xs text-ink-muted" data-verbatim>
           {model.availability_reason}
         </span>
@@ -155,6 +158,8 @@ export function StateBand({ model, project }: { model: UsableModel; project: str
   // Without a project, a request waiting in one does not stop asking for another.
   const waiting = !!model.pending_request_id || (!!project && pending.length > 0);
   const usable = state === "usable";
+  // Without a project the API says no model is requestable: the dialog asks for the project.
+  const askable = model.requestable || (state === "on_request" && !project);
   // The last request decides what is said (one waits at most, so it is also the last decided): a refusal answered
   // by a later request, approved, withdrawn or waiting, says nothing any more.
   const last = (mine.data ?? [])
@@ -170,7 +175,7 @@ export function StateBand({ model, project }: { model: UsableModel; project: str
     >
       <p className="font-medium">{t(key(`band.${state}`))}</p>
       {model.granted && <p className="text-sm">{t(key("band.granted"))}</p>}
-      {!usable && model.availability_reason && (
+      {!usable && reasonOf(model) && (
         <p className="text-sm" data-verbatim data-testid="state-reason">
           {model.availability_reason}
         </p>
@@ -198,12 +203,12 @@ export function StateBand({ model, project }: { model: UsableModel; project: str
           )}
         </div>
       )}
-      {!waiting && !usable && model.requestable && (
+      {!waiting && !usable && askable && (
         <Button tone="primary" onClick={() => setAsking(true)}>
           {t(key("ask"))}
         </Button>
       )}
-      {!usable && !model.requestable && <p className="text-sm">{t(key("notRequestable"))}</p>}
+      {!usable && !askable && <p className="text-sm">{t(key("notRequestable"))}</p>}
       {asking && <AskDialog model={model} project={project} onClose={() => setAsking(false)} />}
     </section>
   );

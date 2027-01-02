@@ -277,3 +277,35 @@ async def test_a_former_job_json_is_not_read(stage_input: StageInput, tmp_path: 
     (tmp_path / ".tranibor").mkdir()
     (tmp_path / ".tranibor" / "job.json").write_text(json.dumps({"summary": "new"}))
     assert job_result(job, tmp_path, ran)[0].summary == "new"
+
+
+async def test_the_settings_of_the_project_are_a_file_the_job_reads(
+    stage_input: StageInput, runner_settings: Any, tmp_path: Path
+) -> None:
+    code = r"""
+import json, pathlib
+said = json.loads(pathlib.Path(".tranibor/settings.json").read_text())
+pathlib.Path(".tranibor/job.json").write_text(json.dumps({"summary": said["trade_name"]}))
+"""
+    job = _job(stage_input, tmp_path, code, outputs=[], output_types={})
+    client = _client(job)
+    client.ticket = {**client.ticket, "settings": {"trade_name": "Acme"}}
+    await Runner(runner_settings, client).execute(job, client)  # type: ignore[arg-type]
+
+    assert client.results[-1].status is StageStatus.DONE, client.results[-1].summary
+    assert client.results[-1].summary == "Acme"
+
+
+async def test_a_job_of_a_project_without_settings_finds_no_file(
+    stage_input: StageInput, runner_settings: Any, tmp_path: Path
+) -> None:
+    code = r"""
+import json, pathlib
+found = pathlib.Path(".tranibor/settings.json").exists()
+pathlib.Path(".tranibor/job.json").write_text(json.dumps({"summary": str(found)}))
+"""
+    job = _job(stage_input, tmp_path, code, outputs=[], output_types={})
+    client = _client(job)
+    await Runner(runner_settings, client).execute(job, client)  # type: ignore[arg-type]
+
+    assert client.results[-1].summary == "False"

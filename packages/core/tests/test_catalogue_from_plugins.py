@@ -20,16 +20,36 @@ OFFLINE = ROOT / "plugins" / "offline"
 #: The plugin of each agent, and the catalogue version its provenance carries (MIGRATION-FROM-CORE.md).
 #: Every internal agent moved one version when its plugin declared its five components (S60-04, ADR 0127);
 #: a client did not. netops had moved once before, for its tool-scripts default (S57-15); the researcher
-#: moved once more in software-delivery 1.1.1, which restored the web its eval E5 reads. Sixteen delivery
-#: agents moved once more in software-delivery 1.2.0 (the skills and knowledge their instructions use;
-#: offline from 1.3.0, S83-04o); `compliance`, `secops` and `ux-designer` did not.
-UNMOVED_IN_1_2_0 = {"compliance", "secops", "ux-designer"}
-VERSION_THREE = {"architect", "prod-verifier", "spec-writer", "researcher"}
+#: moved once more in software-delivery 1.1.1, which restored the web its eval E5 reads. The delivery agents
+#: moved at their own pace since: the skills and knowledge their instructions use (1.2.0), the named facts
+#: (1.4.0), `.tranibor/` only (1.4.2), a specification corrected from its review (1.5.0).
+DELIVERY = {
+    "architect": 6,
+    "ci-fixer": 5,
+    "compliance": 4,
+    "developer": 6,
+    "devops": 5,
+    "docs-writer": 5,
+    "planner": 5,
+    "prod-verifier": 4,
+    "qa": 6,
+    "release-notes-writer": 3,
+    "researcher": 4,
+    "review-responder": 5,
+    "reviewer": 5,
+    "secops": 4,
+    "security-reviewer": 5,
+    "spec-reviewer": 1,
+    "spec-writer": 7,
+    "tester": 6,
+    "triager": 3,
+    "ux-designer": 4,
+}
 #: requests 1.1.4 moved its two agents twice (catalogue versions 3 and 4: `.tranibor/knowledge/` only).
 VERSION_FOUR = {"netops", "brief-writer", "assistant"}
 PLUGINS = {
     "ask": 5,
-    "software-delivery": 19,
+    "software-delivery": 20,
     "netops": 1,
     "authoring": 2,
     "mcp-clients": 6,
@@ -44,7 +64,7 @@ PLUGINS = {
 #: one PP-01 requires (S89-31).
 PLUGIN_VERSIONS = {
     "ask": "0.3.21",
-    "software-delivery": "1.3.0",
+    "software-delivery": "1.5.0",
     "netops": "1.2.2",
     "authoring": "1.1.2",
     "requests": "1.1.4",
@@ -61,9 +81,10 @@ BORN_IN_A_PLUGIN = {"procurement", "procurement-operations", "ask"}
 #: moved once (an installed one is offered the update); `claude-ai`, a client, prepends none. Every
 #: internal agent's document moved once more, on purpose, when it declared its five components (S60-04), and
 #: once more with `_context.md` (#909: its `inputs` loop leaves out the spec and the plan it shows above).
+#: Those of `software-delivery` are 1.5.0's.
 FINGERPRINTS = {
-    "architect": "sha256:8bd600b371786476eded5927bfe7a57d6865afaf7b1122eb8227efcbd050bef4",
-    "developer": "sha256:812b9c320c6e9213776e1130234a141d760410b1b3c9ca6960c54a21cfb37fff",
+    "architect": "sha256:71f8f1accd1fdb370131e63dd02ba4e9ce03b41a8579c8ae3ccebefe85a6f6d9",
+    "developer": "sha256:82e5bfb97c1bcba8fba2ad0cdbc2f0dba1462b383e0e1f969835c576ebd2e18b",
     "netops": "sha256:dcef5b8cfcfc7afd17e886f9f21e8510d1a6ad5448d6212b59cd6cc1c3adaccf",
     "agent-drafter": "sha256:304793e375d083570c741c06ef078ea99c1fd47f66a3193b2638e89f47ca5c1f",
     "claude-ai": "sha256:56cbd162bc57f803e6e162baf922669d6a50a3d205a521a88b69efc2b3113496",
@@ -85,9 +106,7 @@ def test_every_agent_comes_from_its_plugin() -> None:
     for found in entries():
         counted[found.plugin] = counted.get(found.plugin, 0) + 1
         assert found.plugin_version == PLUGIN_VERSIONS.get(found.plugin, "1.0.0")
-        expected = 4 if found.slug in VERSION_FOUR else 3 if found.slug in VERSION_THREE else 2
-        if found.plugin == "software-delivery" and found.slug not in UNMOVED_IN_1_2_0:
-            expected += 1
+        expected = DELIVERY.get(found.slug, 4 if found.slug in VERSION_FOUR else 2)
         if found.kind != "internal" or found.plugin in BORN_IN_A_PLUGIN:
             expected = 1
         assert found.provenance == f"plugin:{found.plugin}/{found.slug}@{expected}"
@@ -113,7 +132,7 @@ def test_a_client_keeps_its_client_and_reach() -> None:
 
 def test_madr_4_is_the_plugins_with_its_licence() -> None:
     skill = catalogue.catalogue().skills["madr-4"]
-    assert skill.provenance == "plugin:software-delivery/madr-4@1.3.0"
+    assert skill.provenance == "plugin:software-delivery/madr-4@1.5.0"
     assert {"SKILL.md", "LICENSE", "PROVENANCE.json"} <= set(skill.files)
 
 

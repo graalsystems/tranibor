@@ -567,7 +567,9 @@ async def test_the_migration_role_is_held_by_rls(monkeypatch: pytest.MonkeyPatch
     config = await _migrate_as_the_job(monkeypatch)
     try:
         await asyncio.to_thread(command.upgrade, config, "heads")
-        await _seed(SEED[:3])
+        # At the heads a project names its memory tenant; the rows of `SEED` are also seeded at older ones.
+        (table, project), organization_and_user = SEED[2], SEED[:2]
+        await _seed((*organization_and_user, (table, project | {"memory_tenant": project["slug"]})))
         connection = await asyncpg.connect(_app_url(PG_URL).replace("postgresql+asyncpg://", "postgresql://"))
         try:
             role = await connection.fetchrow(

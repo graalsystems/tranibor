@@ -28,6 +28,7 @@ with workflow.unsafe.imports_passed_through():
 from ..interpreter import CHANGE_SET_MERGE, FAN_OUT, MERGE_CONFLICT_FOLLOWS_ON_FAIL, TRANSITION_ACTIONS
 from .base import InterpreterBase
 from .helpers import ACTION_REREAD, CHILDREN_REREAD, DEFAULT_RETRY, InterpreterInput, wait_signal
+from .refusals import merge_refusal
 
 #: How often a change set's merge asks again while its forge's merge queue holds a member (S58-14).
 MERGE_QUEUE_POLL = timedelta(minutes=5)
@@ -99,7 +100,8 @@ class SystemMixin(InterpreterBase):
     ) -> tuple[bool, Any]:
         """The merge of a transition whose gates passed: `(False, None)` once merged, and the transition
         goes on as before; `(True, decision)` when it ends otherwise — escalated after a change merged in
-        part, or `None` for a work item stopped while a merge queue held a member (ADR 0275 §7)."""
+        part or after a refusal that merged nothing (ADR TRANIBOR-11), or `None` for a work item stopped while
+        a merge queue held a member (ADR 0275 §7)."""
         try:
             merged = await self._merge_pr(params)
             # The condition first, `patched` next: only a change of several repositories, one member
@@ -115,6 +117,9 @@ class SystemMixin(InterpreterBase):
             if conflicted is not None:
                 return True, conflicted
             escalated = await self._partially_merged(params, engine, transition, error)
+            refusal = merge_refusal(transition, error)
+            if escalated is None and refusal is not None:
+                escalated = await self._refusal_escalates(params, engine, transition, error, refusal)
             if escalated is None:
                 raise
             return True, escalated
@@ -222,6 +227,9 @@ class SystemMixin(InterpreterBase):
                 "attempt": attempt,
                 "workflow_id": workflow.info().workflow_id,
                 "action": spec.model_dump(mode="json", by_alias=True, exclude_none=True),
+                # The decision that led straight here, if one did (ADR 0391 point 7). Absent otherwise, so
+                # the input is the one every recorded history holds.
+                **({"decided_by_request": self.entered_by} if self.entered_by else {}),
             },
             # A planned effect reads the system it will write to before the action is proposed (ADR 0302).
             start_to_close_timeout=timedelta(minutes=3),

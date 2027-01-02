@@ -37,12 +37,14 @@ from tranibor_contracts.wire import ACCESS_KEY, header, read_header
 from tranibor_core import PolicyEngine, matches_any, telemetry, utcnow
 from tranibor_core.account_check import parse_check_run_id
 from tranibor_core.hosted import parse_turn_run_id
+from tranibor_core.outside import body_for_a_model, title_for_a_model
 from tranibor_core.permissions import Decision
 from tranibor_core.render_check import parse_render_run_id
 from tranibor_core.run_closure import run_is_closed
 from tranibor_core.run_journal import platform_written
 from tranibor_core.subscription_stop import disowned
 from tranibor_core.subscription_usage import PLAN_USAGE_EVENT
+from tranibor_core.temporal_connection import organisation_scope
 from tranibor_core.workspace import is_read_only_scope
 
 from ..catalogue import call as call_catalogue_tool
@@ -107,6 +109,7 @@ from ..services import (
     verification_fetch,
     web_fetch,
     web_search,
+    work_item_messages,
 )
 from ..services.agent_hosted_sessions import session_network
 from ..services.agent_reach import spec_of_run, tool_reach
@@ -142,10 +145,18 @@ from ..services.receipts import PRODUCED, PROMPT_DOCUMENTS, READ, record, record
 from ..services.run_cancel import without_a_result
 from ..services.run_phases import note_ready
 from ..services.scope_grants import SCOPE_CHANGE_KIND, merge_scope_change, open_scope_change, widen_run
+from ..services.step_settings import settings_for_steps
 from ..services.tickets import outputs_to_store
 from ..services.tool_call_cap import take_tool_call_slot
 from ..services.web_caller import WebCaller
-from ..temporal import get_temporal, interpreter_id
+from ..temporal import (
+    findings_id,
+    former_findings_id,
+    get_temporal,
+    interpreter_of,
+    organisation_slug_of,
+    workflow_of_project,
+)
 
 router = APIRouter(tags=["internal"], prefix="/internal")
 logger = get_logger("choregos.internal")
@@ -519,22 +530,30 @@ async def post_finding(id: str, body: Finding, session: Db, claims: OpenRunAuth)
         severity=row.severity,
         title=row.title,
     )
-    await get_temporal().signal(
-        f"findings-{project.slug}",
-        "finding",
-        {
-            "finding_id": row.id,
-            "project_slug": project.slug,
-            "origin_work_item_key": item.tracker_key,
-            "origin_run_id": run.id,
-            "title": body.title,
-            "type": str(body.type),
-            "severity": str(body.severity),
-            "evidence": body.evidence,
-            "suggested_fix": body.suggested_fix,
-            "estimate": str(body.estimate) if body.estimate else None,
-        },
+    triage = await workflow_of_project(
+        findings_id(await organisation_slug_of(project), project.slug),
+        former_findings_id(project.slug),
+        project,
     )
+    with organisation_scope(project.org_id):
+        await get_temporal().signal_or_start(
+            "FindingsTriage",
+            triage,
+            "finding",
+            {
+                "finding_id": row.id,
+                "project_slug": project.slug,
+                "origin_work_item_key": item.tracker_key,
+                "origin_run_id": run.id,
+                "title": body.title,
+                "type": str(body.type),
+                "severity": str(body.severity),
+                "evidence": body.evidence,
+                "suggested_fix": body.suggested_fix,
+                "estimate": str(body.estimate) if body.estimate else None,
+            },
+            {"project_slug": project.slug},
+        )
     return FindingAck(accepted=True, finding_id=row.id, remaining=max(0, cap - len(existing) - 1))
 
 
@@ -544,6 +563,9 @@ async def post_run_capability(
 ) -> CapabilityDecision:
     """An agent asks for a capability it lacks (ADR 0256): granted, pending (a person decides) or refused."""
     run, item, project = await _run_and_item(session, id)
+    if project.app_person_id is not None and body.kind != "scope":
+        # A capability request carries the agent's words to an administrator (ADR 0401).
+        return CapabilityDecision(decision="refused", reason="a person's own app is given no capability")
     if body.kind != "scope":
         return await judge_capability(session, run, item, project, body)
     # A path is the scope change's: same judgement, same human request, answered in this vocabulary.
@@ -648,7 +670,7 @@ async def post_question(id: str, body: QuestionIn, session: Db, claims: OpenRunA
         question=body.text,
     )
     await get_temporal().signal(
-        interpreter_id(project.slug, item.tracker_key),
+        await interpreter_of(item, project),
         "question_asked",
         {"run_id": run.id, "request_id": request_row.id, "text": body.text, "options": body.options},
     )
@@ -1038,6 +1060,15 @@ async def search_memory(
     return [RunMemoryHit.model_validate(hit) for hit in hits]
 
 
+def _body_given(run: Run, item: WorkItem) -> str:
+    """The body as the step was given it when it started with messages received since the request
+    (S112-64): what arrives while it runs was read by no guard, and is not served to it."""
+    given = str(((run.stage_input or {}).get("work_item") or {}).get("body") or "")
+    if work_item_messages.HEADING in given:
+        return given
+    return body_for_a_model(item) or ""
+
+
 @router.get("/runs/{id}/ticket", response_model=RunTicket, operation_id="getRunTicket")
 async def get_ticket(id: str, session: Db, claims: OpenRunAuth) -> RunTicket:
     """The work item as the run sees it. `spec_markdown` and `plan_markdown` are earlier steps'
@@ -1059,9 +1090,11 @@ async def get_ticket(id: str, session: Db, claims: OpenRunAuth) -> RunTicket:
     )
     return RunTicket(
         key=item.tracker_key,
-        title=item.title,
-        body=item.body_snapshot or "",
+        title=title_for_a_model(item),
+        body=_body_given(run, item),
         fields=dict(item.fields or {}),
+        # A script step reads what is set for its project (S112-75); an agent has it in its prompt.
+        settings=await settings_for_steps(session, project) if (run.stage_input or {}).get("job") else None,
         url=item.url,
         spec_markdown=served.get("spec_markdown"),
         plan_markdown=served.get("plan_markdown"),
@@ -1437,6 +1470,18 @@ async def _permission_of_the_call(
     return decision
 
 
+def _unknown_tool(project: Project, name: str) -> dict[str, Any]:
+    """A tool the run is not offered: not found, without telling "unknown" from "not allowed" (an agent has
+    no business discovering the deployment's catalogue by trying names). A person's own app is answered with
+    a typed refusal instead (ADR 0401)."""
+    if project.app_person_id is None:
+        raise not_found("Tool", name)
+    connector = name.partition("__")[0]
+    code = "not_a_read_of_the_app" if connector in (project.app_agreed or {}) else "not_a_need_of_the_app"
+    said = f"{code}: `{name}` is not among what the app of this project may call"
+    return {"status_code": 403, "result": {"error": said, "type": code}}
+
+
 @router.post("/runs/{id}/tools/{name}", operation_id="callRunTool")
 @_traced_tool_call
 async def call_tool(
@@ -1500,9 +1545,7 @@ async def call_tool(
         and name not in brokered
         and not (is_web or is_search or account is not None)
     ):
-        # Do not tell "unknown" from "not allowed": an agent has no business discovering the
-        # deployment's catalogue by trying names.
-        raise not_found("Tool", name)
+        return _unknown_tool(project, name)
 
     permission = await _permission_of_the_call(session, run, project, name, brokered, body or {})
     engine = PolicyEngine(await effective_policy(session, project.id))
@@ -2021,6 +2064,21 @@ async def _propose_by_the_broker(
         check_arguments(tool, arguments)
     except ArgumentsRefused as refusal:
         raise _arguments_problem(refusal) from refusal
+    if not tool.is_write:
+        # A read of a person's own app is never proposed past its rule (ADR 0401).
+        from ..services.apps.personal import PersonalRefused, acting_for_run
+
+        try:
+            await acting_for_run(
+                session,
+                project,
+                run.work_item_id,
+                tool.connector,
+                tool.operation.name,
+                write=False,
+            )
+        except PersonalRefused as refused:
+            return refused.status, {"error": str(refused), "type": refused.code}, []
     reason = EXPORTS_AFTER_RESTRICTED_READ if restricted_export else None
     code, result_body = await propose_call(
         session, run, project, tool, arguments, reason=reason, approval_reason=approval_reason

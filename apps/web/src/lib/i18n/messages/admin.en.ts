@@ -277,6 +277,16 @@ export const admin = {
   "admin.networkActivity.reason.privateAddress": "A private address",
   "admin.common.onlyOrgAdmin":
     "Only an organisation administrator changes this setting.",
+  "admin.personalApps.label": "Personal apps",
+  "admin.personalApps.intro": "A member may install an app that works with their own account.",
+  "admin.personalApps.option.on": "Allowed",
+  "admin.personalApps.option.off": "Turned off",
+  "admin.personalApps.meaning.on": "Members install them for themselves. Each is read by its person alone.",
+  "admin.personalApps.meaning.off": "Nobody installs one, and those installed no longer read or send anything. Their people may export or remove them.",
+  "admin.mcpWrites.label": "Writes a day by a person's assistants",
+  "admin.mcpWrites.intro":
+    "Claude, Cursor or another client writes here under a person's name. This is how many writes one person may make in 24 hours, all their clients together; past it, a write is refused until the oldest one is a day old. A machine account has its own limit.",
+  "admin.mcpWrites.invalid": "A whole number from 1 to 10,000.",
   "admin.projectCreation.label": "Who creates projects",
   "admin.projectCreation.intro":
     "Whoever creates a project owns it: they choose its connectors, its workflows and its members, and may archive it. Erasing a project stays an administrator's.",
@@ -286,6 +296,15 @@ export const admin = {
     "A member asks an administrator for a project.",
   "admin.projectCreation.meaning.members":
     "Every member of the organisation, those who only read it included, may create a project they own, and connect it to the repositories and tools the organisation opened to projects.",
+  "admin.connectorsEnabling.label": "Who turns connectors on",
+  "admin.connectorsEnabling.intro":
+    "Who may turn an organisation connector on for a project.",
+  "admin.connectorsEnabling.option.owners": "Project owners",
+  "admin.connectorsEnabling.option.administrators": "Administrators only",
+  "admin.connectorsEnabling.meaning.owners":
+    "A project's owner turns on the connectors the organisation offers to projects.",
+  "admin.connectorsEnabling.meaning.administrators":
+    "Only an administrator of the organisation turns a connector on for a project. A project's owner may still turn one off.",
   "admin.startWorkflows.option.person": "Anyone who may start the workflow",
   "admin.startWorkflows.option.bound": "Only through a bound need",
   "admin.startWorkflows.meaning.bound":
@@ -1281,6 +1300,7 @@ export const admin = {
   "admin.gateway.rotateConfirm": "Rotate the key",
   "admin.gateway.rotate": "Rotate key",
   "admin.connectors.allows.allowed": "agents run it without asking anyone",
+  "admin.connectors.allows.afterPerson": "a workflow's step runs it once a person decided on the step right before it; anything else waits for an approval",
   "admin.connectors.allows.approval": "agents run it once a person approves",
   "admin.connectors.allows.forbidden": "nobody runs it",
   "admin.connectors.title": "Installed connectors",
@@ -1323,8 +1343,8 @@ export const admin = {
   "admin.connectors.saveSettings": "Save settings",
   "admin.connectors.policyOf": "Policy of {name}",
   "admin.connectors.loosen":
-    "Loosen {name} to {policy}? {allows}, in every project it applies to.",
-  "admin.connectors.setPolicy": "Set {policy}",
+    "Loosen {name} to “{policy}”? {allows}, in every project it applies to.",
+  "admin.connectors.setPolicy": "Set “{policy}”",
   "admin.connectors.groupsOf": "Project groups of {name}",
   "admin.connectors.everyProject": "Every project",
   "admin.connectors.approverOf": "Approver group of {name}",
@@ -1347,6 +1367,16 @@ export const admin = {
     "Set the organisation's MCP gateway first, in {link}.",
   "admin.connectors.availableTo": "Available to",
   "admin.connectors.selectedProjects": "Selected projects",
+  "admin.connectors.reserveTo": "Reserve to a project",
+  "admin.connectors.reserveToNone": "No reservation",
+  "admin.connectors.servesAs": "Name its workflows use (optional)",
+  "admin.connectors.reserveHint":
+    "A reserved instance serves that project only, and the reservation cannot be lifted. Without one, turn it on project by project. ",
+  "admin.connectors.reservedTo": "Reserved to the project {project}",
+  "admin.connectors.reservedRemoval":
+    "It is reserved to the project {project}, which calls it {name}. Once it is deleted, that project reaches the organisation's connector named {name}, if there is one.",
+  "admin.connectors.reservedAs":
+    "Reserved to the project {project}, whose workflows call it {name}",
   "admin.connectors.onInNone": "on in no project yet",
   "admin.connectors.onIn": "on in {list}",
   "admin.connectors.restrictQuestion":
@@ -1361,6 +1391,13 @@ export const admin = {
   "admin.connectors.panel.allowed": "Allowed",
   "admin.connectors.panel.approval": "Approval",
   "admin.connectors.panel.forbidden": "Forbidden",
+  "admin.connectors.policy.allowed": "Runs by itself",
+  "admin.connectors.policy.afterPerson": "Runs once a person decided on the step before",
+  "admin.connectors.policy.approval": "Waits for an approval",
+  "admin.connectors.policy.forbidden": "Closed",
+  "admin.connectors.panel.afterPerson": "After a person",
+  "admin.connectors.panel.afterPersonCount": "after a person: {count}",
+  "admin.connectors.panel.putAfterPerson": "Run after a person",
   "admin.connectors.panel.toolCount": "Tools: {count}",
   "admin.connectors.panel.operationCount": "Operations: {count}",
   "admin.connectors.panel.allowedCount": "allowed: {count}",
@@ -1394,8 +1431,8 @@ export const admin = {
   "admin.connectors.panel.outpostOwnRow":
     "A write at an outpost is set on its own line, with its statements.",
   "admin.connectors.panel.bulkQuestion":
-    "Set {what} to {policy}? {allows}, in every project they apply to.",
-  "admin.connectors.panel.bulkConfirm": "Set {count} to {policy}",
+    "Set {what} to “{policy}”? {allows}, in every project they apply to.",
+  "admin.connectors.panel.bulkConfirm": "Set {count} to “{policy}”",
   "admin.connectors.panel.noMatch": "No tool matches.",
   "admin.connectors.panel.select": "Select {name}",
   "admin.connectors.panel.customised": "customised",
@@ -1462,8 +1499,7 @@ export const admin = {
     "This operation has no such argument. It takes: {names}.",
   "admin.connectors.condition.problem.number": "Write a number.",
   "admin.connectors.condition.clear": "Clear the condition",
-  "admin.connectors.condition.onlyAllowed":
-    "A condition is written on an allowed operation only: under approval or forbidden, every call already waits or is refused.",
+  "admin.connectors.condition.onlyAllowed": "A condition is written on an operation that may run without an approval: under approval or closed, every call already waits or is refused.",
   "admin.connectors.condition.level.plugin": "plugin's server",
   "admin.connectors.condition.level.organisation": "organisation",
   "admin.connectors.condition.level.project": "project",
@@ -2001,6 +2037,7 @@ export const admin = {
   "admin.home.about.ask": "Who may use it, and its sources",
   "admin.home.about.automations": "What scheduled recipes may do",
   "admin.home.about.spaces": "Members' spaces: what they may spend and reach",
+  "admin.home.about.apps": "A partner's customers and the apps they open",
   "admin.home.about.codeSessions": "Coding from a workstation or an editor",
   "admin.home.about.artifacts": "Sharing and published pages",
   "admin.home.about.notifications": "Channels and sending rules",
@@ -2046,6 +2083,8 @@ export const admin = {
   "admin.usage.noAgent": "No agent worked",
   "admin.usage.hours": "Agent-hours",
   "admin.usage.spend": "Model spend",
+  "admin.usage.appPeople": "People of apps",
+  "admin.usage.appPeopleHint": "customers' people, apart from the active people",
   "admin.usage.doors": "Active people by door",
   "admin.usage.doorsNoteOne":
     "A person who used two doors is in both, so the doors do not add up to the {n} active person. Messages written in a chat channel are not counted.",

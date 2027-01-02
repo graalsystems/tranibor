@@ -197,6 +197,34 @@ instance. The provider then decides: at each sign-in its role replaces the one c
 and somebody removed there becomes a member again. The page shows that role under the one in force. Change the
 group at the provider instead.
 
+## Who answers for a work item
+
+An open work item always has a responsible person. When nobody is named, the project offers it to someone, who
+accepts it or not. Choose who in the project's settings, under **People**, in **Who answers for a work item**:
+
+| Setting | What it does |
+|:--|:--|
+| **Tech lead** | The project owner or the administrator who answers in the end. Left on automatic, it is the longest-standing project owner, and the next one the day they leave |
+| **When nobody is named, offer it to** | The tech lead, or the maintainers in turn: the project owners and the approvers, whoever holds the fewest open work items first |
+| **Hours to accept** | 24 by default. After that, the work item is offered to the tech lead |
+| **May be accepted in advance** | The work items opened by whom a person may agree to accept in advance: by default, by a maintainer. **Nobody** turns it off |
+
+Being offered a work item gives you nothing to run and lends nothing of yours until you accept it. Anyone who may
+hold it can still take charge of it. The tech lead cannot refuse: they assign it to someone, or hand it over.
+
+### Accept in advance
+
+If you maintain a project, you can agree once to accept the work items offered to you later. In **My account**, open
+**Accept in advance**, choose where, whose work items, how many at once and for how many days (90 at most), then
+**I accept in advance**. You may be asked to sign in again: only you can give this agreement. **End it** stops it at
+once; what it accepted stays yours.
+
+- Only a work item that a person of the project opened is accepted. One from a tracker, a trigger, a schedule or a
+  finding waits for you.
+- It lends the AI account you connected, for what you or a maintainer opened. It never lends your rights or your
+  computer. For that, open the work item and choose **Accept it myself**.
+- The page of the work item says it was accepted automatically, and by the agreement of which day.
+
 ## Linked accounts
 
 A linked account tells Tranibor which account on a code forge belongs to a person. It does two things, once it

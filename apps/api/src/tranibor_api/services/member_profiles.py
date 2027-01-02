@@ -29,6 +29,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_contracts import Role, wire
 from tranibor_core import utcnow
 
+from ..browser_sessions import APP_KIND
 from ..config import get_settings
 from ..db.models import (
     ApiToken,
@@ -236,11 +237,16 @@ async def _origin(
 
 
 async def _sessions(session: AsyncSession, user_id: str) -> MemberSessions:
+    """The person's sessions of the platform. An app's are left out: it may be another organisation's, whose
+    administrator alone says who uses it (ADR 0392)."""
     now = utcnow()
     count, last = (
         await session.execute(
             select(func.count(UserSession.id), func.max(UserSession.last_seen_at)).where(
-                UserSession.user_id == user_id, UserSession.revoked_at.is_(None), UserSession.expires_at > now
+                UserSession.user_id == user_id,
+                UserSession.kind != APP_KIND,
+                UserSession.revoked_at.is_(None),
+                UserSession.expires_at > now,
             )
         )
     ).one()

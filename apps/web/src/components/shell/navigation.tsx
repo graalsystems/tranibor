@@ -55,6 +55,7 @@ import {
   MessageSquareText,
   CalendarClock,
   Terminal,
+  Smartphone,
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
@@ -494,7 +495,7 @@ export function adminGroups(
     scope?: AdminSection["scope"];
     page?: AdminSection["page"];
   }[] = [],
-  can: { outposts?: boolean } = {},
+  can: { outposts?: boolean; apps?: boolean } = {},
   t: Translate = english,
 ): NavGroup[] {
   const page = (href: string, label: string, icon: LucideIcon): NavEntry => ({
@@ -569,6 +570,8 @@ export function adminGroups(
       page("/admin/code-sessions", t("shell.nav.codeSessions"), Terminal),
       page("/admin/artifacts", t("shell.nav.artifactSettings"), FileStack),
       page("/admin/notifications", t("shell.nav.notifications"), Bell),
+      // The partner's customers (S112-34): `app:manage`, the organisation's administrator only.
+      ...(can.apps ? [pages("/admin/apps", t("shell.nav.apps"), Smartphone)] : []),
     ]),
     {
       title: t("shell.nav.groupInstance"),
@@ -634,6 +637,21 @@ export function adminTrail(
               : below[0] === "settings"
                 ? t("admin.egress.tabSettings")
                 : t("admin.egress.ruleTitle"),
+      },
+    ];
+  // A new customer, or one by its short name (S112-34).
+  if (section.href === "/admin/apps")
+    return [
+      { href: section.href, label: section.label },
+      {
+        label:
+          below[0] === "new" ? (
+            t("appsAdmin.addCustomer")
+          ) : below[0] === "updates" ? (
+            t("appsRollouts.title")
+          ) : (
+            <span data-verbatim>{decodeURIComponent(below.at(-1)!)}</span>
+          ),
       },
     ];
   // A section's list has its creation page and its rows' pages below it (ADR 0265).
@@ -777,7 +795,10 @@ export function useNavGroups(
       : scope.kind === "admin"
         ? adminGroups(
             sections.data ?? [],
-            { outposts: canManageOutposts(me?.memberships ?? [], org) },
+            {
+              outposts: canManageOutposts(me?.memberships ?? [], org),
+              apps: (me?.memberships ?? []).some((m) => m.org === org && !m.project_slug && m.role === "org_admin"),
+            },
             t,
           )
         : orgGroups(t, { code: codeSessions.on });

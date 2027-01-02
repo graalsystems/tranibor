@@ -356,6 +356,8 @@ export const project: Record<keyof typeof english, string> = {
   "project.item.deadIn": " dans {activity}", // lang: fr-ok
   "project.item.brief.title": "Ce que les étapes ont répondu", // lang: fr-ok
   "project.item.brief.suggestions": "{who} suggère", // lang: fr-ok
+  "project.item.brief.approve": "Recommandation de {who} : approuver", // lang: fr-ok
+  "project.item.brief.sendBack": "Recommandation de {who} : renvoyer", // lang: fr-ok
   "project.item.decisionAwaited": "Décision attendue", // lang: fr-ok
   "project.item.importedDecision":
     "Cette demande a été importée pour une démonstration : y répondre enregistre la décision, auditée ; aucun workflow ne fait tourner ce dossier, donc aucun agent ne tourne et rien n'est écrit hors de Tranibor.", // lang: fr-ok
@@ -389,6 +391,8 @@ export const project: Record<keyof typeof english, string> = {
   "project.item.nothing": "Rien à afficher", // lang: fr-ok
   "project.item.more": "Plus", // lang: fr-ok
   "project.item.files": "Fichiers", // lang: fr-ok
+  "project.item.received": "Messages reçus depuis la demande", // lang: fr-ok
+  "project.item.missedCall": "Appel manqué", // lang: fr-ok
   "project.item.artifacts": "Artefacts", // lang: fr-ok
   "project.item.artifactsUnreadable":
     "les artefacts ne peuvent pas être lus : {message}", // lang: fr-ok
@@ -607,6 +611,26 @@ export const project: Record<keyof typeof english, string> = {
   "project.people.countAtLeast":
     "Au moins {count} sur ce projet : {roles} (davantage dans Membres).", // lang: fr-ok
   "project.people.gap": "{title} : {detail}", // lang: fr-ok
+  "project.people.rule.title": "Qui répond d'un travail", // lang: fr-ok
+  "project.people.rule.lead": "Un travail ouvert a toujours un responsable. Quand personne n'est nommé, cette règle le propose à quelqu'un, qui l'accepte ou non.", // lang: fr-ok
+  "project.people.rule.techLead": "Responsable technique", // lang: fr-ok
+  "project.people.rule.techLeadAutomatic": "Automatique : le plus ancien responsable de projet", // lang: fr-ok
+  "project.people.rule.now": "Aujourd'hui : {detail}", // lang: fr-ok
+  "project.people.rule.rule": "Quand personne n'est nommé, le proposer", // lang: fr-ok
+  "project.people.rule.ruleHint": "Les mainteneurs sont les responsables de projet et les approbateurs. Celui qui porte le moins de travaux ouverts passe en premier.", // lang: fr-ok
+  "project.people.rule.toTechLead": "au responsable technique", // lang: fr-ok
+  "project.people.rule.inTurn": "aux mainteneurs, à tour de rôle", // lang: fr-ok
+  "project.people.rule.hours": "Délai pour accepter, en heures", // lang: fr-ok
+  "project.people.rule.hoursHint": "Passé ce délai, le travail revient au responsable technique. Ce qui est proposé au responsable technique n'expire pas.", // lang: fr-ok
+  "project.people.rule.hoursWrong": "Un nombre entier d'heures, de 1 à {ceiling}.", // lang: fr-ok
+  "project.people.rule.advance": "Peut être accepté à l'avance", // lang: fr-ok
+  "project.people.rule.advanceHint": "Une personne peut accepter à l'avance, dans son compte, ce qu'on lui propose. Ici, pour les travaux ouverts par qui ?", // lang: fr-ok
+  "project.people.rule.advance.none": "personne : chacun attend la personne", // lang: fr-ok
+  "project.people.rule.advance.mine": "la personne elle-même", // lang: fr-ok
+  "project.people.rule.advance.maintainers": "les mainteneurs", // lang: fr-ok
+  "project.people.rule.advance.members": "n'importe quel membre du projet", // lang: fr-ok
+  "project.people.rule.save": "Enregistrer la règle", // lang: fr-ok
+  "project.people.rule.saved": "Règle enregistrée.", // lang: fr-ok
   "project.people.openMembers": "Ouvrir Membres", // lang: fr-ok
   "project.people.role.viewerOne": "lecteur", // lang: fr-ok
   "project.people.role.viewerMany": "lecteurs", // lang: fr-ok
@@ -654,6 +678,7 @@ export const project: Record<keyof typeof english, string> = {
   "project.events.ignored_no_item_key": "ignoré : ne nomme aucun dossier", // lang: fr-ok
   "project.events.ignored_not_agent_ready": "ignoré : pas étiqueté agent-ready", // lang: fr-ok
   "project.events.already_open": "déjà ouvert : même clé", // lang: fr-ok
+  "project.events.appended": "ajouté à l'élément ouvert", // lang: fr-ok
   "project.events.refused": "refusé", // lang: fr-ok
   "project.events.missed": "était prévu et n'a pas tourné", // lang: fr-ok
   "project.events.ignored":
@@ -854,6 +879,11 @@ export const project: Record<keyof typeof english, string> = {
   "project.connectorCard.via": "via l'application Tranibor sur {account}", // lang: fr-ok
   "project.connectorCard.notInstalled":
     "L'application Tranibor n'est pas installée sur {owner}.", // lang: fr-ok
+  "project.connectorCard.repositories": "Dépôts couverts par ce connecteur", // lang: fr-ok
+  "project.connectorCard.primary": "Principal", // lang: fr-ok
+  "project.connectorCard.andMore": "et {count} de plus", // lang: fr-ok
+  "project.connectorCard.showFewer": "Afficher moins", // lang: fr-ok
+  "project.connectorCard.needAttention": "{count} à vérifier", // lang: fr-ok
   "project.connectorCard.standIn": "Substitut de démonstration", // lang: fr-ok
   "project.connectorCard.neededBy": "Requis par : {workflows}", // lang: fr-ok
   "project.connectorCard.why": "Pourquoi il est requis", // lang: fr-ok
@@ -913,6 +943,7 @@ export const project: Record<keyof typeof english, string> = {
   "project.agentsModels.saveBackend": "Enregistrer le moteur", // lang: fr-ok
   "project.triggers.created_work_item": "a démarré un nouveau dossier", // lang: fr-ok
   "project.triggers.already_open": "déjà ouvert : même clé", // lang: fr-ok
+  "project.triggers.appended": "ajouté à l'élément ouvert", // lang: fr-ok
   "project.triggers.reopened": "rouvert : le dossier terminé a redémarré", // lang: fr-ok
   "project.triggers.title": "Déclencheurs", // lang: fr-ok
   "project.triggers.reading": "Lecture…", // lang: fr-ok
@@ -1007,7 +1038,7 @@ export const project: Record<keyof typeof english, string> = {
   "project.triggers.form.authSignature": "Une signature du message (HMAC)", // lang: fr-ok
   "project.triggers.form.authHint": "Ne choisissez la signature que si l'autre outil signe ses webhooks.", // lang: fr-ok
   "project.triggers.form.responsible": "Proposer chaque dossier à", // lang: fr-ok
-  "project.triggers.form.responsibleHint": "La personne l'accepte ou non. Vide : proposé à personne.", // lang: fr-ok
+  "project.triggers.form.responsibleHint": "La personne l'accepte ou non. Vide : la règle du projet désigne quelqu'un.", // lang: fr-ok
   "project.triggers.form.nobody": "Personne", // lang: fr-ok
   "project.triggers.form.save": "Enregistrer le déclencheur", // lang: fr-ok
   "project.triggers.form.cancel": "Annuler", // lang: fr-ok
