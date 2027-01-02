@@ -2,10 +2,11 @@
 """Files in the shared tree, opened without following a link (ADR 0146 §6, S65-04b).
 
 The agent writes the tree: it can leave a symbolic link where the runner is about to read or write
-(`.tranibor/result.json -> /proc/self/environ`, a `.tranibor` that is itself a link). A path the runner opens
-here is walked one component at a time from the tree's root, each component opened from its parent's
-descriptor with `O_NOFOLLOW`, as `hosted_workspace.py` does for the copy it brings back: nothing the agent
-planted is followed, and a link swapped in between the check and the open is refused by the open itself.
+(`.tranibor/result.json -> /proc/self/environ`, a `.tranibor` that is itself a link). A path the runner
+opens here is walked one component at a time from the tree's root, each component opened from its parent's
+descriptor with `O_NOFOLLOW` (a directory by `open_directory`), as `hosted_workspace.py` does for the copy
+it brings back: nothing the agent planted is followed, and a link swapped in between the check and the open
+is refused by the open itself.
 A refusal is `LinkRefusedError`, which the caller journals; a missing file stays `FileNotFoundError`.
 
 A hard link is not a link to follow: `O_NOFOLLOW` does not see it. A file the agent made a second name for
@@ -25,7 +26,6 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
-_DIR = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
 _READ = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
 #: No `O_TRUNC`: the file is truncated once its link count has been read, never before.
 _WRITE = os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC
@@ -37,6 +37,23 @@ class LinkRefusedError(OSError):
     def __init__(self, path: Path | str, why: str = "is a link") -> None:
         super().__init__(errno.ELOOP, f"`{path}` {why}: the runner does not follow it")
         self.path = str(path)
+
+
+def open_directory(path: Path | str, *, dir_fd: int | None = None) -> int:
+    """The descriptor of the directory at `path`, itself never a link: `ELOOP` for a link, `ENOTDIR` for
+    anything else that is not a directory.
+
+    Without `O_DIRECTORY`, on purpose: given both flags, gVisor follows a link to a directory, where Linux
+    answers `ENOTDIR`. `O_NOFOLLOW` alone is refused by both, and the descriptor then says what was opened.
+    `O_NONBLOCK`: a named pipe in place of the directory is refused, never waited for."""
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC, dir_fd=dir_fd)
+    try:
+        if not stat.S_ISDIR(os.fstat(fd).st_mode):
+            raise NotADirectoryError(errno.ENOTDIR, os.strerror(errno.ENOTDIR), str(path))
+    except BaseException:
+        os.close(fd)
+        raise
+    return fd
 
 
 def _check_regular(info: os.stat_result, path: Path | str) -> None:
@@ -64,16 +81,16 @@ def _parent(root: Path, parts: list[str], *, create: bool, shown: Path | str) ->
     """The descriptor of the directory holding the last component, every directory opened `O_NOFOLLOW`."""
     if create:
         Path(root).mkdir(parents=True, exist_ok=True)
-    fd = os.open(root, _DIR)
+    fd = open_directory(root)
     try:
         for name in parts[:-1]:
             try:
-                nxt = os.open(name, _DIR, dir_fd=fd)
+                nxt = open_directory(name, dir_fd=fd)
             except FileNotFoundError:
                 if not create:
                     raise
                 os.mkdir(name, 0o775, dir_fd=fd)
-                nxt = os.open(name, _DIR, dir_fd=fd)
+                nxt = open_directory(name, dir_fd=fd)
             except OSError as exc:
                 raise _refuse(exc, shown) from exc
             os.close(fd)
@@ -171,7 +188,7 @@ def regular_files(root: Path, folder: Path | str) -> tuple[list[str], list[str]]
     parts = _parts(root, folder)
     with _parent(root, parts, create=False, shown=folder) as holder:
         try:
-            fd = os.open(parts[-1], _DIR, dir_fd=holder)
+            fd = open_directory(parts[-1], dir_fd=holder)
         except OSError as exc:
             raise _refuse(exc, folder) from exc
     try:
