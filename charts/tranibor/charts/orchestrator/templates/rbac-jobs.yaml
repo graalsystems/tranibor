@@ -42,6 +42,11 @@ rules:
   - apiGroups: [""]
     resources: ["pods/log"]
     verbs: ["get"]
+  # Why a Job has no pod: its `FailedCreate` event (a quota, a LimitRange, an admission policy). Read
+  # only; without it the run still waits and fails as it should, it only says nothing of the cause.
+  - apiGroups: [""]
+    resources: ["events"]
+    verbs: ["list"]
   # The executor's capacity report (ADR 0340): the namespace's quotas, and what the runs' pods use now
   # from the cluster's metrics API. Read only; a cluster without a metrics API answers 404 and the
   # report says so.

@@ -23,9 +23,10 @@ Set the values of `tranibor-orchestrator.runner` (see the deployment guide, "Run
 ## Permissions
 
 The orchestrator needs rights to create and read `Job`s and `Secret`s in the runner namespaces
-(`global.rbac.jobRunner: true`, or the platform grants the same verbs). Under a namespace `LimitRange`,
-set `runner.limits` below the per-container ceiling, or the pod is rejected and the Job waits without
-saying why.
+(`global.rbac.jobRunner: true`, or the platform grants the same verbs), and to `list` `events` there: a
+Job the namespace refuses a pod (a quota, a `LimitRange`, an admission policy) is then shown waiting, with
+the cause. Without that right it waits without saying why. Under a namespace `LimitRange`, set
+`runner.limits` below the per-container ceiling, or the pod is rejected.
 
 ## In Tranibor
 

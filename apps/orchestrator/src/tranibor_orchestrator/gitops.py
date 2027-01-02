@@ -416,6 +416,8 @@ def render_project_manifests(  # noqa: PLR0913 - the deployment's facts, keyword
                         "verbs": ["create", "get", "list", "watch", "patch", "delete"],
                     },
                     {"apiGroups": [""], "resources": ["pods", "pods/log"], "verbs": ["get", "list", "watch"]},
+                    # Why a Job has no pod: its `FailedCreate` event (a quota, an admission policy).
+                    {"apiGroups": [""], "resources": ["events"], "verbs": ["list"]},
                 ],
             },
             {

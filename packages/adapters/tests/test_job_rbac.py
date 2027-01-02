@@ -26,7 +26,7 @@ ROLE = ROOT / "charts/tranibor/charts/orchestrator/templates/rbac-jobs.yaml"
 #: more precise one, `get`, is required, because it is the one a named call consumes.
 VERBS = {"GET": "get", "POST": "create", "PUT": "update", "PATCH": "patch", "DELETE": "delete"}
 
-CALL = re.compile(r'"(GET|POST|PUT|PATCH|DELETE)",\s*\n?\s*f?"[^"]*/(jobs|secrets)')
+CALL = re.compile(r'"(GET|POST|PUT|PATCH|DELETE)",\s*\n?\s*f?"[^"]*/(jobs|secrets|events)')
 
 
 def _uses() -> set[tuple[str, str]]:
@@ -60,6 +60,8 @@ def test_there_are_calls_to_confront() -> None:
 @pytest.mark.parametrize(("resource", "verb"), sorted(_uses()))
 def test_the_role_grants_what_the_executor_uses(resource: str, verb: str) -> None:
     granted = _granted().get(resource, set())
+    # A collection is listed, not got.
+    verb = "list" if resource == "events" else verb
     assert verb in granted, (
         f"the executor does `{verb}` on `{resource}`, the Role does not grant it "
         f"(granted: {sorted(granted)}). The API will answer 403 and the ticket will die."
