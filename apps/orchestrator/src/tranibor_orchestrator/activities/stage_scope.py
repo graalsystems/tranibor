@@ -50,7 +50,7 @@ def _scope_section(
     its whole scope, unless it names the repository itself."""
     clones = bool(members) and _clones(workspace, remote=remote, hosted=hosted)
     if clones:
-        fix(bundle, item, members[0], plan.outputs or [])
+        fix(bundle, item, members[0], [*(plan.outputs or []), *(plan.optional_outputs or [])])
     section = stage_delivery(
         bundle.config,
         item.tracker_key,

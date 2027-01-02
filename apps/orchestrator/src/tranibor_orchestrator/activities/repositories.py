@@ -154,9 +154,9 @@ def fix(bundle: Any, item: Any, found: Target, declared: Iterable[str] = ()) -> 
     string for one repository, a list for several; a no-op afterwards (unless its field widened it) and
     on a project with one repository. `found` is the target the caller works on, the scope's lead.
 
-    A no-op too for a step that declares `repository` among its outputs (`declared`): it names the
-    target itself. It reads the current one without fixing it, or the one it names would be refused
-    at the next step."""
+    A no-op too for a step that declares `repository` among its outputs, the optional ones included
+    (`declared`): it names the target itself. It reads the current one without fixing it, or the one it
+    names would be refused at the next step."""
     if REPOSITORY_FIELD in set(declared):
         return
     members = scope_of(bundle, item) or [found]
