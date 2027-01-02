@@ -1,4 +1,4 @@
-# 0402 — `fresh_context: true` means a fresh context
+# TRANIBOR-18 — `fresh_context: true` means a fresh context
 
 - **Status**: accepted, 2027-01-01 (TRANIBOR-18)
 - **Concerns**: the stage input's `previous_run` (`PreviousRun.changed_inputs`) and the non-serialised

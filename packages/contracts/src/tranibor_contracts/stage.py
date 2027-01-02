@@ -495,9 +495,9 @@ class PreviousRun(Strict):
     outputs: dict[str, Any] = Field(default_factory=dict)
     #: The guarantees that refused that run although it ended `done`; not written when none did.
     gate_failures: list[GateFailure] = Field(default_factory=list, exclude_if=lambda value: not value)
-    #: The declared inputs that changed since that run, or that it did not hold (ADR 0402); not written when
-    #: none did. Absent too when that run recorded no digests: no claim is made. A runner built before the
-    #: field refuses a stage input that carries it (`extra=forbid`): deploy runner images first.
+    #: The declared inputs that changed since that run, or that it did not hold (ADR TRANIBOR-18); not written
+    #: when none did. Absent too when that run recorded no digests: no claim is made. A runner built before
+    #: the field refuses a stage input that carries it (`extra=forbid`): deploy runner images first.
     changed_inputs: list[str] = Field(default_factory=list, exclude_if=lambda value: not value)
 
 
@@ -568,7 +568,7 @@ class StageInput(Strict):
     #: runner built before the field refuses a stage input that carries it (`extra=forbid`): loud, and only
     #: for a workflow that declares its own types.
     finding_types: list[FindingTypeOffer] = Field(default_factory=list, exclude_if=lambda value: not value)
-    #: The SHA-256 of each input the step declared, by name (ADR 0402): what a step that runs again
+    #: The SHA-256 of each input the step declared, by name (ADR TRANIBOR-18): what a step that runs again
     #: compares to know which inputs changed. The stored `Run.stage_input` carries it, and is re-validated
     #: as a `StageInput` in several places, so the model accepts it; `exclude=True` keeps it out of every
     #: serialisation, so `GET /input` and the runner never see it.

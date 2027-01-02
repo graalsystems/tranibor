@@ -39,8 +39,9 @@ def test_every_agent_a_core_workflow_names_is_in_the_built_in_catalogue(name: st
     assert named <= shipped, f"{name} names agents the core does not ship: {sorted(named - shipped)}"
 
 
-#: The code `reviewer` of each core workflow, with the version that dropped its `fresh_context` (ADR 0402): a
-#: second pass on a small diff keeps the delta of ADR 0329, which a fresh actor no longer receives.
+#: The code `reviewer` of each core workflow, with the version that dropped its `fresh_context` (ADR
+#: TRANIBOR-18): a second pass on a small diff keeps the delta of ADR 0329, which a fresh actor no longer
+#: receives.
 CODE_REVIEWERS = {
     "dev-feature": 6,
     "dev-fix": 4,

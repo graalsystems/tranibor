@@ -9,8 +9,8 @@ another state) — with that run's outputs, and the head of the work branch it l
 item that came back starts its steps afresh. `stage` hands in the `Run` model, so this module imports
 nothing of the API.
 
-An actor that declares `fresh_context: true` is handed no former conclusion (ADR 0402): no outputs and no
-head, only the verdicts of a guarantee that refused its last run. Any other step is told which of its
+An actor that declares `fresh_context: true` is handed no former conclusion (ADR TRANIBOR-18): no outputs and
+no head, only the verdicts of a guarantee that refused its last run. Any other step is told which of its
 declared inputs changed since that run, from the digests `prepare_stage` stores with each run's input.
 """
 
@@ -38,7 +38,7 @@ DIGESTS_KEY = "input_digests"
 
 
 def input_digests(held: Iterable[str], documents: Mapping[str, Any]) -> dict[str, str]:
-    """The SHA-256 of each input a step reads, by name, in the order it declares them (ADR 0402)."""
+    """The SHA-256 of each input a step reads, by name, in the order it declares them (ADR TRANIBOR-18)."""
     return {name: _digest(documents[name]) if name in documents else ABSENT_DIGEST for name in held}
 
 
@@ -49,7 +49,7 @@ def _digest(document: Any) -> str:
 
 def _changed_since(run: Any, digests: Mapping[str, str]) -> list[str]:
     """The current inputs whose digest differs from the run's, or that it did not hold; none when that run
-    recorded no digests (recorded before ADR 0402, or malformed): no claim is made."""
+    recorded no digests (recorded before ADR TRANIBOR-18, or malformed): no claim is made."""
     stored = run.stage_input.get(DIGESTS_KEY) if isinstance(run.stage_input, dict) else None
     if not isinstance(stored, dict):
         return []
@@ -66,7 +66,7 @@ def previous_run_from(
     """The first of `runs` (the step's finished runs, latest first) whose result ended `done`, as a stage
     input's `previous_run`, and the commit it left; `(None, None)` when none did: the step's first run.
 
-    A `fresh` step gets neither the outputs nor the commit (ADR 0402); any other gets `changed_inputs`,
+    A `fresh` step gets neither the outputs nor the commit (ADR TRANIBOR-18); any other gets `changed_inputs`,
     the declared inputs whose `digests` differ from that run's."""
     run = next((row for row in runs if _done(row.result)), None)
     if run is None:
@@ -131,8 +131,8 @@ async def with_previous_run(
     """The step's previous run on the work item: the last run of the current pass (C1) on the same
     transition, or by the same actor on another one, that ended with a `done` result; and the `delivery`
     section with the commit it judged. `run_model` is the API's `Run` table. A step whose actor declares
-    `fresh_context` keeps only the verdicts of a guarantee that refused that run (ADR 0402); `digests` are
-    the current digests of the step's inputs."""
+    `fresh_context` keeps only the verdicts of a guarantee that refused that run (ADR TRANIBOR-18); `digests`
+    are the current digests of the step's inputs."""
     fresh = bool(getattr(plan, "fresh_context", False))
     run = run_model
     same_step = run.transition_id == plan.transition_id

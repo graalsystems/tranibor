@@ -1,4 +1,5 @@
-"""`fresh_context: true` means a fresh context; a step that is not fresh is told what changed (ADR 0402).
+"""`fresh_context: true` means a fresh context; a step that is not fresh is told what changed (ADR
+TRANIBOR-18).
 
 `with_previous_run` reads the step's earlier runs from the database. A fresh step gets no former outputs and
 no commit, only the verdicts of a guarantee that refused its last run; any other step gets

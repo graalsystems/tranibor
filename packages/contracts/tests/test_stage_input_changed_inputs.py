@@ -1,5 +1,6 @@
-"""What a step that runs again is told about its inputs (ADR 0402): `PreviousRun.changed_inputs` is optional
-and written only when set; `StageInput.input_digests` is accepted by the model and never serialised."""
+"""What a step that runs again is told about its inputs (ADR TRANIBOR-18): `PreviousRun.changed_inputs` is
+optional and written only when set; `StageInput.input_digests` is accepted by the model and never
+serialised."""
 
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""How a step's task words its previous run (ADR 0329 §2, ADR 0402).
+"""How a step's task words its previous run (ADR 0329 §2, ADR TRANIBOR-18).
 
 A run that left outputs or a commit says to start from them; a fresh step's previous run holds only the
 verdicts of a guarantee, listed with no advice to start from a former conclusion; a step whose declared

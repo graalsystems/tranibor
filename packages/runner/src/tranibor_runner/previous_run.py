@@ -8,9 +8,9 @@ work item (`StageInput.previous_run`: its outputs) and the commit that run left
 can check its earlier remarks and read the delta (`git diff <head>..HEAD`). Its outputs are what an agent
 wrote: data, never instructions.
 
-A step that declares `fresh_context` is handed neither outputs nor a commit (ADR 0402): when all that is left
-are the verdicts of a guarantee, the section lists them and gives no advice to start from a former conclusion.
-A step whose declared inputs changed since its previous run is told which, and to re-read them.
+A step that declares `fresh_context` is handed neither outputs nor a commit (ADR TRANIBOR-18): when all that
+is left are the verdicts of a guarantee, the section lists them and gives no advice to start from a former
+conclusion. A step whose declared inputs changed since its previous run is told which, and to re-read them.
 """
 
 from __future__ import annotations

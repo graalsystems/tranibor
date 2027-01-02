@@ -420,7 +420,7 @@ blind retry.
 **`fresh_context: true` is a fresh context.** A step whose actor declares it is given none of its former outputs,
 no commit to diff from and no advice to start from its earlier conclusion (only the verdicts above and what a
 person refused); any other step that runs again is also told which of its declared inputs changed since its
-previous run (`previous_run.changed_inputs`, [ADR 0402](adr/0402-fresh-context-true-means-a-fresh-context.md)).
+previous run (`previous_run.changed_inputs`, [ADR TRANIBOR-18](adr/TRANIBOR-18-fresh-context-true-means-a-fresh-context.md)).
 
 `already_fixed_proven` closes a ticket whose fix is already on the default branch, on measured
 evidence only. It guards a `system` transition from the state an agent step starts from — the

@@ -220,8 +220,8 @@ def test_renaming_keeps_every_other_byte() -> None:
 def test_a_shipped_code_reviewer_keeps_the_review_round_delta_and_the_document_judges_start_fresh(
     name: str, version: int
 ) -> None:
-    """ADR 0402: a `reviewer` of a code diff drops `fresh_context` (ADR 0329's second pass), a judge of a
-    document keeps it, and the changed template is a new version."""
+    """ADR TRANIBOR-18: a `reviewer` of a code diff drops `fresh_context` (ADR 0329's second pass), a judge of
+    a document keeps it, and the changed template is a new version."""
     import yaml
 
     root = (

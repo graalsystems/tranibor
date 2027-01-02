@@ -3168,7 +3168,7 @@ export type StageInput = {
       detail?: string;
       annotations?: Array<string>;
     }>;
-    /** The declared inputs that changed since that run, or that it did not hold (ADR 0402). Absent when none did, and when that run recorded no digests. A runner built before the field refuses a stage input that carries it. */
+    /** The declared inputs that changed since that run, or that it did not hold (ADR TRANIBOR-18). Absent when none did, and when that run recorded no digests. A runner built before the field refuses a stage input that carries it. */
     changed_inputs?: Array<string>;
   };
   /** The finding types the run may file (ADR 0217, amended 2026-12-20): the core's and the plugins' (a name alone), then the ones the work item's workflow declares (with their title, description and severities). Written only when the workflow declares some; absent, `report_finding` offers its own fixed list. A runner built before the field refuses a stage input that carries it. */

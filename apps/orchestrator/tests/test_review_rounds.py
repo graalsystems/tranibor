@@ -226,7 +226,7 @@ async def test_a_reviewer_run_again_is_given_its_previous_run_and_the_commit_it_
 
 def _spec_round(*, fresh: bool) -> str:
     """The review round where the reviewer reads `spec_markdown`, the developer writes it and the responder
-    rewrites it (ADR 0402); `fresh` declares `fresh_context` on the reviewer."""
+    rewrites it (ADR TRANIBOR-18); `fresh` declares `fresh_context` on the reviewer."""
     flag = ", fresh_context: true" if fresh else ""
     return (
         REVIEW_ROUND.replace(
@@ -279,7 +279,7 @@ async def test_a_fresh_reviewer_run_again_is_given_its_refusal_and_no_former_ans
     assert first.previous_run is None
     # The verdicts of the guarantee that refused the first pass travel; the former answer does not.
     assert second.previous_run is not None and second.previous_run.gate_failures
-    assert not second.previous_run.outputs, "fresh_context: true hands no former answer (ADR 0402)"
+    assert not second.previous_run.outputs, "fresh_context: true hands no former answer (ADR TRANIBOR-18)"
     assert second.delivery is None or second.delivery.previous_run_head is None
 
 

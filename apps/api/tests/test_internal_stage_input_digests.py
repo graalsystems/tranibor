@@ -1,4 +1,4 @@
-"""`GET /input` on a run whose stored stage input carries `input_digests` (ADR 0402).
+"""`GET /input` on a run whose stored stage input carries `input_digests` (ADR TRANIBOR-18).
 
 The orchestrator keeps the digests of a step's declared inputs in `Run.stage_input`; that dict is read back
 as a `StageInput` (`extra=forbid`), and what the runner receives must not hold them.

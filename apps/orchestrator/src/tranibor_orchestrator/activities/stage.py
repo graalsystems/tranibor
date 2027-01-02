@@ -557,9 +557,9 @@ async def _prepared(plan: StagePlan) -> dict[str, Any]:
         run = existing or Run(id=run_id, work_item_id=item.id, project_id=bundle.project.id)
         named(run, plan, shown)
         run.status = "queued"
-        # Hashes of the inputs, for the step's next run to tell what changed (ADR 0402): in the stored dict
-        # only, neither in the model nor in what the activity returns, so no runner and no history holds them.
-        # MCP credentials sealed.
+        # Hashes of the inputs, for the step's next run to tell what changed (ADR TRANIBOR-18): in the stored
+        # dict only, neither in the model nor in what the activity returns, so no runner and no history holds
+        # them. MCP credentials sealed.
         run.stage_input = without_secrets({**payload, DIGESTS_KEY: digests}, keep_gateway_key=False)
         run.context_pack = context_pack.model_dump(mode="json", by_alias=True)
         run.context_pack_url = stage_input.context_pack_url

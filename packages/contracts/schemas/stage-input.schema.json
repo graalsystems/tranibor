@@ -1110,7 +1110,7 @@
         },
         "changed_inputs": {
           "type": "array",
-          "description": "The declared inputs that changed since that run, or that it did not hold (ADR 0402). Absent when none did, and when that run recorded no digests. A runner built before the field refuses a stage input that carries it.",
+          "description": "The declared inputs that changed since that run, or that it did not hold (ADR TRANIBOR-18). Absent when none did, and when that run recorded no digests. A runner built before the field refuses a stage input that carries it.",
           "items": {
             "type": "string"
           },
