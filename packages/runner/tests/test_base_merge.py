@@ -98,6 +98,31 @@ async def test_the_base_branch_is_merged_and_only_the_resolution_is_the_run_s(
     assert len(_git_out(toy_repo, "rev-list", "--parents", "-n", "1", start).split()) == 3, (
         "the run starts at the merge commit"
     )
+    for commit in (start, head):
+        carried = _git_out(toy_repo, "ls-tree", "-r", "--name-only", commit).splitlines()
+        assert not [path for path in carried if path.startswith(".tranibor/")], "the runner's files stay out"
+
+
+async def test_a_file_one_side_deleted_is_recorded_as_a_conflict_too(
+    stage_input: StageInput, runner_settings: Any, toy_repo: Path, tmp_path: Path
+) -> None:
+    """A conflict without markers: `main` removed the file the work item changed. The merge is recorded and
+    the step decides what becomes of the file."""
+    _diverge(toy_repo, tmp_path)
+    clone = tmp_path / "diverge"
+    git("rm", "-q", "src/orders.py", cwd=clone)
+    git("commit", "-m", "main: orders is gone", cwd=clone)
+    git("push", "origin", "main", cwd=clone)
+    outcome, client = await _run(
+        _resolving(stage_input),
+        runner_settings,
+        {"turns": [{"writes": [{"path": "src/orders.py", "content": RESOLVED}], "result": valid_result()}]},
+    )
+
+    assert outcome.exit_code is Exit.OK, outcome.detail
+    [merged] = [e["payload"] for e in client.events if e["type"] == "run.base_merged"]
+    assert merged["merged"] is True and merged["conflicts"] == ["src/orders.py"]
+    assert _git_out(toy_repo, "show", f"refs/heads/{WORK}:src/orders.py") + "\n" == RESOLVED
 
 
 async def test_a_conflict_marker_left_is_a_red_check_handed_back_to_the_agent(
