@@ -56,6 +56,14 @@ Three facts constrain the answer:
 6. **Guards.** Every call is audited (`mcp.call`). A token is rate-limited (120 calls a minute
    per replica); a person has 50 writes a day through the door; a result is truncated at 60 kB
    with an explicit marker; ticket texts are wrapped as data, not instructions.
+
+   *Amendment of 2027-01-01.* The fifty writes a day become the organisation's setting
+   `mcp_writes_per_day`, from 1 to 10,000 and 500 by default, like a machine account's (ADR 0131).
+   Fifty was set for one client; a person now has several assistants working at once under one name,
+   and they spent it in an afternoon of ordinary work. The limit still stops a loop the same day, and
+   the refusal says when the next write is possible. On a door that serves no single organisation,
+   the lowest limit of the person's organisations holds, since their writes are counted together. A
+   machine account's own budget now holds on the MCP door too, where the fifty was applied to it.
 7. **OAuth next.** The door becomes an OAuth resource server (RFC 9728) whose tokens are issued
    by the identity provider (Keycloak on the development tenant), with a mandatory audience on a
    shared realm. Until then, the platform issuing tokens is a recorded deviation from

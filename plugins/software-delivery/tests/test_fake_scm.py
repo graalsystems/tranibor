@@ -117,3 +117,14 @@ async def test_scm_commit_files_and_pr_are_idempotent() -> None:
     first = await scm.open_pr("acme/infra", "choregos/p-1", "main", "fix", "body", False)
     second = await scm.open_pr("acme/infra", "choregos/p-1", "main", "fix", "body", False)
     assert second == first
+
+
+async def test_the_fake_scm_answers_a_scripted_visibility() -> None:
+    scm = AdapterSet.fakes().scm
+    assert await scm.repo_visibility("acme/billing") == "private"  # type: ignore[attr-defined]
+    scm.visibilities["acme/site"] = "public"  # type: ignore[attr-defined]
+    scm.visibilities["acme/gone"] = RuntimeError("forge down")  # type: ignore[attr-defined]
+    assert await scm.repo_visibility("acme/site") == "public"  # type: ignore[attr-defined]
+    with pytest.raises(RuntimeError):
+        await scm.repo_visibility("acme/gone")  # type: ignore[attr-defined]
+    assert scm.visibility_asked == ["acme/billing", "acme/site", "acme/gone"]  # type: ignore[attr-defined]

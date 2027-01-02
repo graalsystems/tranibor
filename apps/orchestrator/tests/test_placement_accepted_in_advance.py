@@ -109,3 +109,23 @@ async def test_a_project_that_requires_a_persons_machine_waits_for_her_own_gestu
     await _agreed(setup, ids, bob="approver")
     error = await _refused(setup)
     assert "accepted_in_advance" in str(error) and "no_personal_runner" not in str(error)
+
+
+async def test_through_her_token_her_subscription_serves_it_and_her_machine_does_not(
+    setup: Fixture, lending: None
+) -> None:
+    """ADR 0405: she named the item, so it serves whoever opened it; a plain member here."""
+    from tranibor_api.db.models import WorkItem
+    from tranibor_api.db.session import session_scope
+
+    ids = await _scene(setup, personal=False, ada_runner="online", bob_runner=None, personal_runner=PREFERRED)
+    await _lent(setup, ids)
+    await _agreed(setup, ids, bob=None)
+    async with session_scope() as session:
+        item = await session.get(WorkItem, setup.work_item_id)
+        assert item is not None
+        item.responsible_agreement_id = None
+        item.responsible_by_token = True
+    run = await _prepared(setup)
+    assert (run.executed_at, run.credential) == ("platform", "subscription")
+    assert (run.work_owner_user_id, run.on_behalf_of) == (ids["ada"], f"initiator:{ids['bob']}")

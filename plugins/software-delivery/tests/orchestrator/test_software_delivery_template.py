@@ -26,6 +26,7 @@ from tranibor_testkit.delivery.software_delivery import (
     requests_of_item,
     runs_of,
     scripted_agents,
+    spec_loop,
     start_interpreter,
     study_results,
     verdict_result,
@@ -113,6 +114,7 @@ async def test_dev_complex_waits_for_three_human_decisions_and_the_approved_plan
     setup.adapters.executor.handler = scripted_agents(
         {
             "t-triage": lambda: stage_result("medium", outputs={"size": "M", "risk": "medium"}),
+            **spec_loop(),
             "t-specify": lambda: stage_result(
                 "spec",
                 outputs={
@@ -180,6 +182,7 @@ async def test_dev_complex_without_documentation_waits_for_a_person(
     setup.adapters.executor.handler = scripted_agents(
         {
             "t-triage": lambda: stage_result("medium", outputs={"size": "M", "risk": "medium"}),
+            **spec_loop(),
             "t-specify": lambda: stage_result(
                 "spec", outputs={"spec_markdown": "## Spec", "allowed_paths": ["src/**", "docs/**"]}
             ),
@@ -202,6 +205,43 @@ async def test_dev_complex_without_documentation_waits_for_a_person(
     transitions = [t for t, _ in await runs_of(item_id)]
     assert transitions.count("t-document") == 2, transitions
     assert "t-review" not in transitions, transitions
+
+
+@pytest.mark.parametrize("second", ["approve", "changes_requested"])
+async def test_dev_complex_corrects_the_specification_once_then_a_person_decides(
+    setup: Fixture, temporal_env: Any, worker_factory: Any, second: str
+) -> None:
+    """The first reader asks for a correction: the writer corrects, code measures again, another reader reads.
+    Whatever the second reader says, the person decides: the specification never goes round again."""
+    project_id = await create_dev_project(setup)
+    item_id, tracker_key = await create_ticket(setup, project_id, 21, "dev-complex")
+
+    def written() -> Any:
+        return stage_result("spec", outputs={"spec_markdown": "## Spec", "allowed_paths": ["src/**"]})
+
+    setup.adapters.executor.handler = scripted_agents(
+        {
+            "t-triage": lambda: stage_result("medium", outputs={"size": "M", "risk": "medium"}),
+            **spec_loop("changes_requested", second),
+            "t-specify": written,
+            "t-correct-spec": written,
+        }
+    )
+    with temporal_env.auto_time_skipping_disabled():
+        async with worker_factory():
+            ticket = await start_interpreter(temporal_env, setup, project_id, item_id, tracker_key)
+            await wait_for_state(ticket, "awaiting_spec_approval")
+            await ticket.cancel()
+    assert [t for t, _ in await runs_of(item_id)] == [
+        "t-triage",
+        "t-survey",
+        "t-specify",
+        "t-check-spec",
+        "t-review-spec",
+        "t-correct-spec",
+        "t-recheck-spec",
+        "t-second-review",
+    ]
 
 
 # ───────────────────────── study ─────────────────────────

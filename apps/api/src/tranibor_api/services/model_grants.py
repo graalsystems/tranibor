@@ -98,6 +98,12 @@ async def revoke(session: AsyncSession, entry: ModelCatalogueRow, project: Proje
     return True
 
 
+async def adds(session: AsyncSession, entry: ModelCatalogueRow, slugs: Iterable[str]) -> bool:
+    """Whether naming `slugs` as the entry's projects would grant it to one it is not granted to yet."""
+    held = (await grants_of(session, entry.org_id)).get(entry.id, [])
+    return not set(slugs) <= set(held)
+
+
 async def replace(
     session: AsyncSession, entry: ModelCatalogueRow, slugs: Iterable[str], by: Principal
 ) -> list[str]:

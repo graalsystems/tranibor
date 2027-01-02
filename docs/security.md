@@ -1167,6 +1167,11 @@ person's, revoked, expired or for another project (`apps/api/tests/test_standing
 from an app is accepted in advance: under the wall by project an agreement is read, never locked nor written
 (`apps/api/tests/test_rls_postgres.py`).
 
+A person's own API token accepts nothing, unless the deployment sets `tranibor-api.tokensMayAcceptWorkItems`
+([ADR 0405](adr/0405-a-person-s-own-token-may-accept-what-they-are-offered-and-lends-their-subscription-only.md)). It then accepts only what is offered to that person, and lends their subscription, never their
+rights nor their runner: a stolen token can spend the subscription, and reaches neither
+(`apps/api/tests/test_accepting_through_a_token.py`).
+
 A step reads an earlier step's artefact only through its declared inputs: `GET
 /internal/runs/{id}/inputs/{name}` answers 404 for any other name, and leaves no read receipt. The spec and the
 plan follow the same rule: `GET /internal/runs/{id}/ticket` serves them only to a step that declares them (#890),

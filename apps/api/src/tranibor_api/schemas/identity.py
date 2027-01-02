@@ -248,6 +248,9 @@ class OrgDto(Dto):
     #: Who turns an organisation connector on for a project (ADR 0393): its owners and the administrators
     #: (`owners`, the default), or the administrators only. Its administrator changes it.
     connectors_enabling: Literal["owners", "administrators"] = "owners"
+    #: How many writes a person may make a day through the MCP and A2A doors, all their clients together
+    #: (ADR 0030). Its administrator changes it; a machine account has its own (ADR 0131).
+    mcp_writes_per_day: int = Field(default=500, ge=1, le=10_000)
 
 
 class OrgPage(Dto):
@@ -319,6 +322,8 @@ class OrgUpdate(Dto):
     #: Absent: unchanged. `owners` or `administrators`: the organisation's choice (ADR 0393). `null`: back to
     #: the default (`owners`), like `tool_scripts`.
     connectors_enabling: Literal["owners", "administrators"] | None = None
+    #: Absent: unchanged. `null`: back to the default (500).
+    mcp_writes_per_day: int | None = Field(default=None, ge=1, le=10_000)
 
 
 class OAuthClientDto(Dto):

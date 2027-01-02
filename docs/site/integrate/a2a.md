@@ -414,7 +414,7 @@ curl -s "$A2A" -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/j
 | `-32009` | an `A2A-Version` other than `0.3` and `1.0` | send `0.3`, `1.0`, or no header |
 | `-32005` | the skill does not take this media type | add it to `input_modes` |
 | `-32004` | a reply to an existing task: a decision belongs in the console | follow `decision_url` |
-| `-32050` | the daily budget: 50 writes for a person, shared with the MCP door; 500 by default for an application | wait, or give the application a larger budget |
+| `-32050` | the daily budget, 500 writes by default: a person's, shared with the MCP door, or an application's own | wait until the time the message gives, or have an administrator raise the limit |
 | `-32051` | a sixth stream on the same token | close one, or poll with `tasks/get` |
 
 Every code the door can answer is in [Error codes](../reference/errors.md#the-a2a-door).

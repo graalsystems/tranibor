@@ -1,0 +1,539 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tranibor.dev/schemas/project.schema.json",
+  "title": "Project",
+  "description": "A Tranibor project's configuration (the `projects.config` column).",
+  "type": "object",
+  "required": [
+    "slug",
+    "org"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "slug": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+    },
+    "org": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+    },
+    "display_name": {
+      "type": "string"
+    },
+    "template_ref": {
+      "type": "string",
+      "pattern": "^[a-z0-9-]+@[0-9]+\\.[0-9]+\\.[0-9]+$"
+    },
+    "envs": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [
+        "dev",
+        "staging",
+        "prod"
+      ]
+    },
+    "dod": {
+      "type": "object",
+      "description": "What the runner measures itself (exit code 0 = true), as opposed to what the agent tells.",
+      "additionalProperties": false,
+      "properties": {
+        "facts": {
+          "type": "object",
+          "additionalProperties": { "type": "string" },
+          "default": {}
+        }
+      }
+    },
+    "agent": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "default_backend": {
+          "type": "string",
+          "default": "claude-code"
+        },
+        "allowed_backends": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "models": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "profiles": {
+          "type": "object",
+          "description": "Project overrides: profile name → LiteLLM identifier.",
+          "additionalProperties": {
+            "$ref": "#/$defs/profile"
+          }
+        },
+        "allow_unvalidated": {
+          "type": "boolean",
+          "default": false
+        }
+      }
+    },
+    "cluster": {
+      "type": "string",
+      "description": "Cluster reference (executor)."
+    },
+    "data_class": {
+      "enum": [
+        "public",
+        "internal",
+        "secret"
+      ],
+      "description": "The lowest class of data this project's agents are taken to reach, whatever their tools declare: `public`, `internal` or `secret`. A floor: a source of a higher class raises it. Absent: none."
+    },
+    "notify": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "destinations": {
+          "description": "Places several people read, each through a connector of the organisation available to the project, or a webhook of the project's own (ADR 0294). Empty: the project's own `notify` connector, with `slack_channel` or `emails`, takes every event.",
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name"],
+            "properties": {
+              "name": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+              },
+              "connector": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "webhook": {
+                "description": "One of `connector` and `webhook` is given, never both. A URL that takes the signed document of `notice-webhook.schema.json`, in place of a connector. A project only, and only to a host the organisation's egress list opens.",
+                "type": "string",
+                "pattern": "^https://[^\\s]+$",
+                "maxLength": 500
+              },
+              "target": {
+                "description": "What the connector's type asks to know where to post: a channel, a list of addresses, or nothing.",
+                "type": "object",
+                "default": {}
+              }
+            }
+          }
+        },
+        "rules": {
+          "description": "Every rule that matches applies, and a destination named by two is told once. An event no rule matches is sent nowhere and recorded as `unrouted`.",
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["events", "to"],
+            "properties": {
+              "events": {
+                "description": "An event (`finding.recorded`), a family (`finding.*`), or every event (`*`).",
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 20,
+                "items": {
+                  "type": "string",
+                  "pattern": "^(\\*|[a-z][a-z_]{0,30}\\.(\\*|[a-z][a-z_]{0,30}))$"
+                }
+              },
+              "min_severity": {
+                "description": "Narrows `finding.recorded` to this severity and above.",
+                "type": "string",
+                "enum": ["low", "medium", "high", "critical"]
+              },
+              "to": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 20,
+                "items": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+                }
+              }
+            }
+          }
+        },
+        "slack_channel": {
+          "type": "string"
+        },
+        "emails": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "format": "email"
+          }
+        }
+      }
+    },
+    "tools": {
+      "description": "Catalogue tools this project may call, by name. Empty = none. ['*'] opens the whole catalogue.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": []
+    },
+    "schedules": {
+      "description": "Work items the platform opens by itself, on a cron (S38-11). One per window: two firings of the same window open one work item. With an external tracker the issue is created there.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "cron", "title"],
+        "properties": {
+          "name": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,62}$" },
+          "cron": { "description": "Five fields, UTC, minute resolution.", "type": "string" },
+          "title": { "type": "string", "minLength": 1, "maxLength": 500 },
+          "body": { "description": "What is asked, in Markdown; `{window}` becomes the window's date.", "type": "string", "maxLength": 20000, "default": "" },
+          "fields": { "description": "The work item's fields; `{window}` in a text value becomes the window's date.", "type": "object", "default": {} },
+          "labels": { "description": "The work item's labels, beside `schedule:<name>`: the routing reads them, and an external tracker's issue carries them. `agent-ready` is refused.", "type": "array", "maxItems": 20, "items": { "type": "string", "minLength": 1, "maxLength": 255 }, "default": [] },
+          "workflow": { "description": "The workflow of the work item; the project's routing when absent.", "type": ["string", "null"], "default": null },
+          "skip_while_open": { "description": "Open nothing while an earlier work item of this schedule is still open; the window is recorded `already_open`.", "type": "boolean", "default": false }
+        }
+      },
+      "default": []
+    },
+    "triggers": {
+      "description": "HTTP doors that open a work item when another system calls them (S56-01, ADR 0113): `POST /webhooks/triggers/{org}/{project}/{name}` with the trigger's token. Needs the internal tracker.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "title"],
+        "properties": {
+          "name": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,62}$" },
+          "title": { "description": "The work item's title; `{/pointer}` becomes what the payload holds there.", "type": "string", "minLength": 1, "maxLength": 500 },
+          "body": { "description": "The work item's description; `{/pointer}` placeholders as in `title`.", "type": "string", "maxLength": 2000, "default": "" },
+          "key": { "description": "A JSON pointer to the payload's own identifier: one work item per value, a second call finds the first.", "type": ["string", "null"], "pattern": "^(/([^~/]|~[01])*)+$", "default": null },
+          "labels": { "description": "The work item's labels, which the project's routing reads, with `trigger:<name>`; `{/pointer}` placeholders; an empty one is dropped.", "type": "array", "items": { "type": "string" }, "maxItems": 20, "default": [] },
+          "fields": { "description": "The work item's fields: a field name to a JSON pointer, whose value keeps its JSON type; validated by the workflow's `metadata.inputs`.", "type": "object", "additionalProperties": { "type": "string", "pattern": "^(/([^~/]|~[01])*)+$" }, "default": {} },
+          "workflow": { "description": "The workflow of the work item; the project's routing when absent.", "type": ["string", "null"], "default": null },
+          "when": { "description": "A JSON pointer to the text, or one of the texts, the payload must hold there (S56-05); a payload that does not match is acknowledged and recorded `ignored`.", "type": "object", "propertyNames": { "pattern": "^(/([^~/]|~[01])*)+$" }, "additionalProperties": { "oneOf": [ { "type": "string" }, { "type": "array", "items": { "type": "string" }, "minItems": 1 } ] }, "default": {} },
+          "auth": { "description": "`token`: the bearer token; `signature`: `X-Tranibor-Signature: sha256=<HMAC-SHA256 of the body>` keyed by the signing secret (S56-04).", "enum": ["token", "signature"], "default": "token" },
+          "responsible": { "description": "A member's e-mail: each work item the trigger opens is born offered to them, never accepted (ADR 0247 §7). An address that names nobody who may hold the item gives an item nobody holds, and the call's outcome is `responsible_not_offered`.", "type": ["string", "null"], "minLength": 3, "maxLength": 254, "pattern": "^[^@\\s]+@[^@\\s]+$", "default": null },
+          "connector": { "description": "The name of the organisation's `chat` connector whose verified events feed this trigger (ADR 0273 §15): no URL, no token; each work item is offered to the member the event's proven account names. Excludes `responsible` and `auth: signature`.", "type": ["string", "null"], "pattern": "^[a-z0-9][a-z0-9-]{0,62}$", "default": null }
+        }
+      },
+      "default": []
+    },
+    "start_rules": {
+      "description": "Tracker items that start their work item without the `agent-ready` label (S56-03, ADR 0113): the first rule whose every condition holds starts an item the project does not hold yet.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "anyOf": [
+          { "required": ["labels_any"], "properties": { "labels_any": { "minItems": 1 } } },
+          { "required": ["labels_all"], "properties": { "labels_all": { "minItems": 1 } } },
+          { "required": ["item_type"], "properties": { "item_type": { "type": "string" } } },
+          { "required": ["states"], "properties": { "states": { "minItems": 1 } } }
+        ],
+        "properties": {
+          "labels_any": { "type": "array", "items": { "type": "string" }, "default": [] },
+          "labels_all": { "type": "array", "items": { "type": "string" }, "default": [] },
+          "item_type": { "description": "The item's type in its tracker (Jira `issuetype`, a ServiceNow table).", "type": ["string", "null"], "default": null },
+          "states": { "description": "The item's state in its tracker.", "type": "array", "items": { "type": "string" }, "default": [] }
+        }
+      },
+      "default": []
+    },
+    "accepts_items_from": {
+      "description": "The projects of the organisation whose workflows may file work items here, by slug (the `work_item.file` effect, ADR 0197). Empty: none may.",
+      "type": "array",
+      "maxItems": 50,
+      "items": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,62}$" },
+      "default": []
+    },
+    "a2a": {
+      "description": "What the A2A door takes for this project's skills (ADR 0078 §6).",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "max_file_bytes": {
+          "description": "The file parts a message carries: each one, and all of them together, at most this many bytes once decoded. 10 MiB by default, 50 MiB at most.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 52428800,
+          "default": 10485760
+        }
+      }
+    },
+    "sandbox": {
+      "description": "What the project's steps need in their sandbox (ADR 0312 §2).",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "services": {
+          "description": "Services of the platform's catalogue, each with its version (a major version for PostgreSQL, Playwright's release for the browser), started beside every step as sidecars of its pod and reachable on its loopback (`TEST_DATABASE_URL` for PostgreSQL, `BROWSER_CDP_URL` for the browser). One version per service; a service the deployment does not offer is not started. A service one step alone needs is declared on that step's actor in its workflow.",
+          "type": "array",
+          "maxItems": 4,
+          "items": { "type": "string", "pattern": "^(postgres:(1[3-8])|playwright:1\\.(5[0-9]|[6-9][0-9])\\.(0|[1-9][0-9]?))$" },
+          "default": []
+        }
+      }
+    },
+    "groups": {
+      "description": "The organisation's groups this project belongs to. They decide what the deployment opens to it in the tool catalogue.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": []
+    },
+    "labels": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "delivery": {
+      "x-plugin": "software-delivery",
+      "description": "The software-delivery plugin's section (ADR 0181 C2): the repositories and the GitOps. Absent for a project without a repository (ADR 0012, limit no. 1).",
+      "type": [
+        "object",
+        "null"
+      ],
+      "additionalProperties": false,
+      "if": {
+        "required": ["repositories"],
+        "properties": { "repositories": { "minItems": 1 } }
+      },
+      "then": { "required": ["repo"] },
+      "properties": {
+        "repo": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "required": [
+            "url",
+            "default_branch"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "name": {
+              "description": "The repository's name in its project, what a work item's `fields.repository` names (ADR 0124); the primary is named after its URL's last segment when absent.",
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+            },
+            "url": {
+              "type": "string",
+              "format": "uri"
+            },
+            "default_branch": {
+              "type": "string",
+              "default": "main"
+            },
+            "language": {
+              "type": "string",
+              "enum": [
+                "python",
+                "node",
+                "go",
+                "java",
+                "dotnet",
+                "rust",
+                "other"
+              ]
+            },
+            "clone_depth": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 50
+            },
+            "lfs_fetch": {
+              "description": "The Git LFS objects the runner downloads into the workspace (#3254): path patterns as `git lfs fetch --include` reads them, `*` for every one. Absent: none; the LFS files stay pointers, and the agent's task lists them. Fetched with the run's git token when the runner's image has `git-lfs`; their content is never committed by the runner.",
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 50,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200,
+                "pattern": "^[^,]+$"
+              }
+            },
+            "branch_prefix": {
+              "type": "string",
+              "default": "tranibor/"
+            },
+            "test_command": {
+              "type": "string"
+            },
+            "lint_command": {
+              "type": "string"
+            },
+            "typecheck_command": {
+              "type": "string"
+            }
+          }
+        },
+        "repositories": {
+          "description": "The project's other repositories (ADR 0124): `repo` stays the primary, the one a work item that names none works on. Refused without `repo`, with two equal names and with two names for one URL.",
+          "type": "array",
+          "default": [],
+          "items": {
+            "type": "object",
+            "required": [
+              "name",
+              "url"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "description": "The repository's name in its project, what a work item's `fields.repository` names (ADR 0124).",
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+              },
+              "url": {
+                "type": "string",
+                "format": "uri"
+              },
+              "default_branch": {
+                "type": "string",
+                "default": "main"
+              },
+              "language": {
+                "type": "string",
+                "enum": [
+                  "python",
+                  "node",
+                  "go",
+                  "java",
+                  "dotnet",
+                  "rust",
+                  "other"
+                ]
+              },
+              "clone_depth": {
+                "type": "integer",
+                "minimum": 1,
+                "default": 50
+              },
+              "lfs_fetch": {
+                "description": "The Git LFS objects the runner downloads into the workspace (#3254): path patterns as `git lfs fetch --include` reads them, `*` for every one. Absent: none; the LFS files stay pointers, and the agent's task lists them. Fetched with the run's git token when the runner's image has `git-lfs`; their content is never committed by the runner.",
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 50,
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200,
+                  "pattern": "^[^,]+$"
+                }
+              },
+              "branch_prefix": {
+                "type": "string",
+                "default": "tranibor/"
+              },
+              "test_command": {
+                "type": "string"
+              },
+              "lint_command": {
+                "type": "string"
+              },
+              "typecheck_command": {
+                "type": "string"
+              },
+              "access": {
+                "description": "`write` (the default): a work item may change it. `read`: cloned for the agent to read, never pushed and never given a change request (ADR 0275 §4).",
+                "type": "string",
+                "enum": [
+                  "write",
+                  "read"
+                ],
+                "default": "write"
+              }
+            }
+          }
+        },
+        "work_item_scope": {
+          "description": "The repositories a work item that names none in `fields.repository` works on (ADR 0275 §1): `all` of the project's, or its `primary` alone, as before ADR 0275.",
+          "type": "string",
+          "enum": [
+            "all",
+            "primary"
+          ],
+          "default": "all"
+        },
+        "merge_order": {
+          "description": "The order a change set of several repositories is merged in, by name (ADR 0275 §7). A member not listed merges after the listed ones, in the default order (the others in declaration order, the primary last). Each name is one of the project's repositories, written once.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+          }
+        },
+        "gitops": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "repo_url": {
+              "type": "string",
+              "format": "uri"
+            },
+            "path_prefix": {
+              "type": "string",
+              "default": "apps"
+            },
+            "apps": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "profile": {
+      "oneOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "object",
+          "required": [
+            "litellm_model"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "litellm_model": {
+              "type": "string"
+            },
+            "params": {
+              "type": "object",
+              "additionalProperties": true
+            },
+            "max_turns_factor": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "default": 1
+            }
+          }
+        }
+      ]
+    }
+  }
+}
