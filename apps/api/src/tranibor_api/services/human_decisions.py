@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_contracts import Control, EventType, HumanDecision, HumanRequestKind, Workflow
 from tranibor_core import utcnow
 from tranibor_core.dsl.groups import group_for
+from tranibor_core.injection import suspicions
 from tranibor_core.plugins import app_cards
 
 from ..audit import record
@@ -34,7 +35,7 @@ from ..temporal import InterpreterNotRunningError, deliver_control, deliver_deci
 from . import decision_permits
 from .capabilities import GRANTED, REFUSED, grant
 from .decision_drafts import compared
-from .definitions import work_item_workflow, workflow_model
+from .definitions import effective_policy, work_item_workflow, workflow_model
 from .events import persist_event
 from .human_assignee import (
     StepAssignee,
@@ -91,6 +92,8 @@ async def decide(  # noqa: PLR0913 — who decides, on what, and the two things 
     assignee, met_alone = await _who_answers(
         session, principal, item, project, org_slug, request_row, answers_for
     )
+    if not item.imported and request_row.kind != HumanRequestKind.CAPABILITY.value:
+        await _refuse_what_the_guard_would(session, project, body)
     # The transition the decision takes (ADR 0320): a policy on a transition judges the one taken.
     # A send-back or an answer names no transition: it follows the request's own (ADR 0320).
     offered = _offered(request_row, body.transition_id if body.kind in {"approve", "complete"} else None)
@@ -232,6 +235,25 @@ async def decide(  # noqa: PLR0913 — who decides, on what, and the two things 
         **(audit_extra or {}),
     )
     return request_row
+
+
+async def _refuse_what_the_guard_would(
+    session: AsyncSession, project: Project, body: DecisionRequest
+) -> None:
+    """422 for an answer or a reason the injection guard would refuse, under `sandbox.prompt_injection:
+    block` (#4093). The work item keeps these words until a step succeeds, and the guard reads them before
+    every step starts: once recorded, no step could start again. Refused here, the request stays open and the
+    person rewords. The patterns only: a classifier service (ADR 0219) is the orchestrator's setting."""
+    if (await effective_policy(session, project.id)).sandbox.prompt_injection != "block":
+        return
+    for field, text in (("answer", body.answer), ("reason", body.reason)):
+        if found := suspicions(text or "", source=field):
+            detail = (
+                f"suspected prompt injection in your {field} ({found[0].motif}: “{found[0].excerpt}”): "
+                "policy sandbox.prompt_injection: block would stop every step that reads it. Nothing was "
+                "recorded; say it in other words and send it again"
+            )
+            raise unprocessable(detail, [{"loc": [field], "msg": detail}])
 
 
 async def _who_answers(
