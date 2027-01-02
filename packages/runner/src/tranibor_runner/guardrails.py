@@ -24,8 +24,8 @@ from .tool_scripts import is_under
 DANGEROUS_PATTERNS: tuple[tuple[str, str], ...] = (
     (r"\brm\s+-rf\s+/(?!\w)", "recursive deletion of the root"),
     (r":\(\)\s*\{\s*:\|:&\s*\};:", "fork bomb"),
-    (r"\bcurl\b[^|]*\|\s*(ba)?sh", "running a downloaded script"),
-    (r"\bwget\b[^|]*\|\s*(ba)?sh", "running a downloaded script"),
+    (r"\bcurl\b[^|]*\|\s*(ba)?sh\b", "running a downloaded script"),
+    (r"\bwget\b[^|]*\|\s*(ba)?sh\b", "running a downloaded script"),
     (r"\bgit\s+push\s+.*--force(?!-with-lease)", "force push"),
     (r"\bgit\s+reset\s+--hard\s+origin", "rewriting the remote history"),
     (r"\bchmod\s+777\b", "permissions too broad"),
