@@ -99,7 +99,7 @@ x-platform-image: &platform-image
 
 services:
   postgres:
-    image: postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
+    image: postgres:16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
     # No fsync: a laptop install trades crash safety for start-up time. Measured on 2026-10-12
     # (WSL2): the first start's initdb checkpoint took 20 s to 60 s+ to sync, and once outlived
     # `pg_ctl`'s 60 s shutdown timeout, which killed the container. A host crash can corrupt this
@@ -149,7 +149,7 @@ services:
   temporal-ui:
     # Optional: `docker compose --profile temporal-ui up`, then http://localhost:8233.
     profiles: [temporal-ui]
-    image: temporalio/ui:2.60.1@sha256:f062bec6eee6cda24a485ebeb36ae89f0927370f92b4c9df84b3c15be9fc338e
+    image: temporalio/ui:2.61.0@sha256:182cf87609221e4629beb63e81642c04933b4527681f2ac0a669188e4cd2901a
     environment:
       TEMPORAL_ADDRESS: temporal:7233
     ports: ["127.0.0.1:${TRANIBOR_PORT_TEMPORAL_UI:-8233}:8080"]
@@ -173,7 +173,7 @@ services:
     restart: "no"
 
   litellm:
-    image: ghcr.io/berriai/litellm-database:v1.108.12@sha256:1a5e629eee10f0a38a4eb276afea812411ed6c27031b826525134730c57f05ce
+    image: ghcr.io/berriai/litellm-database:1.110.4@sha256:d8cd8c5b8bde7e3959b22f5adbd5492d5a12be143173ebb1c7a4f30d07028005
     command: ["--config", "/litellm/config.yaml", "--port", "4000"]
     environment:
       LITELLM_MASTER_KEY: sk-local-install-only
@@ -195,7 +195,7 @@ services:
 
   objectstore:
     # RustFS (Apache-2.0), the S3 server of the development stack and of the chart's embedded object store.
-    image: rustfs/rustfs:1.0.7@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c
+    image: rustfs/rustfs:1.1.0@sha256:2b7ab5b97481d4670de29826b09999ec809ad94e1825cec39642023477742620
     command: ["/data"]
     environment:
       RUSTFS_ACCESS_KEY: choregos
@@ -352,7 +352,7 @@ services:
     # Optional: `docker compose --profile memory up`. Its embeddings need an OpenAI key in `.env`:
     # LiteLLM serves `platform/embed` only then (Anthropic has no embeddings), #438.
     profiles: [memory]
-    image: ghcr.io/graalsystems/ecphoria:0.2.10-memory@sha256:eea8ae6dcd6c7c6b4898a034b2d05f5ee56db7b65e3c798c68fbda249841d399
+    image: ghcr.io/graalsystems/ecphoria:0.3.3-memory@sha256:fb89a446a65c33118f0a5de6321d5b25ebc58bae734b5380e84dcd459b9e44cc
     environment:
       ECPHORIA_EMBEDDING__PROVIDER: openai_compatible
       ECPHORIA_EMBEDDING__OPENAI_BASE_URL: http://litellm:4000/v1
