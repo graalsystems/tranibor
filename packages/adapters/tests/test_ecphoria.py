@@ -59,6 +59,19 @@ async def test_an_outage_returns_an_empty_pack_and_three_open_the_breaker() -> N
     )
 
 
+async def test_a_stage_s_bound_replaces_the_connection_s_read_timeout() -> None:
+    """A stage waits longer for its memory than the connection's `read_timeout_ms` (2 s by default): the
+    client must not give up first."""
+    wire = Wire({("POST", "/api/v1/context-pack"): (200, {"memories": []})})
+    memory = memory_for(wire)
+    await memory.checked_context_pack("billing", "q", [], 500)
+    await memory.checked_context_pack("billing", "q", [], 500, timeout_s=10.0)
+    assert [r.extensions["timeout"]["read"] for r in wire.requests] == [2.0, 10.0]
+    slow = memory_for(Wire({("POST", "/api/v1/context-pack"): httpx.ReadTimeout("")}))
+    with pytest.raises(MemoryReadError, match=r"no answer within 10 s \(ReadTimeout\); the stage's bound"):
+        await slow.checked_context_pack("billing", "q", [], 500, timeout_s=10.0)
+
+
 async def test_a_checked_read_says_why_it_failed() -> None:
     """#3544: the stage still goes on with an empty pack, but the project's health is told why. A timeout's
     own message is empty, so the read names what it waited for."""

@@ -2746,7 +2746,7 @@
       {
         "key": "fails",
         "title": "When it fails",
-        "markdown": "- `ok: false` with an error: the address is unreachable from the API, or the token is refused.\n- Runs start with an empty memory (the project's memory page counts the runs it fed): the read hit the\n  timeout; raise `read_timeout_ms` (or `TRANIBOR_MEMORY_READ_TIMEOUT_MS`) if Ecphoria is\n  healthy but slow.\n- `401` on writes: the token lacks write rights."
+        "markdown": "- `ok: false` with an error: the address is unreachable from the API, or the token is refused.\n- Runs start with an empty memory (the project's memory page counts the runs it fed): the read hit the\n  timeout. A step waits for its memory at least 10 s (the policy's `memory.read_timeout_ms` x 10 when\n  that is longer) and asks a second time before it goes on without it, so runs that start together and\n  queue behind each other's reads still get theirs; a failure recorded after that is a slow or down\n  Ecphoria, not a burst. The connection's `read_timeout_ms` (or `TRANIBOR_MEMORY_READ_TIMEOUT_MS`) bounds\n  the other reads.\n- `401` on writes: the token lacks write rights."
       }
     ],
     "values": {},
