@@ -60,7 +60,7 @@ from ..schemas.agent_sessions import (
     MessageArtifact,
     UsageNotice,
 )
-from ..tenant_host import org_base_url_of_id
+from ..tenant_host import org_base_url
 from ..turn_checks import TurnMessage, check_turn, has_turn_checks
 from . import turn_drain
 from .agent_sessions import (
@@ -270,7 +270,11 @@ async def _usage_notice(
     if not has_turn_checks() or record.app_installation_id is not None:
         return None
     refuse_if_not_allowed(record)  # what costs nothing is refused first
+    organisation = await session.get(Organization, record.org_id)
+    if organisation is None:
+        return None
     message = TurnMessage(
+        org=organisation.slug,
         org_id=record.org_id,
         user_id=record.user_id,
         conversation_id=record.id,
@@ -278,7 +282,7 @@ async def _usage_notice(
         title=record.title,
         text=without_attachment_note(without_mention_note(text)),
     )
-    where = f"{await org_base_url_of_id(session, record.org_id)}/ask/{record.id}"
+    where = f"{await org_base_url(organisation.slug)}/ask/{record.id}"
     async with outside_the_transaction(session):
         verdict = await check_turn(message, ack=ack, reason=reason, where=where)
     return UsageNotice(**verdict.shown()) if verdict else None

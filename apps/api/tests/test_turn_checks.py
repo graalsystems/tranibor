@@ -92,6 +92,7 @@ async def test_a_message_that_passes_is_answered_and_the_rule_read_the_persons_w
     assert answer.json()["status"] == "completed" and answer.json()["usage_notice"] is None
     (message,) = rule.asked
     record = await _record(conversation)
+    assert message.org == "northwind"
     assert (message.text, message.conversation_id, message.user_id, message.org_id) == (
         "What moved today?",
         conversation,
@@ -162,8 +163,8 @@ async def test_an_acknowledgement_is_for_the_person_it_was_given_to() -> None:
     try:
         rule = Rule()
         rule.outcome = "confirm"
-        mine = TurnMessage("o", "me", "c", "helper", None, "Hello")
-        theirs = TurnMessage("o", "them", "c", "helper", None, "Hello")
+        mine = TurnMessage("o", "o", "me", "c", "helper", None, "Hello")
+        theirs = TurnMessage("o", "o", "them", "c", "helper", None, "Hello")
         with pytest.raises(turn_checks.ApiError) as refused:
             await turn_checks.check_turn(mine)
         ack = refused.value.extra["usage"]["ack"]

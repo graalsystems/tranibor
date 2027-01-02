@@ -431,35 +431,45 @@ def project_team(project_id: str) -> str:
     return f"choregos-{project_id}"
 
 
-async def mint_key(
+async def mint_key(  # noqa: PLR0913 - a key's terms, one by one
     session: AsyncSession,
     gateway: GatewayAdapter,
-    record: AgentSessionRecord,
+    record: AgentSessionRecord | None,
     project: Project,
     *,
     budget_usd: float,
     ttl_s: int,
     run_id: str,
     realtime: bool = False,
+    question_to: str | None = None,
 ) -> Any:
     """A gateway key for the session's model at `budget_usd`, with its `gateway_keys` row named `run_id`
     (`session:<id>`, or `turn:<id>:<n>` for a conversation's turn): the project's team, the guard's mark,
-    and the gateway's realtime routes for a voice session only."""
+    and the gateway's realtime routes for a voice session only. `question_to`: a question of the platform
+    about the discussion, to this model instead, on a key that names neither the person nor the discussion
+    (`record` may be `None`)."""
     from tranibor_core.policy import PolicyEngine
 
     from .definitions import effective_policy
 
+    models: list[str]
+    key_metadata: dict[str, Any]
     team_id = None
     policy = await effective_policy(session, project.id)
     if (daily := PolicyEngine(policy).daily_budget()) is not None:
         team_id = await gateway.ensure_team(project_team(project.id), daily)
-    key_metadata: dict[str, Any] = {
-        "project": project.slug,
-        "agent": record.agent_slug,
-        "agent_version": record.agent_version,
-        "session_id": record.id,
-        "user": record.user_id,
-    }
+    if question_to is not None:
+        models, key_metadata = [question_to], {"project": project.slug}
+    else:
+        assert record is not None, "a turn's key is a discussion's"
+        models = [record.model]
+        key_metadata = {
+            "project": project.slug,
+            "agent": record.agent_slug,
+            "agent_version": record.agent_version,
+            "session_id": record.id,
+            "user": record.user_id,
+        }
     from tranibor_adapters.base import REALTIME_METADATA_KEY, llm_guard_plan
 
     if realtime:
@@ -480,7 +490,11 @@ async def mint_key(
     if policy.content is not None and (pii := pii_metadata(policy.content)):
         key_metadata[PII_METADATA_KEY] = pii  # the gateway masks or blocks personal data (ADR 0257 §7)
     key = await gateway.mint_key(
-        key_metadata, budget_usd=budget_usd, ttl_s=ttl_s, models=[record.model], team_id=team_id
+        key_metadata,
+        budget_usd=budget_usd,
+        ttl_s=ttl_s,
+        models=models,
+        team_id=team_id,
     )
     session.add(
         GatewayKeyRow(

@@ -1108,7 +1108,12 @@ The strictest verdict wins. All the checks have two seconds together; one that i
 through, so a rule that must refuse when it cannot judge answers `stop` itself, in time. `says` is shown as written.
 The acknowledgement holds ten minutes, for the same person, discussion and message, and only from the person's own
 session: another client is told the address of the discussion. The check is given no database session, and the core
-writes nothing about who was stopped or went on: an extension that counts keeps no name. A discussion held by an
+writes nothing about who was stopped or went on: an extension that counts keeps no name. To judge with a model, it
+calls `services.usage_question.ask_small_model(message, instructions, question)` and no other: the organisation's
+`cheap` model, held to its catalogue and to the class of the data the discussion can reach, on a key that lives for
+the question, with a `usage_check` line of the cost ledger under the organisation that names no one. It raises
+`SmallModelError` when there is no answer to judge with. `small_model_refusal` says, when a rule is written,
+that no model could judge it. A discussion held by an
 app's own customers is not read. `apps/api/tests/test_turn_checks.py` proves each line of this.
 
 ## What an extension adds around apps

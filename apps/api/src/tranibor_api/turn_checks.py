@@ -41,6 +41,8 @@ ACK_PURPOSE: Final = "usage_ack"
 class TurnMessage:
     """What a check is given: the person's words, without the notes the platform adds, and where they are."""
 
+    #: The organisation's slug: a check opens its own database session with it (`session_scope(orgs=[org])`).
+    org: str
     org_id: str
     user_id: str | None
     conversation_id: str
