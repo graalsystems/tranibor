@@ -38,6 +38,7 @@ import { LongAnswer, StepList } from "./step-list";
 import { useAutoScroll } from "./use-auto-scroll";
 import { useFirstMessage } from "./use-first-message";
 import { useLateDetails } from "./use-late-details";
+import { UsageCard, UsageNotice } from "./usage-card";
 import { isHeld, useTurn } from "./use-turn";
 
 /** The accounts an answer says it could not use: the steps that failed for it, then any link in its text. */
@@ -596,7 +597,12 @@ export function AskThread({
         <SuggestedResearch key={a.id} action={a} conversation={id} onDecided={() => void actions.refetch()} />
       ))}
       <ResearchCards id={id} />
-      {turn.error && <ErrorNote>{refusedFor ? t(refusedFor) : turn.error}</ErrorNote>}
+      {turn.notice && idle && <UsageNotice says={turn.notice} />}
+      {turn.usage && idle ? (
+        <UsageCard usage={turn.usage} onGoOn={turn.goOn} onTakeBack={turn.takeBack} />
+      ) : (
+        turn.error && <ErrorNote>{refusedFor ? t(refusedFor) : turn.error}</ErrorNote>
+      )}
       {startError && <ErrorNote>{startError}</ErrorNote>}
       <div ref={end} />
       {empty && (

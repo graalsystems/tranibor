@@ -112,7 +112,7 @@ def position_after(last_event_id: str | None, after_seq: int | None) -> int:
     return 0
 
 
-def start_turn(
+def start_turn(  # noqa: PLR0913 - a turn's terms, one by one
     principal: Principal,
     conversation_id: str,
     text: str,
@@ -121,6 +121,8 @@ def start_turn(
     *,
     replace_last: bool = False,
     mentions: Sequence[dict[str, str]] = (),
+    usage_ack: str | None = None,
+    usage_reason: str | None = None,
     door: str | None = None,
 ) -> TurnRun:
     """Starts the turn as a task of its own and returns the run to read it from. `door` is the one the person
@@ -166,6 +168,8 @@ def start_turn(
                         replace_last=replace_last,
                         images=images,
                         mentions=mentions,
+                        usage_ack=usage_ack,
+                        usage_reason=usage_reason,
                     ),
                 )
             await run.publish(f"response.{answer.status}", answer.model_dump_json(), last=True)
@@ -179,6 +183,8 @@ def start_turn(
                         **({"code": refused.extra["code"]} if refused.extra.get("code") else {}),
                         # S102-28: a budget refusal names its cap, so the person is told what to do.
                         **({"cap": refused.extra["cap"]} if refused.extra.get("cap") else {}),
+                        # ADR 0406: a usage rule's refusal says which rule, and how the person goes on.
+                        **({"usage": refused.extra["usage"]} if refused.extra.get("usage") else {}),
                     }
                 ),
                 last=True,

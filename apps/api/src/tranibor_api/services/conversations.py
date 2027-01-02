@@ -45,7 +45,7 @@ from ..db.models import (
     Project,
     User,
 )
-from ..db.session import release_connection
+from ..db.session import outside_the_transaction, release_connection
 from ..errors import ApiError, conflict, not_found
 from ..logging import get_logger
 from ..schemas.agent_sessions import (
@@ -58,7 +58,10 @@ from ..schemas.agent_sessions import (
     ConversationMessageMention,
     ConversationSummary,
     MessageArtifact,
+    UsageNotice,
 )
+from ..tenant_host import org_base_url_of_id
+from ..turn_checks import TurnMessage, check_turn, has_turn_checks
 from . import turn_drain
 from .agent_sessions import (
     DEFAULT_SESSION_USD,
@@ -229,16 +232,23 @@ async def converse(  # noqa: PLR0913 - a turn's terms, one by one
     replace_last: bool = False,
     images: Sequence[str] = (),
     mentions: Sequence[dict[str, Any]] = (),
+    usage_ack: str | None = None,
+    usage_reason: str | None = None,
 ) -> AgentResponse:
     """One turn, as a task registered by conversation id so `cancel_turn` can reach it. With `on_delta`,
     the model's text is handed to it chunk by chunk as the gateway streams it. `images`: the discussion's
     images the person's message attaches (S63-93), shown to the model with it; `mentions`: what it names
-    (S63-170), kept with it."""
+    (S63-170), kept with it. `usage_ack`, `usage_reason`: the person goes on past a usage rule (ADR 0406)."""
     turn_drain.refuse_if_draining()
     _refuse_an_app_s(record)
-    task = asyncio.ensure_future(
-        _turn(session, record, text, on_delta, emit, wants, replace_last, images, mentions)
-    )
+
+    async def checked() -> AgentResponse:
+        # Inside the task, so that Stop reaches the check as it does the turn.
+        notice = await _usage_notice(session, record, text, usage_ack, usage_reason)
+        answer = await _turn(session, record, text, on_delta, emit, wants, replace_last, images, mentions)
+        return answer.model_copy(update={"usage_notice": notice}) if notice else answer
+
+    task = asyncio.ensure_future(checked())
     register_turn(record.id, task)
     # A cancel may reach another replica: it leaves a flag on the row, which this one polls (S63-23).
     # A person of an app has no stop button, and the poller reads outside their wall.
@@ -250,6 +260,28 @@ async def converse(  # noqa: PLR0913 - a turn's terms, one by one
         forget_turn(record.id, task)
         if watcher is not None:
             watcher.cancel()
+
+
+async def _usage_notice(
+    session: AsyncSession, record: AgentSessionRecord, text: str, ack: str | None, reason: str | None
+) -> UsageNotice | None:
+    """What a usage rule says beside the answer; its refusals are raised (ADR 0406). A person of an app is its
+    maker's customer, not the organisation's: no usage rule reads them."""
+    if not has_turn_checks() or record.app_installation_id is not None:
+        return None
+    refuse_if_not_allowed(record)  # what costs nothing is refused first
+    message = TurnMessage(
+        org_id=record.org_id,
+        user_id=record.user_id,
+        conversation_id=record.id,
+        assistant=record.agent_slug,
+        title=record.title,
+        text=without_attachment_note(without_mention_note(text)),
+    )
+    where = f"{await org_base_url_of_id(session, record.org_id)}/ask/{record.id}"
+    async with outside_the_transaction(session):
+        verdict = await check_turn(message, ack=ack, reason=reason, where=where)
+    return UsageNotice(**verdict.shown()) if verdict else None
 
 
 def _refuse_an_app_s(record: AgentSessionRecord) -> None:

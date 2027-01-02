@@ -25,6 +25,7 @@ from tranibor_core.domain import aware
 from ..audit import record as audit
 from ..db.models import AgentSessionRecord, ConversationAction, Organization
 from ..db.session import release_connection
+from ..decision_session import require_person_session
 from ..deps import Db, Me, Pagination
 from ..errors import ApiError, conflict, not_found, unprocessable
 from ..keyset import keyset_page
@@ -327,6 +328,10 @@ async def send_my_conversation_message(
 ) -> Any:
     turn_drain.refuse_if_draining()  # before anything is written for a turn that would not run
     record = await mine(session, principal, conversation_id)
+    if body.usage_ack is not None:  # ADR 0406 §3: a program never goes on for the person
+        require_person_session(principal, "going on past a usage rule")
+    ack = body.usage_ack.ack if body.usage_ack else None
+    why = body.usage_ack.reason if body.usage_ack else None
     # The audience is read again at every turn (S63-15): leaving the group cuts the next one.
     await require_audience(session, principal, record)
     attached = await own_ready_ids(session, conversation_id, body.files or [])
@@ -368,7 +373,14 @@ async def send_my_conversation_message(
         refuse_if_nothing_to_replace(record)  # the cut itself is made by the turn, once it is admitted
     if not body.stream and not body.detach:
         answer = await converse(
-            session, record, text, replace_last=body.replace_last, images=images, mentions=named
+            session,
+            record,
+            text,
+            replace_last=body.replace_last,
+            images=images,
+            mentions=named,
+            usage_ack=ack,
+            usage_reason=why,
         )
         return await with_signals(session, answer)
     # What a turn refuses first is refused before anything starts (409, not an event).
@@ -386,6 +398,8 @@ async def send_my_conversation_message(
         images,
         replace_last=body.replace_last,
         mentions=named,
+        usage_ack=ack,
+        usage_reason=why,
         door=person_door(session, principal.user_id),
     )
     if body.stream:
@@ -405,7 +419,7 @@ async def _answered(run: TurnRun) -> AgentResponse:
             int(detail["status"]),
             "Turn refused",
             str(detail["detail"]),
-            extra={key: detail[key] for key in ("code", "cap") if detail.get(key)} or None,
+            extra={key: detail[key] for key in ("code", "cap", "usage") if detail.get(key)} or None,
         )
     return AgentResponse.model_validate_json(data)
 

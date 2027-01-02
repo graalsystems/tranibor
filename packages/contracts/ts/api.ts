@@ -2750,6 +2750,21 @@ export type AgentResponseUsage = {
   tool_calls?: number;
 };
 
+/** ADR 0406: a usage rule of the organisation, as the person reads it. */
+export type UsageNotice = {
+  rule: string;
+  version?: number;
+  says: string;
+};
+
+/** ADR 0406: the person goes on past a usage rule that asked them to confirm. */
+export type UsageAck = {
+  /** `usage.ack` of the 409 `usage_confirm`; valid ten minutes, for the same person, discussion and message. */
+  ack: string;
+  /** Why, if the person says it. */
+  reason?: "for_work" | "agreed" | "one_time" | null;
+};
+
 /** The part of the Responses API's shape a client reads. */
 export type AgentResponse = {
   id: string;
@@ -2764,6 +2779,8 @@ export type AgentResponse = {
   model?: string | null;
   /** S63-161: what the turn cost, on the answer of a turn that ended without a result once its spend is booked; null otherwise. */
   turn_usage?: AgentTurnUsage | null;
+  /** ADR 0406: what a usage rule says beside the answer; null when none spoke. Said once, not kept with the message. */
+  usage_notice?: UsageNotice | null;
   /** The memory spaces the turn wrote or proposed in (a conversation with an assistant). */
   memory_updated?: Array<string>;
   /** What the turn's knowledge tools returned (ADR 0154 §4, G1): the same list the MCP door's answer carries for the same turn. Empty outside a conversation with an assistant. */
@@ -3327,6 +3344,8 @@ export type ConversationMessageCreate = {
   detach?: boolean;
   /** S63-69, ADR 0237. Ids of files of this discussion (`POST /me/conversations/{id}/files`) the person attaches to the message. The turn is told each one's name, title and outline, never its bytes. Optional and additive; an id that is not a file of the discussion is 422. S63-93: an image among them is shown to the model with the message when the model reads images, else the turn is refused before it starts (422, title `Model does not read images`, code `model_without_vision`); S63-169: with `replace_last` and no `files`, every file of the replaced message is kept, images and documents (those the discussion no longer holds are left out) and the turn is told of them again; `[]` keeps none; the notes the platform adds (attached files, mentions) that end `input` on a replacement are dropped, so they are never told twice. */
   files?: Array<string> | null;
+  /** ADR 0406: sends again a message a usage rule asked to confirm (409 `usage_confirm`, whose `usage` carries `rule`, `version`, `says` and `ack`). The person's session only: an API token is 403 `decision_requires_session`. One that is no longer valid is as none. */
+  usage_ack?: UsageAck | null;
   /** S63-170, ADR 0361 §4. The objects the message is about, each read as the person in the discussion's organisation; duplicates are one. One that does not exist or cannot be read refuses the whole message with the same 422 (code `mention_unreadable`), and nothing is kept or spent. The turn is told each one's kind, reference and title, never its content. Additive and optional. With `replace_last` and no `mentions`, those of the replaced message are kept (one no longer readable is dropped); `[]`: none. An embed token names nothing (422). */
   mentions?: Array<ConversationMention> | null;
 };

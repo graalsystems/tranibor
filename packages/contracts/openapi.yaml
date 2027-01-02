@@ -6897,6 +6897,7 @@ paths:
             application/json: { schema: { $ref: "#/components/schemas/AgentResponse" } }
             text/event-stream: { schema: { type: string } }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
         "422": { $ref: "#/components/responses/ValidationError" }
@@ -15250,6 +15251,22 @@ components:
         output_tokens: { type: integer, default: 0 }
         turns: { type: integer, default: 0 }
         tool_calls: { type: integer, default: 0 }
+    UsageNotice:
+      type: object
+      description: "ADR 0406: a usage rule of the organisation, as the person reads it."
+      required: [rule, says]
+      properties:
+        rule: { type: string }
+        version: { type: integer, default: 1 }
+        says: { type: string }
+    UsageAck:
+      type: object
+      description: "ADR 0406: the person goes on past a usage rule that asked them to confirm."
+      required: [ack]
+      additionalProperties: false
+      properties:
+        ack: { type: string, minLength: 1, maxLength: 2000, description: "`usage.ack` of the 409 `usage_confirm`; valid ten minutes, for the same person, discussion and message." }
+        reason: { oneOf: [{ type: string, enum: [for_work, agreed, one_time] }, { type: "null" }], description: "Why, if the person says it." }
     AgentResponse:
       type: object
       description: "The part of the Responses API's shape a client reads."
@@ -15265,6 +15282,7 @@ components:
         error: { oneOf: [{ $ref: "#/components/schemas/AgentResponseError" }, { type: "null" }] }
         model: { type: [string, "null"], description: "S63-87: the model the conversation called for this answer; null outside a conversation's turn." }
         turn_usage: { oneOf: [{ $ref: "#/components/schemas/AgentTurnUsage" }, { type: "null" }], description: "S63-161: what the turn cost, on the answer of a turn that ended without a result once its spend is booked; null otherwise." }
+        usage_notice: { oneOf: [{ $ref: "#/components/schemas/UsageNotice" }, { type: "null" }], description: "ADR 0406: what a usage rule says beside the answer; null when none spoke. Said once, not kept with the message." }
         memory_updated: { type: array, items: { type: string }, description: "The memory spaces the turn wrote or proposed in (a conversation with an assistant)." }
         citations:
           type: array
@@ -15780,6 +15798,7 @@ components:
           maxItems: 20
           items: { type: string }
           description: "S63-69, ADR 0237. Ids of files of this discussion (`POST /me/conversations/{id}/files`) the person attaches to the message. The turn is told each one's name, title and outline, never its bytes. Optional and additive; an id that is not a file of the discussion is 422. S63-93: an image among them is shown to the model with the message when the model reads images, else the turn is refused before it starts (422, title `Model does not read images`, code `model_without_vision`); S63-169: with `replace_last` and no `files`, every file of the replaced message is kept, images and documents (those the discussion no longer holds are left out) and the turn is told of them again; `[]` keeps none; the notes the platform adds (attached files, mentions) that end `input` on a replacement are dropped, so they are never told twice."
+        usage_ack: { oneOf: [{ $ref: "#/components/schemas/UsageAck" }, { type: "null" }], description: "ADR 0406: sends again a message a usage rule asked to confirm (409 `usage_confirm`, whose `usage` carries `rule`, `version`, `says` and `ack`). The person's session only: an API token is 403 `decision_requires_session`. One that is no longer valid is as none." }
         mentions:
           type: [array, "null"]
           maxItems: 10
