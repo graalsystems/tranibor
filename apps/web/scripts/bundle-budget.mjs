@@ -258,7 +258,10 @@ const ROUTES = join(NEXT, "server", "app");
 // 2026-12-31, reviewed 2027-01-01 (S112-76, PROPOSED: the owner decides, by merging this line or not): 5000 -> 5015 kB.
 // My apps, the screen where a member installs and manages an app for themselves, its messages in both languages. About
 // 5007 kB, added up from CI's measures. No new dependency.
-const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 5015);
+// 2027-01-02 (TRANIBOR-3, PROPOSED: the owner decides, by merging this line or not): 5015 -> 5020 kB. The page where a
+// person declares their Git identity and the notice shown before they approve a merge it signs, their messages in both
+// languages: 5017 kB measured by CI on f2803678af, against 5013 kB for #4076, cut from the same main. No new dependency.
+const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 5020);
 // 2026-12-28 (S112-12): what only the pages of an app (`/a/`, ADR 0391) load is measured
 // apart, with a budget of its own, and the console's total does not count it. A chunk the console loads too
 // (React, the message catalogue) stays in the console's total.
