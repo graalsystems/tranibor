@@ -159,7 +159,13 @@ class _FailedExecutor:
 
 
 @pytest.mark.parametrize(
-    ("code", "reason"), [(int(Exit.PLATFORM_UNAVAILABLE), PLATFORM_ERROR), (1, "failed")]
+    ("code", "reason"),
+    [
+        (int(Exit.PLATFORM_UNAVAILABLE), PLATFORM_ERROR),
+        (int(Exit.CLONE_UNREACHABLE), PLATFORM_ERROR),
+        (int(Exit.CLONE_FAILED), "failed"),
+        (1, "failed"),
+    ],
 )
 async def test_await_run_tells_a_platform_error_from_a_failure(
     setup: Fixture, code: int, reason: str
@@ -180,6 +186,7 @@ async def test_await_run_tells_a_platform_error_from_a_failure(
     # The journey map shows each run's summary: there, the platform's error says it was retried.
     assert result.summary.startswith("platform error, retried") is (reason == PLATFORM_ERROR), result.summary
     assert f"runner exited with {code}" in result.summary
+    assert ("repository's host could not be reached" in result.summary) is (code == Exit.CLONE_UNREACHABLE)
     async with session_scope() as session:
         row = await session.get(Run, run_id)
         assert row is not None and (row.result or {}).get("reason") == reason

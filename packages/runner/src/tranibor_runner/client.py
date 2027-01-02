@@ -10,6 +10,7 @@ moved to the one that needs it most; the runner depends on it, not the other way
 from __future__ import annotations
 
 from tranibor_tools_mcp.client import (
+    DELIVERY_RETRY_DELAYS,
     RETRY_DELAYS,
     GitGrant,
     InternalApiError,
@@ -17,4 +18,11 @@ from tranibor_tools_mcp.client import (
     platform_unavailable,
 )
 
-__all__ = ["RETRY_DELAYS", "GitGrant", "InternalApiError", "InternalClient", "platform_unavailable"]
+__all__ = [
+    "DELIVERY_RETRY_DELAYS",
+    "RETRY_DELAYS",
+    "GitGrant",
+    "InternalApiError",
+    "InternalClient",
+    "platform_unavailable",
+]

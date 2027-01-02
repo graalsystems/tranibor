@@ -993,12 +993,25 @@ PLATFORM_ERROR_SUMMARY = (
 )
 
 
+#: The same for a run whose clone or fetch the network cut through every try (TRANIBOR-23): the repository's
+#: host could not be reached, no agent started, and the attempt is given back as for a platform that did not
+#: answer.
+CLONE_UNREACHABLE_SUMMARY = (
+    "platform error, retried: the repository's host could not be reached before the agent started"
+)
+
+
 def _ended_without_a_result(status: ExecStatus) -> StageResult:
     """The result of a run whose pod ended without one: failed, with its state as the reason, or with
     `PLATFORM_ERROR` where the runner's exit code says the platform never answered its start-up calls
-    (#3233), before any agent started."""
-    if status.state == "failed" and status.exit_code == Exit.PLATFORM_UNAVAILABLE:
-        said = f"{PLATFORM_ERROR_SUMMARY} ({status.message})" if status.message else PLATFORM_ERROR_SUMMARY
+    (#3233), or the repository's host could not be reached (TRANIBOR-23), before any agent started."""
+    if status.state == "failed" and status.exit_code in (Exit.PLATFORM_UNAVAILABLE, Exit.CLONE_UNREACHABLE):
+        summary = (
+            CLONE_UNREACHABLE_SUMMARY
+            if status.exit_code == Exit.CLONE_UNREACHABLE
+            else PLATFORM_ERROR_SUMMARY
+        )
+        said = f"{summary} ({status.message})" if status.message else summary
         return StageResult(status=StageStatus.FAILED, summary=said[:4000], reason=PLATFORM_ERROR)
     return StageResult(
         status=StageStatus.FAILED, summary=status.message or f"run {status.state}", reason=status.state

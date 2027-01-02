@@ -676,7 +676,8 @@ A run the platform itself failed before its agent started is not an attempt (#32
 its start-up calls to the internal API (the egress token, the step's input, the git token, the
 skills, the context) again while the API answers 5xx or cannot be reached: five tries over about a
 minute, the time a database restart takes. If the API still does not answer the egress token or
-the input, the runner exits 35 (`PLATFORM_UNAVAILABLE`), the orchestrator records the run `platform_error` ("platform error, retried"
+the input, the runner exits 35 (`PLATFORM_UNAVAILABLE`), or 36 (`CLONE_UNREACHABLE`) when the network kept it from
+the repository through its whole retry; the orchestrator records the run `platform_error` ("platform error, retried"
 on the journey map), gives the attempt back and runs the stage again, at most three times per stage.
 Past that, the next such run counts as an attempt, so a platform that stays down ends in the stage's
 own escalation, not in a loop of runs.
