@@ -325,3 +325,78 @@ async def test_documents_are_no_longer_proposed(
     await _base("handbook")
     await _base("salaries", restricted=True, grant_to=LEA)
     assert _keys(await _get(app, LEA, SUGGESTIONS)) == ["changed_everywhere"]
+
+
+async def _filed(client: AsyncClient, project_id: str, title: str) -> tuple[str, str]:
+    """A work item that waits for nobody: its id and its key."""
+    created = await client.post(
+        f"/api/v1/projects/{project_id}/work-items", json={"title": title, "start": False}
+    )
+    assert created.status_code == 201, created.text
+    return created.json()["id"], created.json()["tracker_key"]
+
+
+async def _mark(*item_ids: str) -> None:
+    from sqlalchemy import update
+    from tranibor_api.db.models import WorkItem
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope(orgs="*") as session:
+        await session.execute(
+            update(WorkItem).where(WorkItem.id.in_(item_ids)).values(restricted_knowledge=["hr-x"])
+        )
+
+
+async def test_only_the_latest_moves_are_loaded_to_name_one(
+    client: AsyncClient, project: dict[str, Any], app: Any
+) -> None:
+    """A work item carries its documents: thirty that moved this week are not loaded to name the last."""
+    from sqlalchemy import event
+    from tranibor_api.db.models import WorkItem
+
+    await _member(client, LEA, "contributor", [])
+    moved = [await _filed(client, project["id"], f"Step {n}") for n in range(30)]
+    for n, (item_id, _) in enumerate(moved):
+        await _moved(project["id"], item_id, days_ago=1 + n / 10)
+    loaded: list[str] = []
+
+    def count(target: Any, context: Any) -> None:
+        loaded.append(target.id)
+
+    event.listen(WorkItem, "load", count)
+    try:
+        response = await _get(app, LEA, SUGGESTIONS)
+    finally:
+        event.remove(WorkItem, "load", count)
+    named = [i["params"]["key"] for i in response.json()["items"] if i["key"] == "item_moved"]
+    assert named == [moved[0][1]]
+    assert len(set(loaded)) <= 2, "the work items nobody is shown were loaded"
+
+
+async def test_marked_moves_ahead_of_the_readable_one_do_not_hide_it(
+    client: AsyncClient, project: dict[str, Any], app: Any
+) -> None:
+    await _member(client, LEA, "contributor", [])
+    moved = [await _filed(client, project["id"], f"Step {n}") for n in range(61)]
+    for n, (item_id, _) in enumerate(moved):
+        await _moved(project["id"], item_id, days_ago=1 + n / 100)
+    await _mark(*(item_id for item_id, _ in moved[:60]))
+    response = await _get(app, LEA, SUGGESTIONS)
+    named = [i["params"]["key"] for i in response.json()["items"] if i["key"] == "item_moved"]
+    assert named == [moved[60][1]]
+    assert not any(key in response.text.split('"') for _, key in moved[:60])
+
+
+async def test_what_waits_in_an_archived_project_does_not_hide_the_rest(
+    client: AsyncClient, project: dict[str, Any], app: Any
+) -> None:
+    """The newest fifty-five wait in an archived project, two in a living one: two are counted."""
+    await _member(client, LEA, "contributor", [])
+    for n in range(2):
+        await _request(client, project["id"], f"Living {n}", user=LEA)
+    other = await make_project(client, "payroll")
+    for n in range(55):
+        await _request(client, other["id"], f"Over {n}", user=LEA)
+    await _set_project(other["id"], status="archived")
+    first = (await _get(app, LEA, SUGGESTIONS)).json()["items"][0]
+    assert first["key"] == "waiting" and first["params"] == {"count": 2}

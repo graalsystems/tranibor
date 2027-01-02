@@ -18,6 +18,7 @@ from . import (
     plugins,
     projects,
     work_item_handoff,
+    work_item_responsibility,
     workflows,
     workitems,
 )
@@ -38,6 +39,7 @@ register_routes(
         "plugins": plugins,
         "projects": projects,
         "work_item_handoff": work_item_handoff,
+        "work_item_responsibility": work_item_responsibility,
         "workflows": workflows,
         "workitems": workitems,
     }

@@ -2549,11 +2549,13 @@ paths:
       operationId: acceptWorkItem
       summary: Accept a work item offered to the caller
       description: >-
-        Only the person it is offered to, from their own person session (403 `decision_requires_session` from any
-        token) with an authentication less than 10 minutes old (401 `step_up_required`): the holder becomes
+        Only the person it is offered to, from their own person session with an authentication less than 10 minutes
+        old (401 `step_up_required`). A token is refused (403 `decision_requires_session`), unless the deployment
+        lets a person's own API token accept (`TRANIBOR_TOKENS_MAY_ACCEPT_WORK_ITEMS`, ADR 0405), which lends their
+        subscription only (`accepted_by_token`). The holder becomes
         `accepted` (ADR 0247 §2), the gesture under which, once ADR 0248 lands, runs act for that person. Anyone else
         is 403; an item not offered to the caller, or closed (`work_item_closed`), is 409; repeated by its holder, it
-        answers the current state and writes nothing. Neither the MCP door nor a chat accepts. Audited
+        answers the current state and writes nothing. A chat never accepts. Audited
         `workitem.responsible.accept`.
       responses:
         "200": { description: The work item and its holder, content: { application/json: { schema: { $ref: "#/components/schemas/WorkItem" } } } }
@@ -21589,6 +21591,12 @@ components:
             When the holder gave the agreement that accepted the item for them (ADR 0404). Absent when they accepted
             it themself. Accepted in advance, the item lends neither their rights nor their machine: they lend
             both by accepting it on its page.
+        accepted_by_token:
+          type: boolean
+          description: >-
+            True when they accepted it through their API token, as their assistant does at the MCP door (ADR 0405):
+            it lends their subscription, and neither their rights nor their machine until they accept it on its
+            page. Absent otherwise.
         can_hold:
           type: boolean
           description: >-

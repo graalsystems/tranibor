@@ -12292,6 +12292,18 @@ stories:
       - "The newest and the oldest of a long list of waiting requests are both found"
       - "What the person may not read or answer is still neither offered, counted nor hinted at"
     notes: "ADR 0362 §9. Found on a deployment 2026-12-31, with some six hundred requests waiting."
+  - id: S109-16
+    title: "fix(api): the questions Ask suggests load what they name, and count all that waits"
+    stream: S109
+    sprint: 9
+    priority: 1
+    size: S
+    depends_on: [S109-15]
+    acceptance:
+      - "Naming the work item that moved last loads the latest few, not two hundred with their documents"
+      - "Marked work items that moved later do not hide the one the person reads, and are not named"
+      - "What waits in an archived project neither hides nor shortens the count of what waits elsewhere"
+    notes: "Found on a deployment 2027-01-01: the suggestions took 0.6 s where the waiting list they hold took 0.25."
   - id: S110-10
     title: "contract(api), feat(core, orchestrator, api, web): a run beyond its organisation's limit of agents waits for a place"
     stream: S110
