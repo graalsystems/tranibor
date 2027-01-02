@@ -55,6 +55,7 @@ from ...services.agents import (
     version_errors,
 )
 from ...services.egress import egress_gate_for_remote_agent
+from ...services.guardrails import refuse_unjudged
 from ...services.hosted_builds import builds_for
 from ...services.hosted_images import pin_hosted_runtime
 from ...services.hosted_sources import FileNotInSource, SourceRefused, read_source_file
@@ -88,6 +89,7 @@ async def _append_version(  # noqa: PLR0913 - the actors and the three ways a ve
     enforce_decision(decide(principal, org, subject, Action.PUBLISH))
     version_errors(spec)
     if restored_from is None:
+        refuse_unjudged(spec.content, "spec")
         await require_complete(session, organisation.id, agent.kind, spec)
     await check_agent_network(session, organisation.id, spec)
     await _skills_usable(session, organisation, spec)

@@ -149,9 +149,6 @@ content:
   pii:
     mode: mask
     types: [email, iban, card]
-  denied_topics:
-    mode: block
-    topics: ["legal advice about a customer dispute"]
   grounding:
     mode: warn
     min_score: 0.6
@@ -186,8 +183,9 @@ level can only raise:
 
 - `pii` masks (`[PII:email]` in place of the value) or blocks personal data of the listed types, in what the
   agent reads and in what it says;
-- `moderation` and `denied_topics` are judged by a small model; `grounding` checks an answer against the
-  passages the run's knowledge search returned.
+- `grounding` checks an answer against the passages the run's knowledge search returned;
+- `moderation` and `denied_topics` (not in the example) are judged by a small model that your deployment must
+  provide: without one, a policy that asks for either is refused.
 
 A `block` stops the step, which fails with the reason `content_blocked`; a `mask` rewrites the text. Every
 check that found something is audited as `security.content_checked`, with counts and never the text. Read
