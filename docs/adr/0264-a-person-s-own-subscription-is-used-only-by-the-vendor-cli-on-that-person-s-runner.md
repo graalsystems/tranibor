@@ -383,3 +383,9 @@ counted none stays unmeasured, and so do the turns of a conversation at a runner
 [ADR 0307](0307-ask-answers-a-person-on-the-ai-account-they-lent.md) runs a turn of a discussion through Claude Code in a runner of the
 platform, on the account its person lent, with the rules of 10. Where that person chose `on_stop: organisation` and was shown nothing, the
 gateway answers the same message, which 8 refuses on a person's own runner. Its tokens are booked.
+
+## Amendment, 2027-01-02: the vendor CLI is told where its pod's services are (S99-06)
+
+What the vendor's CLI keeps of the runner's environment gains the variables of the services its step declared
+([ADR 0312](0312-a-step-says-which-tests-it-could-not-run-its-sandbox-starts-the-services-they-need-and-a-deployment-check-signs-in-with-a-sealed-account.md),
+amended the same day), at the catalogue's own loopback addresses and no other value.
