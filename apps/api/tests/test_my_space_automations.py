@@ -379,7 +379,8 @@ async def test_my_space_counts_what_it_holds_and_its_runs_and_costs_are_its_rows
     _conforms(space.json(), "MySpace")
     body = space.json()
     assert body["org"] == "northwind" and body["state"] == "active"
-    assert body["month"]["spent_usd"] == pytest.approx(1.75) and body["month"]["cap_usd"] is None
+    assert body["month"]["spent_usd"] == pytest.approx(1.75)
+    assert body["month"]["cap_usd"] == 50.0, "the space policy's default cap"
     assert body["month"]["period"] == datetime.now(UTC).strftime("%Y-%m")
     assert body["counts"]["automations_active"] == 1, "the paused rule is not active"
     assert body["counts"]["runs_open"] == 2 and body["counts"]["discussions"] == 0
@@ -404,7 +405,7 @@ async def test_my_space_counts_what_it_holds_and_its_runs_and_costs_are_its_rows
     _conforms(costs.json(), "CostReport")
     by = {line["key"]: line["cost_usd"] for line in costs.json()["rows"]}
     assert by == {row: pytest.approx(1.25), "—": pytest.approx(0.5)}
-    assert costs.json()["group_by"] == "automation" and costs.json()["total"]["budget_usd"] is None
+    assert costs.json()["group_by"] == "automation" and costs.json()["total"]["budget_usd"] == 50.0
     by_day = await ann.get(
         f"{SPACE}/costs", params={"since": (datetime.now(UTC) - timedelta(days=90)).date().isoformat()}
     )

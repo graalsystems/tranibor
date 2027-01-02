@@ -28,9 +28,8 @@ events (`chat_events`); a recipe's run again keeps its artifact (`make_jobs.agai
 subscription (`documents.task.subscription_id`). The newest `SCANNED_RUNS` work items of the space are read
 for it. A run is counted once, for the row that started it: a task run an event rule started is the rule's.
 
-**Seams left for the stories that follow** (ADR 0348): `month_cap` and `space_policy` return what exists today
-(no organisation's space policy yet: no cap, the space's own policy and the contract's defaults) until S105-05
-writes the organisation's policy; `space_state` reads `spaces.state_of` (S105-09)."""
+**The space's summary** says what the organisation's space policy decided (ADR 0348 §6): `month_cap` and
+`space_policy` read it; `space_state` reads `spaces.state_of` (S105-09)."""
 
 from __future__ import annotations
 
@@ -44,9 +43,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer
 from tranibor_core import utcnow
 from tranibor_core.cron import next_fire, sentence
+from tranibor_core.production import is_personal
 from tranibor_core.tool_ledger import IN_FLIGHT
 
 from ..audit import record as audit
+from ..config import get_settings
 from ..db.models import (
     AgentSessionRecord,
     ArtifactSchedule,
@@ -76,6 +77,7 @@ from ..schemas.spaces import (
 )
 from . import assistants, person_artifacts, spaces
 from .organisations import organisation_by_slug
+from .space_policy import policy_of
 from .work_failure import died
 
 RECIPE: Final = "recipe"
@@ -142,34 +144,35 @@ async def space_state(session: AsyncSession, space: Project) -> SpaceState:
 
 
 async def month_cap(session: AsyncSession, space: Space) -> float | None:
-    """The person's monthly cap in their space. The seam S105-05 fills from the organisation's space policy
-    (ADR 0348 §6); no organisation sets one today, so there is none."""
-    del session, space
-    return None
+    """The monthly cap per person of the organisation's space policy (ADR 0348 §6), the one a reservation
+    reads (`space_policy.spend_rungs`); None for none."""
+    return (await policy_of(session, space.project.org_id)).month_cap_usd
 
 
 async def space_policy(session: AsyncSession, space: Space) -> MySpacePolicy:
-    """What the organisation's space policy means for this space. The seam S105-05 fills (ADR 0348 §6): until
-    the organisation has a policy of its own, the space's own policy row says the network and memory, and the
-    rest is the contract's defaults (today's behaviour)."""
+    """What the organisation's space policy means for this space (ADR 0348 §6). The network and memory are
+    read from the space's own policy, which the organisation's is derived into and which a run reads."""
     from .definitions import effective_policy
-    from .space_policy import search_reuse_in_effect
+    from .space_policy import may_spend, search_reuse_in_effect
 
+    decided = await policy_of(session, space.project.org_id)
     policy = await effective_policy(session, space.project.id)
     return MySpacePolicy(
-        may_spend=True,
+        may_spend=await may_spend(session, space.project, decided),
         month_cap_usd=await month_cap(session, space),
-        run_cap_usd=None,
+        run_cap_usd=decided.run_cap_usd,
         network=SpaceNetwork(
             allow_domains=list(policy.sandbox.network.allow_domains),
             deny_domains=list(policy.sandbox.network.deny_domains),
         ),
         memory_enabled=policy.memory.enabled,
-        personal_runner_allowed=True,
-        lent_subscription_allowed=True,
+        # On a personal installation nothing is derived into the space's policy, whose owner edits it
+        # (ADR 0242): the organisation's switch takes no runner back there, so it is not said to.
+        personal_runner_allowed=decided.personal_runner_allowed or is_personal(get_settings().env),
+        lent_subscription_allowed=decided.lent_subscription_allowed,
         search_may_reuse_queries=await search_reuse_in_effect(session, space.project.org_id),
-        run_retention_days=90,
-        discussion_retention_days=None,
+        run_retention_days=decided.run_retention_days,
+        discussion_retention_days=decided.discussion_retention_days,
     )
 
 
