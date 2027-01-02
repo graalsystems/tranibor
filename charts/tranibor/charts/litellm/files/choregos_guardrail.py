@@ -702,14 +702,32 @@ class _Channel:
 
     A secret can straddle chunks, so the text is held until a line break — or `HOLD_MAX`
     characters, then cut at the last space — masked whole, and written back: all of it into the
-    first held slot, nothing into the others. What follows the cut stays held in `carry`, and the
+    first held slot, nothing into the others. What follows the cut stays held, and the
     last slot stays held with it, so that the rest has a slot to be released in.
     """
 
     def __init__(self) -> None:
         self.slots: list[_Slot] = []
-        self.carry = ""
         self.masked = 0
+        self._start("")
+
+    def _start(self, carry: str) -> None:
+        """Start the held text over with `carry`."""
+        self._pieces: list[str] = []
+        self._length = 0
+        self._line_end = 0  # where the held text's last line break ends, 0 without one
+        self._blank_end = 0  # the same for its last space or tab
+        self._hold(carry)
+
+    def _hold(self, piece: str) -> None:
+        """Add `piece` to the held text, searching it alone: this runs on the gateway's event loop, and
+        a text with no space may be held for megabytes."""
+        if line_end := piece.rfind("\n") + 1:
+            self._line_end = self._length + line_end
+        if blank_end := max(piece.rfind(" "), piece.rfind("\t")) + 1:
+            self._blank_end = self._length + blank_end
+        self._pieces.append(piece)
+        self._length += len(piece)
 
     def _release(self, head: str, keep_last: bool) -> None:
         masked, count = mask(head)
@@ -722,20 +740,21 @@ class _Channel:
 
     def add(self, slot: _Slot) -> None:
         self.slots.append(slot)
-        text = self.carry + "".join(held.text for held in self.slots)
-        cut = text.rfind("\n") + 1
-        if not cut and len(text) > HOLD_MAX:
-            cut = max(text.rfind(" "), text.rfind("\t")) + 1
+        self._hold(slot.text)
+        cut = self._line_end
+        if not cut and self._length > HOLD_MAX:
+            cut = self._blank_end
         # A lone slot cut in the middle would be both the released head and the held rest.
-        if not cut or (cut < len(text) and len(self.slots) < 2):
+        if not cut or (cut < self._length and len(self.slots) < 2):
             return
-        self.carry = text[cut:]
-        self._release(text[:cut], keep_last=bool(self.carry))
+        text = "".join(self._pieces)
+        self._start(text[cut:])
+        self._release(text[:cut], keep_last=cut < len(text))
 
     def close(self) -> None:
         if self.slots:
-            text = self.carry + "".join(held.text for held in self.slots)
-            self.carry = ""
+            text = "".join(self._pieces)
+            self._start("")
             self._release(text, keep_last=False)
 
     def holds(self, owner: int) -> bool:
