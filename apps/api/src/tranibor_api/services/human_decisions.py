@@ -43,6 +43,7 @@ from .human_assignee import (
     sla_passed,
     step_verdict,
 )
+from .merge_sign_off import decision_on_the_merge
 from .pending_requests import (
     ParkedStage,
     already_answered_here,
@@ -128,6 +129,10 @@ async def decide(  # noqa: PLR0913 — who decides, on what, and the two things 
         raise unprocessable("only a task is completed (`complete`); here: approve, reject or answer")
     if is_task and body.kind not in {"complete", "reject"}:
         raise unprocessable("a task is completed (`complete`, with its values) or sent back (`reject`)")
+    # The approval of a merge is settled before a task pours its values: a refusal applies nothing.
+    certifies = await decision_on_the_merge(
+        session, workflow, project, item, principal, taken, body.kind, met_alone
+    )
     values, attested_sentence = (
         await _complete_the_task(session, project, item, offered, body)
         if body.kind == "complete"
@@ -170,6 +175,7 @@ async def decide(  # noqa: PLR0913 — who decides, on what, and the two things 
         **decision.model_dump(mode="json"),
         **decided_alone(met_alone),
         **decision_permits.signed(principal),
+        **certifies,
     }
     # Written, and its row locked, before the interpreter hears of it: `close_human_request` waits for this
     # transaction instead of writing what the signal carries over it.

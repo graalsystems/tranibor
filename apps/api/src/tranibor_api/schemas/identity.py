@@ -61,7 +61,28 @@ class MeDto(Dto):
     department: str | None = None
     #: Their photo, same-origin (`GET /users/{id}/avatar`); `None` without one.
     avatar_url: str | None = None
+    #: The Git identity the person declared (ADR TRANIBOR-3): what a `Signed-off-by` line carries when
+    #: they approve a merge. Never the account's e-mail address: `None` until they declare it.
+    git_name: str | None = None
+    git_email: str | None = None
+    git_identity_declared_at: datetime | None = None
     memberships: list[MembershipDto] = Field(default_factory=list)
+
+
+class GitIdentityDto(Dto):
+    """The Git identity a person declared (ADR TRANIBOR-3); all `None` when they declared none."""
+
+    git_name: str | None = None
+    git_email: str | None = None
+    git_identity_declared_at: datetime | None = None
+
+
+class GitIdentityPut(Dto):
+    """`PUT /me/git-identity`: the name and e-mail address the caller certifies their approvals under, or both
+    `null` to clear it. Validated by the service (400), so that the refusal names what is wrong."""
+
+    git_name: str | None = None
+    git_email: str | None = None
 
 
 #: A token's scopes (ADR 0030). `*` opens the REST API and the CLI; `mcp:read` and `mcp:write`

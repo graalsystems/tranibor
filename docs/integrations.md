@@ -1209,6 +1209,39 @@ with the deployment.
   the deployment's credential. In the overview that project alone is `failing`; a run's memory search skips
   that memory.
 
+## The merge commit signed off by the approver (TRANIBOR-3, [ADR TRANIBOR-3](adr/TRANIBOR-3-the-merge-commit-carries-the-sign-off-of-the-approver.md))
+
+Many repositories ask for the Developer Certificate of Origin (DCO). The runner's commits carry no sign-off and
+must not: a program cannot certify where a change comes from. The person who approves the pull request can.
+
+- **The option.** `sign_off_merge` on a repository's source control connector, **off by default**. Off, the
+  merge is exactly what it was: no message is given to the forge.
+- **Turn the merge queue off first.** `merge_queue` defaults to `true` and the option refuses it (see
+  "Connectors and methods"): saving `sign_off_merge: true` without `merge_queue: false` is a 422 that says so.
+- **What it certifies.** When on, the merge commit ends with `Signed-off-by: <name> <email>` for each person who
+  approved the pull request **at the commit being merged**: the DCO, by the approver, at that commit. The rest of
+  the message stays the forge's own (title, ` (#n)` on a squash, co-authors), then a blank line, then the lines.
+  Two known differences from GitHub's default: a merge commit's headline names the head repository's owner and
+  branch (`Merge pull request #n from <owner>/<branch>`, the fork's owner on a fork), and a squash body holds only
+  the `Co-authored-by` lines, not the list of the commits' messages that the repository's squash-message setting
+  may add; the platform does not read that setting.
+  Never the person who opened the work item, and never an approval given on an earlier commit: if the head moved
+  after the approval, approve again.
+- **Whose identity.** The Git identity the person declared for themselves (**My Git identity**, `/me/git-identity`,
+  `PUT /me/git-identity`), with their own session only. Their account's e-mail address and display name are never
+  used in its place: the repository may be public, and the two often differ. Clicking approve is refused, and the
+  approval screen says so before the click, while none is declared.
+- **Several approvers.** One line each, in the order they approved, a repeated identity once, ten at most. A
+  later send-back by the same person at that commit withdraws their line.
+- **A rule is not a person.** An approval by a rule, a policy or a machine account signs nothing. With the option
+  on and no person's approval at the commit, the merge step fails with `SignOffMissing` and merges nothing.
+- **Connectors and methods.** GitHub only. GitLab and Azure Repos refuse the option when it is saved (422). On
+  GitHub, `SQUASH` and `MERGE` carry the message; `REBASE` has no message and refuses the option, and so does
+  `merge_queue: true`, because it is not established that GitHub's queue honours `commitHeadline` and `commitBody`
+  (ADR TRANIBOR-3, decision 7).
+- **Not proven.** The declaration is the person's own certification, audited with author and date; the platform
+  does not verify that the identity is theirs.
+
 ## Limits
 
 - 120 calls a minute per token, per API replica (HTTP 429 with `Retry-After` beyond).

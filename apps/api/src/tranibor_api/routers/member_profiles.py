@@ -14,10 +14,12 @@ from fastapi import APIRouter, Request, Response, status
 from starlette.datastructures import UploadFile
 
 from ..audit import record
-from ..deps import Db, Me
+from ..db.models import User
+from ..decision_session import require_person_session
+from ..deps import Config, Db, Me
 from ..errors import not_found, unprocessable
-from ..schemas import AvatarDto, MemberProfileDto
-from ..services import avatars, member_profiles
+from ..schemas import AvatarDto, GitIdentityDto, GitIdentityPut, MemberProfileDto
+from ..services import avatars, git_identity, member_profiles
 
 router = APIRouter(tags=["admin"])
 me_router = APIRouter(tags=["session"])
@@ -52,6 +54,33 @@ async def put_my_avatar(request: Request, session: Db, principal: Me) -> AvatarD
         session, principal, "user.avatar.set", org_id=None, target_type="user", target_id=principal.user_id
     )
     return AvatarDto(avatar_url=url)
+
+
+@me_router.put("/me/git-identity", response_model=GitIdentityDto, operation_id="putMyGitIdentity")
+async def put_my_git_identity(
+    body: GitIdentityPut, session: Db, principal: Me, settings: Config
+) -> GitIdentityDto:
+    """The caller's own Git identity (TRANIBOR-3), the one a `Signed-off-by` line carries when they approve a
+    merge. A certificate is personal: only the person, signed in, sets it; no one sets another's."""
+    require_person_session(principal, "declaring a Git identity", settings=settings)
+    await git_identity.declare(session, principal.user_id, body.git_name, body.git_email)
+    await record(
+        session,
+        principal,
+        "user.git_identity.set" if body.git_email else "user.git_identity.clear",
+        org_id=None,
+        target_type="user",
+        target_id=principal.user_id,
+        # What was declared is the person's public certificate: the audit says it, with author and date.
+        **({"git_name": body.git_name, "git_email": body.git_email} if body.git_email else {}),
+    )
+    user = await session.get(User, principal.user_id)
+    assert user is not None
+    return GitIdentityDto(
+        git_name=user.git_name,
+        git_email=user.git_email,
+        git_identity_declared_at=user.git_identity_declared_at,
+    )
 
 
 @me_router.delete("/me/avatar", status_code=status.HTTP_204_NO_CONTENT, operation_id="deleteMyAvatar")

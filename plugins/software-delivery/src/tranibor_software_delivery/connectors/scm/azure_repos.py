@@ -47,7 +47,7 @@ from tranibor_core.domain import (
     ReviewState,
 )
 
-from ..base import RepoVisibility, visibility_of
+from ..base import MergeMessageRefusedError, RepoVisibility, visibility_of
 from ..builds import (
     Conclusion,
     build_name_of,
@@ -545,12 +545,17 @@ class AzureReposScm:
         # The search is fuzzy: only an exact account, e-mail or display name is a reviewer, never a near miss.
         return str(exact[0]["id"]) if len(exact) == 1 else None
 
-    async def enqueue_merge(self, ref: PrRef, sha: str) -> None:
+    async def enqueue_merge(self, ref: PrRef, sha: str, *, message: str | None = None) -> None:
         """Complete the pull request at `sha`, the commit the gates judged (ADR 0171).
 
         A head that is elsewhere is a `HeadMovedError` and nothing is completed; a pull request already
         completed at `sha` is left as it is, so a replayed merge is not a second one. Auto-complete is not
         set, no policy is bypassed: a policy that is not met makes Azure refuse, and the refusal is raised."""
+        if message is not None:
+            raise MergeMessageRefusedError(
+                f"the {self.__class__.__name__} connector declares no `merge_sign_off`: "
+                "it does not merge with a message"
+            )
         pr = await self.client.request("GET", self._pr(ref))
         head = str((pr.get("lastMergeSourceCommit") or {}).get("commitId") or "")
         if head != sha:

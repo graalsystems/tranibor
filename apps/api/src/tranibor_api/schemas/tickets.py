@@ -156,6 +156,14 @@ class DecisionDraft(Dto):
     at: datetime
 
 
+class CertifiesMerge(Dto):
+    """Approving this request certifies the merge under the DCO (ADR TRANIBOR-3): the merge commit of each of
+    these repositories ends with a `Signed-off-by` line for the person who approves. The identity is the
+    caller's own, read from `getMe` (`git_name`, `git_email`): never the account's address."""
+
+    workspaces: list[str] = Field(default_factory=list)
+
+
 class HumanRequestDto(Dto):
     id: str
     work_item_id: str | None = None
@@ -170,6 +178,8 @@ class HumanRequestDto(Dto):
     assignee: HumanRequestAssignee | None = None
     #: What a person's client prepared through the MCP door (ADR 0163); never a decision.
     draft: DecisionDraft | None = None
+    #: Present only on a request that guards a merge, on a repository whose source control signs it off.
+    certifies_merge: CertifiesMerge | None = None
 
 
 class AssigneeChange(Dto):

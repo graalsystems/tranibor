@@ -462,6 +462,11 @@ export type Me = {
   department?: string | null;
   /** the person's photo, same-origin (`getUserAvatar`); null without one */
   avatar_url?: string | null;
+  /** the Git identity the person declared (`putMyGitIdentity`, ADR TRANIBOR-3); never the account's name */
+  git_name?: string | null;
+  /** the e-mail address of the declared Git identity; never the account's address */
+  git_email?: string | null;
+  git_identity_declared_at?: string | null;
   memberships: Array<Membership>;
 };
 
@@ -534,6 +539,22 @@ export type MyLinkedAccounts = {
 
 export type LinkedAccountStart = {
   authorization_url: string;
+};
+
+export type GitIdentity = {
+  git_name?: string | null;
+  git_email?: string | null;
+  git_identity_declared_at?: string | null;
+};
+
+export type GitIdentityPut = {
+  git_name?: string | null;
+  git_email?: string | null;
+};
+
+/** Approving this request certifies the merge under the DCO (ADR TRANIBOR-3): the merge commit of each of these workspaces ends with a `Signed-off-by` line for the person who approves, under the Git identity they declared (`getMe`: `git_name`, `git_email`). */
+export type CertifiesMerge = {
+  workspaces: Array<string>;
 };
 
 export type Avatar = {
@@ -9624,6 +9645,8 @@ export type HumanRequest = {
   decision?: {
     [key: string]: unknown;
   } | null;
+  /** Present only on a request that guards a merge, on a repository whose source control signs its merges off. */
+  certifies_merge?: CertifiesMerge | null;
   /** Who the request is addressed to (ADR 0153): the workflow's human actor, or an organisation administrator's reassignment. Null when the step names nobody. */
   assignee?: HumanRequestAssignee | null;
   /** What a person's client prepared for this request through the MCP door (ADR 0163): a proposal, never a decision. Null when none was deposited, or once it is discarded. */
@@ -13906,6 +13929,7 @@ export interface Operations {
   putMcpGateway: { method: "PUT"; path: "/orgs/{org}/mcp-gateway"; body: McpGatewayPut; response: McpGatewayState };
   putModelCatalogueSettings: { method: "PUT"; path: "/orgs/{org}/models/settings"; body: ModelCatalogueSettings; response: ModelCatalogueSettings };
   putMyAvatar: { method: "PUT"; path: "/me/avatar"; body: void; response: Avatar };
+  putMyGitIdentity: { method: "PUT"; path: "/me/git-identity"; body: GitIdentityPut; response: GitIdentity };
   putMyNoticeChannels: { method: "PUT"; path: "/me/notice-channels"; body: NoticeChannelsPut; response: NoticeChannels };
   putMyTaskSubscription: { method: "PUT"; path: "/me/assistants/{org}/{slug}/tasks/{task}"; body: TaskSubscriptionPut; response: TaskSubscription };
   putNamedWorkflow: { method: "PUT"; path: "/projects/{id}/workflows/{name}"; body: WorkflowPut; response: WorkflowDef };

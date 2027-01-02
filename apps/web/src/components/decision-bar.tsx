@@ -7,6 +7,7 @@ import { api } from "@/lib/api";
 import { useMessages } from "@/lib/i18n";
 import type { DecisionDraft, HumanRequest } from "@/lib/types";
 import { ConfirmedGesture } from "./confirmed-gesture";
+import { DcoNotice } from "./dco-notice";
 import { missingFields, SchemaForm, type JsonSchema } from "./schema-form";
 import { cn } from "@/lib/cn";
 import { Badge, Button, ErrorNote, Input, Textarea } from "./ui";
@@ -102,7 +103,8 @@ function OneDecision({
    * work item holds (FON-319: an approval under a budget escalation abandoned the work item). A task
    * carries its form there and what it makes one attest.
    */
-  request?: Pick<HumanRequest, "payload"> & Partial<Pick<HumanRequest, "id">>;
+  request?: Pick<HumanRequest, "payload"> &
+    Partial<Pick<HumanRequest, "id" | "certifies_merge">>;
   /**
    * A client's draft the person took (ADR 0163): it fills the form, never decides. Remount the bar (a new
    * `key`) to take it again.
@@ -116,6 +118,9 @@ function OneDecision({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [answer, setAnswer] = useState(taken?.answer ?? taken?.reason ?? "");
+  // Approving a merge certifies it under the DCO (ADR TRANIBOR-3): without a declared identity it stays closed.
+  const [noIdentity, setNoIdentity] = useState(false);
+  const certifies = Boolean(request?.certifies_merge);
 
   // Approve ends the work item without its result (#2401: "Approve the move to Abandoned?"): that
   // gesture comes last, in the danger tone, and is confirmed; sending back comes first.
@@ -181,6 +186,7 @@ function OneDecision({
         taken={taken}
         onDone={onDone}
         transitionId={transitionId}
+        certifies={certifies}
       />
     );
   }
@@ -188,6 +194,9 @@ function OneDecision({
   return (
     <div className="flex flex-wrap items-end gap-2">
       {taken && <TakenNote draft={taken} />}
+      {certifies && kind !== "question" && !givesUp && (
+        <DcoNotice onBlocked={setNoIdentity} />
+      )}
       {kind === "question" ? (
         <>
           {options.length > 0 && (
@@ -257,7 +266,7 @@ function OneDecision({
         <>
           <Button
             tone="primary"
-            disabled={busy}
+            disabled={busy || (certifies && noIdentity)}
             onClick={() => send("approve")}
           >
             {t("decision.approve")}
@@ -296,7 +305,9 @@ function TaskForm({
   taken,
   onDone,
   transitionId,
+  certifies = false,
 }: {
+  certifies?: boolean;
   itemId: string;
   requestId?: string;
   payload: Record<string, unknown>;
@@ -325,6 +336,7 @@ function TaskForm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const manquants = missingFields(formulaire, valeurs);
+  const [noIdentity, setNoIdentity] = useState(false);
 
   async function send(body: Record<string, unknown>) {
     setBusy(true);
@@ -346,6 +358,7 @@ function TaskForm({
     <div className="space-y-3">
       {taken && <TakenNote draft={taken} />}
       {instructions && <p className="text-sm">{instructions}</p>}
+      {certifies && <DcoNotice onBlocked={setNoIdentity} />}
       <SchemaForm
         schema={formulaire}
         value={valeurs}
@@ -371,7 +384,10 @@ function TaskForm({
         <Button
           tone="primary"
           disabled={
-            busy || manquants.length > 0 || (attest !== null && !atteste)
+            busy ||
+            manquants.length > 0 ||
+            (attest !== null && !atteste) ||
+            (certifies && noIdentity)
           }
           onClick={() =>
             send({

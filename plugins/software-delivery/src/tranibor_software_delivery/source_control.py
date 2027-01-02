@@ -32,6 +32,7 @@ from tranibor_api.services.change_requests import (
     record_opened,
 )
 from tranibor_api.services.github_app import pin_for_runtime
+from tranibor_api.services.merge_sign_off import SignOffRefusedError, compose_message, sign_off_lines
 from tranibor_contracts import StageResult
 from tranibor_core import matches_any
 from tranibor_core.domain import DiffFile, DiffSummary, PrRef
@@ -58,7 +59,7 @@ from tranibor_orchestrator.activities.repositories import (
 )
 
 from .connectors import scm_of
-from .connectors.base import RepoVisibility, merge_at_commit_refusal
+from .connectors.base import MergeMessageRefusedError, RepoVisibility, merge_at_commit_refusal
 
 log = structlog.get_logger(__name__)
 
@@ -98,6 +99,13 @@ VISIBILITY_TIMEOUT_S = 5.0
 #: from (S22-46): the implementation changed nothing, so nothing was pushed. Non-retryable — a retry
 #: finds the same absent branch — and the interpreter escalates the work item on it.
 NO_BRANCH = "NoBranch"
+#: The error type `enqueue_merge` raises when the repository's merge is signed off by the approvers
+#: and no person's approval is bound to the commit the merge names, or an approver's identity cannot be signed
+#: off: nothing was merged, and approving again (or declaring the identity) is what changes it. Non-retryable.
+SIGN_OFF_MISSING = "SignOffMissing"
+#: The error type for a merge the connector will not make with the message it is given, or without one while
+#: the option is on: a rebase, a merge queue, a connector without `merge_sign_off`. Non-retryable.
+SIGN_OFF_REFUSED = "SignOffRefused"
 
 
 def _target(bundle: Any, item: Any) -> Any:
@@ -371,6 +379,41 @@ def _pr_body(item: Any, documents: dict[str, Any]) -> str:
     return "\n".join(parts)
 
 
+async def _signed_message(session: AsyncSession, item: Any, scm: Any, ref: PrRef, sha: str) -> str | None:
+    """The merge commit's message when the repository signs its merges off (TRANIBOR-3), else `None`: today's
+    merge, no message.
+
+    The forge's own message (title, number, co-authors), a blank line, then one `Signed-off-by` line for each
+    person who approved the pull request at `sha`. A pull request already merged at `sha` is left as it is and
+    gets none (a replay, ADR 0008). A refusal is `SignOffMissing`, except that a head that moved is
+    `HeadMoved`, which the forge would have said first."""
+    if not getattr(scm, "sign_off_merge", False):
+        return None
+    state = await scm.get_pr(ref)
+    if state.merged and state.head_sha == sha:
+        return None
+    try:
+        lines = await sign_off_lines(session, item, ref.repo, sha)
+    except SignOffRefusedError as refused:
+        if state.head_sha and state.head_sha != sha:
+            raise HeadMovedError("sign-off", expected=sha, actual=state.head_sha) from refused
+        raise ApplicationError(refused.reason, type=SIGN_OFF_MISSING, non_retryable=True) from refused
+    headline, body = await scm.merge_message_base(ref)
+    return compose_message(headline, body, lines)
+
+
+async def _merge(scm: Any, ref: PrRef, sha: str, message: str | None) -> None:
+    """`scm.enqueue_merge`, with the message only when there is one (today's call otherwise), and a
+    connector's refusal of that message as a typed, non-retryable error."""
+    try:
+        if message is None:
+            await scm.enqueue_merge(ref, sha)
+        else:
+            await scm.enqueue_merge(ref, sha, message=message)
+    except MergeMessageRefusedError as refused:
+        raise ApplicationError(refused.reason, type=SIGN_OFF_REFUSED, non_retryable=True) from refused
+
+
 @activity.defn(name="enqueue_merge")
 async def enqueue_merge(payload: dict[str, Any]) -> dict[str, Any]:
     """Merge the work item's pull request at the commit its gates judged (ADR 0171).
@@ -414,7 +457,7 @@ async def enqueue_merge(payload: dict[str, Any]) -> dict[str, Any]:
                 non_retryable=True,
             )
         try:
-            await scm.enqueue_merge(ref, sha)
+            await _merge(scm, ref, sha, await _signed_message(session, item, scm, ref, sha))
         except MergeConflictError as conflict:
             raise await _conflicted(session, bundle, item, conflict, sha) from conflict
         except HeadMovedError as moved:
@@ -573,7 +616,7 @@ async def _merge_change_set(
                     type=MERGE_UNPINNED,
                     non_retryable=True,
                 )
-            await scm.enqueue_merge(ref, sha)
+            await _merge(scm, ref, sha, await _signed_message(session, item, scm, ref, sha))
             landed = (await scm.get_pr(ref)).merged
         except Exception as error:
             if not _stops_the_change(error, merged=bool(merged)):

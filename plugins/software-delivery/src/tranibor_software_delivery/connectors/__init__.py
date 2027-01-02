@@ -62,6 +62,7 @@ def _github_scm(cfg: dict[str, Any]) -> Any:
         default_repo=cfg.get("repo", ""),
         merge_method=cfg.get("merge_method", "SQUASH"),
         use_merge_queue=cfg.get("merge_queue", True),
+        sign_off_merge=bool(cfg.get("sign_off_merge", False)),
     )
 
 
