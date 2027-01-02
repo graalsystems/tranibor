@@ -32,7 +32,7 @@ of at least one ready assistant:
 | Tool | What it does |
 | --- | --- |
 | `list_assistants` | the assistants you may talk to, as `org:slug`, with what each one does |
-| `ask_assistant` | sends a message to one assistant (`message`; `assistant` as `org:slug`, which may be left out when only one is open to you; optionally `conversation_id` to continue, a `context` object, and `about`, a work item's key such as `REC-12` or a project as `org:project`, which a new discussion is about) |
+| `ask_assistant` | sends a message to one assistant (`message`; `assistant` as `org:slug`, which may be left out when only one is open to you or when `conversation_id` continues a discussion; optionally `conversation_id` to continue, a `context` object, and `about`, a work item's key such as `REC-12` or a project as `org:project`, which a new discussion is about) |
 | `list_discussions` | your own discussions, newest first: title, what each is about, last activity and the console link; `q` keeps the titles that hold a text, `about` the discussions about a work item or a project. Read only |
 | `get_conversation` | reads a conversation by its `conversation_id` |
 
