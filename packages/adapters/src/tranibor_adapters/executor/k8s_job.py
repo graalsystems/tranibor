@@ -33,15 +33,23 @@ from tranibor_contracts import ExecutorKind, wire
 from tranibor_core import sandbox_services
 from tranibor_core.admission_order import Slot
 from tranibor_core.agent_isolation import SEPARATE_AGENT
-from tranibor_core.domain import AgentContainer, ExecRef, ExecStatus, StageJobSpec
+from tranibor_core.domain import (
+    WAITING_CAPACITY,
+    AgentContainer,
+    ExecRef,
+    ExecStatus,
+    StageJobSpec,
+    utcnow,
+)
 from tranibor_core.egress_gate import EgressGate
 from tranibor_core.exit_codes import explanation
 from tranibor_core.hosted import SHARED_WORKSPACE_AGENT, SHARED_WORKSPACE_RUNNER, native_sidecars_refusal
 from tranibor_core.images import IMAGE_WAIT_REASONS
 from tranibor_core.runner_capacity import ContainerShape, PodShape, RunnerCapacity, pod_totals
 
-from ..errors import UnsupportedClusterError
+from ..errors import UnsupportedClusterError, UpstreamError
 from . import egress_gate, separate_agent
+from .capacity_wait import CAPACITY_GRACE, pod_refusal
 from .isolation import refuse_unless_separate
 from .label_value import label_values, refuse_a_long_run_id
 from .namespace_room import namespace_room
@@ -289,7 +297,8 @@ class KubernetesJobExecutor:
             if slot_label(item) != slot:
                 continue
             job_status = item.get("status", {}) or {}
-            if job_status.get("succeeded") or job_status.get("failed"):
+            # A Job that failed without ever getting a pod has no counter: it holds no place any more (#4064).
+            if job_status.get("succeeded") or job_status.get("failed") or _failure(job_status):
                 continue
             if (item.get("spec", {}) or {}).get("suspend"):
                 suspended.append(item)
@@ -550,9 +559,10 @@ class KubernetesJobExecutor:
         if payload is None:
             return ExecStatus(state="unknown", message="Job introuvable")
         status = payload.get("status", {}) or {}
+        failure = _failure(status)
         if status.get("succeeded"):
             state = "succeeded"
-        elif status.get("failed"):
+        elif failure or status.get("failed"):
             state = "failed"
         elif status.get("active"):
             state = "running"
@@ -576,12 +586,18 @@ class KubernetesJobExecutor:
         )
         code = None
         reason: str | None = None
+        if state == "pending" and not (payload.get("spec", {}) or {}).get("suspend"):
+            why = await self._why_no_pod(ref, payload)
+            if why:
+                message, reason = why, WAITING_CAPACITY
         if state == "failed":
             # "Job has reached the specified backoff limit" does not say why: the pod knows, through
             # its exit code, which the runner chooses (`tranibor_core.exit_codes`), or the reason its
             # container never started (image, secret, configuration).
             code, cause = await self._diagnostic(ref)
-            reason = await self._termination_reason(ref)
+            # The Job's own reason when no pod gives one: `DeadlineExceeded` deletes the pods, and a Job
+            # the quota refused never had one.
+            reason = await self._termination_reason(ref) or str((failure or {}).get("reason") or "") or None
             if cause:
                 message = f"{cause} — {message}" if message else cause
         return ExecStatus(
@@ -610,6 +626,33 @@ class KubernetesJobExecutor:
         return sorted(
             (pods or {}).get("items", []) or [],
             key=lambda pod: str((pod.get("metadata") or {}).get("creationTimestamp") or ""),
+        )
+
+    async def _why_no_pod(self, ref: ExecRef, job: dict[str, Any]) -> str:
+        """Why a started Job still has no pod, once it has waited `CAPACITY_GRACE`: its `FailedCreate`
+        event (a quota, a LimitRange, an admission policy). Empty while it is early, when a pod exists, or
+        when nothing says why. Never raises: a Role without `events` says nothing."""
+        started = _parse_time((job.get("status") or {}).get("startTime"))
+        if started is None or utcnow() - started < CAPACITY_GRACE:
+            return ""
+        uid = (job.get("metadata") or {}).get("uid")
+        try:
+            if await self._pods(ref):
+                return ""
+            events = await self.client.request(
+                "GET",
+                f"{CORE_API}/namespaces/{ref.namespace}/events",
+                params={"fieldSelector": f"involvedObject.kind=Job,involvedObject.name={ref.name}"},
+            )
+        except UpstreamError:
+            return ""
+        # Events outlive their object: those of an earlier Job of the same name say nothing of this one.
+        return pod_refusal(
+            [
+                event
+                for event in (events or {}).get("items", []) or []
+                if (event.get("involvedObject") or {}).get("uid") in (None, uid)
+            ]
         )
 
     async def image_wait(self, ref: ExecRef) -> str | None:
@@ -707,3 +750,16 @@ class KubernetesJobExecutor:
             json={"propagationPolicy": "Background"},
         )
         await self.client.request("DELETE", f"{CORE_API}/namespaces/{ref.namespace}/secrets/{ref.name}")
+
+
+def _failure(job_status: dict[str, Any]) -> dict[str, Any] | None:
+    """The Job's `Failed` condition once it is `True`, whatever its counters say: a Job that never got a
+    pod has no `failed` count. `FailureTarget` alone is a Job still ending."""
+    return next(
+        (
+            condition
+            for condition in job_status.get("conditions") or []
+            if condition.get("type") == "Failed" and condition.get("status") == "True"
+        ),
+        None,
+    )

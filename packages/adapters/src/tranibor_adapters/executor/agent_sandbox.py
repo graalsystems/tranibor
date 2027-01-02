@@ -101,6 +101,7 @@ from tranibor_core.runner_capacity import RunnerCapacity, WarmPool, shape_of_pod
 from ..errors import ConfigurationError, UpstreamError
 from ..sealing import key_from_log, seal
 from . import egress_gate
+from .capacity_wait import CAPACITY_GRACE, CAPACITY_PREFIX, quota_refusal
 from .isolation import refuse_unless_separate
 from .label_value import label_value, label_values, refuse_a_long_run_id
 from .namespace_room import namespace_room
@@ -699,7 +700,7 @@ class AgentSandboxExecutor:
         created = _parse_time((claim.get("metadata") or {}).get("creationTimestamp"))
         if created is None or utcnow() - created < CAPACITY_GRACE:
             return ""
-        refused = _quota_refusal(str(ready.get("message") or ""))
+        refused = quota_refusal(str(ready.get("message") or ""), "sandbox")
         if refused:
             return refused
         name = _annotations(sandbox).get(POD_NAME_ANNOTATION) or (sandbox.get("metadata") or {}).get("name")
@@ -996,40 +997,6 @@ def _assignment(secret: Any) -> dict[str, Any]:
 
 #: How long an admitted sandbox may take to start before its status says why it does not: a cold start
 #: pulls an image and binds a volume in well under a minute, and the reads below are spared until then.
-CAPACITY_GRACE = timedelta(seconds=60)
-CAPACITY_PREFIX = "waiting for capacity: "
-
-
-def _quota_refusal(message: str) -> str:
-    """The quota refusal in a sandbox's `Ready` message, said briefly: "exceeded quota limits.cpu (requested
-    3, used 94, limited 96)". The apiserver lists only the resources that went over."""
-    if "exceeded quota" not in message:
-        return ""
-    parts: dict[str, dict[str, str]] = {}
-    for field in ("requested", "used", "limited"):
-        marker = f"{field}: "
-        start = message.find(marker)
-        if start < 0:
-            continue
-        rest = message[start + len(marker) :]
-        stop = min(
-            (rest.find(f", {other}: ") for other in ("used", "limited") if f", {other}: " in rest), default=-1
-        )
-        values = rest[:stop] if stop >= 0 else rest
-        parts[field] = dict(
-            item.split("=", 1) for item in values.strip().rstrip(".").split(",") if "=" in item
-        )
-    resources = list(parts.get("requested", {}))
-    if not resources:
-        return f"{CAPACITY_PREFIX}the namespace's quota refused the sandbox"
-    said = ", ".join(
-        f"{name} (requested {parts.get('requested', {}).get(name, '?')}, used "
-        f"{parts.get('used', {}).get(name, '?')}, limited {parts.get('limited', {}).get(name, '?')})"
-        for name in resources
-    )
-    return f"{CAPACITY_PREFIX}exceeded quota {said}"[:300]
-
-
 def _first_clause(message: str) -> str:
     """ "0/3 nodes are available: 3 Insufficient cpu. preemption: ..." → "3 Insufficient cpu"."""
     head = message.split(" preemption:", 1)[0].strip().rstrip(".")
