@@ -19,6 +19,7 @@ import fnmatch
 import importlib.util
 import pathlib
 import re
+import subprocess
 import sys
 from types import ModuleType
 from typing import NamedTuple
@@ -80,6 +81,39 @@ def test_the_count_is_case_insensitive_and_skips_the_history(tmp_path: pathlib.P
         (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / name).write_bytes(text.encode("utf-8"))
     assert fn.count(tmp_path, files) == {"docs/page.md": 3}
+
+
+RUNNER_PATHS = (".mcp.json", ".tranibor/hooks/check_scope.sh", ".claude/settings.json")
+
+
+#: Built in two halves: the test file is at its own ceiling in the baseline.
+FORMER_LINE = "chore" + "gos\n"
+
+
+def _repository(tmp_path: pathlib.Path, names: tuple[str, ...]) -> None:
+    subprocess.run([fn.GIT, "init", "-q"], cwd=tmp_path, check=True)
+    for name in names:
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_text(FORMER_LINE, encoding="utf-8")
+
+
+def test_the_workspace_files_of_the_runner_are_not_counted(tmp_path: pathlib.Path) -> None:
+    """Untracked, they are the runner's, not the repository's; a new file elsewhere still counts."""
+    extra = (".tranibor/hooks/x.sh", ".mcp.json.bak", "docs/.mcp.json", "docs/new.md")
+    _repository(tmp_path, (*RUNNER_PATHS, *extra))
+    listed = fn.tracked(tmp_path)
+    assert not {*RUNNER_PATHS, ".tranibor/hooks/x.sh"} & set(listed)
+    assert {".mcp.json.bak", "docs/.mcp.json", "docs/new.md"} <= set(listed)
+    counts = fn.count(tmp_path)
+    assert counts == {".mcp.json.bak": 1, "docs/.mcp.json": 1, "docs/new.md": 1}
+    assert fn.problems(counts, {}) != []
+
+
+def test_a_tracked_runner_path_is_still_counted(tmp_path: pathlib.Path) -> None:
+    _repository(tmp_path, RUNNER_PATHS)
+    subprocess.run([fn.GIT, "add", "-f", *RUNNER_PATHS], cwd=tmp_path, check=True)
+    assert set(RUNNER_PATHS) <= set(fn.tracked(tmp_path))
+    assert fn.count(tmp_path) == dict.fromkeys(RUNNER_PATHS, 1)
 
 
 def test_the_baseline_round_trips() -> None:
