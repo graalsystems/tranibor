@@ -420,6 +420,7 @@ def _responsible(
             "since": item.responsible_since,
             "source": item.responsible_source,
             "agreed_in_advance_at": (agreed or {}).get(item.responsible_agreement_id or ""),
+            "accepted_by_token": True if item.responsible_by_token else None,
         }
     )
 

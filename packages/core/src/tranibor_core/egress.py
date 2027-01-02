@@ -53,7 +53,7 @@ def normalize_host(raw: str, *, allow_wildcard: bool = False) -> str:
         if not allow_wildcard:
             raise ValueError(f"`{raw}`: a wildcard is not allowed here")
         host = host[2:]
-    if _is_ip(host):
+    if is_ip(host):
         if wildcard:
             raise ValueError(f"`{raw}`: a wildcard does not apply to an IP address")
         return host
@@ -66,7 +66,8 @@ def normalize_host(raw: str, *, allow_wildcard: bool = False) -> str:
     return f"*.{encoded}" if wildcard else encoded
 
 
-def _is_ip(host: str) -> bool:
+def is_ip(host: str) -> bool:
+    """Whether a host is written as an IP address, brackets or not."""
     try:
         ipaddress.ip_address(host.strip("[]"))
     except ValueError:
@@ -427,7 +428,7 @@ def mail_host_port_of(value: object) -> tuple[str, int]:
             ipaddress.IPv6Address(host)
         except ValueError:
             raise ValueError(_MAIL_REFUSAL) from None
-    elif not _is_ip(host):
+    elif not is_ip(host):
         labels = host.split(".")
         # A last label that starts with a digit is no name: `127.1` or `0x7f000001` resolve to addresses.
         if len(host) > 253 or not all(map(_MAIL_LABEL.fullmatch, labels)) or not labels[-1][0].isalpha():

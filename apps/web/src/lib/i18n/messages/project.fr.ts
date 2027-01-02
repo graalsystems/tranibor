@@ -879,6 +879,11 @@ export const project: Record<keyof typeof english, string> = {
   "project.connectorCard.via": "via l'application Tranibor sur {account}", // lang: fr-ok
   "project.connectorCard.notInstalled":
     "L'application Tranibor n'est pas installée sur {owner}.", // lang: fr-ok
+  "project.connectorCard.repositories": "Dépôts couverts par ce connecteur", // lang: fr-ok
+  "project.connectorCard.primary": "Principal", // lang: fr-ok
+  "project.connectorCard.andMore": "et {count} de plus", // lang: fr-ok
+  "project.connectorCard.showFewer": "Afficher moins", // lang: fr-ok
+  "project.connectorCard.needAttention": "{count} à vérifier", // lang: fr-ok
   "project.connectorCard.standIn": "Substitut de démonstration", // lang: fr-ok
   "project.connectorCard.neededBy": "Requis par : {workflows}", // lang: fr-ok
   "project.connectorCard.why": "Pourquoi il est requis", // lang: fr-ok

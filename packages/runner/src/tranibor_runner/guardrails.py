@@ -18,7 +18,7 @@ from tranibor_core import matches_any
 from tranibor_core.network import allowed as host_allowed
 from tranibor_core.permissions import Call, Level, decide
 
-from .egress import host_patterns
+from .egress import denied_patterns, host_patterns
 from .tool_scripts import is_under
 
 DANGEROUS_PATTERNS: tuple[tuple[str, str], ...] = (
@@ -325,7 +325,7 @@ class GuardRails:
         perms = self.permissions
         host = _host_of(url)
         allow = host_patterns(perms.allow_domains)
-        deny = host_patterns(perms.deny_domains)
+        deny = denied_patterns(perms.deny_domains)
         where = (
             "change it in the agent's Network section, the project's policy "
             "(sandbox.network) or the organisation's policy ceiling"

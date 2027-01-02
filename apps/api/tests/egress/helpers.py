@@ -27,13 +27,19 @@ class Upstream:
 
     port: int
     requests: list[bytes] = field(default_factory=list)
+    #: Connections ever accepted, and how many are still open.
+    accepted: int = 0
+    open: int = 0
 
 
 @asynccontextmanager
 async def upstream_server() -> AsyncIterator[Upstream]:
     seen: list[bytes] = []
+    state = Upstream(0, seen)
 
     async def handle(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        state.accepted += 1
+        state.open += 1
         try:
             first = await reader.read(65536)
             if first.startswith((b"GET ", b"POST ")):
@@ -47,11 +53,13 @@ async def upstream_server() -> AsyncIterator[Upstream]:
                     await writer.drain()
                     first = await reader.read(65536)
         finally:
+            state.open -= 1
             writer.close()
 
     server = await asyncio.start_server(handle, LOOPBACK, 0)
+    state.port = server.sockets[0].getsockname()[1]
     try:
-        yield Upstream(server.sockets[0].getsockname()[1], seen)
+        yield state
     finally:
         server.close()
         await server.wait_closed()

@@ -88,6 +88,25 @@ export function usedConfig(
 }
 
 /**
+ * Every repository the connector covers, the primary first, each once (case apart): the project's, when the
+ * connector follows it and names no `api_url`. Empty otherwise (it names its own, or reaches another host).
+ */
+export function coveredRepositories(
+  from: FromProject | null,
+  config: Record<string, unknown> | undefined,
+): string[] {
+  const own = config ?? {};
+  if (!from || own.api_url || !followsProject(own, from)) return [];
+  const seen = new Set<string>();
+  return [from.repository, ...from.others].filter((name) => {
+    const key = name.toLowerCase();
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+/**
  * What the project's primary repository says of a connector of another forge: proposed in an empty form, and
  * written with it (these types also need a secret, so they are set by hand).
  */
