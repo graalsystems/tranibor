@@ -25,8 +25,9 @@ class MemoryReads:
 
 
 #: The least a stage waits for one attempt at its memory. The policy's `memory.read_timeout_ms` (300 ms by
-#: default) x 10 gave 3 s, and on 2027-01-02 five projects' stages started without memory on "no answer within
-#: 3 s" while the same memories answered minutes later: runs that start together read together, and Ecphoria
+#: default) x 10 gave 3 s, and on 2027-01-02 stages of several projects of one deployment started without
+#: memory on "no answer within 3 s" while the same memories answered minutes later: runs that start together
+#: read together, and Ecphoria
 #: answers them one after another (dev, six reads at once: 0.9 to 2.3 s each, twelve: up to 3.8 s, against
 #: 0.2 to 0.8 s alone, the embedding itself staying under 0.7 s). A stage that starts a few seconds later
 #: costs little; one that runs without what its project learnt costs the run. Ask keeps its short bound.

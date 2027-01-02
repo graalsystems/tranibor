@@ -80,9 +80,10 @@ async def test_a_read_that_outlasts_the_stage_s_bound_names_it(setup: Fixture) -
 async def test_a_read_that_answers_on_its_second_attempt_feeds_the_stage_and_is_not_a_failure(
     setup: Fixture,
 ) -> None:
-    """On 2027-01-02 five projects' stages started without memory on "no answer within 3 s" while the same
-    memories answered minutes later: runs that start together read together, and Ecphoria answers them one
-    after another. A stage asks again once before it goes on without what its project learnt."""
+    """On 2027-01-02 stages of several projects of one deployment started without memory on "no answer
+    within 3 s" while the same memories answered minutes later: runs that start together read together, and
+    Ecphoria answers them one after another. A stage asks again once before it goes on without what its
+    project learnt."""
     from tranibor_api.db.models import Run
     from tranibor_api.db.session import session_scope
     from tranibor_core.domain import Fact
