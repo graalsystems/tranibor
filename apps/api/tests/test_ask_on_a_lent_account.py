@@ -16,6 +16,7 @@ import json
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -578,11 +579,24 @@ async def test_a_turn_taken_is_waited_for_past_the_start(
     from tranibor_api.services import lent_turns
 
     conversation = await _discussion(client)
-    monkeypatch.setattr(lent_turns, "START", timedelta(seconds=0.5))
+    # The start's clock is the test's: however slow the machine, it passes only once the pod took the turn.
+    now = 0.0
+    monkeypatch.setattr(lent_turns, "time", SimpleNamespace(monotonic=lambda: now))
+    looked_late = asyncio.Event()
+    gone = lent_turns.PlatformRunner.gone
+
+    async def seen(self: Any, session: Any) -> tuple[str, str] | None:
+        said = await gone(self, session)
+        if now > lent_turns.START.total_seconds():
+            looked_late.set()
+        return said
+
+    monkeypatch.setattr(lent_turns.PlatformRunner, "gone", seen)
     run = _start(await _principal(ADMIN), conversation, "Think long")
     await _placed(temporal, conversation)
     await _told(runner_http, conversation)
-    await asyncio.sleep(0.8)
+    now = lent_turns.START.total_seconds() + 1
+    await asyncio.wait_for(looked_late.wait(), 30)
     assert (await _post(runner_http, conversation, text="Done")).status_code == 200
     assert (await _final(run))["event"] == "response.completed"
 
