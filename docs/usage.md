@@ -939,7 +939,11 @@ row the same way, and every `project.update` audit entry lists the top-level con
   as CC0 paths in `components/brand-icon-paths.ts`; a capability icon otherwise, including Slack and the
   Microsoft products, which simple-icons does not carry), a title that says what the system is for ("Work
   tracker", "Source code", "Deployment (CD)", "Agent runtime"...), the implementation and where it points
-  (`owner/repo`, a GitOps repository), its state (see above), the workflows that need it, and *Test* and
+  (`owner/repo`, a GitOps repository; a source-code connector that follows a project with several GitHub
+  repositories lists every one it covers, the primary first and marked *Primary*, says by name which ones
+  the Tranibor App does not see or has no installation on, and past three folds the rest into "and N more"
+  with the ones that need attention shown first; a one-repository project shows one line), its state (see
+  above), the workflows that need it, and *Test* and
   *Configure*. *Configure* opens the form in a drawer. A required connector that nothing provides comes
   first. The *Agent runtime* card says "Provided by the platform" when the deployment runs its own
   executor, and lists only the executors the deployment runs (`GET /platform/executors`).
