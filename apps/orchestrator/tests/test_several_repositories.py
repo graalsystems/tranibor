@@ -226,7 +226,9 @@ async def test_a_job_step_clones_the_target_too(setup: Fixture) -> None:
 # ───────────────────────── a step names the repository ─────────────────────────
 
 
-async def _run_with_outputs(setup: Fixture, run_id: str, outputs: dict[str, Any], declared: list[str]) -> Any:
+async def _run_with_outputs(
+    setup: Fixture, run_id: str, outputs: dict[str, Any], declared: list[str], key: str = "outputs"
+) -> Any:
     from tranibor_api.db.models import Run
     from tranibor_api.db.session import session_scope
 
@@ -241,7 +243,7 @@ async def _run_with_outputs(setup: Fixture, run_id: str, outputs: dict[str, Any]
                 project_id=setup.project_id,
                 stage_role="triage",
                 status="running",
-                stage_input={"transition": {"outputs": declared}},
+                stage_input={"transition": {key: declared}},
             )
         )
     return result.model_dump(mode="json", by_alias=True)
@@ -257,30 +259,45 @@ async def test_a_declared_repository_output_becomes_the_target(setup: Fixture) -
     assert (await _prepared(setup))["delivery"]["repo"]["url"] == DIAMCTL["url"], "the next stage clones it"
 
 
+@pytest.mark.parametrize("key", ["outputs", "optional_outputs"])
 @pytest.mark.parametrize("step", ["job", "agent"])
 async def test_a_step_that_names_the_repository_does_not_fix_the_one_it_reads(
-    setup: Fixture, step: str
+    setup: Fixture, step: str, key: str
 ) -> None:
     """A context job reads the primary, then names the repository the finding lives in: fixing the
-    primary while it runs would refuse the one it names at the next step."""
+    primary while it runs would refuse the one it names at the next step. Declared optional (ADR 0331), for a
+    step that names one only when it finds one, it counts the same (#4084)."""
     from tranibor_orchestrator.activities.outcome import record_run_outcome
     from tranibor_orchestrator.activities.stage import prepare_stage
 
     await _scene(setup)
     await _allow_only_pypi(setup)
-    plan = {**_plan(setup), "outputs": ["repository"]}
+    plan = {**_plan(setup), key: ["repository"]}
     if step == "job":
         plan["job"] = {"command": ["make", "context"]}
     prepared = await prepare_stage(plan)
     assert prepared["stage_input"]["delivery"]["repo"]["url"] == PRIMARY_URL, "it reads the current target"
     assert "repository_fixed" not in ((await _item(setup)).documents or {}), "nothing is fixed yet"
 
-    result = await _run_with_outputs(setup, "run-context", {"repository": "diamctl"}, ["repository"])
+    result = await _run_with_outputs(setup, "run-context", {"repository": "diamctl"}, ["repository"], key)
     await record_run_outcome({"project_id": setup.project_id, "run_id": "run-context", "result": result})
     # The next stage (another attempt: the same plan returns the run it already prepared).
     nxt = (await prepare_stage({**_plan(setup), "attempt": 2}))["stage_input"]
     assert nxt["delivery"]["repo"]["url"] == DIAMCTL["url"], "the next stage clones the named one"
     assert (await _item(setup)).documents["repository_fixed"] == "diamctl"
+
+
+async def test_a_step_that_could_name_a_repository_and_did_not_leaves_the_default(setup: Fixture) -> None:
+    from tranibor_orchestrator.activities.outcome import record_run_outcome
+    from tranibor_orchestrator.activities.stage import prepare_stage
+
+    await _scene(setup, work_item_scope="primary")
+    await prepare_stage({**_plan(setup), "optional_outputs": ["repository"]})
+    result = await _run_with_outputs(setup, "run-silent", {}, ["repository"], "optional_outputs")
+    await record_run_outcome({"project_id": setup.project_id, "run_id": "run-silent", "result": result})
+    nxt = (await prepare_stage({**_plan(setup), "attempt": 2}))["stage_input"]
+    assert nxt["delivery"]["repo"]["url"] == PRIMARY_URL
+    assert (await _item(setup)).documents["repository_fixed"] == "billing-api"
 
 
 async def test_an_undeclared_repository_output_changes_nothing(setup: Fixture) -> None:
