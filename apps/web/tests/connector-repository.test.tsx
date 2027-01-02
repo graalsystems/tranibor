@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { ConnectorForm } from "@/components/project-settings/connector-form";
 import {
+  coveredRepositories,
   githubName,
   proposedConfig,
   repositoryFromProject,
@@ -208,5 +209,28 @@ describe("what the project says of a repository", () => {
     });
     expect(proposedConfig("gitlab", azure)).toEqual({});
     expect(proposedConfig("gitlab", THREE)).toEqual({});
+  });
+
+  it("covers the primary then the others, each once, when the connector follows the project", () => {
+    const from = repositoryFromProject(
+      GITHUB.config_schema as never,
+      project("https://github.com/acme/app.git", [
+        "https://github.com/ACME/app",
+        "https://github.com/acme/agents",
+        "https://github.com/Acme/Agents",
+      ]),
+    );
+    expect(coveredRepositories(from, {})).toEqual(["acme/app", "acme/agents"]);
+    expect(coveredRepositories(from, { repo: "ACME/app" })).toEqual([
+      "acme/app",
+      "acme/agents",
+    ]);
+  });
+
+  it("covers nothing listed for an own repository, another host, or no GitHub project", () => {
+    const from = repositoryFromProject(GITHUB.config_schema as never, THREE);
+    expect(coveredRepositories(from, { repo: "x/y" })).toEqual([]);
+    expect(coveredRepositories(from, { api_url: "https://ghe" })).toEqual([]);
+    expect(coveredRepositories(null, {})).toEqual([]);
   });
 });

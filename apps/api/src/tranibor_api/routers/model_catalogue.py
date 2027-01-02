@@ -23,7 +23,8 @@ from tranibor_core.models import DECISION_MODE, PLATFORM_PROFILES, TIERS, is_dec
 from ..audit import record
 from ..db.models import ModelCatalogueRow, Organization, Project
 from ..db.models.gateway import ModelRequestRow
-from ..deps import Db, Me, Pagination, require_platform_admin
+from ..decision_session import require_person_to_open_a_model
+from ..deps import Config, Db, Me, Pagination, require_platform_admin
 from ..errors import ApiError, conflict, forbidden, not_found, unprocessable
 from ..keyset import matches, position_page
 from ..logging import get_logger
@@ -228,11 +229,13 @@ async def get_catalogue(org: str, session: Db, principal: Me) -> ModelCatalogue:
     operation_id="putModelCatalogueSettings",
 )
 async def put_settings(
-    org: str, body: ModelCatalogueSettings, session: Db, principal: Me
+    org: str, body: ModelCatalogueSettings, session: Db, principal: Me, settings: Config
 ) -> ModelCatalogueSettings:
     _manage(principal, org)
     organisation = await organisation_by_slug(session, org)
     before = service.org_settings(organisation)
+    if before["mode"] == "curated" and body.mode == "open":
+        require_person_to_open_a_model(principal, settings)
     tiers = body.tiers.model_dump()
     rows = {r.model_name: r for r in await _rows(session, organisation)}
     for tier, name in tiers.items():
@@ -349,12 +352,14 @@ async def _listed_facts(session: AsyncSession, org_id: str, model_name: str) -> 
     operation_id="addModelCatalogueEntry",
 )
 async def add_entry(
-    org: str, body: ModelCatalogueEntryCreate, session: Db, principal: Me
+    org: str, body: ModelCatalogueEntryCreate, session: Db, principal: Me, settings: Config
 ) -> ModelCatalogueEntry:
     """A model added by hand: one the gateway routes but does not list (a wildcard route, a private
     deployment), or one it lists that the administrator adds before a sync. The gateway's facts are read
     for it at once, when it lists it (`_listed_facts`)."""
     _manage(principal, org)
+    if body.enabled:
+        require_person_to_open_a_model(principal, settings)
     organisation = await organisation_by_slug(session, org)
     if any(r.model_name == body.model_name for r in await _rows(session, organisation)):
         raise conflict(f"`{body.model_name}` is already in the catalogue")
@@ -430,6 +435,16 @@ def _attest(row: ModelCatalogueRow, body: ModelCataloguePatch) -> dict[str, Any]
     }
 
 
+async def _check_opening(
+    session: AsyncSession, row: ModelCatalogueRow, body: ModelCataloguePatch, principal: Me, settings: Config
+) -> None:
+    """A patch that makes the model usable where it is not takes a person; the state already held does not."""
+    if (body.enabled and not row.enabled) or await model_grants.adds(
+        session, row, body.granted_projects or ()
+    ):
+        require_person_to_open_a_model(principal, settings)
+
+
 async def _replace_grants(
     session: AsyncSession, row: ModelCatalogueRow, slugs: list[str] | None, principal: Me
 ) -> None:
@@ -444,11 +459,12 @@ async def _replace_grants(
     operation_id="updateModelCatalogueEntry",
 )
 async def update_entry(
-    org: str, entry_id: EntryId, body: ModelCataloguePatch, session: Db, principal: Me
+    org: str, entry_id: EntryId, body: ModelCataloguePatch, session: Db, principal: Me, settings: Config
 ) -> ModelCatalogueEntry:
     _manage(principal, org)
     organisation = await organisation_by_slug(session, org)
     row = await _row(session, organisation, entry_id)
+    await _check_opening(session, row, body, principal, settings)
     changes = body.model_dump(
         exclude_unset=True,
         exclude={
@@ -510,12 +526,15 @@ async def update_entry(
     status_code=status.HTTP_204_NO_CONTENT,
     operation_id="deleteModelCatalogueEntry",
 )
-async def delete_entry(org: str, entry_id: EntryId, session: Db, principal: Me) -> Response:
+async def delete_entry(org: str, entry_id: EntryId, session: Db, principal: Me, settings: Config) -> Response:
     _manage(principal, org)
     organisation = await organisation_by_slug(session, org)
     row = await _row(session, organisation, entry_id)
     if row.source != "manual":
         raise conflict("an entry the gateway lists cannot be deleted: disable it instead")
+    if not row.enabled:
+        # What closes the model goes with its entry: in `open` mode a model with no entry is usable.
+        require_person_to_open_a_model(principal, settings)
     await session.delete(row)
     await record(
         session, principal, "models.catalogue.delete", org_id=organisation.id, target_type="model",

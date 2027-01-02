@@ -52,3 +52,12 @@ def test_an_internal_host_is_not_capped_but_a_deny_naming_it_refuses_it() -> Non
     assert platform_allowed("pfsense", None, ["pfsense"]) == (False, "denied")
     assert platform_allowed("api.vendor.example", ["vendor.example"]) == (True, "allowed:vendor.example")
     assert platform_allowed("evil.example", None, ["evil.example"]) == (False, "denied:evil.example")
+
+
+def test_the_platform_calls_its_own_cluster_when_no_cap_names_the_hosts() -> None:
+    """A run's `*` stops at the internet; the platform's does not: its own services carry private names."""
+    host = "mcp.tools.svc.cluster.local"
+    assert platform_allowed(host, None) == (True, "allowed:*")
+    assert platform_allowed(host, ["*"]) == (True, "allowed:*")
+    assert platform_allowed(host, ["vendor.example"]) == (False, "not_allowed")
+    assert platform_allowed(host, None, ["cluster.local"]) == (False, "denied:cluster.local")

@@ -356,6 +356,8 @@ export const project: Record<keyof typeof english, string> = {
   "project.item.deadIn": " dans {activity}", // lang: fr-ok
   "project.item.brief.title": "Ce que les étapes ont répondu", // lang: fr-ok
   "project.item.brief.suggestions": "{who} suggère", // lang: fr-ok
+  "project.item.brief.approve": "Recommandation de {who} : approuver", // lang: fr-ok
+  "project.item.brief.sendBack": "Recommandation de {who} : renvoyer", // lang: fr-ok
   "project.item.decisionAwaited": "Décision attendue", // lang: fr-ok
   "project.item.importedDecision":
     "Cette demande a été importée pour une démonstration : y répondre enregistre la décision, auditée ; aucun workflow ne fait tourner ce dossier, donc aucun agent ne tourne et rien n'est écrit hors de Tranibor.", // lang: fr-ok
@@ -877,6 +879,11 @@ export const project: Record<keyof typeof english, string> = {
   "project.connectorCard.via": "via l'application Tranibor sur {account}", // lang: fr-ok
   "project.connectorCard.notInstalled":
     "L'application Tranibor n'est pas installée sur {owner}.", // lang: fr-ok
+  "project.connectorCard.repositories": "Dépôts couverts par ce connecteur", // lang: fr-ok
+  "project.connectorCard.primary": "Principal", // lang: fr-ok
+  "project.connectorCard.andMore": "et {count} de plus", // lang: fr-ok
+  "project.connectorCard.showFewer": "Afficher moins", // lang: fr-ok
+  "project.connectorCard.needAttention": "{count} à vérifier", // lang: fr-ok
   "project.connectorCard.standIn": "Substitut de démonstration", // lang: fr-ok
   "project.connectorCard.neededBy": "Requis par : {workflows}", // lang: fr-ok
   "project.connectorCard.why": "Pourquoi il est requis", // lang: fr-ok

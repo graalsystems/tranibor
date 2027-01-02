@@ -44,6 +44,87 @@ async def test_a_resumed_run_reads_the_answer_with_who_gave_it_and_when(setup: F
     assert "Use EUR." in prompt and "Answered by alice@example.org at 2026-11-24" in prompt
 
 
+async def test_a_resumed_run_reaches_the_host_opened_to_answer_it_and_no_more_the_one_closed_since(
+    setup: Fixture,
+) -> None:
+    """An agent asked for a host, a person opened it and answered: the run went on with the list written at
+    its start, and its own tunnel refused the host for the rest of the run."""
+    from tranibor_orchestrator.activities.suspension import resume_run
+
+    await _policy(setup, network={"allow_domains": ["registry.example", "closed.example"]})
+    ids, _ = await _asleep_on_a_question(setup)
+    before = (await _run(ids["run_id"])).stage_input["permissions"]
+    assert {"registry.example", "closed.example"} <= set(before["allow_domains"])
+
+    network = {"allow_domains": ["registry.example", "archive.example"], "deny_domains": ["evil.example"]}
+    await _policy(setup, network={**network, "builtin_web_tools": "deny"})
+    await _answered(setup, "The host is open.")
+    assert (await resume_run({**ids, "answer_id": "a1"}))["resumed"] is True
+
+    after = (await _run(ids["run_id"])).stage_input["permissions"]
+    assert {"registry.example", "archive.example"} <= set(after["allow_domains"])
+    assert "closed.example" not in after["allow_domains"], "what was closed during the wait is closed"
+    assert (after["deny_domains"], after["builtin_web_tools"]) == (["evil.example"], False)
+    network_keys = {"allow_domains", "deny_domains", "builtin_web_tools"}
+    assert {k: v for k, v in after.items() if k not in network_keys} == {
+        k: v for k, v in before.items() if k not in network_keys
+    }, "the rest of its permissions is what it started with"
+
+
+async def test_a_resumed_trial_keeps_the_narrowing_of_its_draft(setup: Fixture) -> None:
+    """A trial names no agent: read as a stage without one, it would get the project's whole list."""
+    from tranibor_api.db.models import Run
+    from tranibor_api.db.session import session_scope
+    from tranibor_orchestrator.activities.suspension import resume_run
+
+    await _policy(setup, network={"allow_domains": ["registry.example", "archive.example"]})
+    ids, _ = await _asleep_on_a_question(setup)
+    async with session_scope() as session:
+        row = await session.get(Run, ids["run_id"])
+        assert row is not None and row.stage_input is not None
+        assert row.agent_slug is None, "a trial names no agent"
+        row.trial_spec = {"network": {"domains": ["registry.example"]}}
+    await _answered(setup, "Go on.")
+    assert (await resume_run({**ids, "answer_id": "a1"}))["resumed"] is True
+    after = (await _run(ids["run_id"])).stage_input["permissions"]["allow_domains"]
+    assert "registry.example" in after and "archive.example" not in after
+
+
+async def test_a_resumed_run_reaches_the_host_granted_to_it_alone(setup: Fixture) -> None:
+    from tranibor_api.db.models import RunCapabilityGrant
+    from tranibor_api.db.session import session_scope
+    from tranibor_orchestrator.activities.suspension import resume_run
+
+    await _policy(setup, network={"allow_domains": ["registry.example"]})
+    ids, _ = await _asleep_on_a_question(setup)
+    async with session_scope() as session:
+        for kind, name in (("host", "granted.example"), ("tool", "not-a-host")):
+            session.add(
+                RunCapabilityGrant(run_id=ids["run_id"], project_id=setup.project_id, kind=kind, name=name)
+            )
+    await _answered(setup, "Granted.")
+    assert (await resume_run({**ids, "answer_id": "a1"}))["resumed"] is True
+    after = (await _run(ids["run_id"])).stage_input["permissions"]["allow_domains"]
+    assert {"registry.example", "granted.example"} <= set(after) and "not-a-host" not in after
+
+
+async def test_an_older_run_without_a_complete_list_keeps_its_permissions(setup: Fixture) -> None:
+    from tranibor_api.db.models import Run
+    from tranibor_api.db.session import session_scope
+    from tranibor_orchestrator.activities.suspension import resume_run
+
+    ids, _ = await _asleep_on_a_question(setup)
+    async with session_scope() as session:
+        row = await session.get(Run, ids["run_id"])
+        assert row is not None and row.stage_input is not None
+        old = {**row.stage_input["permissions"], "egress": "unlisted", "allow_domains": []}
+        row.stage_input = {**row.stage_input, "permissions": old}
+    await _policy(setup, network={"allow_domains": ["archive.example"]})
+    await _answered(setup, "Go on.")
+    assert (await resume_run({**ids, "answer_id": "a1"}))["resumed"] is True
+    assert (await _run(ids["run_id"])).stage_input["permissions"] == old
+
+
 async def test_the_answer_goes_through_the_injection_guard_before_a_suspended_run_goes_on(
     setup: Fixture,
 ) -> None:

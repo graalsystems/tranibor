@@ -349,6 +349,8 @@ export const project = {
   "project.item.deadIn": " in {activity}",
   "project.item.brief.title": "What the steps answered",
   "project.item.brief.suggestions": "{who} suggests",
+  "project.item.brief.approve": "Recommended by {who}: approve",
+  "project.item.brief.sendBack": "Recommended by {who}: send back",
   "project.item.decisionAwaited": "Decision awaited",
   "project.item.importedDecision":
     "This request was imported for a demonstration: deciding it records the decision, audited; no workflow runs this ticket, so no agent runs and nothing is written outside Tranibor.",
@@ -859,6 +861,11 @@ export const project = {
   "project.connectorCard.via": "via the Tranibor App on {account}",
   "project.connectorCard.notInstalled":
     "The Tranibor App is not installed on {owner}.",
+  "project.connectorCard.repositories": "Repositories this connector covers",
+  "project.connectorCard.primary": "Primary",
+  "project.connectorCard.andMore": "and {count} more",
+  "project.connectorCard.showFewer": "Show fewer",
+  "project.connectorCard.needAttention": "{count} need attention",
   "project.connectorCard.standIn": "Demo stand-in",
   "project.connectorCard.neededBy": "Needed by: {workflows}",
   "project.connectorCard.why": "Why it is needed",

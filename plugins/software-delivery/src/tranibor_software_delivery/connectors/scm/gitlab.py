@@ -18,6 +18,7 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from urllib.parse import quote
 
+import httpx
 import structlog
 from tranibor_adapters.errors import ConfigurationError, HeadMovedError, MergeConflictError, UpstreamError
 from tranibor_adapters.http import RestClient
@@ -35,7 +36,7 @@ from tranibor_core.domain import (
     PrState,
 )
 
-from ..base import readable
+from ..base import RepoVisibility, readable, visibility_of
 from ..builds import GITLAB_JOB_RUN as _JOB_RUN
 
 log = structlog.get_logger(__name__)
@@ -187,6 +188,14 @@ class GitLabScm:
                 return False
             raise
         return True
+
+    async def repo_visibility(self, repo: str) -> RepoVisibility:
+        """Whether the project is public (TRANIBOR-1); `internal` answers private. `unknown` on any error."""
+        try:
+            found = await self.client.request("GET", self._base)
+        except (UpstreamError, httpx.HTTPError):
+            return "unknown"
+        return visibility_of((found or {}).get("visibility")) if isinstance(found, dict) else "unknown"
 
     async def head_of(self, repo: str, branch: str) -> str | None:
         """The commit `branch` points at now, `None` when there is no such branch (ADR 0171). Any

@@ -283,6 +283,10 @@ export const admin = {
   "admin.personalApps.option.off": "Turned off",
   "admin.personalApps.meaning.on": "Members install them for themselves. Each is read by its person alone.",
   "admin.personalApps.meaning.off": "Nobody installs one, and those installed no longer read or send anything. Their people may export or remove them.",
+  "admin.mcpWrites.label": "Writes a day by a person's assistants",
+  "admin.mcpWrites.intro":
+    "Claude, Cursor or another client writes here under a person's name. This is how many writes one person may make in 24 hours, all their clients together; past it, a write is refused until the oldest one is a day old. A machine account has its own limit.",
+  "admin.mcpWrites.invalid": "A whole number from 1 to 10,000.",
   "admin.projectCreation.label": "Who creates projects",
   "admin.projectCreation.intro":
     "Whoever creates a project owns it: they choose its connectors, its workflows and its members, and may archive it. Erasing a project stays an administrator's.",

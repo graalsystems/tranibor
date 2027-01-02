@@ -31,6 +31,7 @@ from tranibor_contracts import EventType
 from tranibor_core import utcnow
 
 from ..audit import record
+from ..config import get_settings
 from ..db.models import (
     RESPONSIBILITY_AUDIT_ACTIONS,
     Membership,
@@ -57,6 +58,8 @@ log = structlog.get_logger(__name__)
 FRESH_MINUTES: Final = 10
 #: The credential of a change no person made: a membership change (ADR 0247 §5).
 SYSTEM: Final = "system"
+#: The credential of a person's own API token, the MCP door's included (ADR 0405).
+API_TOKEN: Final = "api_token"  # noqa: S105 - a credential's kind, not a secret
 MEMBERSHIP_REMOVED: Final = "membership_removed"
 ROLE_LOWERED: Final = "role_lowered"
 _HOLDER_COLUMNS: Final = (
@@ -65,6 +68,7 @@ _HOLDER_COLUMNS: Final = (
     "responsible_since",
     "responsible_source",
     "responsible_agreement_id",
+    "responsible_by_token",
 )
 #: The gestures that take the item from its holder, and the reason their runs are stopped for (ADR 0248 §8).
 #: A refusal is the offered person's: they hold nothing yet that runs.
@@ -98,6 +102,16 @@ def cannot_hold(condition: str, detail: str) -> ApiError:
     )
 
 
+def by_hand(item: WorkItem) -> bool:
+    """The person accepted the work item themself, in their session: neither through an agreement (ADR 0404)
+    nor through a token (ADR 0405). What their rights and their machine are lent on."""
+    return (
+        item.responsible_state == "accepted"
+        and item.responsible_agreement_id is None
+        and not item.responsible_by_token
+    )
+
+
 def _holder(item: WorkItem) -> dict[str, Any] | None:
     if item.responsible_user_id is None:
         return None
@@ -106,6 +120,7 @@ def _holder(item: WorkItem) -> dict[str, Any] | None:
         "state": item.responsible_state,
         "source": item.responsible_source,
         **({"agreement_id": item.responsible_agreement_id} if item.responsible_agreement_id else {}),
+        **({"by_token": True} if item.responsible_by_token else {}),
     }
 
 
@@ -223,6 +238,7 @@ async def write_holder(  # noqa: PLR0913 - one change of holder, fact by fact
             responsible_since=now if to is not None else None,
             responsible_source=source,
             responsible_agreement_id=agreement,
+            responsible_by_token=state == "accepted" and via == API_TOKEN,
         )
         .execution_options(synchronize_session=False)
     )
@@ -405,10 +421,22 @@ async def offer(
         raise conflict("the holder or the state of this work item changed meanwhile: read it again")
 
 
+def _own_token_accepts(principal: Principal) -> bool:
+    """The person's own API token, where the deployment lets one accept (ADR 0405); never a run's."""
+    return (
+        principal.kind == "user"
+        and principal.credential == API_TOKEN
+        and get_settings().tokens_may_accept_work_items
+    )
+
+
 async def accept(session: AsyncSession, principal: Principal, project: Project, item: WorkItem) -> None:
     """The person offered the item accepts it (ADR 0247 §2): from their own person session, with an
-    authentication less than ten minutes old. Nobody accepts for someone else, an administrator included."""
-    if not holds_a_person_session(principal):
+    authentication less than ten minutes old, or through their own API token where the deployment lets it,
+    which lends their subscription only (ADR 0405). Nobody accepts for someone else, an administrator
+    included."""
+    by_token = _own_token_accepts(principal)
+    if not by_token and not holds_a_person_session(principal):
         raise refusal("accepting a work item")
     if item.closed_at is not None:
         raise closed(item)
@@ -416,11 +444,13 @@ async def accept(session: AsyncSession, principal: Principal, project: Project, 
         raise conflict("this work item is not offered to anyone", extra={"code": "not_offered"})
     if item.responsible_user_id != principal.user_id:
         raise forbidden("only the person a work item is offered to accepts it")
-    if item.responsible_state == "accepted" and item.responsible_agreement_id is None:
+    if item.responsible_state == "accepted" and (by_token or by_hand(item)):
         return  # repeated by its holder: the current state, nothing written
-    # Accepted through an agreement: by hand, they now lend it their rights and their machine too (ADR 0404).
+    # Accepted through an agreement or a token: by hand, they now lend it their rights and their machine too
+    # (ADR 0404, ADR 0405).
     await require_may_hold(session, project, item, principal.user_id)
-    require_fresh_authentication(principal, FRESH_MINUTES, gesture="accepting a work item")
+    if not by_token:
+        require_fresh_authentication(principal, FRESH_MINUTES, gesture="accepting a work item")
     written = await write_holder(
         session,
         project,

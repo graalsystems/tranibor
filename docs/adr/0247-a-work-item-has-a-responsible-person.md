@@ -2,6 +2,8 @@
 
 > **Amended by [ADR 0348](0348-a-member-s-space-is-a-place-of-its-own-shown-to-its-owner-governed-by-the-organisation-never-a-project.md) §9** (2026-12-21, S105-08): in a member's space every work item is held by the space's owner whatever started it (offered, or accepted from their own person session), and is held until it ends; a token, a schedule or a trigger no longer leaves it unheld.
 
+> **Amended by [ADR 0405](0405-a-person-s-own-token-may-accept-what-they-are-offered-and-lends-their-subscription-only.md)** (2027-01-01, proposed): where the deployment opts in, the person's own API token accepts what is offered to them (§2), which lends their subscription only.
+
 - **Status**: proposed, 2026-11-29 (the product owner's decisions of 2026-11-26, stream S89, phase C; amends
   [ADR 0153](0153-a-human-step-may-be-addressed-to-a-person.md) §1, §2 and §5 and
   [ADR 0196](0196-an-actions-approvers-come-from-its-work-item.md) §1, §2 and §4, each clause quoted under

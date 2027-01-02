@@ -34,6 +34,8 @@ from tranibor_core.code_sessions_setting import (
     code_sessions_of,
 )
 from tranibor_core.data_classes import DATA_CLASSES
+from tranibor_core.mcp_writes_setting import ORG_SETTING as MCP_WRITES_SETTING
+from tranibor_core.mcp_writes_setting import mcp_writes_per_day_of
 from tranibor_core.memory_scope import MEMORY_KEY_SETTING, memory_key
 from tranibor_core.plugins.app_personal import SETTING as PERSONAL_APPS_SETTING
 from tranibor_core.plugins.app_personal import personal_apps_of
@@ -234,6 +236,7 @@ def _display_fields(organisation: Organization) -> dict[str, Any]:
         "project_creation": project_creation_of(organisation.settings),
         "personal_apps": personal_apps_of(organisation.settings),
         "connectors_enabling": connectors_enabling_of(organisation.settings),
+        "mcp_writes_per_day": mcp_writes_per_day_of(organisation.settings),
     }
 
 
@@ -290,6 +293,7 @@ def _audited(organisation: Organization) -> dict[str, Any]:
         "project_creation": project_creation_of(organisation.settings),
         "personal_apps": personal_apps_of(organisation.settings),
         "connectors_enabling": connectors_enabling_of(organisation.settings),
+        "mcp_writes_per_day": mcp_writes_per_day_of(organisation.settings),
     }
 
 
@@ -299,6 +303,7 @@ _ADMIN_SWITCHES: Final = {
     "complete_agents": "whether {org} requires complete agents is its org_admin's choice",
     "start_workflows": "who may start a workflow from a discussion in {org} is its org_admin's choice",
     "project_creation": "who creates a project in {org} is its org_admin's choice",
+    "mcp_writes_per_day": "how much an assistant writes a day in {org} is its org_admin's choice",
     "personal_apps": "whether the members of {org} install apps with their own account is its org_admin's "
     "choice",
     "connectors_enabling": "who turns connectors on in {org} is its org_admin's choice",
@@ -414,6 +419,7 @@ async def update_org(org: str, body: OrgUpdate, session: Db, principal: Me) -> O
         ("project_creation", PROJECT_CREATION_SETTING),
         ("personal_apps", PERSONAL_APPS_SETTING),
         ("connectors_enabling", CONNECTORS_ENABLING_SETTING),
+        ("mcp_writes_per_day", MCP_WRITES_SETTING),
         ("language", LANGUAGE_SETTING),
         ("connector_discovery_interval_s", DISCOVERY_SETTING),
         ("project_subscriptions", PROJECT_SUBSCRIPTIONS_SETTING),

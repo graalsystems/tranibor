@@ -16,6 +16,14 @@ platform must stop letting runner pods out directly.
 {{- $apiUrl := printf "%s/api/v1" (include "tranibor.internalApiUrl" .) }}
 {{- $port := int ($e.port | default 3128) }}
 {{- $health := int ($e.healthPort | default 8081) }}
+{{- $stop := $e.shutdown | default dict }}
+{{- $preStop := int (hasKey $stop "preStopSeconds" | ternary $stop.preStopSeconds 5) }}
+{{- $drain := int (hasKey $stop "drainSeconds" | ternary $stop.drainSeconds 300) }}
+{{- $grace := int (hasKey $stop "terminationGracePeriodSeconds" | ternary $stop.terminationGracePeriodSeconds 360) }}
+{{- $needed := add $preStop $drain 45 }}
+{{- if lt $grace (int $needed) }}
+{{- fail (printf "global.egress.shutdown.terminationGracePeriodSeconds=%d: it must be at least %d (preStopSeconds + drainSeconds + 45), or the pod is killed while the tunnels it waits for are still open." $grace (int $needed)) }}
+{{- end }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -47,6 +55,7 @@ spec:
       # No service account token: the proxy talks to the API with the run's own token, and reports with
       # its key on top of it (ADR 0145).
       automountServiceAccountToken: false
+      terminationGracePeriodSeconds: {{ $grace }}
       {{- include "tranibor.imagePullSecrets" $ | nindent 6 }}
       securityContext: {{- toYaml .Values.global.podSecurityContext | nindent 8 }}
       containers:
@@ -55,6 +64,12 @@ spec:
           imagePullPolicy: {{ .Values.global.imagePullPolicy }}
           command: ["python", "-m", "tranibor_api.egress"]
           securityContext: {{- toYaml .Values.global.securityContext | nindent 12 }}
+          {{- if gt $preStop 0 }}
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sleep", "{{ $preStop }}"]
+          {{- end }}
           ports:
             - { name: proxy, containerPort: {{ $port }} }
             - { name: health, containerPort: {{ $health }} }
@@ -65,11 +80,13 @@ spec:
             - { name: TRANIBOR_EGRESS_PORTS, value: {{ toJson ($e.ports | default (list 443 80)) | quote }} }
             - { name: TRANIBOR_EGRESS_DENY_DOMAINS, value: {{ toJson ($e.denyDomains | default list) | quote }} }
             - { name: TRANIBOR_EGRESS_CACHE_SECONDS, value: {{ $e.cacheSeconds | default 60 | quote }} }
+            # Always set by the chart: the code default (0, close at once) is for installs that set nothing.
+            - { name: TRANIBOR_EGRESS_DRAIN_SECONDS, value: {{ $drain | quote }} }
             # The proxy's own key, sent with its reports (ADR 0145): the API's copy, never a run's.
             - name: TRANIBOR_EGRESS_REPORT_KEY
               valueFrom: { secretKeyRef: { name: {{ .Values.global.apiSecretRef }}, key: egress-report-key, optional: true } }
           readinessProbe:
-            httpGet: { path: /healthz, port: health }
+            httpGet: { path: /readyz, port: health }
             initialDelaySeconds: 3
             periodSeconds: 10
           livenessProbe:

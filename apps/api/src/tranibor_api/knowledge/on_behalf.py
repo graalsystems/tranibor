@@ -161,14 +161,13 @@ async def acts_for(
 
 async def accepted_holder(session: AsyncSession, project: Project, item: WorkItem) -> User | None:
     """The person who accepted the work item themself and may still hold it (ADR 0247 §2, §3), else None: an
-    offer is not consent, an acceptance through an agreement made in advance lends neither their rights nor
-    their machine (ADR 0404 §4, `standing_acceptances.who_carries`), and a holder who lost `item:control`,
-    membership or the right to read the item counts as nobody until the item is released or reassigned."""
-    from ..services.responsibility import why_not_hold  # reads the memberships; imports this package
+    offer is not consent, an acceptance through an agreement made in advance or through a token lends neither
+    their rights nor their machine (ADR 0404 §4, ADR 0405, `standing_acceptances.who_carries`), and a holder
+    who lost `item:control`, membership or the right to read the item counts as nobody until the item is
+    released or reassigned."""
+    from ..services.responsibility import by_hand, why_not_hold  # reads the memberships; imports this package
 
-    if item.responsible_user_id is None or item.responsible_state != "accepted":
-        return None
-    if item.responsible_agreement_id is not None:
+    if item.responsible_user_id is None or not by_hand(item):
         return None
     if await why_not_hold(session, project, item, item.responsible_user_id) is not None:
         return None

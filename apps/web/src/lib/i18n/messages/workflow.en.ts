@@ -872,6 +872,7 @@ export const workflow = {
   "workflow.responsible.heldBy": "{name}",
   "workflow.responsible.offeredTo": "{name} (offered, not accepted yet)",
   "workflow.responsible.inAdvance": "{name} (accepted automatically, by their agreement of {when})",
+  "workflow.responsible.byToken": "{name} (accepted through their assistant or an API token)",
   "workflow.responsible.acceptMyself": "Accept it myself",
   "workflow.responsible.byDefault": "{name} (by default, not accepted yet)",
   "workflow.responsible.cannotHold": "{name}, who can no longer hold it",

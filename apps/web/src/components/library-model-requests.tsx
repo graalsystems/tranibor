@@ -158,6 +158,8 @@ export function StateBand({ model, project }: { model: UsableModel; project: str
   // Without a project, a request waiting in one does not stop asking for another.
   const waiting = !!model.pending_request_id || (!!project && pending.length > 0);
   const usable = state === "usable";
+  // Without a project the API says no model is requestable: the dialog asks for the project.
+  const askable = model.requestable || (state === "on_request" && !project);
   // The last request decides what is said (one waits at most, so it is also the last decided): a refusal answered
   // by a later request, approved, withdrawn or waiting, says nothing any more.
   const last = (mine.data ?? [])
@@ -201,14 +203,12 @@ export function StateBand({ model, project }: { model: UsableModel; project: str
           )}
         </div>
       )}
-      {!waiting && !usable && model.requestable && (
+      {!waiting && !usable && askable && (
         <Button tone="primary" onClick={() => setAsking(true)}>
           {t(key("ask"))}
         </Button>
       )}
-      {!usable && !model.requestable && (
-        <p className="text-sm">{t(key(state === "on_request" && !project ? "dialog.choose" : "notRequestable"))}</p>
-      )}
+      {!usable && !askable && <p className="text-sm">{t(key("notRequestable"))}</p>}
       {asking && <AskDialog model={model} project={project} onClose={() => setAsking(false)} />}
     </section>
   );
